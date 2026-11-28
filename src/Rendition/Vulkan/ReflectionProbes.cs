@@ -40,7 +40,7 @@ internal sealed unsafe class ReflectionProbes : IDisposable
     public ReflectionProbes(VulkanContext context, VulkanGpu gpu)
     {
         _context = context;
-        Cubes = new ProbeCubes(context);
+        Cubes = new ProbeCubes(context, gpu);
         _filter = new ReflectionFilter(gpu, Mips, ProbeCubes.FaceSize);
     }
 

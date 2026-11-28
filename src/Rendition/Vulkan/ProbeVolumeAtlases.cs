@@ -1,3 +1,5 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Silk.NET.Vulkan;
 
@@ -26,8 +28,6 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
     /// </summary>
     public const int StagedTileBytes = (IrradianceTexels + 2) * (IrradianceTexels + 2) * 16 + (DepthTexels + 2) * (DepthTexels + 2) * 8;
 
-    private const Format IrradianceFormat = Format.R16G16B16A16Sfloat;
-    private const Format DepthFormat = Format.R16G16Sfloat;
 
     /// <summary>Everything that reads or writes the atlases after a pass changes them: lighting, the blend and the next clear.</summary>
     public static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Readers = (
@@ -35,22 +35,24 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
         AccessFlags2.ShaderSampledReadBit | AccessFlags2.ShaderStorageReadBit | AccessFlags2.ShaderStorageWriteBit);
 
     private readonly VulkanContext _context;
-    private readonly (Image Image, GpuAllocation Memory) _irradiance;
-    private readonly (Image Image, GpuAllocation Memory) _depth;
+    private readonly VulkanGpu _gpu;
+    private readonly (TextureId Id, Image Image) _irradiance;
+    private readonly (TextureId Id, Image Image) _depth;
 
     /// <summary>
     /// Makes atlases of <paramref name="grid"/> tiles in each layer, all cleared, with <paramref name="stagingSlots"/>
     /// staging slots. With <paramref name="storage"/> compute shaders can write them. Waits for the GPU.
     /// </summary>
-    public ProbeVolumeAtlases(VulkanContext context, (int Columns, int Rows) grid, int stagingSlots, bool storage)
+    public ProbeVolumeAtlases((VulkanContext Context, VulkanGpu Gpu) device, (int Columns, int Rows) grid, int stagingSlots, bool storage)
     {
-        _context = context;
+        var context = device.Context;
+        (_context, _gpu) = device;
         (Columns, Rows) = grid;
         StagingSlots = stagingSlots;
         const int irradianceTile = IrradianceTexels + 2;
         const int depthTile = DepthTexels + 2;
-        (_irradiance, IrradianceView) = CreateAtlas((uint)(Columns * irradianceTile), (uint)(Rows * irradianceTile), IrradianceFormat, storage);
-        (_depth, DepthView) = CreateAtlas((uint)(Columns * depthTile), (uint)(Rows * depthTile), DepthFormat, storage);
+        (_irradiance, IrradianceView) = CreateAtlas(Columns * irradianceTile, Rows * irradianceTile, GpuFormat.Rgba16Float, storage);
+        (_depth, DepthView) = CreateAtlas(Columns * depthTile, Rows * depthTile, GpuFormat.Rg16Float, storage);
         Staging = new GpuBuffer(context, (ulong)stagingSlots * StagedTileBytes,
             BufferUsageFlags.TransferSrcBit |
             BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
@@ -130,37 +132,29 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
 
     public void Dispose()
     {
-        var api = _context.Api;
-        api.DestroyImageView(_context.Device, IrradianceView, null);
-        api.DestroyImageView(_context.Device, DepthView, null);
-        _context.DestroyArrayImage(_irradiance);
-        _context.DestroyArrayImage(_depth);
+        _gpu.Destroy(_irradiance.Id);
+        _gpu.Destroy(_depth.Id);
         Staging.Dispose();
         Ids.Dispose();
     }
 
-    // A five-layer atlas, cleared: black, and every probe uncaptured.
-    private ((Image Image, GpuAllocation Memory) Image, ImageView View) CreateAtlas(uint width, uint height, Format format, bool storage)
+    // A five-layer atlas, cleared: black, and every probe uncaptured. Without storage it still rests in General, where
+    // the blend's copies and lighting expect it.
+    private ((TextureId Id, Image Image) Atlas, ImageView View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
     {
+        var description = new TextureDescription(width, height, format,
+            TextureUsage.CopySource | TextureUsage.CopyDestination | (storage ? TextureUsage.Storage : 0)) { Layers = Layers };
+        var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateTexture(description, ImageLayout.General);
+        var image = _gpu.Bridge.ImageOf(id);
+        var view = _gpu.Bridge.HandleOf(_gpu.CreateView(id, default));
         var api = _context.Api;
-        var usage = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit;
-        if (storage)
-        {
-            usage |= ImageUsageFlags.StorageBit;
-        }
-
-        var made = _context.CreateArrayImage((width, height, Layers), format, usage);
-        var view = _context.CreateArrayView(made.Image, (format, ImageAspectFlags.ColorBit), (0, Layers));
-        var image = made.Image;
         _context.SubmitAndWait(cmd =>
         {
-            api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General) { LayerCount = Layers },
-                (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit));
             var black = new ClearColorValue(0f, 0f, 0f, 0f);
             var cleared = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, Layers);
             api.CmdClearColorImage(cmd, image, ImageLayout.General, &black, 1, &cleared);
             api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Readers);
         });
-        return (made, view);
+        return ((id, image), view);
     }
 }

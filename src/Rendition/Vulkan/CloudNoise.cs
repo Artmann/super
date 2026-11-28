@@ -84,7 +84,7 @@ internal sealed unsafe class CloudNoise : IDisposable
         for (int i = 0; i < textures.Length; i++)
         {
             var (kind, size) = textures[i];
-            volumes[i] = new CellVolume(_context, size, new ClearColorValue(0f, 0f, 0f, 0f));
+            volumes[i] = new CellVolume((_context, _gpu), size, new ClearColorValue(0f, 0f, 0f, 0f));
             group.Make(pass.Pipeline, 0, [new("target", volumes[i].View, Use: GroupImageUse.Written)]);
             int value = (int)kind;
             commands.Reset();

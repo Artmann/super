@@ -5275,7 +5275,19 @@ filled by writes, and waiting would stall a game that makes textures during play
 move waits in `VulkanWrites` and rides the next recording, ahead of its writes.
 `VulkanGpu.Bridge.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR, the history copies
 and raw layout moves, the handles behind an id. A view made with `ViewDescription.Cube` is a
-cube view, and needs a texture made as a cube with six layers.
+cube view, and needs a texture made as a cube and a whole number of cubes, six layers each. A
+cube view of more than six layers is a cube array, as the reflection probes' `ProbeCubes` reads.
+
+A texture made with `TextureDescription.Volume` is a 3D texture whose `Layers` are its slices,
+as WebGPU's `3d` dimension is: the volumetric fog's grids, the clouds' noise and the colour
+tables (`CellVolume`). Its one view is all of it, so a view that picks slices or asks for an
+array or a cube throws. A `TextureWrite`'s `Layer` is the slice it fills.
+
+`Bridge.CreateTexture(description, rests)` makes a texture that rests in a layout other than
+its usage gives, and places it at once. The reflection probes' cube array is storage, which the
+filter writes, but rests ready to sample, since the frame reads it far more than the filter
+writes it, and the light probe atlases rest in `General` when the device can't store into
+them. WebGPU has no layouts, so the browser needs no such call.
 
 ### Writing textures
 

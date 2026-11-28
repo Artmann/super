@@ -57,7 +57,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
         _passes = (
             new ComputePass(gpu, "volumetric_inject.comp", [frameSetLayout, _sets.Layout]),
             new ComputePass(gpu, "volumetric_integrate.comp", [frameSetLayout, _sets.Layout]));
-        _grid = new FogGrid(context);
+        _grid = new FogGrid(device);
     }
 
     /// <summary>

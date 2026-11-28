@@ -67,9 +67,9 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     {
         _context = context;
         _cubes = (
-            new EnvironmentCube(context, ReflectionSize, ReflectionMips),
-            new EnvironmentCube(context, IrradianceSize, 1),
-            new EnvironmentCube(context, SkySize, SkyMips));
+            new EnvironmentCube(context, gpu, ReflectionSize, ReflectionMips),
+            new EnvironmentCube(context, gpu, IrradianceSize, 1),
+            new EnvironmentCube(context, gpu, SkySize, SkyMips));
         Sky = _cubes.Sky.CreateView(1);
         _flat = new EnvironmentFlat(context, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
 
@@ -143,7 +143,6 @@ internal sealed unsafe class EnvironmentMap : IDisposable
         _uniforms.Dispose();
         _context.Api.DestroySampler(_context.Device, Sampler, null);
         _flat.Dispose();
-        _context.Api.DestroyImageView(_context.Device, Sky, null);
         _cubes.Sky.Dispose();
         _cubes.Irradiance.Dispose();
         _cubes.Reflections.Dispose();

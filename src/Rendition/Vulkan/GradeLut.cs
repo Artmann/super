@@ -51,8 +51,8 @@ internal sealed unsafe class GradeLut : IDisposable
         var (context, gpu) = device;
         _context = context;
         _gpu = gpu;
-        Luts = new ColorLuts(context);
-        _table = new CellVolume(context, (Size, Size, Size), new ClearColorValue(0f, 0f, 0f, 1f));
+        Luts = new ColorLuts(device);
+        _table = new CellVolume(device, (Size, Size, Size), new ClearColorValue(0f, 0f, 0f, 1f));
 
         _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1));
         ReadSet = context.AllocateSet(_pool, kit.OneTextureLayout);

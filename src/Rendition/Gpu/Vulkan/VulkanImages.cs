@@ -17,18 +17,23 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
     /// <summary>The writes and first moves waiting for the next recording.</summary>
     public VulkanWrites Writes { get; } = new(context);
 
-    public TextureId Create(in TextureDescription description)
+    /// <summary>
+    /// Makes a texture. <paramref name="rests"/>, when given, is where it rests instead of where its usage says, for
+    /// one whose own code moves it, and it is moved there at once.
+    /// </summary>
+    public TextureId Create(in TextureDescription description, ImageLayout? rests = null)
     {
         var format = VulkanFormats.Of(description.Format);
+        bool volume = description.Volume;
         var info = new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo,
             Flags = description.Cube ? ImageCreateFlags.CreateCubeCompatibleBit : ImageCreateFlags.None,
-            ImageType = ImageType.Type2D,
+            ImageType = volume ? ImageType.Type3D : ImageType.Type2D,
             Format = format,
-            Extent = new Extent3D((uint)description.Width, (uint)description.Height, 1),
+            Extent = new Extent3D((uint)description.Width, (uint)description.Height, volume ? (uint)description.Layers : 1),
             MipLevels = (uint)description.Mips,
-            ArrayLayers = (uint)description.Layers,
+            ArrayLayers = volume ? 1 : (uint)description.Layers,
             Samples = SampleCountFlags.Count1Bit,
             Tiling = ImageTiling.Optimal,
             Usage = UsageOf(description),
@@ -41,8 +46,8 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         var allocation = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit);
         api.BindImageMemory(context.Device, image, allocation.Memory, allocation.Offset).Check();
 
-        var texture = new VulkanTexture(image, allocation, description, format, []);
-        if (description.Usage.HasFlag(TextureUsage.RenderTarget) || description.Usage.HasFlag(TextureUsage.Storage))
+        var texture = new VulkanTexture(image, allocation, description, format, []) { Rests = rests };
+        if (rests is not null || description.Usage.HasFlag(TextureUsage.RenderTarget) || description.Usage.HasFlag(TextureUsage.Storage))
         {
             MoveToResting(texture);
         }
@@ -64,7 +69,7 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         {
             SType = StructureType.ImageViewCreateInfo,
             Image = texture.Image,
-            ViewType = description.Cube ? ImageViewType.TypeCube : layers > 1 || description.Array ? ImageViewType.Type2DArray : ImageViewType.Type2D,
+            ViewType = TypeOf(made, description, layers),
             Format = texture.Format,
             SubresourceRange = new ImageSubresourceRange(texture.Aspect, (uint)description.BaseMip, (uint)mips, (uint)description.BaseLayer, (uint)layers),
         };
@@ -74,6 +79,22 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
             view, texture.Image, extent, Storage: texture.Resting == ImageLayout.General, Mip: (uint)description.BaseMip, Layer: (uint)description.BaseLayer));
         texture.Views.Add(viewId);
         return new ViewId(viewId);
+    }
+
+    /// <summary>The kind of view <paramref name="view"/> is of a texture made as <paramref name="made"/>, covering <paramref name="layers"/> layers.</summary>
+    public static ImageViewType TypeOf(in TextureDescription made, in ViewDescription view, int layers)
+    {
+        if (made.Volume)
+        {
+            return ImageViewType.Type3D;
+        }
+
+        if (view.Cube)
+        {
+            return layers > 6 ? ImageViewType.TypeCubeArray : ImageViewType.TypeCube;
+        }
+
+        return layers > 1 || view.Array ? ImageViewType.Type2DArray : ImageViewType.Type2D;
     }
 
     public VulkanTexture TextureOf(TextureId id) => _textures[id.Value];
@@ -117,7 +138,7 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         var transition = new ImageTransition(texture.Image, texture.Aspect, ImageLayout.Undefined, texture.Resting)
         {
             MipCount = (uint)made.Mips,
-            LayerCount = (uint)made.Layers,
+            LayerCount = texture.ArrayLayers,
         };
         context.SubmitAndWait(cmd => api.Transition(cmd, transition,
             (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryReadBit)));
@@ -160,8 +181,17 @@ internal sealed record class VulkanTexture(Image Image, GpuAllocation Allocation
 
     public ImageAspectFlags Aspect => Description.Format == GpuFormat.Depth32Float ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit;
 
-    /// <summary>Where the image waits between passes. One only compute writes stays where compute can write it.</summary>
-    public ImageLayout Resting => Description.Usage.HasFlag(TextureUsage.Storage) && !Description.Usage.HasFlag(TextureUsage.RenderTarget)
+    /// <summary>Where the image rests when its maker said, rather than where its usage says.</summary>
+    public ImageLayout? Rests { get; init; }
+
+    /// <summary>The image's array layers: a volume's slices are its depth, so it has one.</summary>
+    public uint ArrayLayers => Description.Volume ? 1 : (uint)Description.Layers;
+
+    /// <summary>
+    /// Where the image waits between passes: where its maker said, or, for one only compute writes, where compute can
+    /// write it.
+    /// </summary>
+    public ImageLayout Resting => Rests ?? (Description.Usage.HasFlag(TextureUsage.Storage) && !Description.Usage.HasFlag(TextureUsage.RenderTarget)
         ? ImageLayout.General
-        : ImageLayout.ShaderReadOnlyOptimal;
+        : ImageLayout.ShaderReadOnlyOptimal);
 }

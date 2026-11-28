@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -5,7 +6,7 @@ namespace Rendition.Vulkan;
 /// <summary>The clouds' targets at one picture size: the shadow map, the march, the picture and the two histories.</summary>
 internal sealed class CloudTargets : IDisposable
 {
-    public CloudTargets(VulkanContext context, (int Width, int Height) size)
+    public CloudTargets((VulkanContext Context, VulkanGpu Gpu) context, (int Width, int Height) size)
     {
         Size = size;
         MarchSize = ((size.Width + 1) / 2, (size.Height + 1) / 2);

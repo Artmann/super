@@ -27,10 +27,12 @@ internal sealed unsafe class VulkanWrites(VulkanContext context) : IDisposable
         int rows = write.RowsIn(made, bytes.Length);
         var staging = GpuBuffer.CreateHostVisible(context, (ulong)bytes.Length, BufferUsageFlags.TransferSrcBit);
         bytes.CopyTo(new Span<byte>(staging.Mapped, bytes.Length));
+        // A volume's layer is a depth slice.
+        bool volume = made.Volume;
         var region = new BufferImageCopy
         {
-            ImageSubresource = new ImageSubresourceLayers(texture.Aspect, (uint)write.Mip, (uint)write.Layer, 1),
-            ImageOffset = new Offset3D(0, write.FirstRow, 0),
+            ImageSubresource = new ImageSubresourceLayers(texture.Aspect, (uint)write.Mip, volume ? 0 : (uint)write.Layer, 1),
+            ImageOffset = new Offset3D(0, write.FirstRow, volume ? write.Layer : 0),
             ImageExtent = new Extent3D((uint)Math.Max(made.Width >> write.Mip, 1), (uint)rows, 1),
         };
         _pending.Add(new Pending(texture, staging, region));
@@ -62,7 +64,7 @@ internal sealed unsafe class VulkanWrites(VulkanContext context) : IDisposable
             if (!texture.Placed)
             {
                 context.Api.Transition(cmd, new ImageTransition(texture.Image, texture.Aspect, ImageLayout.Undefined, texture.Resting)
-                    { MipCount = (uint)texture.Description.Mips, LayerCount = (uint)texture.Description.Layers },
+                    { MipCount = (uint)texture.Description.Mips, LayerCount = texture.ArrayLayers },
                     (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryReadBit));
                 texture.Placed = true;
             }

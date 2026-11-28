@@ -173,7 +173,8 @@ internal enum TextureUsage
 
 /// <summary>
 /// A 2D texture <see cref="Width"/> by <see cref="Height"/>, with <see cref="Layers"/> layers of <see cref="Mips"/> mips
-/// each. A <see cref="Cube"/> one can also be viewed as a cube, which needs six layers a cube.
+/// each. A <see cref="Cube"/> one can also be viewed as a cube, which needs six layers a cube. A <see cref="Volume"/> is
+/// a 3D texture instead, whose <see cref="Layers"/> are its depth slices.
 /// </summary>
 internal readonly record struct TextureDescription(int Width, int Height, GpuFormat Format, TextureUsage Usage)
 {
@@ -182,13 +183,17 @@ internal readonly record struct TextureDescription(int Width, int Height, GpuFor
     public int Mips { get; init; } = 1;
 
     public bool Cube { get; init; }
+
+    /// <summary>A 3D texture of <see cref="Layers"/> slices, viewed only whole, as one 3D view.</summary>
+    public bool Volume { get; init; }
 }
 
 /// <summary>
 /// Which mips and layers of a texture a view covers: <see cref="Mips"/> from <see cref="BaseMip"/> and
 /// <see cref="Layers"/> from <see cref="BaseLayer"/>, where 0 means all that are left. A view of more than one layer is a
-/// 2D array, and so is one layer when <see cref="Array"/> says. A <see cref="Cube"/> view is six layers of a texture made
-/// as a cube, sampled as one. The default view covers the whole texture.
+/// 2D array, and so is one layer when <see cref="Array"/> says. A <see cref="Cube"/> view is six layers a cube of a
+/// texture made as a cube, sampled as one, or as a cube array when it covers more than one cube. A volume's only view
+/// is its whole self. The default view covers the whole texture.
 /// </summary>
 internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, int BaseLayer = 0, int Layers = 0, bool Array = false)
 {
@@ -196,10 +201,16 @@ internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, i
 
     /// <summary>
     /// How many mips and layers the view covers of a texture made as <paramref name="made"/>, throwing, with why, when
-    /// they fall outside it or a cube view isn't six layers of a cube.
+    /// they fall outside it, a cube view isn't six layers a cube, or a view of a volume picks slices. A volume's view
+    /// covers one layer, as Vulkan counts its slices as depth.
     /// </summary>
     public (int Mips, int Layers) CoverIn(in TextureDescription made)
     {
+        if (made.Volume)
+        {
+            return (CoverVolume(made), 1);
+        }
+
         int mips = Mips == 0 ? made.Mips - BaseMip : Mips;
         int layers = Layers == 0 ? made.Layers - BaseLayer : Layers;
         if (mips <= 0 || layers <= 0 || BaseMip + mips > made.Mips || BaseLayer + layers > made.Layers)
@@ -213,11 +224,28 @@ internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, i
         return (mips, layers);
     }
 
+    private int CoverVolume(in TextureDescription made)
+    {
+        if (BaseLayer != 0 || Layers != 0 || Array || Cube)
+        {
+            throw new ArgumentException($"A view of a volume covers all of its {made.Layers} slices, as one 3D view, but this picks " +
+                $"slices {BaseLayer}+{(Layers == 0 ? made.Layers - BaseLayer : Layers)}.", "description");
+        }
+
+        int mips = Mips == 0 ? made.Mips - BaseMip : Mips;
+        if (mips <= 0 || BaseMip + mips > made.Mips)
+        {
+            throw new ArgumentException($"The view covers mips {BaseMip}+{mips}, but the volume has {made.Mips} mips.", "description");
+        }
+
+        return mips;
+    }
+
     private void CheckCube(bool madeAsCube, int layers)
     {
-        if (Cube && (!madeAsCube || layers != 6))
+        if (Cube && (!madeAsCube || layers % 6 != 0))
         {
-            throw new ArgumentException($"A cube view is 6 layers of a texture made as a cube, but this is {layers} layers of one made " +
+            throw new ArgumentException($"A cube view is 6 layers a cube of a texture made as a cube, but this is {layers} layers of one made " +
                 $"{(madeAsCube ? "as" : "not as")} a cube.", "description");
         }
     }

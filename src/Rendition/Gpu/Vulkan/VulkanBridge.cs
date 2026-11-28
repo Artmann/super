@@ -15,6 +15,12 @@ internal sealed class VulkanBridge(
     VulkanImages images,
     VulkanPlayer player)
 {
+    /// <summary>
+    /// A texture that rests in <paramref name="rests"/> rather than where its usage says, because code that isn't on
+    /// the layer yet moves it, such as the probe cubes, which compute blurs in place. It is moved there when it is made.
+    /// </summary>
+    public TextureId CreateTexture(in TextureDescription description, ImageLayout rests) => images.Create(description, rests);
+
     /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
     public Image ImageOf(TextureId texture) => images.TextureOf(texture).Image;
 

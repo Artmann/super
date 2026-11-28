@@ -85,7 +85,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
         var (context, gpu) = device;
         _gpu = gpu;
         _targets = targets;
-        _source = new EnvironmentCube(context, SourceSize, SourceMips);
+        _source = new EnvironmentCube(context, gpu, SourceSize, SourceMips);
         MipDraws Halving(EnvironmentCube cube) =>
             new(gpu, context, new MipImage(cube.Image, GpuFormat.Rgba16Float, new Extent2D(cube.Size, cube.Size), cube.MipCount, 6));
         _mips = (Halving(_source), Halving(_targets.Sky));

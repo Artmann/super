@@ -44,7 +44,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// <summary>The faces' colour: the light seen in rgb and the distance in alpha.</summary>
     public const Format FacesFormat = ProbeFaces.ColorFormat;
 
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly ProbeVolumePasses _passes;
 
     /// <summary>
@@ -61,7 +61,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     public ProbeVolume((VulkanContext Context, VulkanGpu Gpu) device, ImageView sky)
     {
         var context = device.Context;
-        _context = context;
+        _device = device;
         Supported = context.Abilities.StorageImageExtendedFormats && context.Abilities.Multiview;
         _passes = new ProbeVolumePasses(device.Gpu, sky, Supported);
         Atlases = Placeholder();
@@ -99,12 +99,12 @@ internal sealed unsafe class ProbeVolume : IDisposable
             return false;
         }
 
-        _context.WaitIdle();
+        _device.Context.WaitIdle();
         DestroyStorage();
         Quality = quality;
         var budget = ProbeBudget.For(quality);
-        Atlases = new ProbeVolumeAtlases(_context, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
-        Faces = new ProbeFaces(_context, budget.Raster);
+        Atlases = new ProbeVolumeAtlases(_device, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
+        Faces = new ProbeFaces(_device.Gpu, budget.Raster);
         if (Supported)
         {
             _passes.PointAt(Atlases, Faces.ArrayView);
@@ -125,7 +125,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
             return false;
         }
 
-        _context.WaitIdle();
+        _device.Context.WaitIdle();
         DestroyStorage();
         Atlases = Placeholder();
         return true;
@@ -136,7 +136,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// the last blend or read-back may still be reading them. The folds need no such call, as the layer orders them.
     /// </summary>
     public void BeginTraces(CommandBuffer cmd) =>
-        _context.Api.MemoryBarrier(cmd,
+        _device.Context.Api.MemoryBarrier(cmd,
             (PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit, AccessFlags2.ShaderStorageReadBit | AccessFlags2.TransferReadBit),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
 
@@ -163,11 +163,11 @@ internal sealed unsafe class ProbeVolume : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(slots, Atlases.StagingSlots);
-        _context.Api.MemoryBarrier(cmd,
+        _device.Context.Api.MemoryBarrier(cmd,
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
         var region = new BufferCopy(0, 0, (ulong)slots * StagedTileBytes);
-        _context.Api.CmdCopyBuffer(cmd, Atlases.Staging.Handle, buffer.Handle, 1, &region);
+        _device.Context.Api.CmdCopyBuffer(cmd, Atlases.Staging.Handle, buffer.Handle, 1, &region);
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
         }
 
         ArgumentOutOfRangeException.ThrowIfGreaterThan(batch.Count, Atlases.StagingSlots);
-        var api = _context.Api;
+        var api = _device.Context.Api;
 
         // ids is two ints per probe, and StagingSlots keeps it well under CmdUpdateBuffer's 65,536 bytes.
         int count = batch.Count;
@@ -225,7 +225,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     }
 
     // One tile per layer and one staging slot: enough to bind, and to keep the test hooks working.
-    private ProbeVolumeAtlases Placeholder() => new(_context, (1, 1), 1, Supported);
+    private ProbeVolumeAtlases Placeholder() => new(_device, (1, 1), 1, Supported);
 
     private void DestroyStorage()
     {

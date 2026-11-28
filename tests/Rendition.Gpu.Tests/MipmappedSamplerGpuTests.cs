@@ -42,8 +42,8 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
         var context = gpu.Context;
         var api = context.Api;
         using var layer = new VulkanGpu(context);
-        using var source = new EnvironmentCube(context, SourceSize, SourceMips);
-        using var target = new EnvironmentCube(context, 8, 1);
+        using var source = new EnvironmentCube(context, layer, SourceSize, SourceMips);
+        using var target = new EnvironmentCube(context, layer, 8, 1);
         using var filter = new CubeShader<FilterConstants>((context, layer), "environment_filter.comp");
         using var group = new ImageGroup(layer, layer.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: mipmapped)));
         group.Make(filter.Pipeline, 0, [("source", source.Sampled), new GroupImage("target", target.Storage(0), Use: GroupImageUse.Written)]);

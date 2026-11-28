@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -7,14 +8,14 @@ namespace Rendition.Vulkan;
 /// goes, and the neutral table the grade reads when the picture has none. A destroyed table's slot is used again by the
 /// next one made.
 /// </summary>
-internal sealed class ColorLuts(VulkanContext context) : IDisposable
+internal sealed class ColorLuts((VulkanContext Context, VulkanGpu Gpu) device) : IDisposable
 {
     // A destroyed table leaves null until a new one takes its slot.
     private readonly List<CellVolume?> _luts = [];
     private readonly Stack<int> _free = [];
 
     // Two cells a side are enough for a table that changes nothing.
-    private readonly CellVolume _neutral = new(context, (2, 2, 2), ColorLutData.Neutral(2).Cells);
+    private readonly CellVolume _neutral = new(device, (2, 2, 2), ColorLutData.Neutral(2).Cells);
 
     /// <summary>How many tables are made and not destroyed, for tests that check they are freed.</summary>
     public int Live => _luts.Count - _free.Count;
@@ -24,7 +25,7 @@ internal sealed class ColorLuts(VulkanContext context) : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         data.Check();
-        var volume = new CellVolume(context, (data.Size, data.Size, data.Size), data.Cells);
+        var volume = new CellVolume(device, (data.Size, data.Size, data.Size), data.Cells);
         if (_free.TryPop(out int index))
         {
             _luts[index] = volume;
