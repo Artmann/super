@@ -5267,11 +5267,35 @@ reused, so a pass reads `target.Id` each frame instead of keeping it. On Vulkan,
 `VulkanImages` makes them, and puts each view in the same table as the adopted ones, so a pass
 can't tell the two apart.
 
-A texture is moved to its resting layout as it is made, with `SubmitAndWait`, so a pass can
-sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or `General` when it is storage
-but not a render target. The wait is its own submit, so depth of field can still make its
-layers while a frame is being recorded. `VulkanGpu.Bridge.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR,
-the history copies and raw layout moves, the handles behind an id.
+A render target or storage texture is moved to its resting layout as it is made, with
+`SubmitAndWait`, so a pass can sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or
+`General` when it is storage but not a render target. The wait is its own submit, so depth of
+field can still make its layers while a frame is being recorded. Any other texture is only ever
+filled by writes, and waiting would stall a game that makes textures during play, so its first
+move waits in `VulkanWrites` and rides the next recording, ahead of its writes.
+`VulkanGpu.Bridge.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR, the history copies
+and raw layout moves, the handles behind an id. A view made with `ViewDescription.Cube` is a
+cube view, and needs a texture made as a cube with six layers.
+
+### Writing textures
+
+`GpuDevice.WriteTexture(id, TextureWrite, bytes)` fills one mip of one layer, or a band of a
+single-mip texture's rows from `FirstRow`, as WebGPU's `writeTexture` does. The bytes are copied
+into a staging buffer of their own at once, so the caller may reuse them. The copy lands on the
+next frame: `FrameRecorder` calls `VulkanGpu.Bridge.RecordWrites` right after the buffer uploads,
+which records every waiting move and copy in the order they were asked for, each copy moving
+its mip and layer to `TransferDstOptimal` and back, and hands the staging buffers to the frame's
+retire list. `Bridge.FlushWrites` runs them now and waits, for code that fills a texture and
+uses it at once: `GpuTexture`'s constructors that take `TextureData`, and settling before a
+bake. `GpuFormats.BlockRows` and `Size` give a band's row unit and bytes.
+
+Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
+and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
+dying, so no later frame copies into it. WebGPU needs no such call: its `destroy` is already
+deferred, and drops what was queued for it.
+
+`GpuTexture` holds a layer texture and its whole view, and keeps their Vulkan handles for the
+bindless table until it moves to the layer.
 
 `RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code
 that isn't on the layer yet beside `Id`, the whole view, and `LayerIds`, one per layer. The
@@ -5357,10 +5381,10 @@ may wait for the GPU.
 Uploads ride the next frame. `Renderer.Assets` (`RendererAssets`) hands meshes to `MeshAssets`, textures
 and the overlay's atlas to `TextureAssets`, and materials and surface shaders to `MaterialAssets`, which checks
 each material with `MaterialChecks`. `CreateMesh`, `CreateDrawItem`, `CreateTexture` and
-`CreateTextureArray` copy their bytes into a staging buffer and queue the copy in
-`UploadQueue`. The next `Render` records every queued copy, with its layout
-transitions, at the start of its command buffer, so a resource made before a
-`Render` is drawable in that same frame. The staging buffer is retired through the
+`CreateTextureArray` copy their bytes into a staging buffer and queue the copy: a mesh's in
+`UploadQueue`, a texture's with `GpuDevice.WriteTexture` (see "Writing textures"). The next
+`Render` records every queued copy, with its layout transitions, at the start of its command
+buffer, so a resource made before a `Render` is drawable in that same frame. The staging buffer is retired through the
 destroy queue below. `SetEnvironment` rides the next frame too (see "Environment
 lighting"), and so do reflection probe captures. `CreateSurfaceShader` and `SetOverlayAtlas`
 still wait, and say so: they're for loading screens.
@@ -5858,10 +5882,11 @@ still going up is disposed through the same list, so nothing is freed before the
 used it have finished on the GPU. Then it uploads through its `ChunkPageUploader`: it plans one band of rows per page, in order,
 until `UploadBudget` is spent (`ChunkUploadBudget`, 8 MB, unless a test sets less), always at
 least one `GpuTexture.RowUnit` (4 rows for block-compressed pages) so a page bigger than the
-budget still moves, copies the bands into one host-visible staging buffer that the frame's
-`_destroyed` list frees, and records each with `TextureUploads.RecordRows`, which readies the image
-on a page's first band and hands it to shaders on its last. A frame with no band makes no
-staging buffer. A finished page goes into the resource table with clamped edges. When a bake's last
+budget still moves, hands each band to `GpuTexture.WriteRows` (`GpuDevice.WriteTexture` with
+`FirstRow` and `Rows`), and records the writes at once with `Bridge.RecordWrites`, so the frame's
+`_destroyed` list frees their staging. The page is placed on the first recording and each band
+moves it to `TransferDstOptimal` and back, and a page is sampled only once its last band has landed
+and it has joined the table. A finished page goes into the resource table with clamped edges. When a bake's last
 page is in, its rects become `GpuLightmapRect`s with its irradiance and direction slots, a mask
 of -1 (fully lit) until the mask is wired up, and the bake's bytes are let go.
 

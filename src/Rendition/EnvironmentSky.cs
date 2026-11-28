@@ -13,7 +13,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class EnvironmentSky
 {
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly FrameRing _ring;
 
     // The photographed skies made with Create, by handle, each with its sun and a hash of what it holds.
@@ -32,7 +32,7 @@ internal sealed class EnvironmentSky
     public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ImageView View) weather)
     {
         var context = device.Context;
-        _context = context;
+        _device = device;
         _ring = ring;
         Map = new EnvironmentMap(context, device.Gpu, weather);
         Set(new EnvironmentDescription
@@ -124,7 +124,7 @@ internal sealed class EnvironmentSky
     {
         if (_pending || Map.Unfinished)
         {
-            _context.SubmitAndWait(cmd => Map.Record(cmd, Baked));
+            _device.Context.SubmitAndWait(cmd => Map.Record(cmd, Baked));
             _pending = false;
         }
     }
@@ -150,7 +150,7 @@ internal sealed class EnvironmentSky
         if (sky.Image != Baked.Image)
         {
             // The redraws read the image through descriptor sets that recorded frames may still use.
-            _context.WaitIdle();
+            _device.Context.WaitIdle();
             Map.SetImage(sky.Image is { } next ? _images[next.Index].Cube : null);
         }
 
@@ -190,7 +190,7 @@ internal sealed class EnvironmentSky
         }
 
         var sun = new SkyImageSun(data.SunDirection, data.SunRadiance, data.SunCosine);
-        _images.Add((GpuTexture.Cube(_context, data.Faces), sun, content.GetCurrentHashAsUInt64()));
+        _images.Add((GpuTexture.Cube(_device.Gpu, data.Faces), sun, content.GetCurrentHashAsUInt64()));
         return new SkyImageHandle(_images.Count - 1);
     }
 

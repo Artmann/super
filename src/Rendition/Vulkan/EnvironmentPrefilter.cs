@@ -96,7 +96,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
         {
             Width = 1, Height = 1, Kind = TextureKind.Linear, Format = TextureFormat.Rgba16f, Mips = [new byte[8]],
         };
-        _noImage = GpuTexture.Cube(context, [black, black, black, black, black, black]);
+        _noImage = GpuTexture.Cube(gpu, [black, black, black, black, black, black]);
 
         _draw = (new CubeShader<DrawConstants>(device, "environment.comp"),
             [new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler)],

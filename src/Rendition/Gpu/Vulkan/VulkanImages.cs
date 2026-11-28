@@ -5,13 +5,17 @@ namespace Rendition.Gpu.Vulkan;
 
 /// <summary>
 /// The textures the layer makes, and their views. A view goes in the same table as the views adopted from outside the
-/// layer, so bind groups and render passes take either. A new texture is moved to where it rests before it is handed
-/// out, so it can be sampled at once: <see cref="ImageLayout.General"/> for one only compute writes, and
-/// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> for any other.
+/// layer, so bind groups and render passes take either. A texture rests in <see cref="ImageLayout.General"/> when only
+/// compute writes it, and in <see cref="ImageLayout.ShaderReadOnlyOptimal"/> otherwise. One drawn to or written by compute
+/// is moved there before it is handed out, which waits for the GPU; one only copies fill moves on the next recording,
+/// ahead of its writes, so making it during play waits for nothing.
 /// </summary>
 internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<AdoptedView> views) : IDisposable
 {
     private readonly IdTable<VulkanTexture> _textures = new();
+
+    /// <summary>The writes and first moves waiting for the next recording.</summary>
+    public VulkanWrites Writes { get; } = new(context);
 
     public TextureId Create(in TextureDescription description)
     {
@@ -38,7 +42,15 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         api.BindImageMemory(context.Device, image, allocation.Memory, allocation.Offset).Check();
 
         var texture = new VulkanTexture(image, allocation, description, format, []);
-        MoveToResting(texture);
+        if (description.Usage.HasFlag(TextureUsage.RenderTarget) || description.Usage.HasFlag(TextureUsage.Storage))
+        {
+            MoveToResting(texture);
+        }
+        else
+        {
+            Writes.Place(texture);
+        }
+
         return new TextureId(_textures.Add(texture));
     }
 
@@ -47,20 +59,12 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
     {
         var texture = _textures[id.Value];
         var made = texture.Description;
-        int mips = description.Mips == 0 ? made.Mips - description.BaseMip : description.Mips;
-        int layers = description.Layers == 0 ? made.Layers - description.BaseLayer : description.Layers;
-        if (mips <= 0 || layers <= 0 || description.BaseMip + mips > made.Mips || description.BaseLayer + layers > made.Layers)
-        {
-            throw new ArgumentException(
-                $"The view covers mips {description.BaseMip}+{mips} and layers {description.BaseLayer}+{layers}, " +
-                $"but the texture has {made.Mips} mips and {made.Layers} layers.", nameof(description));
-        }
-
+        var (mips, layers) = description.CoverIn(made);
         var info = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo,
             Image = texture.Image,
-            ViewType = layers > 1 || description.Array ? ImageViewType.Type2DArray : ImageViewType.Type2D,
+            ViewType = description.Cube ? ImageViewType.TypeCube : layers > 1 || description.Array ? ImageViewType.Type2DArray : ImageViewType.Type2D,
             Format = texture.Format,
             SubresourceRange = new ImageSubresourceRange(texture.Aspect, (uint)description.BaseMip, (uint)mips, (uint)description.BaseLayer, (uint)layers),
         };
@@ -72,18 +76,22 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         return new ViewId(viewId);
     }
 
-    public Image ImageOf(TextureId id) => _textures[id.Value].Image;
+    public VulkanTexture TextureOf(TextureId id) => _textures[id.Value];
 
-    /// <summary>Destroys the texture and its views at once: the frames that used them must be done.</summary>
+    public void Write(TextureId id, in TextureWrite write, ReadOnlySpan<byte> bytes) => Writes.Write(_textures[id.Value], write, bytes);
+
+    /// <summary>Destroys the texture and its views at once, dropping its waiting writes: the frames that used them must be done.</summary>
     public void Destroy(TextureId id)
     {
         var texture = _textures[id.Value];
         _textures.Remove(id.Value);
+        Writes.Drop(texture);
         Destroy(texture);
     }
 
     public void Dispose()
     {
+        Writes.Dispose();
         foreach (var texture in _textures.Items.ToList())
         {
             Destroy(texture);
@@ -113,6 +121,7 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         };
         context.SubmitAndWait(cmd => api.Transition(cmd, transition,
             (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryReadBit)));
+        texture.Placed = true;
     }
 
     private static ImageUsageFlags UsageOf(in TextureDescription description)
@@ -146,6 +155,9 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
 /// <summary>A texture the layer made: its image, its memory, what it was made as, and the ids of its views.</summary>
 internal sealed record class VulkanTexture(Image Image, GpuAllocation Allocation, TextureDescription Description, Format Format, List<int> Views)
 {
+    /// <summary>Whether the image has been moved from where it was made to where it rests.</summary>
+    public bool Placed { get; set; }
+
     public ImageAspectFlags Aspect => Description.Format == GpuFormat.Depth32Float ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit;
 
     /// <summary>Where the image waits between passes. One only compute writes stays where compute can write it.</summary>

@@ -13,8 +13,16 @@ internal abstract class GpuDevice : IDisposable
     /// <summary>A view of some of <paramref name="texture"/>'s mips and layers, which lives until the texture is destroyed.</summary>
     public abstract ViewId CreateView(TextureId texture, in ViewDescription description);
 
-    /// <summary>Destroys the texture and every view of it, at once: wait for the frames that used it first.</summary>
+    /// <summary>Destroys the texture and every view of it, at once: wait for the frames that used it first. A write still waiting is dropped.</summary>
     public abstract void Destroy(TextureId texture);
+
+    /// <summary>
+    /// Copies <paramref name="bytes"/> into the rows <paramref name="write"/> picks, as WebGPU's <c>queue.writeTexture</c>
+    /// does: the bytes are taken at once, and the copy lands before the next work submitted, so nothing waits for the
+    /// GPU. The texture must be made with <see cref="TextureUsage.CopyDestination"/>; see <see cref="TextureWrite.RowsIn"/>
+    /// for what else throws.
+    /// </summary>
+    public abstract void WriteTexture(TextureId texture, in TextureWrite write, ReadOnlySpan<byte> bytes);
 
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 

@@ -187,6 +187,93 @@ internal readonly record struct TextureDescription(int Width, int Height, GpuFor
 /// <summary>
 /// Which mips and layers of a texture a view covers: <see cref="Mips"/> from <see cref="BaseMip"/> and
 /// <see cref="Layers"/> from <see cref="BaseLayer"/>, where 0 means all that are left. A view of more than one layer is a
-/// 2D array, and so is one layer when <see cref="Array"/> says. The default view covers the whole texture.
+/// 2D array, and so is one layer when <see cref="Array"/> says. A <see cref="Cube"/> view is six layers of a texture made
+/// as a cube, sampled as one. The default view covers the whole texture.
 /// </summary>
-internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, int BaseLayer = 0, int Layers = 0, bool Array = false);
+internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, int BaseLayer = 0, int Layers = 0, bool Array = false)
+{
+    public bool Cube { get; init; }
+
+    /// <summary>
+    /// How many mips and layers the view covers of a texture made as <paramref name="made"/>, throwing, with why, when
+    /// they fall outside it or a cube view isn't six layers of a cube.
+    /// </summary>
+    public (int Mips, int Layers) CoverIn(in TextureDescription made)
+    {
+        int mips = Mips == 0 ? made.Mips - BaseMip : Mips;
+        int layers = Layers == 0 ? made.Layers - BaseLayer : Layers;
+        if (mips <= 0 || layers <= 0 || BaseMip + mips > made.Mips || BaseLayer + layers > made.Layers)
+        {
+            throw new ArgumentException(
+                $"The view covers mips {BaseMip}+{mips} and layers {BaseLayer}+{layers}, " +
+                $"but the texture has {made.Mips} mips and {made.Layers} layers.", "description");
+        }
+
+        CheckCube(made.Cube, layers);
+        return (mips, layers);
+    }
+
+    private void CheckCube(bool madeAsCube, int layers)
+    {
+        if (Cube && (!madeAsCube || layers != 6))
+        {
+            throw new ArgumentException($"A cube view is 6 layers of a texture made as a cube, but this is {layers} layers of one made " +
+                $"{(madeAsCube ? "as" : "not as")} a cube.", "description");
+        }
+    }
+}
+
+/// <summary>
+/// Where <see cref="GpuDevice.WriteTexture"/> puts its bytes: rows <see cref="FirstRow"/> on of one mip of one layer,
+/// <see cref="Rows"/> of them, where 0 means every row left.
+/// </summary>
+internal readonly record struct TextureWrite(int Mip = 0, int Layer = 0, int FirstRow = 0, int Rows = 0)
+{
+    /// <summary>
+    /// How many rows the write covers in a texture made as <paramref name="made"/>, throwing, with why, when it falls
+    /// outside the texture, splits a block row, or <paramref name="byteCount"/> is not the rows' size.
+    /// </summary>
+    public int RowsIn(in TextureDescription made, int byteCount)
+    {
+        if (!made.Usage.HasFlag(TextureUsage.CopyDestination))
+        {
+            throw new InvalidOperationException($"Only a texture made with {nameof(TextureUsage.CopyDestination)} can be written.");
+        }
+
+        int height = Math.Max(made.Height >> Mip, 1);
+        int rows = Rows == 0 ? height - FirstRow : Rows;
+        if (Mip < 0 || Mip >= made.Mips || Layer < 0 || Layer >= made.Layers || FirstRow < 0 || rows <= 0 || FirstRow + rows > height)
+        {
+            throw new ArgumentException(
+                $"Mip {Mip} of layer {Layer}, rows {FirstRow} to {FirstRow + rows}, is outside a texture of {made.Mips} mips and " +
+                $"{made.Layers} layers whose mip {Mip} has {height} rows.", "write");
+        }
+
+        CheckBlocks(made.Format, rows, height);
+        CheckSize(made, rows, byteCount);
+        return rows;
+    }
+
+    private void CheckBlocks(GpuFormat format, int rows, int height)
+    {
+        int block = GpuFormats.BlockRows(format);
+        if (FirstRow % block != 0 || (rows % block != 0 && FirstRow + rows != height))
+        {
+            throw new ArgumentException(
+                $"{format} is in blocks of {block} rows, so a band starts on one and holds whole ones unless it reaches the " +
+                $"bottom, but rows {FirstRow} to {FirstRow + rows} were given.", "write");
+        }
+    }
+
+    private void CheckSize(in TextureDescription made, int rows, int byteCount)
+    {
+        int width = Math.Max(made.Width >> Mip, 1);
+        int size = GpuFormats.Size(made.Format, width, rows);
+        if (byteCount != size)
+        {
+            throw new ArgumentException(
+                $"Rows {FirstRow} to {FirstRow + rows} of mip {Mip} are {width} wide in {made.Format}, which is {size} bytes, " +
+                $"but {byteCount} were given.", "bytes");
+        }
+    }
+}

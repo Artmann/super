@@ -3,29 +3,35 @@ using Silk.NET.Vulkan;
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// Copies waiting to ride the next frame's command buffer, so creating a mesh or texture
-/// during play never waits for the GPU. See "Resource lifetime" in docs/design.md.
+/// Copies into buffers waiting to ride the next frame's command buffer, so creating a mesh during play never waits for
+/// the GPU. Textures go up the same way through <see cref="Gpu.GpuDevice.WriteTexture"/>. See "Resource lifetime" in
+/// docs/design.md.
 /// </summary>
 internal sealed unsafe class UploadQueue(VulkanContext context)
 {
-    private readonly struct Pending(GpuBuffer staging, GpuBuffer? buffer, GpuTexture? texture)
-    {
-        public readonly GpuBuffer Staging = staging;
-        public readonly GpuBuffer? Buffer = buffer;
-        public readonly GpuTexture? Texture = texture;
-    }
+    private readonly record struct Pending(GpuBuffer Staging, GpuBuffer Buffer);
 
     private readonly List<Pending> _pending = [];
 
-    public void Add(GpuBuffer staging, GpuBuffer target) => _pending.Add(new Pending(staging, target, null));
-
-    public void Add(GpuBuffer staging, GpuTexture target) => _pending.Add(new Pending(staging, null, target));
+    public void Add(GpuBuffer staging, GpuBuffer target) => _pending.Add(new Pending(staging, target));
 
     /// <summary>
     /// Drops a buffer's waiting copy, if it has one. A buffer destroyed before its copy
     /// rides a frame must never be copied into, since it could be freed while the copy runs.
     /// </summary>
-    public void Cancel(GpuBuffer target) => Cancel(target, null);
+    public void Cancel(GpuBuffer target)
+    {
+        for (int i = _pending.Count - 1; i >= 0; i--)
+        {
+            var upload = _pending[i];
+            if (upload.Buffer == target)
+            {
+                // Nothing has read the staging buffer yet, so it can go right away.
+                upload.Staging.Dispose();
+                _pending.RemoveAt(i);
+            }
+        }
+    }
 
     /// <summary>Whether a copy into this buffer is still waiting to be recorded. Scans the queue.</summary>
     public bool IsPending(GpuBuffer target)
@@ -41,23 +47,6 @@ internal sealed unsafe class UploadQueue(VulkanContext context)
         return false;
     }
 
-    /// <summary>Drops a texture's waiting copy the same way as <see cref="Cancel(GpuBuffer)"/>.</summary>
-    public void Cancel(GpuTexture target) => Cancel(null, target);
-
-    private void Cancel(GpuBuffer? buffer, GpuTexture? texture)
-    {
-        for (int i = _pending.Count - 1; i >= 0; i--)
-        {
-            var upload = _pending[i];
-            if (upload.Buffer == buffer && upload.Texture == texture)
-            {
-                // Nothing has read the staging buffer yet, so it can go right away.
-                upload.Staging.Dispose();
-                _pending.RemoveAt(i);
-            }
-        }
-    }
-
     /// <summary>
     /// Records every waiting copy and hands the staging buffers to <paramref name="retire"/>,
     /// which must dispose them once the command buffer has run. Allocates nothing.
@@ -69,27 +58,13 @@ internal sealed unsafe class UploadQueue(VulkanContext context)
             return;
         }
 
-        bool anyBuffer = false;
         foreach (var upload in _pending)
         {
-            if (upload.Buffer is { } buffer)
-            {
-                buffer.RecordUpload(cmd, upload.Staging);
-                anyBuffer = true;
-            }
-            else
-            {
-                upload.Texture!.RecordUpload(cmd, upload.Staging);
-            }
-
+            upload.Buffer.RecordUpload(cmd, upload.Staging);
             retire.Add(upload.Staging);
         }
 
-        if (anyBuffer)
-        {
-            RecordBufferBarrier(cmd);
-        }
-
+        RecordBufferBarrier(cmd);
         _pending.Clear();
     }
 

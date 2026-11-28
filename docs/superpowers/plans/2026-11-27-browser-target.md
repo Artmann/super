@@ -755,6 +755,33 @@ Raw layout moves on layer-made images stay until the passes that make them move 
 - [ ] **Step 4: Run the fast tests, the GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: make `CreateView` ignore `BaseLayer`, and give a mip view the texture's full size.
 - [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: make render targets through the GPU layer`.
 
+### Stage 1e4b, Task 1: Textures filled through the layer
+
+**Files:**
+- Create: `src/Rendition/Gpu/Vulkan/VulkanWrites.cs`, `src/Rendition/Gpu/GpuFormats.cs`
+- Modify: `Gpu/GpuDevice.cs`, `Gpu/Descriptions.cs`, `Gpu/Vulkan/VulkanImages.cs`, `VulkanGpu.cs`, `VulkanBridge.cs`, `Vulkan/GpuTexture.cs` (over a layer texture), `UploadQueue.cs` (buffers only), `ChunkPageUploader.cs`, `ChunkBakePool.cs`, `TextureAssets.cs`, `ResourceTable.cs`, `EnvironmentSky.cs`, `EnvironmentPrefilter.cs`, `OverlayPass.cs`, `FrameRecorder.cs`, `SceneStores.cs`; `TextureUploads.cs` and `TextureShape.cs` go
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerWriteGpuTests.cs` (new)
+
+**Interfaces:**
+- `internal readonly record struct TextureWrite(int Mip = 0, int Layer = 0, int FirstRow = 0, int Rows = 0)`, where `Rows` 0 means every row of the mip from `FirstRow`.
+- `GpuDevice.WriteTexture(TextureId, in TextureWrite, ReadOnlySpan<byte>)`, as WebGPU's `queue.writeTexture`: the bytes are copied at once, and the copy lands before the next work submitted. The bytes must be exactly the rows' size, and a band of a block-compressed format starts on a block row and holds whole ones unless it reaches the bottom; otherwise it throws, saying why.
+- `GpuFormats.Size(GpuFormat, int width, int rows)` and `GpuFormats.BlockRows(GpuFormat)`, the layer's own byte sizes.
+- `ViewDescription.Cube`, a view of six layers as a cube.
+- `VulkanGpu.Bridge.RecordWrites(CommandBuffer, List<IDisposable> retire)` records every waiting write and hands its staging to `retire`; `Bridge.FlushWrites()` runs them now and waits. The frame records them where `UploadQueue` recorded textures, and the bake page uploader records its band right after writing it, so a page still goes up a band a frame and is sampled only once its last band has landed.
+- `GpuTexture(VulkanGpu, …)` holds a `TextureId` and a whole `ViewId`, and keeps `Image`, `View`, `Width`, `Height`, `MipCount`, `Layers` and `Format` for the bindless slots and the environment. The constructors that fill a texture at once flush; `TextureAssets` and the bake pages don't.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `A_written_texture_reads_back_as_the_bytes_written`.
+  - `A_band_write_leaves_the_rows_outside_it_as_they_were`: rows 1 to 2 of a 4-row texture are written over, rows 0 and 3 keep the first write.
+  - `A_write_to_one_mip_of_one_layer_leaves_the_others_as_they_were`.
+  - `A_texture_made_for_writes_is_ready_to_sample_once_the_writes_are_recorded`: no wait when it is made, 0 validation messages.
+  - `Destroying_a_texture_before_its_write_lands_drops_the_write`: 0 validation messages.
+  - `A_write_of_the_wrong_size_throws` and `A_band_that_splits_a_block_row_throws`, which check the messages.
+- [ ] **Step 2: Run them.** Expected: they fail to compile.
+- [ ] **Step 3: Write `VulkanWrites`,** then move `GpuTexture` and its makers onto the layer and delete `TextureUploads`.
+- [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: drop `FirstRow` from the copy, and keep a destroyed texture's writes.
+- [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: fill textures through the GPU layer`.
+
 ---
 
 ## Stage 0 findings

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -33,9 +35,9 @@ internal sealed class ChunkBakePool : IDisposable
     private int _frame;
 
     /// <param name="unreadable">Told, on the render thread, of each file that couldn't be read, checked or put on the GPU: the file, what went wrong ("can't be read" or "can't go on the GPU") and why.</param>
-    public ChunkBakePool(VulkanContext context, ResourceTable resources, long uploadBudget, Action<string, string, string> unreadable)
+    public ChunkBakePool(VulkanGpu gpu, ResourceTable resources, long uploadBudget, Action<string, string, string> unreadable)
     {
-        _uploads = new PageUploads(context, resources, uploadBudget);
+        _uploads = new PageUploads(gpu, resources, uploadBudget);
         _held = new HeldBakes(_uploads);
         _unreadable = unreadable;
     }
@@ -218,30 +220,30 @@ internal sealed class ChunkBakePool : IDisposable
         public (ulong LightHash, int Channel)[] Channels { get; internal set; } = [];
 
         // Makes an image for each of the bake's pages, for the uploads to fill.
-        internal void AddPages(VulkanContext context, LightBakeFile bake)
+        internal void AddPages(VulkanGpu gpu, LightBakeFile bake)
         {
             var transfer = bake.Transfer!;
-            AddPage(context, transfer.SkyRed, 0);
-            AddPage(context, transfer.SkyGreen, 1);
-            AddPage(context, transfer.SkyBlue, 2);
-            AddPage(context, transfer.Sun, 3);
-            AddPage(context, transfer.SunTint, 4);
+            AddPage(gpu, transfer.SkyRed, 0);
+            AddPage(gpu, transfer.SkyGreen, 1);
+            AddPage(gpu, transfer.SkyBlue, 2);
+            AddPage(gpu, transfer.Sun, 3);
+            AddPage(gpu, transfer.SunTint, 4);
             if (bake.Irradiance is { Count: 1 } irradiance)
             {
-                AddPage(context, irradiance[0], Irradiance);
-                AddPage(context, bake.Direction![0], Direction);
+                AddPage(gpu, irradiance[0], Irradiance);
+                AddPage(gpu, bake.Direction![0], Direction);
             }
 
             if (bake.Mask.Count == 1)
             {
-                AddPage(context, bake.Mask[0], Mask);
+                AddPage(gpu, bake.Mask[0], Mask);
             }
         }
 
-        private void AddPage(VulkanContext context, LightBakePage source, int role)
+        private void AddPage(VulkanGpu gpu, LightBakePage source, int role)
         {
-            var texture = new GpuTexture(context, new TextureShape(source.Width, source.Height, TextureKind.Linear, 1,
-                Format: BakePages.Format(source.Format)));
+            var texture = new GpuTexture(gpu, new TextureDescription(
+                source.Width, source.Height, GpuTexture.FormatOf(BakePages.Format(source.Format), TextureKind.Linear), TextureUsage.CopyDestination));
             Pages.Add(new Page(source, texture, role));
         }
 
@@ -510,9 +512,9 @@ internal sealed class ChunkBakePool : IDisposable
     /// The bakes whose pages are going up, a share each frame, and how many have every page up. Also lets a bake's pages
     /// go, since only it knows which reached the material table.
     /// </summary>
-    private sealed class PageUploads(VulkanContext context, ResourceTable resources, long budget)
+    private sealed class PageUploads(VulkanGpu gpu, ResourceTable resources, long budget)
     {
-        private readonly ChunkPageUploader _uploader = new(context, resources, budget);
+        private readonly ChunkPageUploader _uploader = new(gpu, resources, budget);
         private readonly List<Entry> _uploading = [];
 
         public long Budget
@@ -532,7 +534,7 @@ internal sealed class ChunkBakePool : IDisposable
         {
             try
             {
-                entry.AddPages(context, bake);
+                entry.AddPages(gpu, bake);
             }
             catch
             {

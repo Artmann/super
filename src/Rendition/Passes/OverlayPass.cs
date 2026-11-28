@@ -54,7 +54,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         _context.WaitIdle();
         _atlasGroup.Dispose();
         _atlas?.Dispose();
-        _atlas = new GpuTexture(_context, data);
+        _atlas = new GpuTexture(_gpu, data);
         _atlasGroup.Make(_pipeline, 0, [("atlas", _atlas.View)]);
     }
 

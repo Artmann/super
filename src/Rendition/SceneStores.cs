@@ -21,7 +21,7 @@ internal sealed class SceneStores
         Kit = new DescriptorKit(Context);
         Gpu = new VulkanGpu(Context);
         Frames = new FrameSlots(Context, Kit);
-        Resources = new ResourceTable(Context);
+        Resources = new ResourceTable(Context, Gpu);
         Retired = new RetiredResources(Ring, Meshes, Resources);
         if (Context.CanTrace)
         {
@@ -88,12 +88,13 @@ internal sealed class SceneStores
 
     /// <summary>
     /// Frees the GPU layer, the bindless table, the meshes, the frame slots and the shared samplers, but not the
-    /// device. The passes go first, so nothing drawn through the layer is left.
+    /// device. The passes go first, so nothing drawn through the layer is left, and the table before the layer, as its
+    /// textures are the layer's.
     /// </summary>
     public void DisposeStores()
     {
-        Gpu.Dispose();
         Resources.Dispose();
+        Gpu.Dispose();
         Meshes.Dispose();
         Frames.Dispose();
         Kit.Dispose();

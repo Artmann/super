@@ -35,6 +35,8 @@ internal sealed unsafe class VulkanGpu : GpuDevice
 
     public override void Destroy(TextureId texture) => _images.Destroy(texture);
 
+    public override void WriteTexture(TextureId texture, in TextureWrite write, ReadOnlySpan<byte> bytes) => _images.Write(texture, write, bytes);
+
     /// <summary>What lets code that isn't on the layer yet use it, and the layer use what that code made.</summary>
     public VulkanBridge Bridge { get; }
 

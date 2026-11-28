@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -17,7 +18,7 @@ internal sealed unsafe class ResourceTable : IDisposable
     /// <summary>Fragment shaders draw with the table; compute shaders that trace rays read it for what they hit.</summary>
     private const ShaderStageFlags Stages = ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit;
 
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
 
     // Trilinear, anisotropic samplers: one that repeats past the edges, and one that clamps to them for masks, which
     // are atlases of islands: at the texture's edge an island must not pick up the far side.
@@ -55,9 +56,9 @@ internal sealed unsafe class ResourceTable : IDisposable
                 $"This GPU allows {perSetDescriptors} descriptors in one set, too few for the renderer's table of every texture.");
     }
 
-    public ResourceTable(VulkanContext context)
+    public ResourceTable(VulkanContext context, VulkanGpu gpu)
     {
-        _context = context;
+        _device = (context, gpu);
         var properties11 = new PhysicalDeviceVulkan11Properties { SType = StructureType.PhysicalDeviceVulkan11Properties };
         var properties2 = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &properties11 };
         context.Api.GetPhysicalDeviceProperties2(context.PhysicalDevice, &properties2);
@@ -76,7 +77,7 @@ internal sealed unsafe class ResourceTable : IDisposable
         var white = AddTexture(SolidTexture(255, 255, 255));
         Defaults = new MaterialDefaults(
             white, AddTexture(SolidTexture(128, 128, 255)), AddTexture(SolidTexture(128, 128, 128)),
-            AddTextureArray(new GpuTexture(context, [SolidTexture(255, 255, 255)])));
+            AddTextureArray(new GpuTexture(gpu, [SolidTexture(255, 255, 255)])));
         Textures.Fallback = white.Index;
         TextureArrays.Fallback = Defaults.WhiteArray.Index;
 
@@ -155,7 +156,7 @@ internal sealed unsafe class ResourceTable : IDisposable
         new(Textures.Add(texture, edges == TextureEdges.Clamp));
 
     /// <summary>Waits for the GPU, so call this while loading rather than during a frame.</summary>
-    public TextureHandle AddTexture(TextureData data) => AddTexture(new GpuTexture(_context, data));
+    public TextureHandle AddTexture(TextureData data) => AddTexture(new GpuTexture(_device.Gpu, data));
 
     /// <summary>Takes a slot for a texture array, the same way as <see cref="AddTexture(GpuTexture, TextureEdges)"/>.</summary>
     public TextureArrayHandle AddTextureArray(GpuTexture texture) => new(TextureArrays.Add(texture));
@@ -165,10 +166,10 @@ internal sealed unsafe class ResourceTable : IDisposable
         Textures.Dispose();
         TextureArrays.Dispose();
         _materialBuffer.Dispose();
-        _context.Api.DestroyDescriptorPool(_context.Device, _pool, null);
-        _context.Api.DestroyDescriptorSetLayout(_context.Device, Layout, null);
-        _context.Api.DestroySampler(_context.Device, _samplers.Repeat, null);
-        _context.Api.DestroySampler(_context.Device, _samplers.Clamp, null);
+        _device.Context.Api.DestroyDescriptorPool(_device.Context.Device, _pool, null);
+        _device.Context.Api.DestroyDescriptorSetLayout(_device.Context.Device, Layout, null);
+        _device.Context.Api.DestroySampler(_device.Context.Device, _samplers.Repeat, null);
+        _device.Context.Api.DestroySampler(_device.Context.Device, _samplers.Clamp, null);
     }
 
     private static TextureData SolidTexture(byte r, byte g, byte b) => new()

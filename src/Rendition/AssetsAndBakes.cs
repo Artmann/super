@@ -23,7 +23,7 @@ internal static class AssetsAndBakes
 
         // Bakes are asked through this, so a bake that can't be read counts as missing until the store reloads.
         var readableBakes = new ReadableBakes();
-        var chunkPool = new ChunkBakePool(context, resources, ChunkBakePool.ChunkUploadBudget, readableBakes.ChunkUnreadable);
+        var chunkPool = new ChunkBakePool(stores.Gpu, resources, ChunkBakePool.ChunkUploadBudget, readableBakes.ChunkUnreadable);
         var areaInputs = new AreaInputs(stores.Meshes.PartBounds, () => sky.Hash);
         var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy);
         var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake);
@@ -31,7 +31,7 @@ internal static class AssetsAndBakes
             stores.Meshes, resources, areaInputs);
         background = new BackgroundBakes((context, stores.Gpu), stores.Ring, retired, bakeJobs,
             new BackgroundBakes.BakeWants(frameBakes.Resolver, readableBakes, areaInputs.Lights));
-        var baking = new RendererBaking((context, stores.Uploads, sky), frameBakes, (bakeJobs, background, chunkPool));
+        var baking = new RendererBaking((stores, sky), frameBakes, (bakeJobs, background, chunkPool));
 
         var assets = new RendererAssets(new MeshAssets(stores, StopBakesThat),
             textures, new MaterialAssets(stores, StopBakesThat, stages.OpaqueStage.Pass, textures));

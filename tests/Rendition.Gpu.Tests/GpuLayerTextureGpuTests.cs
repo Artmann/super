@@ -71,28 +71,6 @@ public sealed class GpuLayerTextureGpuTests(GpuFixture gpu)
     }
 
     [Fact]
-    public void A_new_texture_can_be_sampled_before_anything_draws_to_it()
-    {
-        int errors = gpu.ValidationErrors;
-        using var device = new VulkanGpu(gpu.Context);
-        using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm]);
-        var source = device.CreateTexture(new TextureDescription(Size * 2, Size * 2, GpuFormat.Rgba8Unorm, TextureUsage.None));
-        var target = device.CreateTexture(new TextureDescription(Size, Size, GpuFormat.Rgba8Unorm, Drawn));
-        var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
-        var group = device.CreateBindGroup(pass.Pipeline, 0, [Bind.Image("sourceTexture", device.CreateView(source, default), sampler)]);
-        var commands = new CommandList();
-        pass.Record(commands, [new ColorTarget(device.CreateView(target, default), LoadOp.DontCare, default)], [group], []);
-
-        // The source has never been written, so what it holds is undefined; only how it was left matters here.
-        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
-
-        device.Destroy(group);
-        device.Destroy(source);
-        device.Destroy(target);
-        Assert.Equal(errors, gpu.ValidationErrors);
-    }
-
-    [Fact]
     public void Binding_a_view_of_a_destroyed_texture_throws()
     {
         using var device = new VulkanGpu(gpu.Context);

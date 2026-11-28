@@ -14,19 +14,18 @@ public sealed class RendererBaking
     /// <summary>The longest <see cref="FadeSeconds"/> can be.</summary>
     public const float MaxFadeSeconds = 10f;
 
-    private readonly VulkanContext _context;
-    private readonly UploadQueue _uploads;
+    private readonly SceneStores _stores;
     private readonly EnvironmentSky _sky;
 
     // The view's lights with the sun coloured by the physical sky's air; see SkyModel.Tinted.
     private DirectionalLight[] _tintedLights = [];
 
     internal RendererBaking(
-        (VulkanContext Context, UploadQueue Uploads, EnvironmentSky Sky) gpu,
+        (SceneStores Stores, EnvironmentSky Sky) gpu,
         FrameBakes frameBakes,
         (BakeJobs Jobs, BackgroundBakes Background, ChunkBakePool Chunks) work)
     {
-        (_context, _uploads, _sky) = gpu;
+        (_stores, _sky) = gpu;
         Frame = frameBakes;
         (Jobs, Background, ChunkBakes) = work;
     }
@@ -159,9 +158,10 @@ public sealed class RendererBaking
     // done, and the view's sky drawn.
     private void SettleForBake(in FrameView view)
     {
-        _context.WaitIdle();
+        _stores.Context.WaitIdle();
         Background.DropAll();
-        _uploads.Flush();
+        _stores.Uploads.Flush();
+        _stores.Gpu.Bridge.FlushWrites();
         _sky.Follow(view, view.Off);
         _sky.Flush();
     }
