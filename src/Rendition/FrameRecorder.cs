@@ -86,7 +86,6 @@ internal sealed unsafe class FrameRecorder(
         };
         stores.Context.Api.BeginCommandBuffer(cmd, &beginInfo).Check();
         var retiring = stores.Retired.AfterRecording;
-        stores.Uploads.Record(cmd, retiring.FreedOthers);
         stores.Gpu.Bridge.RecordWrites(cmd, retiring.FreedOthers);
         // The chunk bakes no copy named this frame are let go once it is done.
         baking.ChunkBakes.Record(cmd, retiring.FreedTextures, retiring.FreedOthers);

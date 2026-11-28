@@ -12,17 +12,17 @@ internal sealed class VulkanBridge(
     (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted,
     VulkanBindGroups groups,
     IdTable<VulkanPipeline> pipelines,
-    VulkanImages images,
+    (VulkanImages Images, VulkanBuffers Buffers) memory,
     VulkanPlayer player)
 {
     /// <summary>
     /// A texture that rests in <paramref name="rests"/> rather than where its usage says, because code that isn't on
     /// the layer yet moves it, such as the probe cubes, which compute blurs in place. It is moved there when it is made.
     /// </summary>
-    public TextureId CreateTexture(in TextureDescription description, ImageLayout rests) => images.Create(description, rests);
+    public TextureId CreateTexture(in TextureDescription description, ImageLayout rests) => memory.Images.Create(description, rests);
 
     /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
-    public Image ImageOf(TextureId texture) => images.TextureOf(texture).Image;
+    public Image ImageOf(TextureId texture) => memory.Images.TextureOf(texture).Image;
 
     /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
     public ImageView HandleOf(ViewId view) => adopted.Views[view.Value].View;
@@ -69,27 +69,51 @@ internal sealed class VulkanBridge(
     public Pipeline Current(PipelineId pipeline) => pipelines[pipeline.Value].Pipeline.Handle;
 
     /// <summary>
-    /// Records every waiting <see cref="GpuDevice.WriteTexture"/>, and the first moves of textures made since, into
-    /// <paramref name="cmd"/> ahead of what reads them, and hands their staging buffers to <paramref name="retire"/>, which
-    /// disposes them once the command buffer has run. Each frame records them before its passes.
+    /// A buffer with <paramref name="extra"/> usage the layer has no word for, such as being read by an acceleration
+    /// structure build. It goes once tracing is on the layer, or stays Vulkan-only.
     /// </summary>
-    public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire) => images.Writes.Record(cmd, retire);
+    public BufferId CreateBuffer(in BufferDescription description, BufferUsageFlags extra) => memory.Buffers.Create(description, extra);
+
+    /// <summary>The Vulkan buffer the layer made for <paramref name="buffer"/>, for code that only runs on Vulkan, such as tracing.</summary>
+    public GpuBuffer BufferOf(BufferId buffer) => memory.Buffers.BufferOf(buffer);
+
+    /// <summary>Whether a <see cref="GpuDevice.WriteBuffer"/> into <paramref name="buffer"/> waits for the next recording.</summary>
+    public bool Writing(BufferId buffer) => memory.Buffers.Writing(buffer);
+
+    /// <summary>
+    /// Records every waiting <see cref="GpuDevice.WriteBuffer"/> and <see cref="GpuDevice.WriteTexture"/>, and the first
+    /// moves of textures made since, into <paramref name="cmd"/> ahead of what reads them, and hands their staging
+    /// buffers to <paramref name="retire"/>, which disposes them once the command buffer has run. Each frame records them
+    /// before its passes.
+    /// </summary>
+    public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire)
+    {
+        memory.Buffers.Record(cmd, retire);
+        memory.Images.Writes.Record(cmd, retire);
+    }
 
     /// <summary>
     /// Runs every waiting write now and waits for it, for a texture filled before anything else is recorded. Only between
     /// frames: a texture placed by the frame being recorded counts as placed before that frame runs.
     /// </summary>
-    public void FlushWrites() => images.Writes.Flush();
+    public void FlushWrites()
+    {
+        memory.Buffers.Flush();
+        memory.Images.Writes.Flush();
+    }
 
     /// <summary>How many writes, and first moves of textures made only for writes, wait for the next recording.</summary>
-    public int WaitingWrites => images.Writes.Count;
+    public int WaitingWrites => memory.Buffers.Count + memory.Images.Writes.Count;
 
     /// <summary>
     /// Drops the writes waiting for <paramref name="texture"/>, which nothing will sample again but which is destroyed
     /// only once the frames in flight are done, so the next frame must not copy into it. WebGPU needs no such call, as a
     /// texture destroyed there outlives the work that uses it.
     /// </summary>
-    public void DropWrites(TextureId texture) => images.Writes.Drop(images.TextureOf(texture));
+    public void DropWrites(TextureId texture) => memory.Images.Writes.Drop(memory.Images.TextureOf(texture));
+
+    /// <summary>Drops the writes waiting for <paramref name="buffer"/>, for the same reason as <see cref="DropWrites(TextureId)"/>, such as a destroyed mesh's.</summary>
+    public void DropWrites(BufferId buffer) => memory.Buffers.Drop(buffer);
 
     /// <summary>Records <paramref name="commands"/> into <paramref name="into"/>, which the caller submits.</summary>
     public void Play(CommandList commands, CommandBuffer into) => player.Play(commands, into);

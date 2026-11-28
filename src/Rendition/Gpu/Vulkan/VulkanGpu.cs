@@ -11,31 +11,37 @@ namespace Rendition.Gpu.Vulkan;
 internal sealed unsafe class VulkanGpu : GpuDevice
 {
     private readonly VulkanContext _context;
-    // What was adopted from outside the layer, which bind groups and the player look up by id.
-    private readonly (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) _adopted = (new(), new());
-    // The samplers, and the one made for each description. The layer has no way to destroy a sampler, so each
+    // What the layer made for each id of these kinds. The layer has no way to destroy a sampler, so each sampler
     // description is made once and handed out again.
-    private readonly (IdTable<Sampler> Made, Dictionary<SamplerDescription, SamplerId> Ids) _samplers = (new(), []);
-    // What the layer made for each id of these kinds.
-    private readonly (IdTable<VulkanShader> Shaders, IdTable<VulkanPipeline> Pipelines) _made = (new(), new());
+    private readonly (IdTable<VulkanShader> Shaders, IdTable<VulkanPipeline> Pipelines, IdTable<Sampler> Samplers, Dictionary<SamplerDescription, SamplerId> SamplerIds) _made =
+        (new(), new(), new(), []);
     private readonly (VulkanBindGroups Groups, VulkanQuerySets Queries) _sets;
-    private readonly VulkanImages _images;
+    // The textures and buffers the layer made, which go into the tables of what was adopted from outside it, so bind
+    // groups and the player find both by id.
+    private readonly (VulkanImages Images, VulkanBuffers Buffers) _memory;
 
     public VulkanGpu(VulkanContext context)
     {
         _context = context;
-        _sets = (new VulkanBindGroups(context, _adopted, _samplers.Made), new VulkanQuerySets(context));
-        _images = new VulkanImages(context, _adopted.Views);
-        Bridge = new VulkanBridge(_adopted, _sets.Groups, _made.Pipelines, _images, new VulkanPlayer(context.Api, _adopted, _made.Pipelines, _sets));
+        (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
+        _sets = (new VulkanBindGroups(context, adopted, _made.Samplers), new VulkanQuerySets(context));
+        _memory = (new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers));
+        Bridge = new VulkanBridge(adopted, _sets.Groups, _made.Pipelines, _memory, new VulkanPlayer(context.Api, adopted, _made.Pipelines, _sets));
     }
 
-    public override TextureId CreateTexture(in TextureDescription description) => _images.Create(description);
+    public override TextureId CreateTexture(in TextureDescription description) => _memory.Images.Create(description);
 
-    public override ViewId CreateView(TextureId texture, in ViewDescription description) => _images.CreateView(texture, description);
+    public override ViewId CreateView(TextureId texture, in ViewDescription description) => _memory.Images.CreateView(texture, description);
 
-    public override void Destroy(TextureId texture) => _images.Destroy(texture);
+    public override void Destroy(TextureId texture) => _memory.Images.Destroy(texture);
 
-    public override void WriteTexture(TextureId texture, in TextureWrite write, ReadOnlySpan<byte> bytes) => _images.Write(texture, write, bytes);
+    public override void WriteTexture(TextureId texture, in TextureWrite write, ReadOnlySpan<byte> bytes) => _memory.Images.Write(texture, write, bytes);
+
+    public override BufferId CreateBuffer(in BufferDescription description) => _memory.Buffers.Create(description);
+
+    public override void WriteBuffer(BufferId buffer, long offset, ReadOnlySpan<byte> bytes) => _memory.Buffers.Write(buffer, offset, bytes);
+
+    public override void Destroy(BufferId buffer) => _memory.Buffers.Destroy(buffer);
 
     /// <summary>What lets code that isn't on the layer yet use it, and the layer use what that code made.</summary>
     public VulkanBridge Bridge { get; }
@@ -43,7 +49,7 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     /// <summary>A sampler as <paramref name="description"/> says: the same one for the same description, which lives as long as the device.</summary>
     public override SamplerId CreateSampler(in SamplerDescription description)
     {
-        if (_samplers.Ids.TryGetValue(description, out var made))
+        if (_made.SamplerIds.TryGetValue(description, out var made))
         {
             return made;
         }
@@ -62,8 +68,8 @@ internal sealed unsafe class VulkanGpu : GpuDevice
             MaxLod = description.Mipmapped ? Vk.LodClampNone : 0f,
         };
         _context.Api.CreateSampler(_context.Device, &info, null, out var sampler).Check();
-        var id = new SamplerId(_samplers.Made.Add(sampler));
-        _samplers.Ids[description] = id;
+        var id = new SamplerId(_made.Samplers.Add(sampler));
+        _made.SamplerIds[description] = id;
         return id;
     }
 
@@ -154,13 +160,14 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     {
         _sets.Groups.Dispose();
         _sets.Queries.Dispose();
-        _images.Dispose();
+        _memory.Images.Dispose();
+        _memory.Buffers.Dispose();
         foreach (var pipeline in _made.Pipelines.Items)
         {
             pipeline.Destroy(_context);
         }
 
-        foreach (var sampler in _samplers.Made.Items)
+        foreach (var sampler in _made.Samplers.Items)
         {
             _context.Api.DestroySampler(_context.Device, sampler, null);
         }

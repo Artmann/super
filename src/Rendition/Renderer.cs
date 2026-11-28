@@ -133,7 +133,6 @@ public sealed class Renderer : IDisposable
     {
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
         stores.Context.WaitIdle();
-        stores.Uploads.Discard();
         Baking.Background.DropAll();
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {

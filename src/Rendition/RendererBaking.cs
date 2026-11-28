@@ -160,7 +160,6 @@ public sealed class RendererBaking
     {
         _stores.Context.WaitIdle();
         Background.DropAll();
-        _stores.Uploads.Flush();
         _stores.Gpu.Bridge.FlushWrites();
         _sky.Follow(view, view.Off);
         _sky.Flush();

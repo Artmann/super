@@ -188,6 +188,27 @@ internal readonly record struct TextureDescription(int Width, int Height, GpuFor
     public bool Volume { get; init; }
 }
 
+/// <summary>What a buffer is for, as WebGPU's usages say.</summary>
+[Flags]
+internal enum BufferUsage
+{
+    None = 0,
+    Vertex = 1,
+    Index = 2,
+    Uniform = 4,
+    Storage = 8,
+
+    /// <summary>Holds the arguments of indirect draws.</summary>
+    Indirect = 16,
+    CopySource = 32,
+
+    /// <summary>Copied into, which <see cref="GpuDevice.WriteBuffer"/> needs.</summary>
+    CopyDestination = 64,
+}
+
+/// <summary>A buffer of <see cref="Size"/> bytes in the GPU's own memory.</summary>
+internal readonly record struct BufferDescription(long Size, BufferUsage Usage);
+
 /// <summary>
 /// Which mips and layers of a texture a view covers: <see cref="Mips"/> from <see cref="BaseMip"/> and
 /// <see cref="Layers"/> from <see cref="BaseLayer"/>, where 0 means all that are left. A view of more than one layer is a

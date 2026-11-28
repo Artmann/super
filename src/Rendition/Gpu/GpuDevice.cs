@@ -24,6 +24,21 @@ internal abstract class GpuDevice : IDisposable
     /// </summary>
     public abstract void WriteTexture(TextureId texture, in TextureWrite write, ReadOnlySpan<byte> bytes);
 
+    /// <summary>A buffer as <paramref name="description"/> says, in the GPU's own memory. What it holds at first is undefined.</summary>
+    public abstract BufferId CreateBuffer(in BufferDescription description);
+
+    /// <summary>
+    /// Copies <paramref name="bytes"/> into the buffer from <paramref name="offset"/>, as WebGPU's <c>queue.writeBuffer</c>
+    /// does: the bytes are taken at once, and the copy lands before the next work submitted, after the work before it
+    /// has read the buffer, so nothing waits for the GPU. The buffer must be made with
+    /// <see cref="BufferUsage.CopyDestination"/>, and the offset and length are whole 4-byte words that fit; otherwise
+    /// it throws.
+    /// </summary>
+    public abstract void WriteBuffer(BufferId buffer, long offset, ReadOnlySpan<byte> bytes);
+
+    /// <summary>Destroys the buffer at once: wait for the frames that used it first. A write still waiting is dropped.</summary>
+    public abstract void Destroy(BufferId buffer);
+
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 
     /// <summary>A compiled shader from the shaders folder, such as <c>tonemap.frag</c>, with the names of its bindings.</summary>

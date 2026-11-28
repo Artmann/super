@@ -5294,8 +5294,8 @@ them. WebGPU has no layouts, so the browser needs no such call.
 `GpuDevice.WriteTexture(id, TextureWrite, bytes)` fills one mip of one layer, or a band of a
 single-mip texture's rows from `FirstRow`, as WebGPU's `writeTexture` does. The bytes are copied
 into a staging buffer of their own at once, so the caller may reuse them. The copy lands on the
-next frame: `FrameRecorder` calls `VulkanGpu.Bridge.RecordWrites` right after the buffer uploads,
-which records every waiting move and copy in the order they were asked for, each copy moving
+next frame: `FrameRecorder` calls `VulkanGpu.Bridge.RecordWrites` first, which records the
+waiting buffer writes (see "Buffers the layer makes") and then every waiting move and copy in the order they were asked for, each copy moving
 its mip and layer to `TransferDstOptimal` and back, and hands the staging buffers to the frame's
 retire list. The copy waits only for the vertex, fragment, compute and copy stages before it,
 and only those wait for it, so a frame that writes still overlaps the one before it.
@@ -5308,6 +5308,29 @@ because the frame resizes it before it records the copies into it.
 
 A bake page let go in the frame its bake was read has its placement dropped too, since the
 frame that would record it runs after the page is freed.
+
+### Buffers the layer makes
+
+`GpuDevice.CreateBuffer(BufferDescription)` makes a buffer in the GPU's own memory from a size and
+`BufferUsage` flags. It goes into the same table as adopted buffers, so bind groups and the player
+find it by id the same way. `Bridge.CreateBuffer(description, extra)` adds Vulkan usage the layer
+has no word for, such as being read by an acceleration structure build, and `Bridge.BufferOf`
+hands baking and tracing the `GpuBuffer` behind the id. `Destroy(BufferId)` frees it at once, so
+the caller waits for the frames that used it, as with textures.
+
+`GpuDevice.WriteBuffer(id, offset, bytes)` works like WebGPU's `writeBuffer`: the bytes go into a
+staging buffer of their own at once, and the copy lands at the start of the next frame, ahead of
+the texture writes. The buffer must be made with `CopyDestination`, and the offset and length must
+be whole 4-byte words that fit, which Vulkan doesn't need but WebGPU does, so a write that would
+fail in the browser fails on the desktop too. The copies sit between two barriers. The first
+waits for everything that reads buffers in the frames before, so a write into a buffer the last
+frame drew from doesn't land under it. The second makes the bytes visible to the same readers.
+Where the device can trace, those readers include the acceleration structure build and the trace
+stages. `Bridge.Writing(id)` says whether a write still waits, and `Bridge.DropWrites(id)` drops
+the waiting writes of a buffer that is about to go, such as a destroyed mesh's.
+
+A mesh is two such buffers, `Mesh.VertexBuffer` and `Mesh.IndexBuffer`, and its `Dispose`
+destroys them, so the meshes are freed before the layer.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
 and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
@@ -5401,8 +5424,9 @@ may wait for the GPU.
 Uploads ride the next frame. `Renderer.Assets` (`RendererAssets`) hands meshes to `MeshAssets`, textures
 and the overlay's atlas to `TextureAssets`, and materials and surface shaders to `MaterialAssets`, which checks
 each material with `MaterialChecks`. `CreateMesh`, `CreateDrawItem`, `CreateTexture` and
-`CreateTextureArray` copy their bytes into a staging buffer and queue the copy: a mesh's in
-`UploadQueue`, a texture's with `GpuDevice.WriteTexture` (see "Writing textures"). The next
+`CreateTextureArray` copy their bytes into a staging buffer and queue the copy: a mesh's with
+`GpuDevice.WriteBuffer` (see "Buffers the layer makes"), a texture's with `GpuDevice.WriteTexture`
+(see "Writing textures"). The next
 `Render` records every queued copy, with its layout transitions, at the start of its command
 buffer, so a resource made before a `Render` is drawable in that same frame. The staging buffer is retired through the
 destroy queue below. `SetEnvironment` rides the next frame too (see "Environment
@@ -6493,17 +6517,17 @@ being recorded may still use it. A barrier follows each build, from the build's 
 acceleration structure reads and writes at the build stage. That covers the next build reusing the
 scratch buffer and the top-level build that reads the structure.
 
-A mesh's bytes arrive through `UploadQueue`. Where the device can trace, the upload barrier also
+A mesh's bytes arrive through `GpuDevice.WriteBuffer`. Where the device can trace, the write barrier also
 covers the acceleration structure build stage, so a build later in the same command buffer reads
 the uploaded bytes, not what was in the buffer before. It also covers storage reads in the stages
 that trace (`RayTracing.TraceStages`, compute for now), because a hit fetches its triangle's
 indices and vertices through the buffers' addresses. A texture's upload likewise ends its layout
 transition with those stages among the sampled readers, so a mesh or texture created this frame can
 be traced this frame. Where the device can't trace, both barriers name only the raster stages. `BottomLevel` throws if the mesh's vertex
-or index copy is still waiting in the queue (`UploadQueue.IsPending`), rather than caching a
+or index copy is still waiting (`Bridge.Writing`), rather than caching a
 structure built from empty memory. Inside `Render` that never happens, because the frame's uploads
 are the first thing recorded. A caller that builds in its own `SubmitAndWait` straight after
-`CreateMesh` has to render a frame or flush uploads first.
+`CreateMesh` has to render a frame or call `Bridge.FlushWrites` first.
 
 `DestroyMesh` calls `Forget`, which drops the mesh's structures at once, since its handle may be
 handed to another mesh. The structures and their buffers are added to the same destroy slot as the

@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -17,11 +17,8 @@ internal sealed class MeshAssets(
     /// <summary>See <see cref="RendererAssets.CreateMesh"/>.</summary>
     public MeshHandle Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
-        var traceInput = GpuBuffer.TraceInput(stores.Context);
-        var vertexBuffer = GpuBuffer.CreateDeviceLocalStaged(stores.Context, vertices, BufferUsageFlags.VertexBufferBit | traceInput, out var vertexStaging);
-        stores.Uploads.Add(vertexStaging, vertexBuffer);
-        var indexBuffer = GpuBuffer.CreateDeviceLocalStaged(stores.Context, indices, BufferUsageFlags.IndexBufferBit | traceInput, out var indexStaging);
-        stores.Uploads.Add(indexStaging, indexBuffer);
+        var vertexBuffer = Upload(MemoryMarshal.AsBytes(vertices), BufferUsage.Vertex);
+        var indexBuffer = Upload(MemoryMarshal.AsBytes(indices), BufferUsage.Index);
         return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, (uint)indices.Length)
         {
             CumulativeAreas = LightmapLayout.CumulativeAreas(vertices, indices),
@@ -36,8 +33,8 @@ internal sealed class MeshAssets(
 
         // A mesh made this frame may still be waiting for its bytes. That copy must not
         // run into a buffer that is about to be freed.
-        stores.Uploads.Cancel(live.Vertices);
-        stores.Uploads.Cancel(live.Indices);
+        stores.Gpu.Bridge.DropWrites(live.VertexBuffer);
+        stores.Gpu.Bridge.DropWrites(live.IndexBuffer);
         stores.Retired.AfterLastSubmitted.FreedMeshes.Add(live);
 
         // A background bake still tracing it would read freed buffers.
@@ -89,4 +86,12 @@ internal sealed class MeshAssets(
 
     /// <summary>See <see cref="RendererAssets.BoundsOf"/>.</summary>
     public BakeSphere BoundsOf(DetailHandle detail) => stores.Meshes.PartBounds(detail);
+
+    // A buffer the next frame fills with the bytes. Where the device can trace, acceleration structure builds read it too.
+    private BufferId Upload(ReadOnlySpan<byte> bytes, BufferUsage usage)
+    {
+        var buffer = stores.Gpu.Bridge.CreateBuffer(new BufferDescription(bytes.Length, usage | BufferUsage.CopyDestination), GpuBuffer.TraceInput(stores.Context));
+        stores.Gpu.WriteBuffer(buffer, 0, bytes);
+        return buffer;
+    }
 }

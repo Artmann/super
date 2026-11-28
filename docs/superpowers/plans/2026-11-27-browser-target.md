@@ -824,6 +824,42 @@ A survey on 2026-11-28 found that the target remakes (`FrameTargets`, fog, cloud
 - [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: free the old atlas at once, and skip the in-place write.
 - [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `perf: swap the overlay atlas without waiting for the GPU`.
 
+### Stage 1e5: buffers through the layer, in four parts
+
+A survey on 2026-11-28 found about 40 places that make buffers outside baking and tracing. They come in four kinds, which WebGPU treats differently, so 1e5 is four pull requests, each stacked on the one before:
+
+| Part | Branch | What moves |
+|---|---|---|
+| 1e5a | `feat/gpu-layer-buffers` | `CreateBuffer`, `WriteBuffer` and `Destroy(BufferId)` in the layer, as WebGPU's `createBuffer` and `queue.writeBuffer`. Meshes are made through them, and `UploadQueue` goes |
+| 1e5b | `feat/gpu-layer-static-buffers` | Buffers the GPU fills or the CPU writes now and then: fog volumes, sky light, the environment's uniforms, grass, the bindless table's material buffer, exposure state |
+| 1e5c | `feat/gpu-layer-frame-buffers` | Buffers the CPU writes every frame: `FrameBuffers`, `FrameSlots`, `InstanceBuffer`, particles. They become mapped ring slots, mapped on Vulkan and written through `writeBuffer` on the web |
+| 1e5d | `feat/gpu-layer-readbacks` | Buffers read back: exposure, lens flare visibility, the probe test hooks. Each becomes a read request that completes on a later frame, as capture did in 1e3 |
+
+Baking and tracing buffers stay Vulkan-only, and read a layer buffer's handle and address through `VulkanGpu.Bridge`.
+
+### Stage 1e5a, Task 1: Buffers the layer makes and writes
+
+**Files:**
+- Create: `src/Rendition/Gpu/Vulkan/VulkanBuffers.cs`
+- Modify: `Gpu/GpuDevice.cs`, `Gpu/Descriptions.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `VulkanBridge.cs`, `Mesh.cs`, `MeshAssets.cs`, `SceneStores.cs`, `FrameRecorder.cs`, `Renderer.cs`, `RendererBaking.cs`, `Vulkan/BottomLevels.cs`, `Vulkan/RayTracing.cs`, `Vulkan/GpuBuffer.cs`; `Vulkan/UploadQueue.cs` goes
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerBufferGpuTests.cs` (new)
+
+**Interfaces:**
+- `[Flags] internal enum BufferUsage { Vertex, Index, Uniform, Storage, Indirect, CopySource, CopyDestination }`, as WebGPU's usages.
+- `internal readonly record struct BufferDescription(long Size, BufferUsage Usage)`.
+- `GpuDevice.CreateBuffer(in BufferDescription) → BufferId`, which rests in GPU memory; `WriteBuffer(BufferId, long offset, ReadOnlySpan<byte>)`, as `queue.writeBuffer`: the bytes are taken at once and land before the next work submitted. The buffer must be made with `CopyDestination`, and offset and length are multiples of 4 that fit, as WebGPU asks; otherwise it throws, saying why. `Destroy(BufferId)` frees it at once and drops a write still waiting.
+- `VulkanGpu.Bridge.CreateBuffer(in BufferDescription, BufferUsageFlags extra)`, for a mesh that acceleration structures are built from; `Bridge.BufferOf(BufferId) → GpuBuffer`, for baking and tracing; `Bridge.Writing(BufferId)`, whether a write into it waits. `Bridge.RecordWrites` and `FlushWrites` record and run buffer writes too, buffers first.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `A_written_buffer_reads_back_as_the_bytes_written`, with 0 validation messages.
+  - `A_write_at_an_offset_leaves_the_bytes_around_it_as_they_were`.
+  - `Destroying_a_buffer_before_its_write_lands_drops_the_write`: nothing retired, 0 validation messages.
+  - `A_write_past_the_end_throws`, `A_write_not_in_whole_words_throws` and `A_write_into_a_buffer_not_made_for_copies_throws`, which check the messages.
+- [ ] **Step 2: Run them.** Expected: they fail to compile.
+- [ ] **Step 3: Write `VulkanBuffers`,** then make meshes through the layer and delete `UploadQueue`.
+- [ ] **Step 4: Run the fast tests, the targeted GPU tests (meshes, tracing, baking), Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: drop the offset from the copy, and keep a destroyed buffer's writes.
+- [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: make buffers through the GPU layer`.
+
 ---
 
 ## Stage 0 findings

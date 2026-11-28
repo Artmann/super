@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -40,7 +41,7 @@ internal sealed unsafe class BottomLevels : IDisposable
 
     private readonly StructureBuilder _builder;
     private readonly ResourceTable _resources;
-    private readonly (Func<MeshHandle, Mesh> Live, Func<GpuBuffer, bool> UploadPending) _meshes;
+    private readonly (Func<MeshHandle, Mesh> Live, Func<BufferId, bool> UploadPending) _meshes;
     private readonly Action<IDisposable> _releaseAfterSubmitted;
 
     // Every built structure, by mesh. A mesh rarely has more than one, so a list searched by part list is enough.
@@ -54,7 +55,7 @@ internal sealed unsafe class BottomLevels : IDisposable
     /// <param name="meshes">The live mesh behind a handle, and whether a buffer's bytes are still waiting in the upload queue.</param>
     /// <param name="releaseAfterSubmitted">Frees a forgotten structure once every frame submitted so far is done with it.</param>
     public BottomLevels(
-        StructureBuilder builder, ResourceTable resources, (Func<MeshHandle, Mesh> Live, Func<GpuBuffer, bool> UploadPending) meshes,
+        StructureBuilder builder, ResourceTable resources, (Func<MeshHandle, Mesh> Live, Func<BufferId, bool> UploadPending) meshes,
         Action<IDisposable> releaseAfterSubmitted)
     {
         _builder = builder;
@@ -104,7 +105,7 @@ internal sealed unsafe class BottomLevels : IDisposable
         }
 
         var live = _meshes.Live(mesh);
-        if (_meshes.UploadPending(live.Vertices) || _meshes.UploadPending(live.Indices))
+        if (_meshes.UploadPending(live.VertexBuffer) || _meshes.UploadPending(live.IndexBuffer))
         {
             throw new InvalidOperationException(
                 $"Mesh {mesh.Index}'s bytes haven't been uploaded yet; record the frame's uploads before building its structure.");

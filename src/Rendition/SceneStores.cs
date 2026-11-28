@@ -14,7 +14,6 @@ internal sealed class SceneStores
     public SceneStores(RendererOptions options)
     {
         Context = new VulkanContext(options);
-        Uploads = new UploadQueue(Context);
         Settings = new RenderSettings(options);
         Context.Api.GetPhysicalDeviceProperties(Context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
@@ -25,7 +24,7 @@ internal sealed class SceneStores
         Retired = new RetiredResources(Ring, Meshes, Resources);
         if (Context.CanTrace)
         {
-            Tracing = new RayTracing(Context, Resources, (MeshFor, Uploads.IsPending),
+            Tracing = new RayTracing(Context, Resources, (MeshFor, Gpu.Bridge.Writing),
                 (AfterSubmitted: structure => Retired.AfterLastSubmitted.FreedOthers.Add(structure),
                 AfterRecorded: used => Retired.AfterRecording.FreedOthers.Add(used)));
         }
@@ -48,9 +47,6 @@ internal sealed class SceneStores
 
     /// <summary>What is let go of once the frames that read it are done.</summary>
     public RetiredResources Retired { get; }
-
-    /// <summary>The bytes that ride the next frame to the GPU.</summary>
-    public UploadQueue Uploads { get; }
 
     /// <summary>The bindless textures and materials, which a shader that traces rays reads hits through.</summary>
     public ResourceTable Resources { get; }
@@ -88,14 +84,14 @@ internal sealed class SceneStores
 
     /// <summary>
     /// Frees the GPU layer, the bindless table, the meshes, the frame slots and the shared samplers, but not the
-    /// device. The passes go first, so nothing drawn through the layer is left, and the table before the layer, as its
-    /// textures are the layer's.
+    /// device. The passes go first, so nothing drawn through the layer is left, and the table and the meshes before the
+    /// layer, as their textures and buffers are the layer's.
     /// </summary>
     public void DisposeStores()
     {
         Resources.Dispose();
-        Gpu.Dispose();
         Meshes.Dispose();
+        Gpu.Dispose();
         Frames.Dispose();
         Kit.Dispose();
     }
