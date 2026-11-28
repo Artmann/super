@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Rendition.Passes;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -9,8 +10,8 @@ namespace Rendition.Vulkan;
 
 /// <summary>
 /// What Shaders/environment.comp draws the cubes from: the Environment block, with the studio's bands and panels kept
-/// on the CPU until <see cref="Write"/> puts them, with a clear sky, in the GPU's buffer; and the physical sky's
-/// tables, which the same write records.
+/// on the CPU until <see cref="Write"/> puts them, with a clear sky, in a buffer the GPU layer makes; and the physical
+/// sky's tables, which <see cref="RecordSky"/> draws.
 /// </summary>
 internal sealed unsafe class EnvironmentUniforms : IDisposable
 {
@@ -70,19 +71,21 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
         public GpuPanelArray Panels;
     }
 
-    private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly SkyAtmosphere _atmosphere;
     private GpuEnvironment _description;
 
     public EnvironmentUniforms(VulkanContext context, VulkanGpu gpu)
     {
-        _context = context;
+        _gpu = gpu;
         _atmosphere = new SkyAtmosphere(context, gpu);
-        Buffer = new GpuBuffer(context, (ulong)sizeof(GpuEnvironment),
-            BufferUsageFlags.UniformBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
+        Buffer = gpu.CreateBuffer(new BufferDescription(Size, BufferUsage.Uniform | BufferUsage.CopyDestination));
     }
 
-    public GpuBuffer Buffer { get; }
+    /// <summary>The Environment block's size in bytes.</summary>
+    public static int Size => sizeof(GpuEnvironment);
+
+    public BufferId Buffer { get; }
 
     /// <summary>The physical sky's sky-view table, ready to sample in General after a <see cref="Write"/>.</summary>
     public ImageView SkyView => _atmosphere.SkyView;
@@ -113,12 +116,11 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
     }
 
     /// <summary>
-    /// Records the copy of the kept description and this clear sky into the buffer, after earlier frames have read it,
-    /// and the physical sky's tables for it, and makes compute shaders wait for both.
+    /// Writes the kept description and this clear sky into the buffer, through <see cref="GpuDevice.WriteBuffer"/>, so
+    /// it lands before the next work submitted.
     /// </summary>
-    public void Write(CommandBuffer cmd, in SkySun sky)
+    public void Write(in SkySun sky)
     {
-        var api = _context.Api;
         _description.SkySun = new Vector4(sky.Direction, sky.Turbidity);
         _description.SunDisc = new Vector4(sky.DiscRadiance, sky.DiscCosine);
         _description.Image = sky.Image is null
@@ -131,18 +133,15 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
         _description.CloudWeather = sky.Clouds.Weather;
         _description.CloudAir = sky.Clouds.Air;
 
-        api.MemoryBarrier(cmd, (PipelineStageFlags2.AllCommandsBit, AccessFlags2.TransferWriteBit),
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit));
-        var description = _description;
-        api.CmdUpdateBuffer(cmd, Buffer.Handle, 0, (ulong)sizeof(GpuEnvironment), &description);
-        api.MemoryBarrier(cmd, (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.UniformReadBit));
-        _atmosphere.Record(cmd, sky);
+        _gpu.WriteBuffer(Buffer, 0, MemoryMarshal.AsBytes(new ReadOnlySpan<GpuEnvironment>(in _description)));
     }
+
+    /// <summary>Records the physical sky's tables for this clear sky, and makes compute shaders wait for them.</summary>
+    public void RecordSky(CommandBuffer cmd, in SkySun sky) => _atmosphere.Record(cmd, sky);
 
     public void Dispose()
     {
         _atmosphere.Dispose();
-        Buffer.Dispose();
+        _gpu.Destroy(Buffer);
     }
 }

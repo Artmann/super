@@ -8,7 +8,7 @@ namespace Rendition;
 /// Copies chunk bakes' pages to the GPU a band of rows at a time, at most <see cref="Budget"/> bytes a frame, and puts
 /// each finished page in the material table. Part of <see cref="ChunkBakePool"/>.
 /// </summary>
-internal sealed class ChunkPageUploader(VulkanGpu gpu, ResourceTable resources, long budget)
+internal sealed class ChunkPageUploader(ResourceTable resources, long budget)
 {
     private readonly List<Band> _bands = [];
 
@@ -17,20 +17,16 @@ internal sealed class ChunkPageUploader(VulkanGpu gpu, ResourceTable resources, 
 
     private readonly record struct Band(ChunkBakePool.Entry Entry, ChunkBakePool.Page Page, int FirstRow, int Rows, int Bytes);
 
-    // Copies a band of each waiting page, oldest bake first, up to the budget, and at least one row so even a page
-    // wider than the budget moves. A page whose last band goes up joins the material table. When the table is full, the
-    // band isn't recorded and the page's bake is added to refused, for the pool to drop: the table would free a refused
+    // Writes a band of each waiting page, oldest bake first, up to the budget, and at least one row so even a page
+    // wider than the budget moves. The bands land with the frame's other writes, ahead of the draws that sample the
+    // pages finished in it. A page whose last band goes up joins the material table. When the table is full, the band
+    // isn't written and the page's bake is added to refused, for the pool to drop: the table would free a refused
     // texture at once, while this frame's and older frames' copies may still be writing it.
-    public void Record(
-        CommandBuffer cmd, List<ChunkBakePool.Entry> uploading, List<(ChunkBakePool.Entry Entry, string Reason)> refused,
-        List<IDisposable> others)
+    public void Write(List<ChunkBakePool.Entry> uploading, List<(ChunkBakePool.Entry Entry, string Reason)> refused)
     {
         PlanBands(uploading);
         WriteBands(refused);
         _bands.Clear();
-
-        // The bands land on this frame, ahead of the draws that sample the pages finished in it.
-        gpu.Bridge.RecordWrites(cmd, others);
     }
 
     // Fills _bands with this frame's share of each waiting page.

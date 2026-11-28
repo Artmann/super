@@ -79,18 +79,17 @@ internal sealed unsafe class FramePresenter(FrameParts parts, BackgroundBakes ba
             Semaphore = surface.RenderFinished,
             StageMask = PipelineStageFlags2.AllCommandsBit,
         };
-        var commandInfo = new CommandBufferSubmitInfo
-        {
-            SType = StructureType.CommandBufferSubmitInfo,
-            CommandBuffer = cmd,
-        };
+        // The layer's writes first, so they land before the frame reads them.
+        var commandInfos = stackalloc CommandBufferSubmitInfo[2];
+        commandInfos[0] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = frame.Writes };
+        commandInfos[1] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = cmd };
         var submit = new SubmitInfo2
         {
             SType = StructureType.SubmitInfo2,
             WaitSemaphoreInfoCount = 1,
             PWaitSemaphoreInfos = &waitInfo,
-            CommandBufferInfoCount = 1,
-            PCommandBufferInfos = &commandInfo,
+            CommandBufferInfoCount = 2,
+            PCommandBufferInfos = commandInfos,
             SignalSemaphoreInfoCount = 1,
             PSignalSemaphoreInfos = &signalInfo,
         };

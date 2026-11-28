@@ -124,7 +124,8 @@ internal sealed class EnvironmentSky
     {
         if (_pending || Map.Unfinished)
         {
-            _device.Context.SubmitAndWait(cmd => Map.Record(cmd, Baked));
+            var baked = Baked;
+            _device.Gpu.SubmitLikeAFrame(_device.Context, cmd => Map.Record(cmd, baked));
             _pending = false;
         }
     }

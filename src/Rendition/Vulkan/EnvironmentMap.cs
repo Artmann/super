@@ -108,9 +108,14 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// gives a surface the sun's diffuse light and its highlight, so the soft light and the rougher levels would count
     /// it twice. Their sky still brightens round the sun.
     /// </summary>
+    /// <remarks>
+    /// The uniforms go through <see cref="GpuDevice.WriteBuffer"/>, so they land with the frame's other writes, before
+    /// <paramref name="cmd"/> runs. Outside a frame, record it through <see cref="FrameLikeSubmit.SubmitLikeAFrame"/>.
+    /// </remarks>
     public void Record(CommandBuffer cmd, in SkySun sky)
     {
-        _uniforms.Write(cmd, sky);
+        _uniforms.Write(sky);
+        _uniforms.RecordSky(cmd, sky);
         _prefilter.Record(cmd);
         _flat.Record(cmd);
     }
@@ -130,7 +135,8 @@ internal sealed unsafe class EnvironmentMap : IDisposable
 
         if (changed)
         {
-            _uniforms.Write(cmd, sky);
+            _uniforms.Write(sky);
+            _uniforms.RecordSky(cmd, sky);
         }
 
         _prefilter.RecordFrame(cmd, changed);

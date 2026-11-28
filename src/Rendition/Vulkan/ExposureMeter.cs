@@ -32,8 +32,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly Sampler _sampler;
-    private readonly GpuBuffer _state;
-    private readonly BufferId _stateId;
+    private readonly BufferId _state;
     private readonly DescriptorPool _pool;
     private readonly ComputePass _histogram;
     private readonly ComputePass _adapt;
@@ -56,18 +55,15 @@ internal sealed unsafe class ExposureMeter : IDisposable
         _gpu = gpu;
         _sampler = sampler;
 
-        _state = new GpuBuffer(
-            context, StateSize, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
-        _stateId = gpu.Bridge.Adopt(_state.Handle, (long)StateSize);
-
-        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.FragmentBit, new DescriptorBufferInfo(_state.Handle, 0, StateSize));
+        _state = gpu.CreateBuffer(new BufferDescription((long)StateSize, BufferUsage.Storage | BufferUsage.CopyDestination));
+        var handle = gpu.Bridge.BufferOf(_state).Handle;
+        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.FragmentBit, new DescriptorBufferInfo(handle, 0, StateSize));
 
         _histogram = new ComputePass(gpu, "exposure_histogram.comp", [SetLayout]);
         _adapt = new ComputePass(gpu, "exposure_adapt.comp", [SetLayout]);
 
-        // Empty bins and an exposure of 0 EV. The first metered frame snaps, so the 0 is never seen.
-        _commands.ClearBuffer(_stateId, 0, (int)StateSize);
-        _context.SubmitAndWait(cmd => _gpu.Bridge.Play(_commands, cmd));
+        // Empty bins and an exposure of 0 EV, before the first frame meters. That frame snaps, so the 0 is never seen.
+        gpu.WriteBuffer(_state, 0, new byte[StateSize]);
     }
 
     /// <summary>
@@ -121,9 +117,8 @@ internal sealed unsafe class ExposureMeter : IDisposable
         var api = _context.Api;
         _histogram.Dispose();
         _adapt.Dispose();
-        _gpu.Bridge.Release(_stateId);
         api.DestroyDescriptorPool(_context.Device, _pool, null);
         api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
-        _state.Dispose();
+        _gpu.Destroy(_state);
     }
 }

@@ -9,7 +9,7 @@ namespace Rendition;
 /// <summary>
 /// The grass's buffers and its ground map, made the first frame with grass and pointed at by every frame slot's set:
 /// the uniforms and squares each slot writes, and the blades, the indirect draw's arguments and the map they share.
-/// The arguments and the map are adopted into the GPU layer, which draws and copies them.
+/// The GPU layer makes the blades and the arguments and adopts the map, and draws and copies them.
 /// </summary>
 internal sealed unsafe class GrassTargets : IDisposable
 {
@@ -23,9 +23,7 @@ internal sealed unsafe class GrassTargets : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly GpuBuffer[] _uniforms = new GpuBuffer[FrameRing.Count];
     private readonly GpuBuffer[] _tiles = new GpuBuffer[FrameRing.Count];
-    private readonly GpuBuffer _blades;
-    private readonly GpuBuffer _args;
-    private readonly GpuBuffer _argsStart;
+    private readonly BufferId _blades;
     private readonly RenderTarget _height;
     private readonly RenderTarget _info;
 
@@ -40,14 +38,11 @@ internal sealed unsafe class GrassTargets : IDisposable
                 context, (ulong)(GrassField.MaxTiles * sizeof(GrassTile)), BufferUsageFlags.StorageBufferBit);
         }
 
-        ulong blades = (ulong)GrassField.DetailStart(GrassField.Details) * BladeSize;
-        _blades = new GpuBuffer(context, blades, BufferUsageFlags.StorageBufferBit, MemoryPropertyFlags.DeviceLocalBit);
-        _args = new GpuBuffer(context, GrassStage.ArgsSize,
-            BufferUsageFlags.StorageBufferBit | BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferDstBit,
-            MemoryPropertyFlags.DeviceLocalBit);
-        _argsStart = CreateArgsStart(context);
-        Args = _gpu.Bridge.Adopt(_args.Handle, GrassStage.ArgsSize);
-        ArgsStart = _gpu.Bridge.Adopt(_argsStart.Handle, GrassStage.ArgsSize);
+        _blades = _gpu.CreateBuffer(new BufferDescription(
+            (long)GrassField.DetailStart(GrassField.Details) * BladeSize, BufferUsage.Storage));
+        Args = _gpu.CreateBuffer(new BufferDescription(
+            GrassStage.ArgsSize, BufferUsage.Storage | BufferUsage.Indirect | BufferUsage.CopyDestination));
+        ArgsStart = CreateArgsStart(_gpu);
 
         var extent = new Extent2D(GrassField.CaptureSize, GrassField.CaptureSize);
         _height = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
@@ -76,23 +71,24 @@ internal sealed unsafe class GrassTargets : IDisposable
     public void* Tiles(int slot) => _tiles[slot].Mapped;
 
     // WebGPU can't write a buffer from inside an encoder, so each frame copies the arguments from this one.
-    private static GpuBuffer CreateArgsStart(VulkanContext context)
+    private static BufferId CreateArgsStart(VulkanGpu gpu)
     {
-        var start = GpuBuffer.CreateHostVisible(context, GrassStage.ArgsSize, BufferUsageFlags.TransferSrcBit);
-        var words = new Span<uint>(start.Mapped, GrassField.Details * 4);
-        words.Clear();
+        var start = gpu.CreateBuffer(new BufferDescription(
+            GrassStage.ArgsSize, BufferUsage.CopySource | BufferUsage.CopyDestination));
+        var words = new uint[GrassField.Details * 4];
         for (int i = 0; i < GrassField.Details; i++)
         {
             words[4 * i] = (uint)GrassField.DetailVertices[i];
         }
 
+        gpu.WriteBuffer(start, 0, System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan()));
         return start;
     }
 
     private void WriteSets(Sampler nearest, ReadOnlySpan<DescriptorSet> sets)
     {
-        var blades = new DescriptorBufferInfo(_blades.Handle, 0, _blades.Size);
-        var args = new DescriptorBufferInfo(_args.Handle, 0, _args.Size);
+        var blades = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_blades).Handle, 0, Vk.WholeSize);
+        var args = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(Args).Handle, 0, Vk.WholeSize);
         var height = new DescriptorImageInfo(nearest, _height.View, ImageLayout.ShaderReadOnlyOptimal);
         var info = new DescriptorImageInfo(nearest, _info.View, ImageLayout.ShaderReadOnlyOptimal);
         var uniforms = stackalloc DescriptorBufferInfo[FrameRing.Count];
@@ -126,13 +122,11 @@ internal sealed unsafe class GrassTargets : IDisposable
             buffer.Dispose();
         }
 
-        _gpu.Bridge.Release(Args);
-        _gpu.Bridge.Release(ArgsStart);
+        _gpu.Destroy(Args);
+        _gpu.Destroy(ArgsStart);
+        _gpu.Destroy(_blades);
         _gpu.Bridge.Release(Height);
         _gpu.Bridge.Release(Info);
-        _blades.Dispose();
-        _args.Dispose();
-        _argsStart.Dispose();
         _height.Dispose();
         _info.Dispose();
     }

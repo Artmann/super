@@ -33,7 +33,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
         using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
-        environment.Bake(gpu.Context, new EnvironmentDescription { Ceiling = Ceiling, Horizon = Horizon, Floor = Floor }, default);
+        environment.Bake((layer, gpu.Context), new EnvironmentDescription { Ceiling = Ceiling, Horizon = Horizon, Floor = Floor }, default);
 
         float roughness = mip / (float)(ReflectionMips - 1);
         foreach (var (face, direction) in new[] { (PositiveX, Vector3.UnitX), (PositiveY, Vector3.UnitY), (NegativeY, -Vector3.UnitY) })
@@ -56,7 +56,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
         using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
-        environment.Bake(gpu.Context, new EnvironmentDescription
+        environment.Bake((layer, gpu.Context), new EnvironmentDescription
         {
             Ceiling = grey,
             Horizon = grey,
@@ -114,10 +114,15 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
         environment.SetDescription(new EnvironmentDescription { Ceiling = colour, Horizon = colour, Floor = colour });
 
-        int waits = gpu.Context.Waits.SubmitAndWaitCount;
-        gpu.Context.SubmitAndWait(cmd => environment.Record(cmd, default));
+        int waits = -1;
+        layer.SubmitLikeAFrame(gpu.Context, cmd =>
+        {
+            int before = gpu.Context.Waits.SubmitAndWaitCount;
+            environment.Record(cmd, default);
+            waits = gpu.Context.Waits.SubmitAndWaitCount - before;
+        });
 
-        Assert.Equal(1, gpu.Context.Waits.SubmitAndWaitCount - waits);
+        Assert.Equal(0, waits);
         var (irradiance, reflection) = environment.Flat;
         Assert.True(Vector3.Distance(colour, irradiance) < 2e-3f, $"Expected {colour}, got {irradiance}.");
         Assert.True(Vector3.Distance(colour, reflection) < 2e-3f, $"Expected {colour}, got {reflection}.");
@@ -133,10 +138,10 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
         using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
-        environment.Bake(gpu.Context, Even(before), default);
+        environment.Bake((layer, gpu.Context), Even(before), default);
 
         environment.SetDescription(Even(after));
-        gpu.Context.SubmitAndWait(cmd => environment.RecordFrame(cmd, default, changed: true));
+        layer.SubmitLikeAFrame(gpu.Context, cmd => environment.RecordFrame(cmd, default, changed: true));
 
         AssertNear(after, Centre(ReadFace(environment.ReflectionLevel(0), PositiveX), ReflectionSize), "the sharpest level");
         AssertNear(after, environment.Flat.Irradiance, "the soft light");
@@ -146,7 +151,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
 
         for (int frame = 1; frame < RoughSlices.Count; frame++)
         {
-            gpu.Context.SubmitAndWait(cmd => environment.RecordFrame(cmd, default, changed: false));
+            layer.SubmitLikeAFrame(gpu.Context, cmd => environment.RecordFrame(cmd, default, changed: false));
         }
 
         Assert.False(environment.Unfinished);

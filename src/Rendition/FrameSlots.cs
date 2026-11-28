@@ -161,9 +161,11 @@ internal sealed unsafe class FrameSlots
             SType = StructureType.CommandBufferAllocateInfo,
             CommandPool = frame.CommandPool,
             Level = CommandBufferLevel.Primary,
-            CommandBufferCount = 1,
+            CommandBufferCount = 2,
         };
-        api.AllocateCommandBuffers(_context.Device, &allocInfo, out frame.CommandBuffer).Check();
+        var buffers = stackalloc CommandBuffer[2];
+        api.AllocateCommandBuffers(_context.Device, &allocInfo, buffers).Check();
+        (frame.CommandBuffer, frame.Writes) = (buffers[0], buffers[1]);
 
         var fenceInfo = new FenceCreateInfo
         {

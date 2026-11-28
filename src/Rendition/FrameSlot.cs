@@ -12,6 +12,9 @@ internal struct FrameSlot
 {
     public CommandPool CommandPool;
     public CommandBuffer CommandBuffer;
+    // The GPU layer's buffer and texture writes, submitted just before CommandBuffer, so a write made while the frame
+    // is recorded lands before the frame runs, as WebGPU's writes land before the next submit.
+    public CommandBuffer Writes;
     public Fence InFlight;
     public GpuBuffer Uniforms;
     public GpuBuffer Bones;

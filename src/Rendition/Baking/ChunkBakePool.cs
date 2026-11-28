@@ -102,16 +102,16 @@ internal sealed class ChunkBakePool : IDisposable
     }
 
     /// <summary>
-    /// Records this frame's share of the uploads on <paramref name="cmd"/> and ends the frame: bakes read since the last
-    /// frame start uploading, those that failed are reported, and those no copy named this frame are let go. What the
-    /// GPU may still read goes in <paramref name="textures"/> and <paramref name="others"/>, which the caller frees
-    /// once this frame's fence has signalled.
+    /// Writes this frame's share of the uploads, which land with the frame's other writes, and ends the frame: bakes
+    /// read since the last frame start uploading, those that failed are reported, and those no copy named this frame
+    /// are let go. What the GPU may still read goes in <paramref name="textures"/> and <paramref name="others"/>, which
+    /// the caller frees once this frame's fence has signalled.
     /// </summary>
-    public void Record(CommandBuffer cmd, List<int> textures, List<IDisposable> others)
+    public void EndFrame(List<int> textures, List<IDisposable> others)
     {
         StartLoaded(textures, others);
         _held.ReleaseUnused(_frame, textures, others);
-        _uploads.Upload(cmd, others);
+        _uploads.Upload();
         DropRefused(textures, others);
         _held.SwapReplacements(textures, others);
         _frame++;
@@ -517,7 +517,7 @@ internal sealed class ChunkBakePool : IDisposable
     /// </summary>
     private sealed class PageUploads(VulkanGpu gpu, ResourceTable resources, long budget)
     {
-        private readonly ChunkPageUploader _uploader = new(gpu, resources, budget);
+        private readonly ChunkPageUploader _uploader = new(resources, budget);
         private readonly List<Entry> _uploading = [];
 
         public long Budget
@@ -549,15 +549,15 @@ internal sealed class ChunkBakePool : IDisposable
             _uploading.Add(entry);
         }
 
-        /// <summary>Records this frame's share of the waiting pages, then finishes each bake whose pages are all up.</summary>
-        public void Upload(CommandBuffer cmd, List<IDisposable> others)
+        /// <summary>Writes this frame's share of the waiting pages, then finishes each bake whose pages are all up.</summary>
+        public void Upload()
         {
             if (_uploading.Count == 0)
             {
                 return;
             }
 
-            _uploader.Record(cmd, _uploading, Refused, others);
+            _uploader.Write(_uploading, Refused);
             for (int i = _uploading.Count - 1; i >= 0; i--)
             {
                 var entry = _uploading[i];

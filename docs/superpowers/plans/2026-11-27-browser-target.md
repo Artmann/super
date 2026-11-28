@@ -831,8 +831,8 @@ A survey on 2026-11-28 found about 40 places that make buffers outside baking an
 | Part | Branch | What moves |
 |---|---|---|
 | 1e5a | `feat/gpu-layer-buffers` | `CreateBuffer`, `WriteBuffer` and `Destroy(BufferId)` in the layer, as WebGPU's `createBuffer` and `queue.writeBuffer`. Meshes are made through them, and `UploadQueue` goes |
-| 1e5b | `feat/gpu-layer-static-buffers` | Buffers the GPU fills or the CPU writes now and then: fog volumes, sky light, the environment's uniforms, grass, the bindless table's material buffer, exposure state |
-| 1e5c | `feat/gpu-layer-frame-buffers` | Buffers the CPU writes every frame: `FrameBuffers`, `FrameSlots`, `InstanceBuffer`, particles. They become mapped ring slots, mapped on Vulkan and written through `writeBuffer` on the web |
+| 1e5b | `feat/gpu-layer-static-buffers` | Buffers the GPU fills or the CPU writes now and then: the environment's uniforms, grass's blades and arguments, the bindless table's material buffer, exposure state. Fog volumes and grass's uniforms and squares are written every frame, so they move in 1e5c; sky light is read back, so it moves in 1e5d |
+| 1e5c | `feat/gpu-layer-frame-buffers` | Buffers the CPU writes every frame: `FrameBuffers`, `FrameSlots`, `InstanceBuffer`, particles, fog volumes, grass uniforms and squares. They become mapped ring slots, mapped on Vulkan and written through `writeBuffer` on the web |
 | 1e5d | `feat/gpu-layer-readbacks` | Buffers read back: exposure, lens flare visibility, the probe test hooks. Each becomes a read request that completes on a later frame, as capture did in 1e3 |
 
 Baking and tracing buffers stay Vulkan-only, and read a layer buffer's handle and address through `VulkanGpu.Bridge`.
@@ -859,6 +859,22 @@ Baking and tracing buffers stay Vulkan-only, and read a layer buffer's handle an
 - [ ] **Step 3: Write `VulkanBuffers`,** then make meshes through the layer and delete `UploadQueue`.
 - [ ] **Step 4: Run the fast tests, the targeted GPU tests (meshes, tracing, baking), Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: drop the offset from the copy, and keep a destroyed buffer's writes.
 - [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: make buffers through the GPU layer`.
+
+### Stage 1e5b, Task 1: Buffers written now and then
+
+**Files:**
+- Modify: `FrameSlot.cs`, `FrameSlots.cs`, `FrameRecorder.cs`, `FramePresenter.cs`, `Baking/ChunkPageUploader.cs`, `Baking/ChunkBakePool.cs`, `EnvironmentSky.cs`, `GrassTargets.cs`, `Vulkan/EnvironmentUniforms.cs`, `Vulkan/EnvironmentMap.cs`, `Vulkan/EnvironmentPrefilter.cs`, `Vulkan/ExposureMeter.cs`, `Vulkan/MaterialTable.cs`, `Vulkan/ResourceTable.cs`
+- Test: `tests/Rendition.Gpu.Tests/MaterialUpdateGpuTests.cs` (new), `EnvironmentBake.cs`, `EnvironmentPrefilterGpuTests.cs`
+
+**Interfaces:**
+- Each `FrameSlot` gets a `Writes` command buffer, submitted ahead of the frame's own in the same submit. The writes waiting when the frame begins, and those made while it records, go into it, so a write made mid-frame lands before the frame, as `queue.writeBuffer` does.
+- `VulkanGpu.SubmitLikeAFrame(context, record)` (in `Gpu/Vulkan/FrameLikeSubmit.cs`) runs work outside a frame as a frame runs: the writes made while recording land first. The sky redraws outside a frame through it.
+- `MaterialTable((VulkanGpu Gpu, BufferId Buffer) target, in MaterialDefaults)` writes each material through `WriteBuffer`.
+
+- [ ] **Step 1: Write the failing test** `A_material_updated_between_frames_draws_with_its_new_colour_in_the_next_frame`, with 0 validation messages.
+- [ ] **Step 2: Move the buffers,** then run the sky, environment, material, grass and exposure GPU tests. Prove they can fail: submit `Writes` after the frame, skip the material write, and zero the grass's start vertices.
+- [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
+- [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: write static buffers through the GPU layer`.
 
 ---
 

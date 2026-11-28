@@ -3814,7 +3814,7 @@ The grass draws through the GPU layer. `GrassPipelines` adopts its three draw pi
 makes the scatter a `ComputePass` lent the grass's set layouts. Each ring slot's set is adopted
 as a bind group of its own, and every grass pipeline sets groups 0 to 2 itself, since its push
 range differs from the scene's and Vulkan won't keep sets bound across layouts that differ.
-`GrassTargets` adopts the args, `ArgsStart` and the two ground maps, which the layer moves
+`GrassTargets` makes the blades, the args and `ArgsStart` through the layer and adopts the two ground maps, which the layer moves
 in and out of their passes. The ground map is a pass with both maps cleared first.
 
 `RenderEffects.Grass` off, or no grass in the frame, leaves `Active` false and every step and
@@ -4764,7 +4764,7 @@ they are two compute passes on the GPU layer. The tonemap reads the EV
 from the same buffer as a third descriptor set (`ExposureMeter.Set`) and multiplies by
 `0.18 * 2^-EV`, which puts the metered brightness at middle grey, on top of
 `PostSettings.Exposure`, which then works as compensation. The buffer is
-`uint bins[64]; float adaptedEv; float pad` (`exposure.glsl`) and is zeroed once at start.
+`uint bins[64]; float adaptedEv; float pad` (`exposure.glsl`), a layer buffer zeroed once at start by a `WriteBuffer`.
 `Passes/Exposure.cs` does the same sums on the CPU for the tests. The time the two passes
 take counts towards the tonemap's in `GpuTimer`.
 
@@ -5294,10 +5294,16 @@ them. WebGPU has no layouts, so the browser needs no such call.
 `GpuDevice.WriteTexture(id, TextureWrite, bytes)` fills one mip of one layer, or a band of a
 single-mip texture's rows from `FirstRow`, as WebGPU's `writeTexture` does. The bytes are copied
 into a staging buffer of their own at once, so the caller may reuse them. The copy lands on the
-next frame: `FrameRecorder` calls `VulkanGpu.Bridge.RecordWrites` first, which records the
-waiting buffer writes (see "Buffers the layer makes") and then every waiting move and copy in the order they were asked for, each copy moving
-its mip and layer to `TransferDstOptimal` and back, and hands the staging buffers to the frame's
-retire list. The copy waits only for the vertex, fragment, compute and copy stages before it,
+next frame. Each frame slot has a second command buffer, `FrameSlot.Writes`, which
+`FramePresenter` submits just before the frame's own in the same `QueueSubmit2`. `FrameRecorder`
+calls `VulkanGpu.Bridge.RecordWrites` into it as the frame begins and again once the frame is
+recorded. Each call records the waiting buffer writes (see "Buffers the layer makes") and then
+every waiting move and copy in the order they were asked for, each copy moving its mip and layer
+to `TransferDstOptimal` and back, and hands the staging buffers to the frame's retire list. So a
+write made while the frame is recorded, such as the environment's uniforms when the sky changes,
+lands before any of the frame's commands run, as WebGPU's `writeBuffer` lands before the next
+submit. The first call still matters: what the frame records next, such as a mesh's acceleration
+structure, may count on the writes made before it. The copy waits only for the vertex, fragment, compute and copy stages before it,
 and only those wait for it, so a frame that writes still overlaps the one before it.
 `Bridge.FlushWrites` runs them now and waits, for code that fills a texture and uses it at once:
 `GpuTexture`'s constructors that take `TextureData`, and settling before a bake. It runs only
@@ -5333,6 +5339,16 @@ the waiting writes of a buffer that is about to go, such as a destroyed mesh's.
 
 A mesh is two such buffers, `Mesh.VertexBuffer` and `Mesh.IndexBuffer`, and its `Dispose`
 destroys them, so the meshes are freed before the layer.
+
+The buffers written once, or only now and then, are layer buffers too. The material table's buffer
+takes each material through `WriteBuffer`, so `UpdateMaterial` lands before the next frame runs and
+a frame already on the GPU keeps the old values. The sky's uniforms are written the same way: a
+frame that redraws the sky writes them while it records, and the write goes into the frame's
+`Writes` command buffer ahead of the draws (see "Writing textures"). `VulkanGpu.SubmitLikeAFrame` draws
+the sky outside a frame: it flushes the write and then submits the draws. The exposure meter's state
+starts as a write of zeros, and the grass's blades, indirect arguments and the arguments each frame
+starts from are made by the layer, the last filled with a write. The buffers written every frame,
+the grass's uniforms and squares and the fog volumes, stay host-visible per frame slot for now.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
 and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
@@ -5921,8 +5937,7 @@ resident is added to the frame with `FrameChunkBakes.Add` and a `ChunkBakeState`
 `ChunkPending`, not `ChunkFresh`, and its Baked lights stay live, so a frame never draws half a
 bake. `Render` never waits on the worker.
 
-`ChunkBakePool.Record` runs once a frame right after `Bridge.RecordWrites`, on the frame's
-command buffer. It takes what the workers finished: a failure removes the entry and goes to
+`ChunkBakePool.EndFrame` runs once a frame right after the first `Bridge.RecordWrites`. It takes what the workers finished: a failure removes the entry and goes to
 `Renderer.ChunkUnreadable`, which logs it like a space's and adds the file to the unreadable set,
 so the chunk is lit live until a reload. A loaded bake gets one empty one-level linear texture
 per page. Then it lets go of every entry no chunk named this frame: a page already in the
@@ -5932,8 +5947,8 @@ used it have finished on the GPU. Then it uploads through its `ChunkPageUploader
 until `UploadBudget` is spent (`ChunkUploadBudget`, 8 MB, unless a test sets less), always at
 least one `GpuTexture.RowUnit` (4 rows for block-compressed pages) so a page bigger than the
 budget still moves, hands each band to `GpuTexture.WriteRows` (`GpuDevice.WriteTexture` with
-`FirstRow` and `Rows`), and records the writes at once with `Bridge.RecordWrites`, so the frame's
-`_destroyed` list frees their staging. The page is placed on the first recording and each band
+`FirstRow` and `Rows`). The frame's second `Bridge.RecordWrites` records them ahead of the frame,
+and its retire list frees their staging. The page is placed on the first recording and each band
 moves it to `TransferDstOptimal` and back, and a page is sampled only once its last band has landed
 and it has joined the table. A finished page goes into the resource table with clamped edges. When a bake's last
 page is in, its rects become `GpuLightmapRect`s with its irradiance and direction slots, a mask

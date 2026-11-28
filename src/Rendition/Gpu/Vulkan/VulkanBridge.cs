@@ -84,7 +84,8 @@ internal sealed class VulkanBridge(
     /// Records every waiting <see cref="GpuDevice.WriteBuffer"/> and <see cref="GpuDevice.WriteTexture"/>, and the first
     /// moves of textures made since, into <paramref name="cmd"/> ahead of what reads them, and hands their staging
     /// buffers to <paramref name="retire"/>, which disposes them once the command buffer has run. Each frame records them
-    /// before its passes.
+    /// into its <see cref="FrameSlot.Writes"/>, submitted just ahead of the frame, as it begins and again once it is
+    /// recorded, so a write made while a frame is recorded lands before that frame runs, as in WebGPU.
     /// </summary>
     public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire)
     {

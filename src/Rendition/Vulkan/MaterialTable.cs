@@ -1,3 +1,5 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -34,7 +36,7 @@ internal sealed unsafe class MaterialTable
     /// <summary>How many of a material's texture slots come before its shader textures.</summary>
     private const int OwnTextures = 10;
 
-    private readonly GpuBuffer _buffer;
+    private readonly (VulkanGpu Gpu, BufferId Buffer) _target;
     private readonly MaterialDefaults _defaults;
     private readonly MaterialFacts[] _facts = new MaterialFacts[MaxMaterials];
     private readonly int[] _textures = new int[MaxMaterials * TexturesPerMaterial];
@@ -43,12 +45,13 @@ internal sealed unsafe class MaterialTable
     private int _count;
 
     /// <summary>
-    /// Writes materials into <paramref name="buffer"/>, a host-visible buffer of <see cref="BufferSize"/> bytes that the
-    /// caller owns, with <paramref name="defaults"/> where a material has no texture of its own.
+    /// Writes materials into <paramref name="target"/>'s buffer, of <see cref="BufferSize"/> bytes and made with
+    /// <see cref="BufferUsage.CopyDestination"/>, which the caller owns, through <see cref="GpuDevice.WriteBuffer"/>,
+    /// with <paramref name="defaults"/> where a material has no texture of its own.
     /// </summary>
-    public MaterialTable(GpuBuffer buffer, in MaterialDefaults defaults)
+    public MaterialTable((VulkanGpu Gpu, BufferId Buffer) target, in MaterialDefaults defaults)
     {
-        _buffer = buffer;
+        _target = target;
         _defaults = defaults;
         SwayOf = material => _facts[material.Index].Wind;
         FadeOf = material => _facts[material.Index].Fade;
@@ -104,7 +107,6 @@ internal sealed unsafe class MaterialTable
             throw new InvalidOperationException($"The renderer holds at most {MaxMaterials} materials.");
         }
 
-        // Earlier frames only read earlier slots, so this write needs no synchronization.
         Write(_count, material);
         _live[_count] = true;
         return new MaterialHandle(_count++);
@@ -118,8 +120,8 @@ internal sealed unsafe class MaterialTable
         _textures.AsSpan(material.Index * TexturesPerMaterial, TexturesPerMaterial);
 
     /// <summary>
-    /// Changes a material in place. A frame still on the GPU may see the new values,
-    /// which at worst shows them one frame early.
+    /// Changes a material in place. The new values land before the next frame runs; a frame already on the GPU keeps
+    /// the old ones.
     /// </summary>
     public void Update(MaterialHandle handle, in Material material)
     {
@@ -133,7 +135,9 @@ internal sealed unsafe class MaterialTable
 
     private void Write(int index, in Material material)
     {
-        ((GpuMaterial*)_buffer.Mapped)[index] = GpuMaterials.ToGpu(material, _defaults);
+        var gpu = GpuMaterials.ToGpu(material, _defaults);
+        _target.Gpu.WriteBuffer(_target.Buffer, (long)index * sizeof(GpuMaterial),
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<GpuMaterial>(in gpu)));
         _facts[index] = new MaterialFacts(
             material.Flags,
             material.Custom.Shader?.Index ?? 0,

@@ -49,6 +49,9 @@ internal sealed unsafe class FrameRecorder(
         stages.PostStage.StepExposure(view, stores.Switches.Off);
         RecordFrame(cmd, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
         stages.GpuTimer.End(cmd);
+        // The writes made while the frame was recorded join those made before, ahead of the frame.
+        stores.Gpu.Bridge.RecordWrites(frame.Writes, stores.Retired.AfterRecording.FreedOthers);
+        stores.Context.Api.EndCommandBuffer(frame.Writes).Check();
         stores.Context.Api.EndCommandBuffer(cmd).Check();
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
         return cmd;
@@ -71,8 +74,8 @@ internal sealed unsafe class FrameRecorder(
     }
 
     /// <summary>
-    /// Begins the frame's command buffer with the uploads, this frame's share of the chunk bakes going up, and a slice
-    /// of the background bake.
+    /// Begins the frame's two command buffers: the writes, with those waiting, and the frame's own, with this frame's
+    /// share of the chunk bakes going up and a slice of the background bake.
     /// </summary>
     private CommandBuffer Begin(in FrameSlot frame)
     {
@@ -84,11 +87,14 @@ internal sealed unsafe class FrameRecorder(
             SType = StructureType.CommandBufferBeginInfo,
             Flags = CommandBufferUsageFlags.OneTimeSubmitBit,
         };
+        stores.Context.Api.BeginCommandBuffer(frame.Writes, &beginInfo).Check();
         stores.Context.Api.BeginCommandBuffer(cmd, &beginInfo).Check();
         var retiring = stores.Retired.AfterRecording;
-        stores.Gpu.Bridge.RecordWrites(cmd, retiring.FreedOthers);
+        // The writes made before the frame, into the command buffer submitted ahead of it, so what the frame records
+        // next, such as a mesh's structure, may count on them.
+        stores.Gpu.Bridge.RecordWrites(frame.Writes, retiring.FreedOthers);
         // The chunk bakes no copy named this frame are let go once it is done.
-        baking.ChunkBakes.Record(cmd, retiring.FreedTextures, retiring.FreedOthers);
+        baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.
         baking.Background.Slicer.RecordSlice(cmd);
         return cmd;

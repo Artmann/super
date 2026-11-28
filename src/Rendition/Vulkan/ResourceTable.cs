@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -24,7 +25,7 @@ internal sealed unsafe class ResourceTable : IDisposable
     // are atlases of islands: at the texture's edge an island must not pick up the far side.
     private readonly (Sampler Repeat, Sampler Clamp) _samplers;
     private readonly DescriptorPool _pool;
-    private readonly GpuBuffer _materialBuffer;
+    private readonly BufferId _materialBuffer;
 
     public readonly DescriptorSetLayout Layout;
     public readonly DescriptorSet Set;
@@ -81,9 +82,10 @@ internal sealed unsafe class ResourceTable : IDisposable
         Textures.Fallback = white.Index;
         TextureArrays.Fallback = Defaults.WhiteArray.Index;
 
-        _materialBuffer = GpuBuffer.CreateHostVisible(context, MaterialTable.BufferSize, BufferUsageFlags.StorageBufferBit);
-        Materials = new MaterialTable(_materialBuffer, Defaults);
-        var bufferInfo = new DescriptorBufferInfo(_materialBuffer.Handle, 0, MaterialTable.BufferSize);
+        _materialBuffer = gpu.CreateBuffer(new BufferDescription(
+            (long)MaterialTable.BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));
+        Materials = new MaterialTable((gpu, _materialBuffer), Defaults);
+        var bufferInfo = new DescriptorBufferInfo(gpu.Bridge.BufferOf(_materialBuffer).Handle, 0, MaterialTable.BufferSize);
         var write = Descriptors.BufferWrite(Set, 1, &bufferInfo);
         context.Api.UpdateDescriptorSets(context.Device, 1, &write, 0, null);
     }
@@ -165,7 +167,7 @@ internal sealed unsafe class ResourceTable : IDisposable
     {
         Textures.Dispose();
         TextureArrays.Dispose();
-        _materialBuffer.Dispose();
+        _device.Gpu.Destroy(_materialBuffer);
         _device.Context.Api.DestroyDescriptorPool(_device.Context.Device, _pool, null);
         _device.Context.Api.DestroyDescriptorSetLayout(_device.Context.Device, Layout, null);
         _device.Context.Api.DestroySampler(_device.Context.Device, _samplers.Repeat, null);
