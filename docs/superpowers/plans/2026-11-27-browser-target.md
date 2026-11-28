@@ -818,7 +818,7 @@ A survey on 2026-11-28 found that the target remakes (`FrameTargets`, fog, cloud
 
 - [ ] **Step 1: Write the failing tests.** Views are the window's own size, so no frame configures the surface again.
   - `An_atlas_the_same_size_is_written_in_place_without_waiting_for_the_gpu`: a solid atlas, then a clear one of the same size; no new `WaitIdle`, the box shows the sky, 0 validation messages.
-  - `An_atlas_of_a_new_size_retires_the_old_one_without_waiting_for_the_gpu`: 8 × 8, then 16 × 16, then 4 × 4 one frame later, then 4 frames; no new `WaitIdle`, the box is white, 0 validation messages.
+  - `An_atlas_of_a_new_size_replaces_the_old_one_without_waiting_for_the_gpu`: 8 × 8, then 16 × 16, then 4 × 4 one frame later, then 4 frames; no new `WaitIdle`, the box is white, 0 validation messages.
 - [ ] **Step 2: Run them.** Expected: both fail on the `WaitIdle` count.
 - [ ] **Step 3: Write in place or retire** in `SetAtlas`, and update the docs that said it waits.
 - [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: free the old atlas at once, and skip the in-place write.

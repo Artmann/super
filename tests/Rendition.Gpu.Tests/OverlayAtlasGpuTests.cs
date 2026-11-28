@@ -23,10 +23,10 @@ public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper outpu
         gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: true));
         Draw(2);
 
-        int idles = gpu.Context.Waits.WaitIdleCount;
+        int waits = Waits();
         gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: false));
         Draw(3);
-        Assert.Equal(idles, gpu.Context.Waits.WaitIdleCount);
+        Assert.Equal(waits, Waits());
 
         var middle = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
         output.WriteLine($"Under the clear atlas {TestPixels.Show(middle)}, the sky alone {TestPixels.Show(sky)}.");
@@ -35,26 +35,35 @@ public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper outpu
     }
 
     [Fact]
-    public void An_atlas_of_a_new_size_retires_the_old_one_without_waiting_for_the_gpu()
+    public void An_atlas_of_a_new_size_replaces_the_old_one_without_waiting_for_the_gpu()
     {
         int errors = gpu.ValidationErrors;
+        var sky = SkyAlone();
         gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: false));
         Draw(2);
 
-        int idles = gpu.Context.Waits.WaitIdleCount;
+        // A capture reads the picture back, which waits, so the waits are counted around each swap alone.
+        int waits = Waits();
         gpu.Renderer.Assets.SetOverlayAtlas(Atlas(16, solid: true));
         Draw(1);
-        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(4, solid: true));
+        Assert.Equal(waits, Waits());
+        var solid = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
 
+        waits = Waits();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(4, solid: false));
         // Enough frames for both slots to come round, so both old atlases are freed while the validation layers watch.
         Draw(4);
-        Assert.Equal(idles, gpu.Context.Waits.WaitIdleCount);
+        Assert.Equal(waits, Waits());
 
-        var middle = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
-        output.WriteLine($"Under the solid atlas {TestPixels.Show(middle)}.");
-        TestPixels.AssertNear(new Vector3(255f), middle, 2f, "the box under a solid atlas");
+        var clear = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
+        output.WriteLine($"Under the 16 x 16 solid atlas {TestPixels.Show(solid)}, the 4 x 4 clear one {TestPixels.Show(clear)}.");
+        TestPixels.AssertNear(new Vector3(255f), solid, 2f, "the box under the solid atlas");
+        TestPixels.AssertNear(sky, clear, 2f, "the box under the clear atlas that replaced it");
         Assert.Equal(errors, gpu.ValidationErrors);
     }
+
+    // Every way the renderer waits for the GPU: the whole device, or a copy submitted and waited on its own.
+    private int Waits() => gpu.Context.Waits.WaitIdleCount + gpu.Context.Waits.SubmitAndWaitCount;
 
     private static TextureData Atlas(int size, bool solid)
     {

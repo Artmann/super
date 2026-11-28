@@ -67,7 +67,9 @@ internal sealed unsafe class OverlayPass : IDisposable
             _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
         }
 
-        _atlas = new GpuTexture(_gpu, data);
+        // Filled by the next frame's copy, before its draws read it.
+        _atlas = new GpuTexture(_gpu, GpuTexture.DescriptionOf(data, 1));
+        _atlas.Write([data]);
         _atlasGroup.Make(_pipeline, 0, [("atlas", _atlas.View)]);
     }
 
