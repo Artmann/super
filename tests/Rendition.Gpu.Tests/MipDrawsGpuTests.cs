@@ -84,10 +84,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
         var color = new Vector4(0f, 1f, 0f, 1f);
         var commands = new CommandList();
-        var adopted = device.Adopt(new AdoptedView(view, target.Image, half) { Mip = 1, Layer = 1 });
+        var adopted = device.Bridge.Adopt(new AdoptedView(view, target.Image, half) { Mip = 1, Layer = 1 });
         pass.Record(commands, [new ColorTarget(adopted, LoadOp.DontCare, default)], [], MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
 
-        gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
         gpu.Context.Api.DestroyImageView(gpu.Context.Device, view, null);
 
         Assert.Equal(Pixels((0, 255), (0, 255), (0, 255), (0, 255)), Read(target, half, 1, 1));
@@ -151,7 +151,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     {
         var commands = new CommandList();
         record(commands);
-        gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
     }
 
     // What CmdBlitImage with a linear filter makes of mip 0, for comparison: left resting ready to sample.

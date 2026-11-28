@@ -87,7 +87,7 @@ internal sealed unsafe class GradeLut : IDisposable
             Lift = lift with { W = 0f },
             Gain = gain,
             Lut = lut.Handle,
-            Pipeline = (ulong)_gpu.Current(_bake.Pipeline).Handle,
+            Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle,
         };
         _slot = slot;
     }
@@ -108,7 +108,7 @@ internal sealed unsafe class GradeLut : IDisposable
     /// </summary>
     public void Record(CommandBuffer cmd, DescriptorSet frameSet)
     {
-        _wanted.Pipeline = (ulong)_gpu.Current(_bake.Pipeline).Handle;
+        _wanted.Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle;
         if (BakeKey.Same(_wanted, _baked))
         {
             return;
@@ -124,8 +124,8 @@ internal sealed unsafe class GradeLut : IDisposable
 
         const int groups = (Size + GroupSize - 1) / GroupSize;
         _commands.Reset();
-        _bake.Record(_commands, [_gpu.Adopt(frameSet), group.Id], [], (groups, groups, groups));
-        _gpu.Play(_commands, cmd);
+        _bake.Record(_commands, [_gpu.Bridge.Adopt(frameSet), group.Id], [], (groups, groups, groups));
+        _gpu.Bridge.Play(_commands, cmd);
         _baked = _wanted;
         Bakes++;
     }

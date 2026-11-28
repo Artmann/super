@@ -100,7 +100,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
 
         _draw = (new CubeShader<DrawConstants>(device, "environment.comp"),
             [new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler)],
-            gpu.Adopt(uniforms.Buffer.Handle, (long)uniforms.Buffer.Size), uniforms.SkyView, weather);
+            gpu.Bridge.Adopt(uniforms.Buffer.Handle, (long)uniforms.Buffer.Size), uniforms.SkyView, weather);
         SetImage(null);
 
         var filter = new CubeShader<FilterConstants>(device, "environment_filter.comp");
@@ -237,7 +237,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
         }
 
         _filter.Irradiance.Dispose();
-        _gpu.Release(_draw.Uniforms);
+        _gpu.Bridge.Release(_draw.Uniforms);
         _filter.Shader.Dispose();
         _draw.Shader.Dispose();
         _noImage.Dispose();

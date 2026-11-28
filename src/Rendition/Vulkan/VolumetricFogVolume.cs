@@ -124,14 +124,14 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
         // The layer's barriers keep this frame's writes after last frame's reads of the history and the sum, the
         // integrate after the inject, and the fog's readers after the integrate.
         var size = _grid.Size;
-        ReadOnlySpan<BindGroupId> groups = [_gpu.Adopt(frameSet), _gpu.Adopt(_sets.Sets[_current])];
+        ReadOnlySpan<BindGroupId> groups = [_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_sets.Sets[_current])];
         _commands.Reset();
 
         // Each of the inject pass's invocations lights a block of InjectBlock by InjectBlock cells.
         const int injectGroup = 8 * InjectBlock;
         _passes.Inject.Record(_commands, groups, [], ((size.X + injectGroup - 1) / injectGroup, (size.Y + injectGroup - 1) / injectGroup, size.Z));
         _passes.Integrate.Record(_commands, groups, [], ((size.X + 7) / 8, (size.Y + 7) / 8, 1));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
 
         _current = 1 - _current;
         HistoryReady = true;

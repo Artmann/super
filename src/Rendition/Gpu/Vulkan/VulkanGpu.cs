@@ -5,8 +5,8 @@ namespace Rendition.Gpu.Vulkan;
 
 /// <summary>
 /// The GPU layer on Vulkan. Until every pass has moved to the layer, passes that have and passes that haven't share
-/// a frame: <see cref="Adopt(ImageView, Image, Extent2D)"/> and <see cref="Adopt(DescriptorSet)"/> let a layer pass
-/// use what an old pass made, and <see cref="Play"/> records a layer pass into the frame's command buffer.
+/// a frame: <see cref="Bridge"/> lets a layer pass use what an old pass made, an old pass use what the layer made, and
+/// records a layer pass into the frame's command buffer.
 /// </summary>
 internal sealed unsafe class VulkanGpu : GpuDevice
 {
@@ -20,14 +20,13 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     private readonly (IdTable<VulkanShader> Shaders, IdTable<VulkanPipeline> Pipelines) _made = (new(), new());
     private readonly (VulkanBindGroups Groups, VulkanQuerySets Queries) _sets;
     private readonly VulkanImages _images;
-    private readonly VulkanPlayer _player;
 
     public VulkanGpu(VulkanContext context)
     {
         _context = context;
         _sets = (new VulkanBindGroups(context, _adopted, _samplers.Made), new VulkanQuerySets(context));
         _images = new VulkanImages(context, _adopted.Views);
-        _player = new VulkanPlayer(context.Api, _adopted, _made.Pipelines, _sets);
+        Bridge = new VulkanBridge(_adopted, _sets.Groups, _made.Pipelines, _images, new VulkanPlayer(context.Api, _adopted, _made.Pipelines, _sets));
     }
 
     public override TextureId CreateTexture(in TextureDescription description) => _images.Create(description);
@@ -36,37 +35,8 @@ internal sealed unsafe class VulkanGpu : GpuDevice
 
     public override void Destroy(TextureId texture) => _images.Destroy(texture);
 
-    /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
-    public Image ImageOf(TextureId texture) => _images.ImageOf(texture);
-
-    /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
-    public ImageView HandleOf(ViewId view) => _adopted.Views[view.Value].View;
-
-    /// <summary>
-    /// An image view made outside the layer, such as a render target. Its image must rest in
-    /// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> between passes, as the layer leaves it. A view only shaders read
-    /// can leave out its image and size; drawing to it throws.
-    /// </summary>
-    public ViewId Adopt(ImageView view, Image image = default, Extent2D extent = default) =>
-        new(_adopted.Views.Add(new AdoptedView(view, image, extent)));
-
-    /// <summary>
-    /// A view that rests somewhere else, as its flags say: read-only depth, the window's image, or a storage image;
-    /// see <see cref="AdoptedView"/>.
-    /// </summary>
-    public ViewId Adopt(in AdoptedView view) => new(_adopted.Views.Add(view));
-
-    /// <summary>Lets go of an adopted view, whose image stays its maker's to destroy.</summary>
-    public void Release(ViewId view) => _adopted.Views.Remove(view.Value);
-
-    /// <summary>A buffer made outside the layer, <paramref name="size"/> bytes long, for bind groups and <see cref="CommandList.ClearBuffer"/>.</summary>
-    public BufferId Adopt(Silk.NET.Vulkan.Buffer buffer, long size) => new(_adopted.Buffers.Add(new AdoptedBuffer(buffer, size)));
-
-    /// <summary>Lets go of an adopted buffer, which stays its maker's to destroy.</summary>
-    public void Release(BufferId buffer) => _adopted.Buffers.Remove(buffer.Value);
-
-    /// <inheritdoc cref="VulkanBindGroups.Adopt"/>
-    public BindGroupId Adopt(DescriptorSet set) => _sets.Groups.Adopt(set);
+    /// <summary>What lets code that isn't on the layer yet use it, and the layer use what that code made.</summary>
+    public VulkanBridge Bridge { get; }
 
     /// <summary>A sampler as <paramref name="description"/> says: the same one for the same description, which lives as long as the device.</summary>
     public override SamplerId CreateSampler(in SamplerDescription description)
@@ -101,7 +71,7 @@ internal sealed unsafe class VulkanGpu : GpuDevice
 
     /// <summary>
     /// A pipeline that uses <paramref name="borrowed"/>'s layout for each group it holds one for, so a set made outside
-    /// the layer with that layout can be bound through <see cref="Adopt(DescriptorSet)"/>. A default entry leaves the
+    /// the layer with that layout can be bound through <see cref="VulkanBridge.Adopt(DescriptorSet)"/>. A default entry leaves the
     /// group to be laid out from the shaders.
     /// </summary>
     public PipelineId CreateRenderPipeline(in RenderPipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed)
@@ -160,21 +130,6 @@ internal sealed unsafe class VulkanGpu : GpuDevice
         return new PipelineId(_made.Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, owned, shaders, constantStages)));
     }
 
-    /// <summary>
-    /// A graphics pipeline the renderer built itself, such as a scene pass's from a surface shader's code or a
-    /// multiview capture's, for command lists to draw with. The layer takes the pipeline and destroys it with
-    /// <see cref="Destroy(PipelineId)"/>; <paramref name="layout"/> and <paramref name="setLayouts"/> stay lent. Constants
-    /// go to <paramref name="constantStages"/> from offset 0, and live reload still swaps the pipeline under the id.
-    /// </summary>
-    public PipelineId Adopt(LivePipeline pipeline, PipelineLayout layout, DescriptorSetLayout[] setLayouts, ShaderStageFlags constantStages) =>
-        new(_made.Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, new bool[setLayouts.Length], [], constantStages) { LayoutLent = true }));
-
-    /// <summary>
-    /// The Vulkan pipeline <paramref name="pipeline"/> is now, which changes when its shaders are reloaded live, for a
-    /// pass that bakes only when what it bakes with changes.
-    /// </summary>
-    public Pipeline Current(PipelineId pipeline) => _made.Pipelines[pipeline.Value].Pipeline.Handle;
-
     public override BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds) =>
         _sets.Groups.Create(_made.Pipelines[pipeline.Value], group, binds);
 
@@ -192,9 +147,6 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     public override bool ReadQuerySet(QuerySetId set, Span<ulong> nanoseconds) => _sets.Queries.Read(set, nanoseconds);
 
     public override void Destroy(QuerySetId set) => _sets.Queries.Destroy(set);
-
-    /// <summary>Records <paramref name="commands"/> into <paramref name="into"/>, which the caller submits.</summary>
-    public void Play(CommandList commands, CommandBuffer into) => _player.Play(commands, into);
 
     public override void Dispose()
     {

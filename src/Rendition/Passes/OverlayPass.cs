@@ -77,7 +77,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         var screen = new Vector2(extent.Width, extent.Height);
         commands.BeginRenderPass([new ColorTarget(target, LoadOp.Load, default)], null);
         commands.SetPipeline(_pipeline);
-        commands.SetBindGroups([_atlasGroup.Id, _gpu.Adopt(_resources.Set)]);
+        commands.SetBindGroups([_atlasGroup.Id, _gpu.Bridge.Adopt(_resources.Set)]);
         commands.SetConstants(new ReadOnlySpan<byte>(&screen, sizeof(Vector2)));
         commands.SetVertexBuffer(0, _buffers[frameIndex], 0);
         commands.Draw(6, quadCount, 0, 0);

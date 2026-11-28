@@ -18,8 +18,8 @@ internal sealed class Mesh : IDisposable
         Vertices = vertices;
         Indices = indices;
         IndexCount = indexCount;
-        VertexBuffer = gpu.Adopt(vertices.Handle, (long)vertices.Size);
-        IndexBuffer = gpu.Adopt(indices.Handle, (long)indices.Size);
+        VertexBuffer = gpu.Bridge.Adopt(vertices.Handle, (long)vertices.Size);
+        IndexBuffer = gpu.Bridge.Adopt(indices.Handle, (long)indices.Size);
     }
 
     public GpuBuffer Vertices { get; }
@@ -40,8 +40,8 @@ internal sealed class Mesh : IDisposable
 
     public void Dispose()
     {
-        _gpu.Release(VertexBuffer);
-        _gpu.Release(IndexBuffer);
+        _gpu.Bridge.Release(VertexBuffer);
+        _gpu.Bridge.Release(IndexBuffer);
         Vertices.Dispose();
         Indices.Dispose();
     }

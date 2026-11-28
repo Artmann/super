@@ -88,8 +88,8 @@ internal sealed unsafe class LocalLightShadows
     public void RecordClusters(CommandBuffer cmd, DescriptorSet frameSet)
     {
         _commands.Reset();
-        _clusters.Record(_commands, [_gpu.Adopt(frameSet)], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
-        _gpu.Play(_commands, cmd);
+        _clusters.Record(_commands, [_gpu.Bridge.Adopt(frameSet)], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose() => _clusters.Dispose();

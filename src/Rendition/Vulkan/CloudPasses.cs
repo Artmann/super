@@ -66,7 +66,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     /// </summary>
     public void Record(CommandBuffer cmd, DescriptorSet frameSet, CloudTargets targets, int history, bool shadowed)
     {
-        var frame = _gpu.Adopt(frameSet);
+        var frame = _gpu.Bridge.Adopt(frameSet);
         _commands.Reset();
         if (shadowed)
         {
@@ -76,7 +76,7 @@ internal sealed unsafe class CloudPasses : IDisposable
 
         Run(March, (frame, history), (Groups(targets.MarchSize.Width), Groups(targets.MarchSize.Height)));
         Run(Resolve, (frame, history), (Groups(targets.Size.Width), Groups(targets.Size.Height)));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

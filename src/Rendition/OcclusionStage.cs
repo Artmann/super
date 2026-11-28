@@ -71,7 +71,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         }
 
         int scale = occlusion.Resolution == OcclusionResolution.Full ? 1 : 2;
-        var frame = _gpu.Adopt(frameSet);
+        var frame = _gpu.Bridge.Adopt(frameSet);
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
@@ -79,7 +79,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _commands.Reset();
         _aoPass.Record(_commands, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
         timer.Mark(cmd);
 
         if (averaged)
@@ -94,7 +94,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _commands.Reset();
         RecordBlur([occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale));
         RecordBlur([occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
         timer.Mark(cmd);
     }
 
@@ -116,7 +116,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _commands.Reset();
         _aoSteadyPass.Record(_commands, [new ColorTarget(occlusion.AoSteady.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.BounceSteady.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Steady].Id], new ReadOnlySpan<byte>(&steady, sizeof(AoSteadyConstants)));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
 
         // The layer leaves the average ready to sample.
         _copier.RecordCopy(cmd, occlusion.AoSteady.Image, occlusion.AoHistory.Image, extent);

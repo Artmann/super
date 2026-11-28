@@ -55,7 +55,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         {
             _buffers[i] = GpuBuffer.CreateHostVisible(
                 context, (ulong)(MaxParticles * sizeof(Particle)), BufferUsageFlags.VertexBufferBit);
-            _vertices[i] = _gpu.Adopt(_buffers[i].Handle, (long)_buffers[i].Size);
+            _vertices[i] = _gpu.Bridge.Adopt(_buffers[i].Handle, (long)_buffers[i].Size);
         }
 
         const ShaderStageFlags stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
@@ -70,8 +70,8 @@ internal sealed unsafe class ParticlePass : IDisposable
         _set = context.AllocateSet(_pool, _setLayout);
         _layout = context.CreatePipelineLayout(
             [frameSetLayout, _setLayout], new PushConstantRange(stages, 0, (uint)sizeof(CameraConstants)));
-        _pipeline = _gpu.Adopt(CreatePipeline(context, _layout), _layout, [frameSetLayout, _setLayout], stages);
-        _group = _gpu.Adopt(_set);
+        _pipeline = _gpu.Bridge.Adopt(CreatePipeline(context, _layout), _layout, [frameSetLayout, _setLayout], stages);
+        _group = _gpu.Bridge.Adopt(_set);
     }
 
     // Each particle is one instance of the vertex buffer, blended over the lit picture without a depth test.
@@ -148,7 +148,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     {
         for (int i = 0; i < _buffers.Length; i++)
         {
-            _gpu.Release(_vertices[i]);
+            _gpu.Bridge.Release(_vertices[i]);
             _buffers[i].Dispose();
         }
 

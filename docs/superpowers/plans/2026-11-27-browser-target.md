@@ -741,7 +741,7 @@ Raw layout moves on layer-made images stay until the passes that make them move 
 - `internal readonly record struct TextureDescription(int Width, int Height, GpuFormat Format, TextureUsage Usage)` with init-only `Layers = 1`, `Mips = 1`, `Cube = false`. No `Samples`: nothing draws multisampled, and WebGPU allows only 1 or 4.
 - `internal readonly record struct ViewDescription` with `BaseMip`, `Mips` (0 for all from `BaseMip`), `BaseLayer`, `Layers` (0 for all from `BaseLayer`), and `Array`, which makes a one-layer view a 2D array. The default view covers the whole texture.
 - `GpuDevice.CreateTexture(in TextureDescription) → TextureId`, `CreateView(TextureId, in ViewDescription) → ViewId`, and `Destroy(TextureId)`, which destroys the texture's views too. Binding or drawing to a destroyed view throws.
-- `VulkanGpu.ImageOf(TextureId) → Image` and `VulkanGpu.HandleOf(ViewId) → ImageView`, for code that isn't on the layer yet and for Vulkan-only code.
+- `VulkanGpu.Bridge.ImageOf(TextureId) → Image` and `VulkanGpu.Bridge.HandleOf(ViewId) → ImageView`, for code that isn't on the layer yet and for Vulkan-only code.
 - `RenderTarget` takes the `VulkanGpu`. It keeps `Image`, `View`, `LayerViews`, `Format`, `Mips` and `Aspect` for raw users, and adds `ViewId Id` (the whole view) and `ViewId[] LayerIds`.
 - A layer image rests as an adopted one does: `ShaderReadOnlyOptimal`, or `General` when its usage includes `Storage`. Its views carry the size of their first mip.
 

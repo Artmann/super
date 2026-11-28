@@ -16,7 +16,7 @@ internal abstract class MaterialBinding
 /// <summary>Every material through the one bindless table, as the layer adopted it.</summary>
 internal sealed class GlobalMaterialBinding(VulkanGpu gpu, ResourceTable resources) : MaterialBinding
 {
-    private readonly BindGroupId _table = gpu.Adopt(resources.Set);
+    private readonly BindGroupId _table = gpu.Bridge.Adopt(resources.Set);
 
     public override BindGroupId For(MaterialHandle material) => _table;
 }

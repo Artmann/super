@@ -77,8 +77,8 @@ internal sealed class ProbeVolumePasses : IDisposable
     {
         var passes = _passes ?? throw new InvalidOperationException("This GPU can't update the probes.");
         ReleaseBuffers();
-        var staging = _gpu.Adopt(atlases.Staging.Handle, (long)atlases.Staging.Size);
-        var ids = _gpu.Adopt(atlases.Ids.Handle, (long)atlases.Ids.Size);
+        var staging = _gpu.Bridge.Adopt(atlases.Staging.Handle, (long)atlases.Staging.Size);
+        var ids = _gpu.Bridge.Adopt(atlases.Ids.Handle, (long)atlases.Ids.Size);
         _buffers = (staging, ids);
 
         var irradiance = new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Written);
@@ -136,8 +136,8 @@ internal sealed class ProbeVolumePasses : IDisposable
     {
         if (_buffers is { } buffers)
         {
-            _gpu.Release(buffers.Staging);
-            _gpu.Release(buffers.Ids);
+            _gpu.Bridge.Release(buffers.Staging);
+            _gpu.Bridge.Release(buffers.Ids);
             _buffers = null;
         }
     }
@@ -146,6 +146,6 @@ internal sealed class ProbeVolumePasses : IDisposable
     {
         _commands.Reset();
         pass.Pass.Record(_commands, [pass.Group.Id], constants, (groups, 1, 1));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 }

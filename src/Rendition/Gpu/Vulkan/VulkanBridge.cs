@@ -1,0 +1,67 @@
+using Rendition.Vulkan;
+using Silk.NET.Vulkan;
+
+namespace Rendition.Gpu.Vulkan;
+
+/// <summary>
+/// What joins the layer to code that isn't on it yet, until every pass has moved: ids for views, buffers, descriptor
+/// sets and pipelines made outside the layer, the Vulkan handles behind the layer's own ids for code that only runs
+/// on Vulkan, such as baking, tracing and FSR, and playing a command list into a frame's command buffer.
+/// </summary>
+internal sealed class VulkanBridge(
+    (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted,
+    VulkanBindGroups groups,
+    IdTable<VulkanPipeline> pipelines,
+    VulkanImages images,
+    VulkanPlayer player)
+{
+    /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
+    public Image ImageOf(TextureId texture) => images.ImageOf(texture);
+
+    /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
+    public ImageView HandleOf(ViewId view) => adopted.Views[view.Value].View;
+
+    /// <summary>
+    /// An image view made outside the layer, such as a render target. Its image must rest in
+    /// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> between passes, as the layer leaves it. A view only shaders read
+    /// can leave out its image and size; drawing to it throws.
+    /// </summary>
+    public ViewId Adopt(ImageView view, Image image = default, Extent2D extent = default) =>
+        new(adopted.Views.Add(new AdoptedView(view, image, extent)));
+
+    /// <summary>
+    /// A view that rests somewhere else, as its flags say: read-only depth, the window's image, or a storage image;
+    /// see <see cref="AdoptedView"/>.
+    /// </summary>
+    public ViewId Adopt(in AdoptedView view) => new(adopted.Views.Add(view));
+
+    /// <summary>Lets go of an adopted view, whose image stays its maker's to destroy.</summary>
+    public void Release(ViewId view) => adopted.Views.Remove(view.Value);
+
+    /// <summary>A buffer made outside the layer, <paramref name="size"/> bytes long, for bind groups and <see cref="CommandList.ClearBuffer"/>.</summary>
+    public BufferId Adopt(Silk.NET.Vulkan.Buffer buffer, long size) => new(adopted.Buffers.Add(new AdoptedBuffer(buffer, size)));
+
+    /// <summary>Lets go of an adopted buffer, which stays its maker's to destroy.</summary>
+    public void Release(BufferId buffer) => adopted.Buffers.Remove(buffer.Value);
+
+    /// <inheritdoc cref="VulkanBindGroups.Adopt"/>
+    public BindGroupId Adopt(DescriptorSet set) => groups.Adopt(set);
+
+    /// <summary>
+    /// A graphics pipeline the renderer built itself, such as a scene pass's from a surface shader's code or a
+    /// multiview capture's, for command lists to draw with. The layer takes the pipeline and destroys it with
+    /// <see cref="GpuDevice.Destroy(PipelineId)"/>; <paramref name="layout"/> and <paramref name="setLayouts"/> stay lent.
+    /// Constants go to <paramref name="constantStages"/> from offset 0, and live reload still swaps the pipeline under the id.
+    /// </summary>
+    public PipelineId Adopt(LivePipeline pipeline, PipelineLayout layout, DescriptorSetLayout[] setLayouts, ShaderStageFlags constantStages) =>
+        new(pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, new bool[setLayouts.Length], [], constantStages) { LayoutLent = true }));
+
+    /// <summary>
+    /// The Vulkan pipeline <paramref name="pipeline"/> is now, which changes when its shaders are reloaded live, for a
+    /// pass that bakes only when what it bakes with changes.
+    /// </summary>
+    public Pipeline Current(PipelineId pipeline) => pipelines[pipeline.Value].Pipeline.Handle;
+
+    /// <summary>Records <paramref name="commands"/> into <paramref name="into"/>, which the caller submits.</summary>
+    public void Play(CommandList commands, CommandBuffer into) => player.Play(commands, into);
+}

@@ -69,11 +69,11 @@ internal sealed unsafe class LensFlareDraw : IDisposable
         _commands.Reset();
         Begin();
         _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroup(0, _gpu.Adopt(set));
+        _commands.SetBindGroup(0, _gpu.Bridge.Adopt(set));
         _commands.SetVertexBuffer(0, _buffers[slot], 0);
         _commands.Draw(6, quads.Length, 0, 0);
         _commands.EndPass();
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
         _targetDirty = true;
     }
 
@@ -88,7 +88,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
         _commands.Reset();
         Begin();
         _commands.EndPass();
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
         _targetDirty = false;
     }
 

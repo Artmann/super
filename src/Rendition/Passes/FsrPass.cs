@@ -127,13 +127,13 @@ internal sealed unsafe class FsrPass : IDisposable
     private void RecordInputs(
         CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
-        var frameSet = _gpu.Adopt(sets.Frame);
+        var frameSet = _gpu.Bridge.Adopt(sets.Frame);
         _commands.Reset();
         _motionPass.Record(_commands, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
         _exposurePass.Record(_commands, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],
-            [frameSet, _gpu.Adopt(sets.Exposure)], []);
-        _gpu.Play(_commands, cmd);
+            [frameSet, _gpu.Bridge.Adopt(sets.Exposure)], []);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

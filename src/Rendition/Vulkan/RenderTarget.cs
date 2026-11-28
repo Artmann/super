@@ -56,15 +56,15 @@ internal sealed unsafe class RenderTarget : IDisposable
             Cube = cube,
         });
         _layer = (gpu, texture);
-        Image = gpu.ImageOf(texture);
+        Image = gpu.Bridge.ImageOf(texture);
         Id = gpu.CreateView(texture, default);
-        View = gpu.HandleOf(Id);
+        View = gpu.Bridge.HandleOf(Id);
         LayerIds = new ViewId[layers];
         LayerViews = new ImageView[layers];
         for (int layer = 0; layer < layers; layer++)
         {
             LayerIds[layer] = gpu.CreateView(texture, new ViewDescription(Mips: 1, BaseLayer: layer, Layers: 1));
-            LayerViews[layer] = gpu.HandleOf(LayerIds[layer]);
+            LayerViews[layer] = gpu.Bridge.HandleOf(LayerIds[layer]);
         }
     }
 

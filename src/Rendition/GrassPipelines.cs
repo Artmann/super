@@ -45,10 +45,10 @@ internal sealed unsafe class GrassPipelines : IDisposable
         context.AllocateSets(_pool, _setLayout, Sets);
         DescriptorSetLayout[] setLayouts = [stores.Kit.FrameSetLayout, stores.Resources.Layout, _setLayout];
         _layout = context.CreatePipelineLayout(setLayouts, new PushConstantRange(Pushed, 0, (uint)sizeof(GrassConstants)));
-        _resources = _gpu.Adopt(stores.Resources.Set);
+        _resources = _gpu.Bridge.Adopt(stores.Resources.Set);
         for (int i = 0; i < FrameRing.Count; i++)
         {
-            _slots[i] = _gpu.Adopt(Sets[i]);
+            _slots[i] = _gpu.Bridge.Adopt(Sets[i]);
         }
 
         Scatter = new ComputePass(_gpu, "grass_scatter.comp", setLayouts);
@@ -84,7 +84,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
     /// </summary>
     public void Groups(Span<BindGroupId> groups, DescriptorSet frameSet, int slot)
     {
-        groups[0] = _gpu.Adopt(frameSet);
+        groups[0] = _gpu.Bridge.Adopt(frameSet);
         groups[1] = _resources;
         groups[2] = _slots[slot];
     }
@@ -94,7 +94,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<GrassConstants>(in constants)));
 
     private PipelineId Adopt(LivePipeline pipeline, DescriptorSetLayout[] setLayouts) =>
-        _gpu.Adopt(pipeline, _layout, setLayouts, Pushed);
+        _gpu.Bridge.Adopt(pipeline, _layout, setLayouts, Pushed);
 
     // Draws the ground's top from above: both faces, so a mesh wound either way counts, and the highest wins.
     private static LivePipeline CreateGround(VulkanContext context, PipelineLayout layout)

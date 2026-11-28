@@ -40,8 +40,8 @@ internal sealed class TonemapPass : IDisposable
     {
         _commands.Reset();
         _pass.Record(_commands, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
-            [_gpu.Adopt(sets.Frame), _sources.Id, _gpu.Adopt(sets.Meter), _gpu.Adopt(sets.Grade)], []);
-        _gpu.Play(_commands, cmd);
+            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, _gpu.Bridge.Adopt(sets.Meter), _gpu.Bridge.Adopt(sets.Grade)], []);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

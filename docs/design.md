@@ -4560,7 +4560,7 @@ frame with an unchanged grade records nothing; `Bakes` counts the bakes for the 
 There is one table, not one per frame in flight. The bake waits on the GPU for nothing: it runs
 through the GPU layer, whose compute pass begins after everything recorded before it on the
 queue, the last frame's tonemap among them, and whose barrier after the dispatch puts it before
-this frame's. The key holds the pipeline as `VulkanGpu.Current` gives it, the Vulkan pipeline
+this frame's. The key holds the pipeline as `VulkanGpu.Bridge.Current` gives it, the Vulkan pipeline
 the layer's pipeline id stands for now, which a live reload changes.
 
 The tones and split toning work on display colour put through a 2.2 power, where the eye
@@ -5073,10 +5073,10 @@ caller, as glass's depth is. A pass that loads a held target begins with a barri
 drawn colour and depth, since no move orders it after the pass that drew there. The list has
 no debug labels yet; they come back when a backend plays them.
 
-Two bridges last until every pass has moved. `VulkanGpu.Adopt` takes an image view or a
+Two bridges last until every pass has moved. `VulkanGpu.Bridge.Adopt` takes an image view or a
 descriptor set made outside the layer and gives it an id, and `CreateRenderPipeline` can be
 lent the set layouts of groups whose sets an old pass makes, since a layout built from the
-shader wouldn't match theirs. `VulkanGpu.Play` records into a command buffer the old passes
+shader wouldn't match theirs. `VulkanGpu.Bridge.Play` records into a command buffer the old passes
 also record into. A view only shaders read can be adopted without its image, and drawing to
 one throws. `Release` lets go of an adopted view. Adopting the same descriptor set again gives
 the same id, so a pass can adopt the frame's sets every frame without the table growing.
@@ -5158,7 +5158,7 @@ the list and a `MaterialBinding`, which gives the bind group a draw's material r
 group 1; on Vulkan that's `GlobalMaterialBinding`, the one bindless table adopted once. The
 scene's pipelines are still built by `PipelineFactory`, since surface shaders are compiled at
 run time and come in culled, two-sided, solid and depth-drawn variants, and the layer adopts
-each with `VulkanGpu.Adopt(LivePipeline, …)`. Each scene pass keeps a `SceneList`: the
+each with `VulkanGpu.Bridge.Adopt(LivePipeline, …)`. Each scene pass keeps a `SceneList`: the
 pipeline layout its pipelines share, its `SceneTarget`, and the `PipelineVariants`, a culled
 and a two-sided id, it adopted through it, which it destroys with the layout. The layer owns
 an adopted pipeline but its layout stays lent, and it reads the pipeline's handle as it plays,
@@ -5199,7 +5199,7 @@ transfers. A second dispatch therefore sees what the first wrote, as WebGPU prom
 test makes the second read from the far end of the first's buffer so it fails without the
 barrier. An image compute writes is adopted with `Storage` set on its `AdoptedView` and rests
 in `General` between passes; a group samples it in that layout, and a render pass refuses to
-draw to it. Buffers made outside the layer are adopted with `VulkanGpu.Adopt(buffer, size)`
+draw to it. Buffers made outside the layer are adopted with `VulkanGpu.Bridge.Adopt(buffer, size)`
 and bound with `Bind.Buffer`, and storage images with `Bind.StorageImage`.
 `CommandList.ClearBuffer` zeroes part of a buffer, only between passes, as WebGPU allows, and
 waits for and is waited on by the same stages as a dispatch.
@@ -5266,7 +5266,7 @@ view in the same table as the adopted ones, so a pass can't tell the two apart.
 A texture is moved to its resting layout as it is made, with `SubmitAndWait`, so a pass can
 sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or `General` when it is storage
 but not a render target. The wait is its own submit, so depth of field can still make its
-layers while a frame is being recorded. `VulkanGpu.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR,
+layers while a frame is being recorded. `VulkanGpu.Bridge.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR,
 the history copies and raw layout moves, the handles behind an id.
 
 `RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code

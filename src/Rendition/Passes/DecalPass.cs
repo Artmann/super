@@ -109,13 +109,13 @@ internal sealed unsafe class DecalPass : IDisposable
         _commands.Reset();
         _commands.BeginRenderPass([new ColorTarget(baseColor, LoadOp.Load, default), new ColorTarget(normal, LoadOp.Load, default)], null);
         _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroups([_gpu.Adopt(frameSet), _gpu.Adopt(_resources.Set), _targets.Id]);
+        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);
         _commands.SetVertexBuffer(0, _buffers[frameIndex], 0);
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.
         _commands.Draw(36, Count, 0, 0);
         _commands.EndPass();
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

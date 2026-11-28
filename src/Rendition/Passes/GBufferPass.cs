@@ -116,7 +116,7 @@ internal sealed class GBufferPass : IDisposable
 
         var into = _list.Begin();
         _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
-        into.Commands.SetBindGroup(0, _gpu.Adopt(frameSet));
+        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });

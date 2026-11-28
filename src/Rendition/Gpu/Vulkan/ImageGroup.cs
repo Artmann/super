@@ -60,7 +60,7 @@ internal sealed class ImageGroup(VulkanGpu gpu, SamplerId sampler) : IDisposable
         {
             var image = images[i];
             var use = image.Use;
-            _views[i] = gpu.Adopt(new AdoptedView(
+            _views[i] = gpu.Bridge.Adopt(new AdoptedView(
                 image.View, default, default, ReadOnlyDepth: use == GroupImageUse.Depth, Storage: use >= GroupImageUse.Stored));
             binds[i] = use == GroupImageUse.Written
                 ? Bind.StorageImage(image.Name, _views[i])
@@ -80,7 +80,7 @@ internal sealed class ImageGroup(VulkanGpu gpu, SamplerId sampler) : IDisposable
         gpu.Destroy(Id);
         foreach (var view in _views)
         {
-            gpu.Release(view);
+            gpu.Bridge.Release(view);
         }
 
         Id = default;

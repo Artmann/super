@@ -46,14 +46,14 @@ internal sealed unsafe class GrassTargets : IDisposable
             BufferUsageFlags.StorageBufferBit | BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferDstBit,
             MemoryPropertyFlags.DeviceLocalBit);
         _argsStart = CreateArgsStart(context);
-        Args = _gpu.Adopt(_args.Handle, GrassStage.ArgsSize);
-        ArgsStart = _gpu.Adopt(_argsStart.Handle, GrassStage.ArgsSize);
+        Args = _gpu.Bridge.Adopt(_args.Handle, GrassStage.ArgsSize);
+        ArgsStart = _gpu.Bridge.Adopt(_argsStart.Handle, GrassStage.ArgsSize);
 
         var extent = new Extent2D(GrassField.CaptureSize, GrassField.CaptureSize);
         _height = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
         _info = new RenderTarget(context, InfoFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
-        Height = _gpu.Adopt(new AdoptedView(_height.View, _height.Image, extent));
-        Info = _gpu.Adopt(new AdoptedView(_info.View, _info.Image, extent));
+        Height = _gpu.Bridge.Adopt(new AdoptedView(_height.View, _height.Image, extent));
+        Info = _gpu.Bridge.Adopt(new AdoptedView(_info.View, _info.Image, extent));
         WriteSets(nearest, sets);
     }
 
@@ -126,10 +126,10 @@ internal sealed unsafe class GrassTargets : IDisposable
             buffer.Dispose();
         }
 
-        _gpu.Release(Args);
-        _gpu.Release(ArgsStart);
-        _gpu.Release(Height);
-        _gpu.Release(Info);
+        _gpu.Bridge.Release(Args);
+        _gpu.Bridge.Release(ArgsStart);
+        _gpu.Bridge.Release(Height);
+        _gpu.Bridge.Release(Info);
         _blades.Dispose();
         _args.Dispose();
         _argsStart.Dispose();

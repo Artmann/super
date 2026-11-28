@@ -47,7 +47,7 @@ internal sealed class SceneList : IDisposable
     /// Plays what was recorded since <see cref="Begin"/> into <paramref name="cmd"/>: a whole pass, or draws into the
     /// rendering a probe capture began by hand.
     /// </summary>
-    public void Play(CommandBuffer cmd) => _gpu.Play(_target.Commands, cmd);
+    public void Play(CommandBuffer cmd) => _gpu.Bridge.Play(_target.Commands, cmd);
 
     /// <summary>
     /// Hands <paramref name="culled"/> and <paramref name="twoSided"/>, which may be the same pipeline, to the layer
@@ -56,8 +56,8 @@ internal sealed class SceneList : IDisposable
     /// </summary>
     public PipelineVariants Adopt(LivePipeline culled, LivePipeline twoSided)
     {
-        var culledId = _gpu.Adopt(culled, Layout, _sets, SceneDraws.PushStages);
-        var twoSidedId = ReferenceEquals(culled, twoSided) ? culledId : _gpu.Adopt(twoSided, Layout, _sets, SceneDraws.PushStages);
+        var culledId = _gpu.Bridge.Adopt(culled, Layout, _sets, SceneDraws.PushStages);
+        var twoSidedId = ReferenceEquals(culled, twoSided) ? culledId : _gpu.Bridge.Adopt(twoSided, Layout, _sets, SceneDraws.PushStages);
         var variants = new PipelineVariants(culledId, twoSidedId);
         _adopted.Add(variants);
         return variants;

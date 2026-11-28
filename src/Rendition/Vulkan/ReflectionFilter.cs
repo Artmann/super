@@ -65,7 +65,7 @@ internal sealed class ReflectionFilter : IDisposable
             _pass.Record(_commands, [made.Group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<FilterConstants>(in constants)), (workgroups, workgroups, 6));
         }
 
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     /// <summary>

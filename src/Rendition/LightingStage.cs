@@ -72,8 +72,8 @@ internal sealed unsafe class LightingStage : IDisposable
         int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
         _commands.Reset();
         _reflectionPass.Record(_commands, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
-            [_gpu.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
-        _gpu.Play(_commands, cmd);
+            [_gpu.Bridge.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
+        _gpu.Bridge.Play(_commands, cmd);
         timer.Mark(cmd);
     }
 
@@ -85,12 +85,12 @@ internal sealed unsafe class LightingStage : IDisposable
     public void RecordLighting(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
-        var frame = _gpu.Adopt(frameSet);
-        var materials = _gpu.Adopt(resources.Set);
+        var frame = _gpu.Bridge.Adopt(frameSet);
+        var materials = _gpu.Bridge.Adopt(resources.Set);
         _commands.Reset();
         _lightingPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
-            [frame, _gpu.Adopt(LightingSet), materials], []);
-        _gpu.Play(_commands, cmd);
+            [frame, _gpu.Bridge.Adopt(LightingSet), materials], []);
+        _gpu.Bridge.Play(_commands, cmd);
         timer.Mark(cmd);
 
         if (resources.Materials.AnySubsurface && !off.HasFlag(RenderEffects.Subsurface))
@@ -102,7 +102,7 @@ internal sealed unsafe class LightingStage : IDisposable
                 new ReadOnlySpan<byte>(&across, (int)BlurConstants.Size));
             _scatterDownPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, materials],
                 new ReadOnlySpan<byte>(&down, (int)BlurConstants.Size));
-            _gpu.Play(_commands, cmd);
+            _gpu.Bridge.Play(_commands, cmd);
         }
 
         timer.Mark(cmd);

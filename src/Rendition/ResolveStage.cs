@@ -48,8 +48,8 @@ internal sealed class ResolveStage
         {
             _commands.Reset();
             _taaPass.Record(_commands, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
-                [_gpu.Adopt(frameSet), _sources.Id], []);
-            _gpu.Play(_commands, cmd);
+                [_gpu.Bridge.Adopt(frameSet), _sources.Id], []);
+            _gpu.Bridge.Play(_commands, cmd);
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
             RecordHistoryCopy(cmd, targets, targets.Picture.Resolved.Image);
         }

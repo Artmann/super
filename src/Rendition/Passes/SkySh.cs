@@ -37,7 +37,7 @@ internal sealed unsafe class SkySh : IDisposable
         new Span<byte>(_buffer.Mapped, Size).Clear();
 
         _pass = new ComputePass(gpu, "sky_sh.comp");
-        _adopted = (gpu.Adopt(_buffer.Handle, Size), gpu.Adopt(new AdoptedView(sky, default, default)));
+        _adopted = (gpu.Bridge.Adopt(_buffer.Handle, Size), gpu.Bridge.Adopt(new AdoptedView(sky, default, default)));
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _group = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sky", _adopted.Sky, sampler), Bind.Buffer("projected", _adopted.Buffer)]);
     }
@@ -53,7 +53,7 @@ internal sealed unsafe class SkySh : IDisposable
     {
         _commands.Reset();
         _pass.Record(_commands, [_group], [], (1, 1, 1));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     /// <summary>Projects the sky now and waits, then reads the coefficients back. Stalls the GPU, so for tests.</summary>
@@ -71,8 +71,8 @@ internal sealed unsafe class SkySh : IDisposable
     public void Dispose()
     {
         _gpu.Destroy(_group);
-        _gpu.Release(_adopted.Sky);
-        _gpu.Release(_adopted.Buffer);
+        _gpu.Bridge.Release(_adopted.Sky);
+        _gpu.Bridge.Release(_adopted.Buffer);
         _pass.Dispose();
         _buffer.Dispose();
     }

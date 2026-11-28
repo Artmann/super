@@ -56,14 +56,14 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         _depthSampler = depthSampler;
         _buffer = new GpuBuffer(
             context, BufferSize, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
-        _bufferId = gpu.Adopt(_buffer.Handle, (long)BufferSize);
+        _bufferId = gpu.Bridge.Adopt(_buffer.Handle, (long)BufferSize);
 
         (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.VertexBit, new DescriptorBufferInfo(_buffer.Handle, 0, BufferSize), images: 2);
         _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [SetLayout]);
 
         // Nothing seen until the first frame looks, which starts the frames afresh anyway.
         _commands.ClearBuffer(_bufferId, 0, (int)BufferSize);
-        context.SubmitAndWait(cmd => _gpu.Play(_commands, cmd));
+        context.SubmitAndWait(cmd => _gpu.Bridge.Play(_commands, cmd));
     }
 
     /// <summary>The buffer, which the compute and vertex shaders read, and the scene's depth, which the compute shader reads.</summary>
@@ -112,8 +112,8 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         };
         // A compute pass sees the depth drawn and the buffer read before it, and the flare's draw after it sees the buffer.
         _commands.Reset();
-        _pass.Record(_commands, [_gpu.Adopt(Set)], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
-        _gpu.Play(_commands, cmd);
+        _pass.Record(_commands, [_gpu.Bridge.Adopt(Set)], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     /// <inheritdoc cref="LensFlareHistory.Skip"/>
@@ -123,7 +123,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
     {
         var api = _context.Api;
         _pass.Dispose();
-        _gpu.Release(_bufferId);
+        _gpu.Bridge.Release(_bufferId);
         api.DestroyDescriptorPool(_context.Device, _pool, null);
         api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
         _buffer.Dispose();

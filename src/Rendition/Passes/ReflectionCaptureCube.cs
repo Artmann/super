@@ -99,7 +99,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         int groups = (int)(ProbeCubes.FaceSize + 7) / 8;
         _commands.Reset();
         _fill.Record(_commands, [_group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<SkyConstants>(in constants)), (groups, groups, 6));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
 
         // The sharpest level goes back to resting, as the layer expects, so the draws below halve it.
         api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,

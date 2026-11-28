@@ -42,7 +42,7 @@ internal sealed class CubeShader<TConstants> : IDisposable where TConstants : un
         int groups = (int)(target.Size + 7) / 8;
         _commands.Reset();
         _pass.Record(_commands, [group], MemoryMarshal.AsBytes(new ReadOnlySpan<TConstants>(in constants)), (groups, groups, 6));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose() => _pass.Dispose();

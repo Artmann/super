@@ -156,13 +156,13 @@ internal sealed unsafe class PaintPass : IDisposable
 
         // The composite blends over the picture the filter just read, so it loads what's there. The meter, a compute
         // pass, and the tonemap read it after.
-        var frame = _gpu.Adopt(tables.Frame);
+        var frame = _gpu.Bridge.Adopt(tables.Frame);
         _commands.Reset();
-        _filter.Record(_commands, (frame, _gpu.Adopt(tables.Exposure)), _half, constants);
+        _filter.Record(_commands, (frame, _gpu.Bridge.Adopt(tables.Exposure)), _half, constants);
         var bytes = new ReadOnlySpan<byte>(&constants, (int)PaintConstants.Size);
         _composite.Record(_commands, [new ColorTarget(target.Id, LoadOp.Load, default)],
             [frame, _compositeGroup.Id], bytes);
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

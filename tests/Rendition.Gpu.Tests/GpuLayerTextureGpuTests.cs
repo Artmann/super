@@ -84,7 +84,7 @@ public sealed class GpuLayerTextureGpuTests(GpuFixture gpu)
         pass.Record(commands, [new ColorTarget(device.CreateView(target, default), LoadOp.DontCare, default)], [group], []);
 
         // The source has never been written, so what it holds is undefined; only how it was left matters here.
-        gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
         device.Destroy(group);
         device.Destroy(source);
@@ -111,9 +111,9 @@ public sealed class GpuLayerTextureGpuTests(GpuFixture gpu)
     {
         var commands = new CommandList();
         pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [], MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
-        gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
     }
 
     private byte[] Read(VulkanGpu device, TextureId texture, int size, uint mip = 0, uint layer = 0) =>
-        LayerImages.Read(gpu.Context, device.ImageOf(texture), new Extent2D((uint)size, (uint)size), mip, layer);
+        LayerImages.Read(gpu.Context, device.Bridge.ImageOf(texture), new Extent2D((uint)size, (uint)size), mip, layer);
 }

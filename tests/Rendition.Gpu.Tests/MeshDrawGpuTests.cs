@@ -256,15 +256,15 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
         ReadOnlySpan<Vector4> colors = [new(1f, 0f, 0f, 1f), new(0f, 0f, 1f, 1f)];
         var commands = new CommandList();
         commands.BeginRenderPass(
-            [new ColorTarget(device.Adopt(first.View, first.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default),
-                new ColorTarget(device.Adopt(second.View, second.Image, new Extent2D(Size, Size)), LoadOp.Load, default)],
+            [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default),
+                new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new Extent2D(Size, Size)), LoadOp.Load, default)],
             null);
         commands.SetPipeline(pipeline);
         commands.SetConstants(MemoryMarshal.AsBytes(colors));
         commands.Draw(3, 1, 0, 0);
         commands.EndPass();
 
-        gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
         Assert.Equal(Red, Pixel(LayerImages.Read(gpu.Context, first, Size), 32, 32));
         Assert.Equal(pattern, LayerImages.Read(gpu.Context, second, Size));
@@ -323,11 +323,11 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
             _errors = gpu.ValidationErrors;
             Device = new VulkanGpu(gpu.Context);
             _target = LayerImages.Color(gpu.Context, Size);
-            _view = Device.Adopt(_target.View, _target.Image, new Extent2D(Size, Size));
+            _view = Device.Bridge.Adopt(_target.View, _target.Image, new Extent2D(Size, Size));
             if (depth)
             {
                 _depth = LayerImages.Depth(gpu.Context, Size);
-                _depthView = Device.Adopt(_depth.View, _depth.Image, new Extent2D(Size, Size));
+                _depthView = Device.Bridge.Adopt(_depth.View, _depth.Image, new Extent2D(Size, Size));
             }
         }
 
@@ -359,7 +359,7 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
             var buffer = GpuBuffer.CreateHostVisible(_gpu.Context, (ulong)bytes.Length, usage);
             bytes.CopyTo(new Span<byte>(buffer.Mapped, bytes.Length));
             _buffers.Add(buffer);
-            return Device.Adopt(buffer.Handle, bytes.Length);
+            return Device.Bridge.Adopt(buffer.Handle, bytes.Length);
         }
 
         /// <summary>Begins a pass that clears the colour target to black and the depth target, if any, to the far plane.</summary>
@@ -378,7 +378,7 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
             Begin(commands);
             body(commands);
             commands.EndPass();
-            _gpu.Context.SubmitAndWait(cmd => Device.Play(commands, cmd));
+            _gpu.Context.SubmitAndWait(cmd => Device.Bridge.Play(commands, cmd));
             return LayerImages.Read(_gpu.Context, _target, Size);
         }
 

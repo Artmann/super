@@ -134,7 +134,7 @@ internal sealed class BloomPass : IDisposable
                 [_upGroups[i].Id], []);
         }
 
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

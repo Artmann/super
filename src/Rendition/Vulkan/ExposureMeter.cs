@@ -58,7 +58,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
 
         _state = new GpuBuffer(
             context, StateSize, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
-        _stateId = gpu.Adopt(_state.Handle, (long)StateSize);
+        _stateId = gpu.Bridge.Adopt(_state.Handle, (long)StateSize);
 
         (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.FragmentBit, new DescriptorBufferInfo(_state.Handle, 0, StateSize));
 
@@ -67,7 +67,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
 
         // Empty bins and an exposure of 0 EV. The first metered frame snaps, so the 0 is never seen.
         _commands.ClearBuffer(_stateId, 0, (int)StateSize);
-        _context.SubmitAndWait(cmd => _gpu.Play(_commands, cmd));
+        _context.SubmitAndWait(cmd => _gpu.Bridge.Play(_commands, cmd));
     }
 
     /// <summary>
@@ -108,12 +108,12 @@ internal sealed unsafe class ExposureMeter : IDisposable
         };
         var bytes = new ReadOnlySpan<byte>(&constants, sizeof(MeteringConstants));
         var groups = (((int)_sourceSize.Width + GroupSize - 1) / GroupSize, ((int)_sourceSize.Height + GroupSize - 1) / GroupSize, 1);
-        BindGroupId set = _gpu.Adopt(Set);
+        BindGroupId set = _gpu.Bridge.Adopt(Set);
 
         _commands.Reset();
         _histogram.Record(_commands, [set], bytes, groups);
         _adapt.Record(_commands, [set], bytes, (1, 1, 1));
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()
@@ -121,7 +121,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
         var api = _context.Api;
         _histogram.Dispose();
         _adapt.Dispose();
-        _gpu.Release(_stateId);
+        _gpu.Bridge.Release(_stateId);
         api.DestroyDescriptorPool(_context.Device, _pool, null);
         api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
         _state.Dispose();

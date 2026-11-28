@@ -86,7 +86,7 @@ internal sealed unsafe class FinishStage
             _overlayPass.Record(_commands, image, size, _ring.Index, overlayQuads);
         }
 
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
         _timer.Mark(cmd);
         surface.End(cmd);
     }

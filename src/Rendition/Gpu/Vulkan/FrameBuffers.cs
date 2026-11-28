@@ -58,12 +58,12 @@ internal sealed unsafe class FrameBuffers : IDisposable
     private void Make(int frame, long bytes)
     {
         _buffers[frame] = GpuBuffer.CreateHostVisible(_context, (ulong)bytes, _usage);
-        _ids[frame] = _gpu.Adopt(_buffers[frame].Handle, bytes);
+        _ids[frame] = _gpu.Bridge.Adopt(_buffers[frame].Handle, bytes);
     }
 
     private void Free(int frame)
     {
-        _gpu.Release(_ids[frame]);
+        _gpu.Bridge.Release(_ids[frame]);
         _buffers[frame].Dispose();
     }
 }

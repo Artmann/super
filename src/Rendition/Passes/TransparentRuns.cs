@@ -16,7 +16,7 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     : IDisposable
 {
     private readonly TransparentTargets _targets = new(device.Gpu, device.Context);
-    private readonly BindGroupId _environment = device.Gpu.Adopt(environment);
+    private readonly BindGroupId _environment = device.Gpu.Bridge.Adopt(environment);
 
     // What the last glass bound, forgotten whenever particles draw between.
     private SceneDraws.Bound _drawn = new();
@@ -32,7 +32,7 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     public void Record(CommandBuffer cmd, (GBuffer Targets, DescriptorSet Frame) into, List<TransparentStep> steps,
         in SceneGeometry glass, in ParticleDraws particles)
     {
-        var frame = device.Gpu.Adopt(into.Frame);
+        var frame = device.Gpu.Bridge.Adopt(into.Frame);
         var run = BeginRun(into.Targets);
         var bound = Binding.None;
         foreach (var step in steps)

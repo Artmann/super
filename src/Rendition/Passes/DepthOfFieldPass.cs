@@ -138,7 +138,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
         var layers = _layers;
         var lens = constants;
         var bytes = new ReadOnlySpan<byte>(&lens, (int)DepthOfFieldConstants.Size);
-        var frame = _gpu.Adopt(frameSet);
+        var frame = _gpu.Bridge.Adopt(frameSet);
 
         _commands.Reset();
         _cocPass.Record(_commands, [Draw(layers.Coc, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
@@ -146,7 +146,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
             [frame, _sets.Blur.Id], bytes);
         // The combine blends over the picture, so it keeps what's there.
         _combinePass.Record(_commands, [Draw(target, LoadOp.Load)], [frame, _sets.Combine.Id], bytes);
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

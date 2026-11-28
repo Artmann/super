@@ -53,7 +53,7 @@ internal sealed unsafe class MipDraws : IDisposable
             uint mip = (uint)i % image.Mips;
             _views[i] = CreateView(image, mip, layer);
             var extent = new Extent2D(Math.Max(1, image.Extent.Width >> (int)mip), Math.Max(1, image.Extent.Height >> (int)mip));
-            _targets[i] = gpu.Adopt(new AdoptedView(_views[i], image.Image, extent) { Mip = mip, Layer = layer });
+            _targets[i] = gpu.Bridge.Adopt(new AdoptedView(_views[i], image.Image, extent) { Mip = mip, Layer = layer });
             if (mip + 1 < image.Mips)
             {
                 _sources[i] = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sourceTexture", _targets[i], linear)]);
@@ -63,7 +63,7 @@ internal sealed unsafe class MipDraws : IDisposable
         if (copyFrom.Handle != 0)
         {
             // Nearest, so each pixel takes exactly the texel under it.
-            _copySource = gpu.Adopt(copyFrom);
+            _copySource = gpu.Bridge.Adopt(copyFrom);
             var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
             _copy = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sourceTexture", _copySource, nearest)]);
         }
@@ -94,7 +94,7 @@ internal sealed unsafe class MipDraws : IDisposable
     {
         _commands.Reset();
         Record(_commands);
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     // Nothing the mip held is kept: every pixel is drawn.
@@ -120,7 +120,7 @@ internal sealed unsafe class MipDraws : IDisposable
         if (_copy.Value != 0)
         {
             _gpu.Destroy(_copy);
-            _gpu.Release(_copySource);
+            _gpu.Bridge.Release(_copySource);
         }
 
         for (int i = 0; i < _views.Length; i++)
@@ -130,7 +130,7 @@ internal sealed unsafe class MipDraws : IDisposable
                 _gpu.Destroy(_sources[i]);
             }
 
-            _gpu.Release(_targets[i]);
+            _gpu.Bridge.Release(_targets[i]);
             _context.Api.DestroyImageView(_context.Device, _views[i], null);
         }
 

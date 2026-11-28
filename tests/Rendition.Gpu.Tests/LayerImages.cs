@@ -112,7 +112,7 @@ internal static class LayerImages
                 {
                     commands.Reset();
                     record(commands);
-                    device.Play(commands, cmd);
+                    device.Bridge.Play(commands, cmd);
                 }
 
                 allocated = GC.GetAllocatedBytesForCurrentThread() - before;

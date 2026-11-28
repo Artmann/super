@@ -97,7 +97,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         }
 
         Draw(_skyView, constants);
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
     }
 
     private static GroupImage Target(in Table table) => new("target", table.Target.View, Use: GroupImageUse.Written);

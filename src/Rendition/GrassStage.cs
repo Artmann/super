@@ -168,7 +168,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             _pipelines.Scatter.Record(_list, groups, default, (_plan.Tiles.Length, 1, 1));
         }
 
-        stores.Gpu.Play(_list, cmd);
+        stores.Gpu.Bridge.Play(_list, cmd);
     }
 
     // Draws the grounds' tops into the ground map, cleared first to no ground: a depth of 0 and no grass.
@@ -224,7 +224,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             }
 
             _list.EndPass();
-            stores.Gpu.Play(_list, cmd);
+            stores.Gpu.Bridge.Play(_list, cmd);
         }
 
         timer.Mark(cmd);
@@ -255,7 +255,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             _list.EndPass();
         }
 
-        stores.Gpu.Play(_list, cmd);
+        stores.Gpu.Bridge.Play(_list, cmd);
     }
 
     // Sets a draw pipeline and the groups every grass pipeline reads.

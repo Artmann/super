@@ -20,7 +20,7 @@ internal sealed class AdoptedTarget(VulkanGpu gpu) : IDisposable
             || _adopted.Extent.Width != extent.Width || _adopted.Extent.Height != extent.Height)
         {
             Dispose();
-            var id = gpu.Adopt(new AdoptedView(view, image, extent, Held: true));
+            var id = gpu.Bridge.Adopt(new AdoptedView(view, image, extent, Held: true));
             _adopted = (view, image, extent, id);
         }
 
@@ -31,7 +31,7 @@ internal sealed class AdoptedTarget(VulkanGpu gpu) : IDisposable
     {
         if (_adopted.Id.Value != 0)
         {
-            gpu.Release(_adopted.Id);
+            gpu.Bridge.Release(_adopted.Id);
             _adopted = default;
         }
     }

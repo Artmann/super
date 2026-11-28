@@ -86,7 +86,7 @@ internal sealed class GpuTimer : IDisposable
             _counter?.Mark(cmd, (uint)_nextMark);
             _mark.Reset();
             _mark.WriteTimestamp(_slots.Sets[_frame], _nextMark++);
-            _gpu.Play(_mark, cmd);
+            _gpu.Bridge.Play(_mark, cmd);
             _slots.Marks[_frame] = _nextMark;
         }
     }

@@ -89,7 +89,7 @@ internal sealed unsafe class CloudNoise : IDisposable
             int value = (int)kind;
             commands.Reset();
             pass.Record(commands, [group.Id], new ReadOnlySpan<byte>(&value, sizeof(int)), ((size.X + 3) / 4, (size.Y + 3) / 4, (size.Z + 3) / 4));
-            _context.SubmitAndWait(cmd => _gpu.Play(commands, cmd));
+            _context.SubmitAndWait(cmd => _gpu.Bridge.Play(commands, cmd));
         }
 
         return volumes;

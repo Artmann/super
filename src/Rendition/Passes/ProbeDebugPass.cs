@@ -76,10 +76,10 @@ internal sealed class ProbeDebugPass : IDisposable
             [new ColorTarget(_hdr.ForHeld(targets.Hdr.View, targets.Hdr.Image, targets.Extent), LoadOp.Load, default)],
             new DepthTarget(_depth.ForHeld(targets.Depth.View, targets.Depth.Image, targets.Extent), LoadOp.Load, 0f, ReadOnly: false));
         _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroups([_gpu.Adopt(frameSet), _gpu.Adopt(lightingSet)]);
+        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(lightingSet)]);
         _commands.Draw((int)VerticesPerSphere, (int)spheres, 0, 0);
         _commands.EndPass();
-        _gpu.Play(_commands, cmd);
+        _gpu.Bridge.Play(_commands, cmd);
 
         api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.DepthAttachmentOptimal, ImageLayout.DepthReadOnlyOptimal),
