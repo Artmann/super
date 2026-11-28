@@ -19,20 +19,21 @@ internal sealed unsafe class OverlayPass : IDisposable
     /// <summary>Quads past this are dropped. Each character of text is one quad.</summary>
     public const int MaxQuads = OverlayQuad.MaxPerFrame;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly ResourceTable _resources;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
-    private readonly ImageGroup _atlasGroup;
+    private readonly SamplerId _atlasSampler;
+    private ImageGroup _atlasGroup;
     private GpuTexture? _atlas;
 
     public OverlayPass((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, ResourceTable resources, int framesInFlight)
     {
-        (_context, _gpu) = device;
+        _gpu = device.Gpu;
         _resources = resources;
         _buffers = new FrameBuffers(device, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsageFlags.VertexBufferBit);
-        _atlasGroup = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
+        _atlasSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
+        _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
 
         // Each quad is one instance of the vertex buffer, blended over the picture. The layer can't make the bindless
         // table, so its layout is lent for group 1.
@@ -46,14 +47,26 @@ internal sealed unsafe class OverlayPass : IDisposable
     }
 
     /// <summary>
-    /// Replaces the image that the quads read from. Only its alpha is used. Waits for the GPU, so it isn't for every
-    /// frame.
+    /// Replaces the image that the quads read from. Only its alpha is used. An image of the same size and format is
+    /// written over the one there on the next frame, after the frames in flight have read it. Any other is made new,
+    /// and the old one and its group go into <paramref name="retired"/>, to be freed once those frames are done. Neither
+    /// waits for the GPU.
     /// </summary>
-    public void SetAtlas(TextureData data)
+    public void SetAtlas(TextureData data, RetiredSlot retired)
     {
-        _context.WaitIdle();
-        _atlasGroup.Dispose();
-        _atlas?.Dispose();
+        if (_atlas is { } atlas && Fits(atlas, data))
+        {
+            atlas.Write([data]);
+            return;
+        }
+
+        if (_atlas is not null)
+        {
+            retired.FreedOthers.Add(_atlas);
+            retired.FreedOthers.Add(_atlasGroup);
+            _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
+        }
+
         _atlas = new GpuTexture(_gpu, data);
         _atlasGroup.Make(_pipeline, 0, [("atlas", _atlas.View)]);
     }
@@ -109,6 +122,14 @@ internal sealed unsafe class OverlayPass : IDisposable
         new(12, VertexFormat.Float32x2, Offset(nameof(OverlayQuad.BorderWidth))),
         new(13, VertexFormat.Sint32x3, Offset(nameof(OverlayQuad.TextureIndex))),
     ];
+
+    // Whether data can be written over the atlas there: the same size, format and mips.
+    private static bool Fits(GpuTexture atlas, TextureData data)
+    {
+        var wanted = GpuTexture.DescriptionOf(data, 1);
+        return atlas.Width == wanted.Width && atlas.Height == wanted.Height && atlas.Format == wanted.Format
+            && atlas.MipCount == (uint)wanted.Mips && atlas.Layers == 1;
+    }
 
     private static int Offset(string field) => (int)Marshal.OffsetOf<OverlayQuad>(field);
 }

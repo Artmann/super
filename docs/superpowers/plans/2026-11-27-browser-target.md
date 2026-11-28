@@ -725,7 +725,7 @@ A survey on 2026-11-28 found about 35 places that make images outside baking: 32
 | 1e4a | `feat/gpu-layer-images` | `CreateTexture`, `CreateView` and `Destroy(TextureId)` in the layer. `RenderTarget` is made through them, so every pass draws to `target.Id`; only passes that move a G-buffer target's layout themselves still adopt it as held |
 | 1e4b | `feat/gpu-layer-textures` | `WriteTexture` and a recorded upload in place of `TextureUploads`; `GpuTexture`, the bindless slots and the overlay atlas go through the layer |
 | 1e4c | `feat/gpu-layer-volumes` | Cubes, cube arrays and 3D images: `EnvironmentCube`, `ProbeCubes`, `DeviceImages`, `CellVolume` |
-| 1e4d | `feat/gpu-layer-retire` | Remaking a target hands the old one to `Retired` for its frame slot instead of waiting for the whole device |
+| 1e4d | `feat/gpu-layer-retire` | The overlay atlas swaps without waiting: written in place, or the old one handed to `Retired`. Target remakes keep waiting until stage 3 (see 1e4d) |
 
 Raw layout moves on layer-made images stay until the passes that make them move (1f and stage 3). Vulkan-only code (baking, tracing, FSR) reads a layer image's handles through `VulkanGpu`.
 
@@ -781,6 +781,48 @@ Raw layout moves on layer-made images stay until the passes that make them move 
 - [ ] **Step 3: Write `VulkanWrites`,** then move `GpuTexture` and its makers onto the layer and delete `TextureUploads`.
 - [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: drop `FirstRow` from the copy, and keep a destroyed texture's writes.
 - [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: fill textures through the GPU layer`.
+
+### Stage 1e4c, Task 1: Cubes, cube arrays and volumes the layer makes
+
+**Files:**
+- Modify: `Gpu/Descriptions.cs`, `Gpu/Vulkan/VulkanImages.cs`, `VulkanWrites.cs`, `VulkanBridge.cs`; `Vulkan/EnvironmentCube.cs`, `ProbeCubes.cs`, `ProbeFaces.cs`, `ProbeVolumeAtlases.cs`, `CellVolume.cs` and their makers (`EnvironmentMap`, `EnvironmentPrefilter`, `ReflectionProbes`, `ProbeVolume`, `CloudStage`, `CloudNoise`, `CloudTargets`, `FogGrid`, `GradeLut`, `ColorLuts`); `DeviceImages.cs` goes
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerVolumeGpuTests.cs` (new), `MipmappedSamplerGpuTests.cs`
+
+**Interfaces:**
+- `TextureDescription.Volume`, a 3D texture whose `Layers` are its depth slices, as WebGPU's `dimension: "3d"`. Its one view covers every slice; picking slices, `Array` or `Cube` throws.
+- A `Cube` view of 6n layers is a cube array, as WebGPU's `"cube-array"`.
+- `TextureWrite.Layer` is a depth slice of a volume.
+- `VulkanGpu.Bridge.CreateTexture(in TextureDescription, ImageLayout rests)`: a texture that rests where its own raw code moves it from and to, which the layer's rule wouldn't pick. It is placed there when it is made. The probe cubes rest sampled though compute writes them, and the stand-in probe atlases rest in `General` though nothing writes them. It goes once those passes are on the layer.
+- The five image owners take the `VulkanGpu` and keep their raw `Image` and `ImageView` handles for their callers. Their raw layout moves and clears stay, as 1e4 says.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `A_volume_reads_back_the_slices_written_into_it`: a 4 × 2 × 3 volume, each slice written apart, read back slice by slice through a copy, with 0 validation messages.
+  - `A_cube_view_of_twelve_layers_samples_both_cubes`: a cube array view of two cubes of different colours, sampled by a compute shader at index 0 and 1.
+  - `A_texture_made_to_rest_sampled_is_placed_there`: a `Storage` texture the bridge makes to rest in `ShaderReadOnlyOptimal`, then moved from there to `General` and back by raw code, with 0 validation messages.
+  - `A_view_that_picks_slices_of_a_volume_throws` and `A_cube_view_of_seven_layers_throws`, which check the messages.
+- [ ] **Step 2: Run them.** Expected: they fail to compile.
+- [ ] **Step 3: Add volumes, cube arrays and the bridge's `CreateTexture`,** then move the five owners onto the layer and delete `DeviceImages`.
+- [ ] **Step 4: Run the fast tests, the targeted GPU tests (environment, reflection probes, light probes, fog, clouds, grade), Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: write every slice to slice 0, and make a 12-layer cube view a single cube.
+- [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: make cubes and volumes through the GPU layer`.
+
+### Stage 1e4d, Task 1: The overlay atlas swaps without waiting
+
+A survey on 2026-11-28 found that the target remakes (`FrameTargets`, fog, clouds, planar reflections) and the environment and probe cubes can't simply retire the old image: their new views go into raw descriptor sets that are rewritten in place (`TargetDescriptors.Write` into `FrameSlots`, `LightingStage`, the transparent, particle, fog inject and exposure sets, the lens flare and the lit capture), and the frames still in flight read those sets. They keep `WaitIdle` until their sets are layer bind groups in stage 3, and `ImageGroup.Make` will then have to retire its old group, not destroy it. A remake comes with a resize or a setting change, which is rare. The overlay atlas is the one swap a game makes while it plays, each time its text meets a new character, so 1e4d is that.
+
+**Files:**
+- Modify: `Passes/OverlayPass.cs`, `FinishStage.cs`, `TextureAssets.cs`, `RendererAssets.cs`, `docs/design.md`
+- Test: `tests/Rendition.Gpu.Tests/OverlayAtlasGpuTests.cs` (new)
+
+**Interfaces:**
+- `OverlayPass.SetAtlas(TextureData data, RetiredSlot retired)` and `FinishStage.SetOverlayAtlas(TextureData, RetiredSlot)`. An atlas of the same size, format and mips is written over the old one; any other is made new, and the old texture and its `ImageGroup` go into `retired.FreedOthers`. `TextureAssets` passes `stores.Retired.AfterLastSubmitted`.
+
+- [ ] **Step 1: Write the failing tests.** Views are the window's own size, so no frame configures the surface again.
+  - `An_atlas_the_same_size_is_written_in_place_without_waiting_for_the_gpu`: a solid atlas, then a clear one of the same size; no new `WaitIdle`, the box shows the sky, 0 validation messages.
+  - `An_atlas_of_a_new_size_retires_the_old_one_without_waiting_for_the_gpu`: 8 × 8, then 16 × 16, then 4 × 4 one frame later, then 4 frames; no new `WaitIdle`, the box is white, 0 validation messages.
+- [ ] **Step 2: Run them.** Expected: both fail on the `WaitIdle` count.
+- [ ] **Step 3: Write in place or retire** in `SetAtlas`, and update the docs that said it waits.
+- [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: free the old atlas at once, and skip the in-place write.
+- [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `perf: swap the overlay atlas without waiting for the GPU`.
 
 ---
 

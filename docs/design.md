@@ -5406,8 +5406,11 @@ each material with `MaterialChecks`. `CreateMesh`, `CreateDrawItem`, `CreateText
 `Render` records every queued copy, with its layout transitions, at the start of its command
 buffer, so a resource made before a `Render` is drawable in that same frame. The staging buffer is retired through the
 destroy queue below. `SetEnvironment` rides the next frame too (see "Environment
-lighting"), and so do reflection probe captures. `CreateSurfaceShader` and `SetOverlayAtlas`
-still wait, and say so: they're for loading screens.
+lighting"), and so do reflection probe captures. `SetOverlayAtlas` doesn't wait either, since a game's text
+grows its atlas as it meets new characters: an atlas of the same size and format is written over the old one by the
+next frame's copy, whose barrier waits on the frames that read it, and one of another size is made new while the old
+image and its bind group go to the destroy queue below. `CreateSurfaceShader` still waits, and says so: it's for
+loading screens.
 
 Destroying returns at once. The resource is added to the destroy slot of the frame
 most recently submitted (`RetiredResources`, `src/Rendition/RetiredResources.cs`), and released when a later `Render`

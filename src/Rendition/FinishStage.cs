@@ -45,10 +45,10 @@ internal sealed unsafe class FinishStage
     public void PrepareGridOverlays(in FrameView view) => _marks.Prepare(view);
 
     /// <summary>
-    /// Replaces the image that the overlay's quads read from. Only its alpha is used. Waits for the GPU, so it isn't
-    /// for every frame.
+    /// Replaces the image that the overlay's quads read from, without waiting for the GPU. An old one that can't be
+    /// written over goes into <paramref name="retired"/>. See <see cref="OverlayPass.SetAtlas"/>.
     /// </summary>
-    public void SetOverlayAtlas(TextureData data) => _overlayPass.SetAtlas(data);
+    public void SetOverlayAtlas(TextureData data, RetiredSlot retired) => _overlayPass.SetAtlas(data, retired);
 
     /// <summary>Points the finish pass at the targets' finished picture and the held one.</summary>
     public void WriteSet(GBuffer targets)

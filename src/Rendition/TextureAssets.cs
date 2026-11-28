@@ -83,7 +83,7 @@ internal sealed class TextureAssets(
     }
 
     /// <summary>See <see cref="RendererAssets.SetOverlayAtlas"/>.</summary>
-    public void SetOverlayAtlas(TextureData data) => finish.SetOverlayAtlas(data);
+    public void SetOverlayAtlas(TextureData data) => finish.SetOverlayAtlas(data, stores.Retired.AfterLastSubmitted);
 
     /// <summary>Marks a live texture as gone, drops any copy still waiting for it, and queues its release.</summary>
     private void QueueDestroy(int slot)
