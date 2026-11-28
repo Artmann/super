@@ -153,3 +153,40 @@ internal readonly ref struct ComputePipelineDescription
 {
     public required ShaderId Shader { get; init; }
 }
+
+/// <summary>What a texture is for, as WebGPU's usages say. Every texture can be sampled.</summary>
+[Flags]
+internal enum TextureUsage
+{
+    None = 0,
+
+    /// <summary>Drawn to by a render pass, as a colour or a depth target.</summary>
+    RenderTarget = 1,
+
+    /// <summary>Written by compute shaders. A texture only compute writes rests where it can be written and read without moving.</summary>
+    Storage = 2,
+
+    CopySource = 4,
+
+    CopyDestination = 8,
+}
+
+/// <summary>
+/// A 2D texture <see cref="Width"/> by <see cref="Height"/>, with <see cref="Layers"/> layers of <see cref="Mips"/> mips
+/// each. A <see cref="Cube"/> one can also be viewed as a cube, which needs six layers a cube.
+/// </summary>
+internal readonly record struct TextureDescription(int Width, int Height, GpuFormat Format, TextureUsage Usage)
+{
+    public int Layers { get; init; } = 1;
+
+    public int Mips { get; init; } = 1;
+
+    public bool Cube { get; init; }
+}
+
+/// <summary>
+/// Which mips and layers of a texture a view covers: <see cref="Mips"/> from <see cref="BaseMip"/> and
+/// <see cref="Layers"/> from <see cref="BaseLayer"/>, where 0 means all that are left. A view of more than one layer is a
+/// 2D array, and so is one layer when <see cref="Array"/> says. The default view covers the whole texture.
+/// </summary>
+internal readonly record struct ViewDescription(int BaseMip = 0, int Mips = 0, int BaseLayer = 0, int Layers = 0, bool Array = false);

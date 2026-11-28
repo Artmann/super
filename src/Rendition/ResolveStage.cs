@@ -17,13 +17,11 @@ internal sealed class ResolveStage
     private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
     private readonly SamplerId _linear;
-    private readonly AdoptedTarget _resolved;
 
     public ResolveStage(VulkanGpu gpu, DescriptorKit kit, HistoryCopier copier)
     {
         _gpu = gpu;
         _copier = copier;
-        _resolved = new AdoptedTarget(gpu);
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         // Group 1 is the pass's own, laid out from taa.frag; the frame's set is lent.
@@ -49,7 +47,7 @@ internal sealed class ResolveStage
         else if (display.ReadsAntiAliased)
         {
             _commands.Reset();
-            _taaPass.Record(_commands, [new ColorTarget(_resolved.For(targets.Picture.Resolved, targets.Extent), LoadOp.DontCare, default)],
+            _taaPass.Record(_commands, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
                 [_gpu.Adopt(frameSet), _sources.Id], []);
             _gpu.Play(_commands, cmd);
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
@@ -82,7 +80,6 @@ internal sealed class ResolveStage
     public void Dispose()
     {
         _sources.Dispose();
-        _resolved.Dispose();
         _taaPass.Dispose();
     }
 

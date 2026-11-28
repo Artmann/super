@@ -106,9 +106,10 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
         var extent = new Extent2D(Size, Size);
 
-        Fill(device, pass, adopted.For(first, extent), new Vector4(1f, 0f, 0f, 1f));
-        Assert.Equal(adopted.For(first, extent), adopted.For(first, extent));
-        Fill(device, pass, adopted.For(second, extent), new Vector4(0f, 1f, 0f, 1f));
+        // As the window's images are: the same adoption, handed each new image in turn.
+        FillHeld(device, pass, adopted.ForHeld(first.View, first.Image, extent), first.Image, new Vector4(1f, 0f, 0f, 1f));
+        Assert.Equal(adopted.ForHeld(first.View, first.Image, extent), adopted.ForHeld(first.View, first.Image, extent));
+        FillHeld(device, pass, adopted.ForHeld(second.View, second.Image, extent), second.Image, new Vector4(0f, 1f, 0f, 1f));
 
         Assert.Equal([255, 0, 0, 255], Read(first).Take(4));
         Assert.Equal([0, 255, 0, 255], Read(second).Take(4));
@@ -122,21 +123,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var target = Target();
         using var adopted = new AdoptedTarget(device);
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
-        var color = new Vector4(0f, 0f, 1f, 1f);
-        var commands = new CommandList();
-        pass.Record(commands, [new ColorTarget(adopted.ForHeld(target.View, target.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default)],
-            [], MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
-        var api = gpu.Context.Api;
-        var image = target.Image;
-
-        // As the finish pass does with the window's image: moved in before, and out after, by the caller.
-        gpu.Context.SubmitAndWait(cmd =>
-        {
-            api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal),
-                (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit));
-            device.Play(commands, cmd);
-            api.EndColorTarget(cmd, image);
-        });
+        FillHeld(device, pass, adopted.ForHeld(target.View, target.Image, new Extent2D(Size, Size)), target.Image, new Vector4(0f, 0f, 1f, 1f));
 
         Assert.Equal([0, 0, 255, 255], Read(target).Take(4));
         Assert.Equal(errors, gpu.ValidationErrors);
@@ -149,7 +136,6 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        using var adopted = new AdoptedTarget(device);
         using var adoptedDepth = new AdoptedTarget(device);
         var extent = new Extent2D(Size, Size);
         var pipeline = device.CreateRenderPipeline(new RenderPipelineDescription
@@ -162,7 +148,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var color = new Vector4(0f, 1f, 0f, 1f);
         // The depth is cleared to the nearest, so the cover, at depth 0, fails the test and the target stays black.
         var commands = new CommandList();
-        commands.BeginRenderPass([new ColorTarget(adopted.For(target, extent), LoadOp.Clear, new Vector4(0f, 0f, 0f, 1f))],
+        commands.BeginRenderPass([new ColorTarget(device.Adopt(target.View, target.Image, extent), LoadOp.Clear, new Vector4(0f, 0f, 0f, 1f))],
             new DepthTarget(adoptedDepth.ForHeld(depth.View, depth.Image, extent), LoadOp.Clear, 1f, ReadOnly: false));
         commands.SetPipeline(pipeline);
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
@@ -194,11 +180,10 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        using var adopted = new AdoptedTarget(device);
         var extent = new Extent2D(Size, Size);
         var depthView = device.Adopt(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
-        var cover = CoverAtFarPlane(device, adopted.For(target, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: false));
+        var cover = CoverAtFarPlane(device, device.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: false));
 
         gpu.Context.SubmitAndWait(cmd =>
         {
@@ -217,11 +202,10 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        using var adopted = new AdoptedTarget(device);
         var extent = new Extent2D(Size, Size);
         var depthView = device.Adopt(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
-        var cover = CoverAtFarPlane(device, adopted.For(target, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
+        var cover = CoverAtFarPlane(device, device.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
 
         // Played twice, so the second begins from where the first left the depth.
         gpu.Context.SubmitAndWait(cmd =>
@@ -242,12 +226,11 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        using var adopted = new AdoptedTarget(device);
         using var adoptedDepth = new AdoptedTarget(device);
         var extent = new Extent2D(Size, Size);
         var depthView = adoptedDepth.ForHeld(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
-        var cover = CoverAtFarPlane(device, adopted.For(target, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
+        var cover = CoverAtFarPlane(device, device.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
         var api = gpu.Context.Api;
         var image = depth.Image;
 
@@ -292,14 +275,12 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var first = Target();
         using var second = Target();
-        using var firstTarget = new AdoptedTarget(device);
-        using var secondTarget = new AdoptedTarget(device);
         using var pass = new FullscreenPass(device, "solid_colors.frag", [GpuFormat.Rgba8Unorm, GpuFormat.Rgba8Unorm]);
         var extent = new Extent2D(Size, Size);
         ReadOnlySpan<Vector4> colors = [new(1f, 0f, 0f, 1f), new(0f, 0f, 1f, 1f)];
         var commands = new CommandList();
         pass.Record(commands,
-            [new ColorTarget(firstTarget.For(first, extent), LoadOp.DontCare, default), new ColorTarget(secondTarget.For(second, extent), LoadOp.DontCare, default)],
+            [new ColorTarget(device.Adopt(first.View, first.Image, extent), LoadOp.DontCare, default), new ColorTarget(device.Adopt(second.View, second.Image, extent), LoadOp.DontCare, default)],
             [], MemoryMarshal.AsBytes(colors));
 
         gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
@@ -724,6 +705,21 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var commands = new CommandList();
         pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [], MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
         gpu.Context.SubmitAndWait(cmd => device.Play(commands, cmd));
+    }
+
+    // Draws into a held target, moving its image in before and out after, as the finish pass does with the window's.
+    private void FillHeld(VulkanGpu device, FullscreenPass pass, ViewId view, Image image, Vector4 color)
+    {
+        var commands = new CommandList();
+        pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [], MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in color)));
+        var api = gpu.Context.Api;
+        gpu.Context.SubmitAndWait(cmd =>
+        {
+            api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal),
+                (PipelineStageFlags2.None, AccessFlags2.None), (PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit));
+            device.Play(commands, cmd);
+            api.EndColorTarget(cmd, image);
+        });
     }
 
     private ArgumentException BindToTonemap(int group, string name)

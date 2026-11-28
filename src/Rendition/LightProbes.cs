@@ -85,7 +85,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         Batch.Restart(Quality);
         SettledOnce = false;
         var materials = sources.Resources.Materials;
-        _sun ??= new ProbeSunShadow(device.Context, material => materials[material].Flags);
+        _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
         var irradiance = new DescriptorImageInfo(kit.LinearSampler, Volume.IrradianceView, ImageLayout.General);
         var depth = new DescriptorImageInfo(kit.LinearSampler, Volume.DepthView, ImageLayout.General);
         _updatePass.WriteSet(irradiance, depth,

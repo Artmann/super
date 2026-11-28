@@ -68,14 +68,12 @@ internal struct DepthOfFieldConstants
 /// </summary>
 internal sealed unsafe class DepthOfFieldPass : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly DepthOfFieldSets _sets;
     private readonly FullscreenPass _cocPass;
     private readonly FullscreenPass _blurPass;
     private readonly FullscreenPass _combinePass;
     private readonly CommandList _commands = new();
-    private readonly AdoptedTarget[] _targets;
 
     // The half-size layers, made the first time a frame draws depth of field, so a game that never
     // opens a lens never spends the memory on them. Null until then, and again after a resize.
@@ -85,11 +83,9 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
 
     public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout)
     {
-        var (context, gpu) = device;
-        _context = context;
+        var gpu = device.Gpu;
         _gpu = gpu;
         _sets = new DepthOfFieldSets(gpu);
-        _targets = [new(gpu), new(gpu), new(gpu), new(gpu)];
         // Group 0 is the frame's set, lent by the pass that fills it; group 1 is laid out from each shader.
         ReadOnlySpan<DescriptorSetLayout> borrowed = [frameSetLayout, default];
         ReadOnlySpan<GpuFormat> hdr = [GpuFormat.Rgba16Float];
@@ -129,13 +125,13 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// ready to sample, and is left ready to sample again.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, DescriptorSet frameSet, (RenderTarget Target, Extent2D Extent) target, in DepthOfFieldConstants constants)
+        CommandBuffer cmd, DescriptorSet frameSet, RenderTarget target, in DepthOfFieldConstants constants)
     {
         if (_layers is null)
         {
             // The first frame to draw depth of field since start or a resize. Nothing has used the
             // groups yet, so they can be made while recording.
-            _layers = new DepthOfFieldLayers(_context, _half);
+            _layers = new DepthOfFieldLayers(_gpu, _half);
             WriteSets(_layers);
         }
 
@@ -145,30 +141,24 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
         var frame = _gpu.Adopt(frameSet);
 
         _commands.Reset();
-        _cocPass.Record(_commands, [Draw(0, layers.Coc, _half, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
-        _blurPass.Record(_commands, [Draw(1, layers.Near, _half, LoadOp.DontCare), Draw(2, layers.Far, _half, LoadOp.DontCare)],
+        _cocPass.Record(_commands, [Draw(layers.Coc, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
+        _blurPass.Record(_commands, [Draw(layers.Near, LoadOp.DontCare), Draw(layers.Far, LoadOp.DontCare)],
             [frame, _sets.Blur.Id], bytes);
         // The combine blends over the picture, so it keeps what's there.
-        _combinePass.Record(_commands, [Draw(3, target.Target, target.Extent, LoadOp.Load)], [frame, _sets.Combine.Id], bytes);
+        _combinePass.Record(_commands, [Draw(target, LoadOp.Load)], [frame, _sets.Combine.Id], bytes);
         _gpu.Play(_commands, cmd);
     }
 
     public void Dispose()
     {
         DestroyLayers();
-        foreach (var target in _targets)
-        {
-            target.Dispose();
-        }
-
         _combinePass.Dispose();
         _blurPass.Dispose();
         _cocPass.Dispose();
         _sets.Dispose();
     }
 
-    private ColorTarget Draw(int slot, RenderTarget target, Extent2D extent, LoadOp load) =>
-        new(_targets[slot].For(target, extent), load, default);
+    private static ColorTarget Draw(RenderTarget target, LoadOp load) => new(target.Id, load, default);
 
     private void WriteSets(DepthOfFieldLayers layers) =>
         _sets.Write(_reads.Source, _reads.Depth, layers, (_cocPass.Pipeline, _blurPass.Pipeline, _combinePass.Pipeline));

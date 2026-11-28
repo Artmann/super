@@ -21,7 +21,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
     private readonly FullscreenPass _aoSteadyPass;
     private readonly FullscreenPass _aoBlurPass;
     private readonly CommandList _commands = new();
-    private readonly AdoptedTargets _targets;
     private readonly SamplerId _linear;
 
     // The trace's images, the average's, and the blur's: across from the trace or the average, then down.
@@ -33,7 +32,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _api = context.Api;
         _gpu = gpu;
         _copier = copier;
-        _targets = new AdoptedTargets(gpu);
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _groups = [.. Enumerable.Range(0, (int)Group.Count).Select(_ => new ImageGroup(gpu, nearest))];
@@ -72,7 +70,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
             return;
         }
 
-        var extent = occlusion.Extent;
         int scale = occlusion.Resolution == OcclusionResolution.Full ? 1 : 2;
         var frame = _gpu.Adopt(frameSet);
 
@@ -80,7 +77,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
         var constants = new AoConstants(scale, AoSlices(scale, averaged));
         _commands.Reset();
-        _aoPass.Record(_commands, [_targets.For(occlusion.Ao, extent), _targets.For(occlusion.Bounce, extent)],
+        _aoPass.Record(_commands, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
         _gpu.Play(_commands, cmd);
         timer.Mark(cmd);
@@ -95,8 +92,8 @@ internal sealed unsafe class OcclusionStage : IDisposable
         // Blurred across into a second pair of images, then down into the pair the lighting reads.
         var across = _groups[(int)(averaged ? Group.SteadyAcross : Group.Across)];
         _commands.Reset();
-        RecordBlur([occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale), extent);
-        RecordBlur([occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale), extent);
+        RecordBlur([occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale));
+        RecordBlur([occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale));
         _gpu.Play(_commands, cmd);
         timer.Mark(cmd);
     }
@@ -117,7 +114,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         var extent = occlusion.Extent;
         var steady = new AoSteadyConstants(scale, occlusion.HistoryReady ? 1 : 0);
         _commands.Reset();
-        _aoSteadyPass.Record(_commands, [_targets.For(occlusion.AoSteady, extent), _targets.For(occlusion.BounceSteady, extent)],
+        _aoSteadyPass.Record(_commands, [new ColorTarget(occlusion.AoSteady.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.BounceSteady.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Steady].Id], new ReadOnlySpan<byte>(&steady, sizeof(AoSteadyConstants)));
         _gpu.Play(_commands, cmd);
 
@@ -140,8 +137,8 @@ internal sealed unsafe class OcclusionStage : IDisposable
     /// One direction of the occlusion and bounce blur: <paramref name="step"/> is one pixel along it, and
     /// <paramref name="groups"/> the frame's set and then the group with the occlusion and bounce to blur.
     /// </summary>
-    private void RecordBlur(ReadOnlySpan<RenderTarget> occlusionAndBounce, ReadOnlySpan<BindGroupId> groups, AoBlurStep step, Extent2D extent) =>
-        _aoBlurPass.Record(_commands, [_targets.For(occlusionAndBounce[0], extent), _targets.For(occlusionAndBounce[1], extent)],
+    private void RecordBlur(ReadOnlySpan<RenderTarget> occlusionAndBounce, ReadOnlySpan<BindGroupId> groups, AoBlurStep step) =>
+        _aoBlurPass.Record(_commands, [new ColorTarget(occlusionAndBounce[0].Id, LoadOp.DontCare, default), new ColorTarget(occlusionAndBounce[1].Id, LoadOp.DontCare, default)],
             groups, new ReadOnlySpan<byte>(&step, sizeof(AoBlurStep)));
 
     /// <summary>
@@ -151,7 +148,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
     public void WriteSets(GBuffer targets, ImageView depth, ImageView normal, ImageView shadowDepth)
     {
         var occlusion = targets.Occlusion;
-        _targets.Clear();
         _groups[(int)Group.Trace].Make(_aoPass.Pipeline, 1,
         [
             ("depthTexture", depth),
@@ -189,7 +185,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
             group.Dispose();
         }
 
-        _targets.Dispose();
         _aoBlurPass.Dispose();
         _aoSteadyPass.Dispose();
         _aoPass.Dispose();

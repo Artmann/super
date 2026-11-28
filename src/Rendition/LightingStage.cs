@@ -22,7 +22,6 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
     private readonly CommandList _commands = new();
-    private readonly AdoptedTargets _targets;
 
     // The reflections' images, and the spread's: across from the lit scatter, then down from the blurred one.
     private readonly (ImageGroup Reflection, ImageGroup Across, ImageGroup Down, SamplerId Linear) _inputs;
@@ -38,7 +37,6 @@ internal sealed unsafe class LightingStage : IDisposable
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
-        _targets = new AdoptedTargets(gpu);
         LightingSet = kit.NewLightingSet();
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
@@ -73,7 +71,7 @@ internal sealed unsafe class LightingStage : IDisposable
 
         int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
         _commands.Reset();
-        _reflectionPass.Record(_commands, [_targets.For(targets.Traced, targets.TracedExtent)],
+        _reflectionPass.Record(_commands, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
             [_gpu.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
         _gpu.Play(_commands, cmd);
         timer.Mark(cmd);
@@ -86,12 +84,11 @@ internal sealed unsafe class LightingStage : IDisposable
     /// </summary>
     public void RecordLighting(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
     {
-        var extent = targets.Extent;
         var resources = _sources.Resources;
         var frame = _gpu.Adopt(frameSet);
         var materials = _gpu.Adopt(resources.Set);
         _commands.Reset();
-        _lightingPass.Record(_commands, [_targets.For(targets.Hdr, extent), _targets.For(targets.Scatter, extent)],
+        _lightingPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _gpu.Adopt(LightingSet), materials], []);
         _gpu.Play(_commands, cmd);
         timer.Mark(cmd);
@@ -101,9 +98,9 @@ internal sealed unsafe class LightingStage : IDisposable
             var across = BlurConstants.Across;
             var down = BlurConstants.Down;
             _commands.Reset();
-            _scatterAcrossPass.Record(_commands, [_targets.For(targets.ScatterBlurred, extent)], [frame, _inputs.Across.Id, materials],
+            _scatterAcrossPass.Record(_commands, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, materials],
                 new ReadOnlySpan<byte>(&across, (int)BlurConstants.Size));
-            _scatterDownPass.Record(_commands, [_targets.For(targets.Hdr, extent, LoadOp.Load)], [frame, _inputs.Down.Id, materials],
+            _scatterDownPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, materials],
                 new ReadOnlySpan<byte>(&down, (int)BlurConstants.Size));
             _gpu.Play(_commands, cmd);
         }
@@ -118,7 +115,6 @@ internal sealed unsafe class LightingStage : IDisposable
     public void WriteSets(GBuffer targets, DescriptorImageInfo depth, DescriptorImageInfo normal, DescriptorImageInfo shadowDepth)
     {
         WriteLightingSet(targets, depth, normal, shadowDepth);
-        _targets.Clear();
         _inputs.Reflection.Make(_reflectionPass.Pipeline, 1,
         [
             ("depthTexture", depth.ImageView),
@@ -164,7 +160,6 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();
-        _targets.Dispose();
         _lightingPass.Dispose();
         _reflectionPass.Dispose();
         _scatterAcrossPass.Dispose();

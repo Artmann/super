@@ -7,6 +7,15 @@ namespace Rendition.Gpu;
 /// </summary>
 internal abstract class GpuDevice : IDisposable
 {
+    /// <summary>A texture as <paramref name="description"/> says, ready to be sampled or drawn to through its views.</summary>
+    public abstract TextureId CreateTexture(in TextureDescription description);
+
+    /// <summary>A view of some of <paramref name="texture"/>'s mips and layers, which lives until the texture is destroyed.</summary>
+    public abstract ViewId CreateView(TextureId texture, in ViewDescription description);
+
+    /// <summary>Destroys the texture and every view of it, at once: wait for the frames that used it first.</summary>
+    public abstract void Destroy(TextureId texture);
+
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 
     /// <summary>A compiled shader from the shaders folder, such as <c>tonemap.frag</c>, with the names of its bindings.</summary>

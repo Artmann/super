@@ -149,8 +149,9 @@ public sealed class Renderer : IDisposable
         Baking.Background.Dispose();
         stages.Dispose();
         FrameParts.SceneLighting.Dispose();
-        stores.DisposeStores();
+        // Before the stores, since the targets are textures the GPU layer made.
         FrameParts.FrameTargets.Dispose();
+        stores.DisposeStores();
         stores.Context.Dispose();
     }
 }

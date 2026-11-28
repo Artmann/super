@@ -13,23 +13,19 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class LensFlareDraw : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
-    private readonly AdoptedTarget _adopted;
     private readonly CommandList _commands = new();
     private RenderTarget _target;
-    private Extent2D _extent;
 
     // Whether the target may hold something other than nothing ready to sample: a flare, or nothing at all yet.
     private bool _targetDirty = true;
 
     public LensFlareDraw((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout visibility, Extent2D display)
     {
-        (_context, _gpu) = device;
+        _gpu = device.Gpu;
         _buffers = new FrameBuffers(device, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsageFlags.VertexBufferBit);
-        _adopted = new AdoptedTarget(_gpu);
 
         // Each quad is one instance, added onto the target: the shader writes no alpha, so the premultiplied blend adds.
         _pipeline = _gpu.CreateRenderPipeline(new RenderPipelineDescription
@@ -49,7 +45,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
             ],
         }, [visibility]);
 
-        (_target, _extent) = CreateTarget(_context, display);
+        _target = CreateTarget(_gpu, display);
     }
 
     /// <summary>The flare, half the picture's size, ready to sample once a frame has been recorded.</summary>
@@ -59,7 +55,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     public void Resize(Extent2D display)
     {
         _target.Dispose();
-        (_target, _extent) = CreateTarget(_context, display);
+        _target = CreateTarget(_gpu, display);
         _targetDirty = true;
     }
 
@@ -98,7 +94,6 @@ internal sealed unsafe class LensFlareDraw : IDisposable
 
     public void Dispose()
     {
-        _adopted.Dispose();
         _target.Dispose();
         _buffers.Dispose();
         _gpu.Destroy(_pipeline);
@@ -106,12 +101,12 @@ internal sealed unsafe class LensFlareDraw : IDisposable
 
     // Clears the target to nothing, so the flare's elements add onto black.
     private void Begin() =>
-        _commands.BeginRenderPass([new ColorTarget(_adopted.For(_target, _extent), LoadOp.Clear, default)], null);
+        _commands.BeginRenderPass([new ColorTarget(_target.Id, LoadOp.Clear, default)], null);
 
     // Half the picture's size, at least a pixel: the flare is soft, so a quarter of the pixels is plenty.
-    private static (RenderTarget Target, Extent2D Extent) CreateTarget(VulkanContext context, Extent2D display)
+    private static RenderTarget CreateTarget(VulkanGpu gpu, Extent2D display)
     {
         var extent = new Extent2D(Math.Max(display.Width / 2, 1u), Math.Max(display.Height / 2, 1u));
-        return (new RenderTarget(context, GBuffer.HdrFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit), extent);
+        return new RenderTarget(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
     }
 }

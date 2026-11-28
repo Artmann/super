@@ -65,15 +65,13 @@ internal sealed class PostStage
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
     public void Record(CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
-        // The picture's size from anti-aliasing on: the scene's, or the window's once FSR has rebuilt it.
-        var extent = targets.Picture.Display;
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
         // After the history is kept, so anti-aliasing and reflections next frame see the scene sharp. Bloom
         // and the meter read the blurred picture. Probe captures never come here, so they stay sharp.
         if (_taken.Lens is { } lens)
         {
-            _depthOfField.Record(cmd, frameSet, (source, extent), lens);
+            _depthOfField.Record(cmd, frameSet, source, lens);
         }
 
         _timer.Mark(cmd);
@@ -86,7 +84,7 @@ internal sealed class PostStage
         // Painted after bloom, which keeps the unpainted picture's glow, and before the meter and the tonemap.
         if (Paint.Painting)
         {
-            Paint.Record(cmd, (frameSet, Meter.Set), (source, extent));
+            Paint.Record(cmd, (frameSet, Meter.Set), source);
         }
 
         _timer.Mark(cmd);
@@ -98,7 +96,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(cmd, frameSet);
-        _tonemap.Record(cmd, (targets.Picture.Ldr, extent), (frameSet, Meter.Set, Grade.ReadSet));
+        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Set, Grade.ReadSet));
         _timer.Mark(cmd);
     }
 

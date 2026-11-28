@@ -47,7 +47,7 @@ internal sealed class FrameTargets
     public static (VulkanSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
     {
         var surface = new VulkanSurface(stores.Context, stores.Gpu, FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
-        return (surface, new GBuffer(stores.Context, SceneExtent(stores, surface.Extent)));
+        return (surface, new GBuffer((stores.Context, stores.Gpu), SceneExtent(stores, surface.Extent)));
     }
 
     /// <summary>
@@ -147,7 +147,7 @@ internal sealed class FrameTargets
         GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
-        GBuffer = new GBuffer(_stores.Context, scene, Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
+        GBuffer = new GBuffer((_stores.Context, _stores.Gpu), scene, Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
         if (Upscaling)
         {
             try
@@ -161,7 +161,7 @@ internal sealed class FrameTargets
                 settings.UpscalerUsed = Upscaler.Taa;
                 Upscaling = false;
                 GBuffer.Dispose();
-                GBuffer = new GBuffer(_stores.Context, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
+                GBuffer = new GBuffer((_stores.Context, _stores.Gpu), scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
             }
         }
         else

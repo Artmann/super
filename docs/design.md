@@ -5084,13 +5084,14 @@ the same id, so a pass can adopt the frame's sets every frame without the table 
 The tonemap was the first pass to move. `TonemapPass` draws through `FullscreenPass`'s layer
 constructor: its own group, the picture, bloom and the flare, is a bind group made by name,
 and the frame's, the meter's and the grade's sets are adopted beside it. It makes that group
-again whenever `PostStage.WriteSets` runs, which only happens while the GPU is idle, and adopts
-Ldr again when its view, image or size changes; the image is checked too because a driver can
-give a remade view the old handle. Recording and playing it allocates nothing, and the
-`GpuLayerGpuTests` check that.
+again whenever `PostStage.WriteSets` runs, which only happens while the GPU is idle, and draws
+to Ldr's own id, as Ldr is a texture the layer made. Recording and playing it allocates nothing,
+and the `GpuLayerGpuTests` check that.
 
-Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarget` is a
-target a pass draws to but doesn't own, adopted again only when the target is remade.
+Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarget` is a held
+target a pass draws to but doesn't own, such as the window's image, adopted again only when
+the target is remade. A render target the layer made needs neither: the pass draws to its
+`Id` (see "Textures the layer makes" below).
 `ImageGroup` is a bind group of images made outside the layer, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
 images change. Depth that glass leaves in `DepthReadOnlyOptimal` is adopted with
@@ -5110,9 +5111,7 @@ image, and the player leaves a held target's layout to its caller, colour or dep
 test in `Super.Tests` checks every format the swapchain can pick has a layer format.
 
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
-well. A stage that draws to many targets keeps them in `AdoptedTargets`, one `AdoptedTarget`
-for each target, found by the target and let go of together when `WriteSets` makes the
-targets again. The occlusion trace, average and blur, the reflections and the two spread
+well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
 blurs each read a group of their own made by name. The lighting pass is lent the lighting
 set's layout, because the probe debug view's spheres read that set too, and the material
 table's, and adopts both sets. The lighting pass writes Hdr and the scatter in one pass with
@@ -5253,6 +5252,33 @@ passes (`BakeComputePass`, `BakeFilter`, `TileResolve`) read acceleration struct
 WebGPU doesn't have, so the browser lights from baked data and the raster probes. The grass
 scatter moved with the blades' draws, as they share one set and layout. `VulkanGpu.CreateComputePipeline` calls `CreateCompute` too, so the
 layer and the passes that stay make their pipelines the same way.
+
+### Textures the layer makes
+
+`GpuDevice.CreateTexture` makes a texture from a `TextureDescription`: its size, format,
+`TextureUsage` (WebGPU's usages: sampled, render target, storage, copy source and destination),
+layers, mips and whether it is a cube. There is no sample count, since nothing draws
+multisampled. `CreateView` gives a `ViewId` for a range of its mips and layers, sized as its
+first mip, and `Destroy(TextureId)` destroys the texture with all its views, so binding or
+drawing to one of them afterwards throws. On Vulkan, `VulkanImages` makes them, and puts each
+view in the same table as the adopted ones, so a pass can't tell the two apart.
+
+A texture is moved to its resting layout as it is made, with `SubmitAndWait`, so a pass can
+sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or `General` when it is storage
+but not a render target. The wait is its own submit, so depth of field can still make its
+layers while a frame is being recorded. `VulkanGpu.ImageOf` and `HandleOf` give Vulkan-only code, such as FSR,
+the history copies and raw layout moves, the handles behind an id.
+
+`RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code
+that isn't on the layer yet beside `Id`, the whole view, and `LayerIds`, one per layer. The
+G-buffer's, the occlusion's and the picture's targets, bloom's chain, depth of field's layers,
+FSR's inputs, the flare's target and the probes' sun shadow are made through the layer, and
+each pass draws to the target's id at the view's own size. The baker's targets still use the
+raw constructor, because bakes run on background threads and the layer's tables aren't safe
+to share between threads. So do the grass, the mirror, the reflection capture's cube, the
+sky's tables, the shadow atlas and cascades and paint's filtered image, until the passes that
+make them move. `Renderer.Dispose` lets go of the frame's targets before the layer, which
+destroys any texture still alive.
 
 ### Mips by drawing
 

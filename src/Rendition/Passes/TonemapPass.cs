@@ -16,12 +16,10 @@ internal sealed class TonemapPass : IDisposable
     private readonly FullscreenPass _pass;
     private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
-    private readonly AdoptedTarget _ldr;
 
     public TonemapPass(VulkanGpu gpu, DescriptorKit kit, DescriptorSetLayout meterLayout)
     {
         _gpu = gpu;
-        _ldr = new AdoptedTarget(gpu);
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from tonemap.frag; the rest are lent by the passes that fill them.
         _pass = new FullscreenPass(gpu, "tonemap.frag", [GpuFormat.Rgba8UnormSrgb],
@@ -36,13 +34,12 @@ internal sealed class TonemapPass : IDisposable
         _sources.Make(_pass.Pipeline, 1, [("hdrTexture", source), ("bloomTexture", bloom), ("flareTexture", flare)]);
 
     /// <summary>
-    /// Tonemaps into <paramref name="ldr"/>, the target and its size, reading the frame's, the meter's and the
-    /// grade's sets.
+    /// Tonemaps into <paramref name="ldr"/>, reading the frame's, the meter's and the grade's sets.
     /// </summary>
-    public void Record(CommandBuffer cmd, (RenderTarget Target, Extent2D Extent) ldr, (DescriptorSet Frame, DescriptorSet Meter, DescriptorSet Grade) sets)
+    public void Record(CommandBuffer cmd, RenderTarget ldr, (DescriptorSet Frame, DescriptorSet Meter, DescriptorSet Grade) sets)
     {
         _commands.Reset();
-        _pass.Record(_commands, [new ColorTarget(_ldr.For(ldr.Target, ldr.Extent), LoadOp.DontCare, default)],
+        _pass.Record(_commands, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
             [_gpu.Adopt(sets.Frame), _sources.Id, _gpu.Adopt(sets.Meter), _gpu.Adopt(sets.Grade)], []);
         _gpu.Play(_commands, cmd);
     }
@@ -50,7 +47,6 @@ internal sealed class TonemapPass : IDisposable
     public void Dispose()
     {
         _sources.Dispose();
-        _ldr.Dispose();
         _pass.Dispose();
     }
 }

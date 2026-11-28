@@ -79,7 +79,6 @@ internal sealed unsafe class PaintPass : IDisposable
     private readonly FullscreenPass _composite;
     private readonly ImageGroup _compositeGroup;
     private readonly SamplerId _point;
-    private readonly AdoptedTarget _target;
     private readonly CommandList _commands = new();
 
     // The half-size painted picture, made the first time a frame paints, so a game that never paints never spends the
@@ -100,7 +99,6 @@ internal sealed unsafe class PaintPass : IDisposable
         _filter = new PaintFilter(gpu, (_point, linear), frameSetLayout, exposureLayout);
         _composite = new FullscreenPass(gpu, "paint_composite.frag", [GpuFormat.Rgba16Float], blend: true, borrowed: [frameSetLayout, default]);
         _compositeGroup = new ImageGroup(gpu, linear);
-        _target = new AdoptedTarget(gpu);
     }
 
     /// <summary>Whether this frame paints, once <see cref="Take"/> has run.</summary>
@@ -137,7 +135,7 @@ internal sealed unsafe class PaintPass : IDisposable
     /// Paints <paramref name="target"/>, the picture <see cref="SetSource"/> was given, in place, when <see cref="Take"/>
     /// said to. It must be ready to sample, and is left ready to sample again.
     /// </summary>
-    public void Record(CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) tables, (RenderTarget Target, Extent2D Extent) target)
+    public void Record(CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) tables, RenderTarget target)
     {
         if (_constants is not { } constants)
         {
@@ -162,7 +160,7 @@ internal sealed unsafe class PaintPass : IDisposable
         _commands.Reset();
         _filter.Record(_commands, (frame, _gpu.Adopt(tables.Exposure)), _half, constants);
         var bytes = new ReadOnlySpan<byte>(&constants, (int)PaintConstants.Size);
-        _composite.Record(_commands, [new ColorTarget(_target.For(target.Target, target.Extent), LoadOp.Load, default)],
+        _composite.Record(_commands, [new ColorTarget(target.Id, LoadOp.Load, default)],
             [frame, _compositeGroup.Id], bytes);
         _gpu.Play(_commands, cmd);
     }
@@ -170,7 +168,6 @@ internal sealed unsafe class PaintPass : IDisposable
     public void Dispose()
     {
         _compositeGroup.Dispose();
-        _target.Dispose();
         _painted?.Dispose();
         _composite.Dispose();
         _filter.Dispose();

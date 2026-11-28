@@ -62,12 +62,11 @@ internal sealed unsafe class ShadowPass : IDisposable
         _targets = new ShadowTargets(device.Gpu);
     }
 
-    // What the pass draws to, adopted into the GPU layer: each cascade's layer, the maps drawn through RecordInto, and
-    // the atlas, with the pipeline that clears the atlas's tiles.
+    // What the pass draws to, adopted into the GPU layer: each cascade's layer and the atlas, with the pipeline that
+    // clears the atlas's tiles.
     private sealed class ShadowTargets(VulkanGpu gpu) : IDisposable
     {
         public readonly AdoptedTarget[] Cascades = [new(gpu), new(gpu), new(gpu), new(gpu)];
-        public readonly AdoptedTargets Into = new(gpu);
         public readonly AdoptedTarget Atlas = new(gpu);
 
         private readonly PipelineId _clear = gpu.CreateRenderPipeline(new RenderPipelineDescription
@@ -97,7 +96,6 @@ internal sealed unsafe class ShadowPass : IDisposable
                 cascade.Dispose();
             }
 
-            Into.Dispose();
             Atlas.Dispose();
         }
     }
@@ -171,8 +169,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// -1 for the light probes' sun map. The layer moves the target to drawing and leaves it ready to read.
     /// </summary>
     public void RecordInto(
-        CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, (RenderTarget Target, Extent2D Extent) target, in SceneDrawOptions options) =>
-        RecordInto(cmd, frameSet, casters, _targets.Into.For(target.Target, target.Extent).View, options);
+        CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options) =>
+        RecordInto(cmd, frameSet, casters, target.Id, options);
 
     // Draws the casters into a depth view, cleared first to the reversed-Z far plane.
     private void RecordInto(CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)

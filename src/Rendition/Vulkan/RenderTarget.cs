@@ -1,12 +1,19 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
-/// <summary>An image a pass draws into and a later pass samples from.</summary>
+/// <summary>
+/// An image a pass draws into and a later pass samples from. The frame's targets are made by the GPU layer, and
+/// <see cref="Id"/> and <see cref="LayerIds"/> draw to them; baking makes its own on its threads, outside the layer.
+/// Either way the Vulkan handles are here for the code that isn't on the layer yet.
+/// </summary>
 internal sealed unsafe class RenderTarget : IDisposable
 {
-    private readonly VulkanContext _context;
+    private readonly VulkanContext? _context;
     private readonly GpuAllocation _allocation;
+    private readonly (VulkanGpu? Gpu, TextureId Texture) _layer;
 
     public readonly Image Image;
 
@@ -16,7 +23,16 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// <summary>One 2D view per layer, for rendering into that layer alone.</summary>
     public readonly ImageView[] LayerViews;
 
+    /// <summary>The layer's view of every layer and mip, as <see cref="View"/>; none for a target made outside the layer.</summary>
+    public readonly ViewId Id;
+
+    /// <summary>The layer's view of each layer's first mip, as <see cref="LayerViews"/>; empty for a target made outside the layer.</summary>
+    public readonly ViewId[] LayerIds = [];
+
     public readonly Format Format;
+
+    /// <summary>The size of the first mip.</summary>
+    public readonly Extent2D Extent;
 
     /// <summary>How many mip levels the image has. <see cref="View"/> covers them all.</summary>
     public readonly uint Mips;
@@ -24,7 +40,36 @@ internal sealed unsafe class RenderTarget : IDisposable
     public readonly ImageAspectFlags Aspect;
 
     /// <summary>
-    /// Makes the image and its views. With <paramref name="flags"/> such as
+    /// Makes the target through the layer, which leaves it ready to be sampled. A <paramref name="cube"/> one can be
+    /// viewed as cubes too, from the image.
+    /// </summary>
+    public RenderTarget(VulkanGpu gpu, Format format, Extent2D extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
+    {
+        Format = format;
+        Extent = extent;
+        Mips = mips;
+        Aspect = format == Format.D32Sfloat ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit;
+        var texture = gpu.CreateTexture(new TextureDescription((int)extent.Width, (int)extent.Height, VulkanFormats.ToGpu(format), usage)
+        {
+            Layers = (int)layers,
+            Mips = (int)mips,
+            Cube = cube,
+        });
+        _layer = (gpu, texture);
+        Image = gpu.ImageOf(texture);
+        Id = gpu.CreateView(texture, default);
+        View = gpu.HandleOf(Id);
+        LayerIds = new ViewId[layers];
+        LayerViews = new ImageView[layers];
+        for (int layer = 0; layer < layers; layer++)
+        {
+            LayerIds[layer] = gpu.CreateView(texture, new ViewDescription(Mips: 1, BaseLayer: layer, Layers: 1));
+            LayerViews[layer] = gpu.HandleOf(LayerIds[layer]);
+        }
+    }
+
+    /// <summary>
+    /// Makes the image and its views outside the layer, for baking. With <paramref name="flags"/> such as
     /// <see cref="ImageCreateFlags.CreateCubeCompatibleBit"/>, the caller can make views of other kinds of it too.
     /// </summary>
     public RenderTarget(
@@ -33,6 +78,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     {
         _context = context;
         Format = format;
+        Extent = extent;
         Aspect = aspect;
         Mips = mips;
         var api = context.Api;
@@ -92,13 +138,20 @@ internal sealed unsafe class RenderTarget : IDisposable
 
     public void Dispose()
     {
-        foreach (var view in LayerViews)
+        if (_layer.Gpu is { } gpu)
         {
-            _context.Api.DestroyImageView(_context.Device, view, null);
+            gpu.Destroy(_layer.Texture);
+            return;
         }
 
-        _context.Api.DestroyImageView(_context.Device, View, null);
-        _context.Api.DestroyImage(_context.Device, Image, null);
-        _context.Memory.Free(_allocation);
+        var context = _context!;
+        foreach (var view in LayerViews)
+        {
+            context.Api.DestroyImageView(context.Device, view, null);
+        }
+
+        context.Api.DestroyImageView(context.Device, View, null);
+        context.Api.DestroyImage(context.Device, Image, null);
+        context.Memory.Free(_allocation);
     }
 }

@@ -1,4 +1,6 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -15,16 +17,15 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>The tonemapped picture's format.</summary>
     public const Format LdrFormat = Format.R8G8B8A8Srgb;
 
-    public PictureTargets(VulkanContext context, Extent2D extent, Extent2D display)
+    public PictureTargets(VulkanGpu gpu, Extent2D extent, Extent2D display)
     {
         Display = display;
         Resolved = new RenderTarget(
-            context, HdrFormat, display, ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.StorageBit,
-            ImageAspectFlags.ColorBit);
-        History = new RenderTarget(context, HdrFormat, extent, ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit);
+            gpu, HdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.Storage);
+        History = new RenderTarget(gpu, HdrFormat, extent, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
-            context, LdrFormat, display, ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit, ImageAspectFlags.ColorBit);
-        Held = new RenderTarget(context, LdrFormat, display, ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit);
+            gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
+        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.CopyDestination);
     }
 
     /// <summary>

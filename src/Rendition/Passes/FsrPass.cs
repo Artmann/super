@@ -19,8 +19,6 @@ internal sealed unsafe class FsrPass : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly CommandList _commands = new();
     private readonly ImageGroup _motionInputs;
-    private readonly AdoptedTarget _motionTarget;
-    private readonly AdoptedTarget _exposureTarget;
     private readonly FullscreenPass _motionPass;
     private readonly FullscreenPass _exposurePass;
 
@@ -37,8 +35,6 @@ internal sealed unsafe class FsrPass : IDisposable
         var (context, gpu) = device;
         _context = context;
         _gpu = gpu;
-        _motionTarget = new AdoptedTarget(gpu);
-        _exposureTarget = new AdoptedTarget(gpu);
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], borrowed: [frameSetLayout, default]);
         _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [VulkanFormats.ToGpu(ExposureFormat)],
@@ -59,8 +55,8 @@ internal sealed unsafe class FsrPass : IDisposable
     public void SetTargets(Extent2D render, Extent2D display, ImageView depth, ImageView motion)
     {
         Release();
-        _motion = new RenderTarget(_context, MotionFormat, render, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
-        _exposure = new RenderTarget(_context, ExposureFormat, new Extent2D(1, 1), ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
+        _motion = new RenderTarget(_gpu, MotionFormat, render, TextureUsage.RenderTarget);
+        _exposure = new RenderTarget(_gpu, ExposureFormat, new Extent2D(1, 1), TextureUsage.RenderTarget);
         _fsr = new Fsr(_context, render, display, debugChecking: _context.Validation is not null);
 
         // Glass has just used depth for testing, and it stays in that layout until FSR needs it.
@@ -95,7 +91,7 @@ internal sealed unsafe class FsrPass : IDisposable
 
         var api = _context.Api;
         var (color, depth, output) = images;
-        RecordInputs(cmd, sets, _fsr, (_motion, _exposure));
+        RecordInputs(cmd, sets, (_motion, _exposure));
 
         // FSR samples depth from compute shaders, in the layout it was told.
         api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
@@ -129,13 +125,13 @@ internal sealed unsafe class FsrPass : IDisposable
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.
     private void RecordInputs(
-        CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) sets, Fsr fsr, (RenderTarget Motion, RenderTarget Exposure) inputs)
+        CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
         var frameSet = _gpu.Adopt(sets.Frame);
         _commands.Reset();
-        _motionPass.Record(_commands, [new ColorTarget(_motionTarget.For(inputs.Motion, fsr.RenderSize), LoadOp.DontCare, default)],
+        _motionPass.Record(_commands, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
-        _exposurePass.Record(_commands, [new ColorTarget(_exposureTarget.For(inputs.Exposure, new Extent2D(1, 1)), LoadOp.DontCare, default)],
+        _exposurePass.Record(_commands, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],
             [frameSet, _gpu.Adopt(sets.Exposure)], []);
         _gpu.Play(_commands, cmd);
     }
@@ -144,8 +140,6 @@ internal sealed unsafe class FsrPass : IDisposable
     {
         Release();
         _motionInputs.Dispose();
-        _motionTarget.Dispose();
-        _exposureTarget.Dispose();
         _exposurePass.Dispose();
         _motionPass.Dispose();
     }

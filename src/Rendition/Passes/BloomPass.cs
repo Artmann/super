@@ -11,18 +11,17 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class BloomLevels : IDisposable
 {
-    public BloomLevels(VulkanContext context, Extent2D extent, int levels)
+    public BloomLevels(VulkanGpu gpu, Extent2D extent, int levels)
     {
         Down = new RenderTarget[levels];
         Up = new RenderTarget[levels - 1];
-        Extents = new Extent2D[levels];
         for (int i = 0; i < levels; i++)
         {
-            Extents[i] = new Extent2D(Math.Max(extent.Width >> (i + 1), 1), Math.Max(extent.Height >> (i + 1), 1));
-            Down[i] = Create(context, Extents[i]);
+            var size = new Extent2D(Math.Max(extent.Width >> (i + 1), 1), Math.Max(extent.Height >> (i + 1), 1));
+            Down[i] = Create(gpu, size);
             if (i < levels - 1)
             {
-                Up[i] = Create(context, Extents[i]);
+                Up[i] = Create(gpu, size);
             }
         }
     }
@@ -30,8 +29,6 @@ internal sealed class BloomLevels : IDisposable
     public RenderTarget[] Down { get; }
 
     public RenderTarget[] Up { get; }
-
-    public Extent2D[] Extents { get; }
 
     public void Dispose()
     {
@@ -46,8 +43,8 @@ internal sealed class BloomLevels : IDisposable
         }
     }
 
-    private static RenderTarget Create(VulkanContext context, Extent2D extent) =>
-        new(context, GBuffer.HdrFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
+    private static RenderTarget Create(VulkanGpu gpu, Extent2D extent) =>
+        new(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
 }
 
 /// <summary>
@@ -65,8 +62,6 @@ internal sealed class BloomPass : IDisposable
     private readonly CommandList _commands = new();
     private readonly ImageGroup[] _downGroups = new ImageGroup[Levels];
     private readonly ImageGroup[] _upGroups = new ImageGroup[Levels - 1];
-    private readonly AdoptedTarget[] _downTargets = new AdoptedTarget[Levels];
-    private readonly AdoptedTarget[] _upTargets = new AdoptedTarget[Levels - 1];
     private BloomLevels _levels;
 
     public ImageView Result => _levels.Up[0].View;
@@ -80,18 +75,16 @@ internal sealed class BloomPass : IDisposable
         for (int i = 0; i < Levels; i++)
         {
             _downGroups[i] = new ImageGroup(gpu, sampler);
-            _downTargets[i] = new AdoptedTarget(gpu);
             if (i < Levels - 1)
             {
                 _upGroups[i] = new ImageGroup(gpu, sampler);
-                _upTargets[i] = new AdoptedTarget(gpu);
             }
         }
 
         _downPass = new FullscreenPass(gpu, "bloom_down.frag", [GpuFormat.Rgba16Float]);
         _upPass = new FullscreenPass(gpu, "bloom_up.frag", [GpuFormat.Rgba16Float]);
 
-        _levels = new BloomLevels(context, extent, Levels);
+        _levels = new BloomLevels(gpu, extent, Levels);
         MakeGroups(hdr);
     }
 
@@ -99,7 +92,7 @@ internal sealed class BloomPass : IDisposable
     public void Resize(ImageView hdr, Extent2D extent)
     {
         _levels.Dispose();
-        _levels = new BloomLevels(_context, extent, Levels);
+        _levels = new BloomLevels(_gpu, extent, Levels);
         MakeGroups(hdr);
     }
 
@@ -127,17 +120,17 @@ internal sealed class BloomPass : IDisposable
 
     private void RecordLevels(CommandBuffer cmd)
     {
-        var (down, up, extents) = (_levels.Down, _levels.Up, _levels.Extents);
+        var (down, up) = (_levels.Down, _levels.Up);
         _commands.Reset();
         for (int i = 0; i < Levels; i++)
         {
-            _downPass.Record(_commands, [new ColorTarget(_downTargets[i].For(down[i], extents[i]), LoadOp.DontCare, default)],
+            _downPass.Record(_commands, [new ColorTarget(down[i].Id, LoadOp.DontCare, default)],
                 [_downGroups[i].Id], []);
         }
 
         for (int i = Levels - 2; i >= 0; i--)
         {
-            _upPass.Record(_commands, [new ColorTarget(_upTargets[i].For(up[i], extents[i]), LoadOp.DontCare, default)],
+            _upPass.Record(_commands, [new ColorTarget(up[i].Id, LoadOp.DontCare, default)],
                 [_upGroups[i].Id], []);
         }
 
@@ -146,7 +139,7 @@ internal sealed class BloomPass : IDisposable
 
     public void Dispose()
     {
-        foreach (var part in _downGroups.Concat<IDisposable>(_upGroups).Concat(_downTargets).Concat(_upTargets))
+        foreach (var part in _downGroups.Concat<IDisposable>(_upGroups))
         {
             part.Dispose();
         }

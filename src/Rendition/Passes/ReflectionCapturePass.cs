@@ -54,7 +54,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         _scene = scene;
         Cube = new ReflectionCaptureCube(device, sky);
         var materials = resources.Materials;
-        _sun = new ProbeSunShadow(context, material => materials[material].Flags, SunShadowResolution);
+        _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
         _setLayout = context.CreateSetLayout(LitCaptureSet.Bindings);
         _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 4));

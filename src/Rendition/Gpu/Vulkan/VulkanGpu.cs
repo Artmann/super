@@ -19,14 +19,28 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     // What the layer made for each id of these kinds.
     private readonly (IdTable<VulkanShader> Shaders, IdTable<VulkanPipeline> Pipelines) _made = (new(), new());
     private readonly (VulkanBindGroups Groups, VulkanQuerySets Queries) _sets;
+    private readonly VulkanImages _images;
     private readonly VulkanPlayer _player;
 
     public VulkanGpu(VulkanContext context)
     {
         _context = context;
         _sets = (new VulkanBindGroups(context, _adopted, _samplers.Made), new VulkanQuerySets(context));
+        _images = new VulkanImages(context, _adopted.Views);
         _player = new VulkanPlayer(context.Api, _adopted, _made.Pipelines, _sets);
     }
+
+    public override TextureId CreateTexture(in TextureDescription description) => _images.Create(description);
+
+    public override ViewId CreateView(TextureId texture, in ViewDescription description) => _images.CreateView(texture, description);
+
+    public override void Destroy(TextureId texture) => _images.Destroy(texture);
+
+    /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
+    public Image ImageOf(TextureId texture) => _images.ImageOf(texture);
+
+    /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
+    public ImageView HandleOf(ViewId view) => _adopted.Views[view.Value].View;
 
     /// <summary>
     /// An image view made outside the layer, such as a render target. Its image must rest in
@@ -186,6 +200,7 @@ internal sealed unsafe class VulkanGpu : GpuDevice
     {
         _sets.Groups.Dispose();
         _sets.Queries.Dispose();
+        _images.Dispose();
         foreach (var pipeline in _made.Pipelines.Items)
         {
             pipeline.Destroy(_context);

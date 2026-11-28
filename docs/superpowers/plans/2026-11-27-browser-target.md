@@ -716,6 +716,45 @@ A WebGPU canvas has no swapchain, no acquire semaphore and no present call: the 
 - [ ] **Step 4: Run the GPU suite and the shots.** Expected: shots as before with 0 validation messages, and resizing the sample's window still works. Prove the tests can fail: complete a capture at its own frame, or skip the BGRA swap.
 - [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `feat!: draw to a renderer surface instead of a Vulkan one`, as the options change.
 
+### Stage 1e4: images through the layer, in four parts
+
+A survey on 2026-11-28 found about 35 places that make images outside baking: 32 `RenderTarget`s (12 of them in baking), 10 `GpuTexture`s, the environment and probe cubes, the probe arrays and the `CellVolume` 3D images. Raw Vulkan still moves their layouts in about 20 files, and the bindless table writes its descriptors by hand. That is too much for one review, so 1e4 is four pull requests, each stacked on the one before:
+
+| Part | Branch | What moves |
+|---|---|---|
+| 1e4a | `feat/gpu-layer-images` | `CreateTexture`, `CreateView` and `Destroy(TextureId)` in the layer. `RenderTarget` is made through them, so every pass draws to `target.Id` and nothing adopts a render target any more |
+| 1e4b | `feat/gpu-layer-textures` | `WriteTexture` and a recorded upload in place of `TextureUploads`; `GpuTexture`, the bindless slots and the overlay atlas go through the layer |
+| 1e4c | `feat/gpu-layer-volumes` | Cubes, cube arrays and 3D images: `EnvironmentCube`, `ProbeCubes`, `DeviceImages`, `CellVolume` |
+| 1e4d | `feat/gpu-layer-retire` | Remaking a target hands the old one to `Retired` for its frame slot instead of waiting for the whole device |
+
+Raw layout moves on layer-made images stay until the passes that make them move (1f and stage 3). Vulkan-only code (baking, tracing, FSR) reads a layer image's handles through `VulkanGpu`.
+
+### Stage 1e4a, Task 1: Render targets the layer makes
+
+**Files:**
+- Create: `src/Rendition/Gpu/Vulkan/VulkanImages.cs`
+- Modify: `Gpu/GpuDevice.cs`, `Gpu/Ids.cs` (`TextureId`), `Gpu/Descriptions.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `Vulkan/RenderTarget.cs`, every `new RenderTarget(` caller, `AdoptedTarget.cs` (it keeps only `ForHeld`), and `AdoptedTargets.cs`, which goes
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerTextureGpuTests.cs` (new), `GpuLayerGpuTests.cs`
+
+**Interfaces:**
+- `[Flags] internal enum TextureUsage { Sampled, RenderTarget, Storage, CopySource, CopyDestination }`, as WebGPU's usages.
+- `internal readonly record struct TextureDescription(int Width, int Height, GpuFormat Format, TextureUsage Usage)` with init-only `Layers = 1`, `Mips = 1`, `Cube = false`. No `Samples`: nothing draws multisampled, and WebGPU allows only 1 or 4.
+- `internal readonly record struct ViewDescription` with `BaseMip`, `Mips` (0 for all from `BaseMip`), `BaseLayer`, `Layers` (0 for all from `BaseLayer`), and `Array`, which makes a one-layer view a 2D array. The default view covers the whole texture.
+- `GpuDevice.CreateTexture(in TextureDescription) → TextureId`, `CreateView(TextureId, in ViewDescription) → ViewId`, and `Destroy(TextureId)`, which destroys the texture's views too. Binding or drawing to a destroyed view throws.
+- `VulkanGpu.ImageOf(TextureId) → Image` and `VulkanGpu.HandleOf(ViewId) → ImageView`, for code that isn't on the layer yet and for Vulkan-only code.
+- `RenderTarget` takes the `VulkanGpu`. It keeps `Image`, `View`, `LayerViews`, `Format`, `Mips` and `Aspect` for raw users, and adds `ViewId Id` (the whole view) and `ViewId[] LayerIds`.
+- A layer image rests as an adopted one does: `ShaderReadOnlyOptimal`, or `General` when its usage includes `Storage`. Its views carry the size of their first mip.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `A_texture_the_layer_made_is_drawn_to_and_read_back`: a fullscreen draw into a made texture's view reads back as the colour drawn, with 0 validation messages.
+  - `A_view_of_one_layer_draws_only_that_layer`: in a 2-layer texture, drawing to layer 1's view leaves layer 0 cleared.
+  - `A_view_of_one_mip_is_that_mips_size`: a pass on mip 1 of a 16-texel texture covers 8 × 8.
+  - `Binding_a_view_of_a_destroyed_texture_throws`, which checks the message.
+- [ ] **Step 2: Run them.** Expected: they fail to compile.
+- [ ] **Step 3: Write `VulkanImages` and the `GpuDevice` methods,** then make `RenderTarget` through them and move its callers from adopting to `target.Id`.
+- [ ] **Step 4: Run the fast tests, the GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: make `CreateView` ignore `BaseLayer`, and give a mip view the texture's full size.
+- [ ] **Step 5: Commit and open the pull request** as 1d1 Task 3 describes. The commit is `refactor: make render targets through the GPU layer`.
+
 ---
 
 ## Stage 0 findings
