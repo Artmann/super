@@ -5091,7 +5091,9 @@ and the `GpuLayerGpuTests` check that.
 Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarget` is a held
 target a pass draws to but doesn't own, such as the window's image, adopted again only when
 the target is remade. A render target the layer made needs neither: the pass draws to its
-`Id` (see "Textures the layer makes" below).
+`Id` (see "Textures the layer makes" below). A pass that moves a G-buffer target's layout
+itself, such as the decals, the probe debug view and the mirrors, still adopts it as held,
+from the image behind it.
 `ImageGroup` is a bind group of images made outside the layer, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
 images change. Depth that glass leaves in `DepthReadOnlyOptimal` is adopted with
@@ -5259,9 +5261,11 @@ layer and the passes that stay make their pipelines the same way.
 `TextureUsage` (WebGPU's usages: sampled, render target, storage, copy source and destination),
 layers, mips and whether it is a cube. There is no sample count, since nothing draws
 multisampled. `CreateView` gives a `ViewId` for a range of its mips and layers, sized as its
-first mip, and `Destroy(TextureId)` destroys the texture with all its views, so binding or
-drawing to one of them afterwards throws. On Vulkan, `VulkanImages` makes them, and puts each
-view in the same table as the adopted ones, so a pass can't tell the two apart.
+first mip, and `Destroy(TextureId)` destroys the texture with all its views. Binding or
+drawing to one of them afterwards throws only until the id is given out again, since ids are
+reused, so a pass reads `target.Id` each frame instead of keeping it. On Vulkan,
+`VulkanImages` makes them, and puts each view in the same table as the adopted ones, so a pass
+can't tell the two apart.
 
 A texture is moved to its resting layout as it is made, with `SubmitAndWait`, so a pass can
 sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or `General` when it is storage

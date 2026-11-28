@@ -722,7 +722,7 @@ A survey on 2026-11-28 found about 35 places that make images outside baking: 32
 
 | Part | Branch | What moves |
 |---|---|---|
-| 1e4a | `feat/gpu-layer-images` | `CreateTexture`, `CreateView` and `Destroy(TextureId)` in the layer. `RenderTarget` is made through them, so every pass draws to `target.Id` and nothing adopts a render target any more |
+| 1e4a | `feat/gpu-layer-images` | `CreateTexture`, `CreateView` and `Destroy(TextureId)` in the layer. `RenderTarget` is made through them, so every pass draws to `target.Id`; only passes that move a G-buffer target's layout themselves still adopt it as held |
 | 1e4b | `feat/gpu-layer-textures` | `WriteTexture` and a recorded upload in place of `TextureUploads`; `GpuTexture`, the bindless slots and the overlay atlas go through the layer |
 | 1e4c | `feat/gpu-layer-volumes` | Cubes, cube arrays and 3D images: `EnvironmentCube`, `ProbeCubes`, `DeviceImages`, `CellVolume` |
 | 1e4d | `feat/gpu-layer-retire` | Remaking a target hands the old one to `Retired` for its frame slot instead of waiting for the whole device |
