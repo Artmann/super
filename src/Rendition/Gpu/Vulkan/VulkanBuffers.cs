@@ -16,6 +16,8 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
 
     private readonly Dictionary<int, Made> _made = [];
     private readonly List<Pending> _pending = [];
+    // The buffers written so far in the recording being made.
+    private readonly HashSet<int> _written = [];
 
     /// <summary>How many writes wait for the next recording.</summary>
     public int Count => _pending.Count;
@@ -86,17 +88,25 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
             return;
         }
 
-        var readers = Readers();
-        // A write may land in a buffer the frame before read, so it waits for those reads.
-        context.Api.MemoryBarrier(cmd, (readers.Stage, AccessFlags2.None), Copying);
+        var users = Users();
+        // A write may land in a buffer the frames before read or wrote, so it waits for that work, and the writes
+        // before it are made visible.
+        context.Api.MemoryBarrier(cmd, (users.Stage, Writes), Copying);
+        _written.Clear();
         foreach (var pending in _pending)
         {
+            if (!_written.Add(pending.Id))
+            {
+                // A second write into the same buffer may overlap the first, and must land after it, as WebGPU's do.
+                context.Api.MemoryBarrier(cmd, Copying, Copying);
+            }
+
             var region = new BufferCopy(0, pending.Offset, pending.Staging.Size);
             context.Api.CmdCopyBuffer(cmd, pending.Staging.Handle, _made[pending.Id].Buffer.Handle, 1, &region);
             retire.Add(pending.Staging);
         }
 
-        context.Api.MemoryBarrier(cmd, Copying, readers);
+        context.Api.MemoryBarrier(cmd, Copying, (users.Stage, users.Access | Writes));
         _pending.Clear();
     }
 
@@ -142,12 +152,13 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
         }
     }
 
-    // Everything that reads a buffer. Where the device can trace, a mesh's bytes are also read by the build of its
-    // acceleration structure, and by tracing shaders through their buffer addresses.
-    private (PipelineStageFlags2 Stage, AccessFlags2 Access) Readers()
+    // Everything that uses a buffer, and how it reads it. Where the device can trace, a mesh's bytes are also read by
+    // the build of its acceleration structure, and by tracing shaders through their buffer addresses.
+    private (PipelineStageFlags2 Stage, AccessFlags2 Access) Users()
     {
         var stages = PipelineStageFlags2.VertexInputBit | PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.VertexShaderBit
-            | PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit;
+            | PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit
+            | PipelineStageFlags2.ClearBit;
         if (context.CanTrace)
         {
             stages |= PipelineStageFlags2.AccelerationStructureBuildBitKhr | RayTracing.TraceStages;
@@ -158,6 +169,9 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     }
 
     private static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Copying = (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit);
+
+    // How the GPU writes a buffer: from shaders, and by copies and clears.
+    private const AccessFlags2 Writes = AccessFlags2.ShaderStorageWriteBit | AccessFlags2.TransferWriteBit;
 
     private static BufferUsageFlags UsageOf(BufferUsage usage)
     {

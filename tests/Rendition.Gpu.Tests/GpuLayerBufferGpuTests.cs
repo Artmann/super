@@ -51,6 +51,26 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void Of_two_overlapping_writes_in_one_recording_the_later_one_lands()
+    {
+        int errors = gpu.ValidationErrors;
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Written));
+        byte[] first = Pattern(Size);
+        var second = Enumerable.Repeat((byte)9, 32).ToArray();
+        device.WriteBuffer(buffer, 0, first);
+        device.WriteBuffer(buffer, 16, second);
+        device.Bridge.FlushWrites();
+
+        byte[] bytes = Read(device, buffer);
+        Assert.Equal(first[..16], bytes[..16]);
+        Assert.Equal(second, bytes[16..48]);
+        Assert.Equal(first[48..], bytes[48..]);
+        device.Destroy(buffer);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void Destroying_a_buffer_before_its_write_lands_drops_the_write()
     {
         int errors = gpu.ValidationErrors;

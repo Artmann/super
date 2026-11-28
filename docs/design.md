@@ -1356,7 +1356,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 ## Frame structure
 
 `Renderer` is a thin public face over a few parts. `SceneStores` holds what assets, bakes and frames share: the
-device, the settings, the meshes, the bindless table, the uploads, what waits to be freed, the frame slots and the
+device, the settings, the meshes, the bindless table, the GPU layer, what waits to be freed, the frame slots and the
 ray tracing structures. `SceneLighting` holds the shadow maps, the sky, the reflection and light probes and the fog,
 and `FrameStages` the stages below, from the G-buffer to the finish. `FrameTargets` keeps the swapchain and the
 scene's targets and makes them again when the window or a resolution changes, and `TargetDescriptors` points the
@@ -5323,10 +5323,12 @@ staging buffer of their own at once, and the copy lands at the start of the next
 the texture writes. The buffer must be made with `CopyDestination`, and the offset and length must
 be whole 4-byte words that fit, which Vulkan doesn't need but WebGPU does, so a write that would
 fail in the browser fails on the desktop too. The copies sit between two barriers. The first
-waits for everything that reads buffers in the frames before, so a write into a buffer the last
-frame drew from doesn't land under it. The second makes the bytes visible to the same readers.
-Where the device can trace, those readers include the acceleration structure build and the trace
-stages. `Bridge.Writing(id)` says whether a write still waits, and `Bridge.DropWrites(id)` drops
+waits for everything that reads or writes buffers in the frames before, so a write into a buffer
+the last frame drew from, or a compute shader filled, doesn't land under that work. The second
+makes the bytes visible to the same users, shaders that write the buffer next included. Where the
+device can trace, they include the acceleration structure build and the trace stages. A second
+write into a buffer in the same recording waits for the first, so where the two overlap the later
+one lands, as in WebGPU. `Bridge.Writing(id)` says whether a write still waits, and `Bridge.DropWrites(id)` drops
 the waiting writes of a buffer that is about to go, such as a destroyed mesh's.
 
 A mesh is two such buffers, `Mesh.VertexBuffer` and `Mesh.IndexBuffer`, and its `Dispose`
@@ -5919,7 +5921,7 @@ resident is added to the frame with `FrameChunkBakes.Add` and a `ChunkBakeState`
 `ChunkPending`, not `ChunkFresh`, and its Baked lights stay live, so a frame never draws half a
 bake. `Render` never waits on the worker.
 
-`ChunkBakePool.Record` runs once a frame right after the upload queue records, on the frame's
+`ChunkBakePool.Record` runs once a frame right after `Bridge.RecordWrites`, on the frame's
 command buffer. It takes what the workers finished: a failure removes the entry and goes to
 `Renderer.ChunkUnreadable`, which logs it like a space's and adds the file to the unreadable set,
 so the chunk is lit live until a reload. A loaded bake gets one empty one-level linear texture
