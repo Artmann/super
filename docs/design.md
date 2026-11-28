@@ -5285,9 +5285,17 @@ into a staging buffer of their own at once, so the caller may reuse them. The co
 next frame: `FrameRecorder` calls `VulkanGpu.Bridge.RecordWrites` right after the buffer uploads,
 which records every waiting move and copy in the order they were asked for, each copy moving
 its mip and layer to `TransferDstOptimal` and back, and hands the staging buffers to the frame's
-retire list. `Bridge.FlushWrites` runs them now and waits, for code that fills a texture and
-uses it at once: `GpuTexture`'s constructors that take `TextureData`, and settling before a
-bake. `GpuFormats.BlockRows` and `Size` give a band's row unit and bytes.
+retire list. The copy waits only for the vertex, fragment, compute and copy stages before it,
+and only those wait for it, so a frame that writes still overlaps the one before it.
+`Bridge.FlushWrites` runs them now and waits, for code that fills a texture and uses it at once:
+`GpuTexture`'s constructors that take `TextureData`, and settling before a bake. It runs only
+between frames, since a texture placed by the frame being recorded already counts as placed.
+`GpuFormats.BlockRows` and `Size` give a band's row unit and bytes. A copy-destination texture
+that is never written, such as the picture's history, is placed the same way, which is fine
+because the frame resizes it before it records the copies into it.
+
+A bake page let go in the frame its bake was read has its placement dropped too, since the
+frame that would record it runs after the page is freed.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
 and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one

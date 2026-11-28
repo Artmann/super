@@ -61,6 +61,9 @@ internal sealed class ChunkBakePool : IDisposable
     /// <summary>Every bake held, resident or pending. For tests.</summary>
     public IReadOnlyCollection<Entry> Entries => _held.Current;
 
+    /// <summary>Whether a bake has been read, or failed to be, and waits for the next frame to start it.</summary>
+    internal bool HasRead => !_loaded.IsEmpty;
+
     /// <summary>
     /// Marks <paramref name="file"/>'s bake as named this frame, and gives it when every page is on the GPU. The first
     /// time, starts reading it from <paramref name="store"/> on a worker thread and gives null. Allocates nothing for a
@@ -582,6 +585,9 @@ internal sealed class ChunkBakePool : IDisposable
                 }
                 else
                 {
+                    // A page let go in the frame its bake was read still waits to be placed, which a later frame would
+                    // record after it is freed.
+                    page.Texture.DropWrites();
                     others.Add(page.Texture);
                 }
             }

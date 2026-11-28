@@ -15,6 +15,9 @@ internal sealed unsafe class VulkanWrites(VulkanContext context) : IDisposable
 
     private readonly List<Pending> _pending = [];
 
+    /// <summary>How many writes and first moves wait for the next recording.</summary>
+    public int Count => _pending.Count;
+
     /// <summary>Moves <paramref name="texture"/> where it rests on the next recording, before anything reads it.</summary>
     public void Place(VulkanTexture texture) => _pending.Add(new Pending(texture, null, default));
 
@@ -102,9 +105,14 @@ internal sealed unsafe class VulkanWrites(VulkanContext context) : IDisposable
         var one = region.ImageSubresource;
         var into = new ImageTransition(texture.Image, texture.Aspect, texture.Resting, ImageLayout.TransferDstOptimal)
             { BaseMip = one.MipLevel, BaseLayer = one.BaseArrayLayer };
-        context.Api.Transition(cmd, into, (PipelineStageFlags2.AllCommandsBit, AccessFlags2.None), (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit));
+        // Only the stages that read a written texture wait on the copy and it on them, so a frame with writes still
+        // overlaps the one before it. Tracing runs as compute.
+        context.Api.Transition(cmd, into, (Readers, AccessFlags2.None), (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit));
         context.Api.CmdCopyBufferToImage(cmd, staging.Handle, texture.Image, ImageLayout.TransferDstOptimal, 1, &region);
         context.Api.Transition(cmd, into with { From = ImageLayout.TransferDstOptimal, To = texture.Resting },
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit), (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryReadBit));
+            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit), (Readers, AccessFlags2.ShaderSampledReadBit | AccessFlags2.TransferReadBit));
     }
+
+    private const PipelineStageFlags2 Readers = PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.FragmentShaderBit
+        | PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit;
 }

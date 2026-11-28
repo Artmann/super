@@ -69,8 +69,14 @@ internal sealed class VulkanBridge(
     /// </summary>
     public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire) => images.Writes.Record(cmd, retire);
 
-    /// <summary>Runs every waiting write now and waits for it, for a texture filled before anything else is recorded.</summary>
+    /// <summary>
+    /// Runs every waiting write now and waits for it, for a texture filled before anything else is recorded. Only between
+    /// frames: a texture placed by the frame being recorded counts as placed before that frame runs.
+    /// </summary>
     public void FlushWrites() => images.Writes.Flush();
+
+    /// <summary>How many writes, and first moves of textures made only for writes, wait for the next recording.</summary>
+    public int WaitingWrites => images.Writes.Count;
 
     /// <summary>
     /// Drops the writes waiting for <paramref name="texture"/>, which nothing will sample again but which is destroyed

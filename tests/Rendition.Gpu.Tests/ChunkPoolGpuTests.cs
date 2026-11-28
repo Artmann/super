@@ -170,6 +170,42 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void Bake_read_in_the_frame_its_chunk_goes_unnamed_leaves_nothing_to_write_into_its_pages()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        var store = new HeldStore();
+        try
+        {
+            var wall = Wall(quad, First);
+            LocalLight[] lamps = [Lamp(First, 7431)];
+            store.Hold(Bake(wall, First, lamps));
+            gpu.Renderer.Baking.Bakes = store;
+            var pool = gpu.Renderer.Baking.ChunkBakes;
+            var bridge = gpu.Renderer.FrameParts.SceneStores.Gpu.Bridge;
+            // Named while its read is held, so the read lands between frames.
+            gpu.Renderer.Render(View(First, lamps, [Chunk(First)]), [wall]);
+            Assert.Equal(1, pool.Pending);
+            store.Release();
+            Assert.True(SpinWait.SpinUntil(() => pool.HasRead, TimeSpan.FromSeconds(5)), "The bake was never read.");
+
+            // The next frame names no copy, so it makes the bake's pages and lets them go before any band is copied.
+            // They are freed once this frame is done, so nothing may wait to be written into them by a later one.
+            gpu.Renderer.Render(View(First, lamps, []), [wall]);
+            Assert.False(pool.HasRead);
+            Assert.Equal(0, pool.Pending);
+            Assert.Equal(0, bridge.WaitingWrites);
+        }
+        finally
+        {
+            store.Release();
+            LetGo(quad);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void Reloading_the_store_reads_its_chunk_bakes_again()
     {
         int errors = gpu.ValidationErrors;
