@@ -35,7 +35,7 @@ internal sealed unsafe class VulkanSurface : GpuSurface
         _swapchain = new HeldSwapchain(context, gpu, window);
     }
 
-    public override GpuFormat Format => VulkanFormats.ToGpu(_swapchain.Chain.Format);
+    public override GpuFormat Format => _swapchain.Chain.Format;
 
     public override int Width => (int)Extent.Width;
 
@@ -91,7 +91,7 @@ internal sealed unsafe class VulkanSurface : GpuSurface
         var drawn = (ColorStage, AccessFlags2.ColorAttachmentWriteBit);
         if (Requested is not null)
         {
-            _readback.Copy(cmd, image, Extent, TakeRequested(_frame));
+            _readback.Copy(cmd, (image, Format), Extent, TakeRequested(_frame));
             (layout, drawn) = (ImageLayout.TransferSrcOptimal, (PipelineStageFlags2.CopyBit, AccessFlags2.None));
         }
 

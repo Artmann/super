@@ -22,16 +22,15 @@ internal sealed unsafe class FinishStage
     private readonly VulkanGpu _gpu;
 
     public FinishStage(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameRing ring, GpuTimer timer, (Format Format, ResourceTable Resources) window)
+        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameRing ring, GpuTimer timer, (GpuFormat Format, ResourceTable Resources) window)
     {
         _ring = ring;
         _timer = timer;
         _resources = window.Resources;
         _finishPass = new FinishPass(device.Gpu, kit, (window.Format, window.Resources.Layout));
         _gpu = device.Gpu;
-        var format = VulkanFormats.ToGpu(window.Format);
-        _overlayPass = new OverlayPass(device, format, window.Resources, FrameRing.Count);
-        _marks = new SceneMarks(device, format, FrameRing.Count);
+        _overlayPass = new OverlayPass(device, window.Format, window.Resources, FrameRing.Count);
+        _marks = new SceneMarks(device, window.Format, FrameRing.Count);
     }
 
     /// <summary>Uploads the frame's overlay quads, and returns how many it draws: none before an atlas is set.</summary>

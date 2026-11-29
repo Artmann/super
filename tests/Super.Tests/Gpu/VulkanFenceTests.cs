@@ -64,7 +64,6 @@ public class VulkanFenceTests
         "FrameReflectionCapture.cs",
         "FrameSlot.cs",
         "FrameSlots.cs",
-        "FrameStages.cs",
         "FrameTargets.cs",
         "GrassPipelines.cs",
         "GrassStage.cs",

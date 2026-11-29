@@ -1,4 +1,4 @@
-using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -11,7 +11,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class FrameStages
 {
-    public FrameStages(SceneStores stores, SceneLighting lights, GBuffer targets, Format windowFormat)
+    public FrameStages(SceneStores stores, SceneLighting lights, GBuffer targets, GpuFormat windowFormat)
     {
         var (context, kit, ring, meshes, resources) = (stores.Context, stores.Kit, stores.Ring, stores.Meshes, stores.Resources);
         var map = lights.EnvironmentSky.Map;

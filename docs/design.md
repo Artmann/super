@@ -5127,8 +5127,13 @@ which the layer must not move, because the marks and the overlay draw into it af
 the surface then moves it to present or copies it out. So `VulkanSurface` adopts each
 swapchain image as a `Held` `AdoptedView` (`AdoptedTarget.ForHeld`), one `AdoptedTarget` per
 image, and the player leaves a held target's layout to its caller, colour or depth:
-`VulkanSurface.Begin` moves it to `ColorAttachmentOptimal` before the pass and `End` on after the overlay. Its format comes from `VulkanFormats.ToGpu`, and a
-test in `Super.Tests` checks every format the swapchain can pick has a layer format.
+`VulkanSurface.Begin` moves it to `ColorAttachmentOptimal` before the pass and `End` on after the overlay.
+The window's format is a `GpuFormat`: `Swapchain.Formats` lists the ones it can pick, in the order it wants them,
+`Bgra8UnormSrgb` then `Rgba8UnormSrgb`, and `Swapchain.Pick` takes the first the display offers in the sRGB colour
+space, mapping each to Vulkan through `VulkanFormats`, the one place formats cross. Both are sRGB because the finish
+pass writes linear colour and leaves the encoding to the image. `Bgra8Unorm` is a layer format too, for a browser
+canvas, which prefers it, but the window never picks it. A capture reads the image's bytes in its own order, so
+`SurfaceReadback` swaps red and blue only for a BGRA window.
 
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread

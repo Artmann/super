@@ -14,7 +14,7 @@ public sealed class Renderer : IDisposable
         var stores = new SceneStores(options);
         var first = FrameTargets.Start(stores, options);
         var lights = new SceneLighting(stores);
-        var stages = new FrameStages(stores, lights, first.Scene, Rendition.Gpu.Vulkan.VulkanFormats.Of(first.Window.Format));
+        var stages = new FrameStages(stores, lights, first.Scene, first.Window.Format);
         var targets = new FrameTargets(stores, (lights, stages), first);
         FrameParts = new FrameParts(stores, lights, stages, targets);
         Stats = new RendererStats(stores.Context, stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);

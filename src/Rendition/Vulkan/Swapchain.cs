@@ -1,3 +1,5 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 using Semaphore = Silk.NET.Vulkan.Semaphore;
 
@@ -9,13 +11,16 @@ internal sealed unsafe class Swapchain : IDisposable
     private readonly VulkanContext _context;
 
     public readonly SwapchainKHR Handle;
-    public readonly Format Format;
+    public readonly GpuFormat Format;
     public readonly Extent2D Extent;
     public readonly Image[] Images;
     public readonly ImageView[] Views;
 
-    /// <summary>The formats the window's images can have, the first the display offers taken.</summary>
-    public static readonly Format[] Formats = [Format.B8G8R8A8Srgb];
+    /// <summary>
+    /// The formats the window's images can have, in the order they are wanted. Each is sRGB, as the finish pass writes
+    /// linear colour and leaves the encoding to the image.
+    /// </summary>
+    public static readonly GpuFormat[] Formats = [GpuFormat.Bgra8UnormSrgb, GpuFormat.Rgba8UnormSrgb];
 
     /// <summary>One per image: presentation holds it until that same image comes back.</summary>
     public readonly Semaphore[] RenderFinished;
@@ -24,8 +29,8 @@ internal sealed unsafe class Swapchain : IDisposable
     {
         _context = context;
         context.SurfaceApi.GetPhysicalDeviceSurfaceCapabilities(context.PhysicalDevice, context.Surface, out var capabilities).Check();
-        var surfaceFormat = ChooseFormat();
-        Format = surfaceFormat.Format;
+        var surfaceFormat = Pick(OfferedFormats());
+        Format = VulkanFormats.ToGpu(surfaceFormat.Format);
         Extent = ChooseExtent(capabilities, width, height);
 
         var createInfo = new SwapchainCreateInfoKHR
@@ -97,7 +102,7 @@ internal sealed unsafe class Swapchain : IDisposable
                 SType = StructureType.ImageViewCreateInfo,
                 Image = Images[i],
                 ViewType = ImageViewType.Type2D,
-                Format = Format,
+                Format = VulkanFormats.Of(Format),
                 SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1),
             };
             api.CreateImageView(_context.Device, &viewInfo, null, out Views[i]).Check();
@@ -143,7 +148,7 @@ internal sealed unsafe class Swapchain : IDisposable
         return modes;
     }
 
-    private SurfaceFormatKHR ChooseFormat()
+    private SurfaceFormatKHR[] OfferedFormats()
     {
         uint count = 0;
         _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, null).Check();
@@ -153,11 +158,20 @@ internal sealed unsafe class Swapchain : IDisposable
             _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, ptr).Check();
         }
 
+        return formats;
+    }
+
+    /// <summary>
+    /// The first of <see cref="Formats"/> the display offers in the sRGB colour space, whatever order it offers them in.
+    /// </summary>
+    public static SurfaceFormatKHR Pick(IReadOnlyList<SurfaceFormatKHR> offered)
+    {
         foreach (var wanted in Formats)
         {
-            foreach (var format in formats)
+            var vulkan = VulkanFormats.Of(wanted);
+            foreach (var format in offered)
             {
-                if (format.Format == wanted && format.ColorSpace == ColorSpaceKHR.SpaceSrgbNonlinearKhr)
+                if (format.Format == vulkan && format.ColorSpace == ColorSpaceKHR.SpaceSrgbNonlinearKhr)
                 {
                     return format;
                 }

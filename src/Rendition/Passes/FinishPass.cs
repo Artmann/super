@@ -16,12 +16,12 @@ internal sealed class FinishPass : IDisposable
     private readonly FullscreenPass _pass;
     private readonly ImageGroup _sources;
 
-    public FinishPass(VulkanGpu gpu, DescriptorKit kit, (Format Format, DescriptorSetLayout Resources) window)
+    public FinishPass(VulkanGpu gpu, DescriptorKit kit, (GpuFormat Format, DescriptorSetLayout Resources) window)
     {
         _gpu = gpu;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from finish.frag; the frame's set and the window's resources are lent.
-        _pass = new FullscreenPass(gpu, "finish.frag", [VulkanFormats.ToGpu(window.Format)],
+        _pass = new FullscreenPass(gpu, "finish.frag", [window.Format],
             layouts: [kit.FrameGroup, default, gpu.Bridge.Adopt(window.Resources)]);
     }
 

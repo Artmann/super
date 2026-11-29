@@ -101,6 +101,7 @@ internal static class VulkanFormats
         [GpuFormat.Rgba8Unorm] = Format.R8G8B8A8Unorm,
         [GpuFormat.Rgba8UnormSrgb] = Format.R8G8B8A8Srgb,
         [GpuFormat.Bgra8UnormSrgb] = Format.B8G8R8A8Srgb,
+        [GpuFormat.Bgra8Unorm] = Format.B8G8R8A8Unorm,
         [GpuFormat.Rg11b10Ufloat] = Format.B10G11R11UfloatPack32,
         [GpuFormat.Rgba16Float] = Format.R16G16B16A16Sfloat,
         [GpuFormat.Rgba32Float] = Format.R32G32B32A32Sfloat,

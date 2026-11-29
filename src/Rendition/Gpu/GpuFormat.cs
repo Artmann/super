@@ -13,6 +13,7 @@ internal enum GpuFormat
     Rgba8Unorm,
     Rgba8UnormSrgb,
     Bgra8UnormSrgb,
+    Bgra8Unorm,
     Rg11b10Ufloat,
     Rgba16Float,
     Rgba32Float,
