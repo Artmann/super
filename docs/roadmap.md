@@ -49,8 +49,8 @@ Super is early. These are the known gaps, so you can plan around them.
   still has to be measured and improved.
 - **More from physics.** [`Super.Physics`](physics.md) has bodies that fall and collide,
   characters, trigger areas, contacts, joints, ragdolls, rays, shape casts and overlap
-  tests, on Jolt. There are no mesh or height-field colliders, vehicles, or ragdolls that
-  keep their balance yet.
+  tests, on Jolt, and height-field ground for terrain. There are no mesh colliders, vehicles,
+  or ragdolls that keep their balance yet.
 - **More motion in interfaces.** [Interfaces](interfaces.md#animation) take the mouse, the
   keyboard, the gamepad and touch on Windows, with one-line text fields, menus, dialogs,
   sheets, popovers and toasts, lay out grids, flow stacks and lazy lists, have cards,

@@ -3524,7 +3524,8 @@ var ground = content.Mesh(field.Chunk(chunk.X, chunk.Z, quads: 32, new Surface
 ```
 
 `field.Height(x, z)` and `field.Normal(x, z)` answer gameplay questions about the same
-ground. Each chunk's second UV set, for lighting, is its vertices' places on the chunk's
+ground. `Collider.Heightfield(field, chunkX, chunkZ, quads)` makes the chunk solid,
+triangle for triangle; see [Height fields](physics.md#height-fields). Each chunk's second UV set, for lighting, is its vertices' places on the chunk's
 grid, from (0, 0) at its first corner to (1, 1) at the far one. The
 [Terrain example](../examples/Terrain) loads chunks around the camera and unloads the ones
 left behind, and grows [grass](#grass) over each chunk where its splat map says the ground is

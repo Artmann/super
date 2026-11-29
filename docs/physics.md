@@ -35,6 +35,7 @@ var knight = world.Spawn(
 | Ball | `Collider.Ball(radius, offset)` | Centred on the offset |
 | Box | `Collider.Box(size, offset)` | Its full size, centred on the offset, turned with the entity |
 | Capsule | `Collider.Capsule(height, radius, offset)` | Upright, standing on the offset and reaching `height` up, end to end. It suits a character whose origin is at their feet |
+| Height field | `Collider.Heightfield(field, chunkX, chunkZ, quads)` | A terrain chunk's ground, where its mesh is. Static only; see [Height fields](#height-fields) |
 
 The offset is in the entity's own space. A capsule's height must be at least twice its
 radius; a collider that can't be built throws on the next step, naming its entity.
@@ -43,6 +44,35 @@ radius; a collider that can't be built throws on the next step, naming its entit
 (bit 0) unless you say otherwise. Queries name the layers they look at, so a click can
 look at enemies only, or skip the walls, and bodies name the layers they bump into.
 `collider.OnLayers(bits)` gives the same shape on other layers.
+
+## Height fields
+
+`Collider.Heightfield` turns a [terrain](rendering.md#terrain) chunk into ground that rays
+hit and characters walk on. It takes the same field and chunk as `field.Chunk`, and sits at
+`Transform.Identity`, where the chunk's mesh is drawn:
+
+```csharp
+var field = new Heightfield((x, z) => Noise.Hills(x, z) * 30f, spacing: 1f);
+
+var mesh = content.Mesh(field.Chunk(chunkX, chunkZ, quads: 64, grass, uvPerMetre: 0.125f));
+var ground = world.Spawn(
+    Transform.Identity,
+    Collider.Heightfield(field, chunkX, chunkZ, quads: 64),
+    Body.Static);
+
+// In Draw, the mesh goes where the collider is.
+view.Model(ground.Id, mesh, Matrix4x4.Identity);
+```
+
+It samples the field's heights at the mesh's grid points once, when you call it, so a field
+whose function changes later needs a new collider. Its triangles are the mesh's, cut along
+the same diagonal, so a character stands on exactly the ground that's drawn, and neighbouring
+chunks share their edge samples and leave no gap. Jolt stores each height in 8 bits within a
+small block, so a hit can be a few millimetres from the mesh.
+
+A height field can only be static: without `Body.Static` it throws on the next step, naming
+its entity. It can't be a character's shape, a shape cast or overlap, or a trigger. A scaled
+entity scales it like any other collider.
 
 ## Bodies
 
@@ -460,8 +490,8 @@ Jolt's order. A pile of 60 dropped boxes lands the same way every run of a seed.
 
 ## Limits
 
-- No mesh, convex-hull or height-field colliders; build a shape from balls, boxes and
-  capsules.
+- No mesh or convex-hull colliders; build a shape from balls, boxes and capsules, or
+  ground from a [height field](#height-fields).
 - No vehicles, motors on joints, or springs.
 - A ragdoll's muscles only pull towards the animation's pose. They don't balance, so a
   ragdoll can't stay on its feet or walk by itself.

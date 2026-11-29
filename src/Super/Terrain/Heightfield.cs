@@ -72,7 +72,10 @@ public sealed class Heightfield(Func<float, float, float> height, float spacing)
         return vertices;
     }
 
-    /// <summary>Two triangles for each square of the grid.</summary>
+    /// <summary>
+    /// Two triangles for each square of the grid, cut from its first corner to its far one, the diagonal Jolt's height
+    /// field cuts along, so a height-field collider is exactly the ground that's drawn.
+    /// </summary>
     private static uint[] ChunkIndices(int quads)
     {
         int side = quads + 1;
@@ -84,7 +87,7 @@ public sealed class Heightfield(Func<float, float, float> height, float spacing)
             {
                 uint corner = (uint)(row * side + column);
                 uint below = corner + (uint)side;
-                ReadOnlySpan<uint> square = [corner, below, corner + 1, corner + 1, below, below + 1];
+                ReadOnlySpan<uint> square = [corner, below, below + 1, corner, below + 1, corner + 1];
                 square.CopyTo(indices.AsSpan(next));
                 next += square.Length;
             }
