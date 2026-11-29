@@ -15,6 +15,9 @@ internal sealed unsafe class RenderTarget : IDisposable
     private readonly GpuAllocation _allocation;
     private readonly (VulkanGpu? Gpu, TextureId Texture) _layer;
 
+    // The layer that adopted a target made outside it, so passes on the layer can bind it by Id.
+    private readonly VulkanGpu? _adopter;
+
     public readonly Image Image;
 
     /// <summary>Covers every layer, as a 2D array when there is more than one.</summary>
@@ -23,7 +26,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// <summary>One 2D view per layer, for rendering into that layer alone.</summary>
     public readonly ImageView[] LayerViews;
 
-    /// <summary>The layer's view of every layer and mip, as <see cref="View"/>; none for a target made outside the layer.</summary>
+    /// <summary>The layer's view of every layer and mip, as <see cref="View"/>; none for a target made outside the layer and not adopted.</summary>
     public readonly ViewId Id;
 
     /// <summary>The layer's view of each layer's first mip, as <see cref="LayerViews"/>; empty for a target made outside the layer.</summary>
@@ -70,11 +73,13 @@ internal sealed unsafe class RenderTarget : IDisposable
 
     /// <summary>
     /// Makes the image and its views outside the layer, for baking. With <paramref name="flags"/> such as
-    /// <see cref="ImageCreateFlags.CreateCubeCompatibleBit"/>, the caller can make views of other kinds of it too.
+    /// <see cref="ImageCreateFlags.CreateCubeCompatibleBit"/>, the caller can make views of other kinds of it too. Given
+    /// an <paramref name="adopter"/>, that layer adopts <see cref="View"/> as <see cref="Id"/>, bound as resting ready to
+    /// sample, for a pass on the layer to read a target its owner still moves by hand.
     /// </summary>
     public RenderTarget(
         VulkanContext context, Format format, Extent2D extent, ImageUsageFlags usage, ImageAspectFlags aspect, uint layers = 1, uint mips = 1,
-        SampleCountFlags samples = SampleCountFlags.Count1Bit, ImageCreateFlags flags = ImageCreateFlags.None)
+        SampleCountFlags samples = SampleCountFlags.Count1Bit, ImageCreateFlags flags = ImageCreateFlags.None, VulkanGpu? adopter = null)
     {
         _context = context;
         Format = format;
@@ -111,7 +116,12 @@ internal sealed unsafe class RenderTarget : IDisposable
         };
         api.CreateImageView(context.Device, &viewInfo, null, out View).Check();
         LayerViews = CreateLayerViews(context, viewInfo, layers);
+        (_adopter, Id) = (adopter, Adopt(adopter, View));
     }
+
+    // The caller moves the image itself, so the layer is told of the view alone and never moves it.
+    private static ViewId Adopt(VulkanGpu? adopter, ImageView view) =>
+        adopter is null ? default : adopter.Bridge.Adopt(new AdoptedView(view, default, default));
 
     private static GpuAllocation BindMemory(VulkanContext context, Image image)
     {
@@ -144,6 +154,7 @@ internal sealed unsafe class RenderTarget : IDisposable
             return;
         }
 
+        _adopter?.Bridge.Release(Id);
         var context = _context!;
         foreach (var view in LayerViews)
         {

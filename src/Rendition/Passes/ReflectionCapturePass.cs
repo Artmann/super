@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
@@ -46,7 +47,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     /// <summary>Makes the pass, its capture cube and its sun shadow map. See <see cref="ReflectionCaptureCube"/> for <paramref name="sky"/>.</summary>
     public ReflectionCapturePass(
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, CaptureScene scene,
-        ImageView sky)
+        ViewId sky)
     {
         var context = device.Context;
         _context = context;

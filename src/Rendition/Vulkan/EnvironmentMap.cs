@@ -33,24 +33,24 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     private readonly EnvironmentPrefilter _prefilter;
 
     public readonly Sampler Sampler;
-    public ImageView Reflections => _cubes.Reflections.Sampled;
-    public ImageView Irradiance => _cubes.Irradiance.Sampled;
+    public ViewId Reflections => _cubes.Reflections.Sampled;
+    public ViewId Irradiance => _cubes.Irradiance.Sampled;
 
     /// <summary>
     /// What the light probes see past the scene: the sky's sharpest level alone, as every reader outside this class
     /// has always seen it. Direct lights already give the panels' diffuse light, so a probe that saw them would count
     /// it twice. The sun's disc stays out for the same reason.
     /// </summary>
-    public ImageView Sky { get; }
+    public ViewId Sky { get; }
 
     /// <summary>
     /// What shows behind the scene and what fog and haze melt into: the sharp environment with its panels but without
     /// the sun's disc, which would show through as a hot spot. Its sharpest mip is what shaders read.
     /// </summary>
-    public ImageView Background => _prefilter.Background;
+    public ViewId Background => _prefilter.Background;
 
     /// <summary>The physical sky's sky-view table, in the General layout, which the clouds take their sky light from.</summary>
-    public ImageView SkyView => _uniforms.SkyView;
+    public ViewId SkyView => _uniforms.SkyView;
 
     /// <summary>
     /// What Graphics.Lighting.EnvironmentLight off gives every side; see <see cref="EnvironmentFlat"/>. After a
@@ -64,7 +64,7 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     public bool Unfinished => _prefilter.Unfinished;
 
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentMap(VulkanContext context, VulkanGpu gpu, (SamplerId Repeat, ImageView View) weather)
+    public EnvironmentMap(VulkanContext context, VulkanGpu gpu, (SamplerId Repeat, ViewId View) weather)
     {
         _context = context;
         _cubes = (

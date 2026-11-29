@@ -109,7 +109,7 @@ internal sealed unsafe class FrameRecorder(
         stages.HeldPicture.Record(cmd, gBuffer);
         RecordScene(cmd, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
-        stages.ResolveStage.Record(cmd, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Set) : null, display);
+        stages.ResolveStage.Record(cmd, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(cmd);
         stages.PostStage.Record(cmd, frameSet, gBuffer, display);
         stages.FinishStage.Record(cmd, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);

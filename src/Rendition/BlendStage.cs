@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
@@ -101,19 +102,19 @@ internal sealed unsafe class BlendStage
     /// </summary>
     public void WriteTargets(GBuffer targets, ImageView sunShadow, EnvironmentMap environment)
     {
-        var testedDepth = new DescriptorImageInfo(_kit.NearestSampler, targets.Depth.View, ImageLayout.DepthReadOnlyOptimal);
-        _transparentPass.WriteTargets(new(_kit.MipSampler, targets.SceneColor.View, ImageLayout.ShaderReadOnlyOptimal), testedDepth);
+        var testedDepth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), targets.Depth.View, ImageLayout.DepthReadOnlyOptimal);
+        _transparentPass.WriteTargets(new(_kit.Raw(_kit.Mip), targets.SceneColor.View, ImageLayout.ShaderReadOnlyOptimal), testedDepth);
 
         _particlePass.WriteTargets(
             testedDepth,
-            new(_kit.ShadowSampler, sunShadow, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Irradiance, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Reflections, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Background, ImageLayout.ShaderReadOnlyOptimal));
+            new(_kit.Raw(_kit.Shadow), sunShadow, ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Reflections), ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Background), ImageLayout.ShaderReadOnlyOptimal));
     }
 
     /// <summary>Points glass at the reflection probes' cubes after their array grew.</summary>
-    public void WriteProbes(Sampler sampler, ImageView cubes) => _transparentPass.WriteProbes(sampler, cubes);
+    public void WriteProbes(Sampler sampler, ViewId cubes) => _transparentPass.WriteProbes(sampler, _kit.Raw(cubes));
 
     public void Dispose()
     {

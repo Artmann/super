@@ -83,7 +83,7 @@ internal sealed unsafe class DecalPass : IDisposable
     /// Points the pass at the current depth and normal copy. Makes its bind group again, so it must only be called
     /// while the GPU is idle, as after a resize.
     /// </summary>
-    public void WriteTargets(ImageView depth, ImageView normalCopy) =>
+    public void WriteTargets(ViewId depth, ViewId normalCopy) =>
         _targets.Make(_pipeline, 2, [("depthTexture", depth), ("normalCopy", normalCopy)]);
 
     /// <summary>Checks the decals and packs them, throwing before anything is recorded if one can't be drawn.</summary>

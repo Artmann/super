@@ -39,7 +39,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     private float _turbidity = float.NaN;
 
     /// <summary>The sky seen from just above the ground, in the renderer's units, which rests in <see cref="ImageLayout.General"/>.</summary>
-    public ImageView SkyView => _skyView.Target.View;
+    public ViewId SkyView => _skyView.Target.Id;
 
     public SkyAtmosphere(VulkanContext context, VulkanGpu gpu)
     {
@@ -50,11 +50,11 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         _transmittance = CreateTable(context, (new Extent2D(256, 64), "atmosphere_transmittance.comp"), sampler);
         _multiscatter = CreateTable(context, (new Extent2D(32, 32), "atmosphere_multiscatter.comp"), sampler);
         _skyView = CreateTable(context, (new Extent2D(192, 108), "atmosphere_skyview.comp"), sampler);
-        var transmittance = new GroupImage("transmittance", _transmittance.Target.View, Use: GroupImageUse.Stored);
+        var transmittance = new GroupImage("transmittance", _transmittance.Target.Id, Use: GroupImageUse.Stored);
         _transmittance.Group.Make(_transmittance.Pass.Pipeline, 0, [Target(_transmittance)]);
         _multiscatter.Group.Make(_multiscatter.Pass.Pipeline, 0, [Target(_multiscatter), transmittance]);
         _skyView.Group.Make(_skyView.Pass.Pipeline, 0,
-            [Target(_skyView), transmittance, new("multiscatter", _multiscatter.Target.View, Use: GroupImageUse.Stored)]);
+            [Target(_skyView), transmittance, new("multiscatter", _multiscatter.Target.Id, Use: GroupImageUse.Stored)]);
 
         // The tables rest in General from the start, and the cubes' shader binds the sky-view even for a sky that
         // never draws it.
@@ -100,11 +100,11 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         _gpu.Bridge.Play(_commands, cmd);
     }
 
-    private static GroupImage Target(in Table table) => new("target", table.Target.View, Use: GroupImageUse.Written);
+    private static GroupImage Target(in Table table) => new("target", table.Target.Id, Use: GroupImageUse.Written);
 
     private Table CreateTable(VulkanContext context, (Extent2D Size, string Shader) table, SamplerId sampler)
     {
-        var target = new RenderTarget(context, TableFormat, table.Size, ImageUsageFlags.StorageBit, ImageAspectFlags.ColorBit);
+        var target = new RenderTarget(_gpu, TableFormat, table.Size, TextureUsage.Storage);
         return new Table(target, new ComputePass(_gpu, table.Shader), new ImageGroup(_gpu, sampler), table.Size);
     }
 

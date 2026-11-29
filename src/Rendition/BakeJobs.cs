@@ -139,9 +139,8 @@ internal sealed class BakeJobs(
             probeSettings);
         var skipped = unassigned.ToArray();
         var quality = settings.Quality;
-        var environment = bakers.Environment;
         return new BakeJob(baker, new BakeJobInfo(BakeFiles.Space(space.Name), space.Name, areaInputs, settings), area,
-            (environment.Sky, environment.Sampler),
+            bakers.Sky,
             result =>
             {
                 var report = new LightBakeReport(skipped, result.InvalidShare, result.Passes, Stopwatch.GetElapsedTime(started));
@@ -218,9 +217,8 @@ internal sealed class BakeJobs(
         var skipped = unassigned.ToArray();
         var quality = settings.Quality;
         long started = resolved.Started;
-        var environment = bakers.Environment;
         var info = new BakeJobInfo(BakeFiles.Chunk(baked.Name, chunkInputs.Combined), baked.Name, chunkInputs, settings);
-        return new BakeJob(baker, info, area, (environment.Sky, environment.Sampler),
+        return new BakeJob(baker, info, area, bakers.Sky,
             result =>
             {
                 var report = new LightBakeReport(skipped, result.InvalidShare, result.Passes, Stopwatch.GetElapsedTime(started));

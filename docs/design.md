@@ -4671,7 +4671,7 @@ four frames in a small storage buffer, along with the value the flare is drawn w
 the four under TAA, or this frame's alone without it. The ring starts afresh when there is no
 history, after a frame with no flare, when the number of lights changes and when a light's uv
 moves more than 0.1 in a frame, as on a cut. The set (the buffer, which compute and vertex shaders
-read, the depth and the clouds' picture) is made with `Descriptors.CreateStateSet`, which the exposure meter uses too.
+read, the depth and the clouds' picture) is a bind group the layer makes, as is the exposure meter's.
 The set's binding 2 is the clouds' half-size picture (see "Clouds" above). For a light as far off
 as the sun, `skyTransmittance` counts each point of the disc that sees the sky as the picture's
 alpha there, so the clouds dim the flare as they cover the light and a thick one hides it; without
@@ -5104,7 +5104,7 @@ the target is remade. A render target the layer made needs neither: the pass dra
 `Id` (see "Textures the layer makes" below). A pass that moves a G-buffer target's layout
 itself, such as the decals, the probe debug view and the mirrors, still adopts it as held,
 from the image behind it.
-`ImageGroup` is a bind group of images made outside the layer, each named as its shader names
+`ImageGroup` is a bind group of layer views, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
 images change. Depth that glass leaves in `DepthReadOnlyOptimal` is adopted with
 `ReadOnlyDepth` set on its `AdoptedView`, so a group samples it in that layout. Bloom, depth of field and
@@ -5158,6 +5158,19 @@ asked for by description, so the kit and the layer share one sampler for each de
 `SamplerDescription` with `Compare` compares depth with `GreaterOrEqual`, for reversed-Z shadow
 maps: a point is lit where its depth is at least the map's. The frame's and the lighting sets
 are still written outside the layer, from the kit's pools.
+
+Every image a group binds is a `ViewId`. Owners such as the environment map, the probe volume,
+the reflection probes, the colour LUTs and the sky's tables hand out `ViewId`s, not image views. A
+group is made only once all its images are known, and `ImageGroup.Make` can take a shared
+`GroupLayoutId` in place of a pipeline's group. An image a group reads as depth or stores into is
+aliased in the table with that use, so the same view can be sampled by one group and written by
+another. A view made outside the layer, such as a baking target or the reflection cube's faces, is
+adopted by its owner with no image, so the layer never moves it; a raw `RenderTarget` given an
+`adopter` does this for its whole view and releases it when disposed, which is how the sun's
+cascades reach the occlusion and lighting passes. Sets still written by hand get raw handles
+from `DescriptorKit.Raw`, for a view or a sampler, until they move too. Baking stays outside
+the layer and reads the sky through `PreparedBakers.Sky`. The artist LUT the grade bakes from is
+keyed by its view's id.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
@@ -5256,9 +5269,8 @@ gained a barrier before them they didn't have, which costs little at one dispatc
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
 `Written` for a storage image the shader writes. Paint's half-size picture rests in `General`
 from the moment it is made, so the filter writes it and the composite samples it without a
-move. The exposure meter's buffer is adopted and the flare's is made by the layer, and their sets still come from
-`CreateStateSet` and are adopted too, since the tonemap, FSR and the flare's draw, which
-haven't moved, read them.
+move. The exposure meter's buffer and the flare's are made by the layer, and so are their groups,
+which the tonemap, FSR and the flare's draw bind beside their own.
 
 The sky, the clouds and the fog moved next. `SkyAtmosphere`'s three tables rest in `General`
 from the moment they are made, so each table's pass writes it and the next table's samples it

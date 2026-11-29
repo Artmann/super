@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using System.Numerics;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -145,7 +146,7 @@ internal sealed unsafe class ReflectionProbes : IDisposable
     /// in their fragment shaders, so the blur waits for the frames before to finish reading it, and the frame's own
     /// lighting waits for the blur.
     /// </summary>
-    public void RecordFilter(CommandBuffer cmd, int slot, in ReflectionProbe probe, ImageView capture)
+    public void RecordFilter(CommandBuffer cmd, int slot, in ReflectionProbe probe, ViewId capture)
     {
         var api = _context.Api;
         var image = Cubes.Image;
@@ -155,7 +156,7 @@ internal sealed unsafe class ReflectionProbes : IDisposable
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
 
-        Span<ImageView> levels = stackalloc ImageView[Mips];
+        Span<ViewId> levels = stackalloc ViewId[Mips];
         for (int mip = 0; mip < Mips; mip++)
         {
             levels[mip] = Cubes.Level(slot, mip);

@@ -9,7 +9,7 @@ namespace Rendition.Passes;
 /// <summary>
 /// Draws the lens flare's elements as instanced quads into a half-size HDR target, which tonemapping adds after bloom,
 /// through the GPU layer. lens_flare.vert dims each quad by how much of its light <see cref="LensFlareVisibility"/>
-/// saw. The visibility's set is made outside the layer, so its layout is lent.
+/// saw, reading it through the visibility pass's group.
 /// </summary>
 internal sealed unsafe class LensFlareDraw : IDisposable
 {
@@ -22,10 +22,10 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     // Whether the target may hold something other than nothing ready to sample: a flare, or nothing at all yet.
     private bool _targetDirty = true;
 
-    public LensFlareDraw((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout visibility, Extent2D display)
+    public LensFlareDraw(VulkanGpu gpu, GroupLayoutId visibility, Extent2D display)
     {
-        _gpu = device.Gpu;
-        _buffers = new FrameBuffers(device.Gpu, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsage.Vertex);
+        _gpu = gpu;
+        _buffers = new FrameBuffers(gpu, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsage.Vertex);
 
         // Each quad is one instance, added onto the target: the shader writes no alpha, so the premultiplied blend adds.
         _pipeline = _gpu.CreateRenderPipeline(new RenderPipelineDescription
@@ -43,14 +43,14 @@ internal sealed unsafe class LensFlareDraw : IDisposable
                     new(3, VertexFormat.Float32x4, (int)Marshal.OffsetOf<FlareQuad>(nameof(FlareQuad.Shape))),
                 ]),
             ],
-            Groups = [_gpu.Bridge.Adopt(visibility)],
+            Groups = [visibility],
         });
 
         _target = CreateTarget(_gpu, display);
     }
 
     /// <summary>The flare, half the picture's size, ready to sample once a frame has been recorded.</summary>
-    public ImageView Result => _target.View;
+    public ViewId Result => _target.Id;
 
     /// <summary>Makes the target for a picture of a new size. Only call it while no frame in flight uses it.</summary>
     public void Resize(Extent2D display)
@@ -62,15 +62,15 @@ internal sealed unsafe class LensFlareDraw : IDisposable
 
     /// <summary>
     /// Copies the quads into the buffer of <paramref name="slot"/>, whose last frame is done with it, and draws them,
-    /// reading the visibility from <paramref name="set"/>.
+    /// reading the visibility from <paramref name="visibility"/>.
     /// </summary>
-    public void Record(CommandBuffer cmd, ReadOnlySpan<FlareQuad> quads, int slot, DescriptorSet set)
+    public void Record(CommandBuffer cmd, ReadOnlySpan<FlareQuad> quads, int slot, BindGroupId visibility)
     {
         _buffers.Write<FlareQuad>(slot, quads);
         _commands.Reset();
         Begin();
         _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroup(0, _gpu.Bridge.Adopt(set));
+        _commands.SetBindGroup(0, visibility);
         _commands.SetVertexBuffer(0, _buffers[slot], 0);
         _commands.Draw(6, quads.Length, 0, 0);
         _commands.EndPass();

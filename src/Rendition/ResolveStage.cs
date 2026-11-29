@@ -35,7 +35,7 @@ internal sealed class ResolveStage
     /// </summary>
     public void Record(
         CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets,
-        (FsrPass Pass, FsrFrame Frame, DescriptorSet MeterSet)? fsr, (bool ReadsAntiAliased, RenderEffects Off) display)
+        (FsrPass Pass, FsrFrame Frame, BindGroupId MeterSet)? fsr, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         // FSR keeps its own history, at the window's size, so reflections get the lit image. It's kept every frame,
         // so the last frame's camera and motion stay known to FSR whether reflections are on or not.
@@ -71,10 +71,10 @@ internal sealed class ResolveStage
     public void WriteSet(GBuffer targets) =>
         _sources.Make(_taaPass.Pipeline, 1,
         [
-            ("currentTexture", targets.Hdr.View),
-            new GroupImage("historyTexture", targets.Picture.History.View, _linear),
-            new GroupImage("depthTexture", targets.Depth.View, Use: GroupImageUse.Depth),
-            ("motionTexture", targets.Motion.View),
+            ("currentTexture", targets.Hdr.Id),
+            new GroupImage("historyTexture", targets.Picture.History.Id, _linear),
+            new GroupImage("depthTexture", targets.Depth.Id, Use: GroupImageUse.Depth),
+            ("motionTexture", targets.Motion.Id),
         ]);
 
     public void Dispose()

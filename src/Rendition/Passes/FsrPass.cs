@@ -30,7 +30,7 @@ internal sealed unsafe class FsrPass : IDisposable
     /// The two passes that ready FSR's inputs draw through the GPU layer, lent the frame's set layout and the exposure
     /// meter's.
     /// </summary>
-    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, DescriptorSetLayout exposureSetLayout)
+    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureSetLayout)
     {
         var (context, gpu) = device;
         _context = context;
@@ -38,7 +38,7 @@ internal sealed unsafe class FsrPass : IDisposable
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
         _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [VulkanFormats.ToGpu(ExposureFormat)],
-            layouts: [gpu.Bridge.Adopt(frameSetLayout), gpu.Bridge.Adopt(exposureSetLayout)]);
+            layouts: [gpu.Bridge.Adopt(frameSetLayout), exposureSetLayout]);
     }
 
     /// <summary>Whether FSR has a context, from <see cref="SetTargets"/> until <see cref="Release"/>.</summary>
@@ -52,7 +52,7 @@ internal sealed unsafe class FsrPass : IDisposable
     /// <paramref name="display"/>, reading the scene's <paramref name="depth"/> and <paramref name="motion"/>.
     /// Frames still in flight must have finished.
     /// </summary>
-    public void SetTargets(Extent2D render, Extent2D display, ImageView depth, ImageView motion)
+    public void SetTargets(Extent2D render, Extent2D display, ViewId depth, ViewId motion)
     {
         Release();
         _motion = new RenderTarget(_gpu, MotionFormat, render, TextureUsage.RenderTarget);
@@ -81,7 +81,7 @@ internal sealed unsafe class FsrPass : IDisposable
     /// size, which is left ready to sample. Depth goes back to read-only for the passes after.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) sets, (Image Color, Image Depth, Image Output) images,
+        CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
         in FsrFrame frame)
     {
         if (_fsr is null || _motion is null || _exposure is null)
@@ -125,14 +125,14 @@ internal sealed unsafe class FsrPass : IDisposable
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.
     private void RecordInputs(
-        CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
+        CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
         var frameSet = _gpu.Bridge.Adopt(sets.Frame);
         _commands.Reset();
         _motionPass.Record(_commands, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
         _exposurePass.Record(_commands, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],
-            [frameSet, _gpu.Bridge.Adopt(sets.Exposure)], []);
+            [frameSet, sets.Exposure], []);
         _gpu.Bridge.Play(_commands, cmd);
     }
 

@@ -29,7 +29,7 @@ internal sealed class SkySh : IDisposable
     private readonly CommandList _commands = new();
 
     /// <param name="sky">The sky cube, which keeps its view for the renderer's life and rests in the shader-read layout.</param>
-    public SkySh((VulkanContext Context, VulkanGpu Gpu) device, ImageView sky)
+    public SkySh((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
     {
         var (context, gpu) = device;
         _context = context;
@@ -39,7 +39,7 @@ internal sealed class SkySh : IDisposable
         gpu.WriteBuffer(_buffer, 0, new byte[Size]);
 
         _pass = new ComputePass(gpu, "sky_sh.comp");
-        _sky = gpu.Bridge.Adopt(new AdoptedView(sky, default, default));
+        _sky = sky;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _group = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sky", _sky, sampler), Bind.Buffer("projected", _buffer)]);
     }
@@ -89,7 +89,6 @@ internal sealed class SkySh : IDisposable
     public void Dispose()
     {
         _gpu.Destroy(_group);
-        _gpu.Bridge.Release(_sky);
         _pass.Dispose();
         _gpu.Destroy(_buffer);
     }

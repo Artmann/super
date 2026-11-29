@@ -54,7 +54,7 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
 
         context.SubmitAndWait(cmd =>
         {
-            Fill(api, cmd, source);
+            Fill(api, cmd, (layer, source));
             filter.Record(cmd, group.Id, target.Level(0), new FilterConstants
             {
                 Irradiance = 1,
@@ -75,9 +75,10 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
 
     // Clears the sharpest mip to black and the rest to white, leaving them all ready to sample. Each mip's six faces are
     // cleared as the attachment of a render pass, as the renderer draws a cube's mips; the cube can't be a transfer target.
-    private static unsafe void Fill(Vk api, CommandBuffer cmd, EnvironmentCube cube)
+    private static unsafe void Fill(Vk api, CommandBuffer cmd, (VulkanGpu Layer, EnvironmentCube Cube) target)
     {
         var drawing = (PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit);
+        var (layer, cube) = target;
         api.Transition(cmd, new ImageTransition(cube.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal)
             { MipCount = SourceMips, LayerCount = 6 },
             (PipelineStageFlags2.None, AccessFlags2.None), drawing);
@@ -87,7 +88,7 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
             var attachment = new RenderingAttachmentInfo
             {
                 SType = StructureType.RenderingAttachmentInfo,
-                ImageView = cube.Storage(mip),
+                ImageView = layer.Bridge.HandleOf(cube.Storage(mip)),
                 ImageLayout = ImageLayout.ColorAttachmentOptimal,
                 LoadOp = AttachmentLoadOp.Clear,
                 StoreOp = AttachmentStoreOp.Store,

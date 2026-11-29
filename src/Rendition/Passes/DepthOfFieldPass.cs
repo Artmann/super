@@ -79,7 +79,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     // opens a lens never spends the memory on them. Null until then, and again after a resize.
     private DepthOfFieldLayers? _layers;
     private Extent2D _half;
-    private (ImageView Source, ImageView Depth) _reads;
+    private (ViewId Source, ViewId Depth) _reads;
 
     public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout)
     {
@@ -100,7 +100,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// leaves read-only. The layers are made by the first <see cref="Record"/> after, so frames still in
     /// flight must have finished.
     /// </summary>
-    public void SetTargets(ImageView source, ImageView depth, Extent2D extent)
+    public void SetTargets(ViewId source, ViewId depth, Extent2D extent)
     {
         DestroyLayers();
         _half = new Extent2D(Math.Max((extent.Width + 1) / 2, 1), Math.Max((extent.Height + 1) / 2, 1));
@@ -111,7 +111,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     public bool HasTargets => _layers is not null;
 
     /// <summary>Reads a different picture from the next frame on. Frames still in flight must have finished.</summary>
-    public void SetSource(ImageView source, ImageView depth)
+    public void SetSource(ViewId source, ViewId depth)
     {
         _reads = (source, depth);
         if (_layers is not null)

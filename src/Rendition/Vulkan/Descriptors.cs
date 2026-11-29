@@ -101,33 +101,6 @@ internal static unsafe class Descriptors
         }
     }
 
-    /// <summary>
-    /// Makes a set of a storage buffer at binding 0, which compute and <paramref name="bufferStages"/> read, and
-    /// <paramref name="images"/> sampled images from binding 1 on, which compute reads, with a pool of its own, and
-    /// writes <paramref name="buffer"/> into it. The images are left for the pass to write. A compute pass that keeps its
-    /// state in a buffer, such as the exposure meter, uses it.
-    /// </summary>
-    public static (DescriptorSetLayout Layout, DescriptorPool Pool, DescriptorSet Set) CreateStateSet(
-        this VulkanContext context, ShaderStageFlags bufferStages, DescriptorBufferInfo buffer, int images = 1)
-    {
-        var bindings = new DescriptorSetLayoutBinding[1 + images];
-        bindings[0] = new(0, DescriptorType.StorageBuffer, 1, ShaderStageFlags.ComputeBit | bufferStages);
-        for (int i = 1; i <= images; i++)
-        {
-            bindings[i] = new((uint)i, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.ComputeBit);
-        }
-
-        var layout = context.CreateSetLayout(bindings);
-        var pool = context.CreateDescriptorPool(
-            1,
-            new DescriptorPoolSize(DescriptorType.StorageBuffer, 1),
-            new DescriptorPoolSize(DescriptorType.CombinedImageSampler, (uint)images));
-        var set = context.AllocateSet(pool, layout);
-        var write = BufferWrite(set, 0, &buffer);
-        context.Api.UpdateDescriptorSets(context.Device, 1, &write, 0, null);
-        return (layout, pool, set);
-    }
-
     /// <summary>A write of one image descriptor, such as a sampled texture or a storage image, into a set's binding.</summary>
     public static WriteDescriptorSet ImageWrite(DescriptorSet set, uint binding, DescriptorType type, DescriptorImageInfo* info) => new()
     {

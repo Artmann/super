@@ -53,8 +53,8 @@ internal sealed unsafe class FinishStage
     /// <summary>Points the finish pass at the targets' finished picture and the held one.</summary>
     public void WriteSet(GBuffer targets)
     {
-        _finishPass.SetSources(targets.Picture.Ldr.View, targets.Picture.Held.View);
-        _marks.SetDepth(targets.Depth.View);
+        _finishPass.SetSources(targets.Picture.Ldr.Id, targets.Picture.Held.Id);
+        _marks.SetDepth(targets.Depth.Id);
     }
 
     /// <summary>

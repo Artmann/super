@@ -51,6 +51,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         var context = device.Context;
         _context = context;
         Resolution = CheckResolution(resolution);
+        _targets = new ShadowTargets(device.Gpu);
         Target = CreateTarget();
         Atlas = new RenderTarget(
             context, GBuffer.DepthFormat, new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize),
@@ -59,7 +60,6 @@ internal sealed unsafe class ShadowPass : IDisposable
         _list = new SceneList(device, resources, [frameSetLayout, resources.Layout], SceneDraws.PushRange);
         var (shaded, solid) = CreatePipelines(context, _list);
         _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
-        _targets = new ShadowTargets(device.Gpu);
     }
 
     // What the pass draws to, adopted into the GPU layer: each cascade's layer and the atlas, with the pipeline that
@@ -68,6 +68,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         public readonly AdoptedTarget[] Cascades = [new(gpu), new(gpu), new(gpu), new(gpu)];
         public readonly AdoptedTarget Atlas = new(gpu);
+
+        public VulkanGpu Gpu => gpu;
 
         private readonly PipelineId _clear = gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
@@ -154,7 +156,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     }
 
     private RenderTarget CreateTarget() => new(
-        _context, GBuffer.DepthFormat, Extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, MaxCascades);
+        _context, GBuffer.DepthFormat, Extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, MaxCascades, adopter: _targets.Gpu);
 
     /// <summary>
     /// Draws one cascade into its layer of the map. <see cref="SunShadows"/> moves the layers to drawing and back, so

@@ -27,7 +27,7 @@ internal static class AssetsAndBakes
         var areaInputs = new AreaInputs(stores.Meshes.PartBounds, () => sky.Hash);
         var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy);
         var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake);
-        var bakeJobs = new BakeJobs(context, new PreparedBakers(context, sky.Map, () => new Baker(context, stores)),
+        var bakeJobs = new BakeJobs(context, new PreparedBakers((context, stores.Gpu), sky.Map, () => new Baker(context, stores)),
             stores.Meshes, resources, areaInputs);
         background = new BackgroundBakes((context, stores.Gpu), stores.Ring, retired, bakeJobs,
             new BackgroundBakes.BakeWants(frameBakes.Resolver, readableBakes, areaInputs.Lights));

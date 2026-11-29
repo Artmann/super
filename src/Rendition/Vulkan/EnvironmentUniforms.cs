@@ -88,7 +88,7 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
     public BufferId Buffer { get; }
 
     /// <summary>The physical sky's sky-view table, ready to sample in General after a <see cref="Write"/>.</summary>
-    public ImageView SkyView => _atmosphere.SkyView;
+    public ViewId SkyView => _atmosphere.SkyView;
 
     /// <summary>Keeps the bands and panels for the next <see cref="Write"/>. Nothing reaches the GPU yet.</summary>
     public void Set(in EnvironmentDescription description)

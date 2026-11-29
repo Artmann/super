@@ -64,9 +64,9 @@ internal sealed class BloomPass : IDisposable
     private readonly ImageGroup[] _upGroups = new ImageGroup[Levels - 1];
     private BloomLevels _levels;
 
-    public ImageView Result => _levels.Up[0].View;
+    public ViewId Result => _levels.Up[0].Id;
 
-    public BloomPass((VulkanContext Context, VulkanGpu Gpu) device, ImageView hdr, Extent2D extent)
+    public BloomPass((VulkanContext Context, VulkanGpu Gpu) device, ViewId hdr, Extent2D extent)
     {
         var (context, gpu) = device;
         _context = context;
@@ -89,7 +89,7 @@ internal sealed class BloomPass : IDisposable
     }
 
     /// <summary>Remakes the targets for a new window size. Frames still in flight must have finished.</summary>
-    public void Resize(ImageView hdr, Extent2D extent)
+    public void Resize(ViewId hdr, Extent2D extent)
     {
         _levels.Dispose();
         _levels = new BloomLevels(_gpu, extent, Levels);
@@ -97,7 +97,7 @@ internal sealed class BloomPass : IDisposable
     }
 
     /// <summary>Reads a different HDR image from the next frame on. Frames still in flight must have finished.</summary>
-    public void SetSource(ImageView hdr) => _downGroups[0].Make(_downPass.Pipeline, 0, [("sourceTexture", hdr)]);
+    public void SetSource(ViewId hdr) => _downGroups[0].Make(_downPass.Pipeline, 0, [("sourceTexture", hdr)]);
 
     /// <summary>
     /// Records bloom, or leaves it out of this frame when <paramref name="off"/> holds <see cref="RenderEffects.Bloom"/>.
@@ -151,18 +151,18 @@ internal sealed class BloomPass : IDisposable
 
     // Points each step down at the one before it, the first at the HDR image, and each step up at its own level and
     // the one below.
-    private void MakeGroups(ImageView hdr)
+    private void MakeGroups(ViewId hdr)
     {
         var (down, up) = (_levels.Down, _levels.Up);
         for (int i = 0; i < Levels; i++)
         {
-            _downGroups[i].Make(_downPass.Pipeline, 0, [("sourceTexture", i == 0 ? hdr : down[i - 1].View)]);
+            _downGroups[i].Make(_downPass.Pipeline, 0, [("sourceTexture", i == 0 ? hdr : down[i - 1].Id)]);
         }
 
         for (int i = 0; i < Levels - 1; i++)
         {
-            var wide = i == Levels - 2 ? down[i + 1].View : up[i + 1].View;
-            _upGroups[i].Make(_upPass.Pipeline, 0, [("sharpTexture", down[i].View), ("wideTexture", wide)]);
+            var wide = i == Levels - 2 ? down[i + 1].Id : up[i + 1].Id;
+            _upGroups[i].Make(_upPass.Pipeline, 0, [("sharpTexture", down[i].Id), ("wideTexture", wide)]);
         }
     }
 }

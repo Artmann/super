@@ -37,12 +37,13 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     private readonly CommandList _commands = new();
     private readonly MipDraws _mips;
     private ImageView[] _faceViews = [];
+    private (ImageView Faces, ImageView Cube) _raw;
 
     /// <summary>
     /// Makes the cube and the sky fill, which reads <paramref name="sky"/>, the environment's sharp cube. That stays the
     /// same image for as long as the renderer lives.
     /// </summary>
-    public ReflectionCaptureCube((VulkanContext Context, VulkanGpu Gpu) device, ImageView sky)
+    public ReflectionCaptureCube((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
     {
         var (context, gpu) = device;
         _context = context;
@@ -52,8 +53,11 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.StorageBit,
             ImageAspectFlags.ColorBit, layers: 6, mips: Mips, flags: ImageCreateFlags.CreateCubeCompatibleBit);
         _depth = new RenderTarget(context, GBuffer.DepthFormat, size, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, layers: 6);
-        Faces = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.Type2DArray, (0, 6));
-        CubeView = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.TypeCube, (0, 6), Mips);
+        _raw.Faces = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.Type2DArray, (0, 6));
+        _raw.Cube = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.TypeCube, (0, 6), Mips);
+        // Only bound, never drawn to, so the layer needn't know the image: this cube moves it itself.
+        Faces = gpu.Bridge.Adopt(new AdoptedView(_raw.Faces, default, default));
+        CubeView = gpu.Bridge.Adopt(new AdoptedView(_raw.Cube, default, default));
         Views = AdoptViews(gpu.Multiview);
 
         // The fill reads only the sky's sharpest level.
@@ -64,7 +68,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     }
 
     /// <summary>The sharpest level's six faces as layers, which the capture draws into.</summary>
-    public ImageView Faces { get; }
+    public ViewId Faces { get; }
 
     /// <summary>
     /// The faces and depth as the capture draws into them, held: <see cref="RecordStart"/> and
@@ -73,7 +77,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     public CubeViews Views { get; }
 
     /// <summary>The capture with all its mips, for the blur to read.</summary>
-    public ImageView CubeView { get; }
+    public ViewId CubeView { get; }
 
     /// <summary>
     /// Readies the faces and depth to be drawn. The last blur may still be reading the capture, and nothing in it is kept.
@@ -122,7 +126,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         var extent = new Extent2D(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
         for (int i = 0; i < count; i++)
         {
-            var (color, depth) = multiview ? (Faces, _depth.View) : (
+            var (color, depth) = multiview ? (_raw.Faces, _depth.View) : (
                 _faceViews[i * 2] = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.Type2D, (i, 1)),
                 _faceViews[i * 2 + 1] = CreateView(_depth.Image, (GBuffer.DepthFormat, ImageAspectFlags.DepthBit), ImageViewType.Type2D, (i, 1)));
             uint layers = multiview ? 6u : 1u;
@@ -162,8 +166,10 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         _mips.Dispose();
         _group.Dispose();
         _fill.Dispose();
-        _context.Api.DestroyImageView(_context.Device, Faces, null);
-        _context.Api.DestroyImageView(_context.Device, CubeView, null);
+        _gpu.Bridge.Release(Faces);
+        _gpu.Bridge.Release(CubeView);
+        _context.Api.DestroyImageView(_context.Device, _raw.Faces, null);
+        _context.Api.DestroyImageView(_context.Device, _raw.Cube, null);
         _color.Dispose();
         _depth.Dispose();
     }

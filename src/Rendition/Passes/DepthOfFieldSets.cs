@@ -65,12 +65,12 @@ internal sealed class DepthOfFieldSets : IDisposable
     /// Points the groups for <paramref name="pipelines"/> at the picture blurred, at depth, which glass leaves
     /// read-only, and at the layers. Frames still in flight must have finished.
     /// </summary>
-    public void Write(ImageView source, ImageView depth, DepthOfFieldLayers layers, (PipelineId Coc, PipelineId Blur, PipelineId Combine) pipelines)
+    public void Write(ViewId source, ViewId depth, DepthOfFieldLayers layers, (PipelineId Coc, PipelineId Blur, PipelineId Combine) pipelines)
     {
         var depthImage = new GroupImage("depthTexture", depth, _point, Use: GroupImageUse.Depth);
         Coc.Make(pipelines.Coc, 1, [("sourceTexture", source), depthImage]);
-        Blur.Make(pipelines.Blur, 1, [new GroupImage("circleTexture", layers.Coc.View, _point)]);
-        Combine.Make(pipelines.Combine, 1, [("nearTexture", layers.Near.View), depthImage, ("farTexture", layers.Far.View)]);
+        Blur.Make(pipelines.Blur, 1, [new GroupImage("circleTexture", layers.Coc.Id, _point)]);
+        Combine.Make(pipelines.Combine, 1, [("nearTexture", layers.Near.Id), depthImage, ("farTexture", layers.Far.Id)]);
     }
 
     public void Dispose()

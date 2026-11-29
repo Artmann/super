@@ -29,7 +29,7 @@ internal sealed class EnvironmentSky
     private bool _pending;
 
     /// <param name="weather">The clouds' weather map and its repeating sampler, for the clouds the captures draw.</param>
-    public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ImageView View) weather)
+    public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ViewId View) weather)
     {
         var context = device.Context;
         _device = device;

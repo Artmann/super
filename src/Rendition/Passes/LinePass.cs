@@ -53,7 +53,7 @@ internal sealed unsafe class LinePass : IDisposable
     /// Points the lines at the scene's depth, which they read to find what hides them. Makes the bind group again, so
     /// it must only be called while the GPU is idle.
     /// </summary>
-    public void SetDepth(ImageView depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth, Use: GroupImageUse.Depth)]);
+    public void SetDepth(ViewId depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth, Use: GroupImageUse.Depth)]);
 
     /// <summary>
     /// Copies this frame's lines to the GPU, growing the frame's buffer first when they don't fit, and keeps the camera

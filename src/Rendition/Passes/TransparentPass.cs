@@ -65,10 +65,7 @@ internal sealed unsafe class TransparentPass : IDisposable
         _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, bindingCount));
         _environmentSet = context.AllocateSet(_pool, _environmentLayout);
 
-        var sampler = environment.Sampler;
-        const ImageLayout readOnly = ImageLayout.ShaderReadOnlyOptimal;
-        WriteImages(0, [new(sampler, environment.Reflections, readOnly), new(sampler, environment.Irradiance, readOnly)]);
-        WriteImages(4, [new(sampler, probes.Cubes.View, readOnly), new(sampler, environment.Background, readOnly)]);
+        WriteSky(device.Gpu.Bridge, environment, probes);
 
         _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _environmentLayout], SceneDraws.PushRange);
 
@@ -87,6 +84,15 @@ internal sealed unsafe class TransparentPass : IDisposable
         description.TwoSided = true;
         _pipelines.Add(_list.Adopt(culled, PipelineFactory.Create(context, description)));
         _runs = new TransparentRuns((device.Gpu, context), _list, new ScenePipelines(_pipelines, resources), _environmentSet);
+    }
+
+    // The studio's reflections and light at 0 and 1, and the reflection probes and the background at 4 and 5.
+    private void WriteSky(VulkanBridge bridge, EnvironmentMap environment, ReflectionProbes probes)
+    {
+        var sampler = environment.Sampler;
+        const ImageLayout readOnly = ImageLayout.ShaderReadOnlyOptimal;
+        WriteImages(0, [new(sampler, bridge.HandleOf(environment.Reflections), readOnly), new(sampler, bridge.HandleOf(environment.Irradiance), readOnly)]);
+        WriteImages(4, [new(sampler, bridge.HandleOf(probes.Cubes.View), readOnly), new(sampler, bridge.HandleOf(environment.Background), readOnly)]);
     }
 
     /// <summary>

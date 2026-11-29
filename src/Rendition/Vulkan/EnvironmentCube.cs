@@ -14,14 +14,14 @@ internal sealed class EnvironmentCube : IDisposable
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly TextureId _texture;
-    private readonly ImageView[] _mips;
+    private readonly ViewId[] _mips;
 
     public Image Image { get; }
     public uint Size { get; }
     public uint MipCount { get; }
 
     /// <summary>A cube view over every mip, for sampling.</summary>
-    public ImageView Sampled { get; }
+    public ViewId Sampled { get; }
 
     public EnvironmentCube(VulkanContext context, VulkanGpu gpu, uint size, uint mipCount)
     {
@@ -33,20 +33,20 @@ internal sealed class EnvironmentCube : IDisposable
             TextureUsage.RenderTarget | TextureUsage.Storage | TextureUsage.CopySource) { Layers = 6, Mips = (int)mipCount, Cube = true });
         Image = gpu.Bridge.ImageOf(_texture);
         Sampled = CreateView(mipCount);
-        _mips = new ImageView[mipCount];
+        _mips = new ViewId[mipCount];
         for (int mip = 0; mip < mipCount; mip++)
         {
-            _mips[mip] = gpu.Bridge.HandleOf(gpu.CreateView(_texture, new ViewDescription(BaseMip: mip, Mips: 1, Array: true)));
+            _mips[mip] = gpu.CreateView(_texture, new ViewDescription(BaseMip: mip, Mips: 1, Array: true));
         }
     }
 
     /// <summary>A view of one mip's six faces as an array, for a compute shader to write.</summary>
-    public ImageView Storage(int mip) => _mips[mip];
+    public ViewId Storage(int mip) => _mips[mip];
 
     public CubeLevel Level(int mip) => new(Image, mip, Size >> mip, _texture);
 
     /// <summary>A cube view of the first <paramref name="mipCount"/> mips, which goes with the cube.</summary>
-    public ImageView CreateView(uint mipCount) => _gpu.Bridge.HandleOf(_gpu.CreateView(_texture, new ViewDescription(Mips: (int)mipCount) { Cube = true }));
+    public ViewId CreateView(uint mipCount) => _gpu.CreateView(_texture, new ViewDescription(Mips: (int)mipCount) { Cube = true });
 
     /// <summary>Takes a level a compute shader just wrote from General to ready for any shader to sample.</summary>
     public void Ready(CommandBuffer cmd, int mip) =>

@@ -30,7 +30,7 @@ internal sealed class FinishPass : IDisposable
     /// Points the pass at the finished picture and the held one. Makes its bind group again, so it must only be
     /// called while the GPU is idle.
     /// </summary>
-    public void SetSources(ImageView picture, ImageView held) =>
+    public void SetSources(ViewId picture, ViewId held) =>
         _sources.Make(_pass.Pipeline, 1, [("sourceTexture", picture), ("heldTexture", held)]);
 
     /// <summary>

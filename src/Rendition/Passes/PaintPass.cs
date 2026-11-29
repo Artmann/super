@@ -85,11 +85,11 @@ internal sealed unsafe class PaintPass : IDisposable
     // memory on it. Null until then, and again after a resize.
     private RenderTarget? _painted;
     private Extent2D _half;
-    private (ImageView Source, ImageView Depth) _reads;
+    private (ViewId Source, ViewId Depth) _reads;
     private PaintConstants? _constants;
 
     public PaintPass(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, DescriptorSetLayout exposureLayout)
+        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureLayout)
     {
         var (context, gpu) = device;
         _context = context;
@@ -113,7 +113,7 @@ internal sealed unsafe class PaintPass : IDisposable
     /// <paramref name="source"/>, the picture painted, and <paramref name="depth"/>. The half-size picture is made by the
     /// first <see cref="Record"/> after, so frames still in flight must have finished.
     /// </summary>
-    public void SetTargets(ImageView source, ImageView depth, Extent2D display)
+    public void SetTargets(ViewId source, ViewId depth, Extent2D display)
     {
         _painted?.Dispose();
         _painted = null;
@@ -122,7 +122,7 @@ internal sealed unsafe class PaintPass : IDisposable
     }
 
     /// <summary>Reads a different picture from the next frame on. Frames still in flight must have finished.</summary>
-    public void SetSource(ImageView source, ImageView depth)
+    public void SetSource(ViewId source, ViewId depth)
     {
         _reads = (source, depth);
         if (_painted is not null)
@@ -135,7 +135,7 @@ internal sealed unsafe class PaintPass : IDisposable
     /// Paints <paramref name="target"/>, the picture <see cref="SetSource"/> was given, in place, when <see cref="Take"/>
     /// said to. It must be ready to sample, and is left ready to sample again.
     /// </summary>
-    public void Record(CommandBuffer cmd, (DescriptorSet Frame, DescriptorSet Exposure) tables, RenderTarget target)
+    public void Record(CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) tables, RenderTarget target)
     {
         if (_constants is not { } constants)
         {
@@ -147,7 +147,7 @@ internal sealed unsafe class PaintPass : IDisposable
             // The first frame to paint since start or a resize. Nothing has used the sets yet, so they can be written
             // while recording.
             // The painted picture rests in General, where the filter writes it and the composite samples it.
-            _painted = new RenderTarget(_context, GBuffer.HdrFormat, _half, ImageUsageFlags.StorageBit, ImageAspectFlags.ColorBit);
+            _painted = new RenderTarget(_gpu, GBuffer.HdrFormat, _half, TextureUsage.Storage);
             _context.Api.Transition(cmd, new ImageTransition(_painted.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
                 (PipelineStageFlags2.None, AccessFlags2.None),
                 (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
@@ -158,7 +158,7 @@ internal sealed unsafe class PaintPass : IDisposable
         // pass, and the tonemap read it after.
         var frame = _gpu.Bridge.Adopt(tables.Frame);
         _commands.Reset();
-        _filter.Record(_commands, (frame, _gpu.Bridge.Adopt(tables.Exposure)), _half, constants);
+        _filter.Record(_commands, (frame, tables.Exposure), _half, constants);
         var bytes = new ReadOnlySpan<byte>(&constants, (int)PaintConstants.Size);
         _composite.Record(_commands, [new ColorTarget(target.Id, LoadOp.Load, default)],
             [frame, _compositeGroup.Id], bytes);
@@ -175,8 +175,8 @@ internal sealed unsafe class PaintPass : IDisposable
 
     private void WriteSets()
     {
-        _filter.Write(_reads.Source, _reads.Depth, _painted!.View);
+        _filter.Write(_reads.Source, _reads.Depth, _painted!.Id);
         _compositeGroup.Make(_composite.Pipeline, 1,
-            [new GroupImage("paintedTexture", _painted.View, Use: GroupImageUse.Stored), new GroupImage("depthTexture", _reads.Depth, _point, Use: GroupImageUse.Depth)]);
+            [new GroupImage("paintedTexture", _painted.Id, Use: GroupImageUse.Stored), new GroupImage("depthTexture", _reads.Depth, _point, Use: GroupImageUse.Depth)]);
     }
 }

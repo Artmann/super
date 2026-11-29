@@ -21,14 +21,14 @@ internal sealed class DescriptorKit : IDisposable
     {
         _context = context;
         _gpu = gpu;
-        NearestSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        LinearSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
+        Nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
+        Linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
 
         // Frosted glass reads the blurrier mips of the scene copy.
-        MipSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true)));
+        Mip = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true));
 
         // Reversed-Z: a point is lit when it is at least as near the light as the map says.
-        ShadowSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Compare: true)));
+        Shadow = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Compare: true));
 
         FrameGroup = gpu.CreateGroupLayout(KitEntries.Frame);
         // With the frame group's five, the lighting pass samples 24 textures, so the layer makes this one to be
@@ -46,16 +46,22 @@ internal sealed class DescriptorKit : IDisposable
     }
 
     /// <summary>Reads the nearest texel, clamped at the edges.</summary>
-    public Sampler NearestSampler { get; }
+    public SamplerId Nearest { get; }
 
     /// <summary>Blends the nearest four texels, clamped at the edges.</summary>
-    public Sampler LinearSampler { get; }
+    public SamplerId Linear { get; }
 
     /// <summary>Blends texels and mips, for the blurrier mips of the scene copy.</summary>
-    public Sampler MipSampler { get; }
+    public SamplerId Mip { get; }
 
     /// <summary>Compares depth for the shadow maps, reversed-Z.</summary>
-    public Sampler ShadowSampler { get; }
+    public SamplerId Shadow { get; }
+
+    /// <summary>The raw handle of a layer view, for the sets still written outside the layer.</summary>
+    public ImageView Raw(ViewId view) => _gpu.Bridge.HandleOf(view);
+
+    /// <summary>The raw handle of a layer sampler, for the sets still written outside the layer.</summary>
+    public Sampler Raw(SamplerId sampler) => _gpu.Bridge.HandleOf(sampler);
 
     /// <summary>The frame's group, as <see cref="KitEntries.Frame"/> lays it out.</summary>
     public GroupLayoutId FrameGroup { get; }

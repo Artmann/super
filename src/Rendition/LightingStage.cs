@@ -117,18 +117,18 @@ internal sealed unsafe class LightingStage : IDisposable
         WriteLightingSet(targets, depth, normal, shadowDepth);
         _inputs.Reflection.Make(_reflectionPass.Pipeline, 1,
         [
-            ("depthTexture", depth.ImageView),
-            ("normalRoughnessAoTexture", normal.ImageView),
-            ("emissiveClearcoatTexture", targets.Emissive.View),
-            new GroupImage("historyTexture", targets.Picture.History.View, _inputs.Linear),
+            ("depthTexture", targets.Depth.Id),
+            ("normalRoughnessAoTexture", targets.Normal.Id),
+            ("emissiveClearcoatTexture", targets.Emissive.Id),
+            new GroupImage("historyTexture", targets.Picture.History.Id, _inputs.Linear),
         ]);
-        _inputs.Across.Make(_scatterAcrossPass.Pipeline, 1, [("scatterTexture", targets.Scatter.View), ("depthTexture", depth.ImageView)]);
-        _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", targets.ScatterBlurred.View), ("depthTexture", depth.ImageView)]);
+        _inputs.Across.Make(_scatterAcrossPass.Pipeline, 1, [("scatterTexture", targets.Scatter.Id), ("depthTexture", targets.Depth.Id)]);
+        _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", targets.ScatterBlurred.Id), ("depthTexture", targets.Depth.Id)]);
     }
 
     private void WriteLightingSet(GBuffer targets, DescriptorImageInfo depth, DescriptorImageInfo normal, DescriptorImageInfo shadowDepth)
     {
-        var nearest = _kit.NearestSampler;
+        var nearest = _kit.Raw(_kit.Nearest);
         var environment = _sources.Environment;
         var volume = _sources.ProbeVolume;
         ImageSets.Write(_context, LightingSet,
@@ -137,21 +137,21 @@ internal sealed unsafe class LightingStage : IDisposable
             normal,
             depth,
             shadowDepth,
-            new(_kit.ShadowSampler, _sources.Shadows.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Reflections, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Irradiance, ImageLayout.ShaderReadOnlyOptimal),
+            new(_kit.Raw(_kit.Shadow), _sources.Shadows.Target.View, ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Reflections), ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
             new(nearest, targets.Emissive.View, ImageLayout.ShaderReadOnlyOptimal),
             new(nearest, targets.Occlusion.AoBlurred.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.LinearSampler, targets.Picture.History.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _sources.ReflectionProbes.Cubes.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.LinearSampler, volume.IrradianceView, ImageLayout.General),
-            new(_kit.LinearSampler, volume.DepthView, ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), targets.Picture.History.View, ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(_sources.ReflectionProbes.Cubes.View), ImageLayout.ShaderReadOnlyOptimal),
+            new(_kit.Raw(_kit.Linear), _kit.Raw(volume.IrradianceView), ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), _kit.Raw(volume.DepthView), ImageLayout.General),
             new(nearest, targets.Baked.View, ImageLayout.ShaderReadOnlyOptimal),
             new(nearest, targets.Mask.View, ImageLayout.ShaderReadOnlyOptimal),
             new(nearest, targets.Traced.View, ImageLayout.ShaderReadOnlyOptimal),
             new(nearest, targets.Occlusion.BounceBlurred.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Background, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.MipSampler, _sources.Planar.View, ImageLayout.ShaderReadOnlyOptimal),
+            new(environment.Sampler, _kit.Raw(environment.Background), ImageLayout.ShaderReadOnlyOptimal),
+            new(_kit.Raw(_kit.Mip), _sources.Planar.View, ImageLayout.ShaderReadOnlyOptimal),
         ]);
     }
 

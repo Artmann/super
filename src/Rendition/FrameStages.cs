@@ -27,14 +27,14 @@ internal sealed class FrameStages
         GpuTimer = new GpuTimer(stores.Gpu, FrameRing.Count, counter: GpuWork);
         ResolveStage = new ResolveStage(stores.Gpu, kit, copier);
         // Bloom and tonemapping start out reading the anti-aliased image.
-        PostStage = new PostStage((context, stores.Gpu), kit, GpuTimer, targets, targets.Picture.Resolved.View);
+        PostStage = new PostStage((context, stores.Gpu), kit, GpuTimer, targets, targets.Picture.Resolved.Id);
         HeldPicture = new HeldPicture(context.Api);
         FinishStage = new FinishStage((context, stores.Gpu), kit, ring, GpuTimer, (windowFormat, resources));
         BlendStage = new BlendStage((context, stores.Gpu), kit, (ring, GpuTimer, meshes), (resources, map, lights.ReflectionProbes), stores.Switches);
         OpaqueStage = new OpaqueStage((context, stores.Gpu), kit, ring, meshes, (resources, stores.Switches));
         Grass = new GrassStage(context, stores, GpuTimer);
         OpaqueStage.Pass.Grass = Grass;
-        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameSetLayout, PostStage.Meter.SetLayout);
+        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameSetLayout, PostStage.Meter.Layout);
     }
 
     /// <summary>What a frame's draws come to as the instances rays are traced through, or null when the GPU can't trace.</summary>

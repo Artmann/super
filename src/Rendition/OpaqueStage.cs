@@ -62,7 +62,7 @@ internal sealed unsafe class OpaqueStage
     public void UploadDecals() => _decalPass.Upload(_ring.Index);
 
     /// <summary>Points the decals at the targets' depth and their copy of the normals.</summary>
-    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.View, targets.NormalCopy.View);
+    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.Id, targets.NormalCopy.Id);
 
     /// <summary>
     /// Draws the camera's opaque draws and the decals into the G-buffer, and leaves it ready to sample. Draws that

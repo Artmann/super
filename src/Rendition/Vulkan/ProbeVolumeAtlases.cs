@@ -69,9 +69,9 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
     /// <summary>The most probes one blend takes.</summary>
     public int StagingSlots { get; }
 
-    public ImageView IrradianceView { get; }
+    public ViewId IrradianceView { get; }
 
-    public ImageView DepthView { get; }
+    public ViewId DepthView { get; }
 
     /// <summary>Folded tiles waiting to be blended into the atlases, <see cref="StagedTileBytes"/> each.</summary>
     public GpuBuffer Staging { get; }
@@ -140,13 +140,13 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
 
     // A five-layer atlas, cleared: black, and every probe uncaptured. Without storage it still rests in General, where
     // the blend's copies and lighting expect it.
-    private ((TextureId Id, Image Image) Atlas, ImageView View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
+    private ((TextureId Id, Image Image) Atlas, ViewId View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
     {
         var description = new TextureDescription(width, height, format,
             TextureUsage.CopySource | TextureUsage.CopyDestination | (storage ? TextureUsage.Storage : 0)) { Layers = Layers };
         var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateTexture(description, ImageLayout.General);
         var image = _gpu.Bridge.ImageOf(id);
-        var view = _gpu.Bridge.HandleOf(_gpu.CreateView(id, default));
+        var view = _gpu.CreateView(id, default);
         var api = _context.Api;
         _context.SubmitAndWait(cmd =>
         {

@@ -11,7 +11,7 @@ public class VulkanFenceTests
 
     // Folders, ending in a slash, and files under src/Rendition that stay Vulkan: the layer's Vulkan backend, the
     // context, device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless
-    // table, and the probe test hooks, which sample the traced probes.
+    // table, the probe test hooks, which sample the traced probes, and the bakers' raw view of the sky.
     private static readonly string[] VulkanOnly =
     [
         "Gpu/Vulkan/",
@@ -20,6 +20,7 @@ public class VulkanFenceTests
         "Passes/FsrPass.cs",
         "Passes/ProbeTracePass.cs",
         "Passes/TraceDebugPass.cs",
+        "PreparedBakers.cs",
         "ProbeTestHooks.cs",
         "Vulkan/BindlessSlots.cs",
         "Vulkan/BottomLevels.cs",

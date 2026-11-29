@@ -145,7 +145,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
     /// Points the trace, the average and the blur's two steps at the targets. Makes the bind groups again, so it must
     /// only be called while the GPU is idle.
     /// </summary>
-    public void WriteSets(GBuffer targets, ImageView depth, ImageView normal, ImageView shadowDepth)
+    public void WriteSets(GBuffer targets, ViewId depth, ViewId normal, ViewId shadowDepth)
     {
         var occlusion = targets.Occlusion;
         _groups[(int)Group.Trace].Make(_aoPass.Pipeline, 1,
@@ -153,27 +153,27 @@ internal sealed unsafe class OcclusionStage : IDisposable
             ("depthTexture", depth),
             ("normalRoughnessAoTexture", normal),
             ("shadowDepthTexture", shadowDepth),
-            new GroupImage("historyTexture", targets.Picture.History.View, _linear),
+            new GroupImage("historyTexture", targets.Picture.History.Id, _linear),
         ]);
         _groups[(int)Group.Steady].Make(_aoSteadyPass.Pipeline, 1,
         [
-            ("occlusionTexture", occlusion.Ao.View),
-            ("bounceTexture", occlusion.Bounce.View),
-            ("occlusionHistory", occlusion.AoHistory.View),
-            ("bounceHistory", occlusion.BounceHistory.View),
+            ("occlusionTexture", occlusion.Ao.Id),
+            ("bounceTexture", occlusion.Bounce.Id),
+            ("occlusionHistory", occlusion.AoHistory.Id),
+            ("bounceHistory", occlusion.BounceHistory.Id),
             ("depthTexture", depth),
-            ("motionTexture", targets.Motion.View),
+            ("motionTexture", targets.Motion.Id),
         ]);
         MakeBlur(Group.Across, (occlusion.Ao, occlusion.Bounce), depth, normal);
         MakeBlur(Group.SteadyAcross, (occlusion.AoSteady, occlusion.BounceSteady), depth, normal);
         MakeBlur(Group.Down, (occlusion.AoAcross, occlusion.BounceAcross), depth, normal);
     }
 
-    private void MakeBlur(Group group, (RenderTarget Occlusion, RenderTarget Bounce) blurred, ImageView depth, ImageView normal) =>
+    private void MakeBlur(Group group, (RenderTarget Occlusion, RenderTarget Bounce) blurred, ViewId depth, ViewId normal) =>
         _groups[(int)group].Make(_aoBlurPass.Pipeline, 1,
         [
-            ("occlusionTexture", blurred.Occlusion.View),
-            ("bounceTexture", blurred.Bounce.View),
+            ("occlusionTexture", blurred.Occlusion.Id),
+            ("bounceTexture", blurred.Bounce.Id),
             ("depthTexture", depth),
             ("normalRoughnessAoTexture", normal),
         ]);

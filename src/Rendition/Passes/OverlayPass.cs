@@ -71,7 +71,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         // Filled by the next frame's copy, before its draws read it.
         _atlas = new GpuTexture(_gpu, GpuTexture.DescriptionOf(data, 1));
         _atlas.Write([data]);
-        _atlasGroup.Make(_pipeline, 0, [("atlas", _atlas.View)]);
+        _atlasGroup.Make(_pipeline, 0, [("atlas", _atlas.WholeView)]);
     }
 
     /// <summary>Copies this frame's quads to the GPU and returns how many it draws: none before an atlas is set.</summary>

@@ -34,7 +34,7 @@ internal sealed class ProbeFaces : IDisposable
             gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, GpuFormat.Depth32Float, TextureUsage.RenderTarget) { Layers = layers }));
         var bridge = gpu.Bridge;
         Image = bridge.ImageOf(_textures.Color);
-        ArrayView = bridge.HandleOf(gpu.CreateView(_textures.Color, default));
+        ArrayView = gpu.CreateView(_textures.Color, default);
         _views = new CubeViews[slots];
         for (int slot = 0; slot < slots; slot++)
         {
@@ -49,7 +49,7 @@ internal sealed class ProbeFaces : IDisposable
     public Image Image { get; }
 
     /// <summary>Every layer of the faces, for the fold to sample.</summary>
-    public ImageView ArrayView { get; }
+    public ViewId ArrayView { get; }
 
     /// <summary>The colour and depth views one slot's six faces are drawn into.</summary>
     public CubeViews Views(int slot) => _views[slot];

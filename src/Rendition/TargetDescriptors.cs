@@ -15,12 +15,12 @@ internal static class TargetDescriptors
         var (lights, stages) = passes;
         var kit = stores.Kit;
         var gBuffer = targets.GBuffer;
-        var depth = new DescriptorImageInfo(kit.NearestSampler, gBuffer.Depth.View, ImageLayout.ShaderReadOnlyOptimal);
-        var normal = new DescriptorImageInfo(kit.NearestSampler, gBuffer.Normal.View, ImageLayout.ShaderReadOnlyOptimal);
+        var depth = new DescriptorImageInfo(kit.Raw(kit.Nearest), gBuffer.Depth.View, ImageLayout.ShaderReadOnlyOptimal);
+        var normal = new DescriptorImageInfo(kit.Raw(kit.Nearest), gBuffer.Normal.View, ImageLayout.ShaderReadOnlyOptimal);
         stages.OpaqueStage.WriteTargets(gBuffer);
 
-        var shadowDepth = new DescriptorImageInfo(kit.NearestSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal);
-        stages.OcclusionStage.WriteSets(gBuffer, depth.ImageView, normal.ImageView, shadowDepth.ImageView);
+        var shadowDepth = new DescriptorImageInfo(kit.Raw(kit.Nearest), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal);
+        stages.OcclusionStage.WriteSets(gBuffer, gBuffer.Depth.Id, gBuffer.Normal.Id, lights.ShadowPass.Target.Id);
         stages.LightingStage.WriteSets(gBuffer, depth, normal, shadowDepth);
         WriteBlendSets(stores, passes, gBuffer);
         WriteDisplaySets(stores, passes, targets);
@@ -33,15 +33,15 @@ internal static class TargetDescriptors
         var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
         lights.FrameReflectionCapture.Pass.WriteSet(
-            new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General),
-            new(map.Sampler, map.Irradiance, ImageLayout.ShaderReadOnlyOptimal),
-            kit.ShadowSampler);
+            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
+            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General),
+            new(map.Sampler, kit.Raw(map.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
+            kit.Raw(kit.Shadow));
         lights.Planar.WriteSet(
-            new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General),
-            new(kit.ShadowSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, map.Irradiance, ImageLayout.ShaderReadOnlyOptimal));
+            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
+            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General),
+            new(kit.Raw(kit.Shadow), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
+            new(map.Sampler, kit.Raw(map.Irradiance), ImageLayout.ShaderReadOnlyOptimal));
 
         stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.View, map);
     }
@@ -57,10 +57,10 @@ internal static class TargetDescriptors
         stages.FinishStage.WriteSet(targets.GBuffer);
 
         lights.FogStage.SetSources(
-            new(kit.ShadowSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, map.Background, ImageLayout.ShaderReadOnlyOptimal),
-            (new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General)));
+            new(kit.Raw(kit.Shadow), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
+            new(map.Sampler, kit.Raw(map.Background), ImageLayout.ShaderReadOnlyOptimal),
+            (new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
+            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General)));
         stores.Frames.WriteVolumetric(lights.FogStage.Result);
 
         lights.CloudStage.SetSources(map.SkyView);

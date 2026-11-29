@@ -54,7 +54,7 @@ internal sealed unsafe class GridOverlayPass : IDisposable
     /// Points the overlays at the scene's depth, which they read to find what they lie on. Makes the bind group again,
     /// so it must only be called while the GPU is idle.
     /// </summary>
-    public void SetDepth(ImageView depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth, Use: GroupImageUse.Depth)]);
+    public void SetDepth(ViewId depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth, Use: GroupImageUse.Depth)]);
 
     /// <summary>
     /// Checks the frame's overlays and packs them, seen through its camera without the anti-aliasing shift, throwing

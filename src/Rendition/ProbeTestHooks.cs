@@ -152,8 +152,8 @@ internal sealed unsafe class ProbeTestHooks(
     {
         var inputInfo = new DescriptorBufferInfo(input.Handle, 0, Vk.WholeSize);
         var outputInfo = new DescriptorBufferInfo(output.Handle, 0, Vk.WholeSize);
-        var irradianceInfo = new DescriptorImageInfo(kit.LinearSampler, probes.Volume.IrradianceView, ImageLayout.General);
-        var depthInfo = new DescriptorImageInfo(kit.LinearSampler, probes.Volume.DepthView, ImageLayout.General);
+        var irradianceInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.IrradianceView), ImageLayout.General);
+        var depthInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.DepthView), ImageLayout.General);
         var writes = stackalloc WriteDescriptorSet[]
         {
             Descriptors.BufferWrite(set, 0, &inputInfo),

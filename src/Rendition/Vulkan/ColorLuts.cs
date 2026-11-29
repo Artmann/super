@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -52,7 +53,7 @@ internal sealed class ColorLuts((VulkanContext Context, VulkanGpu Gpu) device) :
     /// The view of <paramref name="lut"/>, or of the neutral table for none. Throws when the table wasn't made by
     /// <see cref="Create"/> or was destroyed.
     /// </summary>
-    public ImageView View(ColorLut? lut) => lut is { } table ? Existing(table, nameof(lut)).View : _neutral.View;
+    public ViewId View(ColorLut? lut) => lut is { } table ? Existing(table, nameof(lut)).Id : _neutral.Id;
 
     public void Dispose()
     {

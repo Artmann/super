@@ -56,7 +56,7 @@ internal sealed unsafe class GradeLut : IDisposable
 
         _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1));
         ReadSet = context.AllocateSet(_pool, kit.OneTextureLayout);
-        var readInfo = new DescriptorImageInfo(kit.LinearSampler, _table.View, ImageLayout.General);
+        var readInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), _table.View, ImageLayout.General);
         var write = Descriptors.ImageWrite(ReadSet, 0, DescriptorType.CombinedImageSampler, &readInfo);
         context.Api.UpdateDescriptorSets(context.Device, 1, &write, 0, null);
 
@@ -77,7 +77,7 @@ internal sealed unsafe class GradeLut : IDisposable
     /// </summary>
     public void Take(in PostSettings post, int slot)
     {
-        ImageView lut = Luts.View(post.Grade.Lut);
+        ViewId lut = Luts.View(post.Grade.Lut);
         var (lift, gain) = PostGrade.Tint(post);
         _wanted = new BakeKey
         {
@@ -86,7 +86,7 @@ internal sealed unsafe class GradeLut : IDisposable
             Grade = new Vector4(0f, 1f + post.Contrast, 1f + post.Saturation, 0f),
             Lift = lift with { W = 0f },
             Gain = gain,
-            Lut = lut.Handle,
+            Lut = lut.Value,
             Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle,
         };
         _slot = slot;
@@ -118,8 +118,8 @@ internal sealed unsafe class GradeLut : IDisposable
         var group = _bakeGroups[_slot];
         group.Make(_bake.Pipeline, 1,
         [
-            new GroupImage("grade", _table.View, Use: GroupImageUse.Written),
-            new GroupImage("artistLut", new ImageView(_wanted.Lut), Use: GroupImageUse.Stored),
+            new GroupImage("grade", _table.Id, Use: GroupImageUse.Written),
+            new GroupImage("artistLut", new ViewId(_wanted.Lut), Use: GroupImageUse.Stored),
         ]);
 
         const int groups = (Size + GroupSize - 1) / GroupSize;
@@ -151,7 +151,7 @@ internal sealed unsafe class GradeLut : IDisposable
         public Vector4 Grade;
         public Vector4 Lift;
         public Vector4 Gain;
-        public ulong Lut;
+        public int Lut;
         // A shader reloaded while the game runs makes a new pipeline, which must bake again.
         public ulong Pipeline;
 

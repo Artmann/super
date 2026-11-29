@@ -31,7 +31,7 @@ internal sealed class SceneMarks : IDisposable
     }
 
     /// <summary>Points both at the scene's depth, which they read to find what they lie on and what hides them.</summary>
-    public void SetDepth(ImageView depth)
+    public void SetDepth(ViewId depth)
     {
         _grids.SetDepth(depth);
         _lines.SetDepth(depth);

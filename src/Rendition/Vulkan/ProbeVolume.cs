@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Silk.NET.Vulkan;
@@ -58,7 +59,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// Makes the stand-in atlases. <paramref name="sky"/> is the sharp sky, which the fold reads where
     /// a probe saw nothing.
     /// </summary>
-    public ProbeVolume((VulkanContext Context, VulkanGpu Gpu) device, ImageView sky)
+    public ProbeVolume((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
     {
         var context = device.Context;
         _device = device;
@@ -82,9 +83,9 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// <summary>The quality the storage was made for. Only meaningful while <see cref="Allocated"/>.</summary>
     public ProbeQuality Quality { get; private set; }
 
-    public ImageView IrradianceView => Atlases.IrradianceView;
+    public ViewId IrradianceView => Atlases.IrradianceView;
 
-    public ImageView DepthView => Atlases.DepthView;
+    public ViewId DepthView => Atlases.DepthView;
 
     /// <summary>
     /// Makes the atlases, faces and staging for a quality, if they aren't already, with every probe

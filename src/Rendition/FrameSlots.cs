@@ -34,8 +34,8 @@ internal sealed unsafe class FrameSlots
     /// <summary>The shadow atlas, read once with a depth comparison and once as plain depth, in every slot's set.</summary>
     public void WriteAtlas(ImageView atlas)
     {
-        var compare = new DescriptorImageInfo(_kit.ShadowSampler, atlas, ImageLayout.ShaderReadOnlyOptimal);
-        var depth = new DescriptorImageInfo(_kit.NearestSampler, atlas, ImageLayout.ShaderReadOnlyOptimal);
+        var compare = new DescriptorImageInfo(_kit.Raw(_kit.Shadow), atlas, ImageLayout.ShaderReadOnlyOptimal);
+        var depth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), atlas, ImageLayout.ShaderReadOnlyOptimal);
         var writes = stackalloc WriteDescriptorSet[]
         {
             new()
@@ -77,7 +77,7 @@ internal sealed unsafe class FrameSlots
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made, in every slot's set.</summary>
     public void WriteVolumetric(ImageView result)
     {
-        var info = new DescriptorImageInfo(_kit.LinearSampler, result, ImageLayout.General);
+        var info = new DescriptorImageInfo(_kit.Raw(_kit.Linear), result, ImageLayout.General);
         foreach (ref var frame in _slots.AsSpan())
         {
             var write = new WriteDescriptorSet
@@ -96,12 +96,12 @@ internal sealed unsafe class FrameSlots
     /// <summary>
     /// The clouds' shadow map and their picture, or the texels that stand in until they're made, in every slot's set.
     /// </summary>
-    public void WriteClouds(ImageView shadow, ImageView picture)
+    public void WriteClouds(ViewId shadow, ViewId picture)
     {
         var infos = stackalloc DescriptorImageInfo[]
         {
-            new(_kit.LinearSampler, shadow, ImageLayout.General),
-            new(_kit.LinearSampler, picture, ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(shadow), ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(picture), ImageLayout.General),
         };
         var writes = stackalloc WriteDescriptorSet[2];
         foreach (ref var frame in _slots.AsSpan())

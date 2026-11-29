@@ -47,14 +47,14 @@ internal sealed class ProbeVolumePasses : IDisposable
     }
 
     private readonly VulkanGpu _gpu;
-    private readonly (SamplerId Sampler, ImageView View) _sky;
+    private readonly (SamplerId Sampler, ViewId View) _sky;
     private readonly (ComputePass Fold, ComputePass Blend, ComputePass Invalidate)? _passes;
     private readonly (ImageGroup Fold, ImageGroup Blend, ImageGroup Invalidate) _groups;
     private readonly CommandList _commands = new();
     private (BufferId Staging, BufferId Ids)? _buffers;
 
     /// <summary>The passes, reading <paramref name="sky"/>'s sharpest level where a probe saw nothing.</summary>
-    public ProbeVolumePasses(VulkanGpu gpu, ImageView sky, bool supported)
+    public ProbeVolumePasses(VulkanGpu gpu, ViewId sky, bool supported)
     {
         _gpu = gpu;
         _sky = (gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)), sky);
@@ -73,7 +73,7 @@ internal sealed class ProbeVolumePasses : IDisposable
     /// Points the passes at the faces the fold reads and the atlases, staging slots and ids they use. The GPU must have
     /// finished every pass recorded before.
     /// </summary>
-    public void PointAt(ProbeVolumeAtlases atlases, ImageView faces)
+    public void PointAt(ProbeVolumeAtlases atlases, ViewId faces)
     {
         var passes = _passes ?? throw new InvalidOperationException("This GPU can't update the probes.");
         ReleaseBuffers();

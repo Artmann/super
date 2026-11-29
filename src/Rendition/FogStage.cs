@@ -24,7 +24,7 @@ internal sealed unsafe class FogStage
     {
         _context = device.Context;
         _switches = switches;
-        _volume = new VolumetricFogVolume(device, kit.FrameSetLayout, kit.LinearSampler);
+        _volume = new VolumetricFogVolume(device, kit.FrameSetLayout, kit.Raw(kit.Linear));
     }
 
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made.</summary>

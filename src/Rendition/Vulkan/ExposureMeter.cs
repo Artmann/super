@@ -29,61 +29,46 @@ internal sealed unsafe class ExposureMeter : IDisposable
         public int Snap;
     }
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly Sampler _sampler;
     private readonly BufferId _state;
-    private readonly DescriptorPool _pool;
+    private readonly ImageGroup _group;
     private readonly ComputePass _histogram;
     private readonly ComputePass _adapt;
     private readonly CommandList _commands = new();
     private Extent2D _sourceSize;
 
-    /// <summary>The state buffer at binding 0, for the compute passes and the tonemap, and the frame at binding 1.</summary>
-    public readonly DescriptorSetLayout SetLayout;
-    /// <summary>The tonemap binds this to read the adapted exposure.</summary>
-    public readonly DescriptorSet Set;
-
-    /// <summary>
-    /// A meter sampling the frame through <paramref name="sampler"/>. Its set is made outside the GPU layer, as the
-    /// tonemap and FSR, which haven't moved yet, read it too; the meter's passes borrow its layout.
-    /// </summary>
-    public ExposureMeter((VulkanContext Context, VulkanGpu Gpu) device, Sampler sampler)
+    /// <summary>A meter sampling the frame through <paramref name="sampler"/>.</summary>
+    public ExposureMeter(VulkanGpu gpu, SamplerId sampler)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
-        _sampler = sampler;
-
         _state = gpu.CreateBuffer(new BufferDescription((long)StateSize, BufferUsage.Storage | BufferUsage.CopyDestination));
-        var handle = gpu.Bridge.BufferOf(_state).Handle;
-        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.FragmentBit, new DescriptorBufferInfo(handle, 0, StateSize));
-
-        _histogram = new ComputePass(gpu, "exposure_histogram.comp", [gpu.Bridge.Adopt(SetLayout)]);
-        _adapt = new ComputePass(gpu, "exposure_adapt.comp", [gpu.Bridge.Adopt(SetLayout)]);
+        Layout = gpu.CreateGroupLayout(
+        [
+            new GroupEntry("exposure", 0, ResourceKind.StorageBuffer, ShaderStages.Compute | ShaderStages.Fragment),
+            new GroupEntry("hdrTexture", 1, ResourceKind.ImageWithSampler, ShaderStages.Compute),
+        ]);
+        _group = new ImageGroup(gpu, sampler);
+        _histogram = new ComputePass(gpu, "exposure_histogram.comp", [Layout]);
+        _adapt = new ComputePass(gpu, "exposure_adapt.comp", [Layout]);
 
         // Empty bins and an exposure of 0 EV, before the first frame meters. That frame snaps, so the 0 is never seen.
         gpu.WriteBuffer(_state, 0, new byte[StateSize]);
     }
 
+    /// <summary>The state buffer at binding 0, for the compute passes, the tonemap and FSR, and the frame at binding 1.</summary>
+    public GroupLayoutId Layout { get; }
+
+    /// <summary>The group the tonemap and FSR set to read the adapted exposure, once <see cref="SetSource"/> has run.</summary>
+    public BindGroupId Group => _group.Id;
+
     /// <summary>
     /// Points the histogram at the frame it meters: the lit picture before bloom. Only call it while
-    /// no frame in flight uses the set.
+    /// no frame in flight uses the group.
     /// </summary>
-    public void SetSource(ImageView source, Extent2D size)
+    public void SetSource(ViewId source, Extent2D size)
     {
         _sourceSize = size;
-        var imageInfo = new DescriptorImageInfo(_sampler, source, ImageLayout.ShaderReadOnlyOptimal);
-        var write = new WriteDescriptorSet
-        {
-            SType = StructureType.WriteDescriptorSet,
-            DstSet = Set,
-            DstBinding = 1,
-            DescriptorCount = 1,
-            DescriptorType = DescriptorType.CombinedImageSampler,
-            PImageInfo = &imageInfo,
-        };
-        _context.Api.UpdateDescriptorSets(_context.Device, 1, &write, 0, null);
+        _group.Make(Layout, [("hdrTexture", source)], [("exposure", _state)]);
     }
 
     /// <summary>
@@ -104,21 +89,19 @@ internal sealed unsafe class ExposureMeter : IDisposable
         };
         var bytes = new ReadOnlySpan<byte>(&constants, sizeof(MeteringConstants));
         var groups = (((int)_sourceSize.Width + GroupSize - 1) / GroupSize, ((int)_sourceSize.Height + GroupSize - 1) / GroupSize, 1);
-        BindGroupId set = _gpu.Bridge.Adopt(Set);
 
         _commands.Reset();
-        _histogram.Record(_commands, [set], bytes, groups);
-        _adapt.Record(_commands, [set], bytes, (1, 1, 1));
+        _histogram.Record(_commands, [Group], bytes, groups);
+        _adapt.Record(_commands, [Group], bytes, (1, 1, 1));
         _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()
     {
-        var api = _context.Api;
         _histogram.Dispose();
         _adapt.Dispose();
-        api.DestroyDescriptorPool(_context.Device, _pool, null);
-        api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
+        _group.Dispose();
+        _gpu.Destroy(Layout);
         _gpu.Destroy(_state);
     }
 }

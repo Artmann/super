@@ -1,3 +1,5 @@
+using Rendition.Gpu.Vulkan;
+using Silk.NET.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -6,12 +8,12 @@ namespace Rendition;
 /// The baker every bake runs on, made the first time a bake is prepared, since making it waits for the GPU. A bake job
 /// never makes it itself. Nothing is made on a GPU that can't trace rays.
 /// </summary>
-internal sealed class PreparedBakers(VulkanContext context, EnvironmentMap environment, Func<Baker> makeBaker) : IDisposable
+internal sealed class PreparedBakers((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentMap environment, Func<Baker> makeBaker) : IDisposable
 {
     private Baker? _baker;
 
-    /// <summary>The environment a bake lights its area with: its sky and the sampler it is read with.</summary>
-    public EnvironmentMap Environment => environment;
+    /// <summary>The sky a bake lights its area with, as baking reads it outside the GPU layer, and its sampler.</summary>
+    public (ImageView View, Sampler Sampler) Sky => (device.Gpu.Bridge.HandleOf(environment.Sky), environment.Sampler);
 
     /// <summary>Whether the last bake still holds the baker's pages, so the next can't set up on them yet.</summary>
     public bool PagesClaimed => _baker!.Pages.Claimed;
@@ -29,7 +31,7 @@ internal sealed class PreparedBakers(VulkanContext context, EnvironmentMap envir
     /// </exception>
     public void Prepare(bool probes)
     {
-        if (!context.CanTrace)
+        if (!device.Context.CanTrace)
         {
             return;
         }
@@ -47,7 +49,7 @@ internal sealed class PreparedBakers(VulkanContext context, EnvironmentMap envir
     /// </summary>
     public Baker Prepared(string name, bool probes)
     {
-        if (!context.CanTrace)
+        if (!device.Context.CanTrace)
         {
             throw new InvalidOperationException("Baking needs a GPU that can trace rays, and this one can't.");
         }

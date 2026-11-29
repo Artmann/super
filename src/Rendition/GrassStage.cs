@@ -139,7 +139,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             return;
         }
 
-        _targets ??= new GrassTargets((context, stores.Gpu), stores.Kit.NearestSampler, _pipelines.Sets);
+        _targets ??= new GrassTargets((context, stores.Gpu), stores.Kit.Raw(stores.Kit.Nearest), _pipelines.Sets);
         int slot = stores.Ring.Index;
         _targets.Uniforms(slot).Write(_plan.Uniforms);
         _targets.Tiles(slot).Write<GrassTile>(0, _plan.Tiles);

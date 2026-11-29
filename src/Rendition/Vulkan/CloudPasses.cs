@@ -22,7 +22,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     private readonly ComputePass[] _passes;
     private readonly ImageGroup[] _groups = new ImageGroup[6];
     private readonly CommandList _commands = new();
-    private ImageView _skyView;
+    private ViewId _skyView;
     private CloudTargets? _targets;
 
     public CloudPasses(VulkanGpu gpu, DescriptorSetLayout frameSetLayout, CloudNoise noise)
@@ -46,7 +46,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     /// Points the march at the physical sky's sky-view table, which rests in General and which it takes the sky's light
     /// from. Only while no frame in flight uses the groups.
     /// </summary>
-    public void SetSources(ImageView skyView)
+    public void SetSources(ViewId skyView)
     {
         _skyView = skyView;
         MakeGroups();
@@ -101,7 +101,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     // history i and reads the other as last frame's.
     private void MakeGroups()
     {
-        if (_noise.Volumes is not { } volumes || _skyView.Handle == 0 || _targets is not { } targets)
+        if (_noise.Volumes is not { } volumes || _skyView.Value == 0 || _targets is not { } targets)
         {
             return;
         }
@@ -117,12 +117,12 @@ internal sealed unsafe class CloudPasses : IDisposable
                     new("cloudDetailTexture", volumes.Detail, repeat, GroupImageUse.Stored),
                     new("cloudWeatherTexture", _noise.Weather, repeat, GroupImageUse.Stored),
                     new("cloudSkyView", _skyView, Use: GroupImageUse.Stored),
-                    new("cloudMarchTarget", targets.March.View, Use: GroupImageUse.Written),
-                    new("cloudMarchTexture", targets.March.View, Use: GroupImageUse.Stored),
-                    new("cloudHistoryTexture", targets.Histories[1 - history].View, Use: GroupImageUse.Stored),
-                    new("cloudPictureTarget", targets.Picture.View, Use: GroupImageUse.Written),
-                    new("cloudShadowTarget", targets.Shadow.View, Use: GroupImageUse.Written),
-                    new("cloudNextHistoryTarget", targets.Histories[history].View, Use: GroupImageUse.Written),
+                    new("cloudMarchTarget", targets.March.Id, Use: GroupImageUse.Written),
+                    new("cloudMarchTexture", targets.March.Id, Use: GroupImageUse.Stored),
+                    new("cloudHistoryTexture", targets.Histories[1 - history].Id, Use: GroupImageUse.Stored),
+                    new("cloudPictureTarget", targets.Picture.Id, Use: GroupImageUse.Written),
+                    new("cloudShadowTarget", targets.Shadow.Id, Use: GroupImageUse.Written),
+                    new("cloudNextHistoryTarget", targets.Histories[history].Id, Use: GroupImageUse.Written),
                 ]);
             }
         }

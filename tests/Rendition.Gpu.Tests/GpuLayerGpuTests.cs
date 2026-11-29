@@ -359,7 +359,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         Upload(source, Size, Pattern(Size));
         using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [kit.OneTextureGroup]);
         var set = kit.NewSet(kit.OneTextureLayout);
-        ImageSets.Write(gpu.Context, set, [new(kit.LinearSampler, source.View, ImageLayout.ShaderReadOnlyOptimal)]);
+        ImageSets.Write(gpu.Context, set, [new(kit.Raw(kit.Linear), source.View, ImageLayout.ShaderReadOnlyOptimal)]);
         var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
         long allocated = LayerImages.AllocatedPlaying(gpu.Context, device, commands =>
             pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [device.Bridge.Adopt(set)], []));
