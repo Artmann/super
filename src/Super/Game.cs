@@ -121,7 +121,7 @@ public static class Game
         }
 
         ApplyGraphicsArguments(options.Graphics, arguments, gpu: null);
-        return new GameHost<TGame>(seed, options.TicksPerSecond, services, userDataFolder, audioSeed, options.Graphics)
+        return new GameHost<TGame>(seed, options.TicksPerSecond, services, userDataFolder, audioSeed, options.Graphics, arguments.SavesFolder)
         {
             KeepsRunningAfterErrors = keepRunning,
         };

@@ -34,7 +34,8 @@ internal sealed record GameArguments(
     bool NeutralLut = false,
     ArtLook? Look = null,
     IReadOnlyList<string>? DebugChannels = null,
-    bool LogInput = false)
+    bool LogInput = false,
+    string? SavesFolder = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -57,6 +58,7 @@ internal sealed record GameArguments(
         ["--frames"] = (parsed, reader) => parsed with { Frames = reader.Int() },
         ["--script"] = (parsed, reader) => parsed with { ScriptName = reader.Value() },
         ["--user-data"] = (parsed, reader) => parsed with { UserDataFolder = reader.Value() },
+        ["--saves"] = (parsed, reader) => parsed with { SavesFolder = reader.Value() },
         ["--ui-scale"] = (parsed, reader) => parsed with { UiScale = PositiveScale(reader.Value()) },
         ["--render-scale"] = (parsed, reader) => parsed with { RenderScale = SceneScale(reader.Value()) },
         ["--look"] = (parsed, reader) => parsed with { Look = LookName(reader.Value()) },

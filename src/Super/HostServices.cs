@@ -32,6 +32,10 @@ internal sealed class HostServices : IDisposable
     /// Where <see cref="UserData"/> keeps its files. Left empty, it's a throwaway folder that's
     /// deleted afterwards, so a test or a screenshot never touches the player's own settings.
     /// </param>
+    /// <param name="savesFolder">
+    /// Where <see cref="Saves"/> keeps its slots. Left empty, it's a <c>saves</c> folder inside the user data folder, so
+    /// the player's saves sit with their settings and a run without a window uses the throwaway folder.
+    /// </param>
     /// <param name="audioSeed">
     /// Seeds audio's own randomness, such as pitch variation and ambience timing. Null gives the fixed seed 1, so
     /// headless runs, screenshots and recordings sound the same every time.
@@ -40,13 +44,14 @@ internal sealed class HostServices : IDisposable
     // The game is made by the service provider through its constructor, which the trimmer must keep.
     public static HostServices Build<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
         int seed, int ticksPerSecond, Action<IServiceCollection>? configure, string? userDataFolder = null, int? audioSeed = null,
-        Graphics? graphics = null)
+        Graphics? graphics = null, string? savesFolder = null)
         where TGame : class, IGame
     {
         var time = new GameTime(ticksPerSecond);
         var services = new ServiceCollection();
         string? throwawayFolder = userDataFolder is null ? Path.Combine(Path.GetTempPath(), "super-user-data-" + Guid.NewGuid().ToString("N")) : null;
         services.AddSingleton(new UserData(userDataFolder ?? throwawayFolder!));
+        services.AddSingleton(new Saves(savesFolder ?? Path.Combine(userDataFolder ?? throwawayFolder!, "saves")));
         services.AddSingleton(time);
         services.AddSingleton(new GameRandom(seed));
         services.AddSingleton<IContentFiles>(_ => CookedFolder.BesideProgram());

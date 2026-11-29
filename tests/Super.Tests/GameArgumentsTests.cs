@@ -32,6 +32,12 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Reads_a_saves_folder()
+    {
+        Assert.Equal("somewhere", GameArguments.Parse(["--saves", "somewhere", "--screenshot", "a.png"]).SavesFolder);
+    }
+
+    [Fact]
     public void Reads_a_user_data_folder()
     {
         Assert.Equal("saves/test", GameArguments.Parse(["--user-data", "saves/test", "--screenshot", "a.png"]).UserDataFolder);

@@ -25,6 +25,7 @@ that doesn't exist yet; everything else works today.
 | [JSON content](content.md) | Catalogs, references, schemas, live reload and shipping |
 | [Material graphs](materials.md) | Materials written as C# recipes of noises, tiles and filters, cooked into textures: writing a graph, the nodes, variants, sizes, checks and cook time |
 | [User data](user-data.md) | `UserData`: settings and progress kept per player, outside saved games |
+| [Saved games](saves.md) | `Saves`: slots of JSON for the game's own saved games, and how a test picks the folder |
 | [Random numbers](random.md) | `GameRandom` and named streams |
 | [Testing](testing.md) | Headless runs, seeds, invariants, played input and checking the screen |
 | [The command line](command-line.md) | `--screenshot`, `--record`, `--script` and capturing from code |
