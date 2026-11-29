@@ -29,6 +29,7 @@ that doesn't exist yet; everything else works today.
 | [Testing](testing.md) | Headless runs, seeds, invariants, played input and checking the screen |
 | [The command line](command-line.md) | `--screenshot`, `--record`, `--script` and capturing from code |
 | [Debug drawing](debugging.md) | Lines, shapes and labels drawn into the world from `Draw` or `Update`, channels and `--debug` |
+| [Playing in a browser](web.md) | `-r browser-wasm`: publishing, serving the folder, the query string and what works so far |
 | [Profiling](profiling.md) | `--profile` and reading its report |
 | [Drawing by hand](views.md) | `Draw` for what isn't an entity: keys, view memory, smoothing, `Cached`, particles, decals and fog volumes |
 | [Physics](physics.md) | `Super.Physics`: bodies that fall and collide, characters, trigger areas, rays and shape casts |

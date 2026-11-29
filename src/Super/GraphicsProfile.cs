@@ -1,36 +1,27 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Super;
 
 // How Graphics.Save writes a JSON profile and Graphics.Load reads one, with "Extends" naming a preset to start from.
 internal static class GraphicsProfile
 {
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-
-        // The groups of settings can't be replaced, only filled in, so a profile's group is read into the one there.
-        PreferredObjectCreationHandling = JsonObjectCreationHandling.Populate,
-    };
-
     /// <summary>
-    /// Reads a profile. When it has <c>"Extends"</c>, <paramref name="preset"/> builds the quality it names, or Fastest for null,
-    /// and the profile's settings are written over it.
+    /// Reads a profile with <paramref name="info"/>, the settings' generated reader. When it has <c>"Extends"</c>,
+    /// <paramref name="preset"/> builds the quality it names, or Fastest for null, and the profile's settings are written
+    /// over it.
     /// </summary>
-    public static T Read<T>(string json, string source, Func<GraphicsQuality?, T> preset)
+    public static T Read<T>(string json, string source, Func<GraphicsQuality?, T> preset, JsonTypeInfo<T> info)
     {
         try
         {
             if (JsonNode.Parse(json) is JsonObject profile && profile.Remove("Extends", out var name))
             {
-                json = OnTopOf(preset(Quality(name, source)), profile);
+                json = OnTopOf(preset(Quality(name, source)), profile, info);
             }
 
-            return JsonSerializer.Deserialize<T>(json, Options)
+            return JsonSerializer.Deserialize(json, info)
                 ?? throw new InvalidDataException($"{source} is empty. A graphics profile is a JSON object such as {{ \"Picture\": {{ \"Bloom\": false }} }}.");
         }
         catch (JsonException error)
@@ -76,9 +67,9 @@ internal static class GraphicsProfile
     }
 
     // The preset's settings with the profile's written over them, matching names exactly as reading does.
-    private static string OnTopOf<T>(T preset, JsonObject profile)
+    private static string OnTopOf<T>(T preset, JsonObject profile, JsonTypeInfo<T> info)
     {
-        var merged = JsonSerializer.SerializeToNode(preset, Options)!.AsObject();
+        var merged = JsonSerializer.SerializeToNode(preset, info)!.AsObject();
         WriteOver(merged, profile);
         return merged.ToJsonString();
     }

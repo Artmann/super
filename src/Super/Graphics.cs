@@ -13,7 +13,7 @@ namespace Super;
 /// <see cref="Lighting"/>, <see cref="Atmosphere"/>, <see cref="Surfaces"/>, <see cref="Picture"/>,
 /// <see cref="Baking"/> and <see cref="Drawing"/>.
 /// </summary>
-public sealed class Graphics
+public sealed partial class Graphics
 {
     /// <summary>How fast frames come, how large the scene is drawn and what smooths its edges.</summary>
     public GraphicsScreen Screen { get; } = new();
@@ -139,7 +139,7 @@ public sealed class Graphics
     }
 
     /// <summary>The settings as a JSON profile, as <see cref="Save"/> writes it: one object for each group.</summary>
-    public string ToJson() => JsonSerializer.Serialize(this, GraphicsProfile.Options);
+    public string ToJson() => JsonSerializer.Serialize(this, ProfileJson.Default.Graphics);
 
     /// <summary>
     /// Reads a JSON profile that <see cref="Save"/> wrote or a person wrote by hand, with one object for each group of
@@ -153,7 +153,7 @@ public sealed class Graphics
 
     /// <summary>Reads a JSON profile from text. See <see cref="Load"/>; <paramref name="source"/> names it in errors.</summary>
     public static Graphics FromJson(string json, string source = "the graphics profile") =>
-        GraphicsProfile.Read(json, source, quality => quality is { } named ? For(named) : Fastest());
+        GraphicsProfile.Read(json, source, quality => quality is { } named ? For(named) : Fastest(), ProfileJson.Default.Graphics);
 
     private static Graphics Low() => new()
     {
@@ -189,4 +189,14 @@ public sealed class Graphics
         Atmosphere = { VolumetricFogSlices = 128 },
         Drawing = { MeshDetail = 1.5f, GrassDetail = 1.25f },
     };
+
+    // How a profile is written and read. Generated at build time, so a trimmed browser build keeps every setting. The
+    // groups can't be replaced, only filled in, so a profile's group is read into the one there.
+    [JsonSourceGenerationOptions(
+        WriteIndented = true,
+        UseStringEnumConverter = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        PreferredObjectCreationHandling = JsonObjectCreationHandling.Populate)]
+    [JsonSerializable(typeof(Graphics))]
+    internal sealed partial class ProfileJson : JsonSerializerContext;
 }

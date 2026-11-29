@@ -1,0 +1,55 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #ddd;
+  font: 15px system-ui, sans-serif;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+#loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+}
+
+#loading.done {
+  display: none;
+}
+
+#loading.failed #bar {
+  display: none;
+}
+
+#message {
+  max-width: 40em;
+  white-space: pre-wrap;
+}
+
+#bar {
+  width: min(320px, 80vw);
+  height: 6px;
+  background: #333;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#fill {
+  width: 0;
+  height: 100%;
+  background: #ddd;
+}

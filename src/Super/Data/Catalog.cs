@@ -92,6 +92,8 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
         ? _byId.ContainsKey(id)
         : _read.Broken.Contains(id) || _read.Files.Any(file => file.Id == id);
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Catalogs are the game's own record types, read by reflection. Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's types content holds.")]
     void ICatalog.Build(ContentReader reader, List<string> problems)
     {
         var read = _read!;

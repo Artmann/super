@@ -69,6 +69,8 @@
     <None Include="Super.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="build\Super.targets" Pack="true" PackagePath="build/" />
     <None Include="..\..\src\Super.Build\Super.targets" Pack="true" PackagePath="buildTransitive/Super.Cook.targets" />
+    <!-- The page a browser build deploys, in web\ beside Super.Cook.targets, where it looks first. -->
+    <None Include="..\..\src\Super\Web\index.html;..\..\src\Super\Web\loader.js;..\..\src\Super\Web\style.css" Pack="true" PackagePath="buildTransitive/web/" />
     <None Include="..\..\src\Shaders.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="..\..\src\Rendition\Shaders\*.glsl" Pack="true" PackagePath="buildTransitive/Rendition/Shaders/" />
   </ItemGroup>
