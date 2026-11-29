@@ -36,7 +36,7 @@ internal static class TargetDescriptors
         lights.FrameReflectionCapture.Pass.WriteSet(volume.IrradianceView, volume.DepthView, map.Irradiance);
         lights.Planar.WriteSet(new LitCaptureTextures(volume.IrradianceView, volume.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
 
-        stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.View, map);
+        stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.Id, map);
     }
 
     // From anti-aliasing to the window: anti-aliasing, tonemapping, the meter and the finish, the volumetric fog and the clouds.

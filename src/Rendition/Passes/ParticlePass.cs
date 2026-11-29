@@ -18,19 +18,19 @@ internal sealed unsafe class ParticlePass : IDisposable
 {
     public const int MaxParticles = Particle.MaxPerFrame;
 
-    /// <summary>Depth, the shadow map with comparison, the sky's light, the sky itself and the background without the sun.</summary>
-    private const int ImageCount = 5;
+    // Depth, the shadow map with comparison, the sky's light, the sky itself and the background without the sun, one to a
+    // binding from 0, as particle.vert and particle.frag name them.
+    private static readonly string[] ImageNames =
+        ["depthTexture", "shadowCompareTexture", "irradianceTexture", "reflectionTexture", "backgroundTexture"];
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly GroupLayoutId _groupLayout;
     private readonly PipelineLayout _layout;
 
-    // The pipeline, the set and each frame's buffer, adopted into the GPU layer; see Bind.
+    // The pipeline, adopted into the GPU layer, the group of what it reads and each frame's buffer; see Bind.
     private readonly PipelineId _pipeline;
-    private readonly BindGroupId _group;
+    private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
     private readonly ParticleOrder _order = new();
 
@@ -43,7 +43,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, int framesInFlight)
+    public ParticlePass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, int framesInFlight, SamplerId sampler)
     {
         var context = device.Context;
         _context = context;
@@ -51,19 +51,13 @@ internal sealed unsafe class ParticlePass : IDisposable
         _vertices = new FrameBuffers(_gpu, framesInFlight, (long)MaxParticles * sizeof(Particle), BufferUsage.Vertex);
 
         const ShaderStageFlags stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
-        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[ImageCount];
-        for (int i = 0; i < ImageCount; i++)
-        {
-            bindings[i] = new DescriptorSetLayoutBinding((uint)i, DescriptorType.CombinedImageSampler, 1, stages);
-        }
-
-        _setLayout = context.CreateSetLayout(bindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, ImageCount));
-        _set = context.AllocateSet(_pool, _setLayout);
+        _groupLayout = _gpu.CreateGroupLayout(
+            [.. ImageNames.Select((name, binding) => new GroupEntry(name, binding, ResourceKind.ImageWithSampler, ShaderStages.Vertex | ShaderStages.Fragment))]);
+        var setLayout = _gpu.Bridge.SetLayoutOf(_groupLayout);
         _layout = context.CreatePipelineLayout(
-            [frameSetLayout, _setLayout], new PushConstantRange(stages, 0, (uint)sizeof(CameraConstants)));
-        _pipeline = _gpu.Bridge.Adopt(CreatePipeline(context, _layout), _layout, [frameSetLayout, _setLayout], stages);
-        _group = _gpu.Bridge.Adopt(_set);
+            [frameSetLayout, setLayout], new PushConstantRange(stages, 0, (uint)sizeof(CameraConstants)));
+        _pipeline = _gpu.Bridge.Adopt(CreatePipeline(context, _layout), _layout, [frameSetLayout, setLayout], stages);
+        _group = new ImageGroup(_gpu, sampler);
     }
 
     // Each particle is one instance of the vertex buffer, blended over the lit picture without a depth test.
@@ -94,20 +88,12 @@ internal sealed unsafe class ParticlePass : IDisposable
         });
     }
 
-    /// <summary>Points the pass at the current depth buffer, shadow map and sky. Call again after a resize.</summary>
-    public void WriteTargets(
-        DescriptorImageInfo depth, DescriptorImageInfo shadowCompare, DescriptorImageInfo irradiance, DescriptorImageInfo reflections,
-        DescriptorImageInfo background)
-    {
-        var images = stackalloc DescriptorImageInfo[] { depth, shadowCompare, irradiance, reflections, background };
-        var writes = stackalloc WriteDescriptorSet[ImageCount];
-        for (int i = 0; i < ImageCount; i++)
-        {
-            writes[i] = Descriptors.ImageWrite(_set, (uint)i, DescriptorType.CombinedImageSampler, &images[i]);
-        }
-
-        _context.Api.UpdateDescriptorSets(_context.Device, ImageCount, writes, 0, null);
-    }
+    /// <summary>
+    /// Points the pass at the current depth buffer, read while glass tests against it, the shadow map and the sky, in
+    /// <see cref="ImageNames"/>' order. Images without a sampler of their own are read through the pass's. Call again
+    /// after a resize, while the GPU is idle.
+    /// </summary>
+    public void WriteTargets(ReadOnlySpan<GroupImage> images) => _group.Make(_groupLayout, images);
 
     /// <summary>This frame's particles as uploaded, furthest first.</summary>
     public ReadOnlySpan<Particle> Sorted => _order.Sorted;
@@ -128,7 +114,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     {
         commands.SetPipeline(_pipeline);
         commands.SetBindGroup(0, frame);
-        commands.SetBindGroup(1, _group);
+        commands.SetBindGroup(1, _group.Id);
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<CameraConstants>(in camera)));
         commands.SetVertexBuffer(0, _vertices[frameIndex], 0);
     }
@@ -141,9 +127,8 @@ internal sealed unsafe class ParticlePass : IDisposable
         _vertices.Dispose();
         var api = _context.Api;
         _gpu.Destroy(_pipeline);
-        _gpu.Destroy(_group);
+        _group.Dispose();
         api.DestroyPipelineLayout(_context.Device, _layout, null);
-        api.DestroyDescriptorPool(_context.Device, _pool, null);
-        api.DestroyDescriptorSetLayout(_context.Device, _setLayout, null);
+        _gpu.Destroy(_groupLayout);
     }
 }

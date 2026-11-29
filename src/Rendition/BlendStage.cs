@@ -35,7 +35,7 @@ internal sealed unsafe class BlendStage
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
-        _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count);
+        _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingSetLayout);
     }
@@ -100,17 +100,17 @@ internal sealed unsafe class BlendStage
     /// Points glass and particles at the targets. They read depth while it's also attached for glass to test against,
     /// and particles are lit by the sun's shadow and the environment.
     /// </summary>
-    public void WriteTargets(GBuffer targets, ImageView sunShadow, EnvironmentMap environment)
+    public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment)
     {
-        var testedDepth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), targets.Depth.View, ImageLayout.DepthReadOnlyOptimal);
         _transparentPass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest));
-
         _particlePass.WriteTargets(
-            testedDepth,
-            new(_kit.Raw(_kit.Shadow), sunShadow, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Reflections), ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Background), ImageLayout.ShaderReadOnlyOptimal));
+        [
+            new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),
+            new GroupImage("shadowCompareTexture", sunShadow, _kit.Shadow),
+            ("irradianceTexture", environment.Irradiance),
+            ("reflectionTexture", environment.Reflections),
+            ("backgroundTexture", environment.Background),
+        ]);
     }
 
     /// <summary>Points glass at the reflection probes' cubes after their array grew.</summary>
