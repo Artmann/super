@@ -13,16 +13,16 @@ namespace Rendition.Vulkan;
 /// made the first time a frame draws the fog, at the scene's size, so a game without it spends
 /// no memory on them, and freed by <see cref="Release"/> when the fog is switched off. Without
 /// them <see cref="Result"/> is a single texel that lets everything through. The inject pass also reads the frame's
-/// fog volumes from a small buffer per descriptor set. See "Volumetric fog" in docs/design.md.
+/// fog volumes from a small buffer per bind group. See "Volumetric fog" in docs/design.md.
 /// </summary>
-internal sealed unsafe class VolumetricFogVolume : IDisposable
+internal sealed class VolumetricFogVolume : IDisposable
 {
     // How many cells across and down each invocation of the inject pass lights. Must match BLOCK in
     // volumetric_inject.comp.
     private const int InjectBlock = 2;
 
     private readonly VulkanGpu _gpu;
-    private readonly FogInjectSets _sets;
+    private readonly FogGroups _groups;
     private readonly FogVolumeBuffers _volumes;
     private readonly (ComputePass Inject, ComputePass Integrate) _passes;
     private readonly CommandList _commands = new();
@@ -44,19 +44,19 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
     public ImageView Result => _grid.Result;
 
     /// <summary>
-    /// The passes run on the GPU layer and bind their own set through it. That set is still made outside the layer,
-    /// as the sun's shadow is read through a comparing sampler and the sky through one with mips, which the layer
-    /// can't make yet; the passes borrow its layout.
+    /// The passes run on the GPU layer and bind their own groups through it. The frame set is still made outside the
+    /// layer, so the passes borrow its layout.
     /// </summary>
-    public VolumetricFogVolume((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, Sampler linearSampler)
+    public VolumetricFogVolume((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit)
     {
-        var (context, gpu) = device;
+        var gpu = device.Gpu;
         _gpu = gpu;
-        _sets = new FogInjectSets(context, linearSampler, FogVolumeBuffers.Binding);
-        _volumes = new FogVolumeBuffers(device, _sets.Sets);
+        _volumes = new FogVolumeBuffers(gpu);
+        _groups = new FogGroups(gpu, kit, _volumes.Ids);
+        ReadOnlySpan<GroupLayoutId> layouts = [gpu.Bridge.Adopt(kit.FrameSetLayout), _groups.Layout];
         _passes = (
-            new ComputePass(gpu, "volumetric_inject.comp", [gpu.Bridge.Adopt(frameSetLayout), gpu.Bridge.Adopt(_sets.Layout)]),
-            new ComputePass(gpu, "volumetric_integrate.comp", [gpu.Bridge.Adopt(frameSetLayout), gpu.Bridge.Adopt(_sets.Layout)]));
+            new ComputePass(gpu, "volumetric_inject.comp", layouts),
+            new ComputePass(gpu, "volumetric_integrate.comp", layouts));
         _grid = new FogGrid(device);
     }
 
@@ -65,10 +65,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
     /// from where no light probe can tell, and the live light probes' two atlases, which the
     /// shader's probes.glsl reads at bindings 11 and 12. Only while no frame in flight uses them.
     /// </summary>
-    public void SetSources(
-        in DescriptorImageInfo sunShadow, in DescriptorImageInfo sky,
-        in DescriptorImageInfo probeIrradiance, in DescriptorImageInfo probeDepth) =>
-        _sets.SetSources(sunShadow, sky, probeIrradiance, probeDepth);
+    public void SetSources(FogSources sources) => _groups.SetSources(sources);
 
     /// <summary>
     /// Makes the volumes for a scene of this many pixels, after render scale, cut into cells this many
@@ -86,7 +83,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
         _grid.Make(size);
         HistoryReady = false;
         var injected = _grid.Injected!;
-        _sets.PointAt(injected[0].View, injected[1].View, _grid.Result);
+        _groups.PointAt(injected[0].Id, injected[1].Id, _grid.ResultId);
     }
 
     /// <summary>
@@ -106,6 +103,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
     public void Release()
     {
         _grid.Release();
+        _groups.Forget();
         HistoryReady = false;
     }
 
@@ -124,7 +122,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
         // The layer's barriers keep this frame's writes after last frame's reads of the history and the sum, the
         // integrate after the inject, and the fog's readers after the integrate.
         var size = _grid.Size;
-        ReadOnlySpan<BindGroupId> groups = [_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_sets.Sets[_current])];
+        ReadOnlySpan<BindGroupId> groups = [_gpu.Bridge.Adopt(frameSet), _groups[_current]];
         _commands.Reset();
 
         // Each of the inject pass's invocations lights a block of InjectBlock by InjectBlock cells.
@@ -140,9 +138,9 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
     public void Dispose()
     {
         _grid.Dispose();
-        _volumes.Dispose();
         _passes.Inject.Dispose();
         _passes.Integrate.Dispose();
-        _sets.Dispose();
+        _groups.Dispose();
+        _volumes.Dispose();
     }
 }

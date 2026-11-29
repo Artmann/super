@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -31,6 +32,9 @@ internal sealed class FogGrid : IDisposable
 
     /// <summary>The summed volume, or until it's made a texel that lets everything through.</summary>
     public ImageView Result => (_integrated ?? _empty).View;
+
+    /// <summary>The layer's id for <see cref="Result"/>.</summary>
+    public ViewId ResultId => (_integrated ?? _empty).Id;
 
     /// <summary>The two volumes the inject pass lights in turn; null until they're made.</summary>
     public CellVolume[]? Injected => _injected;

@@ -1,5 +1,5 @@
-using Silk.NET.Vulkan;
 using Rendition.Passes;
+using Rendition.Vulkan;
 
 namespace Rendition;
 
@@ -38,17 +38,13 @@ internal static class TargetDescriptors
     private static void WriteDisplaySets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
         stages.ResolveStage.WriteSet(targets.GBuffer);
         stages.PostStage.WriteSets(targets.DisplaySource, targets.GBuffer);
         stages.FinishStage.WriteSet(targets.GBuffer);
 
-        lights.FogStage.SetSources(
-            new(kit.Raw(kit.Shadow), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, kit.Raw(map.Background), ImageLayout.ShaderReadOnlyOptimal),
-            (new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
-            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General)));
+        var probes = lights.LightProbes.Volume;
+        lights.FogStage.SetSources(new FogSources(lights.ShadowPass.Target.Id, map.Background, probes.IrradianceView, probes.DepthView));
         stores.Frames.WriteVolumetric(lights.FogStage.Result);
 
         lights.CloudStage.SetSources(map.SkyView);

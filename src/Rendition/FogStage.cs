@@ -24,7 +24,7 @@ internal sealed unsafe class FogStage
     {
         _context = device.Context;
         _switches = switches;
-        _volume = new VolumetricFogVolume(device, kit.FrameSetLayout, kit.Raw(kit.Linear));
+        _volume = new VolumetricFogVolume(device, kit);
     }
 
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made.</summary>
@@ -124,8 +124,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Points the fog at the sun's shadow maps, the sky behind it and the light probes.</summary>
-    public void SetSources(DescriptorImageInfo shadow, DescriptorImageInfo background, (DescriptorImageInfo Irradiance, DescriptorImageInfo Depth) probes) =>
-        _volume.SetSources(shadow, background, probes.Irradiance, probes.Depth);
+    public void SetSources(FogSources sources) => _volume.SetSources(sources);
 
     public void Dispose() => _volume.Dispose();
 
