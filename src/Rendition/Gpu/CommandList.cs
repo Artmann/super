@@ -108,13 +108,6 @@ internal sealed class CommandList
     public void SetBindGroup(int group, BindGroupId bindGroup) =>
         _words.Write(Command.SetBindGroup, [group, bindGroup.Value]);
 
-    public void SetVertexBuffer(int slot, BufferId buffer, int offset) =>
-        _words.Write(Command.SetVertexBuffer, [slot, buffer.Value, offset]);
-
-    /// <summary>Binds 32-bit indices, the only kind the renderer uses.</summary>
-    public void SetIndexBuffer(BufferId buffer, int offset) =>
-        _words.Write(Command.SetIndexBuffer, [buffer.Value, offset]);
-
     /// <summary>Writes the byte count and the bytes four to a word in memory order, with the last word padded with zeros.</summary>
     public void SetConstants(ReadOnlySpan<byte> bytes) => _words.Write(Command.SetConstants, bytes);
 
