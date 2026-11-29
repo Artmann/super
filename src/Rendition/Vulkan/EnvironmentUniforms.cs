@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Rendition.Passes;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -70,11 +69,11 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
         public GpuPanelArray Panels;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly SkyAtmosphere _atmosphere;
     private GpuEnvironment _description;
 
-    public EnvironmentUniforms(VulkanGpu gpu)
+    public EnvironmentUniforms(GpuDevice gpu)
     {
         _gpu = gpu;
         _atmosphere = new SkyAtmosphere(gpu);

@@ -16,7 +16,7 @@ internal static unsafe class ProbeVolumeTraces
     /// the last blend or read-back may still be reading them. The folds need no such call, as the layer orders them.
     /// </summary>
     public static void BeginTraces(this ProbeVolume volume, CommandBuffer cmd) =>
-        volume.Device.Context.Api.MemoryBarrier(cmd,
+        ((VulkanGpu)volume.Device).Bridge.Context.Api.MemoryBarrier(cmd,
             (PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit, AccessFlags2.ShaderStorageReadBit | AccessFlags2.TransferReadBit),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
 
@@ -25,7 +25,7 @@ internal static unsafe class ProbeVolumeTraces
     {
         var list = volume.Scratch();
         volume.RecordFold(list, slot, spacing, environmentIntensity);
-        volume.Device.Gpu.Bridge.Play(list, cmd);
+        ((VulkanGpu)volume.Device).Bridge.Play(list, cmd);
     }
 
     /// <summary>
@@ -37,7 +37,8 @@ internal static unsafe class ProbeVolumeTraces
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(slots, volume.Atlases.StagingSlots);
-        var (context, gpu) = volume.Device;
+        var gpu = (VulkanGpu)volume.Device;
+        var context = gpu.Bridge.Context;
         context.Api.MemoryBarrier(cmd,
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
@@ -54,7 +55,7 @@ internal static unsafe class ProbeVolumeTraces
         var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(volume.Atlases.IrradianceView), ImageLayout.General);
         var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(volume.Atlases.DepthView), ImageLayout.General);
         var sky = new DescriptorImageInfo(kit.Raw(environment.Sampler), kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal);
-        pass.WriteSet(irradiance, depth, volume.Device.Gpu.Bridge.BufferOf(volume.Atlases.Staging).Handle, sky);
+        pass.WriteSet(irradiance, depth, ((VulkanGpu)volume.Device).Bridge.BufferOf(volume.Atlases.Staging).Handle, sky);
     }
 
     /// <summary>
@@ -65,7 +66,7 @@ internal static unsafe class ProbeVolumeTraces
     public static void RecordTraces(this ProbeVolume volume, CommandList list,
         (ProbeTracePass Pass, RayTracing Tracing, TopLevelStructure Scene) tracer, in TracedProbes probes, (int Index, BindGroupId Set) frame)
     {
-        var gpu = volume.Device.Gpu;
+        var gpu = (VulkanGpu)volume.Device;
         var cmd = gpu.Native(list);
         volume.BeginTraces(cmd);
         tracer.Tracing.ReadyToTrace(cmd);

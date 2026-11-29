@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -12,19 +11,19 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class LocalLightShadows
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FrameSwitches _switches;
     private readonly LocalLights _lights = new();
     private readonly ComputePass _clusters;
 
     public LocalLightShadows(
-        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, ShadowPass pass, FrameSwitches switches,
+        GpuDevice device, GroupLayoutId frameSetLayout, ShadowPass pass, FrameSwitches switches,
         (MeshStore Meshes, ShadowWorld World, MaterialTable Materials) casters)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _switches = switches;
         Tiles = new LightShadowTiles(pass, switches, casters);
-        _clusters = new ComputePass(device.Gpu, "cluster.comp", [frameSetLayout]);
+        _clusters = new ComputePass(device, "cluster.comp", [frameSetLayout]);
     }
 
     /// <summary>The lights' shadow tiles: what each draws, which a frame draws again, and how many it kept.</summary>

@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -35,7 +34,7 @@ internal sealed class TransparentPass : IDisposable
     private static readonly string[] EnvironmentNames =
         ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture"];
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly ResourceTable _resources;
     private readonly GroupLayoutId _environmentLayout;
     private readonly ImageGroup _environment;
@@ -49,13 +48,13 @@ internal sealed class TransparentPass : IDisposable
     private GlassItem[] _glass = new GlassItem[64];
 
     public TransparentPass(
-        (VulkanContext Context, VulkanGpu Gpu) device,
+        GpuDevice device,
         GroupLayoutId frame,
         ResourceTable resources,
         (EnvironmentMap Environment, ReflectionProbes Probes) sky,
         DescriptorKit kit)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _resources = resources;
 
         // The studio's reflections and light, the copy of the scene, depth, the reflection probes and the background.
@@ -66,7 +65,7 @@ internal sealed class TransparentPass : IDisposable
         _images[4] = (EnvironmentNames[4], sky.Probes.Cubes.View);
         _images[5] = (EnvironmentNames[5], sky.Environment.Background);
 
-        _list = new SceneList(device.Gpu, frame, resources, _environmentLayout);
+        _list = new SceneList(device, frame, resources, _environmentLayout);
 
         // Shaded as it is drawn, blended over what is behind it, tested against depth but not writing it.
         _pipelines.Add(_list.Make(new RenderPipelineDescription
@@ -77,7 +76,7 @@ internal sealed class TransparentPass : IDisposable
             Vertices = SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
         }));
-        _runs = new TransparentRuns(device.Gpu, _list, new ScenePipelines(_pipelines, resources), _environment);
+        _runs = new TransparentRuns(device, _list, new ScenePipelines(_pipelines, resources), _environment);
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ public sealed class CellVolumeGpuTests(GpuFixture gpu) : IDisposable
     public void A_volume_cleared_to_a_colour_holds_that_colour_in_every_cell_of_every_slice()
     {
         int errors = gpu.ValidationErrors;
-        using var volume = new CellVolume((gpu.Context, _device), (2, 2, 3), new Vector4(0.25f, 0.5f, 0.75f, 1f));
+        using var volume = new CellVolume(_device, (2, 2, 3), new Vector4(0.25f, 0.5f, 0.75f, 1f));
 
         Assert.All(Read(volume, 2, 2, layer: 0), cell => Assert.Equal(new Vector4(0.25f, 0.5f, 0.75f, 1f), cell));
         Assert.All(Read(volume, 2, 2, layer: 2), cell => Assert.Equal(new Vector4(0.25f, 0.5f, 0.75f, 1f), cell));

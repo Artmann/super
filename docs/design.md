@@ -1363,7 +1363,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 ## Frame structure
 
 `Renderer` is a thin public face over a few parts. `SceneStores` holds what assets, bakes and frames share: the
-device, the settings, the meshes, the bindless table, the GPU layer, what waits to be freed, the frame slots and the
+GPU device and, on Vulkan, its Vulkan-only parts, the settings, the meshes, the bindless table, the GPU layer, what waits to be freed, the frame slots and the
 ray tracing structures. `SceneLighting` holds the shadow maps, the sky, the reflection and light probes and the fog,
 and `FrameStages` the stages below, from the G-buffer to the finish. `FrameTargets` keeps the swapchain and the
 scene's targets and makes them again when the window or a resolution changes, and `TargetDescriptors` points the
@@ -4578,8 +4578,9 @@ frame with an unchanged grade records nothing; `Bakes` counts the bakes for the 
 There is one table, not one per frame in flight. The bake waits on the GPU for nothing: it runs
 through the GPU layer, whose compute pass begins after everything recorded before it on the
 queue, the last frame's tonemap among them, and whose barrier after the dispatch puts it before
-this frame's. The key holds the pipeline as `VulkanGpu.Bridge.Current` gives it, the Vulkan pipeline
-the layer's pipeline id stands for now, which a live reload changes.
+this frame's. The key holds how many times `VulkanParts.ReloadShaders` built a pipeline again, plus one so
+a key of 0 matches no wanted bake, so a live reload bakes the table again. Off Vulkan there is no live
+reload, and the count stays 0.
 
 The tones and split toning work on display colour put through a 2.2 power, where the eye
 splits the picture into shadows, mid-tones and highlights: the shadows fade out between luma
@@ -5079,7 +5080,16 @@ asked for; the browser can't wait, so code that reads back what it made must not
 `WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
-allow). `Abilities.Info` is the GPU's name, kind and memory.
+allow), and `StoresHalfFloats`, whether compute can write 16-bit float images. `Abilities.Info` is the GPU's name,
+kind and memory. `Flush` runs every waiting write now and waits for it, and `DropWrites` drops the waiting writes of
+a texture or buffer about to go.
+
+The renderer builds on `SceneStores.Gpu`, a `GpuDevice`. The work only Vulkan does, baking, tracing, FSR, the
+GPU's memory and waits, validation and live shader reload, goes through `SceneStores.Vulkan`, a `VulkanParts`,
+which is null on any other backend. `VulkanFenceTests` keeps it that way: outside the files listed as Vulkan-only,
+only `SceneStores.cs` and `VulkanParts.cs` may name `VulkanGpu` or `VulkanContext`, and the Vulkan-only files reach
+the context by casting the device and asking its `Bridge.Context`. A mesh's Vulkan buffers, for tracing, come from
+the `MeshBuffers` extensions.
 
 A bind group is filled by name. `CreateShader` reads the shader's `<name>.layout.spv`, which
 keeps the names the optimized `.spv` loses, and `ShaderLayout` finds each binding's group,
@@ -5145,7 +5155,8 @@ which the layer must not move, because the marks and the overlay draw into it af
 the surface then moves it to present or copies it out. So `VulkanSurface` adopts each
 swapchain image as a `Held` `AdoptedView` (`AdoptedTarget.ForHeld`), one `AdoptedTarget` per
 image, and the player leaves a held target's layout to its caller, colour or depth:
-`VulkanSurface.Begin` moves it to `ColorAttachmentOptimal` before the pass and `End` on after the overlay.
+The finish calls the surface's `Begin` and `End` on its command list: `VulkanSurface.Begin` moves it to
+`ColorAttachmentOptimal` before the pass and `End` on after the overlay, and a WebGPU surface needs neither.
 The window's format is a `GpuFormat`: `Swapchain.Formats` lists the ones it can pick, in the order it wants them,
 `Bgra8UnormSrgb` then `Rgba8UnormSrgb`, and `Swapchain.Pick` takes the first the display offers in the sRGB colour
 space, mapping each to Vulkan through `VulkanFormats`, the one place formats cross. Both are sRGB because the finish
@@ -5513,7 +5524,7 @@ lands before any of the frame's commands run, as WebGPU's `writeBuffer` lands be
 submit. The first call still matters: what the frame records next, such as a mesh's acceleration
 structure, may count on the writes made before it. The copy waits only for the vertex, fragment, compute and copy stages before it,
 and only those wait for it, so a frame that writes still overlaps the one before it.
-`Bridge.FlushWrites` runs them now and waits, for code that fills a texture and uses it at once:
+`Queue.Flush` runs them now and waits, for code that fills a texture and uses it at once:
 `GpuTexture`'s constructors that take `TextureData`, and settling before a bake. It runs only
 between frames, since a texture placed by the frame being recorded already counts as placed.
 `GpuFormats.BlockRows` and `Size` give a band's row unit and bytes. A copy-destination texture
@@ -5542,7 +5553,7 @@ the last frame drew from, or a compute shader filled, doesn't land under that wo
 makes the bytes visible to the same users, shaders that write the buffer next included. Where the
 device can trace, they include the acceleration structure build and the trace stages. A second
 write into a buffer in the same recording waits for the first, so where the two overlap the later
-one lands, as in WebGPU. `Bridge.Writing(id)` says whether a write still waits, and `Bridge.DropWrites(id)` drops
+one lands, as in WebGPU. `Bridge.Writing(id)` says whether a write still waits, and `Queue.DropWrites(id)` drops
 the waiting writes of a buffer that is about to go, such as a destroyed mesh's.
 
 A mesh is two such buffers, `Mesh.VertexBuffer` and `Mesh.IndexBuffer`, and its `Dispose`
@@ -5618,7 +5629,7 @@ call. Exposure and the lens flare's visibility never reach the CPU, and `ProbeTe
 Vulkan with the traced passes.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
-and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
+and the bake pool call `Queue.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
 dying, so no later frame copies into it. WebGPU needs no such call: its `destroy` is already
 deferred, and drops what was queued for it.
 
@@ -5673,7 +5684,7 @@ pass the 53 bits a `double` holds exactly. `CreateQuerySet` gives no set (an id 
 GPU can't time both drawing and compute, which is what `GpuTimer.IsSupported` reads.
 
 WebGPU has no pipeline statistics, so `GpuWorkCounter` stays on Vulkan: the timer still
-begins and ends its queries at the same marks, on the frame's command buffer that `VulkanFrames.Native` hands it,
+begins and ends its queries at the same marks, on the frame's command list, whose command buffer it asks `Native` for,
 and the browser will have pass times but no shader counts. The background bake's own timer has no counter, so it
 marks any list.
 
@@ -6913,7 +6924,7 @@ be traced this frame. Where the device can't trace, both barriers name only the 
 or index copy is still waiting (`Bridge.Writing`), rather than caching a
 structure built from empty memory. Inside `Render` that never happens, because the frame's uploads
 are the first thing recorded. A caller that builds in its own `SubmitAndWait` straight after
-`CreateMesh` has to render a frame or call `Bridge.FlushWrites` first.
+`CreateMesh` has to render a frame or call `Queue.Flush` first.
 
 `DestroyMesh` calls `Forget`, which drops the mesh's structures at once, since its handle may be
 handed to another mesh. The structures and their buffers are added to the same destroy slot as the

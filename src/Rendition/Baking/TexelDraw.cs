@@ -150,10 +150,10 @@ internal sealed unsafe class TexelDraw : IDisposable
         foreach (var (draw, rect) in draws)
         {
             var mesh = _stores.MeshFor(draw.Mesh);
-            var vertexBuffer = mesh.Vertices.Handle;
+            var vertexBuffer = mesh.Vertices().Handle;
             ulong offset = 0;
             api.CmdBindVertexBuffers(cmd, 0, 1, &vertexBuffer, &offset);
-            api.CmdBindIndexBuffer(cmd, mesh.Indices.Handle, 0, IndexType.Uint32);
+            api.CmdBindIndexBuffer(cmd, mesh.Indices().Handle, 0, IndexType.Uint32);
             var constants = new TexelConstants
             {
                 Model = draw.Transform,

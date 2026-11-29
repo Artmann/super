@@ -18,17 +18,14 @@ internal sealed class VulkanBridge(
     /// <summary>The frames in flight: their command buffers, their fences and their submits.</summary>
     public VulkanFrames Frames => field ??= new VulkanFrames(context, this);
 
+    /// <summary>The Vulkan context the layer runs on, for code that stays Vulkan-only, such as baking and tracing.</summary>
+    public VulkanContext Context => context;
+
     /// <summary>
     /// A texture that rests in <paramref name="rests"/> rather than where its usage says, because code that isn't on
     /// the layer yet moves it, such as the probe cubes, which compute blurs in place. It is moved there when it is made.
     /// </summary>
     public TextureId CreateTexture(in TextureDescription description, ImageLayout rests) => memory.Images.Create(description, rests);
-
-    /// <summary>
-    /// A texture with no storage usage that still rests in the general layout, where storage textures rest, so code that
-    /// binds it with <see cref="GroupImageUse.Stored"/> finds it there whether this GPU can write it or not.
-    /// </summary>
-    public TextureId CreateStored(in TextureDescription description) => memory.Images.Create(description, ImageLayout.General);
 
     /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
     public Image ImageOf(TextureId texture) => memory.Images.TextureOf(texture).Image;

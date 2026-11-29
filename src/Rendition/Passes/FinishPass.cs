@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -15,13 +14,13 @@ internal sealed class FinishPass : IDisposable
     private readonly ImageGroup _sources;
     private readonly BindGroupId _resources;
 
-    public FinishPass(VulkanGpu gpu, DescriptorKit kit, (GpuFormat Format, ResourceTable Resources) window)
+    public FinishPass(GpuDevice gpu, DescriptorKit kit, (GpuFormat Format, ResourceTable Resources) window)
     {
-        _resources = gpu.Bridge.Adopt(window.Resources.Set);
+        _resources = window.Resources.Group.Group;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from finish.frag; the frame's set and the window's resources are lent.
         _pass = new FullscreenPass(gpu, "finish.frag", [window.Format],
-            layouts: [kit.FrameGroup, default, gpu.Bridge.Adopt(window.Resources.Layout)]);
+            layouts: [kit.FrameGroup, default, window.Resources.Group.Layout]);
     }
 
     /// <summary>

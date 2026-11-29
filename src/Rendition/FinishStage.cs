@@ -1,8 +1,8 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
+using GpuSurface = Rendition.Gpu.GpuSurface;
 
 namespace Rendition;
 
@@ -17,15 +17,15 @@ internal sealed unsafe class FinishStage
     private readonly FinishPass _finishPass;
     private readonly OverlayPass _overlayPass;
     private readonly SceneMarks _marks;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
 
     public FinishStage(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameRing ring, GpuTimer timer, (GpuFormat Format, ResourceTable Resources) window)
+        GpuDevice device, DescriptorKit kit, FrameRing ring, GpuTimer timer, (GpuFormat Format, ResourceTable Resources) window)
     {
         _ring = ring;
         _timer = timer;
-        _finishPass = new FinishPass(device.Gpu, kit, (window.Format, window.Resources));
-        _gpu = device.Gpu;
+        _finishPass = new FinishPass(device, kit, (window.Format, window.Resources));
+        _gpu = device;
         _overlayPass = new OverlayPass(device, window.Format, window.Resources, FrameRing.Count);
         _marks = new SceneMarks(device, window.Format, FrameRing.Count);
     }
@@ -57,12 +57,12 @@ internal sealed unsafe class FinishStage
     /// over it, and leaves the image to present, copied first when a capture was asked for.
     /// </summary>
     public void Record(
-        CommandList list, BindGroupId frameSet, (VulkanSurface Surface, ViewId Image) window,
+        CommandList list, BindGroupId frameSet, (GpuSurface Surface, ViewId Image) window,
         (GBuffer Targets, TransitionConstants Transition) picture, int overlayQuads)
     {
         var (surface, image) = window;
         var extent = picture.Targets.Picture.Display;
-        surface.Begin(_gpu.Native(list));
+        surface.Begin(list);
 
         // From here on the picture is the window's size, which the scene may not be.
         var size = surface.Extent;
@@ -81,7 +81,7 @@ internal sealed unsafe class FinishStage
         }
 
         _timer.Mark(list);
-        surface.End(_gpu.Native(list));
+        surface.End(list);
     }
 
     public void Dispose()

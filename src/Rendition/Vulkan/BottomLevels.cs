@@ -268,11 +268,11 @@ internal sealed unsafe class BottomLevels : IDisposable
         VertexFormat = Format.R32G32B32Sfloat,
         VertexData = new DeviceOrHostAddressConstKHR
         {
-            DeviceAddress = mesh.Vertices.Address + (ulong)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position)),
+            DeviceAddress = mesh.Vertices().Address + (ulong)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position)),
         },
         VertexStride = (ulong)sizeof(Vertex),
-        MaxVertex = (uint)(mesh.Vertices.Size / (ulong)sizeof(Vertex)) - 1,
+        MaxVertex = (uint)(mesh.Vertices().Size / (ulong)sizeof(Vertex)) - 1,
         IndexType = IndexType.Uint32,
-        IndexData = new DeviceOrHostAddressConstKHR { DeviceAddress = mesh.Indices.Address },
+        IndexData = new DeviceOrHostAddressConstKHR { DeviceAddress = mesh.Indices().Address },
     };
 }

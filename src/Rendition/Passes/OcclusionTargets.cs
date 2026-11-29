@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -17,7 +16,7 @@ internal sealed class OcclusionTargets : IDisposable
     /// <summary>What an image needs to be drawn to and then copied from.</summary>
     private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
 
-    public OcclusionTargets(VulkanGpu gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
+    public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
     {
         Resolution = resolution;
         Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);

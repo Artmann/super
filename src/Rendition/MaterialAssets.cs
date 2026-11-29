@@ -88,7 +88,7 @@ internal sealed class MaterialAssets(
     public int ReloadShaders(IReadOnlySet<string> names)
     {
         stores.ShadowWorld.Changed();
-        return PipelineFactory.Reload(stores.Context, names);
+        return stores.Vulkan?.ReloadShaders(names) ?? 0;
     }
 
     private void QueueDestroy(int slot)

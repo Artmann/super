@@ -27,6 +27,18 @@ internal abstract class GpuSurface : IDisposable
     /// </summary>
     public abstract bool Acquire(int frame, out ViewId image);
 
+    /// <summary>The surface's size.</summary>
+    public GpuExtent Extent => new((uint)Width, (uint)Height);
+
+    /// <summary>
+    /// Readies the acquired image to be drawn into, at the start of <paramref name="list"/>, leaving what it held. On
+    /// Vulkan this moves it to an attachment; WebGPU needs nothing.
+    /// </summary>
+    public abstract void Begin(CommandList list);
+
+    /// <summary>Copies the drawn image for the capture asked for, if any, and readies it to present, at the end of <paramref name="list"/>.</summary>
+    public abstract void End(CommandList list);
+
     /// <summary>Shows the acquired image once the frame is drawn. False when the surface must be configured again.</summary>
     public abstract bool Present();
 

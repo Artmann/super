@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
@@ -12,25 +13,27 @@ internal sealed class SceneStores
 {
     public SceneStores(RendererOptions options)
     {
-        Context = new VulkanContext(options);
+        var context = new VulkanContext(options);
         Settings = new RenderSettings(options);
-        Context.Api.GetPhysicalDeviceProperties(Context.PhysicalDevice, out var deviceProperties);
+        context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
-        Gpu = new VulkanGpu(Context);
+        var gpu = new VulkanGpu(context);
+        Gpu = gpu;
+        Vulkan = new VulkanParts(gpu);
         Kit = new DescriptorKit(Gpu);
         Frames = new FrameSlots(Kit, Gpu);
-        Resources = new ResourceTable(Context, Gpu);
+        Resources = new ResourceTable(context, gpu);
         Retired = new RetiredResources(Ring, Meshes, Resources);
-        if (Context.CanTrace)
+        if (context.CanTrace)
         {
-            Tracing = new RayTracing(Context, Resources, (MeshFor, Gpu.Bridge.Writing),
+            Tracing = new RayTracing(context, Resources, (MeshFor, gpu.Bridge.Writing),
                 (AfterSubmitted: structure => Retired.AfterLastSubmitted.FreedOthers.Add(structure),
                 AfterRecorded: used => Retired.AfterRecording.FreedOthers.Add(used)));
         }
     }
 
-    /// <summary>The Vulkan device and what it can do.</summary>
-    public VulkanContext Context { get; }
+    /// <summary>What only Vulkan has, such as the context, for baking, tracing and FSR, or null on another backend.</summary>
+    public VulkanParts? Vulkan { get; }
 
     /// <summary>How the renderer draws: the quality and cost settings that take effect on the next frame.</summary>
     public RenderSettings Settings { get; }
@@ -59,8 +62,8 @@ internal sealed class SceneStores
     /// <summary>The samplers and set layouts every pass shares.</summary>
     public DescriptorKit Kit { get; }
 
-    /// <summary>The GPU layer, which the passes that have moved to it draw through.</summary>
-    public VulkanGpu Gpu { get; }
+    /// <summary>The GPU layer, which every stage and pass draws through.</summary>
+    public GpuDevice Gpu { get; }
 
     /// <summary>Each frame in flight's command buffer, uniforms, instances and bones.</summary>
     public FrameSlots Frames { get; }

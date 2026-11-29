@@ -29,9 +29,9 @@ internal sealed unsafe class FsrPass : IDisposable
     /// The two passes that ready FSR's inputs draw through the GPU layer, lent the frame's set layout and the exposure
     /// meter's.
     /// </summary>
-    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId exposureSetLayout)
+    public FsrPass(VulkanParts vulkan, GroupLayoutId frameSetLayout, GroupLayoutId exposureSetLayout)
     {
-        var (context, gpu) = device;
+        var (context, gpu) = (vulkan.Context, vulkan.Gpu);
         _context = context;
         _gpu = gpu;
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));

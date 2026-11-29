@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -12,7 +11,7 @@ namespace Rendition.Vulkan;
 /// what goes into it changes, compared on the CPU, so a still grade costs one look-up a pixel and nothing else. The
 /// artists' tables it reads are in <see cref="Luts"/>. See "The grade's table" in docs/design.md.
 /// </summary>
-internal sealed unsafe class GradeLut : IDisposable
+internal sealed class GradeLut : IDisposable
 {
     /// <summary>The table's cells a side. Must match GRADE_LUT_SIZE in grade_lut.glsl.</summary>
     public const int Size = 64;
@@ -26,26 +25,28 @@ internal sealed unsafe class GradeLut : IDisposable
     // The table for the tonemap, as one sampled 3D texture at binding 0 of a one-texture group.
     private readonly ImageGroup _read;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
+    private readonly Func<int> _shaderReloads;
     private readonly CellVolume _table;
     private readonly ComputePass _bake;
 
     // One group a frame slot, as the artist's table the bake reads can change between bakes.
     private readonly ImageGroup[] _bakeGroups = new ImageGroup[FrameRing.Count];
 
-    // Nothing is baked to begin with, and its pipeline of 0 matches no wanted bake.
+    // Nothing is baked to begin with, and its reload count of 0 matches no wanted bake, which counts from 1.
     private BakeKey _baked;
     private BakeKey _wanted;
     private int _slot;
 
     /// <summary>
     /// The table and its bake. The tonemap reads it through <see cref="ReadGroup"/>; the bake shares the frame's group
-    /// layout.
+    /// layout. <paramref name="shaderReloads"/> counts the live shader reloads, after which the table bakes again.
     /// </summary>
-    public GradeLut((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit)
+    public GradeLut(GpuDevice device, DescriptorKit kit, Func<int> shaderReloads)
     {
-        var gpu = device.Gpu;
+        var gpu = device;
         _gpu = gpu;
+        _shaderReloads = shaderReloads;
         Luts = new ColorLuts(device);
         _table = new CellVolume(device, (Size, Size, Size), new Vector4(0f, 0f, 0f, 1f));
 
@@ -81,7 +82,7 @@ internal sealed unsafe class GradeLut : IDisposable
             Lift = lift with { W = 0f },
             Gain = gain,
             Lut = lut.Value,
-            Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle,
+            Reloads = _shaderReloads() + 1,
         };
         _slot = slot;
     }
@@ -102,7 +103,7 @@ internal sealed unsafe class GradeLut : IDisposable
     /// </summary>
     public void Record(CommandList list, BindGroupId frameSet)
     {
-        _wanted.Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle;
+        _wanted.Reloads = _shaderReloads() + 1;
         if (BakeKey.Same(_wanted, _baked))
         {
             return;
@@ -145,7 +146,7 @@ internal sealed unsafe class GradeLut : IDisposable
         public Vector4 Gain;
         public int Lut;
         // A shader reloaded while the game runs makes a new pipeline, which must bake again.
-        public ulong Pipeline;
+        public int Reloads;
 
         public static bool Same(in BakeKey a, in BakeKey b) =>
             MemoryMarshal.AsBytes(new ReadOnlySpan<BakeKey>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<BakeKey>(in b)));

@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -14,7 +13,7 @@ internal sealed class ResolveStage
     private readonly ImageGroup _sources;
     private readonly SamplerId _linear;
 
-    public ResolveStage(VulkanGpu gpu, DescriptorKit kit)
+    public ResolveStage(GpuDevice gpu, DescriptorKit kit)
     {
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));

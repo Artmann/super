@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -13,7 +12,7 @@ internal sealed unsafe class FogVolumeBuffers : IDisposable
 {
     private readonly CpuBuffer[] _buffers = new CpuBuffer[2];
 
-    public FogVolumeBuffers(VulkanGpu gpu)
+    public FogVolumeBuffers(GpuDevice gpu)
     {
         for (int i = 0; i < 2; i++)
         {

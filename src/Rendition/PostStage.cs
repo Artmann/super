@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -12,27 +11,27 @@ namespace Rendition;
 internal sealed class PostStage
 {
     private readonly GpuTimer _timer;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly DepthOfFieldPass _depthOfField;
     private readonly BloomPass _bloom;
     private readonly ExposureClock _clock = new();
     private readonly TonemapPass _tonemap;
     private (DepthOfFieldConstants? Lens, bool Softens) _taken;
 
-    public PostStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, GpuTimer timer, GBuffer targets, ViewId source)
+    public PostStage(GpuDevice device, DescriptorKit kit, GpuTimer timer, GBuffer targets, (ViewId Source, Func<int> ShaderReloads) inputs)
     {
-        var context = device.Context;
+        var source = inputs.Source;
         _timer = timer;
-        _gpu = device.Gpu;
-        _bloom = new BloomPass(device.Gpu, targets.Picture.Resolved.Id, targets.Picture.Display);
-        Flare = new LensFlarePass(device.Gpu, kit.Nearest, targets.Picture.Display);
+        _gpu = device;
+        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
+        Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
-        Meter = new ExposureMeter(device.Gpu, kit.Nearest);
+        Meter = new ExposureMeter(device, kit.Nearest);
         _depthOfField = new DepthOfFieldPass(device, kit.FrameGroup);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
-        Grade = new GradeLut(device, kit);
-        _tonemap = new TonemapPass(device.Gpu, kit, Meter.Layout);
-        Paint = new PaintPass(device.Gpu, kit.FrameGroup, Meter.Layout);
+        Grade = new GradeLut(device, kit, inputs.ShaderReloads);
+        _tonemap = new TonemapPass(device, kit, Meter.Layout);
+        Paint = new PaintPass(device, kit.FrameGroup, Meter.Layout);
         Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 

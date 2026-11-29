@@ -182,7 +182,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             store.Hold(Bake(wall, First, lamps));
             gpu.Renderer.Baking.Bakes = store;
             var pool = gpu.Renderer.Baking.ChunkBakes;
-            var bridge = gpu.Renderer.FrameParts.SceneStores.Gpu.Bridge;
+            var bridge = gpu.Renderer.FrameParts.SceneStores.Vulkan!.Gpu.Bridge;
             // Named while its read is held, so the read lands between frames.
             gpu.Renderer.Render(View(First, lamps, [Chunk(First)]), [wall]);
             Assert.Equal(1, pool.Pending);

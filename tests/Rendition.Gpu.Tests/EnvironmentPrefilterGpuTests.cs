@@ -32,7 +32,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
     {
         int errors = gpu.ValidationErrors;
         using var layer = new VulkanGpu(gpu.Context);
-        using var noise = new CloudNoise(gpu.Context, layer);
+        using var noise = new CloudNoise(layer);
         using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription { Ceiling = Ceiling, Horizon = Horizon, Floor = Floor }, default);
 
@@ -55,7 +55,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var panelRadiance = new Vector3(40f);
         var grey = new Vector3(0.2f);
         using var layer = new VulkanGpu(gpu.Context);
-        using var noise = new CloudNoise(gpu.Context, layer);
+        using var noise = new CloudNoise(layer);
         using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription
         {
@@ -111,7 +111,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         var colour = new Vector3(0.3f, 0.6f, 0.15f);
         using var layer = new VulkanGpu(gpu.Context);
-        using var noise = new CloudNoise(gpu.Context, layer);
+        using var noise = new CloudNoise(layer);
         using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.SetDescription(new EnvironmentDescription { Ceiling = colour, Horizon = colour, Floor = colour });
 
@@ -137,7 +137,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var before = new Vector3(0.9f, 0.2f, 0.1f);
         var after = new Vector3(0.1f, 0.4f, 0.8f);
         using var layer = new VulkanGpu(gpu.Context);
-        using var noise = new CloudNoise(gpu.Context, layer);
+        using var noise = new CloudNoise(layer);
         using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), Even(before), default);
 

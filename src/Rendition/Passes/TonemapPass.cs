@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -11,11 +10,11 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class TonemapPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FullscreenPass _pass;
     private readonly ImageGroup _sources;
 
-    public TonemapPass(VulkanGpu gpu, DescriptorKit kit, GroupLayoutId meterLayout)
+    public TonemapPass(GpuDevice gpu, DescriptorKit kit, GroupLayoutId meterLayout)
     {
         _gpu = gpu;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));

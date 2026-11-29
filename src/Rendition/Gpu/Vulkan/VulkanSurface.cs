@@ -7,13 +7,14 @@ namespace Rendition.Gpu.Vulkan;
 /// <summary>
 /// A window's swapchain as a <see cref="GpuSurface"/>. Beyond what every surface does, a Vulkan frame waits for its
 /// image with <see cref="ImageAvailable"/>, signals <see cref="RenderFinished"/> for presenting, and moves the image
-/// in and out of drawing with <see cref="Begin"/> and <see cref="End"/>, which also copies it for a capture.
+/// in and out of drawing with <see cref="Begin(CommandList)"/> and <see cref="End(CommandList)"/>, which also copies it for a capture.
 /// </summary>
 internal sealed unsafe class VulkanSurface : GpuSurface
 {
     private const PipelineStageFlags2 ColorStage = PipelineStageFlags2.ColorAttachmentOutputBit;
 
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     // One per frame slot: the image a frame acquires is there once its slot's semaphore is signalled.
     private readonly Semaphore[] _imageAvailable;
     private readonly SurfaceReadback _readback;
@@ -23,6 +24,7 @@ internal sealed unsafe class VulkanSurface : GpuSurface
 
     public VulkanSurface(VulkanContext context, VulkanGpu gpu, int framesInFlight, (int Width, int Height, bool Vsync) window)
     {
+        _gpu = gpu;
         _context = context;
         _readback = new SurfaceReadback(context);
         _imageAvailable = new Semaphore[framesInFlight];
@@ -37,12 +39,9 @@ internal sealed unsafe class VulkanSurface : GpuSurface
 
     public override GpuFormat Format => _swapchain.Chain.Format;
 
-    public override int Width => (int)Extent.Width;
+    public override int Width => (int)_swapchain.Chain.Extent.Width;
 
-    public override int Height => (int)Extent.Height;
-
-    /// <summary>The swapchain's size.</summary>
-    public GpuExtent Extent => _swapchain.Chain.Extent.ToGpu();
+    public override int Height => (int)_swapchain.Chain.Extent.Height;
 
     /// <summary>Signalled once the acquired image is there to draw into: the frame's submit waits for it.</summary>
     public Semaphore ImageAvailable => _imageAvailable[_frame];
@@ -77,14 +76,16 @@ internal sealed unsafe class VulkanSurface : GpuSurface
         return true;
     }
 
-    /// <summary>Readies the acquired image to be drawn into, leaving what it held.</summary>
-    public void Begin(CommandBuffer cmd) =>
+    public override void Begin(CommandList list) => Begin(_gpu.Native(list));
+
+    public override void End(CommandList list) => End(_gpu.Native(list));
+
+    private void Begin(CommandBuffer cmd) =>
         _context.Api.Transition(cmd, new ImageTransition(_swapchain.Chain.Images[_image], ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal),
             (ColorStage, AccessFlags2.None), (ColorStage, AccessFlags2.ColorAttachmentWriteBit));
 
-    /// <summary>Copies the drawn image for the capture asked for, if any, and readies it to present.</summary>
-    public void End(CommandBuffer cmd)
+    private void End(CommandBuffer cmd)
     {
         var image = _swapchain.Chain.Images[_image];
         var layout = ImageLayout.ColorAttachmentOptimal;

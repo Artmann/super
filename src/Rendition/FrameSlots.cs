@@ -1,7 +1,6 @@
 using System.Numerics;
 using Rendition.Passes;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -13,11 +12,11 @@ internal sealed unsafe class FrameSlots
     public const int MaxBones = 16384;
 
     private readonly DescriptorKit _kit;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FrameSlot[] _slots = new FrameSlot[FrameRing.Count];
     private SharedSources _sources;
 
-    public FrameSlots(DescriptorKit kit, VulkanGpu gpu)
+    public FrameSlots(DescriptorKit kit, GpuDevice gpu)
     {
         _kit = kit;
         _gpu = gpu;

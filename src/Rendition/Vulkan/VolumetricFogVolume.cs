@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -20,7 +19,7 @@ internal sealed class VolumetricFogVolume : IDisposable
     // volumetric_inject.comp.
     private const int InjectBlock = 2;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FogGroups _groups;
     private readonly FogVolumeBuffers _volumes;
     private readonly (ComputePass Inject, ComputePass Integrate) _passes;
@@ -45,9 +44,9 @@ internal sealed class VolumetricFogVolume : IDisposable
     /// The passes run on the GPU layer and bind their own groups through it. The frame set is still made outside the
     /// layer, so the passes borrow its layout.
     /// </summary>
-    public VolumetricFogVolume((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit)
+    public VolumetricFogVolume(GpuDevice device, DescriptorKit kit)
     {
-        var gpu = device.Gpu;
+        var gpu = device;
         _gpu = gpu;
         _volumes = new FogVolumeBuffers(gpu);
         _groups = new FogGroups(gpu, kit, _volumes.Ids);

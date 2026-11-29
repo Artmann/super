@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -67,7 +66,7 @@ internal struct DepthOfFieldConstants
 /// </summary>
 internal sealed unsafe class DepthOfFieldPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly DepthOfFieldSets _sets;
     private readonly FullscreenPass _cocPass;
     private readonly FullscreenPass _blurPass;
@@ -79,9 +78,9 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     private GpuExtent _half;
     private (ViewId Source, ViewId Depth) _reads;
 
-    public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout)
+    public DepthOfFieldPass(GpuDevice device, GroupLayoutId frameSetLayout)
     {
-        var gpu = device.Gpu;
+        var gpu = device;
         _gpu = gpu;
         _sets = new DepthOfFieldSets(gpu);
         // Group 0 is the frame's set, lent by the pass that fills it; group 1 is laid out from each shader.

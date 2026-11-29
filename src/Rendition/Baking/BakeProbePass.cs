@@ -22,7 +22,7 @@ internal sealed unsafe class BakeProbePass : IDisposable
     {
         _context = context;
         _tracing = tracing;
-        _gpu = stores.Gpu;
+        _gpu = (VulkanGpu)stores.Gpu;
 
         // The scene and geometry table, the lights, the probes' positions, the sum read and written, the faces written,
         // and the sky. Set 1 is the resource table. Each job writes one set from its own pool.
@@ -53,7 +53,7 @@ internal sealed unsafe class BakeProbePass : IDisposable
             return made;
         }
 
-        var volume = new ProbeVolume((_context, _gpu), sky);
+        var volume = new ProbeVolume(_gpu, sky);
         if (!volume.Supported)
         {
             volume.Dispose();

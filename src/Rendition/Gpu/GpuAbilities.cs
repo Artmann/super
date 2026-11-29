@@ -7,11 +7,15 @@ namespace Rendition.Gpu;
 /// Whether a render pass can draw to a view of several layers, drawing each layer at once, as the cube captures do when
 /// they can. WebGPU has no multiview, so there they draw a layer a pass.
 /// </param>
+/// <param name="StoresHalfFloats">
+/// Whether compute shaders can write images of half floats in two channels, such as the probe atlases' Rg16Float depth,
+/// as Vulkan's shaderStorageImageExtendedFormats allows. Without it the probe volume is bound but never written.
+/// </param>
 /// <param name="MaterialTable">
 /// Whether every material's textures sit in one table the scene's shaders index, as Vulkan's bindless descriptors allow.
 /// Without it, as on WebGPU, each material has a bind group of its own.
 /// </param>
-internal readonly record struct GpuAbilities(GpuInfo Info, string? NoTraceReason, bool Multiview, bool MaterialTable)
+internal readonly record struct GpuAbilities(GpuInfo Info, string? NoTraceReason, bool Multiview, bool StoresHalfFloats, bool MaterialTable)
 {
     /// <summary>Whether the device can trace rays, for baking light, ray-traced shadows and the probes' rays.</summary>
     public bool CanTrace => NoTraceReason is null;

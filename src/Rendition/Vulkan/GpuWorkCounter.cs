@@ -1,3 +1,5 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -17,6 +19,7 @@ internal sealed unsafe class GpuWorkCounter : IDisposable
     private const int CountersPerPass = 3;
 
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly string[] _passNames;
     private readonly QueryPool[] _pools;
     private readonly bool[] _written;
@@ -28,8 +31,10 @@ internal sealed unsafe class GpuWorkCounter : IDisposable
     private uint _running;
     private bool _collected;
 
-    public GpuWorkCounter(VulkanContext context, int framesInFlight, string[] passNames)
+    public GpuWorkCounter(GpuDevice gpu, int framesInFlight, string[] passNames)
     {
+        _gpu = (VulkanGpu)gpu;
+        var context = _gpu.Bridge.Context;
         _context = context;
         _passNames = passNames;
         _pools = new QueryPool[framesInFlight];
@@ -53,8 +58,9 @@ internal sealed unsafe class GpuWorkCounter : IDisposable
     /// <summary>The shaders the newest finished frame's passes ran. Empty until one has finished.</summary>
     public ReadOnlySpan<GpuPassWork> Work => _collected ? _work : default;
 
-    public void Begin(CommandBuffer cmd, int frame)
+    public void Begin(CommandList list, int frame)
     {
+        var cmd = _gpu.Native(list);
         _frame = frame;
         _open = false;
         _context.Api.CmdResetQueryPool(cmd, _pools[frame], 0, (uint)_work.Length);
@@ -65,8 +71,9 @@ internal sealed unsafe class GpuWorkCounter : IDisposable
     /// next one's. Mark 0 begins the frame, so pass i lies between marks i and i + 1. Marks go between render
     /// passes, as a query can't begin or end inside one.
     /// </summary>
-    public void Mark(CommandBuffer cmd, uint mark)
+    public void Mark(CommandList list, uint mark)
     {
+        var cmd = _gpu.Native(list);
         if (mark > _work.Length)
         {
             return;
@@ -85,8 +92,9 @@ internal sealed unsafe class GpuWorkCounter : IDisposable
     /// Ends the frame after <paramref name="marks"/> marks. Its counts are kept only if every pass was marked, as a
     /// frame cut short has passes that never ran.
     /// </summary>
-    public void End(CommandBuffer cmd, uint marks)
+    public void End(CommandList list, uint marks)
     {
+        var cmd = _gpu.Native(list);
         EndRunning(cmd);
         _written[_frame] = marks == _work.Length + 1;
     }

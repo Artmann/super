@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -12,7 +11,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class EnvironmentSky
 {
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
+    private readonly GpuDevice _device;
     private readonly FrameRing _ring;
 
     // The photographed skies made with Create, by handle, each with its sun and a hash of what it holds.
@@ -28,11 +27,11 @@ internal sealed class EnvironmentSky
     private bool _pending;
 
     /// <param name="weather">The clouds' weather map and its repeating sampler, for the clouds the captures draw.</param>
-    public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ViewId View) weather)
+    public EnvironmentSky(GpuDevice device, FrameRing ring, (SamplerId Repeat, ViewId View) weather)
     {
         _device = device;
         _ring = ring;
-        Map = new EnvironmentMap(device.Gpu, weather);
+        Map = new EnvironmentMap(device, weather);
         Set(new EnvironmentDescription
         {
             Ceiling = new Vector3(0.5f),
@@ -40,7 +39,7 @@ internal sealed class EnvironmentSky
             Floor = new Vector3(0.2f),
         });
         Flush();
-        Sh = new SkySh(device.Gpu, Map.Sky);
+        Sh = new SkySh(device, Map.Sky);
     }
 
     /// <summary>The environment's cubes.</summary>
@@ -123,7 +122,7 @@ internal sealed class EnvironmentSky
         if (_pending || Map.Unfinished)
         {
             var baked = Baked;
-            _device.Gpu.Queue.SubmitNow(list => Map.Record(list, baked));
+            _device.Queue.SubmitNow(list => Map.Record(list, baked));
             _pending = false;
         }
     }
@@ -149,7 +148,7 @@ internal sealed class EnvironmentSky
         if (sky.Image != Baked.Image)
         {
             // The redraws read the image through descriptor sets that recorded frames may still use.
-            _device.Gpu.Queue.WaitIdle();
+            _device.Queue.WaitIdle();
             Map.SetImage(sky.Image is { } next ? _images[next.Index].Cube : null);
         }
 
@@ -189,7 +188,7 @@ internal sealed class EnvironmentSky
         }
 
         var sun = new SkyImageSun(data.SunDirection, data.SunRadiance, data.SunCosine);
-        _images.Add((GpuTexture.Cube(_device.Gpu, data.Faces), sun, content.GetCurrentHashAsUInt64()));
+        _images.Add((GpuTexture.Cube(_device, data.Faces), sun, content.GetCurrentHashAsUInt64()));
         return new SkyImageHandle(_images.Count - 1);
     }
 

@@ -30,6 +30,9 @@ internal sealed unsafe class ResourceTable : IDisposable
     public readonly DescriptorSetLayout Layout;
     public readonly DescriptorSet Set;
 
+    /// <summary>The table's layout and set as the GPU layer's ids, for passes that bind it through the layer.</summary>
+    public (GroupLayoutId Layout, BindGroupId Group) Group { get; }
+
     /// <summary>
     /// The textures, as many as <see cref="WantedTextures"/>, or fewer on a GPU that allows fewer descriptors in one
     /// set. MoltenVK allows 1212, so the table holds 955 textures there.
@@ -72,6 +75,7 @@ internal sealed unsafe class ResourceTable : IDisposable
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, maxTextures + MaxTextureArrays),
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 1));
         Set = context.AllocateSet(_pool, Layout);
+        Group = (gpu.Bridge.Adopt(Layout), gpu.Bridge.Adopt(Set));
         Textures = new BindlessSlots(_device, (Set, 0), (int)maxTextures, _samplers, "textures");
         TextureArrays = new BindlessSlots(_device, (Set, 2), (int)MaxTextureArrays, _samplers, "texture arrays");
 

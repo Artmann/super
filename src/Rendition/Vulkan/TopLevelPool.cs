@@ -53,8 +53,8 @@ internal sealed unsafe class TopLevelTarget : IDisposable
             var mesh = meshes(meshHandle);
             table[i] = new GpuTraceGeometry
             {
-                Vertices = mesh.Vertices.Address,
-                Indices = mesh.Indices.Address,
+                Vertices = mesh.Vertices().Address,
+                Indices = mesh.Indices().Address,
                 FirstIndex = part.FirstIndex,
                 Material = (uint)part.Material.Index,
                 TintRG = TraceEncoding.Half2(tint.X, tint.Y),

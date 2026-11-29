@@ -18,7 +18,7 @@ internal sealed unsafe class OverlayPass : IDisposable
     /// <summary>Quads past this are dropped. Each character of text is one quad.</summary>
     public const int MaxQuads = OverlayQuad.MaxPerFrame;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly ResourceTable _resources;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
@@ -26,11 +26,11 @@ internal sealed unsafe class OverlayPass : IDisposable
     private ImageGroup _atlasGroup;
     private GpuTexture? _atlas;
 
-    public OverlayPass((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, ResourceTable resources, int framesInFlight)
+    public OverlayPass(GpuDevice device, GpuFormat targetFormat, ResourceTable resources, int framesInFlight)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _resources = resources;
-        _buffers = new FrameBuffers(device.Gpu, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsage.Vertex);
+        _buffers = new FrameBuffers(device, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsage.Vertex);
         _atlasSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
 
@@ -42,7 +42,7 @@ internal sealed unsafe class OverlayPass : IDisposable
             FragmentShader = _gpu.CreateShader("overlay.frag"),
             Targets = [new ColorTargetState(targetFormat, BlendState.Premultiplied)],
             Vertices = [new VertexLayout(sizeof(OverlayQuad), PerInstance: true, Attributes())],
-            Groups = [default, _gpu.Bridge.Adopt(resources.Layout)],
+            Groups = [default, resources.Group.Layout],
         });
     }
 
@@ -92,7 +92,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         var screen = new Vector2(extent.Width, extent.Height);
         commands.BeginRenderPass([new ColorTarget(target, LoadOp.Load, default)], null);
         commands.SetPipeline(_pipeline);
-        commands.SetBindGroups([_atlasGroup.Id, _gpu.Bridge.Adopt(_resources.Set)]);
+        commands.SetBindGroups([_atlasGroup.Id, _resources.Group.Group]);
         commands.SetConstants(new ReadOnlySpan<byte>(&screen, sizeof(Vector2)));
         commands.SetVertexBuffer(0, _buffers[frameIndex], 0);
         commands.Draw(6, quadCount, 0, 0);

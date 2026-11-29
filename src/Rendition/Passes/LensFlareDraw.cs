@@ -12,7 +12,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class LensFlareDraw : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
     private RenderTarget _target;
@@ -20,7 +20,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     // Whether the target may hold something other than nothing ready to sample: a flare, or nothing at all yet.
     private bool _targetDirty = true;
 
-    public LensFlareDraw(VulkanGpu gpu, GroupLayoutId visibility, GpuExtent display)
+    public LensFlareDraw(GpuDevice gpu, GroupLayoutId visibility, GpuExtent display)
     {
         _gpu = gpu;
         _buffers = new FrameBuffers(gpu, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsage.Vertex);
@@ -99,7 +99,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
         list.BeginRenderPass([new ColorTarget(_target.Id, LoadOp.Clear, default)], null);
 
     // Half the picture's size, at least a pixel: the flare is soft, so a quarter of the pixels is plenty.
-    private static RenderTarget CreateTarget(VulkanGpu gpu, GpuExtent display)
+    private static RenderTarget CreateTarget(GpuDevice gpu, GpuExtent display)
     {
         var extent = new GpuExtent(Math.Max(display.Width / 2, 1u), Math.Max(display.Height / 2, 1u));
         return new RenderTarget(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);

@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -12,12 +11,12 @@ namespace Rendition;
 /// updates them with rays instead. Plans each frame's batch and records its update. See "Light probes" in
 /// docs/design.md.
 /// </summary>
-internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentMap environment, DescriptorKit kit, LightProbes.Sources sources)
+internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, DescriptorKit kit, LightProbes.Sources sources)
     : IDisposable
 {
     private readonly ProbeCapturePass _updatePass = new(device, kit.FrameGroup, sources.Resources, (kit.Linear, kit.Shadow));
     private readonly ProbeTracePass? _tracePass = sources.Tracing is not null && sources.Volume.Supported
-        ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout(), sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
+        ? new ProbeTracePass(device, FrameRing.Count, kit.FrameSetLayout(), sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
         : null;
     private ProbeSunShadow? _sun;
 
@@ -85,7 +84,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         Batch.Restart(Quality);
         SettledOnce = false;
         var materials = sources.Resources.Materials;
-        _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
+        _sun ??= new ProbeSunShadow(device, material => materials[material].Flags);
         _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
         _tracePass?.WriteSet(Volume, kit, environment);
         return true;

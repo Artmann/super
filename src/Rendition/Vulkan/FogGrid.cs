@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -11,12 +10,12 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class FogGrid : IDisposable
 {
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
+    private readonly GpuDevice _device;
     private readonly CellVolume _empty;
     private CellVolume[]? _injected;
     private CellVolume? _integrated;
 
-    public FogGrid((VulkanContext Context, VulkanGpu Gpu) device)
+    public FogGrid(GpuDevice device)
     {
         _device = device;
 

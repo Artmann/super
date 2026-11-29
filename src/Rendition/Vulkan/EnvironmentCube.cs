@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -10,7 +9,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class EnvironmentCube : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly TextureId _texture;
     private readonly ViewId[] _mips;
 
@@ -20,7 +19,7 @@ internal sealed class EnvironmentCube : IDisposable
     /// <summary>A cube view over every mip, for sampling.</summary>
     public ViewId Sampled { get; }
 
-    public EnvironmentCube(VulkanGpu gpu, uint size, uint mipCount)
+    public EnvironmentCube(GpuDevice gpu, uint size, uint mipCount)
     {
         _gpu = gpu;
         Size = size;

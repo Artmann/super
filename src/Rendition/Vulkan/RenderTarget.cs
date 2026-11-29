@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -11,7 +10,7 @@ namespace Rendition.Vulkan;
 internal sealed class RenderTarget : IDisposable
 {
     /// <summary>The layer that made the target.</summary>
-    public readonly VulkanGpu Gpu;
+    public readonly GpuDevice Gpu;
 
     /// <summary>The view of every layer and mip.</summary>
     public readonly ViewId Id;
@@ -31,7 +30,7 @@ internal sealed class RenderTarget : IDisposable
     public readonly TextureId Texture;
 
     /// <summary>Makes the target, ready to be sampled. A <paramref name="cube"/> one can be viewed as cubes too.</summary>
-    public RenderTarget(VulkanGpu gpu, GpuFormat format, GpuExtent extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
+    public RenderTarget(GpuDevice gpu, GpuFormat format, GpuExtent extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
     {
         Gpu = gpu;
         Format = format;

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -13,16 +12,16 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class FogStage
 {
-    private readonly VulkanContext _context;
+    private readonly GpuDevice _gpu;
     private readonly FrameSwitches _switches;
     private readonly VolumetricFogVolume _volume;
 
     // Whether the frame being recorded draws the volumetric fog.
     private bool _drawn;
 
-    public FogStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameSwitches switches)
+    public FogStage(GpuDevice device, DescriptorKit kit, FrameSwitches switches)
     {
-        _context = device.Context;
+        _gpu = device;
         _switches = switches;
         _volume = new VolumetricFogVolume(device, kit);
     }
@@ -42,7 +41,7 @@ internal sealed unsafe class FogStage
         if (!_volume.HasTargets && VolumetricFog.Pack(view.Weather.Fog, VolumesOf(view).Length, _switches.Off, _switches.UnderwaterReach(view)).X > 0f)
         {
             // The fog's volumes are made the first time it's drawn. Frames in flight bind the stand-in.
-            _context.WaitIdle();
+            _gpu.Queue.WaitIdle();
             _volume.SetSize(width, height, grid.CellSize, grid.Slices);
             return true;
         }
@@ -51,7 +50,7 @@ internal sealed unsafe class FogStage
         {
             // Switched off, the volumes are freed, and made again with no history if it's switched back on.
             // Frames in flight still read them. Flipping the switch is rare.
-            _context.WaitIdle();
+            _gpu.Queue.WaitIdle();
             _volume.Release();
             return true;
         }
@@ -59,7 +58,7 @@ internal sealed unsafe class FogStage
         if (_volume.HasTargets && _volume.Size != VolumetricFog.GridSize(width, height, grid.CellSize, grid.Slices))
         {
             // A new cell size or slice count remakes the grid, with no history. Frames in flight still read the old one.
-            _context.WaitIdle();
+            _gpu.Queue.WaitIdle();
             _volume.SetSize(width, height, grid.CellSize, grid.Slices);
             return true;
         }

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -53,7 +52,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
         public uint Samples;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly EnvironmentCube _source;
     private readonly (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) _targets;
 
@@ -78,7 +77,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
 
     /// <param name="uniforms">The Environment block and the physical sky's sky-view table, which environment.comp reads.</param>
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentPrefilter(VulkanGpu gpu, EnvironmentUniforms uniforms,
+    public EnvironmentPrefilter(GpuDevice gpu, EnvironmentUniforms uniforms,
         (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) targets, (SamplerId Repeat, ViewId View) weather)
     {
         _gpu = gpu;

@@ -52,8 +52,8 @@ public sealed class TopLevelTests(GpuFixture gpu)
         Assert.Equal(2, entries.Length);
         foreach (var entry in entries)
         {
-            Assert.Equal(gpuMesh.Vertices.Address, entry.Vertices);
-            Assert.Equal(gpuMesh.Indices.Address, entry.Indices);
+            Assert.Equal(gpuMesh.Vertices().Address, entry.Vertices);
+            Assert.Equal(gpuMesh.Indices().Address, entry.Indices);
             Assert.Equal(0u, entry.FirstIndex);
             Assert.Equal((uint)gpu.Matte.Index, entry.Material);
         }

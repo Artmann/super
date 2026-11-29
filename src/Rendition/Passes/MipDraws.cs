@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -16,7 +15,7 @@ internal readonly record struct MipImage(GpuFormat Format, GpuExtent Extent, uin
 /// </summary>
 internal sealed class MipDraws : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FullscreenPass _pass;
     private readonly uint _mips;
 
@@ -33,7 +32,7 @@ internal sealed class MipDraws : IDisposable
     /// Makes the views of <paramref name="image"/>'s mips to draw them. With <paramref name="copyFrom"/>, a view of a
     /// picture the size of the first mip, <see cref="Record"/> copies that into the first mip of the first layer first.
     /// </summary>
-    public MipDraws(VulkanGpu gpu, MipImage image, ViewId copyFrom = default)
+    public MipDraws(GpuDevice gpu, MipImage image, ViewId copyFrom = default)
     {
         _gpu = gpu;
         _mips = image.Mips;

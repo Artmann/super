@@ -63,7 +63,7 @@ internal sealed class EnvironmentMap : IDisposable
     public bool Unfinished => _prefilter.Unfinished;
 
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentMap(VulkanGpu gpu, (SamplerId Repeat, ViewId View) weather)
+    public EnvironmentMap(GpuDevice gpu, (SamplerId Repeat, ViewId View) weather)
     {
         _cubes = (
             new EnvironmentCube(gpu, ReflectionSize, ReflectionMips),

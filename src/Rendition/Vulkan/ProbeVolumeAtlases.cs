@@ -28,7 +28,7 @@ internal sealed class ProbeVolumeAtlases : IDisposable
     /// </summary>
     public const int StagedTileBytes = (IrradianceTexels + 2) * (IrradianceTexels + 2) * 16 + (DepthTexels + 2) * (DepthTexels + 2) * 8;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     // Each atlas with the bytes one of its layers takes.
     private readonly ((TextureId Id, int LayerBytes) Irradiance, (TextureId Id, int LayerBytes) Depth) _atlases;
     private readonly int[] _ids;
@@ -37,7 +37,7 @@ internal sealed class ProbeVolumeAtlases : IDisposable
     /// Makes atlases of <paramref name="grid"/> tiles in each layer, all cleared, with <paramref name="stagingSlots"/>
     /// staging slots. With <paramref name="storage"/> compute shaders can write them. Waits for the GPU.
     /// </summary>
-    public ProbeVolumeAtlases(VulkanGpu gpu, (int Columns, int Rows) grid, int stagingSlots, bool storage)
+    public ProbeVolumeAtlases(GpuDevice gpu, (int Columns, int Rows) grid, int stagingSlots, bool storage)
     {
         _gpu = gpu;
         (Columns, Rows) = grid;
@@ -96,7 +96,7 @@ internal sealed class ProbeVolumeAtlases : IDisposable
     {
         ClearAtlas(_atlases.Irradiance);
         ClearAtlas(_atlases.Depth);
-        _gpu.Bridge.FlushWrites();
+        _gpu.Queue.Flush();
         CascadesWritten = false;
     }
 
@@ -151,7 +151,7 @@ internal sealed class ProbeVolumeAtlases : IDisposable
     {
         var description = new TextureDescription(width, height, format,
             TextureUsage.CopySource | TextureUsage.CopyDestination | (storage ? TextureUsage.Storage : 0)) { Layers = Layers };
-        var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateStored(description);
+        var id = _gpu.CreateTexture(description with { Stored = !storage });
         return ((id, GpuFormats.Size(format, width, height)), _gpu.CreateView(id, default));
     }
 

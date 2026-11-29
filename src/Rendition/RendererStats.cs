@@ -8,14 +8,14 @@ namespace Rendition;
 /// </summary>
 public sealed class RendererStats
 {
-    private readonly VulkanContext _context;
+    private readonly (Func<(long Used, long Reserved)> Memory, Func<int> IdleWaits) _device;
     private readonly GpuTimer _gpuTimer;
     private readonly GpuWorkCounter? _gpuWork;
     private readonly Func<string?> _upscalerVersion;
 
-    internal RendererStats(VulkanContext context, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
+    internal RendererStats((Func<(long Used, long Reserved)> Memory, Func<int> IdleWaits) device, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
     {
-        _context = context;
+        _device = device;
         _gpuTimer = gpuTimer;
         _gpuWork = gpuWork;
         _upscalerVersion = upscalerVersion;
@@ -59,11 +59,11 @@ public sealed class RendererStats
     /// GPU memory the renderer holds: the bytes in use, and the bytes taken from the device, which also counts the
     /// free room in its memory blocks.
     /// </summary>
-    public (long Used, long Reserved) GpuMemoryBytes => ((long)_context.Memory.UsedBytes, (long)_context.Memory.ReservedBytes);
+    public (long Used, long Reserved) GpuMemoryBytes => _device.Memory();
 
     /// <summary>
     /// How many times the renderer has stopped until the GPU had nothing left to do, as it must to swap out
     /// something a frame in flight still reads. A frame that does is a hitch, so profiles count them.
     /// </summary>
-    public int GpuIdleWaits => _context.Waits.WaitIdleCount;
+    public int GpuIdleWaits => _device.IdleWaits();
 }

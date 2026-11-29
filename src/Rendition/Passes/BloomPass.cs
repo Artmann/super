@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -10,7 +9,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class BloomLevels : IDisposable
 {
-    public BloomLevels(VulkanGpu gpu, GpuExtent extent, int levels)
+    public BloomLevels(GpuDevice gpu, GpuExtent extent, int levels)
     {
         Down = new RenderTarget[levels];
         Up = new RenderTarget[levels - 1];
@@ -42,7 +41,7 @@ internal sealed class BloomLevels : IDisposable
         }
     }
 
-    private static RenderTarget Create(VulkanGpu gpu, GpuExtent extent) =>
+    private static RenderTarget Create(GpuDevice gpu, GpuExtent extent) =>
         new(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
 }
 
@@ -54,7 +53,7 @@ internal sealed class BloomPass : IDisposable
 {
     private const int Levels = 5;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly FullscreenPass _downPass;
     private readonly FullscreenPass _upPass;
     private readonly ImageGroup[] _downGroups = new ImageGroup[Levels];
@@ -63,7 +62,7 @@ internal sealed class BloomPass : IDisposable
 
     public ViewId Result => _levels.Up[0].Id;
 
-    public BloomPass(VulkanGpu gpu, ViewId hdr, GpuExtent extent)
+    public BloomPass(GpuDevice gpu, ViewId hdr, GpuExtent extent)
     {
         _gpu = gpu;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));

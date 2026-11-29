@@ -22,7 +22,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     private static readonly string[] ImageNames =
         ["depthTexture", "shadowCompareTexture", "irradianceTexture", "reflectionTexture", "backgroundTexture"];
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly GroupLayoutId _groupLayout;
 
     // The pipeline, the group of what it reads and each frame's buffer; see Bind.
@@ -40,7 +40,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass(VulkanGpu gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler)
+    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler)
     {
         _gpu = gpu;
         _vertices = new FrameBuffers(_gpu, framesInFlight, (long)MaxParticles * sizeof(Particle), BufferUsage.Vertex);
@@ -53,7 +53,7 @@ internal sealed unsafe class ParticlePass : IDisposable
 
     // Each particle is one instance of the vertex buffer, blended over the lit picture. Depth is attached, for glass,
     // but never tested: the fragment shader fades a puff near surfaces itself.
-    private static PipelineId CreatePipeline(VulkanGpu gpu, GroupLayoutId[] groups)
+    private static PipelineId CreatePipeline(GpuDevice gpu, GroupLayoutId[] groups)
     {
         VertexAttribute[] attributes =
         [

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -20,7 +19,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
     // The trace's images, the average's, and the blur's: across from the trace or the average, then down.
     private readonly ImageGroup[] _groups;
 
-    public OcclusionStage(VulkanGpu gpu, DescriptorKit kit)
+    public OcclusionStage(GpuDevice gpu, DescriptorKit kit)
     {
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));

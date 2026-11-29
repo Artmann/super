@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -72,12 +74,14 @@ internal sealed unsafe class ProbeTracePass : IDisposable
     private readonly PipelineLayout _pipelineLayout;
     private readonly LivePipeline _pipeline;
 
+    /// <param name="gpu">The Vulkan device; tracing runs only on Vulkan.</param>
     /// <param name="framesInFlight">One scene set and one buffer of probes is kept per frame in flight.</param>
     /// <param name="frameSetLayout">Set 0: the frame's uniforms and lights.</param>
     /// <param name="resources">Set 1: the resource table's textures and materials.</param>
     /// <param name="capacity">The most probes one batch can have.</param>
-    public ProbeTracePass(VulkanContext context, int framesInFlight, DescriptorSetLayout frameSetLayout, ResourceTable resources, int capacity)
+    public ProbeTracePass(GpuDevice gpu, int framesInFlight, DescriptorSetLayout frameSetLayout, ResourceTable resources, int capacity)
     {
+        var context = ((VulkanGpu)gpu).Bridge.Context;
         _context = context;
         _resources = resources;
         _capacity = capacity;

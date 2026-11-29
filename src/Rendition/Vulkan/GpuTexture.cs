@@ -10,7 +10,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class GpuTexture : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
 
     public readonly TextureId Id;
     public readonly ViewId WholeView;
@@ -21,23 +21,23 @@ internal sealed class GpuTexture : IDisposable
     public readonly GpuFormat Format;
 
     /// <summary>A single 2D texture, filled right away. Waits for the GPU.</summary>
-    public GpuTexture(VulkanGpu gpu, TextureData data)
+    public GpuTexture(GpuDevice gpu, TextureData data)
         : this(gpu, DescriptionOf(data, 1))
     {
         Write([data]);
-        gpu.Bridge.FlushWrites();
+        gpu.Queue.Flush();
     }
 
     /// <summary>A 2D array of same-sized layers, filled right away. Waits for the GPU.</summary>
-    public GpuTexture(VulkanGpu gpu, ReadOnlySpan<TextureData> layers)
+    public GpuTexture(GpuDevice gpu, ReadOnlySpan<TextureData> layers)
         : this(gpu, DescriptionOf(layers[0], layers.Length), new ViewDescription(Array: true))
     {
         Write(layers);
-        gpu.Bridge.FlushWrites();
+        gpu.Queue.Flush();
     }
 
     /// <summary>A cube of six same-sized square faces in Vulkan's order, filled right away. Waits for the GPU.</summary>
-    public static GpuTexture Cube(VulkanGpu gpu, ReadOnlySpan<TextureData> faces)
+    public static GpuTexture Cube(GpuDevice gpu, ReadOnlySpan<TextureData> faces)
     {
         if (faces.Length != 6)
         {
@@ -46,7 +46,7 @@ internal sealed class GpuTexture : IDisposable
 
         var texture = new GpuTexture(gpu, DescriptionOf(faces[0], 6) with { Cube = true }, new ViewDescription { Cube = true });
         texture.Write(faces);
-        gpu.Bridge.FlushWrites();
+        gpu.Queue.Flush();
         return texture;
     }
 
@@ -54,7 +54,7 @@ internal sealed class GpuTexture : IDisposable
     /// An empty texture made as <paramref name="description"/>, which copies can always fill, seen through
     /// <paramref name="view"/>. Fill it with <see cref="Write"/> or <see cref="WriteRows"/>.
     /// </summary>
-    public GpuTexture(VulkanGpu gpu, in TextureDescription description, in ViewDescription view = default)
+    public GpuTexture(GpuDevice gpu, in TextureDescription description, in ViewDescription view = default)
     {
         _gpu = gpu;
         Id = gpu.CreateTexture(description with { Usage = description.Usage | TextureUsage.CopyDestination });
@@ -83,7 +83,7 @@ internal sealed class GpuTexture : IDisposable
 
     /// <summary>
     /// Writes every layer's mips, which must match the texture's size and mips, on the next frame, or sooner with
-    /// <see cref="VulkanBridge.FlushWrites"/>.
+    /// <see cref="GpuQueue.Flush"/>.
     /// </summary>
     public void Write(ReadOnlySpan<TextureData> layers)
     {
@@ -123,7 +123,7 @@ internal sealed class GpuTexture : IDisposable
     /// Drops the writes still waiting for the texture, for one nothing will sample again but that is let go of only once
     /// the frames in flight are done, after the next frame would have copied into it.
     /// </summary>
-    public void DropWrites() => _gpu.Bridge.DropWrites(Id);
+    public void DropWrites() => _gpu.Queue.DropWrites(Id);
 
     public void Dispose() => _gpu.Destroy(Id);
 

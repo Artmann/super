@@ -17,7 +17,7 @@ public sealed class Renderer : IDisposable
         var stages = new FrameStages(stores, lights, first.Scene, first.Window.Format);
         var targets = new FrameTargets(stores, (lights, stages), first);
         FrameParts = new FrameParts(stores, lights, stages, targets);
-        Stats = new RendererStats(stores.Context, stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
+        Stats = new RendererStats((() => stores.Vulkan?.Memory ?? (0, 0), () => stores.Vulkan?.IdleWaits ?? 0), stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
         targets.WriteDescriptors();
 
         (Baking, Assets) = AssetsAndBakes.Make(FrameParts);
@@ -40,7 +40,7 @@ public sealed class Renderer : IDisposable
     internal FrameDrawer FrameDrawer { get; }
 
     /// <summary>Vulkan validation messages so far. Always zero when validation is off.</summary>
-    public int ValidationErrors => FrameParts.SceneStores.Context.Validation?.Errors ?? 0;
+    public int ValidationErrors => FrameParts.SceneStores.Vulkan?.ValidationErrors ?? 0;
 
     /// <summary>
     /// Why <see cref="GpuInfo.CanTrace"/> is false for <see cref="Gpu"/>, such as "no VK_KHR_ray_query", or null when
@@ -152,6 +152,6 @@ public sealed class Renderer : IDisposable
         // Before the stores, since the targets are textures the GPU layer made.
         FrameParts.FrameTargets.Dispose();
         stores.DisposeStores();
-        stores.Context.Dispose();
+        stores.Vulkan?.Context.Dispose();
     }
 }

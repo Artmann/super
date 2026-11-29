@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -66,12 +65,12 @@ internal sealed unsafe class InstanceBuffer : IDisposable
 {
     private const int StartingCapacity = 4096;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private CpuBuffer _buffer;
     private CpuBuffer _previous;
     private CpuBuffer _lightmaps;
 
-    public InstanceBuffer(VulkanGpu gpu)
+    public InstanceBuffer(GpuDevice gpu)
     {
         _gpu = gpu;
         (_buffer, _previous, _lightmaps) = Create(gpu, StartingCapacity);

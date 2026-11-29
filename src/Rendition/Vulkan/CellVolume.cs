@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -12,7 +11,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class CellVolume : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
 
     /// <summary>The volume's texture, which can be copied out of.</summary>
     public readonly TextureId Texture;
@@ -21,7 +20,7 @@ internal sealed class CellVolume : IDisposable
     public readonly ViewId Id;
 
     /// <summary>Makes a volume this many cells across, down and deep, cleared to <paramref name="clear"/>. Waits for the GPU.</summary>
-    public CellVolume((VulkanContext Context, VulkanGpu Gpu) device, (int X, int Y, int Z) size, Vector4 clear)
+    public CellVolume(GpuDevice device, (int X, int Y, int Z) size, Vector4 clear)
         : this(device, size)
     {
         var slice = new Half[size.X * size.Y * 4];
@@ -35,14 +34,14 @@ internal sealed class CellVolume : IDisposable
             WriteSlice(z, slice);
         }
 
-        _gpu.Bridge.FlushWrites();
+        _gpu.Queue.Flush();
     }
 
     /// <summary>
     /// Makes a volume this many cells across, down and deep, filled with <paramref name="cells"/>: four halves a cell,
     /// across first, then down, then deep. Waits for the GPU.
     /// </summary>
-    public CellVolume((VulkanContext Context, VulkanGpu Gpu) device, (int X, int Y, int Z) size, ReadOnlySpan<Half> cells)
+    public CellVolume(GpuDevice device, (int X, int Y, int Z) size, ReadOnlySpan<Half> cells)
         : this(device, size)
     {
         int expected = size.X * size.Y * size.Z * 4;
@@ -57,12 +56,12 @@ internal sealed class CellVolume : IDisposable
             WriteSlice(z, cells.Slice(z * slice, slice));
         }
 
-        _gpu.Bridge.FlushWrites();
+        _gpu.Queue.Flush();
     }
 
-    private CellVolume((VulkanContext Context, VulkanGpu Gpu) device, (int X, int Y, int Z) size)
+    private CellVolume(GpuDevice device, (int X, int Y, int Z) size)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         Texture = _gpu.CreateTexture(new TextureDescription(size.X, size.Y, GpuFormat.Rgba16Float,
             TextureUsage.Storage | TextureUsage.CopyDestination | TextureUsage.CopySource) { Layers = size.Z, Volume = true });
         Id = _gpu.CreateView(Texture, default);

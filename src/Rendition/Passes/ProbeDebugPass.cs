@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -20,13 +19,13 @@ internal sealed class ProbeDebugPass : IDisposable
     /// <summary>Vertices in one sphere: two triangles for each quad of its segments and rings.</summary>
     public const uint VerticesPerSphere = Segments * Rings * 6;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly PipelineId _pipeline;
 
     /// <param name="gpu">The GPU layer.</param>
     /// <param name="frameSetLayout">Group 0: the frame's uniforms, which say where the probes are.</param>
     /// <param name="lightingGroup">Group 1: the lighting pass's textures, among them the probe atlases.</param>
-    public ProbeDebugPass(VulkanGpu gpu, GroupLayoutId frameSetLayout, GroupLayoutId lightingGroup)
+    public ProbeDebugPass(GpuDevice gpu, GroupLayoutId frameSetLayout, GroupLayoutId lightingGroup)
     {
         _gpu = gpu;
 

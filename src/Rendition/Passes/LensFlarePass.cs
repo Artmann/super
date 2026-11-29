@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -19,7 +18,7 @@ internal sealed class LensFlarePass : IDisposable
     private int _slot;
     private float _aspect = 1f;
 
-    public LensFlarePass(VulkanGpu gpu, SamplerId depthSampler, GpuExtent display)
+    public LensFlarePass(GpuDevice gpu, SamplerId depthSampler, GpuExtent display)
     {
         _visibility = new LensFlareVisibility(gpu, depthSampler);
         _draw = new LensFlareDraw(gpu, _visibility.Layout, display);

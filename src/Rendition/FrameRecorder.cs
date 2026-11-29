@@ -28,7 +28,7 @@ internal sealed unsafe class FrameRecorder(
         {
             // After the uploads, so a mesh made this frame is traced this frame. From here until the submit below,
             // nothing may destroy or change a material: see RayTracing.TopLevel.
-            traced = stores.Tracing!.TopLevel(stores.Gpu.Native(list), stages.TraceScene!.Collect(draws.Scene));
+            traced = stores.Tracing!.TopLevel(stores.Vulkan!.Gpu.Native(list), stages.TraceScene!.Collect(draws.Scene));
         }
 
         int overlayQuads = stages.FinishStage.UploadOverlay(view.Extras.Overlay);
@@ -178,7 +178,7 @@ internal sealed unsafe class FrameRecorder(
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(stores.Gpu.Native(list), stores.Ring.Index, scene, (stores.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
+        parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
         timer.Mark(list);
         timer.Mark(list);
         timer.Mark(list);

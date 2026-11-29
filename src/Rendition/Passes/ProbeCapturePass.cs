@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -28,7 +27,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         public Vector4 Probe;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
@@ -40,16 +39,16 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly List<Vector3> _positions = [];
 
     public ProbeCapturePass(
-        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources,
+        GpuDevice device, GroupLayoutId frame, ResourceTable resources,
         (SamplerId Linear, SamplerId Shadow) samplers)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
 
-        _lights = new LitCaptureGroup(device.Gpu, samplers, "probeSunShadow", environment: false);
-        _list = new SceneList(device.Gpu, frame, resources, _lights.Layout, CaptureConstantsSize);
+        _lights = new LitCaptureGroup(device, samplers, "probeSunShadow", environment: false);
+        _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
-        _pipelines.Add(CapturePipelines(device.Gpu, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
+        _pipelines.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
     }
 
     /// <summary>How many bytes of constants a capture's draws set: the scene's, then the probe's.</summary>
@@ -61,7 +60,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
-        VulkanGpu gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
+        GpuDevice gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
     {
         return list.Make(new RenderPipelineDescription
         {

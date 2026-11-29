@@ -9,6 +9,12 @@ internal sealed class VulkanQueue(VulkanContext context, VulkanGpu gpu) : GpuQue
 
     public override void SubmitNow(Action<CommandList> record) => gpu.RecordLikeAFrame(context, record);
 
+    public override void Flush() => gpu.Bridge.FlushWrites();
+
+    public override void DropWrites(TextureId texture) => gpu.Bridge.DropWrites(texture);
+
+    public override void DropWrites(BufferId buffer) => gpu.Bridge.DropWrites(buffer);
+
     public override void WaitFrame(int slot) => gpu.Bridge.Frames.Wait(slot);
 
     public override CommandList BeginFrame(int slot, List<IDisposable> retire) => gpu.Bridge.Frames.Begin(slot, retire);

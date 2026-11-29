@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -8,7 +7,7 @@ namespace Rendition.Passes;
 /// What the transparent pass draws over: Hdr, with depth attached read-only, and the copy of the scene glass looks
 /// through, drawn with its mips. All are textures of the GPU layer, which moves them between the passes.
 /// </summary>
-internal sealed class TransparentTargets(VulkanGpu gpu) : IDisposable
+internal sealed class TransparentTargets(GpuDevice gpu) : IDisposable
 {
     // What copies Hdr into the scene copy and halves it, for the targets it was made for. Remade with them.
     private (RenderTarget? For, MipDraws? Draws) _copy;
