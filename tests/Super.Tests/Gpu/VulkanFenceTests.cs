@@ -136,7 +136,6 @@ public class VulkanFenceTests
         "Vulkan/ExposureMeter.cs",
         "Vulkan/FogGrid.cs",
         "Vulkan/GpuTexture.cs",
-        "Vulkan/GpuTimer.cs",
         "Vulkan/GradeLut.cs",
         "Vulkan/InstanceBuffer.cs",
         "Vulkan/MaterialTable.cs",

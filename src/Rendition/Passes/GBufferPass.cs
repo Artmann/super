@@ -97,7 +97,7 @@ internal sealed class GBufferPass : IDisposable
     /// first round and the decals left in the targets, so where they stand in front of a decal they cover it.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
+        CommandList list, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
         DetailView? depthFirst = null)
     {
         if (depthFirst is { } view)
@@ -112,10 +112,10 @@ internal sealed class GBufferPass : IDisposable
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
         into.Commands.EndPass();
-        _list.Play(cmd);
+        _list.Play(_gpu.Native(list));
         if (pass != ScenePass.OpaqueAfterDecals)
         {
-            Grass?.RecordBlades(cmd, frameSet, (_targets, targets));
+            Grass?.RecordBlades(list, frameSet, (_targets, targets));
         }
     }
 

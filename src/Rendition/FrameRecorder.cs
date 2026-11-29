@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Passes;
@@ -40,7 +41,7 @@ internal sealed unsafe class FrameRecorder(
         stages.Grass.Upload();
         if (timed)
         {
-            stages.GpuTimer.Begin(Native(list), stores.Ring.Index);
+            stages.GpuTimer.Begin(list, stores.Ring.Index);
         }
 
         RecordBeforePasses(list, frame.Set);
@@ -48,7 +49,7 @@ internal sealed unsafe class FrameRecorder(
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         stages.PostStage.StepExposure(view, stores.Switches.Off);
         RecordFrame(list, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
-        stages.GpuTimer.End(Native(list));
+        stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
 
@@ -61,11 +62,11 @@ internal sealed unsafe class FrameRecorder(
         // bake slice recorded before it traces last frame's sky, a frame behind, which the timer leaves out of the
         // "Sky" pass.
         parts.SceneLighting.EnvironmentSky.RecordFrame(Native(list));
-        stages.GpuTimer.Mark(Native(list));
+        stages.GpuTimer.Mark(list);
 
         // The grass's blades, scattered before the shadows and the G-buffer draw them.
         stages.Grass.Record(Native(list), frameSet);
-        stages.GpuTimer.Mark(Native(list));
+        stages.GpuTimer.Mark(list);
     }
 
     /// <summary>
@@ -80,7 +81,7 @@ internal sealed unsafe class FrameRecorder(
         // The chunk bakes no copy named this frame are let go once it is done.
         baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.
-        baking.Background.Slicer.RecordSlice(Native(list));
+        baking.Background.Slicer.RecordSlice(list);
         return list;
     }
 
@@ -88,7 +89,7 @@ internal sealed unsafe class FrameRecorder(
     /// Plays what the frame's list holds into its command buffer and returns the buffer, for the work still recorded
     /// into one. See <see cref="Gpu.Vulkan.VulkanFrames.Native"/>.
     /// </summary>
-    private CommandBuffer Native(CommandList list) => parts.SceneStores.Gpu.Bridge.Frames.Native(list);
+    private CommandBuffer Native(CommandList list) => parts.SceneStores.Gpu.Native(list);
 
     private void RecordFrame(CommandList list, DescriptorSet frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
     {
@@ -100,9 +101,9 @@ internal sealed unsafe class FrameRecorder(
         RecordScene(list, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         stages.ResolveStage.Record(Native(list), frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
-        stages.GpuTimer.Mark(Native(list));
-        stages.PostStage.Record(Native(list), frameSet, gBuffer, display);
-        stages.FinishStage.Record(Native(list), frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
+        stages.GpuTimer.Mark(list);
+        stages.PostStage.Record(list, frameSet, gBuffer, display);
+        stages.FinishStage.Record(list, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
     }
 
     /// <summary>
@@ -125,17 +126,17 @@ internal sealed unsafe class FrameRecorder(
 
         lights.SunShadows.Record(Native(list), frameSet, instances);
         lights.LocalLightShadows.RecordTiles(Native(list), frameSet, instances);
-        stages.GpuTimer.Mark(Native(list));
+        stages.GpuTimer.Mark(list);
         lights.SunShadows.Finish(Native(list), frameSet, stages.Grass);
-        stages.GpuTimer.Mark(Native(list));
+        stages.GpuTimer.Mark(list);
         RecordLightSetup(list, frameSet, draws, instances);
-        stages.OpaqueStage.Record(Native(list), gBuffer, frameSet, draws.Camera,
+        stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView));
 
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
-        stages.GpuTimer.Mark(Native(list));
+        stages.GpuTimer.Mark(list);
 
-        stages.OcclusionStage.Record(Native(list), gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.OcclusionStage.Record(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
 
         if (stores.Switches.TraceView && draws.Traced is { } scene)
         {
@@ -143,9 +144,9 @@ internal sealed unsafe class FrameRecorder(
             return;
         }
 
-        stages.LightingStage.RecordReflections(Native(list), gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.LightingStage.RecordLighting(Native(list), gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.BlendStage.Record(Native(list), gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingGroup));
+        stages.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingGroup));
     }
 
     /// <summary>
@@ -158,31 +159,31 @@ internal sealed unsafe class FrameRecorder(
 
         // After the lights' tiles, which the probes' captures read for point and spot light shadows.
         lights.LightProbes.Record(Native(list), frameSet, draws.Scene, instances, draws.Traced);
-        timer.Mark(Native(list));
+        timer.Mark(list);
 
         // After the light probes, whose light the capture's surfaces take.
         lights.FrameReflectionCapture.Record(Native(list), frameSet, draws.Scene, instances);
-        timer.Mark(Native(list));
+        timer.Mark(list);
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.
         lights.Planar.Record(Native(list), frameSet, instances);
-        timer.Mark(Native(list));
+        timer.Mark(list);
 
         if (lights.LocalLightShadows.ClustersNeeded)
         {
             lights.LocalLightShadows.RecordClusters(Native(list), frameSet);
         }
 
-        timer.Mark(Native(list));
+        timer.Mark(list);
 
         // The clouds need the sky's tables, and the fog and the lighting pass their shadow map and picture.
         lights.CloudStage.Record(Native(list), frameSet);
-        timer.Mark(Native(list));
+        timer.Mark(list);
 
         // The fog's air needs the shadow maps and the light lists, and the lighting pass needs the fog.
         lights.FogStage.Record(Native(list), frameSet);
 
-        timer.Mark(Native(list));
+        timer.Mark(list);
     }
 
     /// <summary>
@@ -192,13 +193,13 @@ internal sealed unsafe class FrameRecorder(
     private void RecordTraceView(CommandList list, GBuffer targets, DescriptorSet frameSet, TopLevelStructure scene)
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
-        timer.Mark(Native(list));
+        timer.Mark(list);
         parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (frameSet, stores.Resources.Set), (targets.Hdr, targets.Extent));
-        timer.Mark(Native(list));
-        timer.Mark(Native(list));
+        timer.Mark(list);
+        timer.Mark(list);
         stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
-        timer.Mark(Native(list));
+        timer.Mark(list);
     }
 }

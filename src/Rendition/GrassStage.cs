@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -208,9 +209,9 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the scattered blades in a pass of their own over what the G-buffer's draws left in it. Marks the timer
     /// before and after, with grass or without, so the G-buffer's draws and the blades are each timed as a pass.
     /// </summary>
-    public void RecordBlades(CommandBuffer cmd, DescriptorSet frameSet, (GBufferTargets Targets, GBuffer GBuffer) into)
+    public void RecordBlades(CommandList list, DescriptorSet frameSet, (GBufferTargets Targets, GBuffer GBuffer) into)
     {
-        timer.Mark(cmd);
+        timer.Mark(list);
         if (Active)
         {
             _list.Reset();
@@ -223,10 +224,10 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             }
 
             _list.EndPass();
-            stores.Gpu.Bridge.Play(_list, cmd);
+            stores.Gpu.Bridge.Play(_list, stores.Gpu.Native(list));
         }
 
-        timer.Mark(cmd);
+        timer.Mark(list);
     }
 
     /// <summary>

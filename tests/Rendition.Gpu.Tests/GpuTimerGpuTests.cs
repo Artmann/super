@@ -13,20 +13,18 @@ public sealed class GpuTimerGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var device = new VulkanGpu(gpu.Context);
         using var timer = new GpuTimer(device, 1, ["Pass"]);
-        gpu.Context.SubmitAndWait(cmd =>
-        {
-            timer.Begin(cmd, 0);
-            timer.Mark(cmd);
-            timer.End(cmd);
-        });
+        var list = new CommandList();
+        timer.Begin(list, 0);
+        timer.Mark(list);
+        timer.End(list);
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(list, cmd));
         Assert.True(timer.Collect(0));
 
         // The pass's closing mark is left out, so its second query still holds the first frame's time.
-        gpu.Context.SubmitAndWait(cmd =>
-        {
-            timer.Begin(cmd, 0);
-            timer.End(cmd);
-        });
+        list.Reset();
+        timer.Begin(list, 0);
+        timer.End(list);
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(list, cmd));
 
         Assert.False(timer.Collect(0));
         Assert.Equal(errors, gpu.ValidationErrors);

@@ -13,6 +13,7 @@ namespace Rendition;
 internal sealed class PostStage
 {
     private readonly GpuTimer _timer;
+    private readonly VulkanGpu _gpu;
     private readonly DepthOfFieldPass _depthOfField;
     private readonly BloomPass _bloom;
     private readonly ExposureClock _clock = new();
@@ -23,6 +24,7 @@ internal sealed class PostStage
     {
         var context = device.Context;
         _timer = timer;
+        _gpu = device.Gpu;
         _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
         Flare = new LensFlarePass(device.Gpu, kit.Nearest, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
@@ -64,7 +66,7 @@ internal sealed class PostStage
         _clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
 
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
+    public void Record(CommandList list, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
@@ -72,33 +74,33 @@ internal sealed class PostStage
         // and the meter read the blurred picture. Probe captures never come here, so they stay sharp.
         if (_taken.Lens is { } lens)
         {
-            _depthOfField.Record(cmd, frameSet, source, lens);
+            _depthOfField.Record(_gpu.Native(list), frameSet, source, lens);
         }
 
-        _timer.Mark(cmd);
+        _timer.Mark(list);
         // Timed together: bloom and the flare are both light added onto the picture, which the tonemap reads.
         // The soft blur reads bloom's blur, so bloom runs for it even with the glow off.
-        _bloom.Record(cmd, _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
-        Flare.Record(cmd);
-        _timer.Mark(cmd);
+        _bloom.Record(_gpu.Native(list), _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
+        Flare.Record(_gpu.Native(list));
+        _timer.Mark(list);
 
         // Painted after bloom, which keeps the unpainted picture's glow, and before the meter and the tonemap.
         if (Paint.Painting)
         {
-            Paint.Record(cmd, (frameSet, Meter.Group), source);
+            Paint.Record(_gpu.Native(list), (frameSet, Meter.Group), source);
         }
 
-        _timer.Mark(cmd);
+        _timer.Mark(list);
 
         // Metered from the lit frame before bloom. Its time counts towards the tonemap's.
         if (_clock.Step is { } exposureStep)
         {
-            Meter.Record(cmd, exposureStep);
+            Meter.Record(_gpu.Native(list), exposureStep);
         }
 
-        Grade.Record(cmd, frameSet);
-        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
-        _timer.Mark(cmd);
+        Grade.Record(_gpu.Native(list), frameSet);
+        _tonemap.Record(_gpu.Native(list), targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
+        _timer.Mark(list);
     }
 
     /// <summary>

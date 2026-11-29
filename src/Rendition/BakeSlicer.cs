@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Rendition.Gpu.Vulkan;
+using Rendition.Gpu;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -39,11 +40,11 @@ internal sealed class BakeSlicer(
     }
 
     /// <summary>
-    /// Records the running bake's next slice into the frame's command buffer, between timestamps, with as many trace
+    /// Records the running bake's next slice into the frame's command list, between timestamps, with as many trace
     /// passes as the last measured slice says fit the budget. Skips the frame while a step's readback is still on its
     /// way, and while the last bake still holds the baker's pages.
     /// </summary>
-    public void RecordSlice(CommandBuffer cmd)
+    public void RecordSlice(CommandList list)
     {
         Timer.Untimed(ring.Index);
         if (Running is not SteppingBake { Job: var job } stepping || ring.FramesSubmitted < stepping.ReadyAt
@@ -55,13 +56,13 @@ internal sealed class BakeSlicer(
         bool timed = Timer.CanTime;
         if (timed)
         {
-            Timer.Begin(cmd, ring.Index);
+            Timer.Begin(list, ring.Index);
         }
 
         BakeStepResult result;
         try
         {
-            if (!TryStep(cmd, stepping, out result))
+            if (!TryStep(gpu.Bridge.Frames.Native(list), stepping, out result))
             {
                 return;
             }
@@ -70,7 +71,7 @@ internal sealed class BakeSlicer(
         {
             if (timed)
             {
-                Timer.End(cmd);
+                Timer.End(list);
             }
         }
 
@@ -211,12 +212,12 @@ internal sealed class BakeSlicer(
         /// <summary>Marks a frame slot as recording no timed slice.</summary>
         public void Untimed(int slot) => _timed[slot] = false;
 
-        public void Begin(CommandBuffer cmd, int slot) => _timer.Begin(cmd, slot);
+        public void Begin(CommandList list, int slot) => _timer.Begin(list, slot);
 
-        public void End(CommandBuffer cmd)
+        public void End(CommandList list)
         {
-            _timer.Mark(cmd);
-            _timer.End(cmd);
+            _timer.Mark(list);
+            _timer.End(list);
         }
 
         /// <summary>Keeps what a frame slot's slice ran, for <see cref="Measure"/> once its fence has passed.</summary>

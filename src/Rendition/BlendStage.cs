@@ -17,6 +17,7 @@ internal sealed unsafe class BlendStage
     private readonly DescriptorKit _kit;
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
+    private readonly VulkanGpu _gpu;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
     private readonly TransparentPass _transparentPass;
@@ -32,6 +33,7 @@ internal sealed unsafe class BlendStage
     {
         var context = device.Context;
         _api = context.Api;
+        _gpu = device.Gpu;
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
@@ -66,9 +68,11 @@ internal sealed unsafe class BlendStage
     /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
+        CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
+        // Nothing goes on the list until the timer's mark at the end, so the passes record into its buffer.
+        var cmd = _gpu.Native(list);
         _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
@@ -93,7 +97,7 @@ internal sealed unsafe class BlendStage
         }
 
         _api.EndColorTarget(cmd, targets.Hdr.Image);
-        _timer.Mark(cmd);
+        _timer.Mark(list);
     }
 
     /// <summary>

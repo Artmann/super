@@ -20,7 +20,6 @@ internal sealed unsafe class FinishStage
     private readonly OverlayPass _overlayPass;
     private readonly SceneMarks _marks;
     private readonly VulkanGpu _gpu;
-    private readonly CommandList _commands = new();
 
     public FinishStage(
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameRing ring, GpuTimer timer, (Format Format, ResourceTable Resources) window)
@@ -62,33 +61,31 @@ internal sealed unsafe class FinishStage
     /// over it, and leaves the image to present, copied first when a capture was asked for.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, DescriptorSet frameSet, (VulkanSurface Surface, ViewId Image) window,
+        CommandList list, DescriptorSet frameSet, (VulkanSurface Surface, ViewId Image) window,
         (GBuffer Targets, TransitionConstants Transition) picture, int overlayQuads)
     {
         var (surface, image) = window;
         var extent = picture.Targets.Picture.Display;
-        surface.Begin(cmd);
+        surface.Begin(_gpu.Native(list));
 
         // From here on the picture is the window's size, which the scene may not be.
         var size = surface.Extent;
         var transition = picture.Transition;
         transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
         // The resources' textures are there for the screen effects' paper.
-        _finishPass.Record(cmd, image, (frameSet, _resources.Set), new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
+        _finishPass.Record(_gpu.Native(list), image, (frameSet, _resources.Set), new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
         picture.Targets.Picture.LdrReady = true;
-        _timer.Mark(cmd);
+        _timer.Mark(list);
 
         // Timed with the overlay: all three are drawn over the finished picture, the grids under the lines.
-        _commands.Reset();
-        _marks.Record(_commands, image, size);
+        _marks.Record(list, image, size);
         if (overlayQuads > 0)
         {
-            _overlayPass.Record(_commands, image, size, _ring.Index, overlayQuads);
+            _overlayPass.Record(list, image, size, _ring.Index, overlayQuads);
         }
 
-        _gpu.Bridge.Play(_commands, cmd);
-        _timer.Mark(cmd);
-        surface.End(cmd);
+        _timer.Mark(list);
+        surface.End(_gpu.Native(list));
     }
 
     public void Dispose()

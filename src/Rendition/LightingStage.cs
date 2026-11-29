@@ -21,7 +21,6 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly FullscreenPass _lightingPass;
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
-    private readonly CommandList _commands = new();
 
     // The reflections' images, and the spread's: across from the lit scatter, then down from the blurred one.
     private readonly (ImageGroup Reflection, ImageGroup Across, ImageGroup Down, SamplerId Linear) _inputs;
@@ -62,22 +61,20 @@ internal sealed unsafe class LightingStage : IDisposable
     /// nothing would be traced: with reflections or specular off, or with no last frame. The lighting reads no
     /// reflection then, but it still binds the target.
     /// </summary>
-    public void RecordReflections(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordReflections(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
-            _context.Api.Transition(cmd, new ImageTransition(targets.Traced.Image, ImageAspectFlags.ColorBit,
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.Traced.Image, ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
-            timer.Mark(cmd);
+            timer.Mark(list);
             return;
         }
 
         int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
-        _commands.Reset();
-        _reflectionPass.Record(_commands, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
+        _reflectionPass.Record(list, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
             [_gpu.Bridge.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
-        _gpu.Bridge.Play(_commands, cmd);
-        timer.Mark(cmd);
+        timer.Mark(list);
     }
 
     /// <summary>
@@ -85,30 +82,26 @@ internal sealed unsafe class LightingStage : IDisposable
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
     /// sample, as the layer leaves every target.
     /// </summary>
-    public void RecordLighting(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordLighting(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
         var frame = _gpu.Bridge.Adopt(frameSet);
         var materials = _gpu.Bridge.Adopt(resources.Set);
-        _commands.Reset();
-        _lightingPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
+        _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _lighting.Id, materials], []);
-        _gpu.Bridge.Play(_commands, cmd);
-        timer.Mark(cmd);
+        timer.Mark(list);
 
         if (resources.Materials.AnySubsurface && !off.HasFlag(RenderEffects.Subsurface))
         {
             var across = BlurConstants.Across;
             var down = BlurConstants.Down;
-            _commands.Reset();
-            _scatterAcrossPass.Record(_commands, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, materials],
+            _scatterAcrossPass.Record(list, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, materials],
                 new ReadOnlySpan<byte>(&across, (int)BlurConstants.Size));
-            _scatterDownPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, materials],
+            _scatterDownPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, materials],
                 new ReadOnlySpan<byte>(&down, (int)BlurConstants.Size));
-            _gpu.Bridge.Play(_commands, cmd);
         }
 
-        timer.Mark(cmd);
+        timer.Mark(list);
     }
 
     /// <summary>

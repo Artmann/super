@@ -1367,9 +1367,10 @@ targets, takes the effects and the bakes, plans the probes, has `FrameUniformWri
 wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `FrameRecorder` records the frame on
 the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan command buffer, which for now is most
-of the passes, asks `VulkanFrames.Native(list)` for it: that plays what the list holds so far into the frame's command
+of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
-`Submit` plays what is left. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+`Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
+the timer's marks go on it in order, and the occlusion, lighting and overlay passes record straight onto it. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```
@@ -5538,8 +5539,8 @@ no way to destroy a sampler, and the glass copy's `MipDraws` is made again each 
 
 `GpuTimer` marks the passes with `CommandList.WriteTimestamp` into a query set from
 `CreateQuerySet`, one set per frame slot, and reads them with `Read` in nanoseconds
-once that frame's fence is done. A mark is a list of its own, played into the frame's command
-buffer between passes; a `WriteTimestamp` recorded inside a layer pass throws, and one played
+once that frame's fence is done. A mark goes on the frame's command list, the one `Begin` was given, between
+passes; a `WriteTimestamp` recorded inside a layer pass throws, and one played
 inside a raw Vulkan render pass is a validation error, since resetting a query isn't allowed
 there. A frame that left a mark out isn't read, since that query still holds an older frame's
 time. WebGPU writes timestamps only at the
@@ -5554,8 +5555,9 @@ pass the 53 bits a `double` holds exactly. `CreateQuerySet` gives no set (an id 
 GPU can't time both drawing and compute, which is what `GpuTimer.IsSupported` reads.
 
 WebGPU has no pipeline statistics, so `GpuWorkCounter` stays on Vulkan: the timer still
-begins and ends its queries on the raw command buffer at the same marks, and the browser will
-have pass times but no shader counts.
+begins and ends its queries at the same marks, on the frame's command buffer that `VulkanFrames.Native` hands it,
+and the browser will have pass times but no shader counts. The background bake's own timer has no counter, so it
+marks any list.
 
 ### Presenting
 
