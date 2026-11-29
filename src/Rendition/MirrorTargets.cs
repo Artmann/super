@@ -38,7 +38,7 @@ internal sealed class MirrorTargets : IDisposable
         Id = gpu.CreateView(_textures.Color, new ViewDescription(Array: true));
         LayerViews = [Layer(0), Layer(1)];
         Depth = gpu.CreateView(_textures.Depth, default);
-        _mips = new MipDraws(gpu, new MipImage(default, GBuffer.HdrFormat, extent, Mips, Layers, _textures.Color));
+        _mips = new MipDraws(gpu, new MipImage(GBuffer.HdrFormat, extent, Mips, Layers, _textures.Color));
     }
 
     public GpuExtent Extent { get; }

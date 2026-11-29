@@ -36,7 +36,7 @@ internal sealed class EnvironmentCube : IDisposable
     }
 
     /// <summary>The whole cube, for <see cref="Passes.MipDraws"/> to halve each mip from the one above.</summary>
-    public Passes.MipImage Mips => new(default, GpuFormat.Rgba16Float, new GpuExtent(Size, Size), MipCount, 6, _texture);
+    public Passes.MipImage Mips => new(GpuFormat.Rgba16Float, new GpuExtent(Size, Size), MipCount, 6, _texture);
 
     /// <summary>A view of one mip's six faces as an array, for a compute shader to write.</summary>
     public ViewId Storage(int mip) => _mips[mip];

@@ -39,7 +39,7 @@ internal sealed unsafe class BlendStage
         _switches = switches;
         _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
-        _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
+        _probeDebugPass = new ProbeDebugPass(device.Gpu, kit.FrameGroup, kit.LightingGroup);
     }
 
     /// <summary>
@@ -71,13 +71,6 @@ internal sealed unsafe class BlendStage
         CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
-        var cmd = _gpu.Native(list);
-        _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
-            (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
-            (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         _transparentPass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
 
@@ -95,7 +88,10 @@ internal sealed unsafe class BlendStage
             _probeDebugPass.Record(list, targets, frameSet, lit.LightingGroup, spheres);
         }
 
-        _api.EndColorTarget(_gpu.Native(list), targets.Hdr.Image);
+        // The passes after this one still read depth from the read-only layout glass used to leave it in.
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
+            (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         _timer.Mark(list);
     }
 

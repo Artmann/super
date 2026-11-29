@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -30,13 +29,12 @@ internal readonly record struct TransparentView(Vector3 Eye, Vector3 Forward, Ma
 /// with blurrier mips for frosted glass, and bends it by its IOR. See
 /// <see cref="TransparentPlan"/> for when the copy is made.
 /// </summary>
-internal sealed unsafe class TransparentPass : IDisposable
+internal sealed class TransparentPass : IDisposable
 {
     // What glass reads in its group 2, one to a binding from 0, as transparent.frag names them.
     private static readonly string[] EnvironmentNames =
         ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture"];
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly ResourceTable _resources;
     private readonly GroupLayoutId _environmentLayout;
@@ -57,8 +55,6 @@ internal sealed unsafe class TransparentPass : IDisposable
         (EnvironmentMap Environment, ReflectionProbes Probes) sky,
         DescriptorKit kit)
     {
-        var context = device.Context;
-        _context = context;
         _gpu = device.Gpu;
         _resources = resources;
 
@@ -81,7 +77,7 @@ internal sealed unsafe class TransparentPass : IDisposable
             Vertices = SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
         }));
-        _runs = new TransparentRuns((device.Gpu, context), _list, new ScenePipelines(_pipelines, resources), _environment);
+        _runs = new TransparentRuns(device.Gpu, _list, new ScenePipelines(_pipelines, resources), _environment);
     }
 
     /// <summary>
@@ -106,8 +102,7 @@ internal sealed unsafe class TransparentPass : IDisposable
     }
 
     /// <summary>
-    /// Draws glass and particles in one order, furthest first. Hdr must be a colour
-    /// attachment and depth read-only, as it stays throughout.
+    /// Draws glass and particles in one order, furthest first, over Hdr with depth attached read-only.
     /// </summary>
     public void Record(
         CommandList list, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
@@ -119,16 +114,6 @@ internal sealed unsafe class TransparentPass : IDisposable
         if (_steps.Count == 0)
         {
             return;
-        }
-
-        // Glass binds the scene copy even when none of it bends, as with ghosts, so the copy
-        // needs a readable layout on frames that don't make one. Its contents go unread.
-        if (glassCount > 0 && !_steps.Exists(step => step.Kind == TransparentStepKind.Copy))
-        {
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.SceneColor.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal) { MipCount = targets.SceneColor.Mips },
-                (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.None),
-                (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
         }
 
         _runs.Record(list, (targets, frameSet), _steps, scene, particles);

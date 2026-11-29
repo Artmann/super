@@ -53,7 +53,7 @@ internal sealed class ReflectionCaptureCube : IDisposable
         _group = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         _group.Make(_fill.Pipeline, 0, [("sky", sky), new GroupImage("capture", Faces, Use: GroupImageUse.Written)]);
         var extent = new GpuExtent(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
-        _mips = new MipDraws(gpu, new MipImage(default, GBuffer.HdrFormat, extent, Mips, 6, _textures.Color));
+        _mips = new MipDraws(gpu, new MipImage(GBuffer.HdrFormat, extent, Mips, 6, _textures.Color));
     }
 
     /// <summary>The sharpest level's six faces as layers, which the sky fill writes.</summary>

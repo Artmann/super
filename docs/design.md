@@ -3545,8 +3545,9 @@ colour is scaled by opacity.
 `TransparentPlan` gives: glass sorted furthest first by the middle of its bounds along
 the view, with runs of the already sorted particles between. Particles are depth
 tested by hand in their shader, so their pipeline keeps the depth attachment format
-but always passes the test (`CompareFunction.Always`, without writes), and depth stays in
-`DepthReadOnlyOptimal` throughout, both attached and sampled.
+but always passes the test (`CompareFunction.Always`, without writes), and depth is in
+`DepthReadOnlyOptimal` throughout each pass, both attached and sampled. The layer moves it back
+to rest between passes, and `BlendStage` leaves it read-only at the end for the passes after.
 
 Glass sees what's behind it through `GBuffer.SceneColor`, a copy of HDR with up to 7
 mips, each drawn from the one before. `MipDraws` copies HDR into the first mip with a draw
@@ -5082,7 +5083,7 @@ to `DepthAttachmentOptimal` as the pass begins (from `Undefined` unless it loads
 `ShaderReadOnlyOptimal` as it ends, waiting for and readying the depth tests as well as the
 shaders. A read-only depth target must load, moves to `DepthReadOnlyOptimal` instead, so shaders
 may sample it in the same pass, and stores nothing. A held one is left in that layout by its
-caller, as glass's depth is. A pass that loads a held target begins with a barrier from
+caller. A pass that loads a held target begins with a barrier from
 drawn colour and depth, since no move orders it after the pass that drew there. A view of
 several layers draws them all at once with multiview: the pass's view mask has a bit for each
 of its targets' layers, and they must all have the same count. `GpuDevice.Multiview` says
@@ -5111,12 +5112,12 @@ Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarg
 target a pass draws to but doesn't own, such as the window's image, adopted again only when
 the target is remade. A render target the layer made needs neither: the pass draws to its
 `Id` (see "Textures the layer makes" below). A pass that moves a G-buffer target's layout
-itself, such as the decals, the probe debug view and the mirrors, still adopts it as held,
+itself, such as the decals, still adopts it as held,
 from the image behind it.
 `ImageGroup` is a bind group of layer views, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
-images change. Depth that glass leaves in `DepthReadOnlyOptimal` is adopted with
-`ReadOnlyDepth` set on its `AdoptedView`, so a group samples it in that layout. Bloom, depth of field and
+images change. Depth that glass and particles sample while it is attached read-only is named with
+`GroupImageUse.Depth`, which sets `ReadOnlyDepth`, so the group samples it in `DepthReadOnlyOptimal`. Bloom, depth of field and
 paint's composite draw this way: a pass drawn several times a frame, such as bloom's nine
 steps or depth of field's three, records every draw into one `CommandList` and plays it once.
 Paint's filter is compute and moved in stage 1c (see below).
@@ -5258,6 +5259,9 @@ drawn through views from `CubeViews.Of` as the light probes' faces are, so the l
 to drawing, round the sky fill and through the mips, and the cube no longer moves them by hand.
 In stage 1g5j `MirrorTargets` came off it: the mirror's picture and depth are layer textures, which
 rest ready to sample from the start, so a frame without a mirror no longer lays them out by hand.
+In stage 1g5k `MipDraws`, `TransparentPass`, `TransparentTargets` and `ProbeDebugPass` came off it:
+glass and the probe spheres draw straight to Hdr and depth, which the layer moves, and glass's copy
+of Hdr is drawn from Hdr's layer view, so `MipDraws` only draws layer textures now.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5282,9 +5286,9 @@ decals, the probe debug view's spheres and the lens flare's quads. Each keeps it
 every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
 The bindless resource table and the flare's visibility set are made outside the layer, so
 their layouts and sets are adopted. Decals draw into
-the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
-`OpaqueStage` and `BlendStage` still move those layouts by hand, so those targets are adopted
-held. Particles draw inside glass's pass, in one back-to-front order with it, so they move with
+the G-buffer's base colour and normals while `OpaqueStage` still moves those layouts by hand,
+so those targets are adopted held. The probe spheres draw into Hdr and writable depth through
+the layer's own views. Particles draw inside glass's pass, in one back-to-front order with it, so they move with
 glass.
 
 Scene draws record into a `CommandList` too. Each `Mesh` adopts its vertex and index buffers
@@ -5328,7 +5332,7 @@ The mirror begins its pass through the layer
 too. Its two layers and its depth are layer textures, and the pass moves just the first mip of
 each layer it draws, so two views of one texture are drawn at once, and then `MipDraws` halves
 them. Glass and particles begin their pass through the layer over Hdr and
-read-only depth, both held, with one list for each run between the copies of the scene, which
+read-only depth, the layer's own views, which it moves to drawing and back, with one list for each run between the copies of the scene, which
 `MipDraws` draws between plays. Their layouts differ, so each sets every group it reads through the layer
 whenever the kind of draw changes, and glass forgets the pipeline, mesh and materials it had
 bound. The G-buffer begins its pass through the layer, its targets adopted held by
@@ -5588,18 +5592,17 @@ destroys any texture still alive.
 
 ### Mips by drawing
 
-WebGPU has no blits, so every mip chain outside baking is drawn instead, by `MipDraws`. Given
-a layer texture, it makes one 2D view of each mip of each layer on the layer; given a raw image,
-it adopts one of each, and each pass draws a mip with `mip_down.frag`,
+WebGPU has no blits, so every mip chain outside baking is drawn instead, by `MipDraws`. It
+makes one 2D view of each mip of each layer of a layer texture, and each pass draws a mip with `mip_down.frag`,
 which samples the mip above it linearly at the pixel's centre. That weighs the texels exactly
 as a linear blit does: at even sizes the sample lands between four texels and averages them,
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
 step of 8 bits).
-An `AdoptedView` carries the `Mip` and `Layer` it covers, and a pass moves only those, so one
-pass draws a mip while the mip above rests ready to be sampled. Given a view to copy from,
+A view covers one mip and layer, and a pass moves only those, so one pass draws a mip while
+the mip above rests ready to be sampled. Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
-as the glass copy of HDR does, the last user of a raw image. The environment cubes, the reflection capture and
-the mirror are layer textures, and the layer leaves their sharpest mip ready to sample after the
+as the glass copy of HDR does from Hdr's own view. The glass copy, the environment cubes, the
+reflection capture and the mirror are all layer textures, and the layer leaves their sharpest mip ready to sample after the
 pass or dispatch that wrote it.
 
 `CreateSampler` hands back the sampler it made before for the same description. The layer has

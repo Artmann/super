@@ -29,10 +29,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     {
         int errors = gpu.ValidationErrors;
         using var device = new VulkanGpu(gpu.Context);
-        using var target = Target(Square);
+        using var target = LayerTarget(device, Square);
         Upload(target, Square, Layer(0), 0, 0);
         Upload(target, Square, Layer(1), 0, 1);
-        using var chain = new MipDraws(device, gpu.Context, new MipImage(target.Image, GpuFormat.Rgba8Unorm, Square, Mips, Layers));
+        using var chain = new MipDraws(device, new MipImage(GpuFormat.Rgba8Unorm, Square, Mips, Layers, target.Texture));
 
         Play(device, chain.Record);
 
@@ -50,12 +50,12 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         var extent = new GpuExtent(5, 3);
         using var device = new VulkanGpu(gpu.Context);
-        using var drawn = Target(extent, layers: 1, mips: 2);
+        using var drawn = LayerTarget(device, extent, layers: 1, mips: 2);
         using var blitted = Target(extent, layers: 1, mips: 2);
         var pattern = Pattern(extent);
         Upload(drawn, extent, pattern, 0, 0);
         Upload(blitted, extent, pattern, 0, 0);
-        using var chain = new MipDraws(device, gpu.Context, new MipImage(drawn.Image, GpuFormat.Rgba8Unorm, extent, 2, 1));
+        using var chain = new MipDraws(device, new MipImage(GpuFormat.Rgba8Unorm, extent, 2, 1, drawn.Texture));
 
         Play(device, chain.Record);
         Blit(blitted.Image, extent, new GpuExtent(2, 1));
@@ -103,11 +103,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         var extent = new GpuExtent(5, 3);
         using var device = new VulkanGpu(gpu.Context);
-        using var source = Target(extent, layers: 1, mips: 1);
-        using var target = Target(extent, layers: 1, mips: 2);
+        using var source = LayerTarget(device, extent, layers: 1, mips: 1);
+        using var target = LayerTarget(device, extent, layers: 1, mips: 2);
         Upload(source, extent, Pattern(extent), 0, 0);
-        using var chain = new MipDraws(
-            device, gpu.Context, new MipImage(target.Image, GpuFormat.Rgba8Unorm, extent, 2, 1), copyFrom: source.View);
+        using var chain = new MipDraws(device, new MipImage(GpuFormat.Rgba8Unorm, extent, 2, 1, target.Texture), copyFrom: source.Id);
 
         Play(device, chain.Record);
 
@@ -197,6 +196,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         gpu.Context, GpuFormat.Rgba8Unorm, extent,
         ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit,
         layers: layers, mips: mips);
+
+    // A texture of the layer, as MipDraws draws only to those, which can also be filled and read back here.
+    private static RenderTarget LayerTarget(VulkanGpu device, GpuExtent extent, uint layers = Layers, uint mips = Mips) => new(
+        device, GpuFormat.Rgba8Unorm, extent, TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.CopyDestination, layers, mips);
 
     private void Upload(RenderTarget target, GpuExtent extent, byte[] pixels, uint mip, uint layer) =>
         LayerImages.Upload(gpu.Context, target.Image, extent.ToVulkan(), pixels, mip, layer);
