@@ -39,7 +39,7 @@ internal sealed class VolumetricFogVolume : IDisposable
     public bool HasTargets => _grid.HasTargets;
 
     /// <summary>The summed volume, or until it's made a texel that lets everything through.</summary>
-    public ViewId Result => _grid.ResultId;
+    public ViewId Result => _grid.Result;
 
     /// <summary>
     /// The passes run on the GPU layer and bind their own groups through it. The frame set is still made outside the
@@ -81,7 +81,7 @@ internal sealed class VolumetricFogVolume : IDisposable
         _grid.Make(size);
         HistoryReady = false;
         var injected = _grid.Injected!;
-        _groups.PointAt(injected[0].Id, injected[1].Id, _grid.ResultId);
+        _groups.PointAt(injected[0].Id, injected[1].Id, _grid.Result);
     }
 
     /// <summary>

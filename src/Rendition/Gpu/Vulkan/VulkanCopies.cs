@@ -39,11 +39,14 @@ internal sealed unsafe class VulkanCopies(Vk api, IdTable<AdoptedBuffer> buffers
             throw new ArgumentException($"A row of {width} texels of {format} takes {rowBytes} bytes, more than the {bytesPerRow} a row is given.", nameof(words));
         }
 
+        // A volume's layers are depth slices of its one layer.
+        bool volume = texture.Description.Volume;
+        var (baseLayer, layerCount, depth) = volume ? (0u, 1u, (uint)layers) : ((uint)firstLayer, (uint)layers, 1u);
         var layout = new ImageTransition(texture.Image, texture.Aspect, texture.Resting, ImageLayout.TransferSrcOptimal)
         {
             BaseMip = (uint)mip,
-            BaseLayer = (uint)firstLayer,
-            LayerCount = (uint)layers,
+            BaseLayer = baseLayer,
+            LayerCount = layerCount,
         };
         api.Transition(cmd, layout, users, Copying);
         var region = new BufferImageCopy
@@ -51,9 +54,9 @@ internal sealed unsafe class VulkanCopies(Vk api, IdTable<AdoptedBuffer> buffers
             BufferOffset = (ulong)words[10],
             BufferRowLength = (uint)(bytesPerRow / GpuFormats.Size(format, block, block) * block),
             BufferImageHeight = (uint)height,
-            ImageSubresource = new ImageSubresourceLayers(texture.Aspect, (uint)mip, (uint)firstLayer, (uint)layers),
-            ImageOffset = new Offset3D(words[3], words[4], 0),
-            ImageExtent = new Extent3D((uint)width, (uint)height, 1),
+            ImageSubresource = new ImageSubresourceLayers(texture.Aspect, (uint)mip, baseLayer, layerCount),
+            ImageOffset = new Offset3D(words[3], words[4], volume ? firstLayer : 0),
+            ImageExtent = new Extent3D((uint)width, (uint)height, depth),
         };
         api.CmdCopyImageToBuffer(cmd, texture.Image, ImageLayout.TransferSrcOptimal, buffers[words[9]].Buffer, 1, &region);
         api.MemoryBarrier(cmd, Copying, WithHost(users));

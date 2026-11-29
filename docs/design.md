@@ -5409,9 +5409,12 @@ cube view of more than six layers is a cube array, as the reflection probes' `Pr
 A texture made with `TextureDescription.Volume` is a 3D texture whose `Layers` are its slices,
 as WebGPU's `3d` dimension is: the volumetric fog's grids, the clouds' noise and the colour
 tables (`CellVolume`). Its one view is all of it, so a view that picks slices or asks for an
-array or a cube throws. A `TextureWrite`'s `Layer` is the slice it fills. A `CellVolume` made
-cleared takes its colour as a `Vector4`, like a pass's `ColorTarget.Clear`, and its `Texture` can be
-copied out of, which is how its test reads the cells back.
+array or a cube throws. A `TextureWrite`'s `Layer` is the slice it fills, and a `TextureCopy`'s
+`FirstLayer` and `Layers` are the slices it copies out. A `CellVolume` made cleared takes its
+colour as a `Vector4`, like a pass's `ColorTarget.Clear`, and is cleared by writing that colour
+into every slice, since WebGPU can only clear a texture by drawing into it. Its `Texture` can be
+copied out of, which is how its test reads the cells back. The volumetric fog's `FogGrid.Result`
+is the view of the volume the frame reads.
 
 `Bridge.CreateTexture(description, rests)` makes a texture that rests in a layout other than
 its usage gives, and places it at once. The reflection probes' cube array is storage, which the
