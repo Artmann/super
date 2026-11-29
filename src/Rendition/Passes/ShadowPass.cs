@@ -155,8 +155,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// Draws one cascade into its layer of the map. <see cref="SunShadows"/> moves the layers to drawing and back, so
     /// the layer is adopted as held.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, int cascade) =>
-        RecordInto(cmd, frameSet, casters, Cascade(cascade),
+    public void Record(CommandList list, DescriptorSet frameSet, in SceneGeometry casters, int cascade) =>
+        RecordInto(_list.Begin(list), frameSet, casters, Cascade(cascade),
             new SceneDrawOptions(ScenePass.Shadow) { Cascade = cascade });
 
     /// <summary>
@@ -164,18 +164,19 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// -1 for the light probes' sun map. The layer moves the target to drawing and leaves it ready to read.
     /// </summary>
     public void RecordInto(
-        CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options) =>
-        RecordInto(cmd, frameSet, casters, target.Id, options);
+        CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options)
+    {
+        RecordInto(_list.Begin(), frameSet, casters, target.Id, options);
+        _list.Play(cmd);
+    }
 
     // Draws the casters into a depth view, cleared first to the reversed-Z far plane.
-    private void RecordInto(CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)
+    private void RecordInto(SceneTarget into, DescriptorSet frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)
     {
-        var into = _list.Begin();
         into.Commands.BeginRenderPass([], new DepthTarget(target, LoadOp.Clear, 0f, ReadOnly: false));
         into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         SceneDraws.Record(into, _scene, casters, options);
         into.Commands.EndPass();
-        _list.Play(cmd);
     }
 
     /// <summary>
@@ -207,10 +208,10 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// of the <paramref name="casters"/> belong to each tile.
     /// </summary>
     public void RecordTiles(
-        CommandBuffer cmd, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<TileDraws> ranges,
+        CommandList list, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<TileDraws> ranges,
         in SceneGeometry casters)
     {
-        var into = _list.Begin();
+        var into = _list.Begin(list);
         var commands = into.Commands;
         var extent = new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize);
         // LightShadowTiles moves the atlas to drawing and back, so it is held.
@@ -230,7 +231,6 @@ internal sealed unsafe class ShadowPass : IDisposable
         }
 
         commands.EndPass();
-        _list.Play(cmd);
     }
 
     public void Dispose()

@@ -65,7 +65,7 @@ internal sealed unsafe class FrameRecorder(
         stages.GpuTimer.Mark(list);
 
         // The grass's blades, scattered before the shadows and the G-buffer draw them.
-        stages.Grass.Record(Native(list), frameSet);
+        stages.Grass.Record(list, frameSet);
         stages.GpuTimer.Mark(list);
     }
 
@@ -124,10 +124,10 @@ internal sealed unsafe class FrameRecorder(
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
         }
 
-        lights.SunShadows.Record(Native(list), frameSet, instances);
-        lights.LocalLightShadows.RecordTiles(Native(list), frameSet, instances);
+        lights.SunShadows.Record(list, frameSet, instances);
+        lights.LocalLightShadows.RecordTiles(list, frameSet, instances);
         stages.GpuTimer.Mark(list);
-        lights.SunShadows.Finish(Native(list), frameSet, stages.Grass);
+        lights.SunShadows.Finish(list, frameSet, stages.Grass);
         stages.GpuTimer.Mark(list);
         RecordLightSetup(list, frameSet, draws, instances);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
@@ -171,7 +171,7 @@ internal sealed unsafe class FrameRecorder(
 
         if (lights.LocalLightShadows.ClustersNeeded)
         {
-            lights.LocalLightShadows.RecordClusters(Native(list), frameSet);
+            lights.LocalLightShadows.RecordClusters(list, frameSet);
         }
 
         timer.Mark(list);

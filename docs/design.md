@@ -1370,7 +1370,7 @@ the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
-the timer's marks go on it in order, and the occlusion, lighting and overlay passes and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+the timer's marks go on it in order, and the grass, the sun's cascades, the light shadow tiles, the light clusters, the occlusion, lighting and overlay passes and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```

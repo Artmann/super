@@ -18,7 +18,7 @@ internal sealed class SceneLighting
         var (context, kit, meshes) = (stores.Context, stores.Kit, stores.Meshes);
         ShadowPass = new ShadowPass((context, stores.Gpu), kit.FrameGroup, stores.Resources, stores.Settings.ShadowResolution);
         stores.Frames.WriteAtlas(ShadowPass.Atlas.View);
-        SunShadows = new SunShadows(context.Api, ShadowPass, meshes, stores.Switches);
+        SunShadows = new SunShadows((context.Api, stores.Gpu), ShadowPass, meshes, stores.Switches);
         LocalLightShadows = new LocalLightShadows((context, stores.Gpu), kit.FrameSetLayout, ShadowPass, stores.Switches,
             (meshes, stores.ShadowWorld, stores.Resources.Materials));
         // The weather map is made first, since the sky captures read it from their first draw.

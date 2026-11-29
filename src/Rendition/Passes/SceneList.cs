@@ -22,7 +22,7 @@ internal sealed class SceneList : IDisposable
 
     /// <summary>
     /// Group 0 is the frame's <paramref name="frame"/> and group 1 the materials' <paramref name="resources"/>, which
-    /// every draw recorded through <see cref="Begin"/> binds. A pass with a group of its own gives it as
+    /// every draw recorded through <see cref="Begin()"/> binds. A pass with a group of its own gives it as
     /// <paramref name="own"/>, group 2. Draws set <paramref name="constantsSize"/> bytes of constants.
     /// </summary>
     public SceneList(
@@ -44,7 +44,13 @@ internal sealed class SceneList : IDisposable
     }
 
     /// <summary>
-    /// Plays what was recorded since <see cref="Begin"/> into <paramref name="cmd"/>: a whole pass, or draws into the
+    /// Returns <paramref name="list"/>, with the materials, to record draws straight into, as a pass on the frame's list
+    /// does. <see cref="Play"/> has nothing of it to play.
+    /// </summary>
+    public SceneTarget Begin(CommandList list) => new(list, _target.Materials);
+
+    /// <summary>
+    /// Plays what was recorded since <see cref="Begin()"/> into <paramref name="cmd"/>: a whole pass, or draws into the
     /// rendering a probe capture began by hand.
     /// </summary>
     public void Play(CommandBuffer cmd) => _gpu.Bridge.Play(_target.Commands, cmd);

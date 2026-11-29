@@ -18,7 +18,6 @@ internal sealed unsafe class LocalLightShadows
     private readonly FrameSwitches _switches;
     private readonly LocalLights _lights = new();
     private readonly ComputePass _clusters;
-    private readonly CommandList _commands = new();
 
     public LocalLightShadows(
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ShadowPass pass, FrameSwitches switches,
@@ -26,7 +25,7 @@ internal sealed unsafe class LocalLightShadows
     {
         _gpu = device.Gpu;
         _switches = switches;
-        Tiles = new LightShadowTiles(device.Context.Api, pass, switches, casters);
+        Tiles = new LightShadowTiles((device.Context.Api, device.Gpu), pass, switches, casters);
         _clusters = new ComputePass(device.Gpu, "cluster.comp", [device.Gpu.Bridge.Adopt(frameSetLayout)]);
     }
 
@@ -79,8 +78,8 @@ internal sealed unsafe class LocalLightShadows
         Tiles.Select(_lights.Tiles, draws, measured, meshDetailScale);
 
     /// <summary>Draws the shadow tiles of the point and spot lights that need it into the atlas.</summary>
-    public void RecordTiles(CommandBuffer cmd, DescriptorSet frameSet, InstanceBuffer instances) =>
-        Tiles.Record(cmd, frameSet, _lights.Tiles, instances);
+    public void RecordTiles(CommandList list, DescriptorSet frameSet, InstanceBuffer instances) =>
+        Tiles.Record(list, frameSet, _lights.Tiles, instances);
 
     /// <summary>
     /// Sorts the point and spot lights into the view's clusters on the GPU, before anything
@@ -88,12 +87,8 @@ internal sealed unsafe class LocalLightShadows
     /// as its fence was waited on, and the layer's barrier after the dispatch makes the lists visible to this frame's
     /// readers.
     /// </summary>
-    public void RecordClusters(CommandBuffer cmd, DescriptorSet frameSet)
-    {
-        _commands.Reset();
-        _clusters.Record(_commands, [_gpu.Bridge.Adopt(frameSet)], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
-    }
+    public void RecordClusters(CommandList list, DescriptorSet frameSet) =>
+        _clusters.Record(list, [_gpu.Bridge.Adopt(frameSet)], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
 
     public void Dispose() => _clusters.Dispose();
 }

@@ -108,7 +108,6 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
 
     private readonly GrassPipelines _pipelines = new(context, stores);
     private readonly GrassPlan _plan = new(stores.Meshes, stores.Resources);
-    private readonly CommandList _list = new();
 
     // Made the first frame with grass, and kept.
     private GrassTargets? _targets;
@@ -150,7 +149,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the ground map and scatters the blades, before the shadow maps and the G-buffer draw them. The copy that
     /// resets the draws' arguments waits for last frame's draws of the blades, as the blades are shared.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         if (!Active)
         {
@@ -160,40 +159,37 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
         var targets = _targets!;
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
         _pipelines.Groups(groups, frameSet, stores.Ring.Index);
-        _list.Reset();
-        _list.CopyToBuffer(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
-        RecordGround(groups);
+        list.CopyToBuffer(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
+        RecordGround(list, groups);
         if (_plan.Tiles.Length > 0)
         {
-            _pipelines.Scatter.Record(_list, groups, default, (_plan.Tiles.Length, 1, 1));
+            _pipelines.Scatter.Record(list, groups, default, (_plan.Tiles.Length, 1, 1));
         }
-
-        stores.Gpu.Bridge.Play(_list, cmd);
     }
 
     // Draws the grounds' tops into the ground map, cleared first to no ground: a depth of 0 and no grass.
-    private void RecordGround(ReadOnlySpan<BindGroupId> groups)
+    private void RecordGround(CommandList list, ReadOnlySpan<BindGroupId> groups)
     {
         var targets = _targets!;
-        _list.BeginRenderPass([new ColorTarget(targets.Info, LoadOp.Clear, default)], new DepthTarget(targets.Height, LoadOp.Clear, 0f, ReadOnly: false));
-        _list.SetPipeline(_pipelines.Ground);
-        _list.SetBindGroups(groups);
+        list.BeginRenderPass([new ColorTarget(targets.Info, LoadOp.Clear, default)], new DepthTarget(targets.Height, LoadOp.Clear, 0f, ReadOnly: false));
+        list.SetPipeline(_pipelines.Ground);
+        list.SetBindGroups(groups);
         var draws = _plan.Draws;
         var kinds = _plan.DrawKinds;
         for (int i = 0; i < draws.Length; i++)
         {
-            DrawGround(draws[i], kinds[i]);
+            DrawGround(list, draws[i], kinds[i]);
         }
 
-        _list.EndPass();
+        list.EndPass();
     }
 
-    private void DrawGround(in GrassDraw draw, int kind)
+    private void DrawGround(CommandList list, in GrassDraw draw, int kind)
     {
         var mesh = stores.Meshes.MeshSlots[draw.Ground.Mesh.Index]!;
-        _list.SetVertexBuffer(0, mesh.VertexBuffer, 0);
-        _list.SetIndexBuffer(mesh.IndexBuffer, 0);
-        GrassPipelines.SetConstants(_list, new GrassConstants
+        list.SetVertexBuffer(0, mesh.VertexBuffer, 0);
+        list.SetIndexBuffer(mesh.IndexBuffer, 0);
+        GrassPipelines.SetConstants(list, new GrassConstants
         {
             Model = draw.Ground.Transform,
             DensityMap = draw.Density?.Map.Index ?? -1,
@@ -202,7 +198,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             DensityArea = draw.Density is { } density ? new Vector4(density.Min, density.Max.X, density.Max.Y) : default,
         });
         uint count = draw.Ground.IndexCount > 0 ? draw.Ground.IndexCount : mesh.IndexCount;
-        _list.DrawIndexed((int)count, 1, (int)draw.Ground.FirstIndex, 0, 0);
+        list.DrawIndexed((int)count, 1, (int)draw.Ground.FirstIndex, 0, 0);
     }
 
     /// <summary>
@@ -214,17 +210,15 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
         timer.Mark(list);
         if (Active)
         {
-            _list.Reset();
-            into.Targets.Begin(_list, into.GBuffer, clear: false);
-            BeginDraws(_pipelines.Blades, frameSet);
+            into.Targets.Begin(list, into.GBuffer, clear: false);
+            BeginDraws(list, _pipelines.Blades, frameSet);
             for (int detail = 0; detail < GrassField.Details; detail++)
             {
-                GrassPipelines.SetConstants(_list, GrassConstants.Blades(detail));
-                _list.DrawIndirect(_targets!.Args, detail * ArgsStride);
+                GrassPipelines.SetConstants(list, GrassConstants.Blades(detail));
+                list.DrawIndirect(_targets!.Args, detail * ArgsStride);
             }
 
-            _list.EndPass();
-            stores.Gpu.Bridge.Play(_list, stores.Gpu.Native(list));
+            list.EndPass();
         }
 
         timer.Mark(list);
@@ -234,37 +228,34 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the nearer details' blades over what the casters left in the nearest of <paramref name="cascades"/>, the
     /// sun's map's layers, a pass for each.
     /// </summary>
-    public void RecordShadows(CommandBuffer cmd, DescriptorSet frameSet, ReadOnlySpan<ViewId> cascades)
+    public void RecordShadows(CommandList list, DescriptorSet frameSet, ReadOnlySpan<ViewId> cascades)
     {
         if (!Active)
         {
             return;
         }
 
-        _list.Reset();
         for (int cascade = 0; cascade < Math.Min(cascades.Length, ShadowCascades); cascade++)
         {
-            _list.BeginRenderPass([], new DepthTarget(cascades[cascade], LoadOp.Load, 0f, ReadOnly: false));
-            BeginDraws(_pipelines.Shadow, frameSet);
+            list.BeginRenderPass([], new DepthTarget(cascades[cascade], LoadOp.Load, 0f, ReadOnly: false));
+            BeginDraws(list, _pipelines.Shadow, frameSet);
             for (int detail = 0; detail < ShadowDetails; detail++)
             {
-                GrassPipelines.SetConstants(_list, GrassConstants.Shadow(cascade, detail));
-                _list.DrawIndirect(_targets!.Args, detail * ArgsStride);
+                GrassPipelines.SetConstants(list, GrassConstants.Shadow(cascade, detail));
+                list.DrawIndirect(_targets!.Args, detail * ArgsStride);
             }
 
-            _list.EndPass();
+            list.EndPass();
         }
-
-        stores.Gpu.Bridge.Play(_list, cmd);
     }
 
     // Sets a draw pipeline and the groups every grass pipeline reads.
-    private void BeginDraws(PipelineId pipeline, DescriptorSet frameSet)
+    private void BeginDraws(CommandList list, PipelineId pipeline, DescriptorSet frameSet)
     {
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
         _pipelines.Groups(groups, frameSet, stores.Ring.Index);
-        _list.SetPipeline(pipeline);
-        _list.SetBindGroups(groups);
+        list.SetPipeline(pipeline);
+        list.SetBindGroups(groups);
     }
 
     public void Dispose()
