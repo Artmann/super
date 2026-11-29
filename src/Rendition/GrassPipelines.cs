@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -8,49 +7,23 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
-/// The grass's pipelines and the layouts and sets they share: the scatter, the ground map's draw, and the blades'
+/// The grass's pipelines and the layout of the group they share: the scatter, the ground map's draw, and the blades'
 /// draws into the G-buffer and the shadow maps, all handed to the GPU layer. See "Grass" in docs/design.md.
 /// </summary>
 internal sealed unsafe class GrassPipelines : IDisposable
 {
-    private const ShaderStageFlags Pushed = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
-
     // Reversed-Z, written: what every grass draw tests against.
     private static readonly DepthState Depth = new(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true);
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
     private readonly BindGroupId _resources;
-    private readonly BindGroupId[] _slots = new BindGroupId[FrameRing.Count];
 
-    public GrassPipelines(VulkanContext context, SceneStores stores)
+    public GrassPipelines(SceneStores stores)
     {
-        _context = context;
         _gpu = stores.Gpu;
-        const ShaderStageFlags compute = ShaderStageFlags.ComputeBit;
-        _setLayout = context.CreateSetLayout(
-        [
-            new(0, DescriptorType.UniformBuffer, 1, Pushed | compute),
-            new(1, DescriptorType.StorageBuffer, 1, compute),
-            new(2, DescriptorType.StorageBuffer, 1, compute | ShaderStageFlags.VertexBit),
-            new(3, DescriptorType.StorageBuffer, 1, compute),
-            new(4, DescriptorType.CombinedImageSampler, 1, compute),
-            new(5, DescriptorType.CombinedImageSampler, 1, compute),
-        ]);
-        _pool = context.CreateDescriptorPool(
-            FrameRing.Count,
-            new DescriptorPoolSize(DescriptorType.UniformBuffer, FrameRing.Count),
-            new DescriptorPoolSize(DescriptorType.StorageBuffer, 3 * FrameRing.Count),
-            new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 2 * FrameRing.Count));
-        context.AllocateSets(_pool, _setLayout, Sets);
-        GroupLayoutId[] groups = [stores.Kit.FrameGroup, _gpu.Bridge.Adopt(stores.Resources.Layout), _gpu.Bridge.Adopt(_setLayout)];
+        Layout = CreateLayout(_gpu);
+        GroupLayoutId[] groups = [stores.Kit.FrameGroup, _gpu.Bridge.Adopt(stores.Resources.Layout), Layout];
         _resources = _gpu.Bridge.Adopt(stores.Resources.Set);
-        for (int i = 0; i < FrameRing.Count; i++)
-        {
-            _slots[i] = _gpu.Bridge.Adopt(Sets[i]);
-        }
 
         Scatter = new ComputePass(_gpu, "grass_scatter.comp", groups);
         Ground = CreateGround(groups);
@@ -60,8 +33,8 @@ internal sealed unsafe class GrassPipelines : IDisposable
         Shadow = Create(new RenderPipelineDescription { VertexShader = _gpu.CreateShader("grass_shadow.vert"), Targets = [], Depth = Depth }, groups);
     }
 
-    /// <summary>Each frame slot's set of the grass's own buffers and maps.</summary>
-    public DescriptorSet[] Sets { get; } = new DescriptorSet[FrameRing.Count];
+    /// <summary>The layout of the grass's own group, the pipelines' group 2, which <see cref="GrassTargets"/> fills for each slot.</summary>
+    public GroupLayoutId Layout { get; }
 
     /// <summary>Scatters blades over the planned squares.</summary>
     public ComputePass Scatter { get; }
@@ -77,18 +50,34 @@ internal sealed unsafe class GrassPipelines : IDisposable
 
     /// <summary>
     /// Fills <paramref name="groups"/> with what every grass pipeline reads: the frame's set, the resource table and
-    /// the grass's set for <paramref name="slot"/>, in that order.
+    /// the grass's own <paramref name="grass"/>, in that order.
     /// </summary>
-    public void Groups(Span<BindGroupId> groups, BindGroupId frameSet, int slot)
+    public void Groups(Span<BindGroupId> groups, BindGroupId frameSet, BindGroupId grass)
     {
         groups[0] = frameSet;
         groups[1] = _resources;
-        groups[2] = _slots[slot];
+        groups[2] = grass;
     }
 
     /// <summary>Sets a draw's constants.</summary>
     public static void SetConstants(CommandList commands, in GrassConstants constants) =>
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<GrassConstants>(in constants)));
+
+    // The uniforms, the squares, the blades, the draws' arguments and the ground map's height and info, as grass.glsl and
+    // grass_scatter.comp number them.
+    private static GroupLayoutId CreateLayout(VulkanGpu gpu)
+    {
+        const ShaderStages compute = ShaderStages.Compute;
+        return gpu.CreateGroupLayout(
+        [
+            new("GrassField", 0, ResourceKind.UniformBuffer, ShaderStages.Vertex | ShaderStages.Fragment | compute),
+            new("GrassTiles", 1, ResourceKind.StorageBuffer, compute),
+            new("GrassBlades", 2, ResourceKind.StorageBuffer, compute | ShaderStages.Vertex),
+            new("args", 3, ResourceKind.StorageBuffer, compute),
+            new("groundHeight", 4, ResourceKind.ImageWithSampler, compute),
+            new("groundInfo", 5, ResourceKind.ImageWithSampler, compute),
+        ]);
+    }
 
     // Draws the ground's top from above: both faces, so a mesh wound either way counts, and the highest wins.
     private PipelineId CreateGround(GroupLayoutId[] groups)
@@ -129,6 +118,6 @@ internal sealed unsafe class GrassPipelines : IDisposable
         _gpu.Destroy(Ground);
         _gpu.Destroy(Blades);
         _gpu.Destroy(Shadow);
-        _context.DestroySets(_pool, _setLayout);
+        _gpu.Destroy(Layout);
     }
 }

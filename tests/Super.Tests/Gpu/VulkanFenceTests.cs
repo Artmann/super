@@ -12,7 +12,7 @@ public class VulkanFenceTests
     // Folders, ending in a slash, and files under src/Rendition that stay Vulkan: the layer's Vulkan backend, the
     // context, device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless
     // table, the shared samplers' and layouts' raw handles, the probe test hooks, which sample the traced probes, the
-    // bakers' raw view of the sky, the raw targets the bakers and grass make, and the handles of the layer's targets
+    // bakers' raw view of the sky, the raw targets the bakers make, and the handles of the layer's targets
     // for the stages that still move them by hand.
     private static readonly string[] VulkanOnly =
     [
@@ -59,10 +59,7 @@ public class VulkanFenceTests
     // Files that still use Vulkan until stage 1g moves them onto the GPU layer. See the plan's stage 1g.
     private static readonly string[] NotYetMoved =
     [
-        "GrassPipelines.cs",
-        "GrassTargets.cs",
         "LightProbes.cs",
-        "PassStages.cs",
         "Vulkan/EnvironmentMap.cs",
         "Vulkan/ProbeCubes.cs",
         "Vulkan/ProbeVolume.cs",

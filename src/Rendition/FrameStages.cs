@@ -31,7 +31,7 @@ internal sealed class FrameStages
         FinishStage = new FinishStage((context, stores.Gpu), kit, ring, GpuTimer, (windowFormat, resources));
         BlendStage = new BlendStage((context, stores.Gpu), kit, (ring, GpuTimer, meshes), (resources, map, lights.ReflectionProbes), stores.Switches);
         OpaqueStage = new OpaqueStage((context, stores.Gpu), kit, ring, meshes, (resources, stores.Switches));
-        Grass = new GrassStage(context, stores, GpuTimer);
+        Grass = new GrassStage(stores, GpuTimer);
         OpaqueStage.Pass.Grass = Grass;
         FsrPass = new FsrPass((context, stores.Gpu), kit.FrameGroup, PostStage.Meter.Layout);
     }

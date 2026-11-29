@@ -3721,8 +3721,8 @@ frame allocates nothing.
 
 `FrameView.Extras.Grass` holds a `GrassDraw` for each ground draw: the `DrawItem` it grows on,
 its `GrassSettings` and an optional `GrassDensity` map. `GrassStage` owns everything else:
-`GrassPlan` is the CPU side, `GrassPipelines` holds the pipelines and sets, and `GrassTargets`
-holds the buffers and the ground map, made the first frame with grass. Nothing about a blade is
+`GrassPlan` is the CPU side, `GrassPipelines` holds the pipelines and the layout of the grass's group, and `GrassTargets`
+holds the buffers, the ground map and each slot's bind group, made the first frame with grass. Nothing about a blade is
 kept from frame to frame. Every blade comes from a hash of its point on a lattice fixed to the world, so each frame grows the same blades and they never crawl as the
 camera moves. The technique follows the usual GPU grass recipe (Ghost of Tsushima's talk is the
 best reference): a compute pass scatters blades per frame into a buffer, and indirect draws,
@@ -3820,12 +3820,12 @@ last frame's indirect draws, and the scatter's dispatch is waited on by this fra
 grass places no barriers of its own.
 
 The grass draws through the GPU layer. `GrassPipelines` makes its three draw pipelines through
-the layer, lent the frame's group, the materials' and the grass's own set layout, adopted, and
-makes the scatter a `ComputePass` lent the same. Each ring slot's set is adopted as a bind group
-of its own, and every grass pipeline sets groups 0 to 2 itself, since its constants differ from
+the layer, with the frame's group, the materials' layout, adopted, and the grass's own group layout
+made by the layer, and makes the scatter a `ComputePass` with the same. Each ring slot has a bind group
+of its own, made from that layout once the ground map is made, and every grass pipeline sets groups 0 to 2 itself, since its constants differ from
 the scene's and Vulkan won't keep sets bound across layouts that differ.
-`GrassTargets` makes the blades, the args and `ArgsStart` through the layer and adopts the two ground maps, which the layer moves
-in and out of their passes. The ground map is a pass with both maps cleared first.
+`GrassTargets` makes the blades, the args, `ArgsStart` and the two ground maps through the layer, which moves the maps
+in and out of their passes and leaves them resting ready to sample. The ground map is a pass with both maps cleared first.
 
 `RenderEffects.Grass` off, or no grass in the frame, leaves `Active` false and every step and
 draw returns at once, so a frame without grass costs nothing. `RenderSettings.GrassDetail`, from
@@ -5277,6 +5277,8 @@ normals are copied for the decals with `CommandList.Copy`.
 In stage 1g5r `BlendStage` and `FrameRecorder` came off it: depth no longer goes back to read-only after glass
 (or after the traced view), since only the groups glass and particles sample inside their pass name
 `GroupImageUse.Depth`, and every pass after samples depth where the layer leaves it resting, FSR included.
+In stage 1g5s `GrassPipelines` and `GrassTargets` came off it: the grass's group is a layout and bind groups of the layer,
+and its ground maps are textures of the layer, so nothing of the grass names Vulkan. `PassStages`, which nothing used, is gone.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.

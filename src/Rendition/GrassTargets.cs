@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -9,7 +8,7 @@ namespace Rendition;
 /// <summary>
 /// The grass's buffers and its ground map, made the first frame with grass and pointed at by every frame slot's set:
 /// the uniforms and squares each slot writes, and the blades, the indirect draw's arguments and the map they share.
-/// The GPU layer makes the blades and the arguments and adopts the map, and draws and copies them.
+/// The GPU layer makes all of them, and each slot's bind group of them.
 /// </summary>
 internal sealed unsafe class GrassTargets : IDisposable
 {
@@ -19,18 +18,17 @@ internal sealed unsafe class GrassTargets : IDisposable
     // One scattered blade, as Shaders/grass.glsl lays out its Blade.
     private const int BladeSize = 48;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly CpuBuffer[] _uniforms = new CpuBuffer[FrameRing.Count];
     private readonly CpuBuffer[] _tiles = new CpuBuffer[FrameRing.Count];
     private readonly BufferId _blades;
-    private readonly RawTarget _height;
-    private readonly RawTarget _info;
+    private readonly RenderTarget _height;
+    private readonly RenderTarget _info;
+    private readonly BindGroupId[] _groups = new BindGroupId[FrameRing.Count];
 
-    public GrassTargets((VulkanContext Context, VulkanGpu Gpu) device, Sampler nearest, ReadOnlySpan<DescriptorSet> sets)
+    public GrassTargets(VulkanGpu gpu, GroupLayoutId layout, SamplerId nearest)
     {
-        var context = device.Context;
-        (_context, _gpu) = device;
+        _gpu = gpu;
         for (int i = 0; i < FrameRing.Count; i++)
         {
             _uniforms[i] = CpuBuffer.Create(_gpu, sizeof(GrassUniforms), BufferUsage.Uniform);
@@ -44,11 +42,12 @@ internal sealed unsafe class GrassTargets : IDisposable
         ArgsStart = CreateArgsStart(_gpu);
 
         var extent = new GpuExtent(GrassField.CaptureSize, GrassField.CaptureSize);
-        _height = new RawTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
-        _info = new RawTarget(context, InfoFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
-        Height = _gpu.Bridge.Adopt(new AdoptedView(_height.View, _height.Image, extent));
-        Info = _gpu.Bridge.Adopt(new AdoptedView(_info.View, _info.Image, extent));
-        WriteSets(nearest, sets);
+        _height = new RenderTarget(_gpu, GBuffer.DepthFormat, extent, TextureUsage.RenderTarget);
+        _info = new RenderTarget(_gpu, InfoFormat, extent, TextureUsage.RenderTarget);
+        for (int i = 0; i < FrameRing.Count; i++)
+        {
+            _groups[i] = MakeGroup(layout, nearest, i);
+        }
     }
 
     /// <summary>Each detail's indirect draw's arguments, which the scatter counts the blades into.</summary>
@@ -58,16 +57,19 @@ internal sealed unsafe class GrassTargets : IDisposable
     public BufferId ArgsStart { get; }
 
     /// <summary>The ground map's heights, as depth: 0 where there is no ground.</summary>
-    public ViewId Height { get; }
+    public ViewId Height => _height.Id;
 
     /// <summary>The ground map's info.</summary>
-    public ViewId Info { get; }
+    public ViewId Info => _info.Id;
 
     /// <summary>The uniforms <paramref name="slot"/> writes.</summary>
     public CpuBuffer Uniforms(int slot) => _uniforms[slot];
 
     /// <summary>The squares <paramref name="slot"/> writes.</summary>
     public CpuBuffer Tiles(int slot) => _tiles[slot];
+
+    /// <summary>The grass's bind group for <paramref name="slot"/>: its uniforms and squares, and the shared blades, arguments and map.</summary>
+    public BindGroupId Group(int slot) => _groups[slot];
 
     // WebGPU can't write a buffer from inside an encoder, so each frame copies the arguments from this one.
     private static BufferId CreateArgsStart(VulkanGpu gpu)
@@ -84,33 +86,24 @@ internal sealed unsafe class GrassTargets : IDisposable
         return start;
     }
 
-    private void WriteSets(Sampler nearest, ReadOnlySpan<DescriptorSet> sets)
-    {
-        var blades = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_blades).Handle, 0, Vk.WholeSize);
-        var args = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(Args).Handle, 0, Vk.WholeSize);
-        var height = new DescriptorImageInfo(nearest, _height.View, ImageLayout.ShaderReadOnlyOptimal);
-        var info = new DescriptorImageInfo(nearest, _info.View, ImageLayout.ShaderReadOnlyOptimal);
-        var uniforms = stackalloc DescriptorBufferInfo[FrameRing.Count];
-        var tiles = stackalloc DescriptorBufferInfo[FrameRing.Count];
-        var writes = stackalloc WriteDescriptorSet[6 * FrameRing.Count];
-        for (int i = 0; i < FrameRing.Count; i++)
-        {
-            uniforms[i] = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_uniforms[i].Id).Handle, 0, (ulong)_uniforms[i].Size);
-            tiles[i] = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_tiles[i].Id).Handle, 0, (ulong)_tiles[i].Size);
-            var set = sets[i];
-            writes[6 * i] = Descriptors.BufferWrite(set, 0, &uniforms[i], DescriptorType.UniformBuffer);
-            writes[6 * i + 1] = Descriptors.BufferWrite(set, 1, &tiles[i]);
-            writes[6 * i + 2] = Descriptors.BufferWrite(set, 2, &blades);
-            writes[6 * i + 3] = Descriptors.BufferWrite(set, 3, &args);
-            writes[6 * i + 4] = Descriptors.ImageWrite(set, 4, DescriptorType.CombinedImageSampler, &height);
-            writes[6 * i + 5] = Descriptors.ImageWrite(set, 5, DescriptorType.CombinedImageSampler, &info);
-        }
-
-        _context.Api.UpdateDescriptorSets(_context.Device, (uint)(6 * FrameRing.Count), writes, 0, null);
-    }
+    // As GrassPipelines lays the group out.
+    private BindGroupId MakeGroup(GroupLayoutId layout, SamplerId nearest, int slot) => _gpu.CreateBindGroup(layout,
+    [
+        Bind.Buffer("GrassField", _uniforms[slot].Id),
+        Bind.Buffer("GrassTiles", _tiles[slot].Id),
+        Bind.Buffer("GrassBlades", _blades),
+        Bind.Buffer("args", Args),
+        Bind.Image("groundHeight", Height, nearest),
+        Bind.Image("groundInfo", Info, nearest),
+    ]);
 
     public void Dispose()
     {
+        foreach (var group in _groups)
+        {
+            _gpu.Destroy(group);
+        }
+
         foreach (var buffer in _uniforms)
         {
             buffer.Dispose();
@@ -124,8 +117,6 @@ internal sealed unsafe class GrassTargets : IDisposable
         _gpu.Destroy(Args);
         _gpu.Destroy(ArgsStart);
         _gpu.Destroy(_blades);
-        _gpu.Bridge.Release(Height);
-        _gpu.Bridge.Release(Info);
         _height.Dispose();
         _info.Dispose();
     }
