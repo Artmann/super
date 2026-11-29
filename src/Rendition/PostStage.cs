@@ -97,7 +97,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(cmd, frameSet);
-        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadSet));
+        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
         _timer.Mark(cmd);
     }
 

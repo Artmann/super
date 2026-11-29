@@ -45,7 +45,7 @@ internal sealed class ProbeSunShadow : IDisposable
     }
 
     /// <summary>The map, which the capture samples with a compare sampler.</summary>
-    public ImageView View => _target.View;
+    public ViewId Id => _target.Id;
 
     /// <summary>World to the map, or zero when no sun casts a shadow, which the capture reads as lit everywhere.</summary>
     public Matrix4x4 Matrix { get; private set; }

@@ -15,7 +15,7 @@ namespace Rendition;
 internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentMap environment, DescriptorKit kit, LightProbes.Sources sources)
     : IDisposable
 {
-    private readonly ProbeCapturePass _updatePass = new(device, kit.FrameSetLayout, sources.Resources);
+    private readonly ProbeCapturePass _updatePass = new(device, kit.FrameSetLayout, sources.Resources, (kit.Linear, kit.Shadow));
     private readonly ProbeTracePass? _tracePass = sources.Tracing is not null && sources.Volume.Supported
         ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout, sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
         : null;
@@ -86,10 +86,9 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         SettledOnce = false;
         var materials = sources.Resources.Materials;
         _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
+        _updatePass.WriteSet(Volume.IrradianceView, Volume.DepthView, _sun.Id);
         var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.IrradianceView), ImageLayout.General);
         var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.DepthView), ImageLayout.General);
-        _updatePass.WriteSet(irradiance, depth,
-            new DescriptorImageInfo(kit.Raw(kit.Shadow), _sun.View, ImageLayout.ShaderReadOnlyOptimal));
         _tracePass?.WriteSet(irradiance, depth, Volume.Atlases.Staging.Handle,
             new DescriptorImageInfo(environment.Sampler, kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
         return true;

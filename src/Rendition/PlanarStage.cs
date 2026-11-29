@@ -141,10 +141,9 @@ internal sealed class PlanarStage : IDisposable
 
     /// <summary>
     /// Points the mirror at the light probes' atlases and the environment's irradiance, for the soft light, and at the
-    /// sun's cascades. Call again whenever any is made anew.
+    /// sun's cascades. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo sunShadow, DescriptorImageInfo environment) =>
-        _pipeline.WriteSet(irradiance, depth, sunShadow, environment);
+    public void WriteSet(in LitCaptureTextures textures) => _pipeline.WriteSet(textures);
 
     /// <summary>
     /// Draws the mirror picture and halves it into its mips, when the frame has a mirror, and leaves the picture ready

@@ -32,16 +32,9 @@ internal static class TargetDescriptors
         var (lights, stages) = passes;
         var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
-        lights.FrameReflectionCapture.Pass.WriteSet(
-            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
-            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General),
-            new(map.Sampler, kit.Raw(map.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
-            kit.Raw(kit.Shadow));
-        lights.Planar.WriteSet(
-            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.IrradianceView), ImageLayout.General),
-            new(kit.Raw(kit.Linear), kit.Raw(lights.LightProbes.Volume.DepthView), ImageLayout.General),
-            new(kit.Raw(kit.Shadow), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, kit.Raw(map.Irradiance), ImageLayout.ShaderReadOnlyOptimal));
+        var volume = lights.LightProbes.Volume;
+        lights.FrameReflectionCapture.Pass.WriteSet(volume.IrradianceView, volume.DepthView, map.Irradiance);
+        lights.Planar.WriteSet(new LitCaptureTextures(volume.IrradianceView, volume.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
 
         stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.View, map);
     }

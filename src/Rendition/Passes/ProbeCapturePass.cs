@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
@@ -21,19 +22,6 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>How far, in the probe's cascade spacings, a draw can be and still be drawn round it.</summary>
     public const float ReachSpacings = 16f;
 
-    // Where probes.glsl finds the light probes' atlases, and where the capture finds its sun shadow map, in set 2.
-    internal const uint IrradianceBinding = 11;
-    internal const uint DepthBinding = 12;
-    internal const uint SunShadowBinding = 14;
-
-    /// <summary>The bindings of set 2 that both this pass and <see cref="ReflectionCapturePass"/> read.</summary>
-    internal static readonly DescriptorSetLayoutBinding[] AtlasBindings =
-    [
-        new(IrradianceBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-        new(DepthBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-        new(SunShadowBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-    ];
-
     // Only what probe_capture.vert reads: position, normal and UV. Handing it the scene's other
     // attributes would make the validation layers warn that they go unused.
     internal static readonly VertexInputAttributeDescription[] CaptureAttributes =
@@ -50,11 +38,8 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         public Vector4 Probe;
     }
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
     private readonly CubeCapture _faces;
@@ -64,16 +49,15 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly List<int> _starts = [];
     private readonly List<Vector3> _positions = [];
 
-    public ProbeCapturePass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources)
+    public ProbeCapturePass(
+        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources,
+        (SamplerId Linear, SamplerId Shadow) samplers)
     {
         var context = device.Context;
-        _context = context;
         _gpu = device.Gpu;
 
-        _setLayout = context.CreateSetLayout(AtlasBindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 3));
-        _set = context.AllocateSet(_pool, _setLayout);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _setLayout],
+        _lights = new LitCaptureGroup(device.Gpu, samplers, "probeSunShadow", environment: false);
+        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _lights.SetLayout],
             new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeConstants))));
         _faces = new CubeCapture(resources, _pipelines);
 
@@ -103,20 +87,10 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// Points the capture at the probes' atlases, for the bounce, and at the probes' sun shadow map.
-    /// Call again whenever either is made anew.
+    /// Call again, while the GPU is idle, whenever either is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo sunShadow)
-    {
-        var infos = stackalloc DescriptorImageInfo[] { irradiance, depth, sunShadow };
-        var targets = stackalloc uint[] { IrradianceBinding, DepthBinding, SunShadowBinding };
-        var writes = stackalloc WriteDescriptorSet[3];
-        for (int i = 0; i < 3; i++)
-        {
-            writes[i] = Descriptors.ImageWrite(_set, targets[i], DescriptorType.CombinedImageSampler, &infos[i]);
-        }
-
-        _context.Api.UpdateDescriptorSets(_context.Device, 3, writes, 0, null);
-    }
+    public void WriteSet(ViewId irradiance, ViewId depth, ViewId sunShadow) =>
+        _lights.Write(new LitCaptureTextures(irradiance, depth, sunShadow));
 
     /// <summary>
     /// Whether a draw belongs in a probe's view at all: not a ghost, nothing skinned or swimming,
@@ -183,7 +157,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             return;
         }
 
-        var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_set));
+        var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _lights.Id);
         var target = _list.Begin();
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         for (int p = 0; p < probes; p++)
@@ -207,6 +181,6 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     public void Dispose()
     {
         _list.Dispose();
-        _context.DestroySets(_pool, _setLayout);
+        _lights.Dispose();
     }
 }

@@ -24,13 +24,11 @@ internal sealed unsafe class GradeLut : IDisposable
     /// <summary>The artists' tables <see cref="RendererLuts.Create"/> made, and the neutral one.</summary>
     public readonly ColorLuts Luts;
 
-    /// <summary>The table for the tonemap, as one sampled 3D texture at binding 0 of a one-texture set.</summary>
-    public readonly DescriptorSet ReadSet;
+    // The table for the tonemap, as one sampled 3D texture at binding 0 of a one-texture group.
+    private readonly ImageGroup _read;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly CellVolume _table;
-    private readonly DescriptorPool _pool;
     private readonly ComputePass _bake;
     private readonly CommandList _commands = new();
 
@@ -43,30 +41,28 @@ internal sealed unsafe class GradeLut : IDisposable
     private int _slot;
 
     /// <summary>
-    /// The table and its bake. The tonemap, which hasn't moved to the GPU layer, reads it through <see cref="ReadSet"/>,
-    /// made outside the layer; the bake borrows the frame's set layout.
+    /// The table and its bake. The tonemap reads it through <see cref="ReadGroup"/>; the bake shares the frame's group
+    /// layout.
     /// </summary>
     public GradeLut((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit)
     {
-        var (context, gpu) = device;
-        _context = context;
+        var gpu = device.Gpu;
         _gpu = gpu;
         Luts = new ColorLuts(device);
         _table = new CellVolume(device, (Size, Size, Size), new ClearColorValue(0f, 0f, 0f, 1f));
 
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1));
-        ReadSet = context.AllocateSet(_pool, kit.OneTextureLayout);
-        var readInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), _table.View, ImageLayout.General);
-        var write = Descriptors.ImageWrite(ReadSet, 0, DescriptorType.CombinedImageSampler, &readInfo);
-        context.Api.UpdateDescriptorSets(context.Device, 1, &write, 0, null);
+        _read = new ImageGroup(gpu, kit.Linear);
+        _read.Make(kit.OneTextureGroup, [new GroupImage("sourceTexture", _table.Id, Use: GroupImageUse.Stored)]);
 
         _bake = new ComputePass(gpu, "grade_lut.comp", [kit.FrameGroup, default]);
-        var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {
-            _bakeGroups[slot] = new ImageGroup(gpu, linear);
+            _bakeGroups[slot] = new ImageGroup(gpu, kit.Linear);
         }
     }
+
+    /// <summary>The table for the tonemap, as one sampled 3D texture at binding 0 of a one-texture group.</summary>
+    public BindGroupId ReadGroup => _read.Id;
 
     /// <summary>How many times the table has been baked, for tests that check it bakes only on a change.</summary>
     public int Bakes { get; private set; }
@@ -137,8 +133,8 @@ internal sealed unsafe class GradeLut : IDisposable
             group.Dispose();
         }
 
+        _read.Dispose();
         _bake.Dispose();
-        _context.Api.DestroyDescriptorPool(_context.Device, _pool, null);
         _table.Dispose();
         Luts.Dispose();
     }

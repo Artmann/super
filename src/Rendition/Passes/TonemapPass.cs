@@ -36,11 +36,11 @@ internal sealed class TonemapPass : IDisposable
     /// <summary>
     /// Tonemaps into <paramref name="ldr"/>, reading the frame's, the meter's and the grade's sets.
     /// </summary>
-    public void Record(CommandBuffer cmd, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, DescriptorSet Grade) sets)
+    public void Record(CommandBuffer cmd, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, BindGroupId Grade) sets)
     {
         _commands.Reset();
         _pass.Record(_commands, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, sets.Meter, _gpu.Bridge.Adopt(sets.Grade)], []);
+            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, sets.Meter, sets.Grade], []);
         _gpu.Bridge.Play(_commands, cmd);
     }
 

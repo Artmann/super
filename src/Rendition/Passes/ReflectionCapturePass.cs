@@ -34,9 +34,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly CaptureScene _scene;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
     private readonly CubeCapture _faces;
@@ -44,23 +42,21 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     private readonly ProbeSunShadow _sun;
     private PlannedCapture _planned;
 
-    /// <summary>Makes the pass, its capture cube and its sun shadow map. See <see cref="ReflectionCaptureCube"/> for <paramref name="sky"/>.</summary>
+    /// <summary>Makes the pass, its capture cube and its sun shadow map. It lights with <paramref name="reads"/>' linear and compare samplers; see <see cref="ReflectionCaptureCube"/> for its sky.</summary>
     public ReflectionCapturePass(
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, CaptureScene scene,
-        ViewId sky)
+        (ViewId Sky, (SamplerId Linear, SamplerId Shadow) Samplers) reads)
     {
         var context = device.Context;
         _context = context;
         _gpu = device.Gpu;
         _scene = scene;
-        Cube = new ReflectionCaptureCube(device, sky);
+        Cube = new ReflectionCaptureCube(device, reads.Sky);
         var materials = resources.Materials;
         _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
-        _setLayout = context.CreateSetLayout(LitCaptureSet.Bindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 4));
-        _set = context.AllocateSet(_pool, _setLayout);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _setLayout],
+        _lights = new LitCaptureGroup(device.Gpu, reads.Samplers, "captureSunShadow", environment: true);
+        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _lights.SetLayout],
             new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeCapturePass.ProbeConstants))));
         _faces = new CubeCapture(resources, _pipelines);
 
@@ -83,13 +79,10 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
 
     /// <summary>
     /// Points the capture at the light probes' atlases and the environment's irradiance, for the soft light, and at its
-    /// own sun shadow map through <paramref name="shadowSampler"/>. Call again whenever any is made anew.
+    /// own sun shadow map. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo environment, Sampler shadowSampler)
-    {
-        var sunShadow = new DescriptorImageInfo(shadowSampler, _sun.View, ImageLayout.ShaderReadOnlyOptimal);
-        LitCaptureSet.Write(_context, _set, new LitCaptureTextures(irradiance, depth, sunShadow, environment));
-    }
+    public void WriteSet(ViewId irradiance, ViewId depth, ViewId environment) =>
+        _lights.Write(new LitCaptureTextures(irradiance, depth, _sun.Id, environment));
 
     /// <summary>
     /// Plans a capture from <paramref name="probe"/>'s position under <paramref name="view"/>'s sky: picks the draws it
@@ -120,7 +113,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         Cube.RecordStart(cmd);
 
         var target = _list.Begin();
-        var shot = new CubeShot(_planned.Position, Vector4.Zero, _gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_set));
+        var shot = new CubeShot(_planned.Position, Vector4.Zero, _gpu.Bridge.Adopt(frameSet), _lights.Id);
         int[] kept = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         _kept.CopyTo(kept);
         _faces.Record(target, Cube.Views, shot, scene, kept.AsSpan(0, _kept.Count));
@@ -133,7 +126,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     public void Dispose()
     {
         _list.Dispose();
-        _context.DestroySets(_pool, _setLayout);
+        _lights.Dispose();
         Cube.Dispose();
         _sun.Dispose();
     }

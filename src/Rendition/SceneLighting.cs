@@ -29,7 +29,7 @@ internal sealed class SceneLighting
         ReflectionProbes = new ReflectionProbes(context, stores.Gpu);
         var captureScene = new CaptureScene(meshes.MeshSlots, meshes.DetailSlots, ShadowPass);
         FrameReflectionCapture = new FrameReflectionCapture(new ReflectionCapturePass((context, stores.Gpu), kit.FrameSetLayout,
-            stores.Resources, captureScene, map.Sky), ReflectionProbes, stores.Switches);
+            stores.Resources, captureScene, (map.Sky, (kit.Linear, kit.Shadow))), ReflectionProbes, stores.Switches);
         ProbeVolume = new ProbeVolume((context, stores.Gpu), map.Sky);
         LightProbes = new LightProbes((context, stores.Gpu), map, kit,
             new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume));

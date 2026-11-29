@@ -22,11 +22,9 @@ internal sealed unsafe class MirrorPipeline : IDisposable
         SceneDraws.VertexAttributes[5],
     ];
 
-    private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly ResourceTable _resources;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
 
@@ -37,12 +35,10 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     {
         _held = [new(device.Gpu), new(device.Gpu), new(device.Gpu)];
         var context = device.Context;
-        _context = context;
+        _gpu = device.Gpu;
         _resources = resources;
-        _setLayout = context.CreateSetLayout(LitCaptureSet.Bindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 4));
-        _set = context.AllocateSet(_pool, _setLayout);
-        _list = new SceneList(device, resources, [kit.FrameSetLayout, resources.Layout, _setLayout], SceneDraws.PushRange);
+        _lights = new LitCaptureGroup(device.Gpu, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
+        _list = new SceneList(device, resources, [kit.FrameSetLayout, resources.Layout, _lights.SetLayout], SceneDraws.PushRange);
 
         var description = new PipelineDescription
         {
@@ -60,12 +56,9 @@ internal sealed unsafe class MirrorPipeline : IDisposable
 
     /// <summary>
     /// Points the mirror at the light probes' atlases and the environment's irradiance, for the soft light, and at the
-    /// sun's cascades. Call again whenever any is made anew.
+    /// sun's cascades. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo sunShadow, DescriptorImageInfo environment)
-    {
-        LitCaptureSet.Write(_context, _set, new LitCaptureTextures(irradiance, depth, sunShadow, environment));
-    }
+    public void WriteSet(in LitCaptureTextures textures) => _lights.Write(textures);
 
     /// <summary>
     /// Draws the scene's solid surfaces into the mirror's targets, both layers cleared to nothing drawn and the depth to
@@ -73,9 +66,9 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     /// </summary>
     public void Draw(CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry geometry, MirrorTargets targets)
     {
-        var sets = stackalloc DescriptorSet[] { frameSet, _resources.Set, _set };
-        _context.Api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Graphics, _list.Layout, 0, 3, sets, 0, null);
         var into = _list.Begin();
+        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        into.Commands.SetBindGroup(2, _lights.Id);
         var (color, depth, extent) = (targets.Color, targets.Depth, targets.Extent);
         ReadOnlySpan<ColorTarget> layers =
         [
@@ -96,6 +89,6 @@ internal sealed unsafe class MirrorPipeline : IDisposable
         }
 
         _list.Dispose();
-        _context.DestroySets(_pool, _setLayout);
+        _lights.Dispose();
     }
 }
