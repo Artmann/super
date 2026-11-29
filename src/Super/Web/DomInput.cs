@@ -71,30 +71,33 @@ internal sealed class DomInput(Input input, GameStats stats)
         }
     }
 
-    /// <summary>A <c>pointerdown</c> from a mouse, with the event's <c>button</c>.</summary>
-    public void MouseDown(int domButton)
+    /// <summary>
+    /// The mouse buttons held now, as a pointer event's <c>buttons</c>: bit 0 the left, 1 the right, 2 the middle, then
+    /// back and forward, which is the window's order. A browser sends <c>pointerdown</c> only for the first button and
+    /// <c>pointerup</c> only for the last, so each press and release comes from the bits that changed.
+    /// </summary>
+    public void MouseButtons(int buttons)
     {
-        if (!TryMapButton(domButton, out var button))
+        for (int i = 0; i < _heldButtons.Length; i++)
         {
-            return;
+            bool held = (buttons & (1 << i)) != 0;
+            if (held == _heldButtons[i])
+            {
+                continue;
+            }
+
+            var button = (MouseButton)i;
+            _heldButtons[i] = held;
+            Log?.WriteLine($"input: mouse {(held ? "down" : "up")} {button}");
+            if (held)
+            {
+                input.Mouse.Feed.MouseButtonDown(button);
+            }
+            else
+            {
+                input.Mouse.Feed.MouseButtonUp(button);
+            }
         }
-
-        Log?.WriteLine($"input: mouse down {button}");
-        _heldButtons[(int)button] = true;
-        input.Mouse.Feed.MouseButtonDown(button);
-    }
-
-    /// <summary>A <c>pointerup</c> from a mouse, with the event's <c>button</c>.</summary>
-    public void MouseUp(int domButton)
-    {
-        if (!TryMapButton(domButton, out var button))
-        {
-            return;
-        }
-
-        Log?.WriteLine($"input: mouse up {button}");
-        _heldButtons[(int)button] = false;
-        input.Mouse.Feed.MouseButtonUp(button);
     }
 
     /// <summary>The mouse moved, to a point in the canvas's own pixels.</summary>
@@ -124,6 +127,7 @@ internal sealed class DomInput(Input input, GameStats stats)
     /// </summary>
     public void FocusChanged(bool focused)
     {
+        Log?.WriteLine($"input: focus {(focused ? "gained" : "lost")}");
         if (!focused)
         {
             ReleaseHeld();
@@ -160,18 +164,5 @@ internal sealed class DomInput(Input input, GameStats stats)
                 input.Mouse.Feed.MouseButtonUp((MouseButton)i);
             }
         }
-    }
-
-    // The DOM numbers the middle button 1 and the right 2; a window numbers them the other way round.
-    private static bool TryMapButton(int domButton, out MouseButton button)
-    {
-        int index = domButton switch
-        {
-            1 => (int)MouseButton.Middle,
-            2 => (int)MouseButton.Right,
-            _ => domButton,
-        };
-        button = (MouseButton)index;
-        return index >= 0 && index < Input.MouseButtonCount;
     }
 }

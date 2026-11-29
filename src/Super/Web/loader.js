@@ -47,9 +47,12 @@ function gameArguments() {
 // Back, Start, Guide, the stick buttons, then the d-pad up, right, down and left.
 const standardButtons = [0, 1, 2, 3, 4, 5, 8, 9, 16, 10, 11, 12, 15, 13, 14];
 
-// Keys the browser keeps: reload, full screen and the developer tools, and anything held with Control or Command.
+// Keys the browser keeps: reload, full screen and the developer tools, and anything held with Control or Command. The
+// Control and Command keys themselves reach the game, though their own keydown already says they are held.
 function browserKeeps(event) {
-  return event.ctrlKey || event.metaKey || event.code === 'F5' || event.code === 'F11' || event.code === 'F12';
+  const modifier = event.code.startsWith('Control') || event.code.startsWith('Meta');
+  const chord = !modifier && (event.ctrlKey || event.metaKey);
+  return chord || event.code === 'F5' || event.code === 'F11' || event.code === 'F12';
 }
 
 function start(exports) {
@@ -99,13 +102,23 @@ function start(exports) {
     dom.KeyUp(event.code);
   });
 
+  // A pointerdown comes only for the first button and a pointerup only for the last, so the game gets the buttons held
+  // whenever they change, and works out which went down or up.
+  let mouseButtons = 0;
+  const buttonsChanged = event => {
+    if (event.buttons !== mouseButtons) {
+      mouseButtons = event.buttons;
+      dom.MouseButtons(mouseButtons);
+    }
+  };
+
   canvas.addEventListener('pointerdown', event => {
     canvas.focus();
     if (event.pointerType === 'touch') {
       dom.TouchDown(event.pointerId, ...position(event));
     } else {
       dom.MouseMoved(...position(event));
-      dom.MouseDown(event.button);
+      buttonsChanged(event);
     }
 
     // Keeps the moves and the release coming when the pointer leaves the canvas. A pointer that is gone by now
@@ -121,13 +134,14 @@ function start(exports) {
       dom.TouchMoved(event.pointerId, ...position(event));
     } else {
       dom.MouseMoved(...position(event));
+      buttonsChanged(event);
     }
   });
   canvas.addEventListener('pointerup', event => {
     if (event.pointerType === 'touch') {
       dom.TouchUp(event.pointerId);
     } else {
-      dom.MouseUp(event.button);
+      buttonsChanged(event);
     }
   });
   canvas.addEventListener('pointercancel', event => {
@@ -147,7 +161,11 @@ function start(exports) {
   }, { passive: false });
 
   window.addEventListener('focus', () => dom.FocusChanged(true));
-  window.addEventListener('blur', () => dom.FocusChanged(false));
+  window.addEventListener('blur', () => {
+    // The game lets go of every button when focus goes, so the next press is a change again.
+    mouseButtons = 0;
+    dom.FocusChanged(false);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       web.Hidden();

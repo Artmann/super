@@ -23,10 +23,7 @@ internal static partial class DomExports
     internal static void Typed(string text) => Input.Typed(text);
 
     [JSExport]
-    internal static void MouseDown(int button) => Input.MouseDown(button);
-
-    [JSExport]
-    internal static void MouseUp(int button) => Input.MouseUp(button);
+    internal static void MouseButtons(int buttons) => Input.MouseButtons(buttons);
 
     [JSExport]
     internal static void MouseMoved(double x, double y) => Input.MouseMoved((float)x, (float)y);

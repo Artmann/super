@@ -50,7 +50,8 @@ error, if there is one, in place of the game.
 
 The canvas fills the page and follows its size. Keys, the mouse, touch, the wheel and the first
 gamepad reach the game's [input](input.md). The page keeps the keys the browser needs for
-itself: anything with Ctrl or Cmd held, F5, F11 and F12. A hidden tab stops getting frames, and
+itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held. Ctrl and Cmd on their own still
+reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
 
@@ -64,12 +65,14 @@ value becomes `--name value`, and a name alone becomes `--name`.
 gets to the browser's console, such as `input: key down A`.
 
 The page keeps one name for itself, which never reaches the game. `frames=timer` plays
-frames on a 16 ms timer instead of the browser's animation frames, for a tab that is in the
-background or a test browser that doesn't animate. `window.superStats` on the page holds the
-number of frames played and the average time a frame takes, in milliseconds.
+frames on a 16 ms timer instead of the browser's animation frames, for a test browser that
+doesn't animate. A hidden tab still pauses. `window.superStats` on the page holds the number of
+times the page has called the game for a frame and the average time each call takes, in
+milliseconds.
 
-An option only the desktop can run, such as `--screenshot`, prints a sentence to the console
-saying so, and the game plays anyway.
+An option only the desktop can run, such as `--screenshot` or `--record`, prints a sentence to
+the console saying so, and the game plays anyway. The options that go with them, such as
+`--ticks` and `--seconds`, are left out too.
 
 ## How fast it is
 

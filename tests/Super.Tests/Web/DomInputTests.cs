@@ -112,19 +112,19 @@ public class DomInputTests
     }
 
     [Theory]
-    [InlineData(0, MouseButton.Left)]
-    [InlineData(1, MouseButton.Middle)]
+    [InlineData(1, MouseButton.Left)]
     [InlineData(2, MouseButton.Right)]
-    [InlineData(3, MouseButton.Button4)]
-    [InlineData(4, MouseButton.Button5)]
-    public void Mouse_buttons_map_from_DOM_order(int domButton, MouseButton expected)
+    [InlineData(4, MouseButton.Middle)]
+    [InlineData(8, MouseButton.Button4)]
+    [InlineData(16, MouseButton.Button5)]
+    public void Mouse_buttons_map_from_the_DOM_buttons_bits(int buttons, MouseButton expected)
     {
         var (input, dom) = Create();
 
-        dom.MouseDown(domButton);
+        dom.MouseButtons(buttons);
         input.Roll();
 
-        Assert.True(input.Down(expected));
+        Assert.Equal([expected], Enum.GetValues<MouseButton>().Where(input.Down));
     }
 
     [Fact]
@@ -132,10 +132,34 @@ public class DomInputTests
     {
         var (input, dom) = Create();
 
-        dom.MouseDown(40);
+        dom.MouseButtons(1 << 20);
         input.Roll();
 
         Assert.All(Enum.GetValues<MouseButton>(), button => Assert.False(input.Down(button)));
+    }
+
+    // A browser sends pointerdown for the first button and pointerup for the last; the ones between come only as a
+    // change in the buttons held.
+    [Fact]
+    public void A_second_button_pressed_and_let_go_while_one_is_held_reaches_the_game()
+    {
+        var (input, dom) = Create();
+        dom.MouseButtons(1);
+        input.Roll();
+
+        dom.MouseButtons(1 | 2);
+        input.Roll();
+        Assert.True(input.Pressed(MouseButton.Right));
+        Assert.True(input.Down(MouseButton.Left));
+
+        dom.MouseButtons(2);
+        input.Roll();
+        Assert.True(input.Released(MouseButton.Left));
+        Assert.True(input.Down(MouseButton.Right));
+
+        dom.MouseButtons(0);
+        input.Roll();
+        Assert.True(input.Released(MouseButton.Right));
     }
 
     [Fact]
@@ -170,9 +194,10 @@ public class DomInputTests
     {
         var (input, dom) = Create();
         dom.KeyDown("KeyD", repeat: false);
-        dom.MouseDown(0);
+        dom.MouseButtons(1);
         input.Roll();
         Assert.True(input.Down(Key.D));
+        Assert.True(input.Down(MouseButton.Left));
 
         dom.FocusChanged(false);
         input.Roll();
@@ -238,10 +263,14 @@ public class DomInputTests
 
         dom.KeyDown("KeyA", repeat: false);
         dom.KeyUp("KeyA");
-        dom.MouseDown(2);
+        dom.MouseButtons(2);
+        dom.MouseButtons(0);
         dom.KeyDown("Lang1", repeat: false);
+        dom.FocusChanged(false);
+        dom.FocusChanged(true);
 
-        Assert.Equal(["input: key down A", "input: key up A", "input: mouse down Right", "input: key down Lang1 (no key)"],
+        Assert.Equal(["input: key down A", "input: key up A", "input: mouse down Right", "input: mouse up Right",
+                "input: key down Lang1 (no key)", "input: focus lost", "input: focus gained"],
             log.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
 }
