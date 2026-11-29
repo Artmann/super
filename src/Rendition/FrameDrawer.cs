@@ -114,16 +114,16 @@ internal sealed class FrameDrawer
         }
 
         ref FrameSlot frame = ref stores.Frames[stores.Ring.Index];
-        if (!_presenter.Acquire(frame, view, out var image))
+        if (!_presenter.Acquire(view, out var image))
         {
             return;
         }
 
-        bool timed = _presenter.Reset(frame);
+        bool timed = _presenter.Reset();
         var camera = FrameCameras.Of(view, antiAliased);
         int cameraCount = WriteFrameData(frame, view, draws, camera);
-        var cmd = _recorder.Record(frame, view, image, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
-        _presenter.Submit(frame, cmd);
+        _recorder.Record(frame, view, image, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
+        _presenter.Submit();
         _presenter.Present(view);
         stores.Ring.MoveToNextSlot();
     }

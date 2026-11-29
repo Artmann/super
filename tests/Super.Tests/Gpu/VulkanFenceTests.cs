@@ -61,7 +61,6 @@ public class VulkanFenceTests
         "FinishStage.cs",
         "FogStage.cs",
         "FrameDrawer.cs",
-        "FramePresenter.cs",
         "FrameRecorder.cs",
         "FrameReflectionCapture.cs",
         "FrameSlot.cs",

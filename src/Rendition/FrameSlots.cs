@@ -143,7 +143,7 @@ internal sealed unsafe class FrameSlots
     {
         foreach (ref var frame in _slots.AsSpan())
         {
-            frame.Dispose(_context.Api, _context.Device);
+            frame.Dispose();
         }
     }
 
@@ -152,35 +152,7 @@ internal sealed unsafe class FrameSlots
 
     private FrameSlot CreateFrame()
     {
-        var api = _context.Api;
         var frame = new FrameSlot();
-
-        var poolInfo = new CommandPoolCreateInfo
-        {
-            SType = StructureType.CommandPoolCreateInfo,
-            Flags = CommandPoolCreateFlags.TransientBit,
-            QueueFamilyIndex = _context.QueueFamily,
-        };
-        api.CreateCommandPool(_context.Device, &poolInfo, null, out frame.CommandPool).Check();
-
-        var allocInfo = new CommandBufferAllocateInfo
-        {
-            SType = StructureType.CommandBufferAllocateInfo,
-            CommandPool = frame.CommandPool,
-            Level = CommandBufferLevel.Primary,
-            CommandBufferCount = 2,
-        };
-        var buffers = stackalloc CommandBuffer[2];
-        api.AllocateCommandBuffers(_context.Device, &allocInfo, buffers).Check();
-        (frame.CommandBuffer, frame.Writes) = (buffers[0], buffers[1]);
-
-        var fenceInfo = new FenceCreateInfo
-        {
-            SType = StructureType.FenceCreateInfo,
-            Flags = FenceCreateFlags.SignaledBit, // The first frame has nothing to wait for.
-        };
-        api.CreateFence(_context.Device, &fenceInfo, null, out frame.InFlight).Check();
-
         CreateFrameBuffers(ref frame);
         frame.Set = _kit.NewSet(_kit.FrameSetLayout);
         WriteFrameDescriptors(frame);

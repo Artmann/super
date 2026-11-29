@@ -1363,7 +1363,9 @@ scene's targets and makes them again when the window or a resolution changes, an
 passes at them. `FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
-`FramePresenter` acquire, submit and present. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+`FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
+wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
+`queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```
@@ -5383,10 +5385,9 @@ them. WebGPU has no layouts, so the browser needs no such call.
 `GpuDevice.WriteTexture(id, TextureWrite, bytes)` fills one mip of one layer, or a band of a
 single-mip texture's rows from `FirstRow`, as WebGPU's `writeTexture` does. The bytes are copied
 into a staging buffer of their own at once, so the caller may reuse them. The copy lands on the
-next frame. Each frame slot has a second command buffer, `FrameSlot.Writes`, which
-`FramePresenter` submits just before the frame's own in the same `QueueSubmit2`. `FrameRecorder`
-calls `VulkanGpu.Bridge.RecordWrites` into it as the frame begins and again once the frame is
-recorded. Each call records the waiting buffer writes (see "Buffers the layer makes") and then
+next frame. Each frame slot of `VulkanFrames` (`Bridge.Frames`) has a second command buffer for the
+writes, which it submits just before the frame's own in the same `QueueSubmit2`. `Begin` records
+the writes into it as the frame begins and `Submit` again once the frame is recorded. Each call records the waiting buffer writes (see "Buffers the layer makes") and then
 every waiting move and copy in the order they were asked for, each copy moving its mip and layer
 to `TransferDstOptimal` and back, and hands the staging buffers to the frame's retire list. So a
 write made while the frame is recorded, such as the environment's uniforms when the sky changes,

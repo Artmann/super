@@ -23,7 +23,7 @@ internal sealed class VulkanGpu : GpuDevice
         var targets = new VulkanTargets(context.Api, adopted.Views, context.Abilities.Multiview);
         var player = new VulkanPlayer((context.Api, targets), adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
             new VulkanCopies(context.Api, adopted.Buffers, _parts.Images, _parts.Buffers.Reads));
-        Bridge = new VulkanBridge(adopted, _parts.Made, (_parts.Images, _parts.Buffers), player);
+        Bridge = new VulkanBridge(context, adopted, _parts.Made, (_parts.Images, _parts.Buffers), player);
     }
 
     public override TextureId CreateTexture(in TextureDescription description) => _parts.Images.Create(description);
@@ -81,6 +81,7 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override void Dispose()
     {
+        Bridge.Frames.Dispose();
         _parts.Queries.Dispose();
         _parts.Images.Dispose();
         _parts.Buffers.Dispose();

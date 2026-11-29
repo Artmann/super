@@ -9,11 +9,15 @@ namespace Rendition.Gpu.Vulkan;
 /// on Vulkan, such as baking, tracing and FSR, and playing a command list into a frame's command buffer.
 /// </summary>
 internal sealed class VulkanBridge(
+    VulkanContext context,
     (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted,
     VulkanPipelines made,
     (VulkanImages Images, VulkanBuffers Buffers) memory,
     VulkanPlayer player)
 {
+    /// <summary>The frames in flight: their command buffers, their fences and their submits.</summary>
+    public VulkanFrames Frames => field ??= new VulkanFrames(context, this);
+
     /// <summary>
     /// A texture that rests in <paramref name="rests"/> rather than where its usage says, because code that isn't on
     /// the layer yet moves it, such as the probe cubes, which compute blurs in place. It is moved there when it is made.
@@ -92,7 +96,7 @@ internal sealed class VulkanBridge(
     /// Records every waiting <see cref="GpuDevice.WriteBuffer"/> and <see cref="GpuDevice.WriteTexture"/>, and the first
     /// moves of textures made since, into <paramref name="cmd"/> ahead of what reads them, and hands their staging
     /// buffers to <paramref name="retire"/>, which disposes them once the command buffer has run. Each frame records them
-    /// into its <see cref="FrameSlot.Writes"/>, submitted just ahead of the frame, as it begins and again once it is
+    /// into the writes command buffer <see cref="VulkanFrames"/> submits just ahead of the frame, as it begins and again once it is
     /// recorded, so a write made while a frame is recorded lands before that frame runs, as in WebGPU.
     /// </summary>
     public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire)
