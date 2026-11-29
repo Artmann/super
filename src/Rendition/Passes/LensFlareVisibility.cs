@@ -36,7 +36,6 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly GpuBuffer _buffer;
     private readonly BufferId _bufferId;
     private readonly DescriptorPool _pool;
     private readonly ComputePass _pass;
@@ -54,11 +53,9 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         _context = context;
         _gpu = gpu;
         _depthSampler = depthSampler;
-        _buffer = new GpuBuffer(
-            context, BufferSize, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
-        _bufferId = gpu.Bridge.Adopt(_buffer.Handle, (long)BufferSize);
+        _bufferId = gpu.CreateBuffer(new BufferDescription((long)BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));
 
-        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.VertexBit, new DescriptorBufferInfo(_buffer.Handle, 0, BufferSize), images: 2);
+        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.VertexBit, new DescriptorBufferInfo(gpu.Bridge.BufferOf(_bufferId).Handle, 0, BufferSize), images: 2);
         _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [SetLayout]);
 
         // Nothing seen until the first frame looks, which starts the frames afresh anyway.
@@ -123,10 +120,9 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
     {
         var api = _context.Api;
         _pass.Dispose();
-        _gpu.Bridge.Release(_bufferId);
+        _gpu.Destroy(_bufferId);
         api.DestroyDescriptorPool(_context.Device, _pool, null);
         api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
-        _buffer.Dispose();
     }
 
     private static Vector4 Pack(ReadOnlySpan<FlareSource> sources, int index)

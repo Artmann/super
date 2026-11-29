@@ -47,8 +47,10 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
         using var filter = new CubeShader<FilterConstants>((context, layer), "environment_filter.comp");
         using var group = new ImageGroup(layer, layer.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: mipmapped)));
         group.Make(filter.Pipeline, 0, [("source", source.Sampled), new GroupImage("target", target.Storage(0), Use: GroupImageUse.Written)]);
-        using var readback = GpuBuffer.CreateHostVisible(context, CubeCentres.Bytes, BufferUsageFlags.TransferDstBit);
-        var handle = readback.Handle;
+        var readback = layer.CreateBuffer(new BufferDescription(CubeCentres.Bytes, BufferUsage.CpuReads | BufferUsage.CopyDestination));
+        var bytes = new byte[CubeCentres.Bytes];
+        var list = new CommandList();
+        CubeCentres.Copy(list, target.Level(0), readback, 0);
 
         context.SubmitAndWait(cmd =>
         {
@@ -61,10 +63,13 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
                 Samples = 64,
             });
             target.Ready(cmd, 0);
-            CubeCentres.Record(api, cmd, target.Level(0), handle, 0);
+            layer.Bridge.Play(list, cmd);
+            Assert.False(layer.ReadBuffer(readback, bytes));
         });
 
-        var mean = CubeCentres.Mean(new ReadOnlySpan<Half>(readback.Mapped, CubeCentres.Halves));
+        layer.Bridge.FinishReads();
+        Assert.True(layer.ReadBuffer(readback, bytes));
+        var mean = CubeCentres.Mean(bytes);
         return (mean.X + mean.Y + mean.Z) / 3f;
     }
 

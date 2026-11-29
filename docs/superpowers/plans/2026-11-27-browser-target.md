@@ -893,6 +893,27 @@ Baking and tracing buffers stay Vulkan-only, and read a layer buffer's handle an
 - [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
 - [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: write frame buffers through the GPU layer`.
 
+### Stage 1e5d, Task 1: Buffers read back
+
+A survey on 2026-11-29 found three CPU reads outside baking and tracing. Exposure and lens flare visibility never reach the CPU, and `ProbeTestHooks` stays on Vulkan with the traced passes, as the section on what stays says. That leaves the environment's flat colours, the frame path's only read, and the sky light's test read. The lens flare's buffer, which only the GPU uses, moves to the layer as well.
+
+**Files:**
+- Create: `Gpu/Vulkan/VulkanReads.cs`
+- Modify: `Gpu/Descriptions.cs`, `Gpu/GpuDevice.cs`, `Gpu/CommandList.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `Gpu/Vulkan/VulkanBuffers.cs`, `Gpu/Vulkan/VulkanBridge.cs`, `Gpu/Vulkan/VulkanPlayer.cs`, `Gpu/Vulkan/FrameLikeSubmit.cs`, `FramePresenter.cs`, `Vulkan/CubeCentres.cs`, `Vulkan/EnvironmentFlat.cs`, `Vulkan/EnvironmentMap.cs`, `Vulkan/EnvironmentCube.cs`, `Passes/SkySh.cs`, `Passes/LensFlareVisibility.cs`, `GrassStage.cs`
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerReadGpuTests.cs`
+
+**Interfaces:**
+- `BufferUsage.CpuReads` makes a buffer the CPU reads, only with `CopyDestination`, as WebGPU's `MAP_READ` is only with `COPY_DST`.
+- `GpuDevice.ReadBuffer(BufferId, Span<byte>)` asks for the buffer's bytes as they are once the frame being recorded has run, and returns false. Later calls return false until they are there, then true with the bytes, which ends the read. On the web, `mapAsync` goes after that frame's submit.
+- Copying into a buffer whose read was asked for in an earlier frame throws until the read ends, as WebGPU can't copy into a buffer being mapped.
+- `CommandList.CopyBuffer` becomes `CopyToBuffer`, with an overload that copies a `TextureCopy` (texture, mip, x, y, width, height, first layer, layers) into a buffer with `bytesPerRow`. More than one row or layer needs `bytesPerRow` to be a multiple of 256, as WebGPU's `copyTextureToBuffer` does.
+- On Vulkan, a frame's submit tags the reads asked for with its slot and fence. A read ends once that fence is signalled, asked without waiting, as a WebGPU map ends once the GPU is done, or when the wait for its slot's fence comes round. `VulkanBridge.FinishReads()` ends them all once the queue is idle, for work outside frames; `SubmitLikeAFrame` calls it.
+
+- [ ] **Step 1: Write the failing tests**: a copied buffer reads back once its frame is done, a read isn't there before its frame has run, copying into a buffer being read throws, a texture copy reads back its texels, and a texture copy whose `bytesPerRow` isn't a multiple of 256 throws. Check the messages.
+- [ ] **Step 2: Move the readers**: the environment's flat colours copy with the layer and read through `ReadBuffer`, skipping a copy while a read is out and making it up on a later frame. The sky light's test read copies into a read buffer. The lens flare's buffer is made by the layer. Then run the GPU subset, and prove the tests can fail by ending reads at submit and by dropping the copy check.
+- [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
+- [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: read buffers back through the GPU layer`.
+
 ---
 
 ## Stage 0 findings

@@ -11,7 +11,7 @@ namespace Rendition.Gpu.Vulkan;
 /// </summary>
 internal sealed unsafe class VulkanPlayer(
     Vk api, (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) resources, IdTable<VulkanPipeline> pipelines,
-    (VulkanBindGroups Groups, VulkanQuerySets Queries) sets)
+    (VulkanBindGroups Groups, VulkanQuerySets Queries) sets, VulkanCopies copies)
 {
     private const int MaxGroups = 8;
 
@@ -123,8 +123,11 @@ internal sealed unsafe class VulkanPlayer(
                 ClearBuffer(cmd, words);
                 return 4;
             case Command.CopyBuffer:
-                CopyBuffer(cmd, words);
+                copies.Buffer(cmd, words, Users);
                 return 6;
+            case Command.CopyTextureToBuffer:
+                copies.Texture(cmd, words, Before);
+                return 12;
             case Command.WriteTimestamp:
                 sets.Queries.Write(cmd, new QuerySetId(words[1]), words[2]);
                 return 3;
@@ -217,14 +220,4 @@ internal sealed unsafe class VulkanPlayer(
         api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Users);
     }
 
-    private static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Copying = (
-        PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit | AccessFlags2.TransferWriteBit);
-
-    private void CopyBuffer(CommandBuffer cmd, ReadOnlySpan<int> words)
-    {
-        var region = new BufferCopy((ulong)words[2], (ulong)words[4], (ulong)words[5]);
-        api.MemoryBarrier(cmd, Users, Copying);
-        api.CmdCopyBuffer(cmd, resources.Buffers[words[1]].Buffer, resources.Buffers[words[3]].Buffer, 1, &region);
-        api.MemoryBarrier(cmd, Copying, Users);
-    }
 }

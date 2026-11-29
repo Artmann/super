@@ -43,7 +43,7 @@ internal sealed class EnvironmentCube : IDisposable
     /// <summary>A view of one mip's six faces as an array, for a compute shader to write.</summary>
     public ImageView Storage(int mip) => _mips[mip];
 
-    public CubeLevel Level(int mip) => new(Image, mip, Size >> mip);
+    public CubeLevel Level(int mip) => new(Image, mip, Size >> mip, _texture);
 
     /// <summary>A cube view of the first <paramref name="mipCount"/> mips, which goes with the cube.</summary>
     public ImageView CreateView(uint mipCount) => _gpu.Bridge.HandleOf(_gpu.CreateView(_texture, new ViewDescription(Mips: (int)mipCount) { Cube = true }));

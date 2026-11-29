@@ -212,10 +212,23 @@ internal enum BufferUsage
     /// <see cref="CopyDestination"/>.
     /// </summary>
     CpuWrites = 128,
+
+    /// <summary>
+    /// Read back by the CPU with <see cref="GpuDevice.ReadBuffer"/>, after a copy into it. Only with
+    /// <see cref="CopyDestination"/>, as WebGPU's <c>MAP_READ</c> is only with <c>COPY_DST</c>.
+    /// </summary>
+    CpuReads = 256,
 }
 
 /// <summary>A buffer of <see cref="Size"/> bytes in the GPU's own memory.</summary>
 internal readonly record struct BufferDescription(long Size, BufferUsage Usage);
+
+/// <summary>
+/// A box of texels <see cref="CommandList.CopyToBuffer(in TextureCopy, BufferId, int, int)"/> copies: a
+/// <see cref="Width"/> by <see cref="Height"/> rectangle from (<see cref="X"/>, <see cref="Y"/>) of one mip, in
+/// <see cref="Layers"/> layers from <see cref="FirstLayer"/>.
+/// </summary>
+internal readonly record struct TextureCopy(TextureId Texture, int Mip, int X, int Y, int Width, int Height, int FirstLayer, int Layers);
 
 /// <summary>
 /// Which mips and layers of a texture a view covers: <see cref="Mips"/> from <see cref="BaseMip"/> and

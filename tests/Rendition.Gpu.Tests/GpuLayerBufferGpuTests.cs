@@ -287,7 +287,7 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
         using var readback = GpuBuffer.CreateHostVisible(gpu.Context, Size, BufferUsageFlags.TransferDstBit);
         var into = device.Bridge.Adopt(readback.Handle, Size);
         var commands = new CommandList();
-        commands.CopyBuffer(buffer, 0, into, 0, Size);
+        commands.CopyToBuffer(buffer, 0, into, 0, Size);
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
         device.Bridge.Release(into);
         return new ReadOnlySpan<byte>(readback.Mapped, Size).ToArray();

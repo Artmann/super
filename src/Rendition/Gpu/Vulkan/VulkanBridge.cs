@@ -116,6 +116,21 @@ internal sealed class VulkanBridge(
     /// <summary>Drops the writes waiting for <paramref name="buffer"/>, for the same reason as <see cref="DropWrites(TextureId)"/>, such as a destroyed mesh's.</summary>
     public void DropWrites(BufferId buffer) => memory.Buffers.Drop(buffer);
 
+    /// <summary>
+    /// Says a frame was just submitted into <paramref name="slot"/> of the ring with <paramref name="fence"/>, so the
+    /// reads asked for while it was recorded end once the fence is signalled, or <see cref="Finished"/> says that slot is done.
+    /// </summary>
+    public void Submitted(int slot, Fence fence) => memory.Buffers.Reads.Submitted(slot, fence);
+
+    /// <summary>Says the frame last submitted into <paramref name="slot"/> has run, once its fence has been waited for, which ends its reads.</summary>
+    public void Finished(int slot) => memory.Buffers.Reads.Finished(slot);
+
+    /// <summary>
+    /// Waits for the GPU to finish everything and ends every read, for a read asked for outside the frames, such as
+    /// one-off work submitted like a frame. Only between frames.
+    /// </summary>
+    public void FinishReads() => memory.Buffers.FinishReads();
+
     /// <summary>Records <paramref name="commands"/> into <paramref name="into"/>, which the caller submits.</summary>
     public void Play(CommandList commands, CommandBuffer into) => player.Play(commands, into);
 }

@@ -54,8 +54,9 @@ internal sealed unsafe class EnvironmentMap : IDisposable
 
     /// <summary>
     /// What Graphics.Lighting.EnvironmentLight off gives every side; see <see cref="EnvironmentFlat"/>. After a
-    /// <see cref="Record"/> that was waited for it is exact; after a recorded update it is the last one the GPU has finished, and its reflection half can trail
-    /// the last slice of the rough reflections.
+    /// <see cref="Record"/> submitted through <see cref="FrameLikeSubmit.SubmitLikeAFrame"/> it is exact; after a recorded
+    /// update it is the newest one read back, from a frame the GPU has finished, and its reflection half can trail the last
+    /// slice of the rough reflections.
     /// </summary>
     public (Vector3 Irradiance, Vector3 Reflection) Flat => _flat.Value;
 
@@ -71,7 +72,7 @@ internal sealed unsafe class EnvironmentMap : IDisposable
             new EnvironmentCube(context, gpu, IrradianceSize, 1),
             new EnvironmentCube(context, gpu, SkySize, SkyMips));
         Sky = _cubes.Sky.CreateView(1);
-        _flat = new EnvironmentFlat(context, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
+        _flat = new EnvironmentFlat(gpu, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
 
         var samplerInfo = new SamplerCreateInfo
         {
@@ -130,6 +131,12 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     {
         if (!changed && !_prefilter.Unfinished)
         {
+            // A copy owed while the last was read back still has to be made, or the flat colour would trail.
+            if (_flat.Owed)
+            {
+                _flat.Record(cmd);
+            }
+
             return;
         }
 

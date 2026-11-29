@@ -20,6 +20,7 @@ internal enum Command
     DrawIndirect,
     CopyBuffer,
     WriteTimestamp,
+    CopyTextureToBuffer,
 }
 
 /// <summary>
@@ -137,12 +138,34 @@ internal sealed class CommandList
     /// <summary>
     /// Copies <paramref name="size"/> bytes from <paramref name="source"/> to <paramref name="destination"/>, between
     /// passes, as WebGPU's <c>copyBufferToBuffer</c> does. WebGPU can't write a buffer from inside an encoder, so this
-    /// is how a list resets what a dispatch counts into: from a buffer that holds the starting values.
+    /// is how a list resets what a dispatch counts into: from a buffer that holds the starting values. It is also how
+    /// a buffer the GPU uses reaches one the CPU reads.
     /// </summary>
-    public void CopyBuffer(BufferId source, int sourceOffset, BufferId destination, int destinationOffset, int size)
+    public void CopyToBuffer(BufferId source, int sourceOffset, BufferId destination, int destinationOffset, int size)
     {
-        _words.Require(PassKind.None, "CopyBuffer was called inside a pass; copy a buffer between passes.");
+        _words.Require(PassKind.None, "CopyToBuffer was called inside a pass; copy between passes.");
         _words.Write(Command.CopyBuffer, [source.Value, sourceOffset, destination.Value, destinationOffset, size]);
+    }
+
+    /// <summary>
+    /// Copies the texels <paramref name="copy"/> picks into <paramref name="destination"/> from
+    /// <paramref name="destinationOffset"/>, between passes, as WebGPU's <c>copyTextureToBuffer</c> does: row after row,
+    /// each <paramref name="bytesPerRow"/> after the last, and layer after layer, each <c>Height</c> rows after the last.
+    /// A copy of more than one row or layer puts its rows a multiple of 256 bytes apart, as WebGPU asks. The texture is
+    /// made with <see cref="TextureUsage.CopySource"/>.
+    /// </summary>
+    public void CopyToBuffer(in TextureCopy copy, BufferId destination, int destinationOffset, int bytesPerRow)
+    {
+        _words.Require(PassKind.None, "CopyToBuffer was called inside a pass; copy between passes.");
+        if ((copy.Height > 1 || copy.Layers > 1) && bytesPerRow % 256 != 0)
+        {
+            throw new ArgumentException(
+                $"A copy of more than one row puts its rows a multiple of 256 bytes apart, as WebGPU asks, not {bytesPerRow}.", nameof(bytesPerRow));
+        }
+
+        _words.Write(Command.CopyTextureToBuffer, [
+            copy.Texture.Value, copy.Mip, copy.X, copy.Y, copy.Width, copy.Height, copy.FirstLayer, copy.Layers,
+            destination.Value, destinationOffset, bytesPerRow]);
     }
 
     /// <summary>Sets <paramref name="size"/> bytes of <paramref name="buffer"/> from <paramref name="offset"/> to zero, between passes, as WebGPU's <c>clearBuffer</c> does.</summary>

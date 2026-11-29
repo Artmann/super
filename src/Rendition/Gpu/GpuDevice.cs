@@ -53,6 +53,16 @@ internal abstract class GpuDevice : IDisposable
     /// </summary>
     public abstract void MarkWritten(BufferId buffer, long offset, long length);
 
+    /// <summary>
+    /// Reads back a buffer made with <see cref="BufferUsage.CpuReads"/>, without waiting. The first call asks for its
+    /// bytes as they are once the frame being recorded has run, and returns false; so do the calls after it until the
+    /// bytes are there. Then one returns true with the first <c>bytes.Length</c> of them in <paramref name="bytes"/>,
+    /// which ends the read, and the next call asks again. Copying into the buffer in a later frame before the read ends
+    /// throws, as WebGPU can't copy into a buffer it is mapping; on the web the read is a <c>mapAsync</c> after that
+    /// frame's submit.
+    /// </summary>
+    public abstract bool ReadBuffer(BufferId buffer, Span<byte> bytes);
+
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 
     /// <summary>A compiled shader from the shaders folder, such as <c>tonemap.frag</c>, with the names of its bindings.</summary>

@@ -467,7 +467,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var to = new Span<byte>(destination.Mapped, 64);
         to.Clear();
         var commands = new CommandList();
-        commands.CopyBuffer(device.Bridge.Adopt(source.Handle, 64), 8, device.Bridge.Adopt(destination.Handle, 64), 16, 16);
+        commands.CopyToBuffer(device.Bridge.Adopt(source.Handle, 64), 8, device.Bridge.Adopt(destination.Handle, 64), 16, 16);
 
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
@@ -541,8 +541,8 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var commands = new CommandList();
         commands.BeginComputePass();
 
-        var thrown = Assert.Throws<InvalidOperationException>(() => commands.CopyBuffer(new BufferId(1), 0, new BufferId(2), 0, 4));
-        Assert.Equal("CopyBuffer was called inside a pass; copy a buffer between passes.", thrown.Message);
+        var thrown = Assert.Throws<InvalidOperationException>(() => commands.CopyToBuffer(new BufferId(1), 0, new BufferId(2), 0, 4));
+        Assert.Equal("CopyToBuffer was called inside a pass; copy between passes.", thrown.Message);
     }
 
     [Fact]

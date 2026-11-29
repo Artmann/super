@@ -23,6 +23,8 @@ internal sealed unsafe class FramePresenter(FrameParts parts, BackgroundBakes ba
         long waitStart = Stopwatch.GetTimestamp();
         context.Api.WaitForFences(context.Device, 1, &fence, true, ulong.MaxValue).Check();
         stores.Retired.Release(stores.Ring.Index);
+        // The reads asked for while the frame last in this slot was recorded are there now.
+        stores.Gpu.Bridge.Finished(stores.Ring.Index);
         targets.Surface.Collect(stores.Ring.Index);
         background.Slicer.Timer.Measure(stores.Ring.Index, background.AutoBake);
 
@@ -96,6 +98,7 @@ internal sealed unsafe class FramePresenter(FrameParts parts, BackgroundBakes ba
         var stores = parts.SceneStores;
         stores.Context.Api.QueueSubmit2(stores.Context.Queue, 1, &submit, frame.InFlight).Check();
         stores.Ring.Submitted();
+        stores.Gpu.Bridge.Submitted(stores.Ring.Index, frame.InFlight);
     }
 
     /// <summary>Shows the image once the frame is drawn, and configures the surface again when the window has changed.</summary>

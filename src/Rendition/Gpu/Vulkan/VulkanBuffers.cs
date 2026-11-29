@@ -39,9 +39,17 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
                 nameof(description));
         }
 
-        var buffer = cpuWrites
-            ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, UsageOf(description.Usage) | extra)
-            : new GpuBuffer(context, (ulong)description.Size, UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
+        bool cpuReads = description.Usage.HasFlag(BufferUsage.CpuReads);
+        if (cpuReads && description.Usage != (BufferUsage.CpuReads | BufferUsage.CopyDestination))
+        {
+            throw new ArgumentException(
+                "A buffer the CPU reads is made with BufferUsage.CpuReads | BufferUsage.CopyDestination and nothing else, as WebGPU asks: copy into it from the buffer the GPU uses.",
+                nameof(description));
+        }
+
+        var buffer = cpuWrites || cpuReads
+            ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra)
+            : new GpuBuffer(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
         int id = table.Add(new AdoptedBuffer(buffer.Handle, description.Size));
         _made[id] = new Made(buffer, description.Usage);
         if (cpuWrites)
@@ -55,6 +63,44 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// <summary>The Vulkan buffer behind a made id, for code that only runs on Vulkan.</summary>
     public GpuBuffer BufferOf(BufferId buffer) => MadeOf(buffer).Buffer;
 
+    /// <summary>The reads asked for and not yet taken.</summary>
+    public VulkanReads Reads { get; } = new(fence => context.Api.GetFenceStatus(context.Device, fence) == Result.Success);
+
+    /// <inheritdoc cref="GpuDevice.ReadBuffer"/>
+    public bool Read(BufferId buffer, Span<byte> bytes)
+    {
+        var made = MadeOf(buffer);
+        if (!made.Usage.HasFlag(BufferUsage.CpuReads))
+        {
+            throw new ArgumentException("A buffer is read back only when it is made with BufferUsage.CpuReads.", nameof(buffer));
+        }
+
+        if ((ulong)bytes.Length > made.Buffer.Size)
+        {
+            throw new ArgumentException($"{bytes.Length} bytes were asked for from a buffer of {made.Buffer.Size}.", nameof(bytes));
+        }
+
+        if (!Reads.Take(buffer.Value))
+        {
+            return false;
+        }
+
+        new ReadOnlySpan<byte>(made.Buffer.Mapped, bytes.Length).CopyTo(bytes);
+        return true;
+    }
+
+    /// <summary>Waits for the GPU to finish everything, then ends every read. Only for between frames.</summary>
+    public void FinishReads()
+    {
+        if (!Reads.Waiting)
+        {
+            return;
+        }
+
+        context.WaitIdle();
+        Reads.FinishAll();
+    }
+
     /// <inheritdoc cref="GpuDevice.WriteBuffer"/>
     public void Write(BufferId buffer, long offset, ReadOnlySpan<byte> bytes)
     {
@@ -64,6 +110,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
             throw new ArgumentException("A buffer is written only when it is made with BufferUsage.CopyDestination.", nameof(buffer));
         }
 
+        Reads.CheckCopy(buffer.Value);
         if (offset % 4 != 0 || bytes.Length % 4 != 0)
         {
             throw new ArgumentException(
@@ -93,6 +140,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     {
         var made = MadeOf(buffer);
         Drop(buffer);
+        Reads.Remove(buffer.Value);
         Mapped.Remove(buffer.Value);
         _made.Remove(buffer.Value);
         table.Remove(buffer.Value);
@@ -197,29 +245,4 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
 
     // How the GPU writes a buffer: from shaders, and by copies and clears.
     private const AccessFlags2 Writes = AccessFlags2.ShaderStorageWriteBit | AccessFlags2.TransferWriteBit;
-
-    private static BufferUsageFlags UsageOf(BufferUsage usage)
-    {
-        var flags = BufferUsageFlags.None;
-        foreach (var (layer, vulkan) in Usages)
-        {
-            if (usage.HasFlag(layer))
-            {
-                flags |= vulkan;
-            }
-        }
-
-        return flags;
-    }
-
-    private static readonly (BufferUsage Layer, BufferUsageFlags Vulkan)[] Usages =
-    [
-        (BufferUsage.Vertex, BufferUsageFlags.VertexBufferBit),
-        (BufferUsage.Index, BufferUsageFlags.IndexBufferBit),
-        (BufferUsage.Uniform, BufferUsageFlags.UniformBufferBit),
-        (BufferUsage.Storage, BufferUsageFlags.StorageBufferBit),
-        (BufferUsage.Indirect, BufferUsageFlags.IndirectBufferBit),
-        (BufferUsage.CopySource, BufferUsageFlags.TransferSrcBit),
-        (BufferUsage.CopyDestination, BufferUsageFlags.TransferDstBit),
-    ];
 }

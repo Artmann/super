@@ -5216,16 +5216,16 @@ gained a barrier before them they didn't have, which costs little at one dispatc
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
 `Written` for a storage image the shader writes. Paint's half-size picture rests in `General`
 from the moment it is made, so the filter writes it and the composite samples it without a
-move. The exposure meter's buffer and the flare's are adopted, and their sets still come from
+move. The exposure meter's buffer is adopted and the flare's is made by the layer, and their sets still come from
 `CreateStateSet` and are adopted too, since the tonemap, FSR and the flare's draw, which
 haven't moved, read them.
 
 The sky, the clouds and the fog moved next. `SkyAtmosphere`'s three tables rest in `General`
 from the moment they are made, so each table's pass writes it and the next table's samples it
 without a move, and the cube shaders' sky-view binding and the clouds read it in `General` too.
-`SkySh` binds the sky cube and its buffer in a group made by name; reading the projection back
-on the CPU still needs a barrier of its own after the pass, as the layer's barrier stops short
-of the host. `CloudNoise` bakes its three volumes through one pass. The clouds' three passes
+`SkySh` binds the sky cube and its buffer, made by the layer, in a group made by name; its test
+read, `Project`, copies the projection into a buffer the CPU reads (see "Buffers read back").
+`CloudNoise` bakes its three volumes through one pass. The clouds' three passes
 each have two groups, one for each history the resolve writes in turn, since a group made from
 one pipeline's layout can't be bound to another in WebGPU. A sampler can repeat past the edges
 now, with `SamplerDescription.Address`, which the cloud noise needs. The volumetric fog's
@@ -5371,7 +5371,37 @@ and `Items` hands out a span to fill, which the caller marks with `Mark` for wha
 as the bones, which mark only the last frame's bones `Motion.Begin` wrote. The ring slots stay
 safe to write because the frame waits on its fence before it writes its slot. The frame slots are
 disposed before the layer, since they hold its buffers. Tracing's instance buffers and geometry
-tables, the bakes' buffers and the readbacks are still Vulkan buffers.
+tables, the bakes' buffers and their readbacks are still Vulkan buffers.
+
+### Buffers read back
+
+A buffer made with `BufferUsage.CpuReads` is one the CPU reads, and it is made with
+`CopyDestination` and nothing else, as WebGPU's `MAP_READ` goes only with `COPY_DST`. Work copies
+into it with `CommandList.CopyToBuffer`, from a buffer or from a `TextureCopy` (a texture's mip, a
+rectangle and a run of layers) with `bytesPerRow`, which must be a multiple of 256 for more than
+one row, as `copyTextureToBuffer` asks. `GpuDevice.ReadBuffer(id, bytes)` asks for the bytes as
+they are once the frame being recorded has run and returns false; later calls return false until
+they are there, then true with the bytes, which ends the read. A copy into the buffer in the frame
+that asked is fine, but once that frame is submitted, a copy into it throws until the read ends,
+since on the web the buffer is being mapped. Each copy's barrier makes the bytes visible to the
+host too.
+
+On Vulkan the buffer is mapped for its whole life, and `VulkanReads` keeps the reads. The frame's
+submit calls `Bridge.Submitted(slot, fence)`, which tags the reads asked for with that frame's slot
+and fence. A read ends once its fence is signalled, asked without waiting, so it is there as soon
+as the GPU is done, like a WebGPU map; or when `Acquire` waits on that slot's fence and calls
+`Bridge.Finished(slot)`. A fence is reset only after that wait, so a running read's fence is its
+own. Work outside a frame ends its reads with `Bridge.FinishReads()`, which waits for the queue
+only when a read is waiting; `SubmitLikeAFrame` calls it.
+
+The environment's flat colours are the frame path's only read. `EnvironmentFlat` copies the
+middle of each face of the irradiance and the roughest reflections (`CubeCentres`) into one read
+buffer when the environment is redrawn, and takes the means once the read ends. While a read is
+out it can't copy, so it owes the copy, and `EnvironmentMap.RecordFrame` makes an owed copy even on
+a frame with nothing else to draw, so the flat colours never trail a sky that has settled.
+`SkySh.Project`, which only tests use, copies the projection into a read buffer it makes for the
+call. Exposure and the lens flare's visibility never reach the CPU, and `ProbeTestHooks` stays on
+Vulkan with the traced passes.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
 and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
