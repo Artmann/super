@@ -59,8 +59,8 @@ internal sealed unsafe class ExposureMeter : IDisposable
         var handle = gpu.Bridge.BufferOf(_state).Handle;
         (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.FragmentBit, new DescriptorBufferInfo(handle, 0, StateSize));
 
-        _histogram = new ComputePass(gpu, "exposure_histogram.comp", [SetLayout]);
-        _adapt = new ComputePass(gpu, "exposure_adapt.comp", [SetLayout]);
+        _histogram = new ComputePass(gpu, "exposure_histogram.comp", [gpu.Bridge.Adopt(SetLayout)]);
+        _adapt = new ComputePass(gpu, "exposure_adapt.comp", [gpu.Bridge.Adopt(SetLayout)]);
 
         // Empty bins and an exposure of 0 EV, before the first frame meters. That frame snaps, so the 0 is never seen.
         gpu.WriteBuffer(_state, 0, new byte[StateSize]);

@@ -56,7 +56,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         _bufferId = gpu.CreateBuffer(new BufferDescription((long)BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));
 
         (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.VertexBit, new DescriptorBufferInfo(gpu.Bridge.BufferOf(_bufferId).Handle, 0, BufferSize), images: 2);
-        _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [SetLayout]);
+        _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [gpu.Bridge.Adopt(SetLayout)]);
 
         // Nothing seen until the first frame looks, which starts the frames afresh anyway.
         _commands.ClearBuffer(_bufferId, 0, (int)BufferSize);

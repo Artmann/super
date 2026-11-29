@@ -63,7 +63,7 @@ internal sealed class EnvironmentFlat : IDisposable
         CubeCentres.Copy(_list, _roughest, _read, CubeCentres.Bytes);
         _gpu.Bridge.Play(_list, cmd);
         // Asks for the bytes as they are once this frame has run.
-        _reading = !_gpu.ReadBuffer(_read, _bytes);
+        _reading = !_gpu.Read(_read, _bytes);
         Owed = false;
     }
 
@@ -72,7 +72,7 @@ internal sealed class EnvironmentFlat : IDisposable
     // Takes the copy being read once it is there.
     private void Collect()
     {
-        if (!_reading || !_gpu.ReadBuffer(_read, _bytes))
+        if (!_reading || !_gpu.Read(_read, _bytes))
         {
             return;
         }

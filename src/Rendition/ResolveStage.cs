@@ -25,7 +25,7 @@ internal sealed class ResolveStage
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         // Group 1 is the pass's own, laid out from taa.frag; the frame's set is lent.
-        _taaPass = new FullscreenPass(gpu, "taa.frag", [VulkanFormats.ToGpu(GBuffer.HdrFormat)], borrowed: [kit.FrameSetLayout, default]);
+        _taaPass = new FullscreenPass(gpu, "taa.frag", [VulkanFormats.ToGpu(GBuffer.HdrFormat)], layouts: [kit.FrameGroup, default]);
     }
 
     /// <summary>

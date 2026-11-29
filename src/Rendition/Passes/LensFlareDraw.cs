@@ -43,7 +43,8 @@ internal sealed unsafe class LensFlareDraw : IDisposable
                     new(3, VertexFormat.Float32x4, (int)Marshal.OffsetOf<FlareQuad>(nameof(FlareQuad.Shape))),
                 ]),
             ],
-        }, [visibility]);
+            Groups = [_gpu.Bridge.Adopt(visibility)],
+        });
 
         _target = CreateTarget(_gpu, display);
     }

@@ -97,7 +97,7 @@ internal sealed unsafe class PaintPass : IDisposable
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _point = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _filter = new PaintFilter(gpu, (_point, linear), frameSetLayout, exposureLayout);
-        _composite = new FullscreenPass(gpu, "paint_composite.frag", [GpuFormat.Rgba16Float], blend: true, borrowed: [frameSetLayout, default]);
+        _composite = new FullscreenPass(gpu, "paint_composite.frag", [GpuFormat.Rgba16Float], blend: true, layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
         _compositeGroup = new ImageGroup(gpu, linear);
     }
 

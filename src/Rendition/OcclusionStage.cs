@@ -37,10 +37,10 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _groups = [.. Enumerable.Range(0, (int)Group.Count).Select(_ => new ImageGroup(gpu, nearest))];
 
         // Group 1 is each pass's own, laid out from its shader; the frame's set is lent.
-        ReadOnlySpan<DescriptorSetLayout> borrowed = [kit.FrameSetLayout, default];
-        _aoPass = new FullscreenPass(gpu, "ao.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], borrowed: borrowed);
-        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], borrowed: borrowed);
-        _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [Format(GBuffer.AoSteadyFormat), Format(GBuffer.AoSteadyFormat)], borrowed: borrowed);
+        ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, default];
+        _aoPass = new FullscreenPass(gpu, "ao.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], layouts: layouts);
+        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], layouts: layouts);
+        _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [Format(GBuffer.AoSteadyFormat), Format(GBuffer.AoSteadyFormat)], layouts: layouts);
     }
 
     private enum Group

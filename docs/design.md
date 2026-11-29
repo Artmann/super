@@ -5084,9 +5084,9 @@ off on Vulkan, for the tests. The list has
 no debug labels yet; they come back when a backend plays them.
 
 Two bridges last until every pass has moved. `VulkanGpu.Bridge.Adopt` takes an image view or a
-descriptor set made outside the layer and gives it an id, and `CreateRenderPipeline` can be
-lent the set layouts of groups whose sets an old pass makes, since a layout built from the
-shader wouldn't match theirs. `VulkanGpu.Bridge.Play` records into a command buffer the old passes
+descriptor set made outside the layer and gives it an id. A raw set layout is adopted the same
+way, as a `GroupLayoutId`, so a pipeline whose group binds a set an old pass makes is given
+that set's layout, since a layout built from the shader wouldn't match it. `VulkanGpu.Bridge.Play` records into a command buffer the old passes
 also record into. A view only shaders read can be adopted without its image, and drawing to
 one throws. `Release` lets go of an adopted view. Adopting the same descriptor set again gives
 the same id, so a pass can adopt the frame's sets every frame without the table growing.
@@ -5124,7 +5124,7 @@ test in `Super.Tests` checks every format the swapchain can pick has a layer for
 
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
-blurs each read a group of their own made by name. The lighting pass is lent the lighting
+blurs each read a group of their own made by name. The lighting pass is given the kit's lighting
 set's layout, because the probe debug view's spheres read that set too, and the material
 table's, and adopts both sets. The lighting pass writes Hdr and the scatter in one pass with
 two targets, and the downward spread blends back onto Hdr with `LoadOp.Load`. Hdr now rests
@@ -5133,8 +5133,37 @@ ready to sample after lighting, so `BlendStage` moves it to `ColorAttachmentOpti
 `HistoryCopier.RecordCopy` always reads its frame from `ShaderReadOnlyOptimal`.
 
 Every fullscreen pass now draws through the layer, so `FullscreenPass` has only its layer
-constructor, and the descriptor kit keeps only the layouts something still borrows: the
+constructor, and the descriptor kit keeps only the layouts several pipelines share: the
 frame's, the lighting set's and the one-texture layout. What waits is the rest of the frame.
+
+Group layouts are shared as WebGPU's `createBindGroupLayout` shares them.
+`GpuDevice.CreateGroupLayout(entries)` makes one from `GroupEntry`s, each a name, a binding, a
+`ResourceKind`, a count and the stages that see it, and `CreateBindGroup(layout, binds)` fills a
+group of it by name, which any pipeline given that layout binds. A pipeline takes its layouts by
+group in `RenderPipelineDescription.Groups` or `ComputePipelineDescription.Groups`, and so do
+`FullscreenPass` and `ComputePass` as `layouts`; a default id is laid out from the shaders as
+before. When a pipeline is made, every binding its shaders declare in a given layout's group must
+be there, of the same kind and at least as many, or it throws, naming the shader, the binding and
+the group. Which stages see an entry isn't checked: `ShaderLayout` lists every binding a shader
+declares, and its includes declare bindings it never uses, such as the fog's injection, which
+declares the shadow atlas's depth but reads only its compare view. Vulkan's validation reports a
+binding used from a stage that can't see it, and the WebGPU backend, whose limits are counted per
+stage, will need to know which bindings are used. A layout adopted from outside the layer isn't
+checked at all, and adopting one the layer made gives back its own id, so it stays checked. A
+layout of more than 16 sampled images, all images, is made to be updated after binding, as the
+lighting group's 19 need on MoltenVK, and its groups come from pools that allow that.
+
+The descriptor kit's three layouts are made this way, and its samplers are the device's,
+asked for by description, so the kit and the layer share one sampler for each description. A
+`SamplerDescription` with `Compare` compares depth with `GreaterOrEqual`, for reversed-Z shadow
+maps: a point is lit where its depth is at least the map's. The frame's and the lighting sets
+are still written outside the layer, from the kit's pools.
+
+`VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
+for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
+structures, baking, FSR and the bindless table. Files that still use Vulkan because they haven't
+moved yet are listed apart, and that list only shrinks: a listed file that no longer uses
+Vulkan fails the test too, so it comes off. `FullscreenPass` and `ComputePass` came off it here.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5158,7 +5187,7 @@ decals, the probe debug view's spheres and the lens flare's quads. Each keeps it
 `FrameBuffers`, one buffer the CPU writes for each frame in flight (see "Buffers the CPU writes
 every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
 The frame's set, the bindless resource table, the lighting set and the flare's visibility set
-are made outside the layer, so their layouts are lent and the sets adopted. Decals draw into
+are made outside the layer, so their layouts and sets are adopted. Decals draw into
 the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
 `OpaqueStage` and `BlendStage` still move those layouts by hand, so those targets are adopted
 held. Particles draw inside glass's pass, in one back-to-front order with it, so they move with
@@ -5203,7 +5232,7 @@ face; the reflection cube keeps its images raw, with its views adopted held, sin
 itself for the sky fill and the mips.
 
 Compute runs through `ComputePass`, which makes a compute pipeline from one shader and can
-be lent set layouts as `FullscreenPass` can. Each `Record` is a compute pass of its own with
+be given shared group layouts as `FullscreenPass` can. Each `Record` is a compute pass of its own with
 one dispatch, the way WebGPU passes are cheap to open. `CommandList.SetBindGroups` sets each
 non-zero group at its index, for passes that bind several. Vulkan has no compute pass to
 begin, so after every dispatch the player puts one memory barrier from compute writes to
@@ -5390,7 +5419,7 @@ A buffer made with `BufferUsage.CpuReads` is one the CPU reads, and it is made w
 `CopyDestination` and nothing else, as WebGPU's `MAP_READ` goes only with `COPY_DST`. Work copies
 into it with `CommandList.CopyToBuffer`, from a buffer or from a `TextureCopy` (a texture's mip, a
 rectangle and a run of layers) with `bytesPerRow`, which must be a multiple of 256 for more than
-one row, as `copyTextureToBuffer` asks. `GpuDevice.ReadBuffer(id, bytes)` asks for the bytes as
+one row, as `copyTextureToBuffer` asks. `GpuDevice.Read(id, bytes)` asks for the bytes as
 they are once the frame being recorded has run and returns false; later calls return false until
 they are there, then true with the bytes, which ends the read. A copy into the buffer in the frame
 that asked is fine, but once that frame is submitted, a copy into it throws until the read ends,
@@ -5454,7 +5483,7 @@ no way to destroy a sampler, and the glass copy's `MipDraws` is made again each 
 ### Timestamps
 
 `GpuTimer` marks the passes with `CommandList.WriteTimestamp` into a query set from
-`CreateQuerySet`, one set per frame slot, and reads them with `ReadQuerySet` in nanoseconds
+`CreateQuerySet`, one set per frame slot, and reads them with `Read` in nanoseconds
 once that frame's fence is done. A mark is a list of its own, played into the frame's command
 buffer between passes; a `WriteTimestamp` recorded inside a layer pass throws, and one played
 inside a raw Vulkan render pass is a validation error, since resetting a query isn't allowed
@@ -5465,7 +5494,7 @@ as the next pass's beginning, or the last pass's end when none follows, and seve
 no pass between them read the same time. That is the time the old marks gave too, since a
 skipped pass records nothing between its marks. On Vulkan the player resets the one query just
 before writing it, so lists need no reset command. The set remembers which queries were ever
-written, since Vulkan can't read one that was never reset, and `ReadQuerySet` is false until
+written, since Vulkan can't read one that was never reset, and `Read` is false until
 all of them were. Ticks become nanoseconds in `decimal`, as ticks since the GPU started can
 pass the 53 bits a `double` holds exactly. `CreateQuerySet` gives no set (an id of 0) where the
 GPU can't time both drawing and compute, which is what `GpuTimer.IsSupported` reads.

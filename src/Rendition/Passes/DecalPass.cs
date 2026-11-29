@@ -52,7 +52,8 @@ internal sealed unsafe class DecalPass : IDisposable
             ],
             Vertices = [new VertexLayout(sizeof(GpuDecal), PerInstance: true, InstanceAttributes())],
             Cull = CullMode.Front,
-        }, [frameSetLayout, resources.Layout, default]);
+            Groups = [_gpu.Bridge.Adopt(frameSetLayout), _gpu.Bridge.Adopt(resources.Layout), default],
+        });
     }
 
     // Each decal is one instance: its box's matrix and the inverse, a row to a location, then its weights and material.

@@ -69,7 +69,7 @@ internal abstract class GpuDevice : IDisposable
     /// throws, as WebGPU can't copy into a buffer it is mapping; on the web the read is a <c>mapAsync</c> after that
     /// frame's submit.
     /// </summary>
-    public abstract bool ReadBuffer(BufferId buffer, Span<byte> bytes);
+    public abstract bool Read(BufferId buffer, Span<byte> bytes);
 
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 
@@ -87,6 +87,21 @@ internal abstract class GpuDevice : IDisposable
     public abstract BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds);
 
     /// <summary>
+    /// A group layout, as WebGPU's <c>createBindGroupLayout</c> makes, for pipelines to share through their descriptions'
+    /// <c>Groups</c>, so a bind group made from it can be set in each of them.
+    /// </summary>
+    public abstract GroupLayoutId CreateGroupLayout(ReadOnlySpan<GroupEntry> entries);
+
+    /// <summary>
+    /// The resources for a group laid out by <paramref name="layout"/>. Each <see cref="Bind"/> names the entry it fills;
+    /// a name the layout lacks throws.
+    /// </summary>
+    public abstract BindGroupId CreateBindGroup(GroupLayoutId layout, ReadOnlySpan<Bind> binds);
+
+    /// <summary>Destroys the layout. The pipelines and bind groups made with it must go first.</summary>
+    public abstract void Destroy(GroupLayoutId layout);
+
+    /// <summary>
     /// <paramref name="count"/> timestamp queries for <see cref="CommandList.WriteTimestamp"/>, or none (a
     /// <see cref="QuerySetId.Value"/> of 0) when the GPU can't time both drawing and compute.
     /// </summary>
@@ -97,7 +112,7 @@ internal abstract class GpuDevice : IDisposable
     /// from a point of the GPU's own. Wait for the work that wrote them first; false while any has never been written or
     /// isn't done.
     /// </summary>
-    public abstract bool ReadQuerySet(QuerySetId set, Span<ulong> nanoseconds);
+    public abstract bool Read(QuerySetId set, Span<ulong> nanoseconds);
 
     public abstract void Destroy(QuerySetId set);
 

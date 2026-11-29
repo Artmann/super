@@ -23,7 +23,7 @@ internal sealed class VulkanGpu : GpuDevice
         var targets = new VulkanTargets(context.Api, adopted.Views, context.Abilities.Multiview);
         var player = new VulkanPlayer((context.Api, targets), adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
             new VulkanCopies(context.Api, adopted.Buffers, _parts.Images, _parts.Buffers.Reads));
-        Bridge = new VulkanBridge(adopted, _parts.Made.Groups, _parts.Made.Pipelines, (_parts.Images, _parts.Buffers), player);
+        Bridge = new VulkanBridge(adopted, _parts.Made, (_parts.Images, _parts.Buffers), player);
     }
 
     public override TextureId CreateTexture(in TextureDescription description) => _parts.Images.Create(description);
@@ -44,7 +44,7 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override void MarkWritten(BufferId buffer, long offset, long length) => _parts.Buffers.Mapped.Mark(buffer, offset, length);
 
-    public override bool ReadBuffer(BufferId buffer, Span<byte> bytes) => _parts.Buffers.Read(buffer, bytes);
+    public override bool Read(BufferId buffer, Span<byte> bytes) => _parts.Buffers.Read(buffer, bytes);
 
     /// <summary>What lets code that isn't on the layer yet use it, and the layer use what that code made.</summary>
     public VulkanBridge Bridge { get; }
@@ -54,27 +54,18 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override ShaderId CreateShader(string name) => _parts.Made.CreateShader(name);
 
-    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => _parts.Made.CreateRender(description, []);
+    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => _parts.Made.CreateRender(description);
 
-    /// <summary>
-    /// A pipeline that uses <paramref name="borrowed"/>'s layout for each group it holds one for, so a set made outside
-    /// the layer with that layout can be bound through <see cref="VulkanBridge.Adopt(DescriptorSet)"/>. A default entry leaves the
-    /// group to be laid out from the shaders.
-    /// </summary>
-    public PipelineId CreateRenderPipeline(in RenderPipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed) =>
-        _parts.Made.CreateRender(description, borrowed);
-
-    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => _parts.Made.CreateCompute(description, []);
-
-    /// <summary>
-    /// A compute pipeline that borrows set layouts as
-    /// <see cref="CreateRenderPipeline(in RenderPipelineDescription, ReadOnlySpan{DescriptorSetLayout})"/> does.
-    /// </summary>
-    public PipelineId CreateComputePipeline(in ComputePipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed) =>
-        _parts.Made.CreateCompute(description, borrowed);
+    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => _parts.Made.CreateCompute(description);
 
     public override BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds) =>
         _parts.Made.Groups.Create(_parts.Made.Pipelines[pipeline.Value], group, binds);
+
+    public override GroupLayoutId CreateGroupLayout(ReadOnlySpan<GroupEntry> entries) => _parts.Made.Layouts.Create(entries);
+
+    public override BindGroupId CreateBindGroup(GroupLayoutId layout, ReadOnlySpan<Bind> binds) => _parts.Made.Groups.Create(layout, binds);
+
+    public override void Destroy(GroupLayoutId layout) => _parts.Made.Layouts.Destroy(layout);
 
     public override void Destroy(PipelineId pipeline) => _parts.Made.Destroy(pipeline);
 
@@ -82,7 +73,7 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override QuerySetId CreateQuerySet(int count) => _parts.Queries.Create(count);
 
-    public override bool ReadQuerySet(QuerySetId set, Span<ulong> nanoseconds) => _parts.Queries.Read(set, nanoseconds);
+    public override bool Read(QuerySetId set, Span<ulong> nanoseconds) => _parts.Queries.Read(set, nanoseconds);
 
     public override void Destroy(QuerySetId set) => _parts.Queries.Destroy(set);
 

@@ -110,7 +110,7 @@ internal sealed class GpuTimer : IDisposable
     {
         bool whole = _slots.Marks[frame] == _stamps.Length;
         _slots.Marks[frame] = 0;
-        if (!whole || !_gpu.ReadQuerySet(_slots.Sets[frame], _stamps))
+        if (!whole || !_gpu.Read(_slots.Sets[frame], _stamps))
         {
             return false;
         }

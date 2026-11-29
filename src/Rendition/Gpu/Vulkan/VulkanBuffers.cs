@@ -66,7 +66,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// <summary>The reads asked for and not yet taken.</summary>
     public VulkanReads Reads { get; } = new(fence => context.Api.GetFenceStatus(context.Device, fence) == Result.Success);
 
-    /// <inheritdoc cref="GpuDevice.ReadBuffer"/>
+    /// <inheritdoc cref="GpuDevice.Read(BufferId, Span{byte})"/>
     public bool Read(BufferId buffer, Span<byte> bytes)
     {
         var made = MadeOf(buffer);

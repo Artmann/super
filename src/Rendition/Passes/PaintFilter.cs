@@ -22,7 +22,7 @@ internal sealed unsafe class PaintFilter : IDisposable
     /// </summary>
     public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, DescriptorSetLayout frameSetLayout, DescriptorSetLayout exposureLayout)
     {
-        _pass = new ComputePass(gpu, "paint_filter.comp", [frameSetLayout, default, exposureLayout]);
+        _pass = new ComputePass(gpu, "paint_filter.comp", [gpu.Bridge.Adopt(frameSetLayout), default, gpu.Bridge.Adopt(exposureLayout)]);
         _group = new ImageGroup(gpu, samplers.Linear);
         _nearest = samplers.Nearest;
     }

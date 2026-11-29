@@ -60,7 +60,7 @@ internal sealed unsafe class GradeLut : IDisposable
         var write = Descriptors.ImageWrite(ReadSet, 0, DescriptorType.CombinedImageSampler, &readInfo);
         context.Api.UpdateDescriptorSets(context.Device, 1, &write, 0, null);
 
-        _bake = new ComputePass(gpu, "grade_lut.comp", [kit.FrameSetLayout, default]);
+        _bake = new ComputePass(gpu, "grade_lut.comp", [kit.FrameGroup, default]);
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {

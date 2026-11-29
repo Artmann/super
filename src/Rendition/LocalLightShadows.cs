@@ -27,7 +27,7 @@ internal sealed unsafe class LocalLightShadows
         _gpu = device.Gpu;
         _switches = switches;
         Tiles = new LightShadowTiles(device.Context.Api, pass, switches, casters);
-        _clusters = new ComputePass(device.Gpu, "cluster.comp", [frameSetLayout]);
+        _clusters = new ComputePass(device.Gpu, "cluster.comp", [device.Gpu.Bridge.Adopt(frameSetLayout)]);
     }
 
     /// <summary>The lights' shadow tiles: what each draws, which a frame draws again, and how many it kept.</summary>

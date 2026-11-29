@@ -36,9 +36,9 @@ internal sealed unsafe class FsrPass : IDisposable
         _context = context;
         _gpu = gpu;
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], borrowed: [frameSetLayout, default]);
+        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
         _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [VulkanFormats.ToGpu(ExposureFormat)],
-            borrowed: [frameSetLayout, exposureSetLayout]);
+            layouts: [gpu.Bridge.Adopt(frameSetLayout), gpu.Bridge.Adopt(exposureSetLayout)]);
     }
 
     /// <summary>Whether FSR has a context, from <see cref="SetTargets"/> until <see cref="Release"/>.</summary>

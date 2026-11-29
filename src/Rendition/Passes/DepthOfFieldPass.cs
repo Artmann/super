@@ -87,11 +87,11 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
         _gpu = gpu;
         _sets = new DepthOfFieldSets(gpu);
         // Group 0 is the frame's set, lent by the pass that fills it; group 1 is laid out from each shader.
-        ReadOnlySpan<DescriptorSetLayout> borrowed = [frameSetLayout, default];
+        ReadOnlySpan<GroupLayoutId> layouts = [gpu.Bridge.Adopt(frameSetLayout), default];
         ReadOnlySpan<GpuFormat> hdr = [GpuFormat.Rgba16Float];
-        _cocPass = new FullscreenPass(gpu, "dof_coc.frag", hdr, borrowed: borrowed);
-        _blurPass = new FullscreenPass(gpu, "dof_blur.frag", [GpuFormat.Rgba16Float, GpuFormat.Rgba16Float], borrowed: borrowed);
-        _combinePass = new FullscreenPass(gpu, "dof_combine.frag", hdr, blend: true, borrowed: borrowed);
+        _cocPass = new FullscreenPass(gpu, "dof_coc.frag", hdr, layouts: layouts);
+        _blurPass = new FullscreenPass(gpu, "dof_blur.frag", [GpuFormat.Rgba16Float, GpuFormat.Rgba16Float], layouts: layouts);
+        _combinePass = new FullscreenPass(gpu, "dof_combine.frag", hdr, blend: true, layouts: layouts);
     }
 
     /// <summary>

@@ -43,7 +43,8 @@ internal sealed unsafe class OverlayPass : IDisposable
             FragmentShader = _gpu.CreateShader("overlay.frag"),
             Targets = [new ColorTargetState(targetFormat, BlendState.Premultiplied)],
             Vertices = [new VertexLayout(sizeof(OverlayQuad), PerInstance: true, Attributes())],
-        }, [default, resources.Layout]);
+            Groups = [default, _gpu.Bridge.Adopt(resources.Layout)],
+        });
     }
 
     /// <summary>

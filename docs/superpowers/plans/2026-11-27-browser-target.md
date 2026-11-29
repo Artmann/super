@@ -932,7 +932,41 @@ The light and reflection probes' captures are the last passes that begin their r
 - [x] **Step 1: Write the failing tests**: `SetConstants` at an offset records it, and an offset that isn't whole words throws; with multiview forced off, a red wall tints a light probe as much as in one pass, and a mirror shows the same reflection probe picture.
 - [x] **Step 2: Move the captures** onto the layer through `CubeCapture`, with `probe_capture_face.vert` taking the face from the probe constant's w. Prove the tests can fail by drawing face 0 every time and by dropping the offset.
 - [x] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
-- [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: capture probe and reflection cubes through the GPU layer`.
+- [x] **Step 4: Commit and open the pull request.** The commit is `refactor: capture probe and reflection cubes through the GPU layer`.
+
+## Stage 1g: the fence around Vulkan-only code
+
+A survey on 2026-11-29 took `using Silk.NET.Vulkan` out of every file outside `Gpu/Vulkan`, `Vulkan` and `Baking` and built. 79 files broke, on about 1,000 lines. What they still use, most first: raw descriptor sets and their layouts (frame, lighting, materials and pass sets), `CommandBuffer` passed from stage to stage, `ImageView` sources for those sets, Vulkan `Format`, raw samplers, and the scene pipelines `PipelineFactory` builds. `src/Rendition/Vulkan` holds browser passes too (exposure, grade, clouds, fog, sky, environment, probe volumes), so it can't all be on the allow-list.
+
+So 1g lands the import test first, with two lists: `VulkanOnly`, the files that stay Vulkan for good (the layer's Vulkan backend, the context and device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless table, `ProbeTestHooks`), and `NotYetMoved`, every other file that still imports Vulkan. The test fails when a file outside both imports Vulkan, and when a file on `NotYetMoved` no longer does, so the list only shrinks and stays true. Each part after that moves a group of files and shortens the list; 1g is done when `NotYetMoved` is empty.
+
+| Part | Branch | What moves |
+|---|---|---|
+| 1g1 | `feat/gpu-layer-fence` | The import test. Shared bind group layouts in the layer, as WebGPU's `createBindGroupLayout`, lent to pipelines by group; a comparing sampler. `DescriptorKit`'s samplers and layouts, the frame set and the lighting set become layer objects |
+| 1g2 | `feat/gpu-layer-pass-sets` | Every pass's own raw set becomes a bind group: exposure, grade, fog, clouds, particles, glass's environment, the probe capture's atlas, the lit captures, the lens flare, depth of field, the image sets, grass. Their `ImageView` sources become `ViewId`s |
+| 1g3 | `feat/gpu-layer-scene-pipelines` | The scene pipelines are made by the layer: shaders from bytes for surface shaders, overrides for the variants. `PipelineFactory` stays for baking and tracing only |
+| 1g4 | `feat/gpu-layer-frame` | The frame is recorded on command lists, not a `CommandBuffer`: the frame slots' pools, fences and submit move into the layer, and Vulkan-only work records at its place in the list through the bridge. The window's format is a `GpuFormat`, and the last hand-made layout moves go |
+| 1g5 | `feat/gpu-layer-leftovers` | Whatever `NotYetMoved` still names, until it is empty |
+
+### Stage 1g1, Task 1: The import test and shared group layouts
+
+**Files:**
+- Create: `tests/Super.Tests/Gpu/VulkanFenceTests.cs`, `src/Rendition/Gpu/GroupLayout.cs`
+- Modify: `Gpu/Ids.cs`, `Gpu/Descriptions.cs`, `Gpu/GpuDevice.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `Gpu/Vulkan/VulkanBindGroups.cs`, `Gpu/Vulkan/VulkanPipelines.cs`, `Gpu/Vulkan/VulkanBridge.cs`, `DescriptorKit.cs`, `FrameSlot.cs`, `FrameSlots.cs`, `TargetDescriptors.cs`, `LightingStage.cs`, and the passes that adopt the frame or lighting set
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerGpuTests.cs`
+
+**Interfaces:**
+- `GroupLayoutId`, an id like the others. `GroupEntry(string Name, int Binding, ResourceKind Kind, ShaderStages Visibility, int Count = 1)` and `[Flags] ShaderStages { Vertex, Fragment, Compute }`, as WebGPU's visibility.
+- `GpuDevice.CreateGroupLayout(ReadOnlySpan<GroupEntry>) → GroupLayoutId`, `CreateBindGroup(GroupLayoutId, ReadOnlySpan<Bind>) → BindGroupId`, binding by the entries' names, and `Destroy(GroupLayoutId)`.
+- `RenderPipelineDescription.Groups` and `ComputePipelineDescription.Groups`, a `ReadOnlySpan<GroupLayoutId>` by group number; a default id leaves that group to be laid out from the shaders. Making the pipeline throws when a shader's binding in a lent group isn't in its layout, or is there with another kind, naming the shader, the binding and the group. The `borrowed` set layout overloads go.
+- `SamplerDescription.Compare`: compares depth, reversed-Z, for shadow maps.
+- `VulkanGpu.Bridge.Adopt(DescriptorSetLayout) → GroupLayoutId` and `Bridge.SetLayoutOf(GroupLayoutId)`, for the bindless table and the pipelines `PipelineFactory` still builds.
+
+- [ ] **Step 1: Write the failing tests.** `VulkanFenceTests`: `Only_the_listed_files_import_Vulkan` and `Every_file_not_yet_moved_still_imports_Vulkan`, which name the files. In `GpuLayerGpuTests`: `A_group_made_from_a_shared_layout_binds_in_two_pipelines`, `A_pipeline_whose_shader_needs_a_binding_the_lent_layout_lacks_throws` and `A_comparing_sampler_reads_a_shadow_map_as_lit_or_not`, with 0 validation messages, checking the messages.
+- [ ] **Step 2: Run them.** Expected: they fail to compile.
+- [ ] **Step 3: Write the shared layouts,** then move `DescriptorKit`, the frame set, the lighting set and their users, and take each file that no longer needs Vulkan off `NotYetMoved`.
+- [ ] **Step 4: Run the fast tests, the targeted GPU tests, Roe and the shots.** Expected: shots as before with 0 validation messages. Prove the tests can fail: import Vulkan in a file not listed, leave a moved file on the list, skip the lent layout check, and turn compare off.
+- [ ] **Step 5: Commit and open the pull request.** The commit is `refactor: share bind group layouts and fence in Vulkan`.
 
 ---
 

@@ -51,7 +51,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
             _slots[i] = _gpu.Bridge.Adopt(Sets[i]);
         }
 
-        Scatter = new ComputePass(_gpu, "grass_scatter.comp", setLayouts);
+        Scatter = new ComputePass(_gpu, "grass_scatter.comp", [.. setLayouts.Select(layout => _gpu.Bridge.Adopt(layout))]);
         Ground = Adopt(CreateGround(context, _layout), setLayouts);
         Blades = Adopt(CreateBlades(context, _layout), setLayouts);
         Shadow = Adopt(PipelineFactory.Create(context, new PipelineDescription

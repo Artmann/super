@@ -43,11 +43,11 @@ internal sealed unsafe class LightingStage : IDisposable
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
         var hdr = VulkanFormats.ToGpu(GBuffer.HdrFormat);
-        var materials = sources.Resources.Layout;
-        _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], borrowed: [kit.FrameSetLayout, default]);
-        _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], borrowed: [kit.FrameSetLayout, kit.LightingSetLayout, materials]);
-        _scatterAcrossPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], borrowed: [kit.FrameSetLayout, default, materials]);
-        _scatterDownPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], blend: true, borrowed: [kit.FrameSetLayout, default, materials]);
+        var materials = gpu.Bridge.Adopt(sources.Resources.Layout);
+        _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], layouts: [kit.FrameGroup, default]);
+        _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], layouts: [kit.FrameGroup, kit.LightingGroup, materials]);
+        _scatterAcrossPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], layouts: [kit.FrameGroup, default, materials]);
+        _scatterDownPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], blend: true, layouts: [kit.FrameGroup, default, materials]);
     }
 
     /// <summary>The lighting pass's set, which the probe debug view's spheres read too.</summary>

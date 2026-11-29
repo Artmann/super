@@ -333,7 +333,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     public void Adopting_a_set_twice_gives_the_same_id()
     {
         using var device = new VulkanGpu(gpu.Context);
-        using var kit = new DescriptorKit(gpu.Context);
+        using var kit = new DescriptorKit(gpu.Context, device);
         var set = kit.NewSet(kit.OneTextureLayout);
 
         Assert.Equal(device.Bridge.Adopt(set), device.Bridge.Adopt(set));
@@ -353,11 +353,11 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     public void Recording_and_playing_a_pass_again_allocates_nothing()
     {
         using var device = new VulkanGpu(gpu.Context);
-        using var kit = new DescriptorKit(gpu.Context);
+        using var kit = new DescriptorKit(gpu.Context, device);
         using var source = Target();
         using var target = Target();
         Upload(source, Size, Pattern(Size));
-        using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], borrowed: [kit.OneTextureLayout]);
+        using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [kit.OneTextureGroup]);
         var set = kit.NewSet(kit.OneTextureLayout);
         ImageSets.Write(gpu.Context, set, [new(kit.LinearSampler, source.View, ImageLayout.ShaderReadOnlyOptimal)]);
         var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
@@ -493,7 +493,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
         Span<ulong> nanoseconds = stackalloc ulong[2];
-        Assert.True(device.ReadQuerySet(set, nanoseconds));
+        Assert.True(device.Read(set, nanoseconds));
         Assert.True(nanoseconds[1] >= nanoseconds[0], $"{nanoseconds[1]} came before {nanoseconds[0]}.");
         Assert.InRange(nanoseconds[1] - nanoseconds[0], 0ul, 1_000_000_000ul);
         device.Destroy(set);
@@ -511,7 +511,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
         // Query 1 was never written, so the set has nothing whole to read.
-        Assert.False(device.ReadQuerySet(set, stackalloc ulong[2]));
+        Assert.False(device.Read(set, stackalloc ulong[2]));
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
@@ -529,7 +529,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         for (int frame = 0; frame < 3; frame++)
         {
             gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
-            Assert.True(device.ReadQuerySet(set, nanoseconds));
+            Assert.True(device.Read(set, nanoseconds));
         }
 
         Assert.Equal(errors, gpu.ValidationErrors);
@@ -623,6 +623,103 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
 
         var thrown = Assert.Throws<InvalidOperationException>(() => gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd)));
         Assert.Contains("adopted as Storage", thrown.Message);
+    }
+
+    [Fact]
+    public void A_group_made_from_a_shared_layout_binds_in_two_pipelines()
+    {
+        int errors = gpu.ValidationErrors;
+        using var device = new VulkanGpu(gpu.Context);
+        using var source = Target();
+        using var first = Target();
+        using var second = Target();
+        Upload(source, Size, Flat(Size, [40, 120, 200, 255]));
+        var layout = device.CreateGroupLayout([new GroupEntry("sourceTexture", 0, ResourceKind.ImageWithSampler, ShaderStages.Fragment)]);
+        using var bloom = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [layout]);
+        using var mip = new FullscreenPass(device, "mip_down.frag", [GpuFormat.Rgba8Unorm], layouts: [layout]);
+        var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
+        var group = device.CreateBindGroup(layout, [Bind.Image("sourceTexture", device.Bridge.Adopt(source.View), sampler)]);
+        var commands = new CommandList();
+        bloom.Record(commands, [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default)], [group], []);
+        mip.Record(commands, [new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default)], [group], []);
+
+        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
+
+        Assert.Equal(Flat(Size, [40, 120, 200, 255]), Read(first));
+        Assert.Equal(Flat(Size, [40, 120, 200, 255]), Read(second));
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_pipeline_whose_shader_needs_a_binding_the_lent_layout_lacks_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var layout = device.CreateGroupLayout([new GroupEntry("otherTexture", 1, ResourceKind.ImageWithSampler, ShaderStages.Fragment)]);
+
+        var thrown = Assert.Throws<ArgumentException>(() => new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [layout]));
+
+        Assert.Equal("Shader 'bloom_down.frag' needs 'sourceTexture' at binding 0 of group 0, which the group layout lacks.", thrown.Message);
+    }
+
+    [Fact]
+    public void A_pipeline_whose_shader_needs_another_kind_than_the_lent_layout_holds_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var layout = device.CreateGroupLayout([new GroupEntry("sourceTexture", 0, ResourceKind.StorageImage, ShaderStages.Fragment)]);
+
+        var thrown = Assert.Throws<ArgumentException>(() => new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [layout]));
+
+        Assert.Equal(
+            "Shader 'bloom_down.frag' needs 'sourceTexture' at binding 0 of group 0, which the group layout holds as StorageImage, not ImageWithSampler.",
+            thrown.Message);
+    }
+
+    [Fact]
+    public void A_comparing_sampler_reads_a_shadow_map_as_lit_where_the_reference_is_nearer()
+    {
+        int errors = gpu.ValidationErrors;
+        using var device = new VulkanGpu(gpu.Context);
+        using var target = Target();
+        using var depth = LayerImages.Depth(gpu.Context, Size);
+        var extent = new Extent2D(Size, Size);
+        var depthView = device.Bridge.Adopt(depth.View, depth.Image, extent);
+        var halve = HalfFarDepth(device, depthView);
+        using var pass = new FullscreenPass(device, "test_shadow.frag", [GpuFormat.Rgba8Unorm]);
+        var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Nearest, Compare: true));
+        var group = device.CreateBindGroup(pass.Pipeline, 0, [Bind.Image("depthMap", depthView, sampler)]);
+        var draw = new CommandList();
+        pass.Record(draw, [new ColorTarget(device.Bridge.Adopt(target.View, target.Image, extent), LoadOp.DontCare, default)], [group],
+            MemoryMarshal.AsBytes<float>([0.5f]));
+
+        gpu.Context.SubmitAndWait(cmd =>
+        {
+            device.Bridge.Play(halve, cmd);
+            device.Bridge.Play(draw, cmd);
+        });
+
+        // Reversed-Z: a reference of 0.5 is nearer than the far half's 0 and farther than the near half's 1.
+        byte[] pixels = Read(target);
+        for (int y = 0; y < Size; y++)
+        {
+            for (int x = 0; x < Size; x++)
+            {
+                byte lit = x < Size / 2 ? (byte)255 : (byte)0;
+                Assert.Equal([lit, lit, lit, 255], pixels.AsSpan((y * Size + x) * 4, 4).ToArray());
+            }
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    private static byte[] Flat(int size, byte[] pixel)
+    {
+        var bytes = new byte[size * size * 4];
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = pixel[i % 4];
+        }
+
+        return bytes;
     }
 
     private byte[] DrawSolid(Vector4 color)

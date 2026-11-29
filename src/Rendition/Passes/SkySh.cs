@@ -71,9 +71,9 @@ internal sealed class SkySh : IDisposable
                 _commands.Reset();
                 _commands.CopyToBuffer(_buffer, 0, read, 0, Size);
                 _gpu.Bridge.Play(_commands, cmd);
-                _gpu.ReadBuffer(read, bytes);
+                _gpu.Read(read, bytes);
             });
-            if (!_gpu.ReadBuffer(read, bytes))
+            if (!_gpu.Read(read, bytes))
             {
                 throw new InvalidOperationException("The projected sky wasn't read back after its submit was waited for.");
             }

@@ -16,7 +16,8 @@ internal sealed unsafe class VulkanPipelines : IDisposable
     public VulkanPipelines(VulkanContext context, (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted)
     {
         _context = context;
-        Groups = new VulkanBindGroups(context, adopted, Samplers);
+        Layouts = new VulkanGroupLayouts(context);
+        Groups =new VulkanBindGroups(context, adopted, (Samplers, Layouts));
     }
 
     /// <summary>The pipelines the layer made or adopted.</summary>
@@ -27,6 +28,9 @@ internal sealed unsafe class VulkanPipelines : IDisposable
 
     /// <summary>The bind groups made for the pipelines, and the sets adopted as groups.</summary>
     public VulkanBindGroups Groups { get; }
+
+    /// <summary>The group layouts pipelines share.</summary>
+    public VulkanGroupLayouts Layouts { get; }
 
     /// <inheritdoc cref="GpuDevice.CreateShader"/>
     public ShaderId CreateShader(string name) => new(_shaders.Add(VulkanShader.Load(name)));
@@ -51,6 +55,8 @@ internal sealed unsafe class VulkanPipelines : IDisposable
             AddressModeV = address,
             AddressModeW = address,
             MaxLod = description.Mipmapped ? Vk.LodClampNone : 0f,
+            CompareEnable = description.Compare,
+            CompareOp = description.Compare ? CompareOp.GreaterOrEqual : default,
         };
         _context.Api.CreateSampler(_context.Device, &info, null, out var sampler).Check();
         var id = new SamplerId(Samplers.Add(sampler));
@@ -58,15 +64,15 @@ internal sealed unsafe class VulkanPipelines : IDisposable
         return id;
     }
 
-    /// <inheritdoc cref="VulkanGpu.CreateRenderPipeline(in RenderPipelineDescription, ReadOnlySpan{DescriptorSetLayout})"/>
-    public PipelineId CreateRender(in RenderPipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed)
+    /// <inheritdoc cref="GpuDevice.CreateRenderPipeline"/>
+    public PipelineId CreateRender(in RenderPipelineDescription description)
     {
         var vertex = _shaders[description.VertexShader.Value];
         VulkanShader[] shaders = description.FragmentShader.Value == 0
             ? [vertex]
             : [vertex, _shaders[description.FragmentShader.Value]];
 
-        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, borrowed);
+        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, description.Groups);
         var targets = description.Targets;
         Span<Format> formats = stackalloc Format[targets.Length];
         Span<PipelineColorBlendAttachmentState> blends = stackalloc PipelineColorBlendAttachmentState[targets.Length];
@@ -95,8 +101,8 @@ internal sealed unsafe class VulkanPipelines : IDisposable
         return new PipelineId(Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, owned, shaders, constantStages)));
     }
 
-    /// <inheritdoc cref="VulkanGpu.CreateComputePipeline(in ComputePipelineDescription, ReadOnlySpan{DescriptorSetLayout})"/>
-    public PipelineId CreateCompute(in ComputePipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed)
+    /// <inheritdoc cref="GpuDevice.CreateComputePipeline"/>
+    public PipelineId CreateCompute(in ComputePipelineDescription description)
     {
         var shader = _shaders[description.Shader.Value];
         if (shader.Stage != ShaderStageFlags.ComputeBit)
@@ -105,7 +111,7 @@ internal sealed unsafe class VulkanPipelines : IDisposable
         }
 
         VulkanShader[] shaders = [shader];
-        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, borrowed);
+        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, description.Groups);
         var pipeline = PipelineFactory.CreateCompute(_context, shader.Name, layout);
         return new PipelineId(Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, owned, shaders, constantStages)));
     }
@@ -130,5 +136,7 @@ internal sealed unsafe class VulkanPipelines : IDisposable
         {
             _context.Api.DestroySampler(_context.Device, sampler, null);
         }
+
+        Layouts.Dispose();
     }
 }

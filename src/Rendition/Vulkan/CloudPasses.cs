@@ -31,9 +31,9 @@ internal sealed unsafe class CloudPasses : IDisposable
         _noise = noise;
         _passes =
         [
-            new ComputePass(gpu, "cloud_shadow.comp", [frameSetLayout]),
-            new ComputePass(gpu, "cloud_march.comp", [frameSetLayout]),
-            new ComputePass(gpu, "cloud_resolve.comp", [frameSetLayout]),
+            new ComputePass(gpu, "cloud_shadow.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
+            new ComputePass(gpu, "cloud_march.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
+            new ComputePass(gpu, "cloud_resolve.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
         ];
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int i = 0; i < _groups.Length; i++)

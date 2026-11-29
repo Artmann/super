@@ -47,7 +47,8 @@ internal sealed class ProbeDebugPass : IDisposable
             Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat))],
             Depth = new DepthState(VulkanFormats.ToGpu(GBuffer.DepthFormat), CompareFunction.Greater, Write: true),
             Cull = CullMode.Back,
-        }, [frameSetLayout, lightingSetLayout]);
+            Groups = [_gpu.Bridge.Adopt(frameSetLayout), _gpu.Bridge.Adopt(lightingSetLayout)],
+        });
     }
 
     /// <summary>

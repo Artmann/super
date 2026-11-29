@@ -23,7 +23,7 @@ internal sealed class FinishPass : IDisposable
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from finish.frag; the frame's set and the window's resources are lent.
         _pass = new FullscreenPass(gpu, "finish.frag", [VulkanFormats.ToGpu(window.Format)],
-            borrowed: [kit.FrameSetLayout, default, window.Resources]);
+            layouts: [kit.FrameGroup, default, gpu.Bridge.Adopt(window.Resources)]);
     }
 
     /// <summary>

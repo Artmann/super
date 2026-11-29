@@ -64,11 +64,11 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
             });
             target.Ready(cmd, 0);
             layer.Bridge.Play(list, cmd);
-            Assert.False(layer.ReadBuffer(readback, bytes));
+            Assert.False(layer.Read(readback, bytes));
         });
 
         layer.Bridge.FinishReads();
-        Assert.True(layer.ReadBuffer(readback, bytes));
+        Assert.True(layer.Read(readback, bytes));
         var mean = CubeCentres.Mean(bytes);
         return (mean.X + mean.Y + mean.Z) / 3f;
     }

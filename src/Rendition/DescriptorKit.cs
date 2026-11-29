@@ -1,34 +1,40 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
-/// The samplers, set layouts and descriptor pools the renderer's own passes share: the frame's set, the lighting
-/// pass's set, and the sets of one to six textures the fullscreen passes read.
+/// The samplers, group layouts and descriptor pools the renderer's own passes share: the frame's group, the lighting
+/// pass's group, and the group of one texture the fullscreen passes read. The samplers and layouts are the GPU
+/// layer's; the raw handles stay for the passes that still write their sets themselves.
 /// </summary>
-internal sealed unsafe class DescriptorKit : IDisposable
+internal sealed class DescriptorKit : IDisposable
 {
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly DescriptorPool _pool;
     private readonly DescriptorPool _lightingPool;
 
-    public DescriptorKit(VulkanContext context)
+    public DescriptorKit(VulkanContext context, VulkanGpu gpu)
     {
         _context = context;
-        NearestSampler = CreateSampler(Filter.Nearest);
-        LinearSampler = CreateSampler(Filter.Linear);
+        _gpu = gpu;
+        NearestSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
+        LinearSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
         // Frosted glass reads the blurrier mips of the scene copy.
-        MipSampler = CreateSampler(Filter.Linear, mips: true);
+        MipSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true)));
 
         // Reversed-Z: a point is lit when it is at least as near the light as the map says.
-        ShadowSampler = CreateSampler(Filter.Linear, compare: true);
+        ShadowSampler = gpu.Bridge.HandleOf(gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Compare: true)));
 
-        FrameSetLayout = CreateFrameSetLayout(context);
-        // With the frame set's five, the lighting pass samples 24 textures, more than MoltenVK allows in ordinary sets.
-        LightingSetLayout = CreateTextureLayout(19, updateAfterBind: true);
-        OneTextureLayout = CreateTextureLayout(1);
+        FrameGroup = gpu.CreateGroupLayout(KitEntries.Frame);
+        // With the frame group's five, the lighting pass samples 24 textures, so the layer makes this one to be
+        // updated after binding.
+        LightingGroup = gpu.CreateGroupLayout(KitEntries.Textures(KitEntries.LightingTextures));
+        OneTextureGroup = gpu.CreateGroupLayout(KitEntries.Textures(["sourceTexture"]));
 
         _pool = context.CreateDescriptorPool(
             FrameRing.Count + 13,
@@ -36,7 +42,7 @@ internal sealed unsafe class DescriptorKit : IDisposable
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 10 * FrameRing.Count),
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 43 + 5 * FrameRing.Count));
         _lightingPool = context.CreateDescriptorPool(
-            DescriptorPoolCreateFlags.UpdateAfterBindBit, 1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 19));
+            DescriptorPoolCreateFlags.UpdateAfterBindBit, 1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, (uint)KitEntries.LightingTextures.Length));
     }
 
     /// <summary>Reads the nearest texel, clamped at the edges.</summary>
@@ -51,13 +57,23 @@ internal sealed unsafe class DescriptorKit : IDisposable
     /// <summary>Compares depth for the shadow maps, reversed-Z.</summary>
     public Sampler ShadowSampler { get; }
 
-    /// <summary>The frame's set, as <see cref="CreateFrameSetLayout"/> lays it out.</summary>
-    public DescriptorSetLayout FrameSetLayout { get; }
+    /// <summary>The frame's group, as <see cref="KitEntries.Frame"/> lays it out.</summary>
+    public GroupLayoutId FrameGroup { get; }
 
     /// <summary>The lighting pass's 19 textures, which can be updated while bound.</summary>
-    public DescriptorSetLayout LightingSetLayout { get; }
+    public GroupLayoutId LightingGroup { get; }
 
-    public DescriptorSetLayout OneTextureLayout { get; }
+    /// <summary>One fragment texture, <c>sourceTexture</c>, at binding 0.</summary>
+    public GroupLayoutId OneTextureGroup { get; }
+
+    /// <summary>The frame group's set layout, for sets and pipelines made outside the layer.</summary>
+    public DescriptorSetLayout FrameSetLayout => _gpu.Bridge.SetLayoutOf(FrameGroup);
+
+    /// <summary>The lighting group's set layout.</summary>
+    public DescriptorSetLayout LightingSetLayout => _gpu.Bridge.SetLayoutOf(LightingGroup);
+
+    /// <summary>The one-texture group's set layout.</summary>
+    public DescriptorSetLayout OneTextureLayout => _gpu.Bridge.SetLayoutOf(OneTextureGroup);
 
     /// <summary>A set from the shared pool.</summary>
     public DescriptorSet NewSet(DescriptorSetLayout layout) => _context.AllocateSet(_pool, layout);
@@ -65,44 +81,40 @@ internal sealed unsafe class DescriptorKit : IDisposable
     /// <summary>The lighting pass's set, from its own pool, which allows updates after binding.</summary>
     public DescriptorSet NewLightingSet() => _context.AllocateSet(_lightingPool, LightingSetLayout);
 
-    // A sampler clamped at the edges, reading every mip with mips, and comparing depth with compare.
-    private Sampler CreateSampler(Filter filter, bool mips = false, bool compare = false)
+    /// <summary>Destroys the pools and the group layouts, before the device goes; the samplers are the device's.</summary>
+    public unsafe void Dispose()
     {
-        var info = new SamplerCreateInfo
-        {
-            SType = StructureType.SamplerCreateInfo,
-            MagFilter = filter,
-            MinFilter = filter,
-            MipmapMode = mips ? SamplerMipmapMode.Linear : SamplerMipmapMode.Nearest,
-            AddressModeU = SamplerAddressMode.ClampToEdge,
-            AddressModeV = SamplerAddressMode.ClampToEdge,
-            AddressModeW = SamplerAddressMode.ClampToEdge,
-            MaxLod = mips ? Vk.LodClampNone : 0f,
-            CompareEnable = compare,
-            CompareOp = compare ? CompareOp.GreaterOrEqual : default,
-        };
-        _context.Api.CreateSampler(_context.Device, &info, null, out var sampler).Check();
-        return sampler;
+        _context.Api.DestroyDescriptorPool(_context.Device, _pool, null);
+        _context.Api.DestroyDescriptorPool(_context.Device, _lightingPool, null);
+        _gpu.Destroy(OneTextureGroup);
+        _gpu.Destroy(LightingGroup);
+        _gpu.Destroy(FrameGroup);
     }
+}
+
+/// <summary>The entries of the groups <see cref="DescriptorKit"/> lays out, by name, binding and stage.</summary>
+internal static class KitEntries
+{
+    private const ShaderStages EveryStage = ShaderStages.Vertex | ShaderStages.Fragment | ShaderStages.Compute;
+
+    // The lighting pass's textures, one to a binding from 0, as lighting.frag and LightingStage.WriteLightingSet
+    // have them. History and the probe irradiance and depth are bound but not read by name there.
+    public static readonly string[] LightingTextures =
+    [
+        "baseColorMetallicTexture", "normalRoughnessAoTexture", "depthTexture", "shadowDepthTexture", "shadowCompareTexture",
+        "reflectionTexture", "irradianceTexture", "emissiveClearcoatTexture", "ambientOcclusionTexture", "historyTexture",
+        "probeTexture", "probeIrradianceTexture", "probeDepthTexture", "bakedTexture", "shadowMaskTexture", "tracedTexture",
+        "bounceTexture", "backgroundTexture", "planarTexture",
+    ];
 
     // Fragment-shader textures, one to a binding from 0.
-    private DescriptorSetLayout CreateTextureLayout(int bindingCount, bool updateAfterBind = false)
-    {
-        var type = DescriptorType.CombinedImageSampler;
-        var stages = ShaderStageFlags.FragmentBit;
-        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[bindingCount];
-        for (int i = 0; i < bindingCount; i++)
-        {
-            bindings[i] = new DescriptorSetLayoutBinding((uint)i, type, 1, stages);
-        }
-
-        return _context.CreateSetLayout(bindings, updateAfterBind);
-    }
+    public static GroupEntry[] Textures(string[] names) =>
+        [.. names.Select((name, binding) => new GroupEntry(name, binding, ResourceKind.ImageWithSampler, ShaderStages.Fragment))];
 
     /// <summary>
-    /// The frame set's layout. The frame uniforms are at binding 0, the skin matrices at binding 1 and each copy's
-    /// model matrix at binding 2, as Shaders/common.glsl, skinning.glsl and instances.glsl read them. Bindings 3 to 5
-    /// hold the point and spot lights, their shadow tiles and the cluster lists, and 6 and 7 the shadow atlas, as
+    /// The frame group. The frame uniforms are at binding 0, the skin matrices at binding 1 and each copy's model
+    /// matrix at binding 2, as Shaders/common.glsl, skinning.glsl and instances.glsl read them. Bindings 3 to 5 hold
+    /// the point and spot lights, their shadow tiles and the cluster lists, and 6 and 7 the shadow atlas, as
     /// Shaders/light_data.glsl and local_shadows.glsl read them, 8 the volumetric fog's summed volume, as
     /// volumetric.glsl reads it, 9 where each copy stood last frame, as instances.glsl reads it for motion vectors, and
     /// 10 where each copy reads its baked light. 11 holds the frame's suns and placed chunks and 12 the sky projected
@@ -110,43 +122,23 @@ internal sealed unsafe class DescriptorKit : IDisposable
     /// view sees, as light_data.glsl reads them. 14 holds the clouds' shadow map, as cloud_shadow.glsl reads it, and 15
     /// their picture, which the lighting pass lays over the sky.
     /// </summary>
-    private static DescriptorSetLayout CreateFrameSetLayout(VulkanContext context)
-    {
-        const ShaderStageFlags everyStage = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit;
-        var bindings = stackalloc DescriptorSetLayoutBinding[]
-        {
-            new(0, DescriptorType.UniformBuffer, 1, everyStage),
-            new(1, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit),
-            new(2, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit),
-            new(3, DescriptorType.StorageBuffer, 1, everyStage),
-            new(4, DescriptorType.StorageBuffer, 1, everyStage),
-            new(5, DescriptorType.StorageBuffer, 1, everyStage),
-            new(6, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit),
-            new(7, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-            new(8, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-            new(9, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit),
-            new(10, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit),
-            new(11, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit),
-            new(12, DescriptorType.StorageBuffer, 1, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit),
-            new(13, DescriptorType.StorageBuffer, 1, everyStage),
-            new(14, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit),
-            new(15, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-        };
-        return context.CreateSetLayout(new ReadOnlySpan<DescriptorSetLayoutBinding>(bindings, 16));
-    }
-
-    public void Dispose()
-    {
-        var api = _context.Api;
-        var device = _context.Device;
-        api.DestroyDescriptorPool(device, _pool, null);
-        api.DestroyDescriptorPool(device, _lightingPool, null);
-        api.DestroyDescriptorSetLayout(device, OneTextureLayout, null);
-        api.DestroyDescriptorSetLayout(device, LightingSetLayout, null);
-        api.DestroyDescriptorSetLayout(device, FrameSetLayout, null);
-        api.DestroySampler(device, ShadowSampler, null);
-        api.DestroySampler(device, LinearSampler, null);
-        api.DestroySampler(device, MipSampler, null);
-        api.DestroySampler(device, NearestSampler, null);
-    }
+    public static readonly GroupEntry[] Frame =
+    [
+        new("frame", 0, ResourceKind.UniformBuffer, EveryStage),
+        new("skin", 1, ResourceKind.StorageBuffer, ShaderStages.Vertex),
+        new("instances", 2, ResourceKind.StorageBuffer, ShaderStages.Vertex),
+        new("LocalLights", 3, ResourceKind.StorageBuffer, EveryStage),
+        new("ShadowTiles", 4, ResourceKind.StorageBuffer, EveryStage),
+        new("Clusters", 5, ResourceKind.StorageBuffer, EveryStage),
+        new("shadowAtlasCompare", 6, ResourceKind.ImageWithSampler, ShaderStages.Fragment | ShaderStages.Compute),
+        new("shadowAtlasDepth", 7, ResourceKind.ImageWithSampler, ShaderStages.Fragment),
+        new("volumetricFogTexture", 8, ResourceKind.ImageWithSampler, ShaderStages.Fragment),
+        new("previousInstances", 9, ResourceKind.StorageBuffer, ShaderStages.Vertex),
+        new("lightmapRects", 10, ResourceKind.StorageBuffer, ShaderStages.Vertex),
+        new("chunkData", 11, ResourceKind.StorageBuffer, ShaderStages.Vertex | ShaderStages.Fragment),
+        new("skySh", 12, ResourceKind.StorageBuffer, ShaderStages.Vertex | ShaderStages.Fragment),
+        new("ReflectionProbes", 13, ResourceKind.StorageBuffer, EveryStage),
+        new("cloudShadowTexture", 14, ResourceKind.ImageWithSampler, ShaderStages.Fragment | ShaderStages.Compute),
+        new("cloudPictureTexture", 15, ResourceKind.ImageWithSampler, ShaderStages.Fragment),
+    ];
 }
