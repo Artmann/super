@@ -70,7 +70,6 @@ public class VulkanFenceTests
         "Passes/PaintPass.cs",
         "Passes/ProbeDebugPass.cs",
         "Passes/ProbeSunShadow.cs",
-        "Passes/ReflectionCaptureCube.cs",
         "Passes/SceneDraws.cs",
         "Passes/SceneList.cs",
         "Passes/SkySh.cs",

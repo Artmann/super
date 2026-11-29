@@ -20,7 +20,7 @@ internal readonly record struct CubeViews(ViewId[] Colors, ViewId[] Depths)
         var views = new CubeViews(new ViewId[count], new ViewId[count]);
         for (int i = 0; i < count; i++)
         {
-            var layers = new ViewDescription(BaseLayer: firstLayer + i, Layers: 6 / count);
+            var layers = new ViewDescription(Mips: 1, BaseLayer: firstLayer + i, Layers: 6 / count);
             views.Colors[i] = gpu.CreateView(textures.Color, layers);
             views.Depths[i] = gpu.CreateView(textures.Depth, layers);
         }

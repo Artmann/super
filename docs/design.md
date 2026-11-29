@@ -5253,6 +5253,9 @@ In stage 1g5h `FinishPass`, `CubeCentres`, `CubeShader`, `EnvironmentCube` and `
 off it, once the layer moved storage views round each dispatch. `MipDraws` can draw the mips of a
 layer texture, which the environment's cubes use, and the finish pass takes the window's resource
 table instead of its raw set.
+In stage 1g5i `ReflectionCaptureCube` came off it: the capture cube and its depth are layer textures,
+drawn through views from `CubeViews.Of` as the light probes' faces are, so the layer moves them
+to drawing, round the sky fill and through the mips, and the cube no longer moves them by hand.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5594,9 +5597,9 @@ An `AdoptedView` carries the `Mip` and `Layer` it covers, and a pass moves only 
 pass draws a mip while the mip above rests ready to be sampled. Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
 as the glass copy of HDR does. The sharpest mip must rest ready to sample before `Play`, so
-each user of a raw image moves it there by hand from where it was drawn: the mirror from drawing,
-and the reflection capture from compute's `General`. The environment cubes are layer textures, and
-the layer leaves their sharpest mip ready to sample after the dispatch that wrote it.
+each user of a raw image moves it there by hand from where it was drawn, as the mirror does. The
+environment cubes and the reflection capture are layer textures, and the layer leaves their sharpest
+mip ready to sample after the pass or dispatch that wrote it.
 
 `CreateSampler` hands back the sampler it made before for the same description. The layer has
 no way to destroy a sampler, and the glass copy's `MipDraws` is made again each resize.

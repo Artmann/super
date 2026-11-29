@@ -50,7 +50,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         _context = context;
         _gpu = device.Gpu;
         _scene = scene;
-        Cube = new ReflectionCaptureCube(device, reads.Sky);
+        Cube = new ReflectionCaptureCube(device.Gpu, reads.Sky);
         var materials = resources.Materials;
         _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
@@ -100,7 +100,6 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     {
         var scene = new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances);
         _sun.Record((_context.Api, _gpu), list, _scene.Shadows, frameSet, scene);
-        Cube.RecordStart(list);
 
         var target = _list.Begin(list);
         var shot = new CubeShot(_planned.Position, Vector4.Zero, frameSet, _lights.Id);
