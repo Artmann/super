@@ -67,12 +67,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             int captures = scene.Renderer.Reflections.CapturesDrawn;
             long allocated = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            int due = clock.Advance(step);
-            for (int i = 0; i < due; i++)
-            {
-                host.Tick();
-            }
-
+            int due = host.Step(clock, step);
             long ticked = Stopwatch.GetTimestamp();
             frames.Draw(host, clock.Blend);
             long drawn = Stopwatch.GetTimestamp();

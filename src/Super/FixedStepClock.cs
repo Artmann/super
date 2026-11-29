@@ -14,14 +14,27 @@ internal sealed class FixedStepClock(int ticksPerSecond)
 
     private readonly double _tickSeconds = 1.0 / ticksPerSecond;
     private double _waiting;
+    private bool _resumed;
 
     /// <summary>How far the display is between the last two ticks, from 0 to 1.</summary>
     public float Blend => Math.Clamp((float)(_waiting / _tickSeconds), 0f, 1f);
 
+    /// <summary>
+    /// Starts again after time the game didn't play, such as a browser tab in the background: the next
+    /// <see cref="Advance"/> counts at most one tick, and the time already waiting is dropped.
+    /// </summary>
+    public void Resume()
+    {
+        _waiting = 0;
+        _resumed = true;
+    }
+
     /// <summary>Adds the time since the last call and returns how many ticks are due.</summary>
     public int Advance(double elapsedSeconds)
     {
-        _waiting += Math.Min(elapsedSeconds, MaxCatchUpSeconds);
+        double limit = _resumed ? _tickSeconds : MaxCatchUpSeconds;
+        _resumed = false;
+        _waiting += Math.Min(elapsedSeconds, limit);
         int ticks = (int)(_waiting / _tickSeconds);
         _waiting -= ticks * _tickSeconds;
         return ticks;
