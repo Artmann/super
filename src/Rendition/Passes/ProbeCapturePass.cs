@@ -63,7 +63,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// face a pass, told which by the constants, made by the layer.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
-        VulkanGpu gpu, SceneList list, (string Shader, Format Format) fragment, bool cull)
+        VulkanGpu gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
     {
         if (gpu.Multiview)
         {
@@ -71,8 +71,8 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             {
                 VertexShader = "probe_capture.vert",
                 FragmentShader = fragment.Shader,
-                ColorFormats = [fragment.Format],
-                DepthFormat = GBuffer.DepthFormat,
+                ColorFormats = [VulkanFormats.Of(fragment.Format)],
+                DepthFormat = VulkanFormats.Of(GBuffer.DepthFormat),
                 VertexBindings = SceneDraws.VertexBindings,
                 VertexAttributes = [SceneDraws.VertexAttributes[0], SceneDraws.VertexAttributes[1], SceneDraws.VertexAttributes[3]],
                 ViewMask = 0x3Fu,
@@ -83,7 +83,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         {
             VertexShader = gpu.CreateShader("probe_capture_face.vert"),
             FragmentShader = gpu.CreateShader(fragment.Shader),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(fragment.Format))],
+            Targets = [new ColorTargetState(fragment.Format)],
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
         }, cull);

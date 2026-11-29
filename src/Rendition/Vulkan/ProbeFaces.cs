@@ -16,7 +16,7 @@ internal sealed class ProbeFaces : IDisposable
     public const uint FaceSize = 16;
 
     /// <summary>The faces' colour: the light seen in rgb and the distance in alpha.</summary>
-    public const Format ColorFormat = Format.R16G16B16A16Sfloat;
+    public const GpuFormat ColorFormat = GpuFormat.Rgba16Float;
 
     private readonly VulkanGpu _gpu;
     private readonly (TextureId Color, TextureId Depth) _textures;
@@ -29,7 +29,7 @@ internal sealed class ProbeFaces : IDisposable
         Slots = slots;
         int layers = slots * 6;
         _textures = (
-            gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, VulkanFormats.ToGpu(ColorFormat),
+            gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, ColorFormat,
                 TextureUsage.RenderTarget | TextureUsage.CopyDestination) { Layers = layers }),
             gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, GpuFormat.Depth32Float, TextureUsage.RenderTarget) { Layers = layers }));
         var bridge = gpu.Bridge;

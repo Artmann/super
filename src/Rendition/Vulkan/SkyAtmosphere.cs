@@ -15,7 +15,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed unsafe class SkyAtmosphere : IDisposable
 {
-    private const Format TableFormat = Format.R16G16B16A16Sfloat;
+    private const GpuFormat TableFormat = GpuFormat.Rgba16Float;
 
     /// <summary>Must match the Air block in Shaders/atmosphere_*.comp.</summary>
     [StructLayout(LayoutKind.Sequential)]

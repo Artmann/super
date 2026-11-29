@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 

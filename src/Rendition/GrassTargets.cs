@@ -14,7 +14,7 @@ namespace Rendition;
 internal sealed unsafe class GrassTargets : IDisposable
 {
     /// <summary>The format of the ground map's info: how thick the grass stands, and the draw's look.</summary>
-    public const Format InfoFormat = Format.R8G8B8A8Unorm;
+    public const GpuFormat InfoFormat = GpuFormat.Rgba8Unorm;
 
     // One scattered blade, as Shaders/grass.glsl lays out its Blade.
     private const int BladeSize = 48;

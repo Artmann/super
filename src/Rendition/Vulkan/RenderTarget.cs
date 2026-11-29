@@ -32,7 +32,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// <summary>The layer's view of each layer's first mip, as <see cref="LayerViews"/>; empty for a target made outside the layer.</summary>
     public readonly ViewId[] LayerIds = [];
 
-    public readonly Format Format;
+    public readonly GpuFormat Format;
 
     /// <summary>The size of the first mip.</summary>
     public readonly GpuExtent Extent;
@@ -46,13 +46,13 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// Makes the target through the layer, which leaves it ready to be sampled. A <paramref name="cube"/> one can be
     /// viewed as cubes too, from the image.
     /// </summary>
-    public RenderTarget(VulkanGpu gpu, Format format, GpuExtent extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
+    public RenderTarget(VulkanGpu gpu, GpuFormat format, GpuExtent extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
     {
         Format = format;
         Extent = extent;
         Mips = mips;
-        Aspect = format == Format.D32Sfloat ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit;
-        var texture = gpu.CreateTexture(new TextureDescription((int)extent.Width, (int)extent.Height, VulkanFormats.ToGpu(format), usage)
+        Aspect = format == GpuFormat.Depth32Float ? ImageAspectFlags.DepthBit : ImageAspectFlags.ColorBit;
+        var texture = gpu.CreateTexture(new TextureDescription((int)extent.Width, (int)extent.Height, format, usage)
         {
             Layers = (int)layers,
             Mips = (int)mips,
@@ -78,7 +78,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// sample, for a pass on the layer to read a target its owner still moves by hand.
     /// </summary>
     public RenderTarget(
-        VulkanContext context, Format format, GpuExtent extent, ImageUsageFlags usage, ImageAspectFlags aspect, uint layers = 1, uint mips = 1,
+        VulkanContext context, GpuFormat format, GpuExtent extent, ImageUsageFlags usage, ImageAspectFlags aspect, uint layers = 1, uint mips = 1,
         SampleCountFlags samples = SampleCountFlags.Count1Bit, ImageCreateFlags flags = ImageCreateFlags.None, VulkanGpu? adopter = null)
     {
         _context = context;
@@ -93,7 +93,7 @@ internal sealed unsafe class RenderTarget : IDisposable
             SType = StructureType.ImageCreateInfo,
             Flags = flags,
             ImageType = ImageType.Type2D,
-            Format = format,
+            Format = VulkanFormats.Of(format),
             Extent = new Extent3D(extent.Width, extent.Height, 1),
             MipLevels = mips,
             ArrayLayers = layers,
@@ -111,7 +111,7 @@ internal sealed unsafe class RenderTarget : IDisposable
             SType = StructureType.ImageViewCreateInfo,
             Image = Image,
             ViewType = layers > 1 ? ImageViewType.Type2DArray : ImageViewType.Type2D,
-            Format = format,
+            Format = VulkanFormats.Of(format),
             SubresourceRange = new ImageSubresourceRange(aspect, 0, mips, 0, layers),
         };
         api.CreateImageView(context.Device, &viewInfo, null, out View).Check();

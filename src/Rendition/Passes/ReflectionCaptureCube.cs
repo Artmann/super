@@ -134,14 +134,14 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         return views;
     }
 
-    private ImageView CreateView(Image image, (Format Format, ImageAspectFlags Aspect) of, ImageViewType type, (int First, uint Count) layers, uint mips = 1)
+    private ImageView CreateView(Image image, (GpuFormat Format, ImageAspectFlags Aspect) of, ImageViewType type, (int First, uint Count) layers, uint mips = 1)
     {
         var info = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo,
             Image = image,
             ViewType = type,
-            Format = of.Format,
+            Format = VulkanFormats.Of(of.Format),
             SubresourceRange = new ImageSubresourceRange(of.Aspect, 0, mips, (uint)layers.First, layers.Count),
         };
         _context.Api.CreateImageView(_context.Device, &info, null, out var view).Check();

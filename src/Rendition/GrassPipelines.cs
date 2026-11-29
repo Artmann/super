@@ -98,7 +98,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
         {
             VertexShader = _gpu.CreateShader("grass_ground.vert"),
             FragmentShader = _gpu.CreateShader("grass_ground.frag"),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GrassTargets.InfoFormat))],
+            Targets = [new ColorTargetState(GrassTargets.InfoFormat)],
             Vertices = [new VertexLayout(sizeof(Vertex), PerInstance: false, position)],
             Depth = Depth,
         }, groups);
@@ -107,7 +107,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
     // The blades into the G-buffer, both faces, with no cut-outs: a blade is its shape.
     private PipelineId CreateBlades(GroupLayoutId[] groups)
     {
-        ColorTargetState[] targets = [.. GBufferPass.ColorFormats.Select(format => new ColorTargetState(VulkanFormats.ToGpu(format)))];
+        ColorTargetState[] targets = [.. GBufferPass.ColorFormats.Select(format => new ColorTargetState(format))];
         ReadOnlySpan<uint> solid = [0];
         return Create(new RenderPipelineDescription
         {

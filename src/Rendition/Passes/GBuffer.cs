@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -8,18 +7,18 @@ namespace Rendition.Passes;
 /// <summary>The screen-sized images the passes hand to each other. Layout is in docs/design.md.</summary>
 internal sealed class GBuffer : IDisposable
 {
-    public const Format BaseColorFormat = Format.R8G8B8A8Srgb;
-    public const Format NormalFormat = Format.R16G16B16A16Sfloat;
-    public const Format EmissiveFormat = Format.R16G16B16A16Sfloat;
-    public const Format DepthFormat = Format.D32Sfloat;
-    public const Format HdrFormat = PictureTargets.HdrFormat;
-    public const Format AoFormat = OcclusionTargets.AoFormat;
-    public const Format BounceFormat = OcclusionTargets.BounceFormat;
-    public const Format AoSteadyFormat = OcclusionTargets.AoSteadyFormat;
-    public const Format LdrFormat = PictureTargets.LdrFormat;
-    public const Format MotionFormat = Format.R16G16Sfloat;
-    public const Format BakedFormat = Format.R16G16B16A16Sfloat;
-    public const Format MaskFormat = Format.R8G8B8A8Unorm;
+    public const GpuFormat BaseColorFormat = GpuFormat.Rgba8UnormSrgb;
+    public const GpuFormat NormalFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat EmissiveFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat DepthFormat = GpuFormat.Depth32Float;
+    public const GpuFormat HdrFormat = PictureTargets.HdrFormat;
+    public const GpuFormat AoFormat = OcclusionTargets.AoFormat;
+    public const GpuFormat BounceFormat = OcclusionTargets.BounceFormat;
+    public const GpuFormat AoSteadyFormat = OcclusionTargets.AoSteadyFormat;
+    public const GpuFormat LdrFormat = PictureTargets.LdrFormat;
+    public const GpuFormat MotionFormat = GpuFormat.Rg16Float;
+    public const GpuFormat BakedFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat MaskFormat = GpuFormat.Rgba8Unorm;
 
     /// <summary>Mip levels of <see cref="SceneColor"/>, each half the last, for frosted glass to blur by.</summary>
     public const uint SceneColorMips = 7;
@@ -89,7 +88,7 @@ internal sealed class GBuffer : IDisposable
         Extent = extent;
         Reflections = reflections;
         TracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
-        RenderTarget Color(Format format, TextureUsage usage) => new(device.Gpu, format, extent, usage);
+        RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device.Gpu, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
         NormalCopy = Color(NormalFormat, TextureUsage.CopyDestination);

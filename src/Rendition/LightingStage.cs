@@ -44,7 +44,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
-        var hdr = VulkanFormats.ToGpu(GBuffer.HdrFormat);
+        var hdr = GBuffer.HdrFormat;
         var materials = gpu.Bridge.Adopt(sources.Resources.Layout);
         _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], layouts: [kit.FrameGroup, default]);
         _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], layouts: [kit.FrameGroup, kit.LightingGroup, materials]);

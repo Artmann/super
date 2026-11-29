@@ -12,8 +12,8 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class FsrPass : IDisposable
 {
-    private const Format MotionFormat = Format.R16G16Sfloat;
-    private const Format ExposureFormat = Format.R32Sfloat;
+    private const GpuFormat MotionFormat = GpuFormat.Rg16Float;
+    private const GpuFormat ExposureFormat = GpuFormat.R32Float;
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
@@ -35,8 +35,8 @@ internal sealed unsafe class FsrPass : IDisposable
         _context = context;
         _gpu = gpu;
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
-        _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [VulkanFormats.ToGpu(ExposureFormat)],
+        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [MotionFormat], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
+        _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [ExposureFormat],
             layouts: [gpu.Bridge.Adopt(frameSetLayout), exposureSetLayout]);
     }
 

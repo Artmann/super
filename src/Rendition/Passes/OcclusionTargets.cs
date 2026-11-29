@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -11,9 +10,9 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class OcclusionTargets : IDisposable
 {
-    public const Format AoFormat = Format.R8G8B8A8Unorm;
-    public const Format BounceFormat = Format.B10G11R11UfloatPack32;
-    public const Format AoSteadyFormat = Format.R16G16B16A16Sfloat;
+    public const GpuFormat AoFormat = GpuFormat.Rgba8Unorm;
+    public const GpuFormat BounceFormat = GpuFormat.Rg11b10Ufloat;
+    public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
 
     /// <summary>What an image needs to be drawn to and then copied from.</summary>
     private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
@@ -22,7 +21,7 @@ internal sealed class OcclusionTargets : IDisposable
     {
         Resolution = resolution;
         Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);
-        RenderTarget Color(Format format, TextureUsage usage) => new(gpu, format, Extent, usage);
+        RenderTarget Color(GpuFormat format, TextureUsage usage) => new(gpu, format, Extent, usage);
         Ao = Color(AoFormat, TextureUsage.RenderTarget);
         AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
         AoBlurred = Color(AoFormat, TextureUsage.RenderTarget);

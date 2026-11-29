@@ -856,7 +856,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     private RenderTarget StorageTarget()
     {
         var target = new RenderTarget(
-            gpu.Context, Format.R8G8B8A8Unorm, new GpuExtent(Size, Size),
+            gpu.Context, GpuFormat.Rgba8Unorm, new GpuExtent(Size, Size),
             ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.SampledBit, ImageAspectFlags.ColorBit);
         var api = gpu.Context.Api;
         gpu.Context.SubmitAndWait(cmd => api.Transition(cmd,

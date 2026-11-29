@@ -66,7 +66,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         {
             VertexShader = gpu.CreateShader("particle.vert"),
             FragmentShader = gpu.CreateShader("particle.frag"),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = [new VertexLayout(sizeof(Particle), PerInstance: true, attributes)],
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Always, Write: false),
             Cull = CullMode.Back,

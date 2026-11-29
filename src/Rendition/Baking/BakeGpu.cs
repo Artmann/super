@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -42,10 +43,10 @@ internal static unsafe class BakeGpu
     /// <summary>The side of the compute shaders' work groups.</summary>
     public const uint GroupSize = 8;
 
-    public const Format PositionFormat = Format.R32G32B32A32Sfloat;
-    public const Format SumFormat = Format.R32G32B32A32Sfloat;
-    public const Format NormalFormat = Format.R16G16B16A16Sfloat;
-    public const Format ValidityFormat = Format.R8Unorm;
+    public const GpuFormat PositionFormat = GpuFormat.Rgba32Float;
+    public const GpuFormat SumFormat = GpuFormat.Rgba32Float;
+    public const GpuFormat NormalFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat ValidityFormat = GpuFormat.R8Unorm;
 
     /// <summary>A compute shader's set layout bindings, one descriptor of each type in turn, from binding 0.</summary>
     public static DescriptorSetLayoutBinding[] Bindings(params ReadOnlySpan<DescriptorType> types)

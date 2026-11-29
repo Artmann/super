@@ -77,7 +77,7 @@ internal sealed unsafe class TransparentPass : IDisposable
         {
             VertexShader = _gpu.CreateShader("gbuffer.vert"),
             FragmentShader = _gpu.CreateShader("transparent.frag"),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
         }));

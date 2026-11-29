@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Passes;
@@ -205,7 +206,7 @@ internal sealed unsafe class TexelDraw : IDisposable
         // Only position, normal and the second UVs: attributes 0, 1 and 6 of the scene's vertex layout.
         var all = SceneDraws.VertexAttributes;
         VertexInputAttributeDescription[] attributes = [all[0], all[1], all[6]];
-        Format[] formats = [BakeGpu.PositionFormat, BakeGpu.NormalFormat, BakeGpu.NormalFormat];
+        Format[] formats = [VulkanFormats.Of(BakeGpu.PositionFormat), VulkanFormats.Of(BakeGpu.NormalFormat), VulkanFormats.Of(BakeGpu.NormalFormat)];
         _pipeline = PipelineFactory.Create(_context, new PipelineDescription
         {
             VertexShader = "bake_texels.vert",

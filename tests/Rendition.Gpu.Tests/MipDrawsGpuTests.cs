@@ -194,7 +194,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     }
 
     private RenderTarget Target(GpuExtent extent, uint layers = Layers, uint mips = Mips) => new(
-        gpu.Context, Format.R8G8B8A8Unorm, extent,
+        gpu.Context, GpuFormat.Rgba8Unorm, extent,
         ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit,
         layers: layers, mips: mips);
 

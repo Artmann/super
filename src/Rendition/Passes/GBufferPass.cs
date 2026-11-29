@@ -13,13 +13,13 @@ internal sealed class GBufferPass : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly GBufferTargets _targets;
     private readonly List<PipelineVariants> _pipelines = [];
-    internal static readonly Format[] ColorFormats =
+    internal static readonly GpuFormat[] ColorFormats =
     [
         GBuffer.BaseColorFormat, GBuffer.NormalFormat, GBuffer.EmissiveFormat, GBuffer.MotionFormat,
         GBuffer.BakedFormat, GBuffer.MaskFormat,
     ];
 
-    private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(VulkanFormats.ToGpu(format)))];
+    private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(format))];
     private readonly ShaderId _gbufferVertex;
     private readonly ShaderId _gbufferFragment;
 

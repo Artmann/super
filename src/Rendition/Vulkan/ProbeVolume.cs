@@ -43,7 +43,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     public const int StagedTileBytes = ProbeVolumeAtlases.StagedTileBytes;
 
     /// <summary>The faces' colour: the light seen in rgb and the distance in alpha.</summary>
-    public const Format FacesFormat = ProbeFaces.ColorFormat;
+    public const GpuFormat FacesFormat = ProbeFaces.ColorFormat;
 
     private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly ProbeVolumePasses _passes;

@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -31,7 +30,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
         {
             VertexShader = _gpu.CreateShader("lens_flare.vert"),
             FragmentShader = _gpu.CreateShader("lens_flare.frag"),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices =
             [
                 new VertexLayout(sizeof(FlareQuad), PerInstance: true,

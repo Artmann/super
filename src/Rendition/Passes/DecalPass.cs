@@ -45,9 +45,9 @@ internal sealed unsafe class DecalPass : IDisposable
             FragmentShader = _gpu.CreateShader("decal.frag"),
             Targets =
             [
-                new ColorTargetState(VulkanFormats.ToGpu(GBuffer.BaseColorFormat),
+                new ColorTargetState(GBuffer.BaseColorFormat,
                     new BlendState(BlendFactor.SrcAlpha, BlendFactor.OneMinusSrcAlpha, BlendFactor.Zero, BlendFactor.One), ColorWrites.Color),
-                new ColorTargetState(VulkanFormats.ToGpu(GBuffer.NormalFormat)),
+                new ColorTargetState(GBuffer.NormalFormat),
             ],
             Vertices = [new VertexLayout(sizeof(GpuDecal), PerInstance: true, InstanceAttributes())],
             Cull = CullMode.Front,

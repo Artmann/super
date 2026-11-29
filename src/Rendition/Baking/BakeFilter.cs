@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using System.Runtime.InteropServices;
 using Rendition.Vulkan;
@@ -221,7 +222,7 @@ internal sealed unsafe class BakeFilter : IDisposable
 /// </summary>
 internal sealed class FilterRun : IDisposable
 {
-    private const Format SumFormat = Format.R32G32B32A32Sfloat;
+    private const GpuFormat SumFormat = GpuFormat.Rgba32Float;
 
     private readonly int _count;
 

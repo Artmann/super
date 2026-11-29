@@ -5140,6 +5140,12 @@ An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExten
 `VulkanExtents` turns it into Vulkan's `Extent2D` and back where the two meet: the player's render area, FSR's
 context, the swapchain and the bakers' raw targets.
 
+Every target's format is a `GpuFormat` as well. `RenderTarget.Format` holds one, and the constants the passes share,
+such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat`, `OcclusionTargets.BounceFormat` and the bakers'
+`BakeGpu.PositionFormat`, name the layer's formats. A render target is a depth target when its format is
+`Depth32Float`. The code that still talks to Vulkan turns them into Vulkan's formats with `VulkanFormats.Of`: the bakers' raw
+targets, the mip and cube views made by hand, and the probe captures' multiview pipelines, which the layer can't describe yet.
+
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
 blurs each read a group of their own made by name. The lighting pass is given the kit's lighting

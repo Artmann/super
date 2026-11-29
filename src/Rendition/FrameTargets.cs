@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -12,10 +11,10 @@ namespace Rendition.Passes;
 internal sealed class PictureTargets : IDisposable
 {
     /// <summary>The lit picture's format, which <see cref="GBuffer.HdrFormat"/> is too.</summary>
-    public const Format HdrFormat = Format.R16G16B16A16Sfloat;
+    public const GpuFormat HdrFormat = GpuFormat.Rgba16Float;
 
     /// <summary>The tonemapped picture's format.</summary>
-    public const Format LdrFormat = Format.R8G8B8A8Srgb;
+    public const GpuFormat LdrFormat = GpuFormat.Rgba8UnormSrgb;
 
     public PictureTargets(VulkanGpu gpu, GpuExtent extent, GpuExtent display)
     {

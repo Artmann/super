@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 

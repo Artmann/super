@@ -43,8 +43,8 @@ internal sealed class ProbeDebugPass : IDisposable
         {
             VertexShader = _gpu.CreateShader("probe_debug.vert"),
             FragmentShader = _gpu.CreateShader("probe_debug.frag"),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat))],
-            Depth = new DepthState(VulkanFormats.ToGpu(GBuffer.DepthFormat), CompareFunction.Greater, Write: true),
+            Targets = [new ColorTargetState(GBuffer.HdrFormat)],
+            Depth = new DepthState(GBuffer.DepthFormat, CompareFunction.Greater, Write: true),
             Cull = CullMode.Back,
             Groups = [_gpu.Bridge.Adopt(frameSetLayout), lightingGroup],
         });
