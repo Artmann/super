@@ -38,7 +38,7 @@ internal sealed class FrameReflectionCapture(ReflectionCapturePass pass, Reflect
         }
 
         _slot = -1;
-        if (switches.Off.HasFlag(RenderEffects.Reflections) || !pass.Supported || !probes.TakeNext(out int slot, out var probe))
+        if (switches.Off.HasFlag(RenderEffects.Reflections) || !probes.TakeNext(out int slot, out var probe))
         {
             return 0;
         }

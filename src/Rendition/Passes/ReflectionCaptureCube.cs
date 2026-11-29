@@ -36,6 +36,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     private readonly ImageGroup _group;
     private readonly CommandList _commands = new();
     private readonly MipDraws _mips;
+    private ImageView[] _faceViews = [];
 
     /// <summary>
     /// Makes the cube and the sky fill, which reads <paramref name="sky"/>, the environment's sharp cube. That stays the
@@ -51,8 +52,9 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.StorageBit,
             ImageAspectFlags.ColorBit, layers: 6, mips: Mips, flags: ImageCreateFlags.CreateCubeCompatibleBit);
         _depth = new RenderTarget(context, GBuffer.DepthFormat, size, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, layers: 6);
-        Faces = CreateView(ImageViewType.Type2DArray, 1);
-        CubeView = CreateView(ImageViewType.TypeCube, Mips);
+        Faces = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.Type2DArray, (0, 6));
+        CubeView = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.TypeCube, (0, 6), Mips);
+        Views = AdoptViews(gpu.Multiview);
 
         // The fill reads only the sky's sharpest level.
         _fill = new ComputePass(gpu, "reflection_sky.comp");
@@ -64,8 +66,11 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     /// <summary>The sharpest level's six faces as layers, which the capture draws into.</summary>
     public ImageView Faces { get; }
 
-    /// <summary>The depth the capture draws against, six layers.</summary>
-    public ImageView Depth => _depth.View;
+    /// <summary>
+    /// The faces and depth as the capture draws into them, held: <see cref="RecordStart"/> and
+    /// <see cref="RecordFinish"/> move the images, not the passes.
+    /// </summary>
+    public CubeViews Views { get; }
 
     /// <summary>The capture with all its mips, for the blur to read.</summary>
     public ImageView CubeView { get; }
@@ -108,15 +113,35 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         _mips.Play(cmd);
     }
 
-    private ImageView CreateView(ImageViewType type, uint mips)
+    // The views the capture draws into, made by hand and lent to the layer held, since this cube moves its images itself.
+    private CubeViews AdoptViews(bool multiview)
+    {
+        int count = multiview ? 1 : 6;
+        var views = new CubeViews(new ViewId[count], new ViewId[count]);
+        _faceViews = new ImageView[multiview ? 0 : 12];
+        var extent = new Extent2D(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
+        for (int i = 0; i < count; i++)
+        {
+            var (color, depth) = multiview ? (Faces, _depth.View) : (
+                _faceViews[i * 2] = CreateView(_color.Image, (GBuffer.HdrFormat, ImageAspectFlags.ColorBit), ImageViewType.Type2D, (i, 1)),
+                _faceViews[i * 2 + 1] = CreateView(_depth.Image, (GBuffer.DepthFormat, ImageAspectFlags.DepthBit), ImageViewType.Type2D, (i, 1)));
+            uint layers = multiview ? 6u : 1u;
+            views.Colors[i] = _gpu.Bridge.Adopt(new AdoptedView(color, _color.Image, extent, Held: true, Layer: (uint)i, Layers: layers));
+            views.Depths[i] = _gpu.Bridge.Adopt(new AdoptedView(depth, _depth.Image, extent, Held: true, Layer: (uint)i, Layers: layers));
+        }
+
+        return views;
+    }
+
+    private ImageView CreateView(Image image, (Format Format, ImageAspectFlags Aspect) of, ImageViewType type, (int First, uint Count) layers, uint mips = 1)
     {
         var info = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo,
-            Image = _color.Image,
+            Image = image,
             ViewType = type,
-            Format = GBuffer.HdrFormat,
-            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, mips, 0, 6),
+            Format = of.Format,
+            SubresourceRange = new ImageSubresourceRange(of.Aspect, 0, mips, (uint)layers.First, layers.Count),
         };
         _context.Api.CreateImageView(_context.Device, &info, null, out var view).Check();
         return view;
@@ -124,6 +149,16 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
 
     public void Dispose()
     {
+        foreach (var view in Views.Colors.Concat(Views.Depths))
+        {
+            _gpu.Bridge.Release(view);
+        }
+
+        foreach (var view in _faceViews)
+        {
+            _context.Api.DestroyImageView(_context.Device, view, null);
+        }
+
         _mips.Dispose();
         _group.Dispose();
         _fill.Dispose();

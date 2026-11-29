@@ -114,8 +114,23 @@ internal sealed class CommandList
         _words.Write(Command.SetScissor, [x, y, width, height]);
     }
 
-    /// <summary>Writes the byte count and the bytes four to a word in memory order, with the last word padded with zeros.</summary>
-    public void SetConstants(ReadOnlySpan<byte> bytes) => _words.Write(Command.SetConstants, bytes);
+    /// <summary>Sets the pipeline's constants from the start. See <see cref="SetConstants(int, ReadOnlySpan{byte})"/>.</summary>
+    public void SetConstants(ReadOnlySpan<byte> bytes) => SetConstants(0, bytes);
+
+    /// <summary>
+    /// Sets the pipeline's constants from byte <paramref name="offset"/> on, leaving the others as they were. Writes the
+    /// offset, the byte count and the bytes four to a word in memory order, with the last word padded with zeros.
+    /// </summary>
+    public void SetConstants(int offset, ReadOnlySpan<byte> bytes)
+    {
+        if (offset < 0 || offset % 4 != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(offset), offset,
+                $"Constants go a whole number of four-byte words from the start, not at byte {offset}.");
+        }
+
+        _words.Write(Command.SetConstants, offset, bytes);
+    }
 
     public void Draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) =>
         _words.Write(Command.Draw, [vertexCount, instanceCount, firstVertex, firstInstance]);

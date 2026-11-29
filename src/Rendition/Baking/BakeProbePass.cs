@@ -56,7 +56,7 @@ internal sealed unsafe class BakeProbePass : IDisposable
         if (!volume.Supported)
         {
             volume.Dispose();
-            throw new InvalidOperationException("Baking light probes needs the storage image formats and multiview the live probes fold with.");
+            throw new InvalidOperationException("Baking light probes needs the storage image formats the live probes fold with.");
         }
 
         volume.EnsureStorage(ProbeQuality.Low);

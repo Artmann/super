@@ -35,17 +35,38 @@ public class CommandListTests
 
         int first = 1 | (2 << 8) | (3 << 16) | (4 << 24);
         int second = 5 | (6 << 8);
-        Assert.Equal([9, 6, first, second], commands.Words.ToArray());
+        Assert.Equal([9, 0, 6, first, second], commands.Words.ToArray());
     }
 
     [Fact]
-    public void SetConstants_with_no_bytes_records_only_the_count()
+    public void SetConstants_with_no_bytes_records_only_the_offset_and_count()
     {
         var commands = new CommandList();
 
         commands.SetConstants([]);
 
-        Assert.Equal([9, 0], commands.Words.ToArray());
+        Assert.Equal([9, 0, 0], commands.Words.ToArray());
+    }
+
+    [Fact]
+    public void SetConstants_at_an_offset_records_where_the_bytes_go()
+    {
+        var commands = new CommandList();
+
+        commands.SetConstants(64, [1, 2, 3, 4]);
+
+        Assert.Equal([9, 64, 4, 1 | (2 << 8) | (3 << 16) | (4 << 24)], commands.Words.ToArray());
+    }
+
+    [Theory]
+    [InlineData(-4)]
+    [InlineData(6)]
+    public void SetConstants_at_an_offset_that_is_not_whole_words_from_the_start_throws(int offset)
+    {
+        var commands = new CommandList();
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetConstants(offset, [1, 2, 3, 4]));
+        Assert.StartsWith($"Constants go a whole number of four-byte words from the start, not at byte {offset}.", thrown.Message);
     }
 
     [Fact]

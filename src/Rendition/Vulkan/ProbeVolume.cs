@@ -49,8 +49,8 @@ internal sealed unsafe class ProbeVolume : IDisposable
 
     /// <summary>
     /// Whether this GPU can update the probes. The depth atlas has two channels, which compute shaders
-    /// can only write with shaderStorageImageExtendedFormats, and a probe's six faces are drawn at once
-    /// with multiview. Without both the atlases are still bound, but nothing is captured and surfaces use the sky.
+    /// can only write with shaderStorageImageExtendedFormats. Without it the atlases are still bound, but nothing is
+    /// captured and surfaces use the sky.
     /// </summary>
     public readonly bool Supported;
 
@@ -62,7 +62,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     {
         var context = device.Context;
         _device = device;
-        Supported = context.Abilities.StorageImageExtendedFormats && context.Abilities.Multiview;
+        Supported = context.Abilities.StorageImageExtendedFormats;
         _passes = new ProbeVolumePasses(device.Gpu, sky, Supported);
         Atlases = Placeholder();
     }

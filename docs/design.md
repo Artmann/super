@@ -2479,8 +2479,8 @@ for the GPU. `FrameReflectionCapture.Plan` takes it before the uniforms are writ
 centred on the probe's box, reaching twice its half-diagonal, whose matrix goes to
 `FrameUniforms.SunBlock.ReflectionSunMatrix`. `FrameReflectionCapture.Record` runs after the light probes'
 update, inside the frame's command buffer. It draws the map, then the scene round the probe
-into the six faces of a 128² capture cube at once, as the light probes' capture does:
-`probe_capture.vert` with multiview, the shared `ProbeCapturePass.BeginFaces` and `DrawKept`,
+into the six faces of a 128² capture cube, as the light probes' capture does: the shared
+`ProbeCapturePass.CaptureDescription` and `CubeCapture`, in one multiview pass or a pass a face,
 but culled one-sided pipelines and `reflection_capture.frag`. That shader lights each surface
 with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local
 light through `localShadowInAir`) over pi, plus `softLight` from `soft_light.glsl`, which the
@@ -2636,8 +2636,11 @@ cleared. The lookup multiplies each probe's trilinear weight by it, so a probe n
 counts for nothing rather than for black, and `ProbeGrid.Weight` takes the same `captured`.
 
 An update draws a probe's six faces at 16² with `ProbeCapturePass`, into the probe's slot of
-`ProbeVolume.Faces` (a `ProbeFaces`), in one `CmdBeginRendering` per probe with view mask `0x3F`: multiview
-draws all six faces at once, `gl_ViewIndex` picking the face. Each face is a 90° reversed-Z
+`ProbeVolume.Faces` (a `ProbeFaces`), through the GPU layer's `CubeCapture`. Where the device has
+multiview, one pass a probe draws all six faces at once, with view mask `0x3F` and
+`probe_capture.vert`, `gl_ViewIndex` picking the face. Without it, as in the browser, six passes
+a probe each draw one face, with `probe_capture_face.vert`, the probe constant's w picking the
+face; both vertex shaders share `probe_capture.glsl`. Each face is a 90° reversed-Z
 projection with no far plane and a near plane of 1 mm (`CAPTURE_NEAR`), so a probe a few
 centimetres from a wall still sees the wall rather than through it; the depth is 32-bit float,
 which keeps the same relative precision whatever the near plane. It is forward shading in one pass,
@@ -2842,8 +2845,8 @@ or the fixed grid while any are left, so a light that changes every frame, like 
 lantern, can't keep the coarse cascades empty. Under a budget of 4 that quarter is 0 and nothing
 is kept; the shipped budgets are 8 or more. A dirty probe keeps its old light in use until it is redone, so a change
 fades in over the frames it takes to reach every probe rather than flashing. Without
-`shaderStorageImageExtendedFormats`, needed to write RG16F from compute, or without multiview,
-the probes are off.
+`shaderStorageImageExtendedFormats`, needed to write RG16F from compute, the probes are off.
+Without multiview they still update, a face a pass.
 
 `ProbeCascades` is the layout of the live probes round the camera. The renderer moves its own
 copy to the camera each frame and passes the origins to the shaders. It keeps four cascades at
@@ -5047,7 +5050,9 @@ Everything the layer makes is an id, a small struct around an int where 0 means 
 browser backend can hand ids to JavaScript as they are. `GpuDevice` makes samplers, shaders,
 render pipelines and bind groups. Drawing is recorded into a `CommandList`, an int array kept
 between frames, and a backend plays it. Push constants are `SetConstants`, which Vulkan plays as
-push constants and WebGPU will play through a uniform ring.
+push constants and WebGPU will play through a uniform ring. It takes a byte offset, a whole
+number of words, so a pass can set the constants after the draw constants without writing them
+again; the words are the offset, the byte count, then the bytes.
 
 A bind group is filled by name. `CreateShader` reads the shader's `<name>.layout.spv`, which
 keeps the names the optimized `.spv` loses, and `ShaderLayout` finds each binding's group,
@@ -5070,7 +5075,12 @@ to `DepthAttachmentOptimal` as the pass begins (from `Undefined` unless it loads
 shaders. A read-only depth target must load, moves to `DepthReadOnlyOptimal` instead, so shaders
 may sample it in the same pass, and stores nothing. A held one is left in that layout by its
 caller, as glass's depth is. A pass that loads a held target begins with a barrier from
-drawn colour and depth, since no move orders it after the pass that drew there. The list has
+drawn colour and depth, since no move orders it after the pass that drew there. A view of
+several layers draws them all at once with multiview: the pass's view mask has a bit for each
+of its targets' layers, and they must all have the same count. `GpuDevice.Multiview` says
+whether the device can; without it a pass over such a view throws, so the cube captures make a
+view a layer and draw a pass a face, as WebGPU must. `RendererOptions.DisableMultiview` turns it
+off on Vulkan, for the tests. The list has
 no debug labels yet; they come back when a backend plays them.
 
 Two bridges last until every pass has moved. `VulkanGpu.Bridge.Adopt` takes an image view or a
@@ -5185,11 +5195,12 @@ read-only depth, both held, with one list for each run between the copies of the
 whenever the kind of draw changes, and glass forgets the pipeline, mesh and materials it had
 bound. The G-buffer begins its pass through the layer, its targets adopted held by
 `GBufferTargets` since the opaque stage moves them, and the blades begin theirs over the same
-targets. The light and reflection probes' captures still begin their rendering and bind their
-own sets by hand, then play the list into it; the cube captures keep their multiview rendering
-and their probe constants, pushed after the draw constants. Those lists have draws but no
-begin-pass word, so they only play on Vulkan: WebGPU draws only inside a pass its encoder
-began.
+targets. The light and reflection probes' captures begin their passes through the layer too,
+in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
+pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
+with nothing set. The light probes' faces and depth are layer textures, a view a cube or a
+face; the reflection cube keeps its images raw, with its views adopted held, since it moves them
+itself for the sky fill and the mips.
 
 Compute runs through `ComputePass`, which makes a compute pipeline from one shader and can
 be lent set layouts as `FullscreenPass` can. Each `Record` is a compute pass of its own with

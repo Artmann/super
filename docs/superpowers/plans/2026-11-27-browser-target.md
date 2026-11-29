@@ -914,6 +914,26 @@ A survey on 2026-11-29 found three CPU reads outside baking and tracing. Exposur
 - [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
 - [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: read buffers back through the GPU layer`.
 
+### Stage 1f, Task 1: Cube captures with multiview optional
+
+The light and reflection probes' captures are the last passes that begin their rendering by hand, and the only ones that need multiview, which WebGPU lacks. 1d said to decide between a pass a face and a layer pass with view masks; this does both: one pass a cube where the device has multiview, six passes a cube where it doesn't.
+
+**Files:**
+- Create: `Shaders/probe_capture.glsl`, `Shaders/probe_capture_face.vert`
+- Modify: `Gpu/GpuDevice.cs`, `Gpu/CommandList.cs`, `Gpu/CommandWords.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `Gpu/Vulkan/VulkanPlayer.cs`, `Gpu/Vulkan/VulkanTargets.cs`, `Gpu/Vulkan/VulkanBindGroups.cs`, `Gpu/Vulkan/VulkanImages.cs`, `RendererOptions.cs`, `Vulkan/VulkanContext.cs`, `Vulkan/VulkanDevice.cs`, `Vulkan/ProbeFaces.cs`, `Vulkan/ProbeVolume.cs`, `Passes/CubeCapture.cs`, `Passes/ProbeCapturePass.cs`, `Passes/ReflectionCapturePass.cs`, `Passes/ReflectionCaptureCube.cs`, `FrameReflectionCapture.cs`, `Baking/BakeProbePass.cs`, `Shaders/probe_capture.vert`
+- Test: `tests/Super.Tests/Gpu/CommandListTests.cs`, `tests/Rendition.Gpu.Tests/LiveProbeTests.cs`, `tests/Rendition.Gpu.Tests/ReflectionProbeGpuTests.cs`
+
+**Interfaces:**
+- `GpuDevice.Multiview` says whether a pass can draw a view of several layers at once. `RendererOptions.DisableMultiview` turns it off on Vulkan.
+- A pass's view mask comes from its targets' layer counts, which must match; without multiview a view of several layers throws `NotSupportedException`.
+- `CommandList.SetConstants(int offset, ReadOnlySpan<byte>)` sets constants from a byte offset that is a whole number of words; the words are `[offset, byteCount, data...]`.
+- `CubeCapture.Record(target, CubeViews, CubeShot, scene, kept)` draws one cube, a pass for each view in `CubeViews`.
+
+- [x] **Step 1: Write the failing tests**: `SetConstants` at an offset records it, and an offset that isn't whole words throws; with multiview forced off, a red wall tints a light probe as much as in one pass, and a mirror shows the same reflection probe picture.
+- [x] **Step 2: Move the captures** onto the layer through `CubeCapture`, with `probe_capture_face.vert` taking the face from the probe constant's w. Prove the tests can fail by drawing face 0 every time and by dropping the offset.
+- [x] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
+- [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: capture probe and reflection cubes through the GPU layer`.
+
 ---
 
 ## Stage 0 findings

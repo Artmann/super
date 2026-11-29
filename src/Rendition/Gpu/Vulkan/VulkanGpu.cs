@@ -15,11 +15,13 @@ internal sealed class VulkanGpu : GpuDevice
     private readonly (VulkanPipelines Made, VulkanImages Images, VulkanBuffers Buffers, VulkanQuerySets Queries) _parts;
 
     public VulkanGpu(VulkanContext context)
+        : base(context.Abilities.Multiview)
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);
         _parts = (made, new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers), new VulkanQuerySets(context));
-        var player = new VulkanPlayer(context.Api, adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
+        var targets = new VulkanTargets(context.Api, adopted.Views, context.Abilities.Multiview);
+        var player = new VulkanPlayer((context.Api, targets), adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
             new VulkanCopies(context.Api, adopted.Buffers, _parts.Images, _parts.Buffers.Reads));
         Bridge = new VulkanBridge(adopted, _parts.Made.Groups, _parts.Made.Pipelines, (_parts.Images, _parts.Buffers), player);
     }

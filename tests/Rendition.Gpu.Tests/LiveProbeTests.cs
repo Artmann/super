@@ -39,6 +39,18 @@ public sealed class LiveProbeTests(GpuFixture shared)
         }
     }
 
+    // The browser has no multiview, so each face is drawn in a pass of its own, and the probes must see the same.
+    [Fact]
+    public void Drawn_a_face_a_pass_the_red_wall_tints_the_probe_as_much_as_in_one_pass()
+    {
+        var point = new Vector3(0.7f, 0.3f, 0f);
+        var (once, _) = Settled(false, gpu => ProbeScenes.RedWall(gpu, lightIsSpot: false), point, Vector3.UnitX);
+        var (faces, _) = Settled(false, gpu => ProbeScenes.RedWall(gpu, lightIsSpot: false), point, Vector3.UnitX, multiview: false);
+
+        Assert.True(faces.X > 0.01f && faces.X > 2f * faces.Y, $"A face a pass the red wall gave {faces}.");
+        Assert.True(Vector3.Distance(once, faces) < 0.02f * once.Length(), $"In one pass {once}, a face a pass {faces}.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -636,11 +648,11 @@ public sealed class LiveProbeTests(GpuFixture shared)
     /// A renderer for one path with its probes made anew: the shared one, which traces, or one of its own without ray
     /// queries.
     /// </summary>
-    private ProbeRenderer Open(bool traced)
+    private ProbeRenderer Open(bool traced, bool multiview = true)
     {
         if (!traced)
         {
-            return new ProbeRenderer(new GpuFixture(disableRayTracing: true), owned: true);
+            return new ProbeRenderer(new GpuFixture(disableRayTracing: true, disableMultiview: !multiview), owned: true);
         }
 
         Assert.True(shared.Renderer.Gpu.CanTrace, "This test needs a GPU that can trace rays.");
@@ -650,9 +662,10 @@ public sealed class LiveProbeTests(GpuFixture shared)
 
     // Renders the scene on a renderer for the path until it settles, and samples it there. Also returns the most probes
     // any one frame updated.
-    private (Vector3 Sample, int MostUpdated) Settled(bool traced, Func<GpuFixture, ProbeScene> make, Vector3 point, Vector3 normal)
+    private (Vector3 Sample, int MostUpdated) Settled(
+        bool traced, Func<GpuFixture, ProbeScene> make, Vector3 point, Vector3 normal, bool multiview = true)
     {
-        using var probes = Open(traced);
+        using var probes = Open(traced, multiview);
         var scene = probes.Scene(make);
         int mostUpdated = Settle(probes.Gpu, scene);
         var sample = probes.Gpu.Renderer.FrameDrawer.ProbeTests.SampleIrradiance([(point, normal)])[0];
