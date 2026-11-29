@@ -13,14 +13,7 @@ namespace Rendition;
 internal sealed unsafe class MirrorPipeline : IDisposable
 {
     // Where the surface stands, faces and is skinned, and its texture coordinates: what mirror.vert reads.
-    private static readonly VertexInputAttributeDescription[] MirrorAttributes =
-    [
-        SceneDraws.VertexAttributes[0],
-        SceneDraws.VertexAttributes[1],
-        SceneDraws.VertexAttributes[3],
-        SceneDraws.VertexAttributes[4],
-        SceneDraws.VertexAttributes[5],
-    ];
+    private static readonly VertexLayout[] MirrorVertices = SceneDraws.Reading(0, 1, 3, 4, 5);
 
     private readonly VulkanGpu _gpu;
     private readonly ResourceTable _resources;
@@ -34,24 +27,20 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     public MirrorPipeline((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, ResourceTable resources)
     {
         _held = [new(device.Gpu), new(device.Gpu), new(device.Gpu)];
-        var context = device.Context;
         _gpu = device.Gpu;
         _resources = resources;
         _lights = new LitCaptureGroup(device.Gpu, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
-        _list = new SceneList(device, resources, [kit.FrameSetLayout, resources.Layout, _lights.SetLayout], SceneDraws.PushRange);
+        _list = new SceneList(device, kit.FrameGroup, resources, _lights.Layout);
 
-        var description = new PipelineDescription
+        var hdr = new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat));
+        _pipelines.Add(_list.Make(new RenderPipelineDescription
         {
-            VertexShader = "mirror.vert",
-            FragmentShader = "mirror.frag",
-            Layout = _list.Layout,
-            ColorFormats = [GBuffer.HdrFormat, GBuffer.HdrFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = MirrorAttributes,
-        };
-        _pipelines.Add(_list.Adopt(PipelineFactory.Create(context, description),
-            PipelineFactory.Create(context, description with { TwoSided = true })));
+            VertexShader = _gpu.CreateShader("mirror.vert"),
+            FragmentShader = _gpu.CreateShader("mirror.frag"),
+            Targets = [hdr, hdr],
+            Vertices = MirrorVertices,
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+        }));
     }
 
     /// <summary>

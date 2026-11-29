@@ -22,15 +22,6 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>How far, in the probe's cascade spacings, a draw can be and still be drawn round it.</summary>
     public const float ReachSpacings = 16f;
 
-    // Only what probe_capture.vert reads: position, normal and UV. Handing it the scene's other
-    // attributes would make the validation layers warn that they go unused.
-    internal static readonly VertexInputAttributeDescription[] CaptureAttributes =
-    [
-        SceneDraws.VertexAttributes[0],
-        SceneDraws.VertexAttributes[1],
-        SceneDraws.VertexAttributes[3],
-    ];
-
     // Must match the push block in probe_capture.vert, probe_capture.frag and reflection_capture.frag.
     [StructLayout(LayoutKind.Sequential)]
     internal struct ProbeConstants
@@ -50,40 +41,53 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly List<Vector3> _positions = [];
 
     public ProbeCapturePass(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources,
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources,
         (SamplerId Linear, SamplerId Shadow) samplers)
     {
-        var context = device.Context;
         _gpu = device.Gpu;
 
         _lights = new LitCaptureGroup(device.Gpu, samplers, "probeSunShadow", environment: false);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _lights.SetLayout],
-            new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeConstants))));
+        _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
-        var description = CaptureDescription(device.Gpu.Multiview) with
-        {
-            FragmentShader = "probe_capture.frag",
-            Layout = _list.Layout,
-            ColorFormats = [ProbeVolume.FacesFormat],
-            TwoSided = true,
-        };
-        var pipeline = PipelineFactory.Create(context, description);
-        _pipelines.Add(_list.Adopt(pipeline, pipeline));
+        _pipelines.Add(CapturePipelines(device.Gpu, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
     }
 
+    /// <summary>How many bytes of constants a capture's draws set: the scene's, then the probe's.</summary>
+    internal const int CaptureConstantsSize = SceneDraws.ConstantsSize + 16;
+
     /// <summary>
-    /// What both captures' pipelines share: the vertex shader and its inputs, and the depth. With
-    /// <paramref name="multiview"/> they draw the six faces at once; without, a face a pass, told which by the constants.
+    /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
+    /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU can, they draw the six
+    /// faces at once; that is built by hand and adopted, since the layer, like WebGPU, has no multiview. Elsewhere a
+    /// face a pass, told which by the constants, made by the layer.
     /// </summary>
-    internal static PipelineDescription CaptureDescription(bool multiview) => new()
+    internal static PipelineVariants CapturePipelines(
+        VulkanGpu gpu, SceneList list, (string Shader, Format Format) fragment, bool cull)
     {
-        VertexShader = multiview ? "probe_capture.vert" : "probe_capture_face.vert",
-        DepthFormat = GBuffer.DepthFormat,
-        VertexBindings = SceneDraws.VertexBindings,
-        VertexAttributes = CaptureAttributes,
-        ViewMask = multiview ? 0x3Fu : 0u,
-    };
+        if (gpu.Multiview)
+        {
+            return list.Adopt(new PipelineDescription
+            {
+                VertexShader = "probe_capture.vert",
+                FragmentShader = fragment.Shader,
+                ColorFormats = [fragment.Format],
+                DepthFormat = GBuffer.DepthFormat,
+                VertexBindings = SceneDraws.VertexBindings,
+                VertexAttributes = [SceneDraws.VertexAttributes[0], SceneDraws.VertexAttributes[1], SceneDraws.VertexAttributes[3]],
+                ViewMask = 0x3Fu,
+            }, cull);
+        }
+
+        return list.Make(new RenderPipelineDescription
+        {
+            VertexShader = gpu.CreateShader("probe_capture_face.vert"),
+            FragmentShader = gpu.CreateShader(fragment.Shader),
+            Targets = [new ColorTargetState(VulkanFormats.ToGpu(fragment.Format))],
+            Vertices = SceneDraws.Reading(0, 1, 3),
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+        }, cull);
+    }
 
     /// <summary>
     /// Points the capture at the probes' atlases, for the bounce, and at the probes' sun shadow map.

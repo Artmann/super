@@ -31,6 +31,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     public const float MaxReach = 6f;
 
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly SceneList _list;
     private readonly ScenePipelines _scene;
     private readonly ShadowTargets _targets;
@@ -46,10 +47,11 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>Every point and spot light's shadow, each in its own square of it.</summary>
     public readonly RenderTarget Atlas;
 
-    public ShadowPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, int resolution)
+    public ShadowPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, int resolution)
     {
         var context = device.Context;
         _context = context;
+        _gpu = device.Gpu;
         Resolution = CheckResolution(resolution);
         _targets = new ShadowTargets(device.Gpu);
         Target = CreateTarget();
@@ -57,8 +59,8 @@ internal sealed unsafe class ShadowPass : IDisposable
             context, GBuffer.DepthFormat, new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize),
             ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
 
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout], SceneDraws.PushRange);
-        var (shaded, solid) = CreatePipelines(context, _list);
+        _list = new SceneList(device, frame, resources);
+        var (shaded, solid) = CreatePipelines(device.Gpu, _list);
         _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
     }
 
@@ -104,39 +106,30 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     // The casters' pipelines, culled and two-sided: one that runs shadow.frag for materials with holes, and one with no
     // fragment shader for the rest.
-    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(
-        VulkanContext context, SceneList list)
+    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(VulkanGpu gpu, SceneList list)
     {
-        ReadOnlySpan<VertexInputBindingDescription> bindings =
+        VertexLayout[] vertices =
         [
-            new(0, (uint)sizeof(Vertex), VertexInputRate.Vertex),
+            new VertexLayout(sizeof(Vertex), PerInstance: false,
+            [
+                new VertexAttribute(0, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position))),
+                new VertexAttribute(1, VertexFormat.Float32x2, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv))),
+                new VertexAttribute(2, VertexFormat.Uint8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Joints))),
+                new VertexAttribute(3, VertexFormat.Unorm8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
+            ]),
         ];
-        ReadOnlySpan<VertexInputAttributeDescription> attributes =
-        [
-            new(0, 0, Format.R32G32B32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position))),
-            new(1, 0, Format.R32G32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv))),
-            new(2, 0, Format.R8G8B8A8Uint, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Joints))),
-            new(3, 0, Format.R8G8B8A8Unorm, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
-        ];
-        var description = new PipelineDescription
+        var description = new RenderPipelineDescription
         {
-            VertexShader = "shadow.vert",
-            FragmentShader = "shadow.frag",
-            Layout = list.Layout,
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = bindings,
-            VertexAttributes = attributes,
+            VertexShader = gpu.CreateShader("shadow.vert"),
+            FragmentShader = gpu.CreateShader("shadow.frag"),
+            Targets = [],
+            Vertices = vertices,
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
         };
-        var culled = PipelineFactory.Create(context, description);
-        description.TwoSided = true;
-        var shaded = list.Adopt(culled, PipelineFactory.Create(context, description));
+        var shaded = list.Make(description);
 
         // Most materials have no holes, so nothing needs to run for their pixels.
-        description.FragmentShader = null;
-        description.TwoSided = false;
-        var solidCulled = PipelineFactory.Create(context, description);
-        description.TwoSided = true;
-        return (shaded, list.Adopt(solidCulled, PipelineFactory.Create(context, description)));
+        return (shaded, list.Make(description with { FragmentShader = default }));
     }
 
     /// <summary>The resolution given, when it's one a cascade's map can be: 1024, 2048 or 4096.</summary>
@@ -179,15 +172,9 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         var into = _list.Begin();
         into.Commands.BeginRenderPass([], new DepthTarget(target, LoadOp.Clear, 0f, ReadOnly: false));
+        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         SceneDraws.Record(into, _scene, casters, options);
         into.Commands.EndPass();
-        Play(cmd, frameSet);
-    }
-
-    // Plays what was recorded with the frame's set bound by hand; the draws bind the materials themselves.
-    private void Play(CommandBuffer cmd, DescriptorSet frameSet)
-    {
-        _context.Api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Graphics, _list.Layout, 0, 1, &frameSet, 0, null);
         _list.Play(cmd);
     }
 
@@ -228,6 +215,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         var extent = new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize);
         // LightShadowTiles moves the atlas to drawing and back, so it is held.
         commands.BeginRenderPass([], new DepthTarget(_targets.Atlas.ForHeld(Atlas.View, Atlas.Image, extent), LoadOp.Load, 0f, ReadOnly: false));
+        commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         for (int tile = 0; tile < tiles.Length; tile++)
         {
             var (first, count, redraw) = ranges[tile];
@@ -242,7 +230,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         }
 
         commands.EndPass();
-        Play(cmd, frameSet);
+        _list.Play(cmd);
     }
 
     public void Dispose()

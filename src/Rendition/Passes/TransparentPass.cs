@@ -52,7 +52,7 @@ internal sealed unsafe class TransparentPass : IDisposable
 
     public TransparentPass(
         (VulkanContext Context, VulkanGpu Gpu) device,
-        DescriptorSetLayout frameSetLayout,
+        GroupLayoutId frame,
         ResourceTable resources,
         (EnvironmentMap Environment, ReflectionProbes Probes) sky,
         DescriptorKit kit)
@@ -70,22 +70,17 @@ internal sealed unsafe class TransparentPass : IDisposable
         _images[4] = (EnvironmentNames[4], sky.Probes.Cubes.View);
         _images[5] = (EnvironmentNames[5], sky.Environment.Background);
 
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _gpu.Bridge.SetLayoutOf(_environmentLayout)], SceneDraws.PushRange);
+        _list = new SceneList(device, frame, resources, _environmentLayout);
 
-        var description = new PipelineDescription
+        // Shaded as it is drawn, blended over what is behind it, tested against depth but not writing it.
+        _pipelines.Add(_list.Make(new RenderPipelineDescription
         {
-            VertexShader = "gbuffer.vert",
-            FragmentShader = "transparent.frag",
-            Layout = _list.Layout,
-            ColorFormats = [GBuffer.HdrFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = SceneDraws.VertexAttributes,
-            Transparent = true,
-        };
-        var culled = PipelineFactory.Create(context, description);
-        description.TwoSided = true;
-        _pipelines.Add(_list.Adopt(culled, PipelineFactory.Create(context, description)));
+            VertexShader = _gpu.CreateShader("gbuffer.vert"),
+            FragmentShader = _gpu.CreateShader("transparent.frag"),
+            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Vertices = SceneDraws.Vertices,
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
+        }));
         _runs = new TransparentRuns((device.Gpu, context), _list, new ScenePipelines(_pipelines, resources), _environment);
     }
 

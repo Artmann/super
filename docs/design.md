@@ -2480,7 +2480,7 @@ centred on the probe's box, reaching twice its half-diagonal, whose matrix goes 
 `FrameUniforms.SunBlock.ReflectionSunMatrix`. `FrameReflectionCapture.Record` runs after the light probes'
 update, inside the frame's command buffer. It draws the map, then the scene round the probe
 into the six faces of a 128² capture cube, as the light probes' capture does: the shared
-`ProbeCapturePass.CaptureDescription` and `CubeCapture`, in one multiview pass or a pass a face,
+`ProbeCapturePass.CapturePipelines` and `CubeCapture`, in one multiview pass or a pass a face,
 but culled one-sided pipelines and `reflection_capture.frag`. That shader lights each surface
 with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local
 light through `localShadowInAir`) over pi, plus `softLight` from `soft_light.glsl`, which the
@@ -3539,7 +3539,7 @@ colour is scaled by opacity.
 `TransparentPlan` gives: glass sorted furthest first by the middle of its bounds along
 the view, with runs of the already sorted particles between. Particles are depth
 tested by hand in their shader, so their pipeline keeps the depth attachment format
-but turns the test off (`PipelineDescription.IgnoreDepth`), and depth stays in
+but always passes the test (`CompareFunction.Always`, without writes), and depth stays in
 `DepthReadOnlyOptimal` throughout, both attached and sampled.
 
 Glass sees what's behind it through `GBuffer.SceneColor`, a copy of HDR with up to 7
@@ -3813,10 +3813,11 @@ instances, since WebGPU can't write a buffer from inside a command encoder. The 
 last frame's indirect draws, and the scatter's dispatch is waited on by this frame's, so the
 grass places no barriers of its own.
 
-The grass draws through the GPU layer. `GrassPipelines` adopts its three draw pipelines and
-makes the scatter a `ComputePass` lent the grass's set layouts. Each ring slot's set is adopted
-as a bind group of its own, and every grass pipeline sets groups 0 to 2 itself, since its push
-range differs from the scene's and Vulkan won't keep sets bound across layouts that differ.
+The grass draws through the GPU layer. `GrassPipelines` makes its three draw pipelines through
+the layer, lent the frame's group, the materials' and the grass's own set layout, adopted, and
+makes the scatter a `ComputePass` lent the same. Each ring slot's set is adopted as a bind group
+of its own, and every grass pipeline sets groups 0 to 2 itself, since its constants differ from
+the scene's and Vulkan won't keep sets bound across layouts that differ.
 `GrassTargets` makes the blades, the args and `ArgsStart` through the layer and adopts the two ground maps, which the layer moves
 in and out of their passes. The ground map is a pass with both maps cleared first.
 
@@ -5233,14 +5234,26 @@ glass.
 Scene draws record into a `CommandList` too. Each `Mesh` adopts its vertex and index buffers
 as `VertexBuffer` and `IndexBuffer` and releases them when it's destroyed. `SceneTarget` is
 the list and a `MaterialBinding`, which gives the bind group a draw's material reads through as
-group 1; on Vulkan that's `GlobalMaterialBinding`, the one bindless table adopted once. The
-scene's pipelines are still built by `PipelineFactory`, since surface shaders are compiled at
-run time and come in culled, two-sided, solid and depth-drawn variants, and the layer adopts
-each with `VulkanGpu.Bridge.Adopt(LivePipeline, …)`. Each scene pass keeps a `SceneList`: the
-pipeline layout its pipelines share, its `SceneTarget`, and the `PipelineVariants`, a culled
-and a two-sided id, it adopted through it, which it destroys with the layout. The layer owns
-an adopted pipeline but its layout stays lent, and it reads the pipeline's handle as it plays,
-so live shader reload still works.
+group 1; on Vulkan that's `GlobalMaterialBinding`, the one bindless table adopted once.
+
+The layer makes the scene's pipelines. Each scene pass keeps a `SceneList`: the groups its
+pipelines share, the frame's at 0, the materials' at 1 and one of the pass's own at 2 if it has
+one, its `SceneTarget`, and the `PipelineVariants` it made, a culled and a two-sided id, which it
+destroys when disposed. `SceneList.Make` makes both from one `RenderPipelineDescription`, or
+only the two-sided one when the pass doesn't cull. Surface shaders are compiled at run time, so
+the G-buffer makes each one's fragment shader from its bytes with `CreateShader(code, ...)`, and
+its solid and depth-drawn variants are the same shader with `Overrides = [0]`, turning
+`CUT_OUTS` off, and the depth-drawn one tests `Equal` without writing. Every scene draw sets
+`SceneDraws.ConstantsSize` bytes of constants, more than some shaders read, such as the
+shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
+sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
+probe captures add 16 bytes for the probe. The layer builds its pipelines through
+`PipelineFactory`, so live shader reload still reaches them. The one thing it can't make is the
+captures' multiview pipeline, which draws six faces at once; WebGPU has no multiview, so
+`SceneList.Adopt` builds that one by hand on a layout of the list's groups and adopts it, and
+without multiview, as in the browser, the captures' face-a-pass pipelines are made by the
+layer. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
+fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
 
 The shadows begin and end their passes through the layer, depth alone. Each cascade's layer
 and the atlas are adopted held, because `SunShadows` and `LightShadowTiles` move them by hand

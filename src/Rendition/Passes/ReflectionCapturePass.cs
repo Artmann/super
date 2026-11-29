@@ -44,7 +44,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
 
     /// <summary>Makes the pass, its capture cube and its sun shadow map. It lights with <paramref name="reads"/>' linear and compare samplers; see <see cref="ReflectionCaptureCube"/> for its sky.</summary>
     public ReflectionCapturePass(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, CaptureScene scene,
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, CaptureScene scene,
         (ViewId Sky, (SamplerId Linear, SamplerId Shadow) Samplers) reads)
     {
         var context = device.Context;
@@ -56,19 +56,10 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
         _lights = new LitCaptureGroup(device.Gpu, reads.Samplers, "captureSunShadow", environment: true);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _lights.SetLayout],
-            new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeCapturePass.ProbeConstants))));
+        _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
-        var description = ProbeCapturePass.CaptureDescription(device.Gpu.Multiview) with
-        {
-            FragmentShader = "reflection_capture.frag",
-            Layout = _list.Layout,
-            ColorFormats = [GBuffer.HdrFormat],
-        };
-        var culled = PipelineFactory.Create(context, description);
-        _pipelines.Add(_list.Adopt(
-            culled, PipelineFactory.Create(context, description with { TwoSided = true })));
+        _pipelines.Add(ProbeCapturePass.CapturePipelines(device.Gpu, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
     }
 
     /// <summary>The cube the capture is drawn into, which the blur reads.</summary>

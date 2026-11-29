@@ -73,22 +73,23 @@ internal sealed class ShaderLayout
             }
 
             var (kind, count) = module.Describe(storage, type);
-            string name = module.Names.GetValueOrDefault(id) ?? "";
-            if (name.Length == 0)
-            {
-                name = module.Names.GetValueOrDefault(type) ?? "";
-            }
-
-            // Optimized code keeps no names, so such a binding goes by where it is, which no name a shader gives can be.
-            if (name.Length == 0)
-            {
-                name = $"(group {set}, binding {number})";
-            }
-
-            byName[name] =new ShaderBinding(set, number, kind, count);
+            byName[NameOf(module, (id, type), (set, number))] = new ShaderBinding(set, number, kind, count);
         }
 
         return new ShaderLayout(byName, constantsSize);
+    }
+
+    // A binding goes by its variable's name, or else its block's. Optimized code keeps neither, so such a binding goes
+    // by where it is, which no name a shader gives can be.
+    private static string NameOf(SpirvModule module, (int Variable, int Type) ids, (int Set, int Number) at)
+    {
+        string name = module.Names.GetValueOrDefault(ids.Variable) ?? "";
+        if (name.Length == 0)
+        {
+            name = module.Names.GetValueOrDefault(ids.Type) ?? "";
+        }
+
+        return name.Length > 0 ? name : $"(group {at.Set}, binding {at.Number})";
     }
 }
 

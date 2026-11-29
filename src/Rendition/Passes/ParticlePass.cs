@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -23,12 +22,10 @@ internal sealed unsafe class ParticlePass : IDisposable
     private static readonly string[] ImageNames =
         ["depthTexture", "shadowCompareTexture", "irradianceTexture", "reflectionTexture", "backgroundTexture"];
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly GroupLayoutId _groupLayout;
-    private readonly PipelineLayout _layout;
 
-    // The pipeline, adopted into the GPU layer, the group of what it reads and each frame's buffer; see Bind.
+    // The pipeline, the group of what it reads and each frame's buffer; see Bind.
     private readonly PipelineId _pipeline;
     private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
@@ -43,48 +40,37 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, int framesInFlight, SamplerId sampler)
+    public ParticlePass(VulkanGpu gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler)
     {
-        var context = device.Context;
-        _context = context;
-        _gpu = device.Gpu;
+        _gpu = gpu;
         _vertices = new FrameBuffers(_gpu, framesInFlight, (long)MaxParticles * sizeof(Particle), BufferUsage.Vertex);
 
-        const ShaderStageFlags stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
         _groupLayout = _gpu.CreateGroupLayout(
             [.. ImageNames.Select((name, binding) => new GroupEntry(name, binding, ResourceKind.ImageWithSampler, ShaderStages.Vertex | ShaderStages.Fragment))]);
-        var setLayout = _gpu.Bridge.SetLayoutOf(_groupLayout);
-        _layout = context.CreatePipelineLayout(
-            [frameSetLayout, setLayout], new PushConstantRange(stages, 0, (uint)sizeof(CameraConstants)));
-        _pipeline = _gpu.Bridge.Adopt(CreatePipeline(context, _layout), _layout, [frameSetLayout, setLayout], stages);
+        _pipeline = CreatePipeline(_gpu, [frame, _groupLayout]);
         _group = new ImageGroup(_gpu, sampler);
     }
 
-    // Each particle is one instance of the vertex buffer, blended over the lit picture without a depth test.
-    private static LivePipeline CreatePipeline(VulkanContext context, PipelineLayout layout)
+    // Each particle is one instance of the vertex buffer, blended over the lit picture. Depth is attached, for glass,
+    // but never tested: the fragment shader fades a puff near surfaces itself.
+    private static PipelineId CreatePipeline(VulkanGpu gpu, GroupLayoutId[] groups)
     {
-        ReadOnlySpan<VertexInputBindingDescription> vertexBindings =
-        [
-            new(0, (uint)sizeof(Particle), VertexInputRate.Instance),
-        ];
-        ReadOnlySpan<VertexInputAttributeDescription> attributes =
+        VertexAttribute[] attributes =
         [
             // Position and size sit together, so they arrive as one vec4.
-            new(0, 0, Format.R32G32B32A32Sfloat, (uint)Marshal.OffsetOf<Particle>(nameof(Particle.Position))),
-            new(1, 0, Format.R32G32B32A32Sfloat, (uint)Marshal.OffsetOf<Particle>(nameof(Particle.Color))),
-            new(2, 0, Format.R32G32B32Sfloat, (uint)Marshal.OffsetOf<Particle>(nameof(Particle.Rotation))),
+            new(0, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Position))),
+            new(1, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Color))),
+            new(2, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Rotation))),
         ];
-        return PipelineFactory.Create(context, new PipelineDescription
+        return gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
-            VertexShader = "particle.vert",
-            FragmentShader = "particle.frag",
-            Layout = layout,
-            ColorFormats = [GBuffer.HdrFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            IgnoreDepth = true,
-            VertexBindings = vertexBindings,
-            VertexAttributes = attributes,
-            Transparent = true,
+            VertexShader = gpu.CreateShader("particle.vert"),
+            FragmentShader = gpu.CreateShader("particle.frag"),
+            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Vertices = [new VertexLayout(sizeof(Particle), PerInstance: true, attributes)],
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Always, Write: false),
+            Cull = CullMode.Back,
+            Groups = groups,
         });
     }
 
@@ -125,10 +111,8 @@ internal sealed unsafe class ParticlePass : IDisposable
     public void Dispose()
     {
         _vertices.Dispose();
-        var api = _context.Api;
         _gpu.Destroy(_pipeline);
         _group.Dispose();
-        api.DestroyPipelineLayout(_context.Device, _layout, null);
         _gpu.Destroy(_groupLayout);
     }
 }

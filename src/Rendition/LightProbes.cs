@@ -15,7 +15,7 @@ namespace Rendition;
 internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentMap environment, DescriptorKit kit, LightProbes.Sources sources)
     : IDisposable
 {
-    private readonly ProbeCapturePass _updatePass = new(device, kit.FrameSetLayout, sources.Resources, (kit.Linear, kit.Shadow));
+    private readonly ProbeCapturePass _updatePass = new(device, kit.FrameGroup, sources.Resources, (kit.Linear, kit.Shadow));
     private readonly ProbeTracePass? _tracePass = sources.Tracing is not null && sources.Volume.Supported
         ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout, sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
         : null;

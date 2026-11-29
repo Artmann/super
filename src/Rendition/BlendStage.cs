@@ -35,8 +35,8 @@ internal sealed unsafe class BlendStage
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
-        _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count, kit.Mip);
-        _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, (sources.Environment, sources.Probes), kit);
+        _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
+        _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingGroup);
     }
 
