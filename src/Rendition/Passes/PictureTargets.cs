@@ -24,7 +24,7 @@ internal sealed class PictureTargets : IDisposable
         History = new RenderTarget(gpu, HdrFormat, extent, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
             gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
-        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.CopyDestination);
+        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopyDestination);
     }
 
     /// <summary>

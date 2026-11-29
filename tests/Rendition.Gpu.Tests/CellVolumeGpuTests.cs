@@ -33,7 +33,7 @@ public sealed class CellVolumeGpuTests(GpuFixture gpu) : IDisposable
     {
         var read = _device.CreateBuffer(new BufferDescription(RowBytes * height, BufferUsage.CpuReads | BufferUsage.CopyDestination));
         var list = new CommandList();
-        list.CopyToBuffer(new TextureCopy(volume.Texture, Mip: 0, X: 0, Y: 0, Width: width, Height: height, FirstLayer: layer, Layers: 1), read, 0, RowBytes);
+        list.Copy(new TextureCopy(volume.Texture, Mip: 0, X: 0, Y: 0, Width: width, Height: height, FirstLayer: layer, Layers: 1), read, 0, RowBytes);
         gpu.Context.SubmitAndWait(cmd => _device.Bridge.Play(list, cmd));
         var bytes = new byte[RowBytes * height];
         // The first read asks for the bytes, like WebGPU's mapAsync, and the next one once the copy is done gets them.

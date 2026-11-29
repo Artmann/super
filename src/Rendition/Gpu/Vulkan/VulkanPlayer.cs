@@ -129,6 +129,9 @@ internal sealed unsafe class VulkanPlayer(
             case Command.CopyTextureToBuffer:
                 copies.Texture(cmd, words, Before);
                 return 12;
+            case Command.CopyTextureToTexture:
+                copies.Between(cmd, words, Before);
+                return 14;
             case Command.WriteTimestamp:
                 sets.Queries.Write(cmd, new QuerySetId(words[1]), words[2]);
                 return 3;

@@ -61,7 +61,7 @@ internal sealed class SkySh : IDisposable
             _gpu.RecordLikeAFrame(_context, list =>
             {
                 Record(list);
-                list.CopyToBuffer(_buffer, 0, read, 0, Size);
+                list.Copy(_buffer, 0, read, 0, Size);
                 _gpu.Read(read, bytes);
             });
             if (!_gpu.Read(read, bytes))

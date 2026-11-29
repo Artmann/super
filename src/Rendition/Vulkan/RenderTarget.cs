@@ -42,6 +42,9 @@ internal sealed unsafe class RenderTarget : IDisposable
 
     public readonly ImageAspectFlags Aspect;
 
+    /// <summary>The layer's texture, for copies on the layer; none for a target made outside the layer.</summary>
+    public TextureId Texture => _layer.Texture;
+
     /// <summary>
     /// Makes the target through the layer, which leaves it ready to be sampled. A <paramref name="cube"/> one can be
     /// viewed as cubes too, from the image.

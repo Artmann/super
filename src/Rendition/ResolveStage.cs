@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -11,16 +10,12 @@ namespace Rendition;
 /// </summary>
 internal sealed class ResolveStage
 {
-    private readonly VulkanGpu _gpu;
-    private readonly HistoryCopier _copier;
     private readonly FullscreenPass _taaPass;
     private readonly ImageGroup _sources;
     private readonly SamplerId _linear;
 
-    public ResolveStage(VulkanGpu gpu, DescriptorKit kit, HistoryCopier copier)
+    public ResolveStage(VulkanGpu gpu, DescriptorKit kit)
     {
-        _gpu = gpu;
-        _copier = copier;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         // Group 1 is the pass's own, laid out from taa.frag; the frame's set is lent.
@@ -40,7 +35,7 @@ internal sealed class ResolveStage
         // so the last frame's camera and motion stay known to FSR whether reflections are on or not.
         if (fsr is { } upscaler)
         {
-            RecordHistoryCopy(list, targets, targets.Hdr.Image);
+            RecordHistoryCopy(list, targets, targets.Hdr);
             upscaler.Pass.Record(list, (frameSet, upscaler.MeterSet), (targets.Hdr.Image, targets.Depth.Image, targets.Picture.Resolved.Image), upscaler.Frame);
         }
         else if (display.ReadsAntiAliased)
@@ -48,12 +43,12 @@ internal sealed class ResolveStage
             _taaPass.Record(list, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
                 [frameSet, _sources.Id], []);
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
-            RecordHistoryCopy(list, targets, targets.Picture.Resolved.Image);
+            RecordHistoryCopy(list, targets, targets.Picture.Resolved);
         }
         else if (!display.Off.HasFlag(RenderEffects.Reflections)
             || (display.Off & (RenderEffects.AmbientOcclusion | RenderEffects.ScreenBounce)) == 0)
         {
-            RecordHistoryCopy(list, targets, targets.Hdr.Image);
+            RecordHistoryCopy(list, targets, targets.Hdr);
         }
         else
         {
@@ -81,9 +76,9 @@ internal sealed class ResolveStage
     }
 
     /// <summary>Keeps this frame, which rests ready to sample, for the next one, and leaves it ready to sample.</summary>
-    private void RecordHistoryCopy(CommandList list, GBuffer targets, Image frame)
+    private void RecordHistoryCopy(CommandList list, GBuffer targets, RenderTarget frame)
     {
-        _copier.RecordCopy(_gpu.Native(list), frame, targets.Picture.History.Image, targets.Extent);
+        HistoryCopier.Record(list, frame, targets.Picture.History, targets.Extent);
         targets.Picture.HistoryReady = true;
     }
 }

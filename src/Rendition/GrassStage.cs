@@ -158,7 +158,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
         var targets = _targets!;
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
         _pipelines.Groups(groups, frameSet, stores.Ring.Index);
-        list.CopyToBuffer(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
+        list.Copy(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
         RecordGround(list, groups);
         if (_plan.Tiles.Length > 0)
         {

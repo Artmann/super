@@ -242,7 +242,7 @@ internal enum BufferUsage
 internal readonly record struct BufferDescription(long Size, BufferUsage Usage);
 
 /// <summary>
-/// A box of texels <see cref="CommandList.CopyToBuffer(in TextureCopy, BufferId, int, int)"/> copies: a
+/// A box of texels <see cref="CommandList.Copy(in TextureCopy, BufferId, int, int)"/> copies: a
 /// <see cref="Width"/> by <see cref="Height"/> rectangle from (<see cref="X"/>, <see cref="Y"/>) of one mip, in
 /// <see cref="Layers"/> layers from <see cref="FirstLayer"/>.
 /// </summary>

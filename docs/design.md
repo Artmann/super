@@ -4855,7 +4855,8 @@ mix, so they don't move.
 The Super side (`Transitions`) raises the hold number each time a transition that needs
 the old picture starts. When the renderer sees a new number, it copies the LDR target,
 which still holds the last frame, into `Held` before drawing the new one. `Held` is cleared
-to black when there is no last frame yet, such as on the first frame or after a resize.
+to black when there is no last frame yet, such as on the first frame or after a resize. WebGPU
+clears a texture only as a render pass begins, so that clear is a pass that draws nothing.
 A blend never reaches the renderer: Super moves the camera between the last camera shown
 and the one `Draw` sets.
 
@@ -5153,8 +5154,9 @@ group layout, because the probe debug view's spheres read that group too, and th
 table's, whose set it adopts. The lighting pass writes Hdr and the scatter in one pass with
 two targets, and the downward spread blends back onto Hdr with `LoadOp.Load`. Hdr now rests
 ready to sample after lighting, so `BlendStage` moves it to `ColorAttachmentOptimal` from
-`ShaderReadOnlyOptimal`. The occlusion average rests ready to sample too, so
-`HistoryCopier.RecordCopy` always reads its frame from `ShaderReadOnlyOptimal`.
+`ShaderReadOnlyOptimal`. The occlusion average rests ready to sample too. `HistoryCopier` copies a frame into
+its history with `CommandList.Copy` between two textures, and the layer moves both out of their resting
+layouts and back.
 
 Every fullscreen pass now draws through the layer, so `FullscreenPass` has only its layer
 constructor, and the descriptor kit keeps only the layouts several pipelines share: the
@@ -5244,6 +5246,9 @@ instead of cleared.
 In stage 1g5f `ProbeVolumeAtlases` came off it: the atlases, staging slots and ids are made on the
 layer, a clear writes zeros into every layer of both atlases, and each frame writes its batch's ids
 in place into a buffer of its own, one for each frame in flight, with a blend group for each.
+In stage 1g5g `HeldPicture`, `HistoryCopier`, `OcclusionStage` and `ResolveStage` came off it, once
+the layer could copy one texture into another. The occlusion targets no longer move to be read
+before anything draws them, since layer targets rest ready to sample from the start.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5518,7 +5523,7 @@ tables, the bakes' buffers and their readbacks are still Vulkan buffers.
 
 A buffer made with `BufferUsage.CpuReads` is one the CPU reads, and it is made with
 `CopyDestination` and nothing else, as WebGPU's `MAP_READ` goes only with `COPY_DST`. Work copies
-into it with `CommandList.CopyToBuffer`, from a buffer or from a `TextureCopy` (a texture's mip, a
+into it with `CommandList.Copy`, from a buffer or from a `TextureCopy` (a texture's mip, a
 rectangle and a run of layers) with `bytesPerRow`, which must be a multiple of 256 for more than
 one row, as `copyTextureToBuffer` asks. `GpuDevice.Read(id, bytes)` asks for the bytes as
 they are once the frame being recorded has run and returns false; later calls return false until
@@ -5526,6 +5531,10 @@ they are there, then true with the bytes, which ends the read. A copy into the b
 that asked is fine, but once that frame is submitted, a copy into it throws until the read ends,
 since on the web the buffer is being mapped. Each copy's barrier makes the bytes visible to the
 host too.
+
+Work copies one texture into another with `CommandList.Copy(source, destination)`, two
+`TextureCopy`s of the same size, as `copyTextureToTexture` does. On Vulkan both move out of their
+resting layouts for the copy and back. Volumes can't be copied this way yet.
 
 On Vulkan the buffer is mapped for its whole life, and `VulkanReads` keeps the reads. The frame's
 submit calls `Bridge.Submitted(slot, fence)`, which tags the reads asked for with that frame's slot

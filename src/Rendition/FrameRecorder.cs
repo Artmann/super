@@ -97,7 +97,7 @@ internal sealed unsafe class FrameRecorder(
         var gBuffer = targets.GBuffer;
 
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
-        stages.HeldPicture.Record(Native(list), gBuffer);
+        stages.HeldPicture.Record(list, gBuffer);
         RecordScene(list, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);

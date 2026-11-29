@@ -88,7 +88,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         Assert.False(_device.Read(read, new byte[Size]));
         _device.Bridge.Submitted(slot: 0, fence.Handle);
 
-        var thrown = Assert.Throws<InvalidOperationException>(() => Check(_device, list => list.CopyToBuffer(source, 0, read, 0, Size)));
+        var thrown = Assert.Throws<InvalidOperationException>(() => Check(_device, list => list.Copy(source, 0, read, 0, Size)));
         Assert.Equal($"Buffer {read.Value} is being read; copy into it again once Read has returned true.", thrown.Message);
     }
 
@@ -98,7 +98,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var (source, read) = Filled(_device);
         Assert.False(_device.Read(read, _bytes));
 
-        Play(_device, list => list.CopyToBuffer(source, 0, read, 0, Size));
+        Play(_device, list => list.Copy(source, 0, read, 0, Size));
         _device.Bridge.FinishReads();
 
         Assert.True(_device.Read(read, _bytes));
@@ -145,7 +145,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         _device.Bridge.FlushWrites();
         var read = _device.CreateBuffer(new BufferDescription(256 * 2 * 2, Read));
 
-        Play(_device, list => list.CopyToBuffer(new TextureCopy(texture, Mip: 0, X: 1, Y: 2, Width: 2, Height: 2, FirstLayer: 0, Layers: 2), read, 0, 256));
+        Play(_device, list => list.Copy(new TextureCopy(texture, Mip: 0, X: 1, Y: 2, Width: 2, Height: 2, FirstLayer: 0, Layers: 2), read, 0, 256));
         var bytes = new byte[256 * 2 * 2];
         Assert.False(_device.Read(read, bytes));
         _device.Bridge.FinishReads();
@@ -164,12 +164,59 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
     }
 
     [Fact]
+    public void A_texture_to_texture_copy_moves_the_picked_texels_to_the_place_given()
+    {
+        int errors = gpu.ValidationErrors;
+        var source = _device.CreateTexture(new TextureDescription(4, 4, GpuFormat.Rgba8Unorm, TextureUsage.CopyDestination | TextureUsage.CopySource) { Layers = 2 });
+        for (int layer = 0; layer < 2; layer++)
+        {
+            _device.WriteTexture(source, new TextureWrite(Layer: layer), Texels(layer));
+        }
+
+        // It rests ready to sample between copies, as a held picture does.
+        var destination = _device.CreateTexture(new TextureDescription(4, 4, GpuFormat.Rgba8Unorm, TextureUsage.CopyDestination | TextureUsage.CopySource));
+        _device.Bridge.FlushWrites();
+        var read = _device.CreateBuffer(new BufferDescription(256 * 2, Read));
+
+        Play(_device, list =>
+        {
+            list.Copy(
+                new TextureCopy(source, Mip: 0, X: 1, Y: 2, Width: 2, Height: 2, FirstLayer: 1, Layers: 1),
+                new TextureCopy(destination, Mip: 0, X: 2, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1));
+            list.Copy(new TextureCopy(destination, Mip: 0, X: 2, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1), read, 0, 256);
+        });
+        var bytes = new byte[256 * 2];
+        Assert.False(_device.Read(read, bytes));
+        _device.Bridge.FinishReads();
+        Assert.True(_device.Read(read, bytes));
+
+        for (int row = 0; row < 2; row++)
+        {
+            int at = row * 256;
+            Assert.Equal(new byte[] { 1, (byte)(2 + row), 1, 9, 2, (byte)(2 + row), 1, 9 }, bytes[at..(at + 8)]);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_texture_to_texture_copy_of_two_sizes_throws()
+    {
+        var list = new CommandList();
+
+        var thrown = Assert.Throws<ArgumentException>(() => list.Copy(
+            new TextureCopy(new TextureId(1), Mip: 0, X: 0, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1),
+            new TextureCopy(new TextureId(2), Mip: 0, X: 0, Y: 0, Width: 2, Height: 1, FirstLayer: 0, Layers: 1)));
+        Assert.Equal("A texture copy moves the same size it takes, as WebGPU's does: 2 by 2 by 1 into 2 by 1 by 1. (Parameter 'destination')", thrown.Message);
+    }
+
+    [Fact]
     public void A_texture_copy_of_more_than_one_row_whose_rows_are_not_256_bytes_apart_throws()
     {
         var list = new CommandList();
 
         var thrown = Assert.Throws<ArgumentException>(() =>
-            list.CopyToBuffer(new TextureCopy(new TextureId(1), Mip: 0, X: 0, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1), new BufferId(2), 0, 16));
+            list.Copy(new TextureCopy(new TextureId(1), Mip: 0, X: 0, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1), new BufferId(2), 0, 16));
         Assert.StartsWith("A copy of more than one row puts its rows a multiple of 256 bytes apart, as WebGPU asks, not 16.", thrown.Message);
     }
 
@@ -180,7 +227,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var read = _device.CreateBuffer(new BufferDescription(1024, Read));
 
         var thrown = Assert.Throws<ArgumentException>(() =>
-            Check(_device, list => list.CopyToBuffer(new TextureCopy(texture, Mip: 0, X: 0, Y: 0, Width: 128, Height: 1, FirstLayer: 0, Layers: 1), read, 0, 256)));
+            Check(_device, list => list.Copy(new TextureCopy(texture, Mip: 0, X: 0, Y: 0, Width: 128, Height: 1, FirstLayer: 0, Layers: 1), read, 0, 256)));
         Assert.StartsWith("A row of 128 texels of Rgba8Unorm takes 512 bytes, more than the 256 a row is given.", thrown.Message);
     }
 
@@ -188,7 +235,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
     private BufferId Copied(VulkanGpu _device)
     {
         var (source, read) = Filled(_device);
-        Play(_device, list => list.CopyToBuffer(source, 0, read, 0, Size));
+        Play(_device, list => list.Copy(source, 0, read, 0, Size));
         return read;
     }
 

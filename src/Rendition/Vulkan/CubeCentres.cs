@@ -31,7 +31,7 @@ internal static class CubeCentres
     public static void Copy(CommandList list, CubeLevel level, BufferId buffer, int offset)
     {
         int corner = (int)level.Size / 2 - 1;
-        list.CopyToBuffer(new TextureCopy(level.Texture, level.Mip, corner, corner, Width: 2, Height: 2, FirstLayer: 0, Layers: 6), buffer, offset, RowBytes);
+        list.Copy(new TextureCopy(level.Texture, level.Mip, corner, corner, Width: 2, Height: 2, FirstLayer: 0, Layers: 6), buffer, offset, RowBytes);
     }
 
     /// <summary>The mean colour of one level's copied texels, from the <see cref="Bytes"/> its copy wrote.</summary>
