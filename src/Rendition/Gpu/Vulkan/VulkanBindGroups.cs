@@ -135,19 +135,24 @@ internal sealed unsafe class VulkanBindGroups(
 
     /// <summary>
     /// The pipeline layout for <paramref name="shaders"/>: one set layout per group they use, from 0 to the highest, and
-    /// push constants as big as the biggest block. Where <paramref name="lent"/> holds a layout for a group, that one is
+    /// push constants as big as the biggest block, or <paramref name="constantsSize"/> when that is bigger, for every stage
+    /// that reads them, or every stage when none does. Where <paramref name="lent"/> holds a layout for a group, that one is
     /// used, once the shaders find what they need in it.
     /// </summary>
     public (PipelineLayout Layout, DescriptorSetLayout[] SetLayouts, bool[] Owned, ShaderStageFlags ConstantStages) CreatePipelineLayout(
-        VulkanShader[] shaders, ReadOnlySpan<GroupLayoutId> lent)
+        VulkanShader[] shaders, ReadOnlySpan<GroupLayoutId> lent, int constantsSize = 0)
     {
         var setLayouts = CreateLayouts(shaders, lent, out bool[] owned);
         var constantStages = ShaderStageFlags.None;
-        int constantsSize = 0;
         foreach (var shader in shaders.Where(shader => shader.Layout.ConstantsSize > 0))
         {
             constantStages |= shader.Stage;
             constantsSize = Math.Max(constantsSize, shader.Layout.ConstantsSize);
+        }
+
+        if (constantStages == ShaderStageFlags.None && constantsSize > 0)
+        {
+            constantStages = shaders.Aggregate(ShaderStageFlags.None, (stages, shader) => stages | shader.Stage);
         }
 
         PushConstantRange? range = constantsSize > 0 ? new PushConstantRange(constantStages, 0, (uint)constantsSize) : null;

@@ -75,7 +75,7 @@ internal sealed unsafe class VulkanPipelines : IDisposable
             ? [vertex]
             : [vertex, _shaders[description.FragmentShader.Value]];
 
-        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, description.Groups);
+        var (layout, setLayouts, owned, constantStages) = Groups.CreatePipelineLayout(shaders, description.Groups, description.ConstantsSize);
         var targets = description.Targets;
         Span<Format> formats = stackalloc Format[targets.Length];
         Span<PipelineColorBlendAttachmentState> blends = stackalloc PipelineColorBlendAttachmentState[targets.Length];

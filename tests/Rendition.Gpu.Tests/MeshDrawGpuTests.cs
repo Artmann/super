@@ -239,6 +239,17 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void A_pipeline_takes_as_many_bytes_of_constants_as_it_says_though_its_shaders_read_none()
+    {
+        using var bench = new Bench(gpu, depth: false);
+
+        var pixels = bench.DrawCover(commands => commands.SetConstants(new byte[64]), constantsSize: 64);
+
+        Assert.Equal(Red, Pixel(pixels, 32, 32));
+        bench.AssertNoValidationErrors();
+    }
+
+    [Fact]
     public void A_shader_made_from_its_code_draws_as_the_same_shader_made_by_name_does()
     {
         using var bench = new Bench(gpu, depth: false);
@@ -356,7 +367,8 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
         public VulkanGpu Device { get; }
 
         public PipelineId Pipeline(
-            DepthState? depth = null, CullMode cull = CullMode.None, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default) =>
+            DepthState? depth = null, CullMode cull = CullMode.None, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default,
+            int constantsSize = 0) =>
             Device.CreateRenderPipeline(new RenderPipelineDescription
             {
                 VertexShader = Device.CreateShader("test_mesh.vert"),
@@ -371,6 +383,7 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
                 Depth = depth,
                 Cull = cull,
                 Overrides = overrides,
+                ConstantsSize = constantsSize,
             });
 
         /// <summary>Two instances at the centre, red then green, for the second vertex slot.</summary>
@@ -406,9 +419,10 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
         }
 
         /// <summary>Draws a red cover over the screen with <paramref name="before"/> recorded first.</summary>
-        public byte[] DrawCover(Action<CommandList> before, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default)
+        public byte[] DrawCover(
+            Action<CommandList> before, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default, int constantsSize = 0)
         {
-            var pipeline = Pipeline(overrides: overrides, fragment: fragment);
+            var pipeline = Pipeline(overrides: overrides, fragment: fragment, constantsSize: constantsSize);
             var vertices = Buffer<Vector3>(FacingCover, BufferUsageFlags.VertexBufferBit);
             var instances = Buffer<Instance>([new(Vector2.Zero, Red)], BufferUsageFlags.VertexBufferBit);
             return Draw(commands =>

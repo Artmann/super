@@ -149,6 +149,12 @@ internal readonly ref struct RenderPipelineDescription
     /// </summary>
     public ReadOnlySpan<uint> Overrides { get; init; }
 
+    /// <summary>
+    /// How many bytes of constants draws set, when that is more than the shaders read, as it is when draws share one
+    /// block whatever shader they use. 0 is the most any of the shaders reads.
+    /// </summary>
+    public int ConstantsSize { get; init; }
+
     /// <inheritdoc cref="ComputePipelineDescription.Groups"/>
     public ReadOnlySpan<GroupLayoutId> Groups { get; init; }
 }
