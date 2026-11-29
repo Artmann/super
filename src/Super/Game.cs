@@ -18,12 +18,14 @@ public static class Game
         where TGame : class, IGame
     {
         options ??= new GameOptions();
-        var arguments = GameArguments.Parse(Environment.GetCommandLineArgs().AsSpan(1));
+        string[] args = Environment.GetCommandLineArgs()[1..];
         if (OperatingSystem.IsBrowser())
         {
-            WebGame.Start<TGame>(options, services, arguments);
+            WebGame.Start<TGame>(options, services, args);
             return;
         }
+
+        var arguments = GameArguments.Parse(args);
 
         int seed = ChooseSeed(arguments, options);
         string gameId = CheckedId(options);

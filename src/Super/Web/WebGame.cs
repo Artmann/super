@@ -16,37 +16,50 @@ internal static class WebGame
     /// </summary>
     internal const string UserDataFolder = "/user-data";
 
+    // The runs without a window, and the options that only go with them.
+    private static readonly HashSet<string> DesktopOnly =
+    [
+        "--screenshot", "--record", "--seconds", "--fps", "--profile", "--frames", "--ticks", "--neutral-lut", "--bake",
+        "--bake-check", "--bake-quality",
+    ];
+
     /// <summary>
-    /// The sentence for the first argument a browser can't run, or null when it can run them all. The game still starts:
-    /// a query string is easy to get wrong, and a page that stays blank says nothing.
+    /// The page's arguments without the ones a browser can't run, and the sentence for the first of those, or null when
+    /// there were none. They are left out before parsing, since some can't be parsed without others, such as
+    /// <c>--record</c> without <c>--seconds</c>. The game still starts: a query string is easy to get wrong, and a page
+    /// that stays blank says nothing.
     /// </summary>
-    public static string? Refuse(GameArguments arguments)
+    public static (GameArguments Arguments, string? Refusal) Arguments(IReadOnlyList<string> args)
     {
-        (bool Given, string Option)[] desktopOnly =
-        [
-            (arguments.ScreenshotPath is not null, "--screenshot"),
-            (arguments.RecordPath is not null, "--record"),
-            (arguments.ProfilePath is not null, "--profile"),
-            (arguments.Bake, "--bake"),
-            (arguments.BakeCheck, "--bake-check"),
-        ];
-        foreach (var (given, option) in desktopOnly)
+        var kept = new List<string>();
+        string? refused = null;
+        for (int i = 0; i < args.Count; i++)
         {
-            if (given)
+            if (!DesktopOnly.Contains(args[i]))
             {
-                return $"A browser can't run {option}, which needs the desktop, so the game plays instead.";
+                kept.Add(args[i]);
+                continue;
+            }
+
+            refused ??= args[i];
+            bool hasValue = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            if (hasValue)
+            {
+                i++;
             }
         }
 
-        return null;
+        string? refusal = refused is null ? null : $"A browser can't run {refused}, which needs the desktop, so the game plays instead.";
+        return (GameArguments.Parse(kept.ToArray()), refusal);
     }
 
     [SupportedOSPlatform("browser")]
     public static void Start<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
-        GameOptions options, Action<IServiceCollection>? services, GameArguments arguments)
+        GameOptions options, Action<IServiceCollection>? services, IReadOnlyList<string> args)
         where TGame : class, IGame
     {
-        if (Refuse(arguments) is { } refusal)
+        var (arguments, refusal) = Arguments(args);
+        if (refusal is not null)
         {
             Console.WriteLine(refusal);
         }
