@@ -1,6 +1,8 @@
-// Starts a Super game in the page: loads the .NET runtime with a progress bar, runs the game's Main with the query
-// string as its arguments, and once Game.Run calls start, feeds it frames and the page's input. See docs/web.md.
+// Starts a Super game in the page: asks for the WebGPU device, loads the .NET runtime with a progress bar, runs the
+// game's Main with the query string as its arguments, and once Game.Run calls start, feeds it frames and the page's
+// input. See docs/web.md.
 import { dotnet } from './_framework/dotnet.js';
+import * as gpu from './gpu.js';
 
 const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
@@ -234,7 +236,41 @@ function start(exports) {
   }
 }
 
+// What the renderer needs from WebGPU beyond the core: filtering float textures, rendering into rg11b10ufloat, the
+// block-compressed formats the cook writes, and the storage texture formats its compute passes use.
+const features = ['float32-filterable', 'rg11b10ufloat-renderable', 'texture-compression-bc', 'texture-formats-tier1', 'texture-formats-tier2'];
+
+// The device the game draws with, asked for before the game starts, as the renderer can't wait for it.
+async function requestDevice() {
+  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) {
+    throw new Error('This browser has no WebGPU, which the game draws with. Try a recent Chrome, Edge or Safari.');
+  }
+
+  const missing = features.filter(feature => !adapter.features.has(feature));
+  if (missing.length > 0) {
+    throw new Error(`This GPU's WebGPU lacks ${missing.join(', ')}, which the game needs.`);
+  }
+
+  // Every limit as high as the adapter goes, for the renderer's many textures and its large uniform blocks.
+  const requiredLimits = {};
+  for (const name in adapter.limits) {
+    requiredLimits[name] = adapter.limits[name];
+  }
+
+  const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
+  device.lost.then(info => {
+    if (info.reason !== 'destroyed') {
+      fail(new Error(`The GPU device was lost: ${info.message}`));
+    }
+  });
+  return { device, info: adapter.info };
+}
+
 try {
+  const { device, info } = await requestDevice();
+  gpu.init(device, info, canvas);
+
   const runtime = await dotnet
     .withModuleConfig({
       onDownloadResourceProgress: (loaded, total) => {
@@ -244,6 +280,7 @@ try {
     .withApplicationArguments(...gameArguments())
     .create();
 
+  runtime.setModuleImports('gpu', gpu.imports);
   runtime.setModuleImports('super', {
     // Game.Run calls this once the game is built; the exports are ready by then.
     start: () => {

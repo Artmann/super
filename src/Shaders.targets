@@ -186,6 +186,25 @@
   </UsingTask>
 
   <!--
+    The web shaders and their layouts ship in shaders\web\, next to the desktop ones. The layouts carry the names the
+    browser's GPU layer binds by (WebBindings), and the WGSL is what the browser compiles. They are listed here, in a
+    target, because the files only exist once the pass has run.
+  -->
+  <Target Name="IncludeWebShaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="CompileWebShaders"
+          Condition="'$(SuperWebShaders)' == 'true'">
+    <ItemGroup>
+      <_WebShaderFile Include="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')" />
+      <_WebShaderFile Include="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
+      <None Include="@(_WebShaderFile)"
+            Link="shaders\web\%(_WebShaderFile.Filename)%(_WebShaderFile.Extension)"
+            CopyToOutputDirectory="PreserveNewest"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     Browsers check that derivatives and implicit-lod sampling happen in uniform control flow, which Vulkan doesn't, and
     the shaders sample after branches that aren't uniform. The check is turned off at the top of every fragment shader.
   -->

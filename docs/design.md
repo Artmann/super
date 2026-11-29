@@ -5833,6 +5833,44 @@ The shared shaders are written so both targets take them:
   shared value as not uniform. A shader that has nothing to do keeps going to its last barrier
   with its work guarded, then returns, as `paint_filter.comp` and `probe_blend.comp` do.
 
+### Bind groups on the web
+
+In the browser the GPU layer is `WebGpu`, and the WebGPU device lives in the page's `gpu.js`. The
+C# side gives every texture, buffer, sampler, shader, pipeline and group an id, and gpu.js keeps
+the WebGPU object under it. A frame's command words go to the page in one call, `run`, which plays
+them into one command encoder. Small calls, such as making a texture, go one by one.
+
+The web shaders number their bindings per shader (see above), so a group's numbers belong to the
+pipeline it is drawn with, not to a layout. `WebGpu` therefore keeps a bind group as the binds
+it was made with. `WebWords` rewrites the frame's words before they go: it holds each
+`SetBindGroup` back. At each draw or dispatch it sets, for each group the pipeline's shaders
+read, the WebGPU group made for that pipeline from those binds. It sends a group again only when
+it changes within a pass. `WebPipelines.Resolve` makes that group the first time a
+(pipeline, group, bind group) is asked for. `WebBindings` turns the names into the pipeline's
+numbers. A name bound as `X` fills both `X_image` and `X_sampler`, and a sampler a web shader
+shares, such as `nearestSampler` or `materialSampler`, is one the device made once by that name.
+A name the pipeline doesn't declare in that group is left out, as a group made from a
+`GroupLayoutId` serves pipelines that each read part of it.
+
+gpu.js makes each layout from the WGSL itself. It reads each shader's `@group @binding`
+declarations, and a binding's visibility is every stage that declares it. A depth texture is
+`unfilterable-float` and a non-filtering sampler pairs with it. A pipeline is made lazily for the
+layouts of the groups it is drawn with, so the same pipeline drawn with groups of other layouts
+gets another variant. A group below the last one a pipeline reads that it doesn't read itself
+gets an empty group. WebGPU makes a variant the first time it draws, which makes that draw slower.
+
+WebGPU has no push constants, so the constants are group 3, binding 0 on the web. `SetConstants`
+writes its bytes into the next 256-byte block of a 64 KB ring in gpu.js, and the draw sets group 3
+with that block's dynamic offset. A run writes every block it filled with one `writeBuffer` a
+segment before it submits. A draw whose constants didn't change keeps the block before it.
+
+WebGPU has no "don't care" load, so `LoadOp.DontCare` clears. A capture copies the canvas to a
+buffer with rows padded to 256 bytes, and `takeCapture` repacks them and swaps BGRA to RGBA. A
+`Read` of a buffer asks gpu.js to copy it to a staging buffer at the end of the next run and map
+it. `takeRead` returns the bytes once they are there, a frame or more later, as on the desktop.
+Timestamps need WebGPU's `timestamp-query`, which the page doesn't ask for, so the web times
+nothing.
+
 ## Resource lifetime
 
 Meshes and textures are made during play, so neither creating nor destroying one

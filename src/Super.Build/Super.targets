@@ -38,8 +38,9 @@
 
   <!--
     A browser build: dotnet publish -c Release -r browser-wasm. The content is cooked for the web, the page
-    (index.html, loader.js and style.css) goes beside _framework, and the cooked files go into the runtime's
-    in-memory file system at /content, where CookedFolder.BesideProgram() looks. A Release publish is
+    (index.html, loader.js, gpu.js and style.css) goes beside _framework, and the cooked files go into the runtime's
+    in-memory file system at /content, where CookedFolder.BesideProgram() looks, with the WGSL shaders at
+    /shaders/web, where the renderer looks. A Release publish is
     compiled ahead of time; set RunAOTCompilation to false in the game's project for a quicker build that
     runs about 60 times slower. See docs/web.md.
   -->
@@ -64,7 +65,7 @@
       src\Super\ILLink.Descriptors.xml inside Super.dll.
     -->
     <TrimmerRootAssembly Include="$(AssemblyName)" />
-    <WasmExtraFilesToDeploy Include="$(SuperWebFolder)index.html;$(SuperWebFolder)loader.js;$(SuperWebFolder)style.css" TargetPath="%(Filename)%(Extension)" />
+    <WasmExtraFilesToDeploy Include="$(SuperWebFolder)index.html;$(SuperWebFolder)loader.js;$(SuperWebFolder)gpu.js;$(SuperWebFolder)style.css" TargetPath="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--
@@ -109,6 +110,9 @@
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
       <_SuperContentFile Include="$(OutDir)content\**" />
       <WasmFilesToIncludeInFileSystem Include="@(_SuperContentFile)" TargetPath="content\%(_SuperContentFile.RecursiveDir)%(_SuperContentFile.Filename)%(_SuperContentFile.Extension)" />
+      <!-- The web shaders, which _SuperLeaveOutDesktopFiles took out of publish with the Vulkan ones. -->
+      <_SuperWebShader Include="$(OutDir)shaders\web\**" />
+      <WasmFilesToIncludeInFileSystem Include="@(_SuperWebShader)" TargetPath="shaders\web\%(_SuperWebShader.RecursiveDir)%(_SuperWebShader.Filename)%(_SuperWebShader.Extension)" />
     </ItemGroup>
   </Target>
 

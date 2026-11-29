@@ -55,6 +55,23 @@ reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
 
+## Browsers that can play it
+
+The game draws with WebGPU, so it needs a browser that has it: a recent Chrome, Edge or
+Safari. Before the game starts, the page asks for a high-performance GPU and these
+WebGPU features: `float32-filterable`, `rg11b10ufloat-renderable`, `texture-compression-bc`,
+`texture-formats-tier1` and `texture-formats-tier2`. A browser with no WebGPU, or a GPU without
+one of the features, shows a sentence saying which, in place of the game. The page asks for every
+limit the GPU has, as the lighting pass reads more textures at once than WebGPU's defaults allow.
+The GPU errors the browser reports go to the console, and the first 20 are kept in
+`window.superGpuErrors`.
+
+The texture formats are block compressed, as on the desktop, which desktop GPUs have and most
+phones don't. A phone's browser can't play the game yet.
+
+A renderer draws into the page's canvas with `RendererSurface.Canvas()`, once the page has asked
+for the device as Super's `loader.js` does.
+
 ## Arguments in the query string
 
 The page turns its query string into the game's [command line](command-line.md), so

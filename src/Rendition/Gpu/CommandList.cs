@@ -225,6 +225,41 @@ internal sealed class CommandList
 /// <summary>Commands made of others.</summary>
 internal static class CommandListExtensions
 {
+    /// <summary>How many words the command at the start of <paramref name="words"/> takes, as <see cref="CommandList"/> writes them.</summary>
+    public static int LengthOf(ReadOnlySpan<int> words) => (Command)words[0] switch
+    {
+        Command.BeginRenderPass => 2 + words[1] * 6 + 4,
+        Command.SetConstants => 3 + (words[2] + 3) / 4,
+        var command when (uint)command < (uint)Lengths.Length && Lengths[(int)command] > 0 => Lengths[(int)command],
+        var command => throw new NotSupportedException($"There is no command {command}."),
+    };
+
+    // The words each command of a fixed size takes, its number included, by Command; 0 for the two that vary and for
+    // the number no command has.
+    private static readonly int[] Lengths =
+    [
+        0, // none
+        0, // BeginRenderPass
+        1, // EndPass
+        2, // SetPipeline
+        3, // SetBindGroup
+        4, // SetVertexBuffer
+        3, // SetIndexBuffer
+        5, // SetViewport
+        5, // SetScissor
+        0, // SetConstants
+        5, // Draw
+        6, // DrawIndexed
+        1, // BeginComputePass
+        4, // Dispatch
+        4, // ClearBuffer
+        3, // DrawIndirect
+        6, // CopyBuffer
+        3, // WriteTimestamp
+        12, // CopyTextureToBuffer
+        14, // CopyTextureToTexture
+    ];
+
     /// <summary>Sets each of <paramref name="bindGroups"/> at its index, where an id of 0 leaves that group unset.</summary>
     public static void SetBindGroups(this CommandList commands, ReadOnlySpan<BindGroupId> bindGroups)
     {
