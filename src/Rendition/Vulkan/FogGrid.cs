@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
@@ -21,7 +22,7 @@ internal sealed class FogGrid : IDisposable
         _device = device;
 
         // Nothing in front, and everything behind gets through.
-        _empty = new CellVolume(device, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f));
+        _empty = new CellVolume(device, (1, 1, 1), new Vector4(0f, 0f, 0f, 1f));
     }
 
     /// <summary>The cells across, down and deep of the volumes made last; meaningless without <see cref="HasTargets"/>.</summary>
@@ -44,9 +45,9 @@ internal sealed class FogGrid : IDisposable
     {
         Release();
         Size = size;
-        var black = new ClearColorValue(0f, 0f, 0f, 0f);
+        var black = new Vector4(0f, 0f, 0f, 0f);
         _injected = [new CellVolume(_device, size, black), new CellVolume(_device, size, black)];
-        _integrated = new CellVolume(_device, size, new ClearColorValue(0f, 0f, 0f, 1f));
+        _integrated = new CellVolume(_device, size, new Vector4(0f, 0f, 0f, 1f));
     }
 
     /// <summary>Frees the volumes, leaving the stand-in texel.</summary>

@@ -1,6 +1,6 @@
+using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -11,8 +11,8 @@ internal sealed class CloudTargets : IDisposable
     {
         Size = size;
         MarchSize = ((size.Width + 1) / 2, (size.Height + 1) / 2);
-        var none = new ClearColorValue(0f, 0f, 0f, 1f);
-        Shadow = new CellVolume(context, (CloudModel.ShadowResolution, CloudModel.ShadowResolution, 1), new ClearColorValue(1f, 1f, 1f, 1f));
+        var none = new Vector4(0f, 0f, 0f, 1f);
+        Shadow = new CellVolume(context, (CloudModel.ShadowResolution, CloudModel.ShadowResolution, 1), new Vector4(1f, 1f, 1f, 1f));
         March = new CellVolume(context, (MarchSize.Width, MarchSize.Height, 1), none);
         Picture = new CellVolume(context, (size.Width, size.Height, 1), none);
         Histories = [new CellVolume(context, (size.Width, size.Height, 1), none), new CellVolume(context, (size.Width, size.Height, 1), none)];

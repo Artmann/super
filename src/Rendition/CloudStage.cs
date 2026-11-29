@@ -42,8 +42,8 @@ internal sealed class CloudStage : IDisposable
         _switches = switches;
         _noise = noise;
         _passes = new CloudPasses(device.Gpu, kit.FrameSetLayout, _noise);
-        _standIns = (new CellVolume(device, (1, 1, 1), new ClearColorValue(1f, 1f, 1f, 1f)),
-            new CellVolume(device, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f)));
+        _standIns = (new CellVolume(device, (1, 1, 1), new Vector4(1f, 1f, 1f, 1f)),
+            new CellVolume(device, (1, 1, 1), new Vector4(0f, 0f, 0f, 1f)));
     }
 
     /// <summary>The clouds' shadow map, or a texel that lets all the light through until it's made.</summary>

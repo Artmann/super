@@ -48,7 +48,7 @@ internal sealed unsafe class GradeLut : IDisposable
         var gpu = device.Gpu;
         _gpu = gpu;
         Luts = new ColorLuts(device);
-        _table = new CellVolume(device, (Size, Size, Size), new ClearColorValue(0f, 0f, 0f, 1f));
+        _table = new CellVolume(device, (Size, Size, Size), new Vector4(0f, 0f, 0f, 1f));
 
         _read = new ImageGroup(gpu, kit.Linear);
         _read.Make(kit.OneTextureGroup, [new GroupImage("sourceTexture", _table.Id, Use: GroupImageUse.Stored)]);
