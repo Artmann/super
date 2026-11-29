@@ -24,7 +24,7 @@ internal sealed unsafe class LocalLightShadows
     {
         _gpu = device.Gpu;
         _switches = switches;
-        Tiles = new LightShadowTiles((device.Context.Api, device.Gpu), pass, switches, casters);
+        Tiles = new LightShadowTiles(pass, switches, casters);
         _clusters = new ComputePass(device.Gpu, "cluster.comp", [frameSetLayout]);
     }
 

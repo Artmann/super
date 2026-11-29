@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -30,11 +29,10 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>The furthest, in radii, that a caster can stretch a cascade towards the light.</summary>
     public const float MaxReach = 6f;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly SceneList _list;
     private readonly ScenePipelines _scene;
-    private readonly ShadowTargets _targets;
+    private readonly TileClear _clear;
 
     /// <summary>The cascades' maps, one layer each. Replaced when <see cref="Resize"/> changes the resolution.</summary>
     public RenderTarget Target { get; private set; }
@@ -49,30 +47,21 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     public ShadowPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, int resolution)
     {
-        var context = device.Context;
-        _context = context;
-        _gpu = device.Gpu;
+        var gpu = device.Gpu;
+        _gpu = gpu;
         Resolution = CheckResolution(resolution);
-        _targets = new ShadowTargets(device.Gpu);
+        _clear = new TileClear(gpu);
         Target = CreateTarget();
-        Atlas = new RenderTarget(
-            context, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize),
-            ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, adopter: device.Gpu);
+        Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
 
         _list = new SceneList(device, frame, resources);
-        var (shaded, solid) = CreatePipelines(device.Gpu, _list);
+        var (shaded, solid) = CreatePipelines(gpu, _list);
         _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
     }
 
-    // What the pass draws to, adopted into the GPU layer: each cascade's layer and the atlas, with the pipeline that
-    // clears the atlas's tiles.
-    private sealed class ShadowTargets(VulkanGpu gpu) : IDisposable
+    // The pipeline that clears the atlas's tiles.
+    private sealed class TileClear(VulkanGpu gpu) : IDisposable
     {
-        public readonly AdoptedTarget[] Cascades = [new(gpu), new(gpu), new(gpu), new(gpu)];
-        public readonly AdoptedTarget Atlas = new(gpu);
-
-        public VulkanGpu Gpu => gpu;
-
         private readonly PipelineId _clear = gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
             VertexShader = gpu.CreateShader("depth_clear.vert"),
@@ -92,16 +81,7 @@ internal sealed unsafe class ShadowPass : IDisposable
             commands.Draw(3, 1, 0, 0);
         }
 
-        public void Dispose()
-        {
-            gpu.Destroy(_clear);
-            foreach (var cascade in Cascades)
-            {
-                cascade.Dispose();
-            }
-
-            Atlas.Dispose();
-        }
+        public void Dispose() => gpu.Destroy(_clear);
     }
 
     // The casters' pipelines, culled and two-sided: one that runs shadow.frag for materials with holes, and one with no
@@ -148,13 +128,9 @@ internal sealed unsafe class ShadowPass : IDisposable
         Target = CreateTarget();
     }
 
-    private RenderTarget CreateTarget() => new(
-        _context, GBuffer.DepthFormat, Extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, MaxCascades, adopter: _targets.Gpu);
+    private RenderTarget CreateTarget() => new(_gpu, GBuffer.DepthFormat, Extent, TextureUsage.RenderTarget, MaxCascades);
 
-    /// <summary>
-    /// Draws one cascade into its layer of the map. <see cref="SunShadows"/> moves the layers to drawing and back, so
-    /// the layer is adopted as held.
-    /// </summary>
+    /// <summary>Draws one cascade into its layer of the map, which the layer leaves ready to read.</summary>
     public void Record(CommandList list, BindGroupId frameSet, in SceneGeometry casters, int cascade) =>
         RecordInto(_list.Begin(list), frameSet, casters, Cascade(cascade),
             new SceneDrawOptions(ScenePass.Shadow) { Cascade = cascade });
@@ -176,11 +152,8 @@ internal sealed unsafe class ShadowPass : IDisposable
         into.Commands.EndPass();
     }
 
-    /// <summary>
-    /// The layer view of <paramref name="cascade"/> as the layer knows it, held, for the grass's blades to draw over
-    /// what <see cref="Record"/> left in it.
-    /// </summary>
-    public ViewId Cascade(int cascade) => _targets.Cascades[cascade].ForHeld(Target.LayerViews[cascade], Target.Image, Extent);
+    /// <summary>The view of <paramref name="cascade"/>'s layer, for the grass's blades to draw over what <see cref="Record"/> left in it.</summary>
+    public ViewId Cascade(int cascade) => Target.LayerIds[cascade];
 
     /// <summary>Which of a frame's draws belong to one atlas tile, and whether the tile is drawn again this frame.</summary>
     public readonly record struct TileDraws(int First, int Count, bool Redraw);
@@ -210,9 +183,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         var into = _list.Begin(list);
         var commands = into.Commands;
-        var extent = new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize);
-        // LightShadowTiles moves the atlas to drawing and back, so it is held.
-        commands.BeginRenderPass([], new DepthTarget(_targets.Atlas.ForHeld(Atlas.View, Atlas.Image, extent), LoadOp.Load, 0f, ReadOnly: false));
+        // Loaded, so the tiles not drawn again keep what earlier frames drew.
+        commands.BeginRenderPass([], new DepthTarget(Atlas.Id, LoadOp.Load, 0f, ReadOnly: false));
         commands.SetBindGroup(0, frameSet);
         for (int tile = 0; tile < tiles.Length; tile++)
         {
@@ -222,7 +194,7 @@ internal sealed unsafe class ShadowPass : IDisposable
                 continue;
             }
 
-            _targets.ClearTile(commands, tiles[tile]);
+            _clear.ClearTile(commands, tiles[tile]);
             SceneDraws.Record(into, _scene, casters.Slice(first, count),
                 new SceneDrawOptions(ScenePass.Shadow) { Cascade = MaxCascades + tile });
         }
@@ -232,7 +204,7 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     public void Dispose()
     {
-        _targets.Dispose();
+        _clear.Dispose();
         _list.Dispose();
         Target.Dispose();
         Atlas.Dispose();

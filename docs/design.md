@@ -5224,8 +5224,8 @@ each over as it is made (`WriteAtlas`, `WriteSkySh`, `WriteVolumetric`, `WriteCl
 group is made until all five are known. A WebGPU group can't be changed, so each hand-over makes
 every slot's group again, which is safe since they come from `TargetDescriptors.Write`, while the
 GPU is idle. A slot's instance buffers grow after its own fence, so `ResetInstances` makes only
-that slot's group again. The atlas is a raw target that `LightShadowTiles` moves by hand, so it
-is adopted resting in `ShaderReadOnly`, the layout it is left in. The cluster lists became a
+that slot's group again. The atlas was a raw target that `LightShadowTiles` moved by hand, adopted
+resting in `ShaderReadOnly`, until stage 1g5e made it on the layer. The cluster lists became a
 layer buffer, and the kit's descriptor pool, which only ever held the frame's sets, went with
 them. The probe tracer and the trace debug view still bind raw sets, so they take the frame's
 with `Bridge.HandleOf` and keep `DescriptorKit.FrameSetLayout`.
@@ -5291,10 +5291,13 @@ without multiview, as in the browser, the captures' face-a-pass pipelines are ma
 layer. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
 fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
 
-The shadows begin and end their passes through the layer, depth alone. Each cascade's layer
-and the atlas are adopted held, because `SunShadows` and `LightShadowTiles` move them by hand
-around the grass and the other cascades, and the light probes' sun map is adopted as an
-ordinary target, so the layer moves it and leaves it ready to sample. The atlas is one pass:
+The shadows begin and end their passes through the layer, depth alone. The cascades' maps, the
+atlas and the light probes' sun map are made by the layer, so it moves each pass's target to
+drawing and leaves it ready to sample: each cascade draws into its layer's view, cleared, and the
+grass loads it again, and the atlas is loaded so the tiles not drawn again keep their depths.
+When no sun casts, or no tile is drawn again, nothing is moved, since they rest ready to sample
+from when they were made. Until stage 1g5e they were adopted held and `SunShadows` and
+`LightShadowTiles` moved them by hand. The atlas is one pass:
 each redrawn tile sets its viewport and scissor and is cleared by drawing `depth_clear.vert`, a
 fullscreen triangle at the far plane with compare `Always`, since WebGPU has no way to clear
 part of a target. The grass's blades begin their own pass over each of the nearer
