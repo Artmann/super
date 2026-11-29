@@ -91,7 +91,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.IrradianceView), ImageLayout.General);
         var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.DepthView), ImageLayout.General);
         _tracePass?.WriteSet(irradiance, depth, device.Gpu.Bridge.BufferOf(Volume.Atlases.Staging).Handle,
-            new DescriptorImageInfo(environment.Sampler, kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
+            new DescriptorImageInfo(kit.Raw(environment.Sampler), kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
         return true;
     }
 

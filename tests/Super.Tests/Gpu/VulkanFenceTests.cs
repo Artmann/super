@@ -60,10 +60,8 @@ public class VulkanFenceTests
     private static readonly string[] NotYetMoved =
     [
         "LightProbes.cs",
-        "Vulkan/EnvironmentMap.cs",
         "Vulkan/ProbeCubes.cs",
         "Vulkan/ProbeVolume.cs",
-        "Vulkan/SkyAtmosphere.cs",
     ];
 
     [Fact]

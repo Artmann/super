@@ -5203,7 +5203,7 @@ capture's set that the reflection capture and the mirror share (`LitCaptureGroup
 environment, the particles' images, the lighting pass's textures and the volumetric fog's two
 sets moved this way, and `ImageSets` and the kit's lighting pool went with them. The kit's
 samplers stand in for the ones the sets held: `Shadow` compares the sun's cascades, `Mip` reads
-the environment's cubes as `EnvironmentMap.Sampler` did, and `Linear` reads the probe atlases,
+the environment's cubes with the same description as `EnvironmentMap.Sampler`, so the layer, which keeps one sampler per description, hands both the same one, and `Linear` reads the probe atlases,
 which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
 change to the reflection probes' cubes makes it again with the rest, which is why
 `WriteProbes` now comes before `WriteDescriptors` when the cube array grows. The mirror's
@@ -5279,6 +5279,9 @@ In stage 1g5r `BlendStage` and `FrameRecorder` came off it: depth no longer goes
 `GroupImageUse.Depth`, and every pass after samples depth where the layer leaves it resting, FSR included.
 In stage 1g5s `GrassPipelines` and `GrassTargets` came off it: the grass's group is a layout and bind groups of the layer,
 and its ground maps are textures of the layer, so nothing of the grass names Vulkan. `PassStages`, which nothing used, is gone.
+In stage 1g5t `SkyAtmosphere` and `EnvironmentMap` came off it: the sky's tables no longer go to `General` by hand, since the layer
+rests a texture only compute writes there when it makes it, and the environment's sampler is the layer's, so the bakers and the
+probes take its raw handle through the bridge and the kit.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.

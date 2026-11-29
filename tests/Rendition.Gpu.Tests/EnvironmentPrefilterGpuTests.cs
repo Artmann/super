@@ -33,7 +33,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription { Ceiling = Ceiling, Horizon = Horizon, Floor = Floor }, default);
 
         float roughness = mip / (float)(ReflectionMips - 1);
@@ -56,7 +56,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var grey = new Vector3(0.2f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription
         {
             Ceiling = grey,
@@ -112,7 +112,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var colour = new Vector3(0.3f, 0.6f, 0.15f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.SetDescription(new EnvironmentDescription { Ceiling = colour, Horizon = colour, Floor = colour });
 
         int waits = -1;
@@ -138,7 +138,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var after = new Vector3(0.1f, 0.4f, 0.8f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), Even(before), default);
 
         environment.SetDescription(Even(after));

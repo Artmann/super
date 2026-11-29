@@ -74,10 +74,10 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
     private readonly SkyAtmosphere _atmosphere;
     private GpuEnvironment _description;
 
-    public EnvironmentUniforms(VulkanContext context, VulkanGpu gpu)
+    public EnvironmentUniforms(VulkanGpu gpu)
     {
         _gpu = gpu;
-        _atmosphere = new SkyAtmosphere(context, gpu);
+        _atmosphere = new SkyAtmosphere(gpu);
         Buffer = gpu.CreateBuffer(new BufferDescription(Size, BufferUsage.Uniform | BufferUsage.CopyDestination));
     }
 
