@@ -12,7 +12,7 @@ namespace Rendition.Vulkan;
 /// 2D array of five layers: the four cascades that follow the camera, finest first, then the fixed
 /// grid in <see cref="FixedGridLayer"/>. A frame's probe update draws each probe's six faces into
 /// its slot of the <see cref="Faces"/>, <see cref="RecordFold(Gpu.CommandList, int, float, float)"/> folds them into a staging slot of the
-/// <see cref="Atlases"/>, and <see cref="RecordBlend(Gpu.CommandList, IReadOnlyList{ProbeId}, float, float)"/> blends a batch of slots into the atlases.
+/// <see cref="Atlases"/>, and <see cref="RecordBlend(Gpu.CommandList, int, IReadOnlyList{ProbeId}, float, float)"/> blends a batch of slots into the atlases.
 ///
 /// Nothing real is made until <see cref="EnsureStorage"/>: until then the atlases are a one-tile
 /// stand-in, so a renderer with the probes switched off holds almost nothing.
@@ -83,10 +83,6 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// <summary>The quality the storage was made for. Only meaningful while <see cref="Allocated"/>.</summary>
     public ProbeQuality Quality { get; private set; }
 
-    public ViewId IrradianceView => Atlases.IrradianceView;
-
-    public ViewId DepthView => Atlases.DepthView;
-
     /// <summary>
     /// Makes the atlases, faces and staging for a quality, if they aren't already, with every probe
     /// uncaptured. Waits for the device when it makes them, so it is for the first frame with the
@@ -104,7 +100,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
         DestroyStorage();
         Quality = quality;
         var budget = ProbeBudget.For(quality);
-        Atlases = new ProbeVolumeAtlases(_device, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
+        Atlases = new ProbeVolumeAtlases(_device.Gpu, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
         Faces = new ProbeFaces(_device.Gpu, budget.Raster);
         if (Supported)
         {
@@ -176,7 +172,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
         var region = new BufferCopy(0, 0, (ulong)slots * StagedTileBytes);
-        _device.Context.Api.CmdCopyBuffer(cmd, Atlases.Staging.Handle, buffer.Handle, 1, &region);
+        _device.Context.Api.CmdCopyBuffer(cmd, _device.Gpu.Bridge.BufferOf(Atlases.Staging).Handle, buffer.Handle, 1, &region);
     }
 
     /// <summary>
@@ -197,27 +193,32 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// order: a probe never captured takes its new tile whole, and one already captured moves
     /// <paramref name="alpha"/> of the way towards it. With <paramref name="snap"/> above 0, a probe whose
     /// mean light changed by more moves further, all the way once the change is <paramref name="snap"/> of its
-    /// light. Surfaces lit from the probes in this same command buffer, and in later ones, wait for it.
-    /// Allocates nothing.
+    /// light. Surfaces lit from the probes in this same command buffer, and in later ones, wait for it. The ids go in
+    /// <paramref name="frame"/>'s buffer: the ring slot of the frame being recorded. Allocates nothing.
     /// </summary>
-    public void RecordBlend(CommandList list, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
+    public void RecordBlend(CommandList list, int frame, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
     {
         // The layer waits for the ids, the folds or copies that filled the staging slots and anything still reading
         // the atlases, and the draws that read them after wait for the blend.
-        if (Atlases.WriteIds(_device.Gpu.Native(list), batch))
+        if (Atlases.WriteIds(frame, batch))
         {
-            _passes.RecordBlend(list, batch.Count, alpha, snap);
+            _passes.RecordBlend(list, frame, batch.Count, alpha, snap);
         }
     }
 
-    /// <summary>Blends as the frame does, into a command buffer of its own, for the probe test hooks.</summary>
-    public void RecordBlend(CommandBuffer cmd, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
+    /// <summary>
+    /// Writes <paramref name="tiles"/> into the first staging slots, <see cref="StagedTileBytes"/> each, and blends them
+    /// as the frame does but now, for the probe test hooks. The GPU must have finished every frame. Waits for the GPU.
+    /// </summary>
+    public void Blend(ReadOnlySpan<byte> tiles, IReadOnlyList<ProbeId> batch, float alpha)
     {
-        if (Atlases.WriteIds(cmd, batch))
+        if (Atlases.WriteIds(0, batch))
         {
+            _device.Gpu.WriteBuffer(Atlases.Staging, 0, tiles);
+            _device.Gpu.Bridge.FlushWrites();
             var list = _passes.Scratch();
-            _passes.RecordBlend(list, batch.Count, alpha, snap);
-            _device.Gpu.Bridge.Play(list, cmd);
+            _passes.RecordBlend(list, 0, batch.Count, alpha, 0f);
+            _device.Context.SubmitAndWait(cmd => _device.Gpu.Bridge.Play(list, cmd));
         }
     }
 
@@ -228,7 +229,7 @@ internal sealed unsafe class ProbeVolume : IDisposable
     }
 
     // One tile per layer and one staging slot: enough to bind, and to keep the test hooks working.
-    private ProbeVolumeAtlases Placeholder() => new(_device, (1, 1), 1, Supported);
+    private ProbeVolumeAtlases Placeholder() => new(_device.Gpu, (1, 1), 1, Supported);
 
     private void DestroyStorage()
     {

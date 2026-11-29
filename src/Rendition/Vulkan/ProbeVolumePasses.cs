@@ -45,22 +45,21 @@ internal sealed class ProbeVolumePasses : IDisposable
         public int SlabX, SlabY, SlabZ, SlabW;
     }
 
-    private readonly VulkanGpu _gpu;
     private readonly (SamplerId Sampler, ViewId View) _sky;
     private readonly (ComputePass Fold, ComputePass Blend, ComputePass Invalidate)? _passes;
-    private readonly (ImageGroup Fold, ImageGroup Blend, ImageGroup Invalidate) _groups;
+    // The blend has a group for each frame in flight, as each frame writes its own ids.
+    private readonly (ImageGroup Fold, ImageGroup[] Blend, ImageGroup Invalidate) _groups;
     private readonly CommandList _commands = new();
-    private (BufferId Staging, BufferId Ids)? _buffers;
 
     /// <summary>The passes, reading <paramref name="sky"/>'s sharpest level where a probe saw nothing.</summary>
     public ProbeVolumePasses(VulkanGpu gpu, ViewId sky, bool supported)
     {
-        _gpu = gpu;
         _sky = (gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)), sky);
 
         // The fold reads the faces texel by texel.
         var faces = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
-        _groups = (new ImageGroup(gpu, faces), new ImageGroup(gpu, faces), new ImageGroup(gpu, faces));
+        _groups = (new ImageGroup(gpu, faces), [.. Enumerable.Range(0, FrameRing.Count).Select(_ => new ImageGroup(gpu, faces))],
+            new ImageGroup(gpu, faces));
         if (supported)
         {
             _passes = (new ComputePass(gpu, "probe_fold.comp"), new ComputePass(gpu, "probe_blend.comp"),
@@ -75,17 +74,16 @@ internal sealed class ProbeVolumePasses : IDisposable
     public void PointAt(ProbeVolumeAtlases atlases, ViewId faces)
     {
         var passes = _passes ?? throw new InvalidOperationException("This GPU can't update the probes.");
-        ReleaseBuffers();
-        var staging = _gpu.Bridge.Adopt(atlases.Staging.Handle, (long)atlases.Staging.Size);
-        var ids = _gpu.Bridge.Adopt(atlases.Ids.Handle, (long)atlases.Ids.Size);
-        _buffers = (staging, ids);
+        var staging = atlases.Staging;
 
         var irradiance = new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Written);
         _groups.Fold.Make(passes.Fold.Pipeline, 0, [("faces", faces), new GroupImage("sky", _sky.View, _sky.Sampler)],
             [("StagingTiles", staging)]);
-        _groups.Blend.Make(passes.Blend.Pipeline, 0,
-            [irradiance, new GroupImage("depthAtlas", atlases.DepthView, Use: GroupImageUse.Written)],
-            [("StagingTiles", staging), ("BatchIds", ids)]);
+        GroupImage[] atlasImages = [irradiance, new GroupImage("depthAtlas", atlases.DepthView, Use: GroupImageUse.Written)];
+        for (int frame = 0; frame < _groups.Blend.Length; frame++)
+        {
+            _groups.Blend[frame].Make(passes.Blend.Pipeline, 0, atlasImages, [("StagingTiles", staging), ("BatchIds", atlases.Ids[frame])]);
+        }
         _groups.Invalidate.Make(passes.Invalidate.Pipeline, 0, [irradiance]);
     }
 
@@ -119,34 +117,23 @@ internal sealed class ProbeVolumePasses : IDisposable
             MemoryMarshal.AsBytes(new ReadOnlySpan<InvalidateConstants>(in constants)), (total + 63) / 64);
     }
 
-    /// <summary>Blends the first <paramref name="count"/> staging slots into the probes the ids name.</summary>
-    public void RecordBlend(CommandList list, int count, float alpha, float snap)
+    /// <summary>Blends the first <paramref name="count"/> staging slots into the probes frame <paramref name="frame"/>'s ids name.</summary>
+    public void RecordBlend(CommandList list, int frame, int count, float alpha, float snap)
     {
         var constants = new BlendConstants { Alpha = alpha, Count = count, Snap = snap };
-        Dispatch(list, (_passes!.Value.Blend, _groups.Blend), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in constants)), count);
+        Dispatch(list, (_passes!.Value.Blend, _groups.Blend[frame]), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in constants)), count);
     }
 
     public void Dispose()
     {
         _groups.Fold.Dispose();
-        _groups.Blend.Dispose();
+        Array.ForEach(_groups.Blend, group => group.Dispose());
         _groups.Invalidate.Dispose();
-        ReleaseBuffers();
         if (_passes is { } passes)
         {
             passes.Fold.Dispose();
             passes.Blend.Dispose();
             passes.Invalidate.Dispose();
-        }
-    }
-
-    private void ReleaseBuffers()
-    {
-        if (_buffers is { } buffers)
-        {
-            _gpu.Bridge.Release(buffers.Staging);
-            _gpu.Bridge.Release(buffers.Ids);
-            _buffers = null;
         }
     }
 

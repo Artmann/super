@@ -2704,8 +2704,8 @@ same way. The direction each cube face texel looks in comes from `cube_faces.gls
 
 The fold doesn't write the atlases. It writes a slot of the staging buffer
 (`ProbeVolumeAtlases.Staging`, one bordered tile pair of 4,192 bytes per slot, as many slots as the
-traced budget: about 4.3 MB at High), and `RecordBlend(cmd, ids, alpha, snap)` then moves staging slot
-i into probe `ids[i]` with `probe_blend.comp`, one workgroup per probe. A probe not yet captured
+traced budget: about 4.3 MB at High), and `RecordBlend(list, frame, ids, alpha, snap)` then moves staging
+slot i into probe `ids[i]` with `probe_blend.comp`, one workgroup per probe. A probe not yet captured
 takes the new tile whole; one that was moves towards it by alpha, so its light settles over a few
 updates instead of flickering. The inside mark in the depth tile's first texel is never blended:
 when the old or the new tile has it, the new texel is copied. Rasterised updates blend with
@@ -5241,6 +5241,9 @@ Vulkan fails the test too, so it comes off. `FullscreenPass` and `ComputePass` c
 In stage 1g5e the shadow passes, `SunShadows`, `LightShadowTiles`, `CellVolume` and `FogGrid`
 came off it, once the shadow maps were made on the layer and a cleared volume was written
 instead of cleared.
+In stage 1g5f `ProbeVolumeAtlases` came off it: the atlases, staging slots and ids are made on the
+layer, a clear writes zeros into every layer of both atlases, and each frame writes its batch's ids
+in place into a buffer of its own, one for each frame in flight, with a blend group for each.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5374,7 +5377,8 @@ slots and ids `ProbeVolumeAtlases` makes. The sky fill and the fold read only th
 level, so they use a plain linear sampler. Their own barriers are gone, but three stay:
 `ProbeVolume.BeginTraces` before `ProbeTracePass`, which still records outside the layer and
 writes the staging slots, the barrier before `RecordBlend` updates the ids with
-`CmdUpdateBuffer`, and the one before the baker copies the staging slots back. The reflection
+`CmdUpdateBuffer`, and the one before the baker copies the staging slots back. Stage 1g5f
+retired the second: the ids are written in place now, into the frame's own buffer. The reflection
 capture's layout moves stay hand-recorded: it is drawn into as six layers at once and filled
 in `General` by compute, then handed to `MipDraws` resting. `probe_sample.comp` and the
 probe test hooks stay on Vulkan, as only tests run them.

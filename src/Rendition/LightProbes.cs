@@ -87,10 +87,10 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         SettledOnce = false;
         var materials = sources.Resources.Materials;
         _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
-        _updatePass.WriteSet(Volume.IrradianceView, Volume.DepthView, _sun.Id);
-        var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.IrradianceView), ImageLayout.General);
-        var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.DepthView), ImageLayout.General);
-        _tracePass?.WriteSet(irradiance, depth, Volume.Atlases.Staging.Handle,
+        _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
+        var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.IrradianceView), ImageLayout.General);
+        var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.DepthView), ImageLayout.General);
+        _tracePass?.WriteSet(irradiance, depth, device.Gpu.Bridge.BufferOf(Volume.Atlases.Staging).Handle,
             new DescriptorImageInfo(environment.Sampler, kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
         return true;
     }
@@ -186,7 +186,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
                 Volume.RecordFold(list, i, spacings[i], Batch.EnvironmentIntensity);
             }
 
-            Volume.RecordBlend(list, batch, rasterBlend);
+            Volume.RecordBlend(list, sources.Ring.Index, batch, rasterBlend);
         }
 
         scheduler.Updated(batch);
@@ -210,7 +210,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
             EnvironmentIntensity = Batch.EnvironmentIntensity,
         };
         tracePass.Record(cmd, scene, probes, (sources.Ring.Index, device.Gpu.Bridge.HandleOf(frameSet)));
-        Volume.RecordBlend(list, Batch.Ids, tracedBlend, tracedSnap);
+        Volume.RecordBlend(list, sources.Ring.Index, Batch.Ids, tracedBlend, tracedSnap);
     }
 
     public void Dispose()

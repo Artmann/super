@@ -94,6 +94,35 @@ public sealed class ProbeStorageTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void A_clear_makes_the_probes_of_every_cascade_uncaptured_again()
+    {
+        int errors = gpu.ValidationErrors;
+        gpu.Renderer.FrameDrawer.ProbeTests.Clear();
+        gpu.Renderer.FrameParts.SceneLighting.LightProbes.UpdatesPaused = true;
+        try
+        {
+            Render();
+            WriteAround(cascade: 1, Point, new Vector3(1f, 0f, 0f));
+            Render();
+            AssertNear(new Vector3(1f, 0f, 0f), Sample(Point));
+
+            gpu.Renderer.FrameDrawer.ProbeTests.Clear();
+            // One probe 6 m away is captured again, so the frame still looks in the cascades.
+            var far = Cell(0, new Vector3(6f, 0f, 0f));
+            gpu.Renderer.FrameDrawer.ProbeTests.WriteTile(new ProbeId(0, gpu.Renderer.FrameParts.SceneLighting.LightProbes.Batch.Cascades.Slot(0, far)), new Vector3(1f));
+            Render();
+
+            Assert.Equal(new Vector3(-1f), Sample(Point));
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.FrameParts.SceneLighting.LightProbes.UpdatesPaused = false;
+            gpu.Renderer.FrameDrawer.ProbeTests.Clear();
+        }
+    }
+
+    [Fact]
     public void The_fixed_grid_wins_inside_its_box()
     {
         int errors = gpu.ValidationErrors;

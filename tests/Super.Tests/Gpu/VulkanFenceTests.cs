@@ -89,7 +89,6 @@ public class VulkanFenceTests
         "Vulkan/ProbeCubes.cs",
         "Vulkan/ProbeFaces.cs",
         "Vulkan/ProbeVolume.cs",
-        "Vulkan/ProbeVolumeAtlases.cs",
         "Vulkan/ReflectionProbes.cs",
         "Vulkan/RenderTarget.cs",
         "Vulkan/SkyAtmosphere.cs",
