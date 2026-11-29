@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Buffer = Silk.NET.Vulkan.Buffer;
 
 namespace Rendition.Passes;
 

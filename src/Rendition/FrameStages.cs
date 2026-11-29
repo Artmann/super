@@ -17,7 +17,7 @@ internal sealed class FrameStages
         var map = lights.EnvironmentSky.Map;
         TraceScene = stores.Tracing is null ? null : new TraceScene(stores.TraceFlagsOf);
         TraceDebugPass = stores.Tracing is null ? null
-            : new TraceDebugPass(context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout, resources.Layout);
+            : new TraceDebugPass(context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Layout);
         OcclusionStage = new OcclusionStage(stores.Gpu, kit);
         LightingStage = new LightingStage((context, stores.Gpu), kit,
             new LightingStage.Sources(resources, map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));

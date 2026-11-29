@@ -18,7 +18,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
 {
     private readonly ProbeCapturePass _updatePass = new(device, kit.FrameGroup, sources.Resources, (kit.Linear, kit.Shadow));
     private readonly ProbeTracePass? _tracePass = sources.Tracing is not null && sources.Volume.Supported
-        ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout, sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
+        ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout(), sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
         : null;
     private ProbeSunShadow? _sun;
 

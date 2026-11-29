@@ -5195,7 +5195,7 @@ another. A view made outside the layer, such as a baking target or the reflectio
 adopted by its owner with no image, so the layer never moves it; a raw `RenderTarget` given an
 `adopter` does this for its whole view and releases it when disposed, which is how the sun's
 cascades reach the occlusion and lighting passes. Sets still written by hand get raw handles
-from `DescriptorKit.Raw`, for a view or a sampler, until they move too. Baking stays outside
+from `KitHandles.Raw`, for a view or a sampler, until they move too. Baking stays outside
 the layer and reads the sky through `PreparedBakers.Sky`. The artist LUT the grade bakes from is
 keyed by its view's id.
 
@@ -5231,7 +5231,7 @@ that slot's group again. The atlas was a raw target that `LightShadowTiles` move
 resting in `ShaderReadOnly`, until stage 1g5e made it on the layer. The cluster lists became a
 layer buffer, and the kit's descriptor pool, which only ever held the frame's sets, went with
 them. The probe tracer and the trace debug view still bind raw sets, so they take the frame's
-with `Bridge.HandleOf` and keep `DescriptorKit.FrameSetLayout`.
+with `Bridge.HandleOf` and keep `KitHandles.FrameSetLayout`.
 
 Still written by hand: the grass's sets, the material table, the flare's visibility set, and the
 ray-traced and baking passes' sets.
@@ -5262,6 +5262,10 @@ rest ready to sample from the start, so a frame without a mirror no longer lays 
 In stage 1g5k `MipDraws`, `TransparentPass`, `TransparentTargets` and `ProbeDebugPass` came off it:
 glass and the probe spheres draw straight to Hdr and depth, which the layer moves, and glass's copy
 of Hdr is drawn from Hdr's layer view, so `MipDraws` only draws layer textures now.
+In stage 1g5l `SkySh`, `ProbeFaces`, `LitCaptureGroup` and `DescriptorKit` came off it: they only
+named Vulkan for raw handles no pass of theirs needed. The kit's raw handles moved to `KitHandles`,
+which stays Vulkan for the probe tracer, the trace debug view and the probe test hooks, and the baker
+finds the probe faces' image from `ProbeFaces.Color` itself.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.

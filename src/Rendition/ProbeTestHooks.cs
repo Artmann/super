@@ -108,7 +108,7 @@ internal sealed unsafe class ProbeTestHooks(
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 2),
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 2));
         var pipelineLayout = context.CreatePipelineLayout(
-            [kit.FrameSetLayout, setLayout],
+            [kit.FrameSetLayout(), setLayout],
             new PushConstantRange(ShaderStageFlags.ComputeBit, 0, sizeof(int)));
         var pipeline = PipelineFactory.CreateCompute(context, "probe_sample.comp", pipelineLayout);
 

@@ -1,18 +1,20 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
 /// The samplers and group layouts the renderer's own passes share: the frame's group, the lighting
 /// pass's group, and the group of one texture the fullscreen passes read. The samplers and layouts are the GPU
-/// layer's; the raw handles stay for the passes that still write their sets themselves.
+/// layer's; <see cref="KitHandles"/> gives their raw handles to the passes that still write their sets themselves.
 /// </summary>
 internal sealed class DescriptorKit : IDisposable
 {
     private readonly VulkanGpu _gpu;
+
+    /// <summary>The layer the samplers and layouts were made on.</summary>
+    public VulkanGpu Gpu => _gpu;
 
     public DescriptorKit(VulkanGpu gpu)
     {
@@ -45,12 +47,6 @@ internal sealed class DescriptorKit : IDisposable
     /// <summary>Compares depth for the shadow maps, reversed-Z.</summary>
     public SamplerId Shadow { get; }
 
-    /// <summary>The raw handle of a layer view, for the sets still written outside the layer.</summary>
-    public ImageView Raw(ViewId view) => _gpu.Bridge.HandleOf(view);
-
-    /// <summary>The raw handle of a layer sampler, for the sets still written outside the layer.</summary>
-    public Sampler Raw(SamplerId sampler) => _gpu.Bridge.HandleOf(sampler);
-
     /// <summary>The frame's group, as <see cref="KitEntries.Frame"/> lays it out.</summary>
     public GroupLayoutId FrameGroup { get; }
 
@@ -59,9 +55,6 @@ internal sealed class DescriptorKit : IDisposable
 
     /// <summary>One fragment texture, <c>sourceTexture</c>, at binding 0.</summary>
     public GroupLayoutId OneTextureGroup { get; }
-
-    /// <summary>The frame group's set layout, for sets and pipelines made outside the layer.</summary>
-    public DescriptorSetLayout FrameSetLayout => _gpu.Bridge.SetLayoutOf(FrameGroup);
 
     /// <summary>Destroys the group layouts, before the device goes; the samplers are the device's.</summary>
     public void Dispose()

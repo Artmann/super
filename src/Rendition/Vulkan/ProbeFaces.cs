@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -32,8 +31,6 @@ internal sealed class ProbeFaces : IDisposable
             gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, ColorFormat,
                 TextureUsage.RenderTarget | TextureUsage.CopyDestination) { Layers = layers }),
             gpu.CreateTexture(new TextureDescription((int)FaceSize, (int)FaceSize, GpuFormat.Depth32Float, TextureUsage.RenderTarget) { Layers = layers }));
-        var bridge = gpu.Bridge;
-        Image = bridge.ImageOf(_textures.Color);
         ArrayView = gpu.CreateView(_textures.Color, default);
         _views = new CubeViews[slots];
         for (int slot = 0; slot < slots; slot++)
@@ -45,8 +42,8 @@ internal sealed class ProbeFaces : IDisposable
     /// <summary>How many probes' faces fit: the rasterized budget.</summary>
     public int Slots { get; }
 
-    /// <summary>Every probe's six faces, six layers per slot of the batch.</summary>
-    public Image Image { get; }
+    /// <summary>Every probe's six faces' colour, six layers per slot of the batch.</summary>
+    public TextureId Color => _textures.Color;
 
     /// <summary>Every layer of the faces, for the fold to sample.</summary>
     public ViewId ArrayView { get; }

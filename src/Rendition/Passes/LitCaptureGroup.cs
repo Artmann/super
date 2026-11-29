@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 
@@ -48,15 +47,12 @@ internal sealed class LitCaptureGroup : IDisposable
     /// <summary>How the group is laid out.</summary>
     public GroupLayoutId Layout { get; }
 
-    /// <summary>The layout's set layout, for the capture's raw pipeline layout.</summary>
-    public DescriptorSetLayout SetLayout => _gpu.Bridge.SetLayoutOf(Layout);
-
     /// <summary>The group to bind, or 0 before the first <see cref="Write"/>.</summary>
     public BindGroupId Id => _group.Id;
 
     /// <summary>
     /// Makes the group again over <paramref name="textures"/>, while the GPU is idle. The atlases rest in
-    /// <see cref="ImageLayout.General"/>, as the probes' compute passes leave them.
+    /// General, as the probes' compute passes leave them.
     /// </summary>
     public void Write(in LitCaptureTextures textures)
     {
