@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Super;
 
@@ -10,16 +11,9 @@ namespace Super;
 /// <param name="Tool">The full path of <c>super-cook.dll</c>, run with <c>dotnet</c>.</param>
 /// <param name="Target">The platform the content was cooked for, such as <c>desktop</c>.</param>
 /// <param name="Only">The globs that pick what's cooked from a root, by its full path. A root that isn't here is cooked whole.</param>
-public sealed record DevSettings(string[] Roots, string Tool, string Target, Dictionary<string, string[]>? Only = null)
+public sealed partial record DevSettings(string[] Roots, string Tool, string Target, Dictionary<string, string[]>? Only = null)
 {
     public const string FileName = "content.dev.json";
-
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        NewLine = "\n",
-    };
 
     /// <summary>Reads the file, or returns null when there isn't one.</summary>
     /// <exception cref="ContentException">The file is there but isn't valid.</exception>
@@ -33,7 +27,7 @@ public sealed record DevSettings(string[] Roots, string Tool, string Target, Dic
         DevSettings? settings;
         try
         {
-            settings = JsonSerializer.Deserialize<DevSettings>(File.ReadAllBytes(path), Options);
+            settings = JsonSerializer.Deserialize(File.ReadAllBytes(path), Json.Default.DevSettings);
         }
         catch (JsonException exception)
         {
@@ -56,6 +50,11 @@ public sealed record DevSettings(string[] Roots, string Tool, string Target, Dic
             Directory.CreateDirectory(folder);
         }
 
-        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(this, Options));
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(this, Json.Default.DevSettings));
     }
+
+    /// <summary>Reads and writes the settings without reflection, so the trimmer keeps what it needs.</summary>
+    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, NewLine = "\n")]
+    [JsonSerializable(typeof(DevSettings))]
+    internal sealed partial class Json : JsonSerializerContext;
 }

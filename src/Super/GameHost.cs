@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Super;
@@ -6,7 +7,7 @@ namespace Super;
 /// Builds a game's services and runs it on them, with or without a window. <see cref="GameLoop"/> runs its Update and
 /// Draw, so the window and headless runs can't drift apart.
 /// </summary>
-internal sealed class GameHost<TGame> : GameLoop, IDisposable
+internal sealed class GameHost<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame> : GameLoop, IDisposable
     where TGame : class, IGame
 {
     private readonly HostServices _services;

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -23,6 +24,8 @@ internal sealed class ContentReader
     private readonly List<ContentReference> _waiting = [];
 
     /// <param name="source">The cooked folder and its development settings when the game runs from source; see <see cref="ContentLive"/>.</param>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Catalogs are the game's own record types, read by reflection. Super.targets roots the game's assembly for the web, so the trimmer keeps them.")]
     public ContentReader(Content content, ContentItems store, Func<(string Folder, DevSettings Dev)?> source)
     {
         _files = store.Files;

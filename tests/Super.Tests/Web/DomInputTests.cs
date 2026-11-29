@@ -210,15 +210,23 @@ public class DomInputTests
     [Fact]
     public void A_polled_gamepad_reaches_the_game()
     {
-        var (input, dom) = Create();
-        var buttons = new bool[Input.GamepadButtonCount];
-        buttons[(int)GamepadButton.South] = true;
-        var axes = new float[Input.GamepadAxisCount];
+        var (input, _) = Create();
+        var gamepad = new DomGamepad(input) { Name = "Xbox Wireless Controller" };
+        int buttons = 1 << (int)GamepadButton.South | 1 << (int)GamepadButton.DPadLeft;
 
-        dom.GamepadPolled(true, axes, buttons, "Pad");
+        gamepad.Sticks(1, 0, 0, -1);
+        gamepad.Polled(true, buttons, -1, 1);
         input.Roll();
 
         Assert.True(input.Down(GamepadButton.South));
+        Assert.True(input.Down(GamepadButton.DPadLeft));
+        Assert.False(input.Down(GamepadButton.East));
+        Assert.Equal(1f, input.Gamepad.Stick(GamepadStick.Left).X, 0.001f);
+        // The page sends the stick pushed up as -1, as browsers do; the game reads up as positive.
+        Assert.Equal(1f, input.Gamepad.Stick(GamepadStick.Right).Y, 0.001f);
+        Assert.Equal(0f, input.Gamepad.Trigger(GamepadTrigger.Left), 0.001f);
+        Assert.Equal(1f, input.Gamepad.Trigger(GamepadTrigger.Right), 0.001f);
+        Assert.Equal("Xbox Wireless Controller", input.Gamepad.Name);
     }
 
     [Fact]
