@@ -1,0 +1,104 @@
+# Playing in a browser
+
+A Super game can be published as a web page. The same project and the same `Game.Run` call
+build for the desktop and for the browser; you only pick the browser as the runtime when you
+publish. The browser target is still being built, so a game runs there but doesn't draw yet
+(see [What doesn't work yet](#what-doesnt-work-yet)).
+
+## Publishing
+
+The browser build needs the .NET WebAssembly tools, once per machine:
+
+```
+dotnet workload install wasm-tools
+```
+
+Then publish with `-r browser-wasm`:
+
+```
+dotnet publish MyGame -c Release -r browser-wasm -o publish/web
+```
+
+The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`
+and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
+code and its cooked content. The content is cooked as for the desktop and goes into the
+bundle, so the game reads `content/` as it always does, from memory.
+
+A Release publish compiles the game ahead of time to WebAssembly, which makes frames faster.
+It takes a few minutes; for a quicker build while you work, turn it off:
+
+```
+dotnet publish MyGame -c Release -r browser-wasm -p:RunAOTCompilation=false -o publish/web
+```
+
+The publish trims away code the game doesn't use. Content is read into records by
+reflection, which the trimmer can't follow, so your game's own assembly is kept whole, and the
+engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`.
+
+## Serving the folder
+
+A browser won't run the page from a `file://` address, so serve the folder over HTTP. Any
+static file server works. For a quick look:
+
+```
+cd publish/web
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000`. The page shows how much has arrived while it loads, and an
+error, if there is one, in place of the game.
+
+The canvas fills the page and follows its size. Keys, the mouse, touch, the wheel and the first
+gamepad reach the game's [input](input.md). The page keeps the keys the browser needs for
+itself: anything with Ctrl or Cmd held, F5, F11 and F12. A hidden tab stops getting frames, and
+when it comes back the game plays on from where it was rather than catching up on the time it
+was away.
+
+## Arguments in the query string
+
+The page turns its query string into the game's [command line](command-line.md), so
+`index.html?seed=3&log-input` starts the game as `--seed 3 --log-input` would. A name with a
+value becomes `--name value`, and a name alone becomes `--name`.
+
+`--log-input` is worth knowing here: it writes each key, mouse button and focus change the game
+gets to the browser's console, such as `input: key down A`.
+
+The page keeps one name for itself, which never reaches the game. `frames=timer` plays
+frames on a 16 ms timer instead of the browser's animation frames, for a tab that is in the
+background or a test browser that doesn't animate. `window.superStats` on the page holds the
+number of frames played and the average time a frame takes, in milliseconds.
+
+An option only the desktop can run, such as `--screenshot`, prints a sentence to the console
+saying so, and the game plays anyway.
+
+## How fast it is
+
+Measured with the Tiles example on one machine, served from the same machine:
+
+| | Desktop | Browser, no AOT | Browser, AOT |
+| --- | --- | --- | --- |
+| The game's update and draw, per frame | 0.04 ms | 0.45 ms | 0.31 ms |
+| Size of the folder | | 13 MB | 24 MB |
+| Until the first frame | | 6 s | 8.5 s |
+
+The content arrives with the runtime: Tiles' three files, about 10 KB, took 0.1 s. An AOT build
+takes about three minutes. A real server compresses the files, so players download less than
+the folder's size.
+
+## What doesn't work yet
+
+These are planned for the browser and come in later stages:
+
+- Drawing. The game runs and takes input, but the canvas stays black.
+- Sound.
+- Physics.
+- Saves and [user data](user-data.md) that last after the tab closes.
+
+## What never will
+
+Some parts of Super need the desktop and won't come to the browser:
+
+- [Changing code while the game runs](hot-reload.md).
+- [Cooking content](command-line.md#cooking-content). Content is cooked when you publish.
+- `--profile`, `--record`, `--screenshot` and `--bake`.
+- Starting other programs.

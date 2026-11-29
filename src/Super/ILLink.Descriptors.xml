@@ -1,0 +1,14 @@
+<!--
+  The engine's types that content files are read into by reflection, kept whole when a browser build trims the engine.
+  The trimmer reads this from Super.dll by its name. ContentTrimTests checks it names each one.
+-->
+<linker>
+  <assembly fullname="Super">
+    <type fullname="Super.TileLevel" preserve="all" />
+    <type fullname="Super.TileLevelCell" preserve="all" />
+    <type fullname="Super.Curve" preserve="all" />
+    <type fullname="Super.CurveKey" preserve="all" />
+    <type fullname="Super.Spline" preserve="all" />
+    <type fullname="Super.SplineKnot" preserve="all" />
+  </assembly>
+</linker>

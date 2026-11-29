@@ -22,7 +22,7 @@
     engine's code first. It needs a runtime, as in dotnet publish -r win-x64. Set PublishReadyToRun to
     false in the game's project to turn it off.
   -->
-  <PropertyGroup Condition="'$(PublishReadyToRun)' == '' and '$(RuntimeIdentifier)' != ''">
+  <PropertyGroup Condition="'$(PublishReadyToRun)' == '' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
@@ -35,6 +35,82 @@
   <PropertyGroup Condition="'$(TieredCompilation)' == ''">
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
+
+  <!--
+    A browser build: dotnet publish -c Release -r browser-wasm. The content is cooked for the web, the page
+    (index.html, loader.js and style.css) goes beside _framework, and the cooked files go into the runtime's
+    in-memory file system at /content, where CookedFolder.BesideProgram() looks. A Release publish is
+    compiled ahead of time; set RunAOTCompilation to false in the game's project for a quicker build that
+    runs about 60 times slower. See docs/web.md.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <SuperTarget Condition="'$(SuperTarget)' == ''">web</SuperTarget>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release'">true</RunAOTCompilation>
+    <!--
+      A browser build is always self-contained, and the SDK refuses one that references an executable that
+      isn't, as the cook tool is. The tool only runs during the build and none of it reaches the game.
+    -->
+    <ValidateExecutableReferencesMatchSelfContained Condition="'$(ValidateExecutableReferencesMatchSelfContained)' == ''">false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- A trimmed build turns reflection off in System.Text.Json; catalogs and saves read the game's records with it. -->
+    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(JsonSerializerIsReflectionEnabledByDefault)' == ''">true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- The page from this repository, or the copy the package carries beside this file. -->
+    <SuperWebFolder Condition="'$(SuperWebFolder)' == '' and Exists('$(MSBuildThisFileDirectory)web\index.html')">$(MSBuildThisFileDirectory)web\</SuperWebFolder>
+    <SuperWebFolder Condition="'$(SuperWebFolder)' == ''">$(MSBuildThisFileDirectory)..\Super\Web\</SuperWebFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <!--
+      Content is read into records by reflection, so the trimmer can't see what it needs. The game's records are in
+      its own assembly, which is kept whole. The engine's, such as TileLevel and Curve, are kept by
+      src\Super\ILLink.Descriptors.xml inside Super.dll.
+    -->
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+    <WasmExtraFilesToDeploy Include="$(SuperWebFolder)index.html;$(SuperWebFolder)loader.js;$(SuperWebFolder)style.css" TargetPath="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    The desktop's own files: the profiler's native libraries, the upscaler and the Vulkan shaders. The runtime makes
+    its bundle from the managed files publish leaves, so without this each native .dll would go in as an assembly.
+  -->
+  <Target Name="_SuperLeaveOutDesktopFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('x86\'))
+                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('amd64\'))
+                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('arm64\'))
+                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('shaders\'))
+                                        or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The runtime makes the page's bundle in bin\...\AppBundle from the files publish wrote. Once it has, those files are
+    taken out of the publish folder and the bundle put there instead, so the folder holds just what a server serves.
+    Only the files this publish wrote are deleted; anything else in the folder stays. The bundle is made by a nested
+    publish (WasmTriggerPublishApp), whose WasmAppDir this project never sees, so the folder is named here the way the
+    runtime names it.
+  -->
+  <Target Name="_SuperBundleToPublishFolder" AfterTargets="WasmTriggerPublishApp" Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(WasmBuildingForNestedPublish)' != 'true'">
+    <PropertyGroup>
+      <_SuperBundleFolder>$(WasmAppDir)</_SuperBundleFolder>
+      <_SuperBundleFolder Condition="'$(_SuperBundleFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutputPath)', 'AppBundle'))</_SuperBundleFolder>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_SuperBundleFolder)_framework')" Text="The browser bundle wasn't made at '$(_SuperBundleFolder)', so it can't be copied to $(PublishDir)." />
+    <Delete Files="@(ResolvedFileToPublish->'$(PublishDir)%(RelativePath)')" />
+    <ItemGroup>
+      <_SuperBundleFile Include="$(_SuperBundleFolder)**" Exclude="$(_SuperBundleFolder).stamp" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SuperBundleFile)" DestinationFiles="@(_SuperBundleFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Message Importance="High" Text="$(MSBuildProjectName) -> $(PublishDir) (serve this folder; see docs/web.md)" />
+  </Target>
+
+  <!-- Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. -->
+  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <ItemGroup>
+      <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
+      <_SuperContentFile Include="$(OutDir)content\**" />
+      <WasmFilesToIncludeInFileSystem Include="@(_SuperContentFile)" TargetPath="content\%(_SuperContentFile.RecursiveDir)%(_SuperContentFile.Filename)%(_SuperContentFile.Extension)" />
+    </ItemGroup>
+  </Target>
 
   <PropertyGroup>
     <SuperTarget Condition="'$(SuperTarget)' == ''">desktop</SuperTarget>
@@ -179,7 +255,7 @@
   </Target>
 
   <!-- Publishes the cooked content beside the program. content.dev.json is outside it, so it's never published. -->
-  <Target Name="SuperPublishContent" AfterTargets="Publish" Condition="Exists('$(OutDir)content')">
+  <Target Name="SuperPublishContent" AfterTargets="Publish" Condition="Exists('$(OutDir)content') and '$(RuntimeIdentifier)' != 'browser-wasm'">
     <ItemGroup>
       <_SuperCooked Include="$(OutDir)content\**" />
     </ItemGroup>

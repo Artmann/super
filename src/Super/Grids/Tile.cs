@@ -41,24 +41,23 @@ public readonly record struct PlacedTile(string Tile, int Turns = 0);
 /// </summary>
 /// <param name="Id">The level's name.</param>
 /// <param name="Cells">The filled cells, in any order.</param>
-public sealed record TileLevel(string Id, TileLevelCell[] Cells)
+public sealed partial record TileLevel(string Id, TileLevelCell[] Cells)
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
-    };
-
     /// <summary>The level as JSON, in the shape level files have, leaving out what's the same as the defaults.</summary>
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, LevelJson.Default.TileLevel);
 
     /// <summary>A level read from JSON that <see cref="ToJson"/> wrote.</summary>
     public static TileLevel FromJson(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        return JsonSerializer.Deserialize<TileLevel>(json, Options)
+        return JsonSerializer.Deserialize(json, LevelJson.Default.TileLevel)
             ?? throw new JsonException("A tile level's JSON is null, but it should be an object with an id and cells.");
     }
+
+    // How a level is written and read, generated at build time so a trimmed browser build can use it.
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault)]
+    [JsonSerializable(typeof(TileLevel))]
+    internal sealed partial class LevelJson : JsonSerializerContext;
 }
 
 /// <summary>

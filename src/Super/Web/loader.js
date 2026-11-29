@@ -1,0 +1,240 @@
+// Starts a Super game in the page: loads the .NET runtime with a progress bar, runs the game's Main with the query
+// string as its arguments, and once Game.Run calls start, feeds it frames and the page's input. See docs/web.md.
+import { dotnet } from './_framework/dotnet.js';
+
+const canvas = document.getElementById('game');
+const loading = document.getElementById('loading');
+const message = document.getElementById('message');
+const fill = document.getElementById('fill');
+
+// Read by the page, not the game: ?frames=timer drives frames from a timer, which a hidden tab needs.
+const pageOptions = new Set(['frames']);
+const query = new URLSearchParams(location.search);
+const useTimer = query.get('frames') === 'timer';
+
+// For measuring from the console or a test: frames run, and the average time .NET spent in each.
+const stats = { frames: 0, frameMs: 0 };
+window.superStats = stats;
+
+let failed = false;
+
+function fail(error) {
+  failed = true;
+  console.error(error);
+  message.textContent = String(error?.message ?? error);
+  loading.classList.remove('done');
+  loading.classList.add('failed');
+}
+
+// ?seed=3&log-input becomes --seed 3 --log-input.
+function gameArguments() {
+  const args = [];
+  for (const [name, value] of query) {
+    if (pageOptions.has(name)) {
+      continue;
+    }
+
+    args.push(`--${name}`);
+    if (value !== '') {
+      args.push(value);
+    }
+  }
+
+  return args;
+}
+
+// The standard mapping's button for each GamepadButton, in that enum's order: South, East, West, North, the bumpers,
+// Back, Start, Guide, the stick buttons, then the d-pad up, right, down and left.
+const standardButtons = [0, 1, 2, 3, 4, 5, 8, 9, 16, 10, 11, 12, 15, 13, 14];
+
+// Keys the browser keeps: reload, full screen and the developer tools, and anything held with Control or Command.
+function browserKeeps(event) {
+  return event.ctrlKey || event.metaKey || event.code === 'F5' || event.code === 'F11' || event.code === 'F12';
+}
+
+function start(exports) {
+  const web = exports.Super.WebExports;
+  const dom = exports.Super.DomExports;
+  const pad = exports.Super.GamepadExports;
+
+  loading.classList.add('done');
+  canvas.focus();
+
+  const resize = () => {
+    const scale = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    web.Resized(width, height);
+  };
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  // Positions in the canvas's own pixels, which are the game's.
+  const position = event => {
+    const scale = window.devicePixelRatio || 1;
+    return [event.offsetX * scale, event.offsetY * scale];
+  };
+
+  window.addEventListener('keydown', event => {
+    if (browserKeeps(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    dom.KeyDown(event.code, event.repeat);
+    if (event.key.length === 1) {
+      dom.Typed(event.key);
+    }
+  });
+  window.addEventListener('keyup', event => {
+    if (!browserKeeps(event)) {
+      event.preventDefault();
+    }
+
+    dom.KeyUp(event.code);
+  });
+
+  canvas.addEventListener('pointerdown', event => {
+    canvas.focus();
+    if (event.pointerType === 'touch') {
+      dom.TouchDown(event.pointerId, ...position(event));
+    } else {
+      dom.MouseMoved(...position(event));
+      dom.MouseDown(event.button);
+    }
+
+    // Keeps the moves and the release coming when the pointer leaves the canvas. A pointer that is gone by now
+    // can't be captured, which costs only that.
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Nothing to keep.
+    }
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch') {
+      dom.TouchMoved(event.pointerId, ...position(event));
+    } else {
+      dom.MouseMoved(...position(event));
+    }
+  });
+  canvas.addEventListener('pointerup', event => {
+    if (event.pointerType === 'touch') {
+      dom.TouchUp(event.pointerId);
+    } else {
+      dom.MouseUp(event.button);
+    }
+  });
+  canvas.addEventListener('pointercancel', event => {
+    if (event.pointerType === 'touch') {
+      dom.TouchCancelled(event.pointerId);
+    }
+  });
+  canvas.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'touch') {
+      dom.MouseLeft();
+    }
+  });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    dom.Wheel(event.deltaY, event.deltaMode);
+  }, { passive: false });
+
+  window.addEventListener('focus', () => dom.FocusChanged(true));
+  window.addEventListener('blur', () => dom.FocusChanged(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      web.Hidden();
+    } else {
+      web.Shown();
+    }
+  });
+
+  let padName = null;
+  const pollGamepad = () => {
+    const gamepad = navigator.getGamepads?.().find(candidate => candidate && candidate.connected) ?? null;
+    const name = gamepad?.id ?? null;
+    if (name !== padName) {
+      padName = name;
+      pad.Named(name);
+    }
+
+    if (gamepad === null) {
+      pad.Sticks(0, 0, 0, 0);
+      pad.Polled(false, 0, -1, -1);
+      return;
+    }
+
+    const axis = index => gamepad.axes[index] ?? 0;
+    const pressed = index => gamepad.buttons[index]?.pressed ?? false;
+    const trigger = index => (gamepad.buttons[index]?.value ?? 0) * 2 - 1;
+    let bits = 0;
+    standardButtons.forEach((standard, bit) => {
+      if (pressed(standard)) {
+        bits |= 1 << bit;
+      }
+    });
+
+    pad.Sticks(axis(0), axis(1), axis(2), axis(3));
+    pad.Polled(true, bits, trigger(6), trigger(7));
+  };
+
+  const frame = time => {
+    if (failed) {
+      return;
+    }
+
+    try {
+      const before = performance.now();
+      pollGamepad();
+      web.Frame(time);
+      const spent = performance.now() - before;
+      stats.frames++;
+      stats.frameMs += (spent - stats.frameMs) / Math.min(stats.frames, 60);
+    } catch (error) {
+      fail(error);
+      return;
+    }
+
+    if (useTimer) {
+      setTimeout(() => frame(performance.now()), 16);
+    } else {
+      requestAnimationFrame(frame);
+    }
+  };
+
+  if (useTimer) {
+    setTimeout(() => frame(performance.now()), 0);
+  } else {
+    requestAnimationFrame(frame);
+  }
+}
+
+try {
+  const runtime = await dotnet
+    .withModuleConfig({
+      onDownloadResourceProgress: (loaded, total) => {
+        fill.style.width = `${total > 0 ? (100 * loaded) / total : 0}%`;
+      },
+    })
+    .withApplicationArguments(...gameArguments())
+    .create();
+
+  runtime.setModuleImports('super', {
+    // Game.Run calls this once the game is built; the exports are ready by then.
+    start: () => {
+      runtime.getAssemblyExports('Super').then(start).catch(fail);
+    },
+  });
+
+  message.textContent = 'Starting';
+  await runtime.runMain();
+} catch (error) {
+  fail(error);
+}

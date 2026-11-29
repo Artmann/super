@@ -447,6 +447,9 @@ that was about 0.7 s instead of 0.87 s. A publish with no runtime is left as it 
 ReadyToRun needs one. To turn it off, set
 `<PublishReadyToRun>false</PublishReadyToRun>` in the game's project.
 
+`dotnet publish -r browser-wasm` publishes the game as a web page instead, with its content in
+the page's bundle and no ReadyToRun; see [Playing in a browser](web.md).
+
 `Super.targets` also turns off tiered compilation, so the game's code is compiled once, fully
 optimized, instead of quickly first and again once it runs often. The second compilation can
 round a sum differently, and when it happens depends on the clock, so with it on, the same
