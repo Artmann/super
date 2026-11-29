@@ -46,10 +46,10 @@ public sealed class Renderer : IDisposable
     /// Why <see cref="GpuInfo.CanTrace"/> is false for <see cref="Gpu"/>, such as "no VK_KHR_ray_query", or null when
     /// it is true.
     /// </summary>
-    public string? NoTraceReason => FrameParts.SceneStores.Context.Abilities.NoTraceReason;
+    public string? NoTraceReason => FrameParts.SceneStores.Gpu.Abilities.NoTraceReason;
 
     /// <summary>The GPU this renderer draws with: its name, kind and memory, and whether it traces rays.</summary>
-    public GpuInfo Gpu => FrameParts.SceneStores.Context.Gpu;
+    public GpuInfo Gpu => FrameParts.SceneStores.Gpu.Abilities.Info;
 
     /// <summary>How the renderer draws: the quality and cost settings that take effect on the next frame.</summary>
     public RenderSettings Settings => FrameParts.SceneStores.Settings;
@@ -133,7 +133,7 @@ public sealed class Renderer : IDisposable
     public void Dispose()
     {
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
-        stores.Context.WaitIdle();
+        stores.Gpu.Queue.WaitIdle();
         Baking.Background.DropAll();
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {

@@ -1,8 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
-using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -18,18 +16,15 @@ internal sealed class SkySh : IDisposable
     /// <summary>The buffer's size: four coefficients of four floats.</summary>
     public const int Size = 4 * 16;
 
-    private readonly VulkanContext _context;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly BufferId _buffer;
     private readonly ViewId _sky;
     private readonly ComputePass _pass;
     private readonly BindGroupId _group;
 
     /// <param name="sky">The sky cube, which keeps its view for the renderer's life and rests in the shader-read layout.</param>
-    public SkySh((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
+    public SkySh(GpuDevice gpu, ViewId sky)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         _buffer = gpu.CreateBuffer(new BufferDescription(Size, BufferUsage.Storage | BufferUsage.CopySource | BufferUsage.CopyDestination));
         // No sky light until the first projection.
@@ -57,7 +52,7 @@ internal sealed class SkySh : IDisposable
         var bytes = new byte[Size];
         try
         {
-            _gpu.RecordLikeAFrame(_context, list =>
+            _gpu.Queue.SubmitNow(list =>
             {
                 Record(list);
                 list.Copy(_buffer, 0, read, 0, Size);

@@ -40,7 +40,7 @@ internal sealed class EnvironmentSky
             Floor = new Vector3(0.2f),
         });
         Flush();
-        Sh = new SkySh(device, Map.Sky);
+        Sh = new SkySh(device.Gpu, Map.Sky);
     }
 
     /// <summary>The environment's cubes.</summary>
@@ -123,7 +123,7 @@ internal sealed class EnvironmentSky
         if (_pending || Map.Unfinished)
         {
             var baked = Baked;
-            _device.Gpu.RecordLikeAFrame(_device.Context, list => Map.Record(list, baked));
+            _device.Gpu.Queue.SubmitNow(list => Map.Record(list, baked));
             _pending = false;
         }
     }
@@ -149,7 +149,7 @@ internal sealed class EnvironmentSky
         if (sky.Image != Baked.Image)
         {
             // The redraws read the image through descriptor sets that recorded frames may still use.
-            _device.Context.WaitIdle();
+            _device.Gpu.Queue.WaitIdle();
             Map.SetImage(sky.Image is { } next ? _images[next.Index].Cube : null);
         }
 

@@ -158,7 +158,7 @@ public sealed class RendererBaking
     // done, and the view's sky drawn.
     private void SettleForBake(in FrameView view)
     {
-        _stores.Context.WaitIdle();
+        _stores.Gpu.Queue.WaitIdle();
         Background.DropAll();
         _stores.Gpu.Bridge.FlushWrites();
         _sky.Follow(view, view.Off);

@@ -98,7 +98,7 @@ internal sealed class GBuffer : IDisposable
         Mask = Color(MaskFormat, TextureUsage.RenderTarget);
         Depth = new RenderTarget(device.Gpu, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
-        Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Context.CanTrace ? TextureUsage.Storage : 0));
+        Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Gpu.Abilities.CanTrace ? TextureUsage.Storage : 0));
         Picture = new PictureTargets(device.Gpu, extent, display ?? extent);
         Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
         ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);

@@ -25,7 +25,7 @@ internal sealed class BackgroundBakes : IDisposable
 
     public BackgroundBakes((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, RetiredResources retired, BakeJobs jobs, BakeWants wants)
     {
-        _canTrace = device.Context.CanTrace;
+        _canTrace = device.Gpu.Abilities.CanTrace;
         _jobs = jobs;
         _wants = wants;
         Slicer = new BakeSlicer(device.Gpu, ring, retired, jobs.Bakers,

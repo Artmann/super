@@ -75,7 +75,7 @@ internal sealed unsafe class FrameRecorder(
     {
         var stores = parts.SceneStores;
         var retiring = stores.Retired.AfterRecording;
-        var list = stores.Gpu.Bridge.Frames.Begin(stores.Ring.Index, retiring.FreedOthers);
+        var list = stores.Gpu.Queue.BeginFrame(stores.Ring.Index, retiring.FreedOthers);
         // The chunk bakes no copy named this frame are let go once it is done.
         baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.

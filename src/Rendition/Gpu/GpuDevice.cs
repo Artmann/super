@@ -7,13 +7,13 @@ namespace Rendition.Gpu;
 /// </summary>
 internal abstract class GpuDevice : IDisposable
 {
-    /// <summary>
-    /// Whether a render pass can draw to a view of several layers, drawing each layer at once, as the
-    /// cube captures do when they can. WebGPU has no multiview, so there they draw a layer a pass.
-    /// </summary>
-    public bool Multiview { get; }
+    protected GpuDevice(GpuAbilities abilities) => Abilities = abilities;
 
-    protected GpuDevice(bool multiview) => Multiview = multiview;
+    /// <summary>Which GPU this device runs on, and what it can do that another backend might not.</summary>
+    public GpuAbilities Abilities { get; }
+
+    /// <summary>Where frames and one-off work are submitted. Set by the backend's constructor.</summary>
+    public GpuQueue Queue { get; protected init; } = null!;
 
     /// <summary>A texture as <paramref name="description"/> says, ready to be sampled or drawn to through its views.</summary>
     public abstract TextureId CreateTexture(in TextureDescription description);
