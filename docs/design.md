@@ -5249,6 +5249,10 @@ in place into a buffer of its own, one for each frame in flight, with a blend gr
 In stage 1g5g `HeldPicture`, `HistoryCopier`, `OcclusionStage` and `ResolveStage` came off it, once
 the layer could copy one texture into another. The occlusion targets no longer move to be read
 before anything draws them, since layer targets rest ready to sample from the start.
+In stage 1g5h `FinishPass`, `CubeCentres`, `CubeShader`, `EnvironmentCube` and `ReflectionProbes` came
+off it, once the layer moved storage views round each dispatch. `MipDraws` can draw the mips of a
+layer texture, which the environment's cubes use, and the finish pass takes the window's resource
+table instead of its raw set.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5354,7 +5358,12 @@ taps and the light clusters run this way, and the barriers they placed are gone.
 gained a barrier before them they didn't have, which costs little at one dispatch a frame.
 `GroupImage` says how a group uses each image with a `GroupImageUse`: `Sampled`, `Depth` for
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
-`Written` for a storage image the shader writes. Paint's half-size picture rests in `General`
+`Written` for a storage image the shader writes. A `Written` view is bound as it is, with no alias. When the
+layer made its texture to rest anywhere but `General`, such as a cube a compute shader fills and
+later passes sample, the bind group records the view, and each dispatch that sets the group moves
+that mip and those layers to `General` before it and back after it, keeping what they hold. So
+`CubeShader`, the environment cubes and the reflection probes' blur place no moves of their own. A
+view adopted without its image is bound as `General`, and its owner moves it. Paint's half-size picture rests in `General`
 from the moment it is made, so the filter writes it and the composite samples it without a
 move. The exposure meter's buffer and the flare's are made by the layer, and so are their groups,
 which the tonemap, FSR and the flare's draw bind beside their own.
@@ -5574,8 +5583,9 @@ destroys any texture still alive.
 
 ### Mips by drawing
 
-WebGPU has no blits, so every mip chain outside baking is drawn instead, by `MipDraws`. It
-adopts one 2D view of each mip of each layer, and each pass draws a mip with `mip_down.frag`,
+WebGPU has no blits, so every mip chain outside baking is drawn instead, by `MipDraws`. Given
+a layer texture, it makes one 2D view of each mip of each layer on the layer; given a raw image,
+it adopts one of each, and each pass draws a mip with `mip_down.frag`,
 which samples the mip above it linearly at the pixel's centre. That weighs the texels exactly
 as a linear blit does: at even sizes the sample lands between four texels and averages them,
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
@@ -5584,8 +5594,9 @@ An `AdoptedView` carries the `Mip` and `Layer` it covers, and a pass moves only 
 pass draws a mip while the mip above rests ready to be sampled. Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
 as the glass copy of HDR does. The sharpest mip must rest ready to sample before `Play`, so
-each user moves it there by hand from where it was drawn: the mirror from drawing, and the
-reflection capture and the environment cubes from compute's `General`.
+each user of a raw image moves it there by hand from where it was drawn: the mirror from drawing,
+and the reflection capture from compute's `General`. The environment cubes are layer textures, and
+the layer leaves their sharpest mip ready to sample after the dispatch that wrote it.
 
 `CreateSampler` hands back the sampler it made before for the same description. The layer has
 no way to destroy a sampler, and the glass copy's `MipDraws` is made again each resize.

@@ -68,9 +68,9 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     {
         _context = context;
         _cubes = (
-            new EnvironmentCube(context, gpu, ReflectionSize, ReflectionMips),
-            new EnvironmentCube(context, gpu, IrradianceSize, 1),
-            new EnvironmentCube(context, gpu, SkySize, SkyMips));
+            new EnvironmentCube(gpu, ReflectionSize, ReflectionMips),
+            new EnvironmentCube(gpu, IrradianceSize, 1),
+            new EnvironmentCube(gpu, SkySize, SkyMips));
         Sky = _cubes.Sky.CreateView(1);
         _flat = new EnvironmentFlat(gpu, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
 
@@ -87,7 +87,7 @@ internal sealed unsafe class EnvironmentMap : IDisposable
         };
         context.Api.CreateSampler(context.Device, &samplerInfo, null, out Sampler).Check();
         _uniforms = new EnvironmentUniforms(context, gpu);
-        _prefilter = new EnvironmentPrefilter((context, gpu), _uniforms, _cubes, weather);
+        _prefilter = new EnvironmentPrefilter(gpu, _uniforms, _cubes, weather);
     }
 
     /// <summary>The cube level a test reads back.</summary>

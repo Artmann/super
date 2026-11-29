@@ -1,15 +1,14 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// One level of an Rgba16f cube map the GPU layer made, resting ready to sample: its texture, its image, which mip and
-/// that mip's size.
+/// One level of an Rgba16f cube map the GPU layer made, resting ready to sample: its texture, which mip and that mip's
+/// size.
 /// </summary>
-internal readonly record struct CubeLevel(Image Image, int Mip, uint Size, TextureId Texture);
+internal readonly record struct CubeLevel(int Mip, uint Size, TextureId Texture);
 
 /// <summary>
 /// A cube level's average, from the middles of its six faces: the 2 x 2 texels round each middle, which is what a

@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Rendition.Gpu.Vulkan;
+using Rendition.Passes;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -194,6 +196,40 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         {
             int at = row * 256;
             Assert.Equal(new byte[] { 1, (byte)(2 + row), 1, 9, 2, (byte)(2 + row), 1, 9 }, bytes[at..(at + 8)]);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    /// <summary>
+    /// A texture that is drawn to and written by compute rests ready to sample, as an environment cube does, so the
+    /// layer moves the mip a dispatch writes to General and back, keeping the mip below as it was.
+    /// </summary>
+    [Fact]
+    public void A_compute_pass_writes_one_mip_of_a_texture_resting_ready_to_sample()
+    {
+        int errors = gpu.ValidationErrors;
+        var texture = _device.CreateTexture(new TextureDescription(4, 4, GpuFormat.Rgba8Unorm,
+            TextureUsage.RenderTarget | TextureUsage.Storage | TextureUsage.CopySource) { Mips = 2 });
+        var mip = _device.CreateView(texture, new ViewDescription(BaseMip: 1, Mips: 1));
+        using var fill = new ComputePass(_device, "test_fill.comp");
+        var group = _device.CreateBindGroup(fill.Pipeline, 0, [Bind.StorageImage("outputImage", mip)]);
+        var read = _device.CreateBuffer(new BufferDescription(256 * 2, Read));
+
+        Play(_device, list =>
+        {
+            fill.Record(list, [group], MemoryMarshal.AsBytes<float>([1f / 255f, 9f / 255f]), (1, 1, 1));
+            list.Copy(new TextureCopy(texture, Mip: 1, X: 0, Y: 0, Width: 2, Height: 2, FirstLayer: 0, Layers: 1), read, 0, 256);
+        });
+        var bytes = new byte[256 * 2];
+        Assert.False(_device.Read(read, bytes));
+        _device.Bridge.FinishReads();
+        Assert.True(_device.Read(read, bytes));
+
+        for (int row = 0; row < 2; row++)
+        {
+            int at = row * 256;
+            Assert.Equal(new byte[] { 0, (byte)row, 9, 255, 1, (byte)row, 9, 255 }, bytes[at..(at + 8)]);
         }
 
         Assert.Equal(errors, gpu.ValidationErrors);
