@@ -32,8 +32,11 @@ internal sealed unsafe class VulkanPipelines : IDisposable
     /// <summary>The group layouts pipelines share.</summary>
     public VulkanGroupLayouts Layouts { get; }
 
-    /// <inheritdoc cref="GpuDevice.CreateShader"/>
+    /// <inheritdoc cref="GpuDevice.CreateShader(string)"/>
     public ShaderId CreateShader(string name) => new(_shaders.Add(VulkanShader.Load(name)));
+
+    /// <inheritdoc cref="GpuDevice.CreateShader(byte[], ShaderStages, string?)"/>
+    public ShaderId CreateShader(byte[] code, ShaderStages stage, string? name) => new(_shaders.Add(VulkanShader.FromCode(code, stage, name)));
 
     /// <inheritdoc cref="VulkanGpu.CreateSampler"/>
     public SamplerId CreateSampler(in SamplerDescription description)
@@ -82,13 +85,15 @@ internal sealed unsafe class VulkanPipelines : IDisposable
         Span<VertexInputAttributeDescription> attributes = stackalloc VertexInputAttributeDescription[VulkanStates.AttributeCount(vertices)];
         VulkanStates.Fill(vertices, bindings, attributes);
         var depth = description.Depth;
+        var fragment = shaders.Length > 1 ? shaders[1] : null;
 
         // Every state is given, so none of the factory's own choices apply; and so are the override constants,
         // which leaves a shader's defaults alone when there are none, as WebGPU does.
         var pipeline = PipelineFactory.Create(_context, new PipelineDescription
         {
             VertexShader = vertex.Name,
-            FragmentShader = shaders.Length > 1 ? shaders[1].Name : null,
+            FragmentShader = fragment is { Code: null } ? fragment.Name : null,
+            FragmentCode = fragment is { Code: { } code } ? (code, fragment.SourceFile) : null,
             Layout = layout,
             ColorFormats = formats,
             Blends = blends,

@@ -18,6 +18,33 @@ internal sealed record VulkanShader(string Name, ShaderLayout Layout, ShaderStag
         string path = Path.Combine(AppContext.BaseDirectory, "shaders", name + ".layout.spv");
         return new VulkanShader(name, ShaderLayout.FromSpirv(File.ReadAllBytes(path)), stage);
     }
+
+    /// <summary>
+    /// A fragment shader from its compiled code, laid out from that code. Code that is optimized keeps no names, so
+    /// its bindings can only be checked against a lent layout, not bound by name.
+    /// </summary>
+    public static VulkanShader FromCode(byte[] code, ShaderStages stage, string? name)
+    {
+        string shown = name ?? "Shader code";
+        if (stage != ShaderStages.Fragment)
+        {
+            throw new ArgumentException($"'{shown}' is a {stage} shader, and only fragment shaders can be made from code.", nameof(stage));
+        }
+
+        const uint spirvMagic = 0x07230203;
+        if (code.Length < 20 || code.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(code, 0) != spirvMagic)
+        {
+            throw new ArgumentException($"'{shown}' is not compiled SPIR-V code.", nameof(code));
+        }
+
+        return new VulkanShader(shown, ShaderLayout.FromSpirv(code), ShaderStageFlags.FragmentBit) { Code = code, SourceFile = name };
+    }
+
+    /// <summary>The compiled code the shader was made from, or null for one read from the shaders folder.</summary>
+    public byte[]? Code { get; init; }
+
+    /// <summary>The compiled file <see cref="Code"/> came from, for live shader reload to read again, or null.</summary>
+    public string? SourceFile { get; init; }
 }
 
 /// <summary>

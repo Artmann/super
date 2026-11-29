@@ -54,6 +54,8 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override ShaderId CreateShader(string name) => _parts.Made.CreateShader(name);
 
+    public override ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null) => _parts.Made.CreateShader(code, stage, name);
+
     public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => _parts.Made.CreateRender(description);
 
     public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => _parts.Made.CreateCompute(description);

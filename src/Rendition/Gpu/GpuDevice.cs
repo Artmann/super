@@ -76,6 +76,13 @@ internal abstract class GpuDevice : IDisposable
     /// <summary>A compiled shader from the shaders folder, such as <c>tonemap.frag</c>, with the names of its bindings.</summary>
     public abstract ShaderId CreateShader(string name);
 
+    /// <summary>
+    /// A fragment shader from compiled code, such as a material's surface shader. <paramref name="name"/> is the compiled
+    /// file the code came from, such as <c>terrain.frag</c>, for live shader reload to read again, when it has one.
+    /// Throws for code that is not SPIR-V and for any other stage.
+    /// </summary>
+    public abstract ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null);
+
     public abstract PipelineId CreateRenderPipeline(in RenderPipelineDescription description);
 
     public abstract PipelineId CreateComputePipeline(in ComputePipelineDescription description);

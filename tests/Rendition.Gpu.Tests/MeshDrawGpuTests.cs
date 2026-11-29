@@ -239,6 +239,28 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void A_shader_made_from_its_code_draws_as_the_same_shader_made_by_name_does()
+    {
+        using var bench = new Bench(gpu, depth: false);
+        byte[] code = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", "test_mesh.frag.spv"));
+        var fragment = bench.Device.CreateShader(code, ShaderStages.Fragment);
+
+        Assert.Equal(Red, Pixel(bench.DrawCover(_ => { }, fragment: fragment), 32, 32));
+        Assert.Equal(Blue, Pixel(bench.DrawCover(_ => { }, overrides: [1], fragment: fragment), 32, 32));
+        bench.AssertNoValidationErrors();
+    }
+
+    [Fact]
+    public void A_shader_made_from_code_that_is_not_spirv_throws()
+    {
+        using var bench = new Bench(gpu, depth: false);
+
+        var error = Assert.Throws<ArgumentException>(() => bench.Device.CreateShader([1, 2, 3, 4], ShaderStages.Fragment, "broken.frag"));
+
+        Assert.StartsWith("'broken.frag' is not compiled SPIR-V code.", error.Message);
+    }
+
+    [Fact]
     public void A_target_whose_writes_are_off_keeps_what_it_held()
     {
         int errors = gpu.ValidationErrors;
@@ -333,11 +355,12 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
 
         public VulkanGpu Device { get; }
 
-        public PipelineId Pipeline(DepthState? depth = null, CullMode cull = CullMode.None, ReadOnlySpan<uint> overrides = default) =>
+        public PipelineId Pipeline(
+            DepthState? depth = null, CullMode cull = CullMode.None, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default) =>
             Device.CreateRenderPipeline(new RenderPipelineDescription
             {
                 VertexShader = Device.CreateShader("test_mesh.vert"),
-                FragmentShader = Device.CreateShader("test_mesh.frag"),
+                FragmentShader = fragment.Value == 0 ? Device.CreateShader("test_mesh.frag") : fragment,
                 Targets = [new ColorTargetState(GpuFormat.Rgba8Unorm)],
                 Vertices =
                 [
@@ -383,9 +406,9 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
         }
 
         /// <summary>Draws a red cover over the screen with <paramref name="before"/> recorded first.</summary>
-        public byte[] DrawCover(Action<CommandList> before, ReadOnlySpan<uint> overrides = default)
+        public byte[] DrawCover(Action<CommandList> before, ReadOnlySpan<uint> overrides = default, ShaderId fragment = default)
         {
-            var pipeline = Pipeline(overrides: overrides);
+            var pipeline = Pipeline(overrides: overrides, fragment: fragment);
             var vertices = Buffer<Vector3>(FacingCover, BufferUsageFlags.VertexBufferBit);
             var instances = Buffer<Instance>([new(Vector2.Zero, Red)], BufferUsageFlags.VertexBufferBit);
             return Draw(commands =>

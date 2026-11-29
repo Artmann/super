@@ -79,7 +79,13 @@ internal sealed class ShaderLayout
                 name = module.Names.GetValueOrDefault(type) ?? "";
             }
 
-            byName[name] = new ShaderBinding(set, number, kind, count);
+            // Optimized code keeps no names, so such a binding goes by where it is, which no name a shader gives can be.
+            if (name.Length == 0)
+            {
+                name = $"(group {set}, binding {number})";
+            }
+
+            byName[name] =new ShaderBinding(set, number, kind, count);
         }
 
         return new ShaderLayout(byName, constantsSize);
