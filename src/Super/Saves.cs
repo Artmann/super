@@ -13,9 +13,6 @@ public sealed class Saves
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, IncludeFields = true };
 
-    // Characters no file system takes in a name, so a slot works the same on every platform.
-    private static readonly char[] NotInNames = ['<', '>', ':', '"', '\\', '|', '?', '*'];
-
     private readonly Lock _lock = new();
     private readonly TextWriter _warnings;
 
@@ -143,8 +140,8 @@ public sealed class Saves
         {
             string? problem = part.Length == 0 ? "is empty"
                 : part is "." or ".." ? "can't be . or .."
-                : part.IndexOfAny(NotInNames) >= 0 || part.Any(char.IsControl)
-                    ? $"can't hold {string.Join(' ', NotInNames)} or control characters"
+                : UserData.HasUnsafeCharacter(part)
+                    ? $"can't hold {UserData.NotInNamesText} or control characters"
                 : null;
             if (problem is not null)
             {

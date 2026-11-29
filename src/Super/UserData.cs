@@ -18,6 +18,9 @@ public sealed class UserData
     // Characters no file system takes in a folder name, so an id stays the same on every platform.
     private static readonly char[] NotInNames = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
+    /// <summary>The characters a name can't hold, spelled out for an error message.</summary>
+    internal static readonly string NotInNamesText = string.Join(' ', NotInNames);
+
     private readonly Lock _lock = new();
     private readonly Dictionary<Type, object> _loaded = [];
     private readonly Dictionary<string, Type> _names = [];
@@ -124,6 +127,9 @@ public sealed class UserData
         return string.Join(' ', kept.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim('.', ' ');
     }
 
+    /// <summary>Whether a name holds a character no file system takes, or a control character.</summary>
+    internal static bool HasUnsafeCharacter(string name) => name.IndexOfAny(NotInNames) >= 0 || name.Any(char.IsControl);
+
     internal static void CheckId(string gameId)
     {
         if (string.IsNullOrWhiteSpace(gameId) || gameId.Trim('.').Length == 0)
@@ -131,10 +137,10 @@ public sealed class UserData
             throw new ArgumentException($"A game id must name a folder, so '{gameId}' won't do. Set GameOptions.Id to something like \"reef\".");
         }
 
-        if (gameId.IndexOfAny(NotInNames) >= 0 || gameId.Any(char.IsControl) || gameId != gameId.Trim())
+        if (HasUnsafeCharacter(gameId) || gameId != gameId.Trim())
         {
             throw new ArgumentException(
-                $"The game id '{gameId}' can't be a folder name. Leave out {string.Join(' ', NotInNames)} and spaces at the ends.");
+                $"The game id '{gameId}' can't be a folder name. Leave out {NotInNamesText} and spaces at the ends.");
         }
     }
 
