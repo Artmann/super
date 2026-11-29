@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -46,10 +47,10 @@ internal sealed class CloudStage : IDisposable
     }
 
     /// <summary>The clouds' shadow map, or a texel that lets all the light through until it's made.</summary>
-    public ImageView Shadow => _targets?.Shadow.View ?? _standIns.Shadow.View;
+    public ViewId Shadow => _targets?.Shadow.Id ?? _standIns.Shadow.Id;
 
     /// <summary>The clouds' half-size picture, or a texel that shows no cloud until it's made.</summary>
-    public ImageView Picture => _targets?.Picture.View ?? _standIns.Picture.View;
+    public ViewId Picture => _targets?.Picture.Id ?? _standIns.Picture.Id;
 
     /// <summary>Whether last frame drew the clouds, so their picture can be carried on.</summary>
     public bool HistoryReady { get; private set; }
@@ -79,7 +80,7 @@ internal sealed class CloudStage : IDisposable
     public int Builds { get; private set; }
 
     /// <summary>Points the march at the physical sky's sky-view table, which it takes the sky's light from.</summary>
-    public void SetSources(ImageView skyView) => _passes.SetSources(skyView);
+    public void SetSources(ViewId skyView) => _passes.SetSources(skyView);
 
     /// <summary>
     /// Fills the clouds' part of the frame block, and decides whether this frame draws them and their shadow.
@@ -114,14 +115,14 @@ internal sealed class CloudStage : IDisposable
     /// the sky's tables are drawn, and before the volumetric fog and the lighting pass, which read the shadow map and
     /// the picture.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         if (!_frame.Drawn || _targets is null)
         {
             return;
         }
 
-        _passes.Record(cmd, frameSet, _targets, _history.Current, _frame.Shadowed);
+        _passes.Record(list, frameSet, _targets, _history.Current, _frame.Shadowed);
         _history = (1 - _history.Current, (_history.Subpixel + 1) & 3);
         HistoryReady = true;
     }

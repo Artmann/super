@@ -42,6 +42,37 @@ public sealed class ReflectionProbeGpuTests(GpuFixture gpu)
         }
     }
 
+    // The browser has no multiview, so each face is drawn in a pass of its own, and the mirror must show the same.
+    [Fact]
+    public void Drawn_a_face_a_pass_a_probe_shows_the_same_picture_as_in_one_pass()
+    {
+        var once = Reflected(gpu);
+        using var single = new GpuFixture(disableRayTracing: false, disableMultiview: true);
+        var faces = Reflected(single);
+
+        Assert.True(Redness(faces) > 40f, $"A face a pass the mirror is {TestPixels.Show(faces)}.");
+        Assert.True(Vector3.Distance(once, faces) < 4f, $"In one pass the mirror is {TestPixels.Show(once)}, a face a pass {TestPixels.Show(faces)}.");
+    }
+
+    // The mirror's colour with the red probe placed, on the renderer given, with no validation messages.
+    private static Vector3 Reflected(GpuFixture on)
+    {
+        var tests = new ReflectionProbeGpuTests(on);
+        int errors = on.ValidationErrors;
+        using var scene = new Scene(on);
+        try
+        {
+            tests.Place(scene, Probe(RoomMin, RoomMax), scene.RedWall);
+            var reflected = tests.Mirror(scene, scene.RedWall);
+            Assert.Equal(errors, on.ValidationErrors);
+            return reflected;
+        }
+        finally
+        {
+            on.Renderer.Reflections.Clear();
+        }
+    }
+
     [Fact]
     public void An_updated_probe_shows_the_new_picture_and_no_frame_waits_for_the_GPU()
     {

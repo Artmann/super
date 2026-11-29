@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
@@ -13,7 +14,7 @@ internal readonly record struct PlannedCapture(Vector3 Position, float Environme
 
 /// <summary>
 /// Draws the scene round one reflection probe into the six faces of a <see cref="ReflectionCaptureCube"/> in one
-/// multiview pass, as <see cref="ProbeCapturePass"/> does for light probes, lit as reflection_capture.frag says. It is
+/// multiview pass or a pass a face, as <see cref="ProbeCapturePass"/> does for light probes, lit as reflection_capture.frag says. It is
 /// all recorded into the frame, so a capture never waits for the GPU. The sun's shadow comes from a map of its own round
 /// the probe's box. Like the light probes' capture it leaves out ghosts, skinned and swimming things and glass, draws
 /// what sways at rest, and runs no surface shader: each material shows its own colour and glow.
@@ -31,11 +32,9 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     public const float SunShadowReach = 2f;
 
     private readonly VulkanContext _context;
-    private readonly ResourceTable _resources;
+    private readonly VulkanGpu _gpu;
     private readonly CaptureScene _scene;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
     private readonly CubeCapture _faces;
@@ -43,49 +42,25 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     private readonly ProbeSunShadow _sun;
     private PlannedCapture _planned;
 
-    /// <summary>Makes the pass, its capture cube and its sun shadow map. See <see cref="ReflectionCaptureCube"/> for <paramref name="sky"/>.</summary>
+    /// <summary>Makes the pass, its capture cube and its sun shadow map. It lights with <paramref name="reads"/>' linear and compare samplers; see <see cref="ReflectionCaptureCube"/> for its sky.</summary>
     public ReflectionCapturePass(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, CaptureScene scene,
-        ImageView sky)
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, CaptureScene scene,
+        (ViewId Sky, (SamplerId Linear, SamplerId Shadow) Samplers) reads)
     {
         var context = device.Context;
         _context = context;
-        _resources = resources;
+        _gpu = device.Gpu;
         _scene = scene;
-        Cube = new ReflectionCaptureCube(device, sky);
+        Cube = new ReflectionCaptureCube(device, reads.Sky);
         var materials = resources.Materials;
         _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
-        _setLayout = context.CreateSetLayout(LitCaptureSet.Bindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 4));
-        _set = context.AllocateSet(_pool, _setLayout);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _setLayout],
-            new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeCapturePass.ProbeConstants))));
-        _faces = new CubeCapture(context, _list, resources, _pipelines, new Extent2D(ProbeCubes.FaceSize, ProbeCubes.FaceSize));
+        _lights = new LitCaptureGroup(device.Gpu, reads.Samplers, "captureSunShadow", environment: true);
+        _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
+        _faces = new CubeCapture(resources, _pipelines);
 
-        if (!context.Abilities.Multiview)
-        {
-            return;
-        }
-
-        var description = new PipelineDescription
-        {
-            VertexShader = "probe_capture.vert",
-            FragmentShader = "reflection_capture.frag",
-            Layout = _list.Layout,
-            ColorFormats = [GBuffer.HdrFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = ProbeCapturePass.CaptureAttributes,
-            ViewMask = 0x3F,
-        };
-        var culled = PipelineFactory.Create(context, description);
-        _pipelines.Add(_list.Adopt(
-            culled, PipelineFactory.Create(context, description with { TwoSided = true })));
+        _pipelines.Add(ProbeCapturePass.CapturePipelines(device.Gpu, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
     }
-
-    /// <summary>Whether the GPU can draw a capture: it needs six views at once.</summary>
-    public bool Supported => _pipelines.Count > 0;
 
     /// <summary>The cube the capture is drawn into, which the blur reads.</summary>
     public ReflectionCaptureCube Cube { get; }
@@ -95,13 +70,10 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
 
     /// <summary>
     /// Points the capture at the light probes' atlases and the environment's irradiance, for the soft light, and at its
-    /// own sun shadow map through <paramref name="shadowSampler"/>. Call again whenever any is made anew.
+    /// own sun shadow map. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo environment, Sampler shadowSampler)
-    {
-        var sunShadow = new DescriptorImageInfo(shadowSampler, _sun.View, ImageLayout.ShaderReadOnlyOptimal);
-        LitCaptureSet.Write(_context, _set, new LitCaptureTextures(irradiance, depth, sunShadow, environment));
-    }
+    public void WriteSet(ViewId irradiance, ViewId depth, ViewId environment) =>
+        _lights.Write(new LitCaptureTextures(irradiance, depth, _sun.Id, environment));
 
     /// <summary>
     /// Plans a capture from <paramref name="probe"/>'s position under <paramref name="view"/>'s sky: picks the draws it
@@ -125,31 +97,26 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     /// Records the capture <see cref="Plan"/> planned: the sun's map, the six faces, then the sky and the mips. It leaves
     /// <see cref="ReflectionCaptureCube.CubeView"/> ready for compute shaders to sample.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    public void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
-        var api = _context.Api;
-        _sun.Record(api, cmd, _scene.Shadows, frameSet, new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances));
-        Cube.RecordStart(cmd);
+        var scene = new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances);
+        _sun.Record((_context.Api, _gpu), list, _scene.Shadows, frameSet, scene);
+        Cube.RecordStart(list);
 
-        _faces.Begin(cmd, Cube.Faces, Cube.Depth, Vector4.Zero);
-        var sets = stackalloc DescriptorSet[] { frameSet, _resources.Set, _set };
-        api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Graphics, _list.Layout, 0, 3, sets, 0, null);
-        var probe = new ProbeCapturePass.ProbeConstants { Probe = new Vector4(_planned.Position, 1f) };
-        api.CmdPushConstants(cmd, _list.Layout, SceneDraws.PushStages, (uint)sizeof(SceneDraws.DrawConstants),
-            (uint)sizeof(ProbeCapturePass.ProbeConstants), &probe);
+        var target = _list.Begin(list);
+        var shot = new CubeShot(_planned.Position, Vector4.Zero, _gpu.Bridge.Adopt(frameSet), _lights.Id);
         int[] kept = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         _kept.CopyTo(kept);
-        _faces.Draw(cmd, draws, kept.AsSpan(0, _kept.Count), _scene.Meshes, instances);
+        _faces.Record(target, Cube.Views, shot, scene, kept.AsSpan(0, _kept.Count));
         System.Buffers.ArrayPool<int>.Shared.Return(kept);
-        api.CmdEndRendering(cmd);
 
-        Cube.RecordFinish(cmd, _planned.EnvironmentIntensity);
+        Cube.RecordFinish(list, _planned.EnvironmentIntensity);
     }
 
     public void Dispose()
     {
         _list.Dispose();
-        _context.DestroySets(_pool, _setLayout);
+        _lights.Dispose();
         Cube.Dispose();
         _sun.Dispose();
     }

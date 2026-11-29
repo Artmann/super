@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -38,8 +39,8 @@ internal sealed class PlanarStage : IDisposable
         _targets = new MirrorTargets(device, new Extent2D(1, 1));
     }
 
-    /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips.</summary>
-    public ImageView View => _targets.View;
+    /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips, as the layer knows them.</summary>
+    public ViewId Id => _targets.Id;
 
     /// <summary>
     /// The height a frame mirrors at: its own plane, or with none the puddles' level while they're on, or null for no
@@ -141,26 +142,25 @@ internal sealed class PlanarStage : IDisposable
 
     /// <summary>
     /// Points the mirror at the light probes' atlases and the environment's irradiance, for the soft light, and at the
-    /// sun's cascades. Call again whenever any is made anew.
+    /// sun's cascades. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo sunShadow, DescriptorImageInfo environment) =>
-        _pipeline.WriteSet(irradiance, depth, sunShadow, environment);
+    public void WriteSet(in LitCaptureTextures textures) => _pipeline.WriteSet(textures);
 
     /// <summary>
     /// Draws the mirror picture and halves it into its mips, when the frame has a mirror, and leaves the picture ready
     /// for the lighting pass to sample either way. After the shadow maps and the light probes, which it reads.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, DescriptorSet frameSet, InstanceBuffer instances)
     {
         if (_mirror is null)
         {
-            _targets.LayOutUnused(cmd);
+            _targets.LayOutUnused(list);
             return;
         }
 
-        _targets.Ready(cmd);
-        _pipeline.Draw(cmd, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
-        _targets.Finish(cmd);
+        _targets.Ready(list);
+        _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
+        _targets.Finish(list);
     }
 
     public void Dispose()

@@ -10,12 +10,13 @@ namespace Rendition.Gpu.Vulkan;
 /// draw needs them, so they can be set before or after the pipeline, as in WebGPU.
 /// </summary>
 internal sealed unsafe class VulkanPlayer(
-    Vk api, (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) resources, IdTable<VulkanPipeline> pipelines,
+    (Vk Api, VulkanTargets Targets) device, (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) resources, IdTable<VulkanPipeline> pipelines,
     (VulkanBindGroups Groups, VulkanQuerySets Queries) sets, VulkanCopies copies)
 {
     private const int MaxGroups = 8;
 
-    private readonly VulkanTargets _targets = new(api, resources.Views);
+    private readonly Vk _api = device.Api;
+    private readonly VulkanTargets _targets = device.Targets;
     private readonly BindGroupId[] _bound = new BindGroupId[MaxGroups];
     private int _unbound;
     private VulkanPipeline? _pipeline;
@@ -51,7 +52,7 @@ internal sealed unsafe class VulkanPlayer(
                 return 1;
             case Command.SetPipeline:
                 _pipeline = pipelines[words[1]];
-                api.CmdBindPipeline(cmd, _pipeline.BindPoint, _pipeline.Pipeline);
+                _api.CmdBindPipeline(cmd, _pipeline.BindPoint, _pipeline.Pipeline);
                 _unbound = (1 << MaxGroups) - 1;
                 return 2;
             case Command.SetBindGroup:
@@ -62,7 +63,7 @@ internal sealed unsafe class VulkanPlayer(
                 return SetConstants(cmd, words);
             case Command.Draw:
                 BindGroups(cmd);
-                api.CmdDraw(cmd, (uint)words[1], (uint)words[2], (uint)words[3], (uint)words[4]);
+                _api.CmdDraw(cmd, (uint)words[1], (uint)words[2], (uint)words[3], (uint)words[4]);
                 return 5;
             default:
                 return StepGeometry(cmd, command, words);
@@ -77,28 +78,28 @@ internal sealed unsafe class VulkanPlayer(
             case Command.SetVertexBuffer:
                 var vertices = resources.Buffers[words[2]].Buffer;
                 ulong offset = (ulong)words[3];
-                api.CmdBindVertexBuffers(cmd, (uint)words[1], 1, &vertices, &offset);
+                _api.CmdBindVertexBuffers(cmd, (uint)words[1], 1, &vertices, &offset);
                 return 4;
             case Command.SetIndexBuffer:
-                api.CmdBindIndexBuffer(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], IndexType.Uint32);
+                _api.CmdBindIndexBuffer(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], IndexType.Uint32);
                 return 3;
             case Command.DrawIndexed:
                 BindGroups(cmd);
-                api.CmdDrawIndexed(cmd, (uint)words[1], (uint)words[2], (uint)words[3], words[4], (uint)words[5]);
+                _api.CmdDrawIndexed(cmd, (uint)words[1], (uint)words[2], (uint)words[3], words[4], (uint)words[5]);
                 return 6;
             case Command.DrawIndirect:
                 BindGroups(cmd);
-                api.CmdDrawIndirect(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], 1, 16);
+                _api.CmdDrawIndirect(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], 1, 16);
                 return 3;
             case Command.SetViewport:
                 var viewport = new Viewport(
                     BitConverter.Int32BitsToSingle(words[1]), BitConverter.Int32BitsToSingle(words[2]),
                     BitConverter.Int32BitsToSingle(words[3]), BitConverter.Int32BitsToSingle(words[4]), 0f, 1f);
-                api.CmdSetViewport(cmd, 0, 1, &viewport);
+                _api.CmdSetViewport(cmd, 0, 1, &viewport);
                 return 5;
             case Command.SetScissor:
                 var scissor = new Rect2D(new Offset2D(words[1], words[2]), new Extent2D((uint)words[3], (uint)words[4]));
-                api.CmdSetScissor(cmd, 0, 1, &scissor);
+                _api.CmdSetScissor(cmd, 0, 1, &scissor);
                 return 5;
             default:
                 return StepCompute(cmd, command, words);
@@ -113,7 +114,7 @@ internal sealed unsafe class VulkanPlayer(
             case Command.BeginComputePass:
                 // Vulkan has no compute pass to begin. What drew before is done and seen before the pass reads or
                 // writes, and Dispatch keeps each dispatch's writes in order, as WebGPU promises.
-                api.MemoryBarrier(cmd, Before, Within);
+                _api.MemoryBarrier(cmd, Before, Within);
                 _computing = true;
                 return 1;
             case Command.Dispatch:
@@ -149,18 +150,18 @@ internal sealed unsafe class VulkanPlayer(
 
     private int SetConstants(CommandBuffer cmd, ReadOnlySpan<int> words)
     {
-        int bytes = words[1];
+        var (offset, bytes) = (words[1], words[2]);
         if (_pipeline is null)
         {
             throw new InvalidOperationException("SetConstants came before any SetPipeline.");
         }
 
-        fixed (int* data = words[2..])
+        fixed (int* data = words[3..])
         {
-            api.CmdPushConstants(cmd, _pipeline.Layout, _pipeline.ConstantStages, 0, (uint)bytes, data);
+            _api.CmdPushConstants(cmd, _pipeline.Layout, _pipeline.ConstantStages, (uint)offset, (uint)bytes, data);
         }
 
-        return 2 + (bytes + 3) / 4;
+        return 3 + (bytes + 3) / 4;
     }
 
     private void BindGroups(CommandBuffer cmd)
@@ -175,7 +176,7 @@ internal sealed unsafe class VulkanPlayer(
             if ((_unbound & (1 << group)) != 0 && _bound[group].Value != 0)
             {
                 var set = sets.Groups[_bound[group]];
-                api.CmdBindDescriptorSets(cmd, _pipeline.BindPoint, _pipeline.Layout, (uint)group, 1, &set, 0, null);
+                _api.CmdBindDescriptorSets(cmd, _pipeline.BindPoint, _pipeline.Layout, (uint)group, 1, &set, 0, null);
             }
         }
 
@@ -208,16 +209,16 @@ internal sealed unsafe class VulkanPlayer(
     private void Dispatch(CommandBuffer cmd, ReadOnlySpan<int> words)
     {
         BindGroups(cmd);
-        api.CmdDispatch(cmd, (uint)words[1], (uint)words[2], (uint)words[3]);
-        api.MemoryBarrier(cmd, (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit), Users);
+        _api.CmdDispatch(cmd, (uint)words[1], (uint)words[2], (uint)words[3]);
+        _api.MemoryBarrier(cmd, (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit), Users);
     }
 
     private void ClearBuffer(CommandBuffer cmd, ReadOnlySpan<int> words)
     {
         var buffer = resources.Buffers[words[1]];
-        api.MemoryBarrier(cmd, Users, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit));
-        api.CmdFillBuffer(cmd, buffer.Buffer, (ulong)words[2], (ulong)words[3], 0);
-        api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Users);
+        _api.MemoryBarrier(cmd, Users, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit));
+        _api.CmdFillBuffer(cmd, buffer.Buffer, (ulong)words[2], (ulong)words[3], 0);
+        _api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Users);
     }
 
 }

@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
@@ -16,6 +17,7 @@ internal sealed unsafe class BlendStage
     private readonly DescriptorKit _kit;
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
+    private readonly VulkanGpu _gpu;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
     private readonly TransparentPass _transparentPass;
@@ -31,12 +33,13 @@ internal sealed unsafe class BlendStage
     {
         var context = device.Context;
         _api = context.Api;
+        _gpu = device.Gpu;
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
-        _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count);
-        _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, sources.Environment, sources.Probes);
-        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingSetLayout);
+        _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
+        _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
+        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingGroup);
     }
 
     /// <summary>
@@ -65,16 +68,17 @@ internal sealed unsafe class BlendStage
     /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
-        (InstanceBuffer Instances, LightProbes Probes, DescriptorSet LightingSet) lit)
+        CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
+        (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
+        var cmd = _gpu.Native(list);
         _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
         _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
-        _transparentPass.Record(cmd, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
+        _transparentPass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
 
         // With the probes off there are no spheres, and no atlases to read.
@@ -88,32 +92,32 @@ internal sealed unsafe class BlendStage
                 spheres += (uint)(x * y * z);
             }
 
-            _probeDebugPass.Record(cmd, targets, frameSet, lit.LightingSet, spheres);
+            _probeDebugPass.Record(list, targets, frameSet, lit.LightingGroup, spheres);
         }
 
-        _api.EndColorTarget(cmd, targets.Hdr.Image);
-        _timer.Mark(cmd);
+        _api.EndColorTarget(_gpu.Native(list), targets.Hdr.Image);
+        _timer.Mark(list);
     }
 
     /// <summary>
     /// Points glass and particles at the targets. They read depth while it's also attached for glass to test against,
     /// and particles are lit by the sun's shadow and the environment.
     /// </summary>
-    public void WriteTargets(GBuffer targets, ImageView sunShadow, EnvironmentMap environment)
+    public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment)
     {
-        var testedDepth = new DescriptorImageInfo(_kit.NearestSampler, targets.Depth.View, ImageLayout.DepthReadOnlyOptimal);
-        _transparentPass.WriteTargets(new(_kit.MipSampler, targets.SceneColor.View, ImageLayout.ShaderReadOnlyOptimal), testedDepth);
-
+        _transparentPass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest));
         _particlePass.WriteTargets(
-            testedDepth,
-            new(_kit.ShadowSampler, sunShadow, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Irradiance, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Reflections, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, environment.Background, ImageLayout.ShaderReadOnlyOptimal));
+        [
+            new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),
+            new GroupImage("shadowCompareTexture", sunShadow, _kit.Shadow),
+            ("irradianceTexture", environment.Irradiance),
+            ("reflectionTexture", environment.Reflections),
+            ("backgroundTexture", environment.Background),
+        ]);
     }
 
     /// <summary>Points glass at the reflection probes' cubes after their array grew.</summary>
-    public void WriteProbes(Sampler sampler, ImageView cubes) => _transparentPass.WriteProbes(sampler, cubes);
+    public void WriteProbes(ViewId cubes) => _transparentPass.WriteProbes(cubes);
 
     public void Dispose()
     {

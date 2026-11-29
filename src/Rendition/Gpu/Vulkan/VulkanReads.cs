@@ -3,7 +3,7 @@ using Silk.NET.Vulkan;
 namespace Rendition.Gpu.Vulkan;
 
 /// <summary>
-/// The reads <see cref="GpuDevice.ReadBuffer"/> asked for, on Vulkan, where a buffer the CPU reads is mapped for its
+/// The reads <see cref="GpuDevice.Read(BufferId, Span{byte})"/> asked for, on Vulkan, where a buffer the CPU reads is mapped for its
 /// whole life. A read asked for while a frame is recorded covers that frame: the frame's submit tags it with the frame's
 /// slot and fence, and it ends once that fence is signalled, as a WebGPU map ends once the GPU is done, or when the wait
 /// for that slot's fence comes round. Until the bytes are taken nothing may copy into the buffer, as on the web, where
@@ -92,7 +92,7 @@ internal sealed class VulkanReads(Func<Fence, bool> signalled)
         int at = IndexOf(id);
         if (at >= 0 && _reads[at].Stage != Stage.Asked)
         {
-            throw new InvalidOperationException($"Buffer {id} is being read; copy into it again once ReadBuffer has returned true.");
+            throw new InvalidOperationException($"Buffer {id} is being read; copy into it again once Read has returned true.");
         }
     }
 

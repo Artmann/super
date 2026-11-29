@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using Rendition.Passes;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -88,7 +87,7 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
     public BufferId Buffer { get; }
 
     /// <summary>The physical sky's sky-view table, ready to sample in General after a <see cref="Write"/>.</summary>
-    public ImageView SkyView => _atmosphere.SkyView;
+    public ViewId SkyView => _atmosphere.SkyView;
 
     /// <summary>Keeps the bands and panels for the next <see cref="Write"/>. Nothing reaches the GPU yet.</summary>
     public void Set(in EnvironmentDescription description)
@@ -137,7 +136,7 @@ internal sealed unsafe class EnvironmentUniforms : IDisposable
     }
 
     /// <summary>Records the physical sky's tables for this clear sky, and makes compute shaders wait for them.</summary>
-    public void RecordSky(CommandBuffer cmd, in SkySun sky) => _atmosphere.Record(cmd, sky);
+    public void RecordSky(CommandList list, in SkySun sky) => _atmosphere.Record(list, sky);
 
     public void Dispose()
     {

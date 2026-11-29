@@ -19,6 +19,7 @@ internal sealed unsafe class MirrorTargets : IDisposable
     private const uint Layers = 2;
 
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly RenderTarget _color;
     private readonly RenderTarget _depth;
 
@@ -33,32 +34,34 @@ internal sealed unsafe class MirrorTargets : IDisposable
     {
         var context = device.Context;
         _context = context;
+        _gpu = device.Gpu;
         Extent = extent;
         uint mips = Math.Min(MaxMips, (uint)Math.Log2(Math.Max(extent.Width, extent.Height)) + 1);
         _color = new RenderTarget(context, GBuffer.HdrFormat, extent,
             ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit,
             layers: Layers, mips: mips);
+        Id = _gpu.Bridge.Adopt(_color.View);
         _depth = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
         _mips = new MipDraws(device.Gpu, context, new MipImage(_color.Image, GpuFormat.Rgba16Float, extent, mips, Layers));
     }
 
     public Extent2D Extent { get; }
 
-    /// <summary>Both layers with their mips, as the lighting pass samples them.</summary>
-    public ImageView View => _color.View;
+    /// <summary>Both layers with their mips, as the lighting pass samples them, adopted into the layer.</summary>
+    public ViewId Id { get; }
 
     /// <summary>The picture's mip count.</summary>
     public uint Mips => _color.Mips;
 
     /// <summary>Lays the picture out for sampling, once, for a frame that draws nothing into it.</summary>
-    public void LayOutUnused(CommandBuffer cmd)
+    public void LayOutUnused(CommandList list)
     {
         if (_laidOut)
         {
             return;
         }
 
-        _context.Api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined,
+        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined,
             ImageLayout.ShaderReadOnlyOptimal) { MipCount = _color.Mips, LayerCount = Layers },
             (SampledStage, SampledAccess), (SampledStage, SampledAccess));
         _laidOut = true;
@@ -74,9 +77,9 @@ internal sealed unsafe class MirrorTargets : IDisposable
     /// Moves both layers' first mip and the depth to drawing. They stay with this class rather than the GPU layer,
     /// because two views of one image are drawn at once and the picture goes on to be halved into its mips.
     /// </summary>
-    public void Ready(CommandBuffer cmd)
+    public void Ready(CommandList list)
     {
-        var api = _context.Api;
+        var (api, cmd) = (_context.Api, _gpu.Native(list));
         api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined,
             ImageLayout.ColorAttachmentOptimal) { LayerCount = Layers }, (SampledStage, SampledAccess), (ColorStage, ColorWrite));
         api.Transition(cmd, new ImageTransition(_depth.Image, ImageAspectFlags.DepthBit, ImageLayout.Undefined,
@@ -84,18 +87,19 @@ internal sealed unsafe class MirrorTargets : IDisposable
     }
 
     /// <summary>Halves both layers down their mips once drawing has ended, leaving the picture ready to sample.</summary>
-    public void Finish(CommandBuffer cmd)
+    public void Finish(CommandList list)
     {
         // The first mip goes to resting, as the GPU layer expects, so the draws can halve it.
-        _context.Api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal,
+        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal,
             ImageLayout.ShaderReadOnlyOptimal) { LayerCount = Layers }, (ColorStage, ColorWrite), (SampledStage, SampledAccess));
-        _mips.Play(cmd);
+        _mips.Record(list);
         _laidOut = true;
     }
 
     public void Dispose()
     {
         _mips.Dispose();
+        _gpu.Bridge.Release(Id);
         _color.Dispose();
         _depth.Dispose();
     }

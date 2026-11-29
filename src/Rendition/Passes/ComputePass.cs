@@ -1,6 +1,4 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -13,23 +11,13 @@ internal sealed class ComputePass : IDisposable
     private readonly GpuDevice _device;
 
     /// <summary>
-    /// A pass running <paramref name="shader"/>, such as <c>exposure.comp</c>. Until every pass has moved,
-    /// <paramref name="borrowed"/> lends the set layouts of groups an old pass fills, as it does for
-    /// <see cref="FullscreenPass"/>.
+    /// A pass running <paramref name="shader"/>, such as <c>exposure.comp</c>, with the shared group layouts in
+    /// <paramref name="layouts"/>, as <see cref="FullscreenPass"/> takes them.
     /// </summary>
-    public ComputePass(GpuDevice device, string shader, ReadOnlySpan<DescriptorSetLayout> borrowed = default)
+    public ComputePass(GpuDevice device, string shader, ReadOnlySpan<GroupLayoutId> layouts = default)
     {
         _device = device;
-        var description = new ComputePipelineDescription { Shader = device.CreateShader(shader) };
-        if (borrowed.IsEmpty)
-        {
-            Pipeline = device.CreateComputePipeline(description);
-        }
-        else
-        {
-            var vulkan = device as VulkanGpu ?? throw new ArgumentException("Only the Vulkan backend can borrow set layouts.", nameof(borrowed));
-            Pipeline = vulkan.CreateComputePipeline(description, borrowed);
-        }
+        Pipeline = device.CreateComputePipeline(new ComputePipelineDescription { Shader = device.CreateShader(shader), Groups = layouts });
     }
 
     /// <summary>The pass's pipeline, which its bind groups are made for.</summary>

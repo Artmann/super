@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace Rendition.Gpu.Tests;
 
-/// <summary>Buffers read back with <see cref="GpuDevice.ReadBuffer"/>, which ends once the frame it was asked for in has run.</summary>
+/// <summary>Buffers read back with <see cref="GpuDevice.Read(BufferId, Span{byte})"/>, which ends once the frame it was asked for in has run.</summary>
 [Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
@@ -25,11 +25,11 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var read = Copied(_device);
         using var fence = new TestFence(gpu.Context, signalled: false);
 
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
         _device.Bridge.Submitted(slot: 1, fence.Handle);
         _device.Bridge.Finished(slot: 1);
 
-        Assert.True(_device.ReadBuffer(read, _bytes));
+        Assert.True(_device.Read(read, _bytes));
         Assert.Equal(Pattern(Size), _bytes);
         Assert.Equal(errors, gpu.ValidationErrors);
     }
@@ -40,18 +40,18 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var read = Copied(_device);
         using var fence = new TestFence(gpu.Context, signalled: false);
 
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
         // Another slot's frame finishing says nothing about this one.
         _device.Bridge.Finished(slot: 0);
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
         _device.Bridge.Submitted(slot: 1, fence.Handle);
         _device.Bridge.Finished(slot: 0);
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
 
         _device.Bridge.Finished(slot: 1);
-        Assert.True(_device.ReadBuffer(read, _bytes));
+        Assert.True(_device.Read(read, _bytes));
         // The read has ended, so the next call asks again.
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
     }
 
     [Fact]
@@ -60,10 +60,10 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var read = Copied(_device);
         using var fence = new TestFence(gpu.Context, signalled: true);
 
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
         _device.Bridge.Submitted(slot: 1, fence.Handle);
 
-        Assert.True(_device.ReadBuffer(read, _bytes));
+        Assert.True(_device.Read(read, _bytes));
         Assert.Equal(Pattern(Size), _bytes);
     }
 
@@ -73,10 +73,10 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
         var read = Copied(_device);
         var bytes = new byte[16];
 
-        Assert.False(_device.ReadBuffer(read, bytes));
+        Assert.False(_device.Read(read, bytes));
         _device.Bridge.FinishReads();
 
-        Assert.True(_device.ReadBuffer(read, bytes));
+        Assert.True(_device.Read(read, bytes));
         Assert.Equal(Pattern(Size)[..16], bytes);
     }
 
@@ -85,23 +85,23 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
     {
         var (source, read) = Filled(_device);
         using var fence = new TestFence(gpu.Context, signalled: false);
-        Assert.False(_device.ReadBuffer(read, new byte[Size]));
+        Assert.False(_device.Read(read, new byte[Size]));
         _device.Bridge.Submitted(slot: 0, fence.Handle);
 
         var thrown = Assert.Throws<InvalidOperationException>(() => Check(_device, list => list.CopyToBuffer(source, 0, read, 0, Size)));
-        Assert.Equal($"Buffer {read.Value} is being read; copy into it again once ReadBuffer has returned true.", thrown.Message);
+        Assert.Equal($"Buffer {read.Value} is being read; copy into it again once Read has returned true.", thrown.Message);
     }
 
     [Fact]
     public void Copying_into_a_buffer_in_the_frame_its_read_was_asked_for_is_fine()
     {
         var (source, read) = Filled(_device);
-        Assert.False(_device.ReadBuffer(read, _bytes));
+        Assert.False(_device.Read(read, _bytes));
 
         Play(_device, list => list.CopyToBuffer(source, 0, read, 0, Size));
         _device.Bridge.FinishReads();
 
-        Assert.True(_device.ReadBuffer(read, _bytes));
+        Assert.True(_device.Read(read, _bytes));
         Assert.Equal(Pattern(Size), _bytes);
     }
 
@@ -110,7 +110,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
     {
         var buffer = _device.CreateBuffer(new BufferDescription(Size, Source));
 
-        var thrown = Assert.Throws<ArgumentException>(() => _device.ReadBuffer(buffer, new byte[Size]));
+        var thrown = Assert.Throws<ArgumentException>(() => _device.Read(buffer, new byte[Size]));
         Assert.StartsWith("A buffer is read back only when it is made with BufferUsage.CpuReads.", thrown.Message);
     }
 
@@ -119,7 +119,7 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
     {
         var buffer = _device.CreateBuffer(new BufferDescription(Size, Read));
 
-        var thrown = Assert.Throws<ArgumentException>(() => _device.ReadBuffer(buffer, new byte[Size + 4]));
+        var thrown = Assert.Throws<ArgumentException>(() => _device.Read(buffer, new byte[Size + 4]));
         Assert.StartsWith($"{Size + 4} bytes were asked for from a buffer of {Size}.", thrown.Message);
     }
 
@@ -147,9 +147,9 @@ public sealed class GpuLayerReadGpuTests(GpuFixture gpu) : IDisposable
 
         Play(_device, list => list.CopyToBuffer(new TextureCopy(texture, Mip: 0, X: 1, Y: 2, Width: 2, Height: 2, FirstLayer: 0, Layers: 2), read, 0, 256));
         var bytes = new byte[256 * 2 * 2];
-        Assert.False(_device.ReadBuffer(read, bytes));
+        Assert.False(_device.Read(read, bytes));
         _device.Bridge.FinishReads();
-        Assert.True(_device.ReadBuffer(read, bytes));
+        Assert.True(_device.Read(read, bytes));
 
         for (int layer = 0; layer < 2; layer++)
         {

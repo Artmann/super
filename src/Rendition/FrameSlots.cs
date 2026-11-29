@@ -34,8 +34,8 @@ internal sealed unsafe class FrameSlots
     /// <summary>The shadow atlas, read once with a depth comparison and once as plain depth, in every slot's set.</summary>
     public void WriteAtlas(ImageView atlas)
     {
-        var compare = new DescriptorImageInfo(_kit.ShadowSampler, atlas, ImageLayout.ShaderReadOnlyOptimal);
-        var depth = new DescriptorImageInfo(_kit.NearestSampler, atlas, ImageLayout.ShaderReadOnlyOptimal);
+        var compare = new DescriptorImageInfo(_kit.Raw(_kit.Shadow), atlas, ImageLayout.ShaderReadOnlyOptimal);
+        var depth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), atlas, ImageLayout.ShaderReadOnlyOptimal);
         var writes = stackalloc WriteDescriptorSet[]
         {
             new()
@@ -77,7 +77,7 @@ internal sealed unsafe class FrameSlots
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made, in every slot's set.</summary>
     public void WriteVolumetric(ImageView result)
     {
-        var info = new DescriptorImageInfo(_kit.LinearSampler, result, ImageLayout.General);
+        var info = new DescriptorImageInfo(_kit.Raw(_kit.Linear), result, ImageLayout.General);
         foreach (ref var frame in _slots.AsSpan())
         {
             var write = new WriteDescriptorSet
@@ -96,12 +96,12 @@ internal sealed unsafe class FrameSlots
     /// <summary>
     /// The clouds' shadow map and their picture, or the texels that stand in until they're made, in every slot's set.
     /// </summary>
-    public void WriteClouds(ImageView shadow, ImageView picture)
+    public void WriteClouds(ViewId shadow, ViewId picture)
     {
         var infos = stackalloc DescriptorImageInfo[]
         {
-            new(_kit.LinearSampler, shadow, ImageLayout.General),
-            new(_kit.LinearSampler, picture, ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(shadow), ImageLayout.General),
+            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(picture), ImageLayout.General),
         };
         var writes = stackalloc WriteDescriptorSet[2];
         foreach (ref var frame in _slots.AsSpan())
@@ -143,7 +143,7 @@ internal sealed unsafe class FrameSlots
     {
         foreach (ref var frame in _slots.AsSpan())
         {
-            frame.Dispose(_context.Api, _context.Device);
+            frame.Dispose();
         }
     }
 
@@ -152,35 +152,7 @@ internal sealed unsafe class FrameSlots
 
     private FrameSlot CreateFrame()
     {
-        var api = _context.Api;
         var frame = new FrameSlot();
-
-        var poolInfo = new CommandPoolCreateInfo
-        {
-            SType = StructureType.CommandPoolCreateInfo,
-            Flags = CommandPoolCreateFlags.TransientBit,
-            QueueFamilyIndex = _context.QueueFamily,
-        };
-        api.CreateCommandPool(_context.Device, &poolInfo, null, out frame.CommandPool).Check();
-
-        var allocInfo = new CommandBufferAllocateInfo
-        {
-            SType = StructureType.CommandBufferAllocateInfo,
-            CommandPool = frame.CommandPool,
-            Level = CommandBufferLevel.Primary,
-            CommandBufferCount = 2,
-        };
-        var buffers = stackalloc CommandBuffer[2];
-        api.AllocateCommandBuffers(_context.Device, &allocInfo, buffers).Check();
-        (frame.CommandBuffer, frame.Writes) = (buffers[0], buffers[1]);
-
-        var fenceInfo = new FenceCreateInfo
-        {
-            SType = StructureType.FenceCreateInfo,
-            Flags = FenceCreateFlags.SignaledBit, // The first frame has nothing to wait for.
-        };
-        api.CreateFence(_context.Device, &fenceInfo, null, out frame.InFlight).Check();
-
         CreateFrameBuffers(ref frame);
         frame.Set = _kit.NewSet(_kit.FrameSetLayout);
         WriteFrameDescriptors(frame);

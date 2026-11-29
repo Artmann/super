@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Passes;
@@ -7,21 +8,21 @@ using static Rendition.PassStages;
 namespace Rendition;
 
 /// <summary>
-/// Records a frame's command buffer: the uploads, the chunk bakes going up and a slice of the background bake, the
+/// Records a frame's command list: the uploads, the chunk bakes going up and a slice of the background bake, the
 /// sky, and then the frame itself, from the shadow maps to the window.
 /// </summary>
 internal sealed unsafe class FrameRecorder(
     FrameParts parts, RendererBaking baking, (FrameDrawPicker Picker, FrameCameras Cameras) steps, RendererStats stats)
 {
     /// <summary>
-    /// Records the frame's command buffer: the uploads, a bake slice, the sky, and then the frame itself. Counts its
+    /// Records the frame's command list: the uploads, a bake slice, the sky, and then the frame itself. Counts its
     /// draw calls while the GPU is measured.
     /// </summary>
-    public CommandBuffer Record(in FrameSlot frame, in FrameView view, ViewId image, in FrameDraws draws, bool timed)
+    public void Record(in FrameSlot frame, in FrameView view, ViewId image, in FrameDraws draws, bool timed)
     {
         var (stores, stages) = (parts.SceneStores, parts.FrameStages);
         long issued = DrawCallCount.Issued;
-        var cmd = Begin(frame);
+        var list = Begin();
         // One top-level structure a frame, shared by the trace debug view and the traced probe updates, made only on
         // a frame that traces something.
         TopLevelStructure? traced = null;
@@ -29,7 +30,7 @@ internal sealed unsafe class FrameRecorder(
         {
             // After the uploads, so a mesh made this frame is traced this frame. From here until the submit below,
             // nothing may destroy or change a material: see RayTracing.TopLevel.
-            traced = stores.Tracing!.TopLevel(cmd, stages.TraceScene!.Collect(draws.Scene));
+            traced = stores.Tracing!.TopLevel(Native(list), stages.TraceScene!.Collect(draws.Scene));
         }
 
         int overlayQuads = stages.FinishStage.UploadOverlay(view.Extras.Overlay);
@@ -40,79 +41,69 @@ internal sealed unsafe class FrameRecorder(
         stages.Grass.Upload();
         if (timed)
         {
-            stages.GpuTimer.Begin(cmd, stores.Ring.Index);
+            stages.GpuTimer.Begin(list, stores.Ring.Index);
         }
 
-        RecordBeforePasses(cmd, frame.Set);
+        RecordBeforePasses(list, frame.Set);
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         stages.PostStage.StepExposure(view, stores.Switches.Off);
-        RecordFrame(cmd, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
-        stages.GpuTimer.End(cmd);
-        // The writes made while the frame was recorded join those made before, ahead of the frame.
-        stores.Gpu.Bridge.RecordWrites(frame.Writes, stores.Retired.AfterRecording.FreedOthers);
-        stores.Context.Api.EndCommandBuffer(frame.Writes).Check();
-        stores.Context.Api.EndCommandBuffer(cmd).Check();
+        RecordFrame(list, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
-        return cmd;
     }
 
     // What the frame's passes read, each measured by the timer as a pass of its own: the sky, then the grass.
-    private void RecordBeforePasses(CommandBuffer cmd, DescriptorSet frameSet)
+    private void RecordBeforePasses(CommandList list, DescriptorSet frameSet)
     {
         var stages = parts.FrameStages;
 
         // A changed sky, redrawn before the frame's passes read it. It waits on the GPU for earlier reads itself, so the
         // bake slice recorded before it traces last frame's sky, a frame behind, which the timer leaves out of the
         // "Sky" pass.
-        parts.SceneLighting.EnvironmentSky.RecordFrame(cmd);
-        stages.GpuTimer.Mark(cmd);
+        parts.SceneLighting.EnvironmentSky.RecordFrame(list);
+        stages.GpuTimer.Mark(list);
 
         // The grass's blades, scattered before the shadows and the G-buffer draw them.
-        stages.Grass.Record(cmd, frameSet);
-        stages.GpuTimer.Mark(cmd);
+        stages.Grass.Record(list, frameSet);
+        stages.GpuTimer.Mark(list);
     }
 
     /// <summary>
-    /// Begins the frame's two command buffers: the writes, with those waiting, and the frame's own, with this frame's
-    /// share of the chunk bakes going up and a slice of the background bake.
+    /// Begins the frame's command list, after the writes waiting, with this frame's share of the chunk bakes going up and a
+    /// slice of the background bake. The layer ends and submits them; see <see cref="FramePresenter.Submit"/>.
     /// </summary>
-    private CommandBuffer Begin(in FrameSlot frame)
+    private CommandList Begin()
     {
         var stores = parts.SceneStores;
-        stores.Context.Api.ResetCommandPool(stores.Context.Device, frame.CommandPool, 0).Check();
-        var cmd = frame.CommandBuffer;
-        var beginInfo = new CommandBufferBeginInfo
-        {
-            SType = StructureType.CommandBufferBeginInfo,
-            Flags = CommandBufferUsageFlags.OneTimeSubmitBit,
-        };
-        stores.Context.Api.BeginCommandBuffer(frame.Writes, &beginInfo).Check();
-        stores.Context.Api.BeginCommandBuffer(cmd, &beginInfo).Check();
         var retiring = stores.Retired.AfterRecording;
-        // The writes made before the frame, into the command buffer submitted ahead of it, so what the frame records
-        // next, such as a mesh's structure, may count on them.
-        stores.Gpu.Bridge.RecordWrites(frame.Writes, retiring.FreedOthers);
+        var list = stores.Gpu.Bridge.Frames.Begin(stores.Ring.Index, retiring.FreedOthers);
         // The chunk bakes no copy named this frame are let go once it is done.
         baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.
-        baking.Background.Slicer.RecordSlice(cmd);
-        return cmd;
+        baking.Background.Slicer.RecordSlice(list);
+        return list;
     }
 
-    private void RecordFrame(CommandBuffer cmd, DescriptorSet frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
+    /// <summary>
+    /// Plays what the frame's list holds into its command buffer and returns the buffer, for the work still recorded
+    /// into one. See <see cref="Gpu.Vulkan.VulkanFrames.Native"/>.
+    /// </summary>
+    private CommandBuffer Native(CommandList list) => parts.SceneStores.Gpu.Native(list);
+
+    private void RecordFrame(CommandList list, DescriptorSet frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
     {
         var (stages, targets) = (parts.FrameStages, parts.FrameTargets);
         var gBuffer = targets.GBuffer;
 
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
-        stages.HeldPicture.Record(cmd, gBuffer);
-        RecordScene(cmd, frameSet, draws);
+        stages.HeldPicture.Record(Native(list), gBuffer);
+        RecordScene(list, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
-        stages.ResolveStage.Record(cmd, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Set) : null, display);
-        stages.GpuTimer.Mark(cmd);
-        stages.PostStage.Record(cmd, frameSet, gBuffer, display);
-        stages.FinishStage.Record(cmd, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
+        stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
+        stages.GpuTimer.Mark(list);
+        stages.PostStage.Record(list, frameSet, gBuffer, display);
+        stages.FinishStage.Record(list, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
     }
 
     /// <summary>
@@ -120,7 +111,7 @@ internal sealed unsafe class FrameRecorder(
     /// <see cref="FrameDrawPicker.Select"/>. The whole scene's draws update this frame's batch of light probes and its
     /// reflection probe capture.
     /// </summary>
-    private void RecordScene(CommandBuffer cmd, DescriptorSet frameSet, in FrameDraws draws)
+    private void RecordScene(CommandList list, DescriptorSet frameSet, in FrameDraws draws)
     {
         var (stores, lights, stages) = (parts.SceneStores, parts.SceneLighting, parts.FrameStages);
         var gBuffer = parts.FrameTargets.GBuffer;
@@ -129,86 +120,86 @@ internal sealed unsafe class FrameRecorder(
         // The lighting pass binds history even before there is any.
         if (!gBuffer.Picture.HistoryReady)
         {
-            stores.Context.Api.Transition(cmd, new ImageTransition(gBuffer.Picture.History.Image, ImageAspectFlags.ColorBit,
+            stores.Context.Api.Transition(Native(list), new ImageTransition(gBuffer.Picture.History.Image, ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
         }
 
-        lights.SunShadows.Record(cmd, frameSet, instances);
-        lights.LocalLightShadows.RecordTiles(cmd, frameSet, instances);
-        stages.GpuTimer.Mark(cmd);
-        lights.SunShadows.Finish(cmd, frameSet, stages.Grass);
-        stages.GpuTimer.Mark(cmd);
-        RecordLightSetup(cmd, frameSet, draws, instances);
-        stages.OpaqueStage.Record(cmd, gBuffer, frameSet, draws.Camera,
+        lights.SunShadows.Record(list, frameSet, instances);
+        lights.LocalLightShadows.RecordTiles(list, frameSet, instances);
+        stages.GpuTimer.Mark(list);
+        lights.SunShadows.Finish(list, frameSet, stages.Grass);
+        stages.GpuTimer.Mark(list);
+        RecordLightSetup(list, frameSet, draws, instances);
+        stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView));
 
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
-        stages.GpuTimer.Mark(cmd);
+        stages.GpuTimer.Mark(list);
 
-        stages.OcclusionStage.Record(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.OcclusionStage.Record(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
 
         if (stores.Switches.TraceView && draws.Traced is { } scene)
         {
-            RecordTraceView(cmd, gBuffer, frameSet, scene);
+            RecordTraceView(list, gBuffer, frameSet, scene);
             return;
         }
 
-        stages.LightingStage.RecordReflections(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.LightingStage.RecordLighting(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.BlendStage.Record(cmd, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingSet));
+        stages.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingGroup));
     }
 
     /// <summary>
     /// Updates the light probes, the reflection probe capture and the planar reflection, sorts the lights into clusters
     /// and fills the volumetric fog, each as a timed pass, ahead of the G-buffer.
     /// </summary>
-    private void RecordLightSetup(CommandBuffer cmd, DescriptorSet frameSet, in FrameDraws draws, InstanceBuffer instances)
+    private void RecordLightSetup(CommandList list, DescriptorSet frameSet, in FrameDraws draws, InstanceBuffer instances)
     {
         var (lights, timer) = (parts.SceneLighting, parts.FrameStages.GpuTimer);
 
         // After the lights' tiles, which the probes' captures read for point and spot light shadows.
-        lights.LightProbes.Record(cmd, frameSet, draws.Scene, instances, draws.Traced);
-        timer.Mark(cmd);
+        lights.LightProbes.Record(list, frameSet, draws.Scene, instances, draws.Traced);
+        timer.Mark(list);
 
         // After the light probes, whose light the capture's surfaces take.
-        lights.FrameReflectionCapture.Record(cmd, frameSet, draws.Scene, instances);
-        timer.Mark(cmd);
+        lights.FrameReflectionCapture.Record(list, frameSet, draws.Scene, instances);
+        timer.Mark(list);
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.
-        lights.Planar.Record(cmd, frameSet, instances);
-        timer.Mark(cmd);
+        lights.Planar.Record(list, frameSet, instances);
+        timer.Mark(list);
 
         if (lights.LocalLightShadows.ClustersNeeded)
         {
-            lights.LocalLightShadows.RecordClusters(cmd, frameSet);
+            lights.LocalLightShadows.RecordClusters(list, frameSet);
         }
 
-        timer.Mark(cmd);
+        timer.Mark(list);
 
         // The clouds need the sky's tables, and the fog and the lighting pass their shadow map and picture.
-        lights.CloudStage.Record(cmd, frameSet);
-        timer.Mark(cmd);
+        lights.CloudStage.Record(list, frameSet);
+        timer.Mark(list);
 
         // The fog's air needs the shadow maps and the light lists, and the lighting pass needs the fog.
-        lights.FogStage.Record(cmd, frameSet);
+        lights.FogStage.Record(list, frameSet);
 
-        timer.Mark(cmd);
+        timer.Mark(list);
     }
 
     /// <summary>
     /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Depth is left read-only as the
     /// transparent pass would leave it, for the passes after. Marks the timer as the passes it stands in for would.
     /// </summary>
-    private void RecordTraceView(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, TopLevelStructure scene)
+    private void RecordTraceView(CommandList list, GBuffer targets, DescriptorSet frameSet, TopLevelStructure scene)
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
-        timer.Mark(cmd);
-        parts.FrameStages.TraceDebugPass!.Record(cmd, stores.Ring.Index, scene, (frameSet, stores.Resources.Set), (targets.Hdr, targets.Extent));
-        timer.Mark(cmd);
-        timer.Mark(cmd);
-        stores.Context.Api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        timer.Mark(list);
+        parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (frameSet, stores.Resources.Set), (targets.Hdr, targets.Extent));
+        timer.Mark(list);
+        timer.Mark(list);
+        stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
-        timer.Mark(cmd);
+        timer.Mark(list);
     }
 }

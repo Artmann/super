@@ -14,34 +14,31 @@ internal sealed class TonemapPass : IDisposable
 {
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _pass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
 
-    public TonemapPass(VulkanGpu gpu, DescriptorKit kit, DescriptorSetLayout meterLayout)
+    public TonemapPass(VulkanGpu gpu, DescriptorKit kit, GroupLayoutId meterLayout)
     {
         _gpu = gpu;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from tonemap.frag; the rest are lent by the passes that fill them.
         _pass = new FullscreenPass(gpu, "tonemap.frag", [GpuFormat.Rgba8UnormSrgb],
-            borrowed: [kit.FrameSetLayout, default, meterLayout, kit.OneTextureLayout]);
+            layouts: [kit.FrameGroup, default, meterLayout, kit.OneTextureGroup]);
     }
 
     /// <summary>
     /// Points the pass at the picture, bloom and the flare. Makes its bind group again, so it must only be called
     /// while the GPU is idle, as every caller of <see cref="PostStage.WriteSets"/> is.
     /// </summary>
-    public void SetSources(ImageView source, ImageView bloom, ImageView flare) =>
+    public void SetSources(ViewId source, ViewId bloom, ViewId flare) =>
         _sources.Make(_pass.Pipeline, 1, [("hdrTexture", source), ("bloomTexture", bloom), ("flareTexture", flare)]);
 
     /// <summary>
     /// Tonemaps into <paramref name="ldr"/>, reading the frame's, the meter's and the grade's sets.
     /// </summary>
-    public void Record(CommandBuffer cmd, RenderTarget ldr, (DescriptorSet Frame, DescriptorSet Meter, DescriptorSet Grade) sets)
+    public void Record(CommandList list, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, BindGroupId Grade) sets)
     {
-        _commands.Reset();
-        _pass.Record(_commands, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, _gpu.Bridge.Adopt(sets.Meter), _gpu.Bridge.Adopt(sets.Grade)], []);
-        _gpu.Bridge.Play(_commands, cmd);
+        _pass.Record(list, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
+            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, sets.Meter, sets.Grade], []);
     }
 
     public void Dispose()

@@ -22,6 +22,12 @@ public sealed class RendererOptions
     /// </summary>
     public bool DisableRayTracing { get; init; }
 
+    /// <summary>
+    /// Makes the device without multiview even where the GPU has it, so cube captures draw their six faces a pass each,
+    /// as they do where the GPU or the browser has none. For tests.
+    /// </summary>
+    internal bool DisableMultiview { get; init; }
+
     /// <summary>How many texels across each of the sun's cascade maps starts: 1024, 2048 or 4096. See <see cref="RenderSettings.ShadowResolution"/>.</summary>
     public int ShadowResolution { get; init; } = 2048;
 

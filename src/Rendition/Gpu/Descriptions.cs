@@ -36,9 +36,11 @@ internal enum SamplerAddress
 /// <summary>
 /// A sampler that clamps at the edges unless <see cref="Address"/> says otherwise. It reads only the first mip unless
 /// <see cref="Mipmapped"/>, when it blends between mips the way <see cref="Filter"/> blends texels, as far down as the
-/// view goes.
+/// view goes. A <see cref="Compare"/> sampler reads depth as lit or not, as WebGPU's <c>compare: "greater-equal"</c>
+/// does: a point is lit when it is at least as near the light as the map says, since depth is reversed, so near is 1.
 /// </summary>
-internal readonly record struct SamplerDescription(SamplerFilter Filter, SamplerAddress Address = SamplerAddress.Clamp, bool Mipmapped = false);
+internal readonly record struct SamplerDescription(
+    SamplerFilter Filter, SamplerAddress Address = SamplerAddress.Clamp, bool Mipmapped = false, bool Compare = false);
 
 /// <summary>How a vertex attribute is laid out in its buffer, named the way WebGPU names them.</summary>
 internal enum VertexFormat
@@ -146,12 +148,28 @@ internal readonly ref struct RenderPipelineDescription
     /// keeps its default from the shader.
     /// </summary>
     public ReadOnlySpan<uint> Overrides { get; init; }
+
+    /// <summary>
+    /// How many bytes of constants draws set, when that is more than the shaders read, as it is when draws share one
+    /// block whatever shader they use. 0 is the most any of the shaders reads.
+    /// </summary>
+    public int ConstantsSize { get; init; }
+
+    /// <inheritdoc cref="ComputePipelineDescription.Groups"/>
+    public ReadOnlySpan<GroupLayoutId> Groups { get; init; }
 }
 
 /// <summary>A pipeline that runs one compute shader.</summary>
 internal readonly ref struct ComputePipelineDescription
 {
     public required ShaderId Shader { get; init; }
+
+    /// <summary>
+    /// The layout of each group, from 0, made with <see cref="GpuDevice.CreateGroupLayout"/>, so one bind group can be
+    /// set in every pipeline made with that layout. A default id, or a group past the end, is laid out from the
+    /// shaders. Making the pipeline throws when a shader needs a binding the layout lacks.
+    /// </summary>
+    public ReadOnlySpan<GroupLayoutId> Groups { get; init; }
 }
 
 /// <summary>What a texture is for, as WebGPU's usages say. Every texture can be sampled.</summary>
@@ -214,7 +232,7 @@ internal enum BufferUsage
     CpuWrites = 128,
 
     /// <summary>
-    /// Read back by the CPU with <see cref="GpuDevice.ReadBuffer"/>, after a copy into it. Only with
+    /// Read back by the CPU with <see cref="GpuDevice.Read(BufferId, Span{byte})"/>, after a copy into it. Only with
     /// <see cref="CopyDestination"/>, as WebGPU's <c>MAP_READ</c> is only with <c>COPY_DST</c>.
     /// </summary>
     CpuReads = 256,

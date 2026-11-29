@@ -34,58 +34,55 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         public int Flags;
     }
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly BufferId _bufferId;
-    private readonly DescriptorPool _pool;
     private readonly ComputePass _pass;
-    private readonly CommandList _commands = new();
-    private readonly Sampler _depthSampler;
+    private readonly ImageGroup _group;
     private readonly LensFlareHistory _history = new();
+    private (ViewId Depth, ViewId Clouds) _reads;
 
     /// <summary>
-    /// Taps reading depth through <paramref name="depthSampler"/>. Their set is made outside the GPU layer, as the
-    /// flare's draw, which hasn't moved yet, reads the buffer too; the taps borrow its layout.
+    /// Taps reading depth through <paramref name="depthSampler"/>. Their group's layout is shared with the flare's
+    /// draw, which reads the buffer too.
     /// </summary>
-    public LensFlareVisibility((VulkanContext Context, VulkanGpu Gpu) device, Sampler depthSampler)
+    public LensFlareVisibility(VulkanGpu gpu, SamplerId depthSampler)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
-        _depthSampler = depthSampler;
         _bufferId = gpu.CreateBuffer(new BufferDescription((long)BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));
-
-        (SetLayout, _pool, Set) = context.CreateStateSet(ShaderStageFlags.VertexBit, new DescriptorBufferInfo(gpu.Bridge.BufferOf(_bufferId).Handle, 0, BufferSize), images: 2);
-        _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [SetLayout]);
+        Layout = gpu.CreateGroupLayout(
+        [
+            new GroupEntry("visibility", 0, ResourceKind.StorageBuffer, ShaderStages.Compute | ShaderStages.Vertex),
+            new GroupEntry("depthTexture", 1, ResourceKind.ImageWithSampler, ShaderStages.Compute),
+            new GroupEntry("cloudPictureTexture", 2, ResourceKind.ImageWithSampler, ShaderStages.Compute),
+        ]);
+        _group = new ImageGroup(gpu, depthSampler);
+        _pass = new ComputePass(gpu, "lens_flare_visibility.comp", [Layout]);
 
         // Nothing seen until the first frame looks, which starts the frames afresh anyway.
-        _commands.ClearBuffer(_bufferId, 0, (int)BufferSize);
-        context.SubmitAndWait(cmd => _gpu.Bridge.Play(_commands, cmd));
+        gpu.WriteBuffer(_bufferId, 0, new byte[BufferSize]);
     }
 
-    /// <summary>The buffer, which the compute and vertex shaders read, and the scene's depth, which the compute shader reads.</summary>
-    public DescriptorSetLayout SetLayout { get; }
+    /// <summary>The buffer, which the compute and vertex shaders read, the scene's depth and the clouds' picture.</summary>
+    public GroupLayoutId Layout { get; }
 
-    /// <summary>The set of <see cref="SetLayout"/>.</summary>
-    public DescriptorSet Set { get; }
+    /// <summary>The group of <see cref="Layout"/>, once the depth and the clouds are both known.</summary>
+    public BindGroupId Group => _group.Id;
 
-    /// <summary>Points the taps at the scene's depth. Only call it while no frame in flight uses the set.</summary>
-    public void SetDepth(ImageView depth)
+    /// <summary>Points the taps at the scene's depth. Only call it while no frame in flight uses the group.</summary>
+    public void SetDepth(ViewId depth)
     {
-        var image = new DescriptorImageInfo(_depthSampler, depth, ImageLayout.DepthReadOnlyOptimal);
-        var write = Descriptors.ImageWrite(Set, 1, DescriptorType.CombinedImageSampler, &image);
-        _context.Api.UpdateDescriptorSets(_context.Device, 1, &write, 0, null);
+        _reads.Depth = depth;
+        MakeGroup();
     }
 
     /// <summary>
     /// Points the sun's taps at the clouds' picture, whose alpha says how much of the sky they let through. Only call
-    /// it while no frame in flight uses the set.
+    /// it while no frame in flight uses the group.
     /// </summary>
-    public void SetClouds(ImageView picture)
+    public void SetClouds(ViewId picture)
     {
-        var image = new DescriptorImageInfo(_depthSampler, picture, ImageLayout.General);
-        var write = Descriptors.ImageWrite(Set, 2, DescriptorType.CombinedImageSampler, &image);
-        _context.Api.UpdateDescriptorSets(_context.Device, 1, &write, 0, null);
+        _reads.Clouds = picture;
+        MakeGroup();
     }
 
     /// <inheritdoc cref="LensFlareHistory.Take"/>
@@ -93,7 +90,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         _history.Take(sources, hold, historyReady, clouds);
 
     /// <summary>Records the taps for the lights <see cref="Take"/> was given, after the scene's depth is drawn.</summary>
-    public void Record(CommandBuffer cmd, ReadOnlySpan<FlareSource> sources, float aspect)
+    public void Record(CommandList list, ReadOnlySpan<FlareSource> sources, float aspect)
     {
         var (slot, flags) = _history.Record(sources);
         var constants = new Constants
@@ -108,9 +105,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
             Flags = flags,
         };
         // A compute pass sees the depth drawn and the buffer read before it, and the flare's draw after it sees the buffer.
-        _commands.Reset();
-        _pass.Record(_commands, [_gpu.Bridge.Adopt(Set)], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
+        _pass.Record(list, [Group], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
     }
 
     /// <inheritdoc cref="LensFlareHistory.Skip"/>
@@ -118,11 +113,24 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
 
     public void Dispose()
     {
-        var api = _context.Api;
         _pass.Dispose();
+        _group.Dispose();
+        _gpu.Destroy(Layout);
         _gpu.Destroy(_bufferId);
-        api.DestroyDescriptorPool(_context.Device, _pool, null);
-        api.DestroyDescriptorSetLayout(_context.Device, SetLayout, null);
+    }
+
+    // The group binds every entry, so it waits for both images. Depth rests read-only after glass, the picture in General.
+    private void MakeGroup()
+    {
+        if (_reads.Depth.Value != 0 && _reads.Clouds.Value != 0)
+        {
+            _group.Make(Layout,
+                [
+                    new GroupImage("depthTexture", _reads.Depth, Use: GroupImageUse.Depth),
+                    new GroupImage("cloudPictureTexture", _reads.Clouds, Use: GroupImageUse.Stored),
+                ],
+                [("visibility", _bufferId)]);
+        }
     }
 
     private static Vector4 Pack(ReadOnlySpan<FlareSource> sources, int index)

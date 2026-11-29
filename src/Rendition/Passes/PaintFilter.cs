@@ -20,15 +20,15 @@ internal sealed unsafe class PaintFilter : IDisposable
     /// A filter reading the picture through <paramref name="samplers"/>' linear one and depth through its nearest one.
     /// The frame's and the meter's sets are made outside the layer, so their layouts are lent.
     /// </summary>
-    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, DescriptorSetLayout frameSetLayout, DescriptorSetLayout exposureLayout)
+    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureLayout)
     {
-        _pass = new ComputePass(gpu, "paint_filter.comp", [frameSetLayout, default, exposureLayout]);
+        _pass = new ComputePass(gpu, "paint_filter.comp", [gpu.Bridge.Adopt(frameSetLayout), default, exposureLayout]);
         _group = new ImageGroup(gpu, samplers.Linear);
         _nearest = samplers.Nearest;
     }
 
     /// <summary>Points the filter at <paramref name="source"/> and <paramref name="depth"/>, writing into <paramref name="painted"/>.</summary>
-    public void Write(ImageView source, ImageView depth, ImageView painted) =>
+    public void Write(ViewId source, ViewId depth, ViewId painted) =>
         _group.Make(_pass.Pipeline, 1,
         [
             ("sourceTexture", source),

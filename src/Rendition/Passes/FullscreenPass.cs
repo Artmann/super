@@ -1,6 +1,4 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -15,16 +13,15 @@ internal sealed class FullscreenPass : IDisposable
 
     /// <summary>
     /// A pass writing one output per format in <paramref name="targetFormats"/>. With <paramref name="blend"/> it adds
-    /// premultiplied colour over what the targets hold. Until every pass has moved, <paramref name="borrowed"/> lends
-    /// the set layouts of groups an old pass fills, which needs a <see cref="VulkanGpu"/>; see
-    /// <see cref="VulkanGpu.CreateRenderPipeline(in RenderPipelineDescription, ReadOnlySpan{DescriptorSetLayout})"/>.
+    /// premultiplied colour over what the targets hold. <paramref name="layouts"/> gives the shared group layouts, by
+    /// group, for groups whose bind groups other pipelines bind too; see <see cref="RenderPipelineDescription.Groups"/>.
     /// </summary>
     public FullscreenPass(
         GpuDevice device,
         string fragmentShader,
         ReadOnlySpan<GpuFormat> targetFormats,
         bool blend = false,
-        ReadOnlySpan<DescriptorSetLayout> borrowed = default)
+        ReadOnlySpan<GroupLayoutId> layouts = default)
     {
         _device = device;
         _targetCount = targetFormats.Length;
@@ -39,16 +36,9 @@ internal sealed class FullscreenPass : IDisposable
             VertexShader = device.CreateShader("fullscreen.vert"),
             FragmentShader = device.CreateShader(fragmentShader),
             Targets = targets,
+            Groups = layouts,
         };
-        if (borrowed.IsEmpty)
-        {
-            Pipeline = device.CreateRenderPipeline(description);
-        }
-        else
-        {
-            var vulkan = device as VulkanGpu ?? throw new ArgumentException("Only the Vulkan backend can borrow set layouts.", nameof(borrowed));
-            Pipeline = vulkan.CreateRenderPipeline(description, borrowed);
-        }
+        Pipeline = device.CreateRenderPipeline(description);
     }
 
     /// <summary>The pass's pipeline, which its bind groups are made for.</summary>

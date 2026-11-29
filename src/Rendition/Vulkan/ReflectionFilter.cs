@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -25,10 +24,9 @@ internal sealed class ReflectionFilter : IDisposable
     private readonly uint _faceSize;
     private readonly SamplerId _sampler;
     private readonly ComputePass _pass;
-    private readonly CommandList _commands = new();
 
     // Each cube's levels' groups, by slot and then mip, and the capture and level each was made for.
-    private readonly List<(ImageGroup Group, ImageView Capture, ImageView Level)[]> _groups = [];
+    private readonly List<(ImageGroup Group, ViewId Capture, ViewId Level)[]> _groups = [];
 
     /// <summary>A filter into cubes of <paramref name="levels"/> mips whose faces are <paramref name="faceSize"/> texels across.</summary>
     public ReflectionFilter(VulkanGpu gpu, int levels, uint faceSize)
@@ -47,14 +45,13 @@ internal sealed class ReflectionFilter : IDisposable
     /// <paramref name="levels"/>, a view of one mip of <paramref name="slot"/>'s cube each, which must be in the general
     /// layout. A capture or level other than last time's must only come while the GPU is idle.
     /// </summary>
-    public void Record(CommandBuffer cmd, int slot, ImageView capture, ReadOnlySpan<ImageView> levels)
+    public void Record(CommandList list, int slot, ViewId capture, ReadOnlySpan<ViewId> levels)
     {
         var groups = Groups(slot);
-        _commands.Reset();
         for (int mip = 0; mip < _levels; mip++)
         {
             ref var made = ref groups[mip];
-            if (made.Capture.Handle != capture.Handle || made.Level.Handle != levels[mip].Handle)
+            if (made.Capture != capture || made.Level != levels[mip])
             {
                 made.Group.Make(_pass.Pipeline, 0, [("source", capture), new GroupImage("target", levels[mip], Use: GroupImageUse.Written)]);
                 made = (made.Group, capture, levels[mip]);
@@ -62,10 +59,8 @@ internal sealed class ReflectionFilter : IDisposable
 
             var constants = new FilterConstants { Roughness = mip / (float)(_levels - 1) };
             int workgroups = (int)((_faceSize >> mip) + 7) / 8;
-            _pass.Record(_commands, [made.Group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<FilterConstants>(in constants)), (workgroups, workgroups, 6));
+            _pass.Record(list, [made.Group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<FilterConstants>(in constants)), (workgroups, workgroups, 6));
         }
-
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     /// <summary>
@@ -97,11 +92,11 @@ internal sealed class ReflectionFilter : IDisposable
     }
 
     // The groups of one slot's levels, made empty the first time it is asked for.
-    private (ImageGroup Group, ImageView Capture, ImageView Level)[] Groups(int slot)
+    private (ImageGroup Group, ViewId Capture, ViewId Level)[] Groups(int slot)
     {
         while (_groups.Count <= slot)
         {
-            var cube = new (ImageGroup, ImageView, ImageView)[_levels];
+            var cube = new (ImageGroup, ViewId, ViewId)[_levels];
             for (int mip = 0; mip < _levels; mip++)
             {
                 cube[mip] = (new ImageGroup(_gpu, _sampler), default, default);

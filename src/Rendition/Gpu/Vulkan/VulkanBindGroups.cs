@@ -18,6 +18,33 @@ internal sealed record VulkanShader(string Name, ShaderLayout Layout, ShaderStag
         string path = Path.Combine(AppContext.BaseDirectory, "shaders", name + ".layout.spv");
         return new VulkanShader(name, ShaderLayout.FromSpirv(File.ReadAllBytes(path)), stage);
     }
+
+    /// <summary>
+    /// A fragment shader from its compiled code, laid out from that code. Code that is optimized keeps no names, so
+    /// its bindings can only be checked against a lent layout, not bound by name.
+    /// </summary>
+    public static VulkanShader FromCode(byte[] code, ShaderStages stage, string? name)
+    {
+        string shown = name ?? "Shader code";
+        if (stage != ShaderStages.Fragment)
+        {
+            throw new ArgumentException($"'{shown}' is a {stage} shader, and only fragment shaders can be made from code.", nameof(stage));
+        }
+
+        const uint spirvMagic = 0x07230203;
+        if (code.Length < 20 || code.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(code, 0) != spirvMagic)
+        {
+            throw new ArgumentException($"'{shown}' is not compiled SPIR-V code.", nameof(code));
+        }
+
+        return new VulkanShader(shown, ShaderLayout.FromSpirv(code), ShaderStageFlags.FragmentBit) { Code = code, SourceFile = name };
+    }
+
+    /// <summary>The compiled code the shader was made from, or null for one read from the shaders folder.</summary>
+    public byte[]? Code { get; init; }
+
+    /// <summary>The compiled file <see cref="Code"/> came from, for live shader reload to read again, or null.</summary>
+    public string? SourceFile { get; init; }
 }
 
 /// <summary>
@@ -65,10 +92,12 @@ internal sealed record VulkanPipeline(
 /// one, and so is a G-buffer target while the passes that move it are outside the layer.
 /// A <see cref="Storage"/> image is one compute shaders write; it rests in <see cref="ImageLayout.General"/> between passes
 /// so it can be written and read without moving, and render passes can't draw to it.
-/// A view drawn to covers one <see cref="Mip"/> of one <see cref="Layer"/> of its image, which is all a pass moves.
+/// A view drawn to covers one <see cref="Mip"/> of <see cref="Layers"/> layers from <see cref="Layer"/>, which is all a pass
+/// moves; a pass draws to a view of several layers once per layer at the same time, through multiview.
 /// </summary>
 internal readonly record struct AdoptedView(
-    ImageView View, Image Image, Extent2D Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0);
+    ImageView View, Image Image, Extent2D Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
+    uint Layers = 1);
 
 /// <summary>A buffer made outside the layer, and how many bytes of it bind groups and clears see.</summary>
 internal readonly record struct AdoptedBuffer(Silk.NET.Vulkan.Buffer Buffer, long Size);
@@ -81,7 +110,9 @@ internal readonly record struct VulkanBindGroup(DescriptorSet Set, DescriptorPoo
 /// gets a pool of its own, sized to it, so destroying one frees it at once.
 /// </summary>
 internal sealed unsafe class VulkanBindGroups(
-    VulkanContext context, (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) resources, IdTable<Sampler> samplers) : IDisposable
+    VulkanContext context,
+    (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) resources,
+    (IdTable<Sampler> Samplers, VulkanGroupLayouts Layouts) made) : IDisposable
 {
     private static readonly Dictionary<ResourceKind, DescriptorType> Types = new()
     {
@@ -99,30 +130,38 @@ internal sealed unsafe class VulkanBindGroups(
 
     public DescriptorSet this[BindGroupId group] => _groups[group.Value].Set;
 
+    /// <summary>The descriptor type for each kind of resource a shader declares.</summary>
+    public static DescriptorType TypeOf(ResourceKind kind) => Types[kind];
+
     /// <summary>
-    /// One set layout per group the shaders use, from 0 to the highest. Where <paramref name="borrowed"/> holds a
-    /// layout for a group, that one is used as it is.
+    /// The pipeline layout for <paramref name="shaders"/>: one set layout per group they use, from 0 to the highest, and
+    /// push constants as big as the biggest block, or <paramref name="constantsSize"/> when that is bigger, for every stage
+    /// that reads them, or every stage when none does. Where <paramref name="lent"/> holds a layout for a group, that one is
+    /// used, once the shaders find what they need in it.
     /// </summary>
-    /// <summary>The pipeline layout for <paramref name="shaders"/>: their set layouts, and push constants as big as the biggest block.</summary>
     public (PipelineLayout Layout, DescriptorSetLayout[] SetLayouts, bool[] Owned, ShaderStageFlags ConstantStages) CreatePipelineLayout(
-        VulkanShader[] shaders, ReadOnlySpan<DescriptorSetLayout> borrowed)
+        VulkanShader[] shaders, ReadOnlySpan<GroupLayoutId> lent, int constantsSize = 0)
     {
-        var setLayouts = CreateLayouts(shaders, borrowed, out bool[] owned);
+        var setLayouts = CreateLayouts(shaders, lent, out bool[] owned);
         var constantStages = ShaderStageFlags.None;
-        int constantsSize = 0;
         foreach (var shader in shaders.Where(shader => shader.Layout.ConstantsSize > 0))
         {
             constantStages |= shader.Stage;
             constantsSize = Math.Max(constantsSize, shader.Layout.ConstantsSize);
         }
 
+        if (constantStages == ShaderStageFlags.None && constantsSize > 0)
+        {
+            constantStages = shaders.Aggregate(ShaderStageFlags.None, (stages, shader) => stages | shader.Stage);
+        }
+
         PushConstantRange? range = constantsSize > 0 ? new PushConstantRange(constantStages, 0, (uint)constantsSize) : null;
         return (context.CreatePipelineLayout(setLayouts, range), setLayouts, owned, constantStages);
     }
 
-    private DescriptorSetLayout[] CreateLayouts(VulkanShader[] shaders, ReadOnlySpan<DescriptorSetLayout> borrowed, out bool[] owned)
+    private DescriptorSetLayout[] CreateLayouts(VulkanShader[] shaders, ReadOnlySpan<GroupLayoutId> lent, out bool[] owned)
     {
-        int count = borrowed.Length;
+        int count = lent.Length;
         foreach (var shader in shaders)
         {
             foreach (var named in shader.Layout.Bindings)
@@ -135,8 +174,8 @@ internal sealed unsafe class VulkanBindGroups(
         owned = new bool[count];
         for (int group = 0; group < count; group++)
         {
-            owned[group] = group >= borrowed.Length || borrowed[group].Handle == 0;
-            layouts[group] = owned[group] ? CreateLayout(shaders, group) : borrowed[group];
+            owned[group] = group >= lent.Length || lent[group].Value == 0;
+            layouts[group] = owned[group] ? CreateLayout(shaders, group) : made.Layouts.Lend(lent[group], shaders, group);
         }
 
         return layouts;
@@ -171,16 +210,42 @@ internal sealed unsafe class VulkanBindGroups(
             throw new ArgumentOutOfRangeException(nameof(group), $"Group {group} of '{pipeline.Name}' is not one the GPU layer laid out.");
         }
 
-        var found = new ShaderBinding[binds.Length];
-        var sizes = new DescriptorPoolSize[binds.Length];
+        var found = new (int Binding, ResourceKind Kind)[binds.Length];
         for (int i = 0; i < binds.Length; i++)
         {
-            found[i] = Find(pipeline, binds[i].Name, group);
-            sizes[i] = new DescriptorPoolSize(Types[found[i].Kind], 1);
+            var binding = Find(pipeline, binds[i].Name, group);
+            found[i] = (binding.Binding, binding.Kind);
         }
 
-        var pool = context.CreateDescriptorPool(1, sizes);
-        var set = context.AllocateSet(pool, pipeline.SetLayouts[group]);
+        return Fill((pipeline.SetLayouts[group], false), found, binds, pipeline.Name);
+    }
+
+    /// <inheritdoc cref="GpuDevice.CreateBindGroup(GroupLayoutId, ReadOnlySpan{Bind})"/>
+    public BindGroupId Create(GroupLayoutId layout, ReadOnlySpan<Bind> binds)
+    {
+        var shared = made.Layouts[layout];
+        var entries = shared.Entries
+            ?? throw new ArgumentException("A group layout adopted from outside the layer has no names to bind by.", nameof(layout));
+        var found = new (int Binding, ResourceKind Kind)[binds.Length];
+        for (int i = 0; i < binds.Length; i++)
+        {
+            string name = binds[i].Name;
+            var entry = entries.FirstOrDefault(entry => entry.Name == name);
+            found[i] = entry.Name is not null
+                ? (entry.Binding, entry.Kind)
+                : throw new ArgumentException($"The group layout has no entry named '{name}'.", nameof(binds));
+        }
+
+        return Fill((shared.Layout, shared.UpdateAfterBind), found, binds, "the group layout");
+    }
+
+    // A set of the layout, in a pool of its own, with each bind written to the binding found for it. Errors name maker.
+    private BindGroupId Fill(
+        (DescriptorSetLayout Layout, bool AfterBind) layout, (int Binding, ResourceKind Kind)[] found, ReadOnlySpan<Bind> binds, string maker)
+    {
+        var sizes = found.Select(binding => new DescriptorPoolSize(Types[binding.Kind], 1)).ToArray();
+        var pool = context.CreateDescriptorPool(layout.AfterBind ? DescriptorPoolCreateFlags.UpdateAfterBindBit : 0, 1, sizes);
+        var set = context.AllocateSet(pool, layout.Layout);
         var images = stackalloc DescriptorImageInfo[binds.Length];
         var buffers = stackalloc DescriptorBufferInfo[binds.Length];
         var writes = stackalloc WriteDescriptorSet[binds.Length];
@@ -189,14 +254,14 @@ internal sealed unsafe class VulkanBindGroups(
             var type = Types[found[i].Kind];
             if (found[i].Kind is ResourceKind.UniformBuffer or ResourceKind.StorageBuffer)
             {
-                var buffer = resources.Buffers[BufferOf(binds[i], pipeline).Value];
+                var buffer = resources.Buffers[BufferOf(binds[i], maker).Value];
                 buffers[i] = new DescriptorBufferInfo(buffer.Buffer, 0, (ulong)buffer.Size);
                 writes[i] = Descriptors.BufferWrite(set, (uint)found[i].Binding, &buffers[i], type);
             }
             else
             {
-                var view = resources.Views[ViewOf(binds[i], pipeline).Value];
-                var sampler = binds[i].Sampler.Value == 0 ? default : samplers[binds[i].Sampler.Value];
+                var view = resources.Views[ViewOf(binds[i], maker).Value];
+                var sampler = binds[i].Sampler.Value == 0 ? default : made.Samplers[binds[i].Sampler.Value];
                 images[i] = new DescriptorImageInfo(sampler, view.View, RestingLayout(view));
                 writes[i] = Descriptors.ImageWrite(set, (uint)found[i].Binding, type, &images[i]);
             }
@@ -214,13 +279,13 @@ internal sealed unsafe class VulkanBindGroups(
         _ => ImageLayout.ShaderReadOnlyOptimal,
     };
 
-    private static BufferId BufferOf(in Bind bind, VulkanPipeline pipeline) => bind.BufferId.Value != 0
+    private static BufferId BufferOf(in Bind bind, string maker) => bind.BufferId.Value != 0
         ? bind.BufferId
-        : throw new ArgumentException($"'{bind.Name}' in '{pipeline.Name}' is a buffer; bind it with Bind.Buffer.");
+        : throw new ArgumentException($"'{bind.Name}' in '{maker}' is a buffer; bind it with Bind.Buffer.");
 
-    private static ViewId ViewOf(in Bind bind, VulkanPipeline pipeline) => bind.View.Value != 0
+    private static ViewId ViewOf(in Bind bind, string maker) => bind.View.Value != 0
         ? bind.View
-        : throw new ArgumentException($"'{bind.Name}' in '{pipeline.Name}' is an image; bind it with Bind.Image or Bind.StorageImage.");
+        : throw new ArgumentException($"'{bind.Name}' in '{maker}' is an image; bind it with Bind.Image or Bind.StorageImage.");
 
     private static ShaderBinding Find(VulkanPipeline pipeline, string name, int group)
     {

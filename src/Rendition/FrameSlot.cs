@@ -1,22 +1,15 @@
 using Silk.NET.Vulkan;
-using Rendition.Vulkan;
-using Semaphore = Silk.NET.Vulkan.Semaphore;
 using Rendition.Gpu;
+using Rendition.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
-/// One of the frames that can be in flight at once: its command buffer, its fence, and the buffers its
-/// shaders read, with the descriptor set that binds them.
+/// One of the frames that can be in flight at once: the buffers its shaders read, with the descriptor set that binds
+/// them. Its command buffers and fence are the layer's; see <see cref="Gpu.Vulkan.VulkanFrames"/>.
 /// </summary>
 internal struct FrameSlot
 {
-    public CommandPool CommandPool;
-    public CommandBuffer CommandBuffer;
-    // The GPU layer's buffer and texture writes, submitted just before CommandBuffer, so a write made while the frame
-    // is recorded lands before the frame runs, as WebGPU's writes land before the next submit.
-    public CommandBuffer Writes;
-    public Fence InFlight;
     // The buffers the CPU writes each frame, made through the GPU layer: each writer marks what it wrote.
     public CpuBuffer Uniforms;
     // This frame's bone matrices, then last frame's for motion vectors.
@@ -32,7 +25,7 @@ internal struct FrameSlot
     public DescriptorSet Set;
 
     /// <summary>Frees what the slot holds. The layer's buffers go too, so this runs before the layer is disposed.</summary>
-    public readonly unsafe void Dispose(Vk api, Device device)
+    public readonly void Dispose()
     {
         Uniforms.Dispose();
         Bones.Dispose();
@@ -42,7 +35,5 @@ internal struct FrameSlot
         Clusters.Dispose();
         ReflectionProbes.Dispose();
         Chunks.Dispose();
-        api.DestroyFence(device, InFlight, null);
-        api.DestroyCommandPool(device, CommandPool, null);
     }
 }

@@ -72,19 +72,19 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
     }
 
     /// <summary>Makes the device with one queue from <paramref name="queueFamily"/>, and says what it was made with.</summary>
-    public Device Create(uint queueFamily, bool disableRayTracing, out DeviceAbilities abilities)
+    public Device Create(uint queueFamily, (bool RayTracing, bool Multiview) disable, out DeviceAbilities abilities)
     {
         var supported = Query();
         abilities = new DeviceAbilities(
             StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
-            Multiview: supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
+            Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
             PipelineStatistics: supported.Core.PipelineStatisticsQuery,
             ConservativeRasterization: _available.Contains(ConservativeRasterizationExtension),
             // Ray queries let a shader ask what a ray hits. Without all of them the device is made exactly as before,
             // and nothing that asks CanTrace traces.
             NoTraceReason: RayTracingSupport.Missing(
                 _available, supported.Vulkan12.BufferDeviceAddress, supported.AccelerationStructure,
-                supported.RayQuery, disableRayTracing));
+                supported.RayQuery, disable.RayTracing));
 
         var features = Core(supported.Core, abilities);
         var features11 = Vulkan11(supported.Vulkan11, abilities);

@@ -1,11 +1,10 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// Times each render pass on the GPU. The GPU writes a timestamp after each pass, through the GPU layer, and the
+/// Times each render pass on the GPU. The GPU writes a timestamp after each pass, recorded on a command list, and the
 /// results are read once that frame has finished, a frame or two later. Marks must come in the order of the timer's
 /// pass names. Given a <see cref="GpuWorkCounter"/>, it also has the shaders each pass runs counted at the same marks.
 /// </summary>
@@ -30,8 +29,6 @@ internal sealed class GpuTimer : IDisposable
     private readonly ulong[] _stamps;
     private readonly GpuPassTime[] _times;
     private readonly GpuWorkCounter? _counter;
-    // Each mark is a list of its own, played between the passes of the frame's command buffer.
-    private readonly CommandList _mark = new();
     private int _nextMark;
     // The frame slot being timed, or -1 outside a timed frame.
     private int _frame = -1;
@@ -62,7 +59,12 @@ internal sealed class GpuTimer : IDisposable
     /// <summary>The newest finished frame's passes. Empty until one has finished.</summary>
     public ReadOnlySpan<GpuPassTime> Times => _collected ? _times : default;
 
-    public void Begin(CommandBuffer cmd, int frame)
+    /// <summary>
+    /// Begins timing a frame recorded on <paramref name="list"/>, into the query set of slot <paramref name="frame"/>. With a
+    /// <see cref="GpuWorkCounter"/>, which counts on Vulkan alone, the list must be the frame's own, as the counts are
+    /// recorded through <see cref="VulkanFrames.Native"/>.
+    /// </summary>
+    public void Begin(CommandList list, int frame)
     {
         if (!IsSupported)
         {
@@ -70,33 +72,39 @@ internal sealed class GpuTimer : IDisposable
         }
 
         _frame = frame;
-        _counter?.Begin(cmd, frame);
+        if (_counter is { } counter)
+        {
+            counter.Begin(_gpu.Native(list), frame);
+        }
+
         _nextMark = 0;
-        Mark(cmd);
+        Mark(list);
     }
 
     /// <summary>
     /// Marks the end of a pass. Does nothing outside a timed frame, as when capturing a probe. Marks go between render
     /// passes, as WebGPU writes timestamps only there and a count can't begin or end inside one.
     /// </summary>
-    public void Mark(CommandBuffer cmd)
+    public void Mark(CommandList list)
     {
         if (_frame >= 0)
         {
-            _counter?.Mark(cmd, (uint)_nextMark);
-            _mark.Reset();
-            _mark.WriteTimestamp(_slots.Sets[_frame], _nextMark++);
-            _gpu.Bridge.Play(_mark, cmd);
+            if (_counter is { } counter)
+            {
+                counter.Mark(_gpu.Native(list), (uint)_nextMark);
+            }
+
+            list.WriteTimestamp(_slots.Sets[_frame], _nextMark++);
             _slots.Marks[_frame] = _nextMark;
         }
     }
 
     /// <summary>Ends the timed frame, and the count of a pass left open.</summary>
-    public void End(CommandBuffer cmd)
+    public void End(CommandList list)
     {
-        if (_frame >= 0)
+        if (_frame >= 0 && _counter is { } counter)
         {
-            _counter?.End(cmd, (uint)_nextMark);
+            counter.End(_gpu.Native(list), (uint)_nextMark);
         }
 
         _frame = -1;
@@ -110,7 +118,7 @@ internal sealed class GpuTimer : IDisposable
     {
         bool whole = _slots.Marks[frame] == _stamps.Length;
         _slots.Marks[frame] = 0;
-        if (!whole || !_gpu.ReadQuerySet(_slots.Sets[frame], _stamps))
+        if (!whole || !_gpu.Read(_slots.Sets[frame], _stamps))
         {
             return false;
         }

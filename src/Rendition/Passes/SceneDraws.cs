@@ -88,6 +88,9 @@ internal static unsafe class SceneDraws
 {
     public const ShaderStageFlags PushStages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
 
+    /// <summary>How many bytes of constants each draw sets: the size of <see cref="DrawConstants"/>.</summary>
+    public const int ConstantsSize = 64;
+
     /// <summary>
     /// Must match the Draw block in Shaders/material.glsl and the vertex shaders. It's the
     /// same for every copy in an instanced draw. Each copy's matrix is in the frame's
@@ -95,7 +98,7 @@ internal static unsafe class SceneDraws
     /// </summary>
     // Rounded up to 64 bytes, a multiple of a vec4, so what a pass adds after it, like the probe capture's vec4, starts
     // where the shader's block puts it.
-    [StructLayout(LayoutKind.Sequential, Size = 64)]
+    [StructLayout(LayoutKind.Sequential, Size = ConstantsSize)]
     internal struct DrawConstants
     {
         /// <summary>rgb multiplies the material's colour. For glass, w is 1 when it sees the scene through the copy and 0 when it only blends over it. Comes before the scalars to keep std430 alignment.</summary>
@@ -119,8 +122,6 @@ internal static unsafe class SceneDraws
         public float WindSway;
     }
 
-    public static PushConstantRange PushRange => new(PushStages, 0, (uint)sizeof(DrawConstants));
-
     public static readonly VertexInputBindingDescription[] VertexBindings =
     [
         new(0, (uint)sizeof(Vertex), VertexInputRate.Vertex),
@@ -136,6 +137,24 @@ internal static unsafe class SceneDraws
         new(5, 0, Format.R8G8B8A8Unorm, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
         new(6, 0, Format.R32G32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv2))),
     ];
+
+    /// <summary>The scene's vertices as the GPU layer reads them: one buffer, with every attribute.</summary>
+    public static readonly VertexLayout[] Vertices = Reading(0, 1, 2, 3, 4, 5, 6);
+
+    /// <summary>
+    /// The scene's vertices with only the attributes at <paramref name="locations"/>, for a shader that reads fewer,
+    /// which the validation layers would otherwise warn about.
+    /// </summary>
+    public static VertexLayout[] Reading(params int[] locations)
+    {
+        VertexFormat[] formats =
+        [
+            VertexFormat.Float32x3, VertexFormat.Float32x3, VertexFormat.Float32x4, VertexFormat.Float32x2,
+            VertexFormat.Uint8x4, VertexFormat.Unorm8x4, VertexFormat.Float32x2,
+        ];
+        var attributes = locations.Select(at => new VertexAttribute(at, formats[at], (int)VertexAttributes[at].Offset)).ToArray();
+        return [new VertexLayout(sizeof(Vertex), PerInstance: false, attributes)];
+    }
 
     /// <summary>
     /// Whether a draw belongs in a pass. Glass goes with the transparent pass and casts a

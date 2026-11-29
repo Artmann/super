@@ -1,18 +1,44 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
 /// <summary>
-/// What drawing the scene round one spot into the six faces of a cube at once takes, shared by the light probes'
-/// <see cref="ProbeCapturePass"/> and <see cref="ReflectionCapturePass"/>: picking the draws a spot sees, starting the
-/// multiview pass, and drawing them at rest in batches with the pass's own pipelines, through the GPU layer.
+/// The views one cube is drawn into: a colour and a depth view of all six faces, drawn at once through multiview, or
+/// six of each, a face each, drawn a pass each where the device has no multiview.
 /// </summary>
-internal sealed unsafe class CubeCapture(
-    VulkanContext context, SceneList list, ResourceTable resources, List<PipelineVariants> pipelines, Extent2D extent)
+internal readonly record struct CubeViews(ViewId[] Colors, ViewId[] Depths)
+{
+    /// <summary>
+    /// Makes the views of the six layers from <paramref name="firstLayer"/> of <paramref name="textures"/>: one of each
+    /// covering all six where <paramref name="gpu"/> has multiview, or one of each a layer.
+    /// </summary>
+    public static CubeViews Of(GpuDevice gpu, (TextureId Color, TextureId Depth) textures, int firstLayer)
+    {
+        int count = gpu.Multiview ? 1 : 6;
+        var views = new CubeViews(new ViewId[count], new ViewId[count]);
+        for (int i = 0; i < count; i++)
+        {
+            var layers = new ViewDescription(BaseLayer: firstLayer + i, Layers: 6 / count);
+            views.Colors[i] = gpu.CreateView(textures.Color, layers);
+            views.Depths[i] = gpu.CreateView(textures.Depth, layers);
+        }
+
+        return views;
+    }
+}
+
+/// <summary>Where a cube is drawn from, what its colour starts as, and the bind groups 0 and 2 its pipelines read.</summary>
+internal readonly record struct CubeShot(Vector3 Position, Vector4 Clear, BindGroupId Frame, BindGroupId Lights);
+
+/// <summary>
+/// What drawing the scene round one spot into the six faces of a cube takes, shared by the light probes'
+/// <see cref="ProbeCapturePass"/> and <see cref="ReflectionCapturePass"/>: picking the draws a spot sees, and drawing
+/// them at rest in batches with the pass's own pipelines, through the GPU layer. Where the device has multiview the six
+/// faces are drawn in one pass; elsewhere, as in the browser, in six, each told its face through the probe constants.
+/// </summary>
+internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineVariants> pipelines)
 {
     private readonly List<DrawBatch> _batches = [];
 
@@ -46,63 +72,37 @@ internal sealed unsafe class CubeCapture(
     }
 
     /// <summary>
-    /// Starts drawing the six faces at once, into six-layer views, clearing the colour to <paramref name="clear"/> and the
-    /// depth to the far plane.
+    /// Records the passes that draw <paramref name="scene"/>'s draws at the indices in <paramref name="kept"/>, which it reorders,
+    /// into <paramref name="views"/> from <paramref name="shot"/>, clearing the depth to the far plane. Each is drawn at
+    /// rest, in batches, with whichever pipeline its material needs.
     /// </summary>
-    public void Begin(CommandBuffer cmd, ImageView color, ImageView depth, Vector4 clear)
+    public void Record(in SceneTarget target, in CubeViews views, in CubeShot shot, in SceneGeometry scene, Span<int> kept)
     {
-        var colorAttachment = new RenderingAttachmentInfo
+        SceneDraws.Batch(scene.Draws, kept, keepOrder: false, _batches);
+        var shaded = new ScenePipelines(pipelines, resources);
+        var commands = target.Commands;
+        for (int face = 0; face < views.Colors.Length; face++)
         {
-            SType = StructureType.RenderingAttachmentInfo,
-            ImageView = color,
-            ImageLayout = ImageLayout.ColorAttachmentOptimal,
-            LoadOp = AttachmentLoadOp.Clear,
-            StoreOp = AttachmentStoreOp.Store,
-            ClearValue = new ClearValue(new ClearColorValue(clear.X, clear.Y, clear.Z, clear.W)),
-        };
-        var depthAttachment = new RenderingAttachmentInfo
-        {
-            SType = StructureType.RenderingAttachmentInfo,
-            ImageView = depth,
-            ImageLayout = ImageLayout.DepthAttachmentOptimal,
-            LoadOp = AttachmentLoadOp.Clear,
-            StoreOp = AttachmentStoreOp.DontCare,
-            ClearValue = new ClearValue(depthStencil: new ClearDepthStencilValue(0f, 0)), // Reversed-Z far plane.
-        };
-        var rendering = new RenderingInfo
-        {
-            SType = StructureType.RenderingInfo,
-            RenderArea = new Rect2D(default, extent),
-            LayerCount = 1,
-            ViewMask = 0x3F,
-            ColorAttachmentCount = 1,
-            PColorAttachments = &colorAttachment,
-            PDepthAttachment = &depthAttachment,
-        };
+            commands.BeginRenderPass(
+                [new ColorTarget(views.Colors[face], LoadOp.Clear, shot.Clear)],
+                new DepthTarget(views.Depths[face], LoadOp.Clear, 0f, ReadOnly: false)); // Reversed-Z far plane.
 
-        context.Api.CmdBeginRendering(cmd, &rendering);
-        context.Api.SetFullViewport(cmd, extent);
-    }
+            // A pass starts with nothing set, as in WebGPU, and the probe constants need a pipeline to go to.
+            var bound = new SceneDraws.Bound { Pipeline = pipelines[0].Culled };
+            commands.SetPipeline(bound.Pipeline);
+            commands.SetBindGroup(0, shot.Frame);
+            commands.SetBindGroup(2, shot.Lights);
+            var probe = new ProbeCapturePass.ProbeConstants { Probe = new Vector4(shot.Position, face) };
+            commands.SetConstants(sizeof(SceneDraws.DrawConstants), new ReadOnlySpan<byte>(&probe, sizeof(ProbeCapturePass.ProbeConstants)));
+            foreach (var batch in _batches)
+            {
+                // No wind: a probe sees things at rest.
+                var constants = SceneDraws.Constants(scene.Draws[kept[batch.First]], 0);
+                var copies = new SceneCopies(scene.Draws, kept.Slice(batch.First, batch.Count), scene.Meshes, scene.Instances);
+                SceneDraws.Draw(target, shaded, copies, constants, ref bound);
+            }
 
-    /// <summary>
-    /// Draws <paramref name="draws"/> at the indices in <paramref name="kept"/>, which it reorders, at rest and in
-    /// batches, with whichever pipeline each material needs.
-    /// </summary>
-    public void Draw(CommandBuffer cmd, ReadOnlySpan<DrawItem> draws, Span<int> kept, List<Mesh?> meshes, InstanceBuffer instances)
-    {
-        var scene = new ScenePipelines(pipelines, resources);
-        SceneDraws.Batch(draws, kept, keepOrder: false, _batches);
-        var bound = new SceneDraws.Bound();
-        var target = list.Begin();
-        foreach (var batch in _batches)
-        {
-            // No wind: a probe sees things at rest.
-            var constants = SceneDraws.Constants(draws[kept[batch.First]], 0);
-            var copies = new SceneCopies(draws, kept.Slice(batch.First, batch.Count), meshes, instances);
-            SceneDraws.Draw(target, scene, copies, constants, ref bound);
+            commands.EndPass();
         }
-
-        // Played into the multiview rendering begun by hand, which the layer's render passes can't begin yet.
-        list.Play(cmd);
     }
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
@@ -8,7 +9,7 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// Draws the scene round a few light probes a frame, each into the six faces of its own slot of
-/// <see cref="ProbeVolume.Faces"/> in one multiview pass. Each surface is lit as
+/// <see cref="ProbeVolume.Faces"/>, in one multiview pass or a pass a face, through the GPU layer. Each surface is lit as
 /// probe_light.glsl says, with the sun, the point and spot lights, the bounce the probes already
 /// hold and its own glow, and the alpha keeps its distance from the probe: negative where the probe
 /// saw the back of a one-sided surface. Everything is drawn two-sided, so a probe inside a wall can
@@ -21,28 +22,6 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>How far, in the probe's cascade spacings, a draw can be and still be drawn round it.</summary>
     public const float ReachSpacings = 16f;
 
-    // Where probes.glsl finds the light probes' atlases, and where the capture finds its sun shadow map, in set 2.
-    internal const uint IrradianceBinding = 11;
-    internal const uint DepthBinding = 12;
-    internal const uint SunShadowBinding = 14;
-
-    /// <summary>The bindings of set 2 that both this pass and <see cref="ReflectionCapturePass"/> read.</summary>
-    internal static readonly DescriptorSetLayoutBinding[] AtlasBindings =
-    [
-        new(IrradianceBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-        new(DepthBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-        new(SunShadowBinding, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit),
-    ];
-
-    // Only what probe_capture.vert reads: position, normal and UV. Handing it the scene's other
-    // attributes would make the validation layers warn that they go unused.
-    internal static readonly VertexInputAttributeDescription[] CaptureAttributes =
-    [
-        SceneDraws.VertexAttributes[0],
-        SceneDraws.VertexAttributes[1],
-        SceneDraws.VertexAttributes[3],
-    ];
-
     // Must match the push block in probe_capture.vert, probe_capture.frag and reflection_capture.frag.
     [StructLayout(LayoutKind.Sequential)]
     internal struct ProbeConstants
@@ -50,11 +29,8 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         public Vector4 Probe;
     }
 
-    private readonly VulkanContext _context;
-    private readonly ResourceTable _resources;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _set;
+    private readonly VulkanGpu _gpu;
+    private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
     private readonly CubeCapture _faces;
@@ -64,57 +40,61 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly List<int> _starts = [];
     private readonly List<Vector3> _positions = [];
 
-    public ProbeCapturePass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources)
+    public ProbeCapturePass(
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources,
+        (SamplerId Linear, SamplerId Shadow) samplers)
     {
-        var context = device.Context;
-        _context = context;
-        _resources = resources;
-        var api = context.Api;
+        _gpu = device.Gpu;
 
-        _setLayout = context.CreateSetLayout(AtlasBindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 3));
-        _set = context.AllocateSet(_pool, _setLayout);
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _setLayout],
-            new PushConstantRange(SceneDraws.PushStages, 0, (uint)(sizeof(SceneDraws.DrawConstants) + sizeof(ProbeConstants))));
-        _faces = new CubeCapture(context, _list, resources, _pipelines, new Extent2D(ProbeVolume.FaceSize, ProbeVolume.FaceSize));
+        _lights = new LitCaptureGroup(device.Gpu, samplers, "probeSunShadow", environment: false);
+        _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
+        _faces = new CubeCapture(resources, _pipelines);
 
-        if (!context.Abilities.Multiview)
+        _pipelines.Add(CapturePipelines(device.Gpu, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
+    }
+
+    /// <summary>How many bytes of constants a capture's draws set: the scene's, then the probe's.</summary>
+    internal const int CaptureConstantsSize = SceneDraws.ConstantsSize + 16;
+
+    /// <summary>
+    /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
+    /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU can, they draw the six
+    /// faces at once; that is built by hand and adopted, since the layer, like WebGPU, has no multiview. Elsewhere a
+    /// face a pass, told which by the constants, made by the layer.
+    /// </summary>
+    internal static PipelineVariants CapturePipelines(
+        VulkanGpu gpu, SceneList list, (string Shader, Format Format) fragment, bool cull)
+    {
+        if (gpu.Multiview)
         {
-            return;
+            return list.Adopt(new PipelineDescription
+            {
+                VertexShader = "probe_capture.vert",
+                FragmentShader = fragment.Shader,
+                ColorFormats = [fragment.Format],
+                DepthFormat = GBuffer.DepthFormat,
+                VertexBindings = SceneDraws.VertexBindings,
+                VertexAttributes = [SceneDraws.VertexAttributes[0], SceneDraws.VertexAttributes[1], SceneDraws.VertexAttributes[3]],
+                ViewMask = 0x3Fu,
+            }, cull);
         }
 
-        var description = new PipelineDescription
+        return list.Make(new RenderPipelineDescription
         {
-            VertexShader = "probe_capture.vert",
-            FragmentShader = "probe_capture.frag",
-            Layout = _list.Layout,
-            ColorFormats = [ProbeVolume.FacesFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = CaptureAttributes,
-            TwoSided = true,
-            ViewMask = 0x3F,
-        };
-        var pipeline = PipelineFactory.Create(context, description);
-        _pipelines.Add(_list.Adopt(pipeline, pipeline));
+            VertexShader = gpu.CreateShader("probe_capture_face.vert"),
+            FragmentShader = gpu.CreateShader(fragment.Shader),
+            Targets = [new ColorTargetState(VulkanFormats.ToGpu(fragment.Format))],
+            Vertices = SceneDraws.Reading(0, 1, 3),
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+        }, cull);
     }
 
     /// <summary>
     /// Points the capture at the probes' atlases, for the bounce, and at the probes' sun shadow map.
-    /// Call again whenever either is made anew.
+    /// Call again, while the GPU is idle, whenever either is made anew.
     /// </summary>
-    public void WriteSet(DescriptorImageInfo irradiance, DescriptorImageInfo depth, DescriptorImageInfo sunShadow)
-    {
-        var infos = stackalloc DescriptorImageInfo[] { irradiance, depth, sunShadow };
-        var targets = stackalloc uint[] { IrradianceBinding, DepthBinding, SunShadowBinding };
-        var writes = stackalloc WriteDescriptorSet[3];
-        for (int i = 0; i < 3; i++)
-        {
-            writes[i] = Descriptors.ImageWrite(_set, targets[i], DescriptorType.CombinedImageSampler, &infos[i]);
-        }
-
-        _context.Api.UpdateDescriptorSets(_context.Device, 3, writes, 0, null);
-    }
+    public void WriteSet(ViewId irradiance, ViewId depth, ViewId sunShadow) =>
+        _lights.Write(new LitCaptureTextures(irradiance, depth, sunShadow));
 
     /// <summary>
     /// Whether a draw belongs in a probe's view at all: not a ghost, nothing skinned or swimming,
@@ -171,9 +151,9 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
-    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold"/>.
+    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/>.
     /// </summary>
-    public void Record(CommandBuffer cmd, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record(CommandList list, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
     {
         int probes = _positions.Count;
         if (probes == 0)
@@ -181,19 +161,11 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             return;
         }
 
-        var api = _context.Api;
-        uint layers = (uint)probes * 6;
-        ReadyFaces(cmd, volume, layers);
-
-        var sets = stackalloc DescriptorSet[] { frameSet, _resources.Set, _set };
+        var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _lights.Id);
+        var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         for (int p = 0; p < probes; p++)
         {
-            _faces.Begin(cmd, volume.Faces!.ColorView(p), volume.Faces.DepthView(p), new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark));
-            api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Graphics, _list.Layout, 0, 3, sets, 0, null);
-            var probe = new ProbeConstants { Probe = new Vector4(_positions[p], 1f) };
-            api.CmdPushConstants(cmd, _list.Layout, SceneDraws.PushStages, (uint)sizeof(SceneDraws.DrawConstants), (uint)sizeof(ProbeConstants), &probe);
-
             int start = _starts[p];
             int count = _starts[p + 1] - start;
             var kept = order.AsSpan(0, count);
@@ -202,36 +174,16 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
                 kept[i] = _kept[start + i];
             }
 
-            _faces.Draw(cmd, scene.Draws, kept, scene.Meshes, scene.Instances);
-            api.CmdEndRendering(cmd);
+            var shot = new CubeShot(_positions[p], new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark), frame, lights);
+            _faces.Record(target, volume.Faces!.Views(p), shot, scene, kept);
         }
 
         System.Buffers.ArrayPool<int>.Shared.Return(order);
-
-        api.Transition(cmd, new ImageTransition(volume.Faces!.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal) { LayerCount = layers },
-            (PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
-    }
-
-    // Makes the first `layers` faces ready to draw into, colour and depth. The last fold may still be reading them.
-    private void ReadyFaces(CommandBuffer cmd, ProbeVolume volume, uint layers)
-    {
-        var api = _context.Api;
-        api.Transition(cmd, new ImageTransition(volume.Faces!.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal) { LayerCount = layers },
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit));
-        api.Transition(cmd, new ImageTransition(volume.Faces!.DepthImage, ImageAspectFlags.DepthBit,
-            ImageLayout.Undefined, ImageLayout.DepthAttachmentOptimal) { LayerCount = layers },
-            (PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit, AccessFlags2.DepthStencilAttachmentWriteBit),
-            (PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit,
-            AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit));
     }
 
     public void Dispose()
     {
         _list.Dispose();
-        _context.DestroySets(_pool, _setLayout);
+        _lights.Dispose();
     }
 }

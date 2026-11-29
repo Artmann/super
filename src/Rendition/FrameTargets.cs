@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -38,7 +39,7 @@ internal sealed class FrameTargets
     public bool ReadsAntiAliased { get; private set; } = true;
 
     /// <summary>What tonemapping and bloom read: the anti-aliased image, or the lit one when anti-aliasing is left out.</summary>
-    public ImageView DisplaySource => ReadsAntiAliased ? GBuffer.Picture.Resolved.View : GBuffer.Hdr.View;
+    public ViewId DisplaySource => ReadsAntiAliased ? GBuffer.Picture.Resolved.Id : GBuffer.Hdr.Id;
 
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
     public string? UpscalerVersion => Upscaling ? _stages.FsrPass.Version : null;
@@ -152,7 +153,7 @@ internal sealed class FrameTargets
         {
             try
             {
-                _stages.FsrPass.SetTargets(scene, Surface.Extent, GBuffer.Depth.View, GBuffer.Motion.View);
+                _stages.FsrPass.SetTargets(scene, Surface.Extent, GBuffer.Depth.Id, GBuffer.Motion.Id);
             }
             catch (InvalidOperationException e)
             {

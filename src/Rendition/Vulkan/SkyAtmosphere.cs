@@ -35,11 +35,10 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     private readonly Table _transmittance;
     private readonly Table _multiscatter;
     private readonly Table _skyView;
-    private readonly CommandList _commands = new();
     private float _turbidity = float.NaN;
 
     /// <summary>The sky seen from just above the ground, in the renderer's units, which rests in <see cref="ImageLayout.General"/>.</summary>
-    public ImageView SkyView => _skyView.Target.View;
+    public ViewId SkyView => _skyView.Target.Id;
 
     public SkyAtmosphere(VulkanContext context, VulkanGpu gpu)
     {
@@ -50,11 +49,11 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         _transmittance = CreateTable(context, (new Extent2D(256, 64), "atmosphere_transmittance.comp"), sampler);
         _multiscatter = CreateTable(context, (new Extent2D(32, 32), "atmosphere_multiscatter.comp"), sampler);
         _skyView = CreateTable(context, (new Extent2D(192, 108), "atmosphere_skyview.comp"), sampler);
-        var transmittance = new GroupImage("transmittance", _transmittance.Target.View, Use: GroupImageUse.Stored);
+        var transmittance = new GroupImage("transmittance", _transmittance.Target.Id, Use: GroupImageUse.Stored);
         _transmittance.Group.Make(_transmittance.Pass.Pipeline, 0, [Target(_transmittance)]);
         _multiscatter.Group.Make(_multiscatter.Pass.Pipeline, 0, [Target(_multiscatter), transmittance]);
         _skyView.Group.Make(_skyView.Pass.Pipeline, 0,
-            [Target(_skyView), transmittance, new("multiscatter", _multiscatter.Target.View, Use: GroupImageUse.Stored)]);
+            [Target(_skyView), transmittance, new("multiscatter", _multiscatter.Target.Id, Use: GroupImageUse.Stored)]);
 
         // The tables rest in General from the start, and the cubes' shader binds the sky-view even for a sky that
         // never draws it.
@@ -74,7 +73,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     /// Records the tables for this sky, which the layer's barrier after each pass makes ready for any shader to
     /// sample. Nothing is drawn for a sky without a turbidity, whose cubes don't read the tables.
     /// </summary>
-    public void Record(CommandBuffer cmd, in SkySun sky)
+    public void Record(CommandList list, in SkySun sky)
     {
         if (!(sky.Turbidity > 0f))
         {
@@ -88,29 +87,27 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
             Aerosol = new Vector4(scattering, extinction, 0f, 0f),
         };
 
-        _commands.Reset();
         if (sky.Turbidity != _turbidity)
         {
             _turbidity = sky.Turbidity;
-            Draw(_transmittance, constants);
-            Draw(_multiscatter, constants);
+            Draw(list, _transmittance, constants);
+            Draw(list, _multiscatter, constants);
         }
 
-        Draw(_skyView, constants);
-        _gpu.Bridge.Play(_commands, cmd);
+        Draw(list, _skyView, constants);
     }
 
-    private static GroupImage Target(in Table table) => new("target", table.Target.View, Use: GroupImageUse.Written);
+    private static GroupImage Target(in Table table) => new("target", table.Target.Id, Use: GroupImageUse.Written);
 
     private Table CreateTable(VulkanContext context, (Extent2D Size, string Shader) table, SamplerId sampler)
     {
-        var target = new RenderTarget(context, TableFormat, table.Size, ImageUsageFlags.StorageBit, ImageAspectFlags.ColorBit);
+        var target = new RenderTarget(_gpu, TableFormat, table.Size, TextureUsage.Storage);
         return new Table(target, new ComputePass(_gpu, table.Shader), new ImageGroup(_gpu, sampler), table.Size);
     }
 
     /// <summary>Writes the whole of one table.</summary>
-    private void Draw(in Table table, AirConstants constants) =>
-        table.Pass.Record(_commands, [table.Group.Id], new ReadOnlySpan<byte>(&constants, sizeof(AirConstants)),
+    private static void Draw(CommandList list, in Table table, AirConstants constants) =>
+        table.Pass.Record(list, [table.Group.Id], new ReadOnlySpan<byte>(&constants, sizeof(AirConstants)),
             ((int)(table.Size.Width + 7) / 8, (int)(table.Size.Height + 7) / 8, 1));
 
     public void Dispose()

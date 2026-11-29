@@ -42,10 +42,10 @@ internal sealed unsafe class CloudNoise : IDisposable
     public SamplerId RepeatId { get; }
 
     /// <summary>The weather map: coverage, type and the cirrus.</summary>
-    public ImageView Weather => _weather.View;
+    public ViewId Weather => _weather.Id;
 
     /// <summary>The shape and detail volumes, once <see cref="MakeVolumes"/> has made them.</summary>
-    public (ImageView Shape, ImageView Detail)? Volumes => _volumes is { } made ? (made.Shape.View, made.Detail.View) : null;
+    public (ViewId Shape, ViewId Detail)? Volumes => _volumes is { } made ? (made.Shape.Id, made.Detail.Id) : null;
 
     /// <summary>Makes and fills the shape and detail volumes, if they aren't there, waiting for the GPU.</summary>
     public void MakeVolumes()
@@ -85,7 +85,7 @@ internal sealed unsafe class CloudNoise : IDisposable
         {
             var (kind, size) = textures[i];
             volumes[i] = new CellVolume((_context, _gpu), size, new ClearColorValue(0f, 0f, 0f, 0f));
-            group.Make(pass.Pipeline, 0, [new("target", volumes[i].View, Use: GroupImageUse.Written)]);
+            group.Make(pass.Pipeline, 0, [new("target", volumes[i].Id, Use: GroupImageUse.Written)]);
             int value = (int)kind;
             commands.Reset();
             pass.Record(commands, [group.Id], new ReadOnlySpan<byte>(&value, sizeof(int)), ((size.X + 3) / 4, (size.Y + 3) / 4, (size.Z + 3) / 4));

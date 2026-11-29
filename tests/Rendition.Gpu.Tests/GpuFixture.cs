@@ -33,9 +33,10 @@ public sealed class GpuFixture : IDisposable
     /// <summary>
     /// A fixture of its own, alongside the shared one. Pass true to make its device without ray queries, or to
     /// make a renderer that can swap in shaders compiled again. <paramref name="size"/> is how many pixels across and
-    /// down its surface is asked to be.
+    /// down its surface is asked to be. With <paramref name="disableMultiview"/> the cube captures draw a face a pass,
+    /// as they do in the browser.
     /// </summary>
-    internal GpuFixture(bool disableRayTracing, bool liveShaders = false, int size = Size)
+    internal GpuFixture(bool disableRayTracing, bool liveShaders = false, int size = Size, bool disableMultiview = false)
     {
         _surface = ITestSurface.Create(size);
         _width = _surface.Width;
@@ -49,6 +50,7 @@ public sealed class GpuFixture : IDisposable
                 Height = _height,
                 EnableValidation = true,
                 DisableRayTracing = disableRayTracing,
+                DisableMultiview = disableMultiview,
                 LiveShaders = liveShaders,
             });
             // Most tests draw an area live and then with its bake at one fixed time, which a fade would keep live, and

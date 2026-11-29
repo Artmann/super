@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 using Buffer = Silk.NET.Vulkan.Buffer;
 
 namespace Rendition.Passes;
@@ -26,10 +25,9 @@ internal sealed class SkySh : IDisposable
     private readonly ViewId _sky;
     private readonly ComputePass _pass;
     private readonly BindGroupId _group;
-    private readonly CommandList _commands = new();
 
     /// <param name="sky">The sky cube, which keeps its view for the renderer's life and rests in the shader-read layout.</param>
-    public SkySh((VulkanContext Context, VulkanGpu Gpu) device, ImageView sky)
+    public SkySh((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
     {
         var (context, gpu) = device;
         _context = context;
@@ -39,7 +37,7 @@ internal sealed class SkySh : IDisposable
         gpu.WriteBuffer(_buffer, 0, new byte[Size]);
 
         _pass = new ComputePass(gpu, "sky_sh.comp");
-        _sky = gpu.Bridge.Adopt(new AdoptedView(sky, default, default));
+        _sky = sky;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _group = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sky", _sky, sampler), Bind.Buffer("projected", _buffer)]);
     }
@@ -51,12 +49,7 @@ internal sealed class SkySh : IDisposable
     /// Projects the sky. The layer's barriers keep the write after the scene's earlier frames' reads, and the G-buffer
     /// pass's read after the write.
     /// </summary>
-    public void Record(CommandBuffer cmd)
-    {
-        _commands.Reset();
-        _pass.Record(_commands, [_group], [], (1, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
-    }
+    public void Record(CommandList list) => _pass.Record(list, [_group], [], (1, 1, 1));
 
     /// <summary>Projects the sky now and waits, then reads the coefficients back. Stalls the GPU, so for tests.</summary>
     public Vector4[] Project()
@@ -65,15 +58,13 @@ internal sealed class SkySh : IDisposable
         var bytes = new byte[Size];
         try
         {
-            _gpu.SubmitLikeAFrame(_context, cmd =>
+            _gpu.RecordLikeAFrame(_context, list =>
             {
-                Record(cmd);
-                _commands.Reset();
-                _commands.CopyToBuffer(_buffer, 0, read, 0, Size);
-                _gpu.Bridge.Play(_commands, cmd);
-                _gpu.ReadBuffer(read, bytes);
+                Record(list);
+                list.CopyToBuffer(_buffer, 0, read, 0, Size);
+                _gpu.Read(read, bytes);
             });
-            if (!_gpu.ReadBuffer(read, bytes))
+            if (!_gpu.Read(read, bytes))
             {
                 throw new InvalidOperationException("The projected sky wasn't read back after its submit was waited for.");
             }
@@ -89,7 +80,6 @@ internal sealed class SkySh : IDisposable
     public void Dispose()
     {
         _gpu.Destroy(_group);
-        _gpu.Bridge.Release(_sky);
         _pass.Dispose();
         _gpu.Destroy(_buffer);
     }

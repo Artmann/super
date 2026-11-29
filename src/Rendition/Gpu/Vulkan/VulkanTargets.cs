@@ -7,7 +7,7 @@ namespace Rendition.Gpu.Vulkan;
 /// The targets of the render pass <see cref="VulkanPlayer"/> is playing. Images rest ready to be read by shaders
 /// between passes, so a pass moves its targets to the attachment layouts as it begins and back as it ends.
 /// </summary>
-internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views)
+internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views, bool multiview)
 {
     private const int MaxTargets = 8;
 
@@ -40,7 +40,9 @@ internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views)
         }
 
         // The pass covers the first target, or the depth when it has no colour, as WebGPU's default viewport does.
-        var extent = views[count > 0 ? words[2] : words[length - 4]].Extent;
+        var first = views[count > 0 ? words[2] : words[length - 4]];
+        var extent = first.Extent;
+        uint viewMask = ViewMask(words, count, first.Layers);
         if (LoadsHeld(words, count))
         {
             // A held target gets no transitions, so nothing else orders this pass after the one that drew into it.
@@ -60,6 +62,7 @@ internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views)
             SType = StructureType.RenderingInfo,
             RenderArea = new Rect2D(default, extent),
             LayerCount = 1,
+            ViewMask = viewMask,
             ColorAttachmentCount = (uint)count,
             PColorAttachments = attachments,
             PDepthAttachment = depth.ImageView.Handle == 0 ? null : &depth,
@@ -194,9 +197,40 @@ internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views)
         return depth[0] != 0 && (LoadOp)depth[1] == LoadOp.Load && views[depth[0]].Held;
     }
 
-    // A pass moves only the mip and layer its view covers, so it can draw one mip while sampling the one above it.
+    /// <summary>
+    /// The views a pass whose targets cover <paramref name="layers"/> layers draws at once, one a layer, through
+    /// multiview; none for one layer. Every target must cover as many.
+    /// </summary>
+    private uint ViewMask(ReadOnlySpan<int> words, int count, uint layers)
+    {
+        var depth = words[2 + count * 6];
+        for (int i = 0; i <= count; i++)
+        {
+            int view = i < count ? words[2 + i * 6] : depth;
+            if (view != 0 && views[view].Layers != layers)
+            {
+                throw new InvalidOperationException(
+                    $"View {view} covers {views[view].Layers} layers and the pass's first target {layers}; every target of a pass covers as many.");
+            }
+        }
+
+        if (layers == 1)
+        {
+            return 0;
+        }
+
+        if (!multiview)
+        {
+            throw new NotSupportedException(
+                $"The pass's targets cover {layers} layers, which takes multiview to draw at once, and this device has none; draw a layer a pass.");
+        }
+
+        return (1u << (int)layers) - 1;
+    }
+
+    // A pass moves only the mip and layers its view covers, so it can draw one mip while sampling the one above it.
     private static ImageTransition Covering(in AdoptedView view, ImageAspectFlags aspect, ImageLayout from, ImageLayout to) =>
-        new(view.Image, aspect, from, to) { BaseMip = view.Mip, BaseLayer = view.Layer };
+        new(view.Image, aspect, from, to) { BaseMip = view.Mip, BaseLayer = view.Layer, LayerCount = view.Layers };
 
     private static ImageLayout DepthLayout(bool readOnly) =>
         readOnly ? ImageLayout.DepthReadOnlyOptimal : ImageLayout.DepthAttachmentOptimal;

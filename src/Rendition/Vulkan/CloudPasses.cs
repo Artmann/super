@@ -21,8 +21,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     private readonly CloudNoise _noise;
     private readonly ComputePass[] _passes;
     private readonly ImageGroup[] _groups = new ImageGroup[6];
-    private readonly CommandList _commands = new();
-    private ImageView _skyView;
+    private ViewId _skyView;
     private CloudTargets? _targets;
 
     public CloudPasses(VulkanGpu gpu, DescriptorSetLayout frameSetLayout, CloudNoise noise)
@@ -31,9 +30,9 @@ internal sealed unsafe class CloudPasses : IDisposable
         _noise = noise;
         _passes =
         [
-            new ComputePass(gpu, "cloud_shadow.comp", [frameSetLayout]),
-            new ComputePass(gpu, "cloud_march.comp", [frameSetLayout]),
-            new ComputePass(gpu, "cloud_resolve.comp", [frameSetLayout]),
+            new ComputePass(gpu, "cloud_shadow.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
+            new ComputePass(gpu, "cloud_march.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
+            new ComputePass(gpu, "cloud_resolve.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
         ];
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int i = 0; i < _groups.Length; i++)
@@ -46,7 +45,7 @@ internal sealed unsafe class CloudPasses : IDisposable
     /// Points the march at the physical sky's sky-view table, which rests in General and which it takes the sky's light
     /// from. Only while no frame in flight uses the groups.
     /// </summary>
-    public void SetSources(ImageView skyView)
+    public void SetSources(ViewId skyView)
     {
         _skyView = skyView;
         MakeGroups();
@@ -64,19 +63,17 @@ internal sealed unsafe class CloudPasses : IDisposable
     /// history <paramref name="history"/>. The layer's barriers let each pass see what the one before it wrote, and
     /// the lighting see the picture.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, CloudTargets targets, int history, bool shadowed)
+    public void Record(CommandList list, DescriptorSet frameSet, CloudTargets targets, int history, bool shadowed)
     {
         var frame = _gpu.Bridge.Adopt(frameSet);
-        _commands.Reset();
         if (shadowed)
         {
             const int shadowGroups = CloudModel.ShadowResolution / 8;
-            Run(Shadow, (frame, history), (shadowGroups, shadowGroups));
+            Run(list, Shadow, (frame, history), (shadowGroups, shadowGroups));
         }
 
-        Run(March, (frame, history), (Groups(targets.MarchSize.Width), Groups(targets.MarchSize.Height)));
-        Run(Resolve, (frame, history), (Groups(targets.Size.Width), Groups(targets.Size.Height)));
-        _gpu.Bridge.Play(_commands, cmd);
+        Run(list, March, (frame, history), (Groups(targets.MarchSize.Width), Groups(targets.MarchSize.Height)));
+        Run(list, Resolve, (frame, history), (Groups(targets.Size.Width), Groups(targets.Size.Height)));
     }
 
     public void Dispose()
@@ -94,14 +91,14 @@ internal sealed unsafe class CloudPasses : IDisposable
 
     private static int Groups(int texels) => (texels + 7) / 8;
 
-    private void Run(int pass, (BindGroupId Frame, int History) sets, (int X, int Y) workgroups) =>
-        _passes[pass].Record(_commands, [sets.Frame, _groups[pass * 2 + sets.History].Id], [], (workgroups.X, workgroups.Y, 1));
+    private void Run(CommandList list, int pass, (BindGroupId Frame, int History) sets, (int X, int Y) workgroups) =>
+        _passes[pass].Record(list, [sets.Frame, _groups[pass * 2 + sets.History].Id], [], (workgroups.X, workgroups.Y, 1));
 
     // Makes every group once the noise volumes, the sky-view and the targets are all there: group i of a pass writes
     // history i and reads the other as last frame's.
     private void MakeGroups()
     {
-        if (_noise.Volumes is not { } volumes || _skyView.Handle == 0 || _targets is not { } targets)
+        if (_noise.Volumes is not { } volumes || _skyView.Value == 0 || _targets is not { } targets)
         {
             return;
         }
@@ -117,12 +114,12 @@ internal sealed unsafe class CloudPasses : IDisposable
                     new("cloudDetailTexture", volumes.Detail, repeat, GroupImageUse.Stored),
                     new("cloudWeatherTexture", _noise.Weather, repeat, GroupImageUse.Stored),
                     new("cloudSkyView", _skyView, Use: GroupImageUse.Stored),
-                    new("cloudMarchTarget", targets.March.View, Use: GroupImageUse.Written),
-                    new("cloudMarchTexture", targets.March.View, Use: GroupImageUse.Stored),
-                    new("cloudHistoryTexture", targets.Histories[1 - history].View, Use: GroupImageUse.Stored),
-                    new("cloudPictureTarget", targets.Picture.View, Use: GroupImageUse.Written),
-                    new("cloudShadowTarget", targets.Shadow.View, Use: GroupImageUse.Written),
-                    new("cloudNextHistoryTarget", targets.Histories[history].View, Use: GroupImageUse.Written),
+                    new("cloudMarchTarget", targets.March.Id, Use: GroupImageUse.Written),
+                    new("cloudMarchTexture", targets.March.Id, Use: GroupImageUse.Stored),
+                    new("cloudHistoryTexture", targets.Histories[1 - history].Id, Use: GroupImageUse.Stored),
+                    new("cloudPictureTarget", targets.Picture.Id, Use: GroupImageUse.Written),
+                    new("cloudShadowTarget", targets.Shadow.Id, Use: GroupImageUse.Written),
+                    new("cloudNextHistoryTarget", targets.Histories[history].Id, Use: GroupImageUse.Written),
                 ]);
             }
         }

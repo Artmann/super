@@ -69,9 +69,9 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
     /// <summary>The most probes one blend takes.</summary>
     public int StagingSlots { get; }
 
-    public ImageView IrradianceView { get; }
+    public ViewId IrradianceView { get; }
 
-    public ImageView DepthView { get; }
+    public ViewId DepthView { get; }
 
     /// <summary>Folded tiles waiting to be blended into the atlases, <see cref="StagedTileBytes"/> each.</summary>
     public GpuBuffer Staging { get; }
@@ -110,8 +110,35 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
         CascadesWritten = false;
     }
 
-    /// <summary>Writes each probe's layer and slot into <paramref name="ids"/>, two ints a probe, and notes when a cascade is written.</summary>
-    public void PackIds(IReadOnlyList<ProbeId> batch, int* ids)
+    /// <summary>
+    /// Writes each probe's layer and slot into <see cref="Ids"/>, two ints a probe, for the blend to read, and notes when
+    /// a cascade is written. Returns false for an empty batch, which writes and blends nothing.
+    /// </summary>
+    public bool WriteIds(CommandBuffer cmd, IReadOnlyList<ProbeId> batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Count == 0)
+        {
+            return false;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(batch.Count, StagingSlots);
+
+        // ids is two ints per probe, and StagingSlots keeps it well under CmdUpdateBuffer's 65,536 bytes.
+        int count = batch.Count;
+        int* ids = stackalloc int[count * 2];
+        PackIds(batch, ids);
+
+        // The last blend may still be reading the ids.
+        var api = _context.Api;
+        api.MemoryBarrier(cmd,
+            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageReadBit),
+            (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
+        api.CmdUpdateBuffer(cmd, Ids.Handle, 0, (ulong)(count * 8), ids);
+        return true;
+    }
+
+    private void PackIds(IReadOnlyList<ProbeId> batch, int* ids)
     {
         for (int i = 0; i < batch.Count; i++)
         {
@@ -140,13 +167,13 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
 
     // A five-layer atlas, cleared: black, and every probe uncaptured. Without storage it still rests in General, where
     // the blend's copies and lighting expect it.
-    private ((TextureId Id, Image Image) Atlas, ImageView View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
+    private ((TextureId Id, Image Image) Atlas, ViewId View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
     {
         var description = new TextureDescription(width, height, format,
             TextureUsage.CopySource | TextureUsage.CopyDestination | (storage ? TextureUsage.Storage : 0)) { Layers = Layers };
         var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateTexture(description, ImageLayout.General);
         var image = _gpu.Bridge.ImageOf(id);
-        var view = _gpu.Bridge.HandleOf(_gpu.CreateView(id, default));
+        var view = _gpu.CreateView(id, default);
         var api = _context.Api;
         _context.SubmitAndWait(cmd =>
         {

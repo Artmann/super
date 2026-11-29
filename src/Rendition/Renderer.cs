@@ -14,7 +14,7 @@ public sealed class Renderer : IDisposable
         var stores = new SceneStores(options);
         var first = FrameTargets.Start(stores, options);
         var lights = new SceneLighting(stores);
-        var stages = new FrameStages(stores, lights, first.Scene, Rendition.Gpu.Vulkan.VulkanFormats.Of(first.Window.Format));
+        var stages = new FrameStages(stores, lights, first.Scene, first.Window.Format);
         var targets = new FrameTargets(stores, (lights, stages), first);
         FrameParts = new FrameParts(stores, lights, stages, targets);
         Stats = new RendererStats(stores.Context, stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
@@ -27,8 +27,9 @@ public sealed class Renderer : IDisposable
             (lights.ReflectionProbes, lights.FrameReflectionCapture), (lights.EnvironmentSky, lights.LightProbes, Baking.Frame), () =>
             {
                 // The probes' cube array grew, so the lighting and the glass read the new one.
+                // Glass's group is made whole each time, so it learns of the new cubes before the targets remake it.
+                stages.BlendStage.WriteProbes(lights.ReflectionProbes.Cubes.View);
                 targets.WriteDescriptors();
-                stages.BlendStage.WriteProbes(lights.EnvironmentSky.Map.Sampler, lights.ReflectionProbes.Cubes.View);
             });
     }
 

@@ -9,12 +9,15 @@ namespace Rendition.Gpu.Vulkan;
 /// on Vulkan, such as baking, tracing and FSR, and playing a command list into a frame's command buffer.
 /// </summary>
 internal sealed class VulkanBridge(
+    VulkanContext context,
     (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted,
-    VulkanBindGroups groups,
-    IdTable<VulkanPipeline> pipelines,
+    VulkanPipelines made,
     (VulkanImages Images, VulkanBuffers Buffers) memory,
     VulkanPlayer player)
 {
+    /// <summary>The frames in flight: their command buffers, their fences and their submits.</summary>
+    public VulkanFrames Frames => field ??= new VulkanFrames(context, this);
+
     /// <summary>
     /// A texture that rests in <paramref name="rests"/> rather than where its usage says, because code that isn't on
     /// the layer yet moves it, such as the probe cubes, which compute blurs in place. It is moved there when it is made.
@@ -51,7 +54,16 @@ internal sealed class VulkanBridge(
     public void Release(BufferId buffer) => adopted.Buffers.Remove(buffer.Value);
 
     /// <inheritdoc cref="VulkanBindGroups.Adopt"/>
-    public BindGroupId Adopt(DescriptorSet set) => groups.Adopt(set);
+    public BindGroupId Adopt(DescriptorSet set) => made.Groups.Adopt(set);
+
+    /// <inheritdoc cref="VulkanGroupLayouts.Adopt"/>
+    public GroupLayoutId Adopt(DescriptorSetLayout layout) => made.Layouts.Adopt(layout);
+
+    /// <summary>The set layout behind <paramref name="layout"/>, for sets and pipelines made outside the layer that share it.</summary>
+    public DescriptorSetLayout SetLayoutOf(GroupLayoutId layout) => made.Layouts[layout].Layout;
+
+    /// <summary>The Vulkan sampler behind <paramref name="sampler"/>, for descriptors written outside the layer.</summary>
+    public Sampler HandleOf(SamplerId sampler) => made.Samplers[sampler.Value];
 
     /// <summary>
     /// A graphics pipeline the renderer built itself, such as a scene pass's from a surface shader's code or a
@@ -60,13 +72,13 @@ internal sealed class VulkanBridge(
     /// Constants go to <paramref name="constantStages"/> from offset 0, and live reload still swaps the pipeline under the id.
     /// </summary>
     public PipelineId Adopt(LivePipeline pipeline, PipelineLayout layout, DescriptorSetLayout[] setLayouts, ShaderStageFlags constantStages) =>
-        new(pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, new bool[setLayouts.Length], [], constantStages) { LayoutLent = true }));
+        new(made.Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, new bool[setLayouts.Length], [], constantStages) { LayoutLent = true }));
 
     /// <summary>
     /// The Vulkan pipeline <paramref name="pipeline"/> is now, which changes when its shaders are reloaded live, for a
     /// pass that bakes only when what it bakes with changes.
     /// </summary>
-    public Pipeline Current(PipelineId pipeline) => pipelines[pipeline.Value].Pipeline.Handle;
+    public Pipeline Current(PipelineId pipeline) => made.Pipelines[pipeline.Value].Pipeline.Handle;
 
     /// <summary>
     /// A buffer with <paramref name="extra"/> usage the layer has no word for, such as being read by an acceleration
@@ -84,7 +96,7 @@ internal sealed class VulkanBridge(
     /// Records every waiting <see cref="GpuDevice.WriteBuffer"/> and <see cref="GpuDevice.WriteTexture"/>, and the first
     /// moves of textures made since, into <paramref name="cmd"/> ahead of what reads them, and hands their staging
     /// buffers to <paramref name="retire"/>, which disposes them once the command buffer has run. Each frame records them
-    /// into its <see cref="FrameSlot.Writes"/>, submitted just ahead of the frame, as it begins and again once it is
+    /// into the writes command buffer <see cref="VulkanFrames"/> submits just ahead of the frame, as it begins and again once it is
     /// recorded, so a write made while a frame is recorded lands before that frame runs, as in WebGPU.
     /// </summary>
     public void RecordWrites(CommandBuffer cmd, List<IDisposable> retire)

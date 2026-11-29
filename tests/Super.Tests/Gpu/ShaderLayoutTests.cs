@@ -90,6 +90,19 @@ public partial class ShaderLayoutTests
     }
 
     [Fact]
+    public void Optimized_code_without_names_keeps_every_binding_by_its_number()
+    {
+        var named = Load("gbuffer.frag");
+        var optimized = ShaderLayout.FromSpirv(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", "gbuffer.frag.spv")));
+
+        // Optimizing drops the bindings the code never reads, so the rest are checked against the named ones.
+        var kept = optimized.Bindings.Select(binding => binding.Binding).ToArray();
+        Assert.True(kept.Length > 2, $"Only {kept.Length} of gbuffer.frag's bindings were read from its optimized code.");
+        Assert.All(kept, binding => Assert.Contains(binding, named.Bindings.Select(each => each.Binding)));
+        Assert.Equal(kept.Length, kept.Distinct().Count());
+    }
+
+    [Fact]
     public void Something_that_is_not_SPIR_V_is_refused()
     {
         var error = Assert.Throws<InvalidDataException>(() => ShaderLayout.FromSpirv([1, 2, 3, 4, 5, 6, 7, 8]));

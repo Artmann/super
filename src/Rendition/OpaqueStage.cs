@@ -1,5 +1,6 @@
 using System.Globalization;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -18,6 +19,7 @@ internal readonly record struct OpaqueInputs(
 internal sealed unsafe class OpaqueStage
 {
     private readonly Vk _api;
+    private readonly VulkanGpu _gpu;
     private readonly FrameRing _ring;
     private readonly MeshStore _meshes;
     private readonly ResourceTable _resources;
@@ -28,12 +30,13 @@ internal sealed unsafe class OpaqueStage
     {
         var context = device.Context;
         _api = context.Api;
+        _gpu = device.Gpu;
         _ring = ring;
         _meshes = meshes;
         _resources = parts.Resources;
         _switches = parts.Switches;
         _decalPass = new DecalPass(device, kit.FrameSetLayout, parts.Resources, FrameRing.Count);
-        Pass = new GBufferPass(device, kit.FrameSetLayout, parts.Resources);
+        Pass = new GBufferPass(device, kit.FrameGroup, parts.Resources);
     }
 
     /// <summary>The G-buffer pass, which also keeps the surface shaders.</summary>
@@ -62,36 +65,36 @@ internal sealed unsafe class OpaqueStage
     public void UploadDecals() => _decalPass.Upload(_ring.Index);
 
     /// <summary>Points the decals at the targets' depth and their copy of the normals.</summary>
-    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.View, targets.NormalCopy.View);
+    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.Id, targets.NormalCopy.Id);
 
     /// <summary>
     /// Draws the camera's opaque draws and the decals into the G-buffer, and leaves it ready to sample. Draws that
     /// don't take decals, such as characters, are drawn after them, over what they laid.
     /// </summary>
-    public void Record(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
+    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
     {
         ReadOnlySpan<Image> colors =
             [targets.BaseColor.Image, targets.Normal.Image, targets.Emissive.Image, targets.Motion.Image, targets.Baked.Image, targets.Mask.Image];
         foreach (var color in colors)
         {
-            _api.Transition(cmd, new ImageTransition(color, ImageAspectFlags.ColorBit,
+            _api.Transition(_gpu.Native(list), new ImageTransition(color, ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess), (ColorStage, ColorWrite));
         }
 
-        _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.Undefined, ImageLayout.DepthAttachmentOptimal), (DepthStages, AccessFlags2.DepthStencilAttachmentReadBit),
             (DepthStages, DepthWrite | AccessFlags2.DepthStencilAttachmentReadBit));
 
-        bool depthTarget = RecordOpaque(cmd, targets, frameSet, draws, inputs);
+        bool depthTarget = RecordOpaque(list, targets, frameSet, draws, inputs);
         foreach (var color in colors)
         {
-            _api.Transition(cmd, new ImageTransition(color, ImageAspectFlags.ColorBit,
+            _api.Transition(_gpu.Native(list), new ImageTransition(color, ImageAspectFlags.ColorBit,
                 ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (ColorStage, ColorWrite), (SampledStage, SampledAccess));
         }
 
         if (depthTarget)
         {
-            _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+            _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
                 ImageLayout.DepthAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (DepthStages, DepthWrite), (SampledStage, SampledAccess));
         }
     }
@@ -107,14 +110,14 @@ internal sealed unsafe class OpaqueStage
     /// lightmaps and, for the camera's draws, which know their chunk, a relit chunk's bake. Returns whether depth is
     /// still a target: the decals leave it ready to read, unless draws came after them.
     /// </summary>
-    private bool RecordOpaque(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
+    private bool RecordOpaque(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
     {
         var instances = inputs.Instances;
 
         // A chunk's bake is relit by the frame's sky and suns: its sky is projected first, for writeBaked.
         if (inputs.Bakes.Relight.Active)
         {
-            inputs.Sky.Record(cmd);
+            inputs.Sky.Record(list);
             instances.Chunks = inputs.CameraChunks;
             instances.ChunkLightmaps = inputs.Bakes.Relight.Lightmaps;
         }
@@ -122,12 +125,12 @@ internal sealed unsafe class OpaqueStage
         instances.History = inputs.Motion;
         instances.Lightmaps = inputs.Bakes.SpaceLightmaps;
         bool late = _decalPass.Count > 0 && SceneDraws.AnyIn(draws, _resources, ScenePass.OpaqueAfterDecals);
-        Pass.Record(cmd, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances),
+        Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances),
             late ? ScenePass.OpaqueTakingDecals : ScenePass.Opaque, inputs.DepthFirst);
-        bool decalsDrawn = RecordDecals(cmd, targets, frameSet);
+        bool decalsDrawn = RecordDecals(list, targets, frameSet);
         if (late)
         {
-            RecordAfterDecals(cmd, targets, frameSet, draws, instances);
+            RecordAfterDecals(list, targets, frameSet, draws, instances);
         }
 
         instances.History = null;
@@ -142,7 +145,7 @@ internal sealed unsafe class OpaqueStage
     /// They read the normal target while writing it, so it is copied first and they read the copy.
     /// Depth is left ready to sample, the base colour and normal targets ready to draw into.
     /// </summary>
-    private bool RecordDecals(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet)
+    private bool RecordDecals(CommandList list, GBuffer targets, DescriptorSet frameSet)
     {
         if (_decalPass.Count == 0)
         {
@@ -150,9 +153,9 @@ internal sealed unsafe class OpaqueStage
         }
 
         const PipelineStageFlags2 copy = PipelineStageFlags2.CopyBit;
-        _api.Transition(cmd, new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.TransferSrcOptimal), (ColorStage, ColorWrite), (copy, AccessFlags2.TransferReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.NormalCopy.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.NormalCopy.Image, ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.TransferDstOptimal), (SampledStage, SampledAccess), (copy, AccessFlags2.TransferWriteBit));
         var region = new ImageCopy
         {
@@ -160,24 +163,24 @@ internal sealed unsafe class OpaqueStage
             DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1),
             Extent = new Extent3D(targets.Extent.Width, targets.Extent.Height, 1),
         };
-        _api.CmdCopyImage(cmd, targets.Normal.Image, ImageLayout.TransferSrcOptimal,
+        _api.CmdCopyImage(_gpu.Native(list), targets.Normal.Image, ImageLayout.TransferSrcOptimal,
             targets.NormalCopy.Image, ImageLayout.TransferDstOptimal, 1, &region);
-        _api.Transition(cmd, new ImageTransition(targets.NormalCopy.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.NormalCopy.Image, ImageAspectFlags.ColorBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal), (copy, AccessFlags2.TransferWriteBit), (SampledStage, SampledAccess));
         // The decals load the normals and blend over them, so the change of layout must land before
         // that read as well as before their writes.
-        _api.Transition(cmd, new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
             ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal), (copy, AccessFlags2.TransferReadBit),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
 
         // The colour blends over what the opaque pass wrote.
-        _api.Transition(cmd, new ImageTransition(targets.BaseColor.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.BaseColor.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal), (ColorStage, ColorWrite),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.DepthAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (DepthStages, DepthWrite), (SampledStage, SampledAccess));
 
-        _decalPass.Record(cmd, targets, frameSet, _ring.Index);
+        _decalPass.Record(list, targets, frameSet, _ring.Index);
         return true;
     }
 
@@ -185,17 +188,17 @@ internal sealed unsafe class OpaqueStage
     /// Draws what doesn't take decals over the G-buffer the decals were laid on. The decals read depth and wrote the
     /// colour and normals, so depth goes back to being drawn into, and the draws wait for the decals' writes.
     /// </summary>
-    private void RecordAfterDecals(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    private void RecordAfterDecals(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
-        _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthAttachmentOptimal), (SampledStage, SampledAccess),
             (DepthStages, DepthWrite | AccessFlags2.DepthStencilAttachmentReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.BaseColor.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.BaseColor.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal), (ColorStage, ColorWrite),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Normal.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal), (ColorStage, ColorWrite),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
-        Pass.Record(cmd, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances), ScenePass.OpaqueAfterDecals);
+        Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances), ScenePass.OpaqueAfterDecals);
     }
 }

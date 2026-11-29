@@ -57,13 +57,17 @@ internal sealed class CommandWords
         arguments.CopyTo(words[1..]);
     }
 
-    /// <summary>Writes <paramref name="command"/>, the byte count, and the bytes four to a word in memory order, padded with zeros.</summary>
-    public void Write(Command command, ReadOnlySpan<byte> bytes)
+    /// <summary>
+    /// Writes <paramref name="command"/>, <paramref name="argument"/>, the byte count, and the bytes four to a word in
+    /// memory order, padded with zeros.
+    /// </summary>
+    public void Write(Command command, int argument, ReadOnlySpan<byte> bytes)
     {
-        var words = Take(2 + (bytes.Length + 3) / 4);
+        var words = Take(3 + (bytes.Length + 3) / 4);
         words[0] = (int)command;
-        words[1] = bytes.Length;
-        var data = words[2..];
+        words[1] = argument;
+        words[2] = bytes.Length;
+        var data = words[3..];
         if (data.Length > 0)
         {
             data[^1] = 0;

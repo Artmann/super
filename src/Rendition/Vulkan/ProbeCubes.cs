@@ -23,11 +23,11 @@ internal sealed unsafe class ProbeCubes : IDisposable
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly ImageView[] _levels = new ImageView[ReflectionProbeOrder.MaxProbes * Mips];
+    private readonly ViewId[] _levels = new ViewId[ReflectionProbeOrder.MaxProbes * Mips];
     private TextureId _texture;
 
     /// <summary>Every cube, for sampling. A new view each time the array grows.</summary>
-    public ImageView View { get; private set; }
+    public ViewId View { get; private set; }
 
     /// <summary>How many cubes the array holds.</summary>
     public int Capacity { get; private set; }
@@ -45,7 +45,7 @@ internal sealed unsafe class ProbeCubes : IDisposable
     }
 
     /// <summary>One cube's mip as six layers, for the blur to write.</summary>
-    public ImageView Level(int cube, int mip) => _levels[cube * Mips + mip];
+    public ViewId Level(int cube, int mip) => _levels[cube * Mips + mip];
 
     /// <summary>
     /// Doubles the array, copying every cube across, so each probe keeps its place. The frames in flight
@@ -112,12 +112,12 @@ internal sealed unsafe class ProbeCubes : IDisposable
     {
         var bridge = _gpu.Bridge;
         Image = bridge.ImageOf(_texture);
-        View = bridge.HandleOf(_gpu.CreateView(_texture, new ViewDescription { Cube = true }));
+        View = _gpu.CreateView(_texture, new ViewDescription { Cube = true });
         for (int cube = 0; cube < Capacity; cube++)
         {
             for (int mip = 0; mip < Mips; mip++)
             {
-                _levels[cube * Mips + mip] = bridge.HandleOf(_gpu.CreateView(_texture, new ViewDescription(BaseMip: mip, Mips: 1, BaseLayer: cube * 6, Layers: 6)));
+                _levels[cube * Mips + mip] = _gpu.CreateView(_texture, new ViewDescription(BaseMip: mip, Mips: 1, BaseLayer: cube * 6, Layers: 6));
             }
         }
     }

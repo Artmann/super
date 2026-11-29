@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
@@ -31,11 +32,18 @@ internal readonly record struct TransparentView(Vector3 Eye, Vector3 Forward, Ma
 /// </summary>
 internal sealed unsafe class TransparentPass : IDisposable
 {
+    // What glass reads in its group 2, one to a binding from 0, as transparent.frag names them.
+    private static readonly string[] EnvironmentNames =
+        ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture"];
+
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly ResourceTable _resources;
-    private readonly DescriptorSetLayout _environmentLayout;
-    private readonly DescriptorPool _pool;
-    private readonly DescriptorSet _environmentSet;
+    private readonly GroupLayoutId _environmentLayout;
+    private readonly ImageGroup _environment;
+
+    // The images of the group, kept so a change to some makes it again with the rest.
+    private readonly GroupImage[] _images = new GroupImage[EnvironmentNames.Length];
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
     private readonly List<TransparentStep> _steps = [];
@@ -44,76 +52,57 @@ internal sealed unsafe class TransparentPass : IDisposable
 
     public TransparentPass(
         (VulkanContext Context, VulkanGpu Gpu) device,
-        DescriptorSetLayout frameSetLayout,
+        GroupLayoutId frame,
         ResourceTable resources,
-        EnvironmentMap environment,
-        ReflectionProbes probes)
+        (EnvironmentMap Environment, ReflectionProbes Probes) sky,
+        DescriptorKit kit)
     {
         var context = device.Context;
         _context = context;
+        _gpu = device.Gpu;
         _resources = resources;
 
         // The studio's reflections and light, the copy of the scene, depth, the reflection probes and the background.
-        const int bindingCount = 6;
-        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[bindingCount];
-        for (int i = 0; i < bindingCount; i++)
+        _environmentLayout = _gpu.CreateGroupLayout(KitEntries.Textures(EnvironmentNames));
+        _environment = new ImageGroup(_gpu, kit.Mip);
+        _images[0] = (EnvironmentNames[0], sky.Environment.Reflections);
+        _images[1] = (EnvironmentNames[1], sky.Environment.Irradiance);
+        _images[4] = (EnvironmentNames[4], sky.Probes.Cubes.View);
+        _images[5] = (EnvironmentNames[5], sky.Environment.Background);
+
+        _list = new SceneList(device, frame, resources, _environmentLayout);
+
+        // Shaded as it is drawn, blended over what is behind it, tested against depth but not writing it.
+        _pipelines.Add(_list.Make(new RenderPipelineDescription
         {
-            bindings[i] = new DescriptorSetLayoutBinding((uint)i, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
-        }
-
-        _environmentLayout = context.CreateSetLayout(bindings);
-        _pool = context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, bindingCount));
-        _environmentSet = context.AllocateSet(_pool, _environmentLayout);
-
-        var sampler = environment.Sampler;
-        const ImageLayout readOnly = ImageLayout.ShaderReadOnlyOptimal;
-        WriteImages(0, [new(sampler, environment.Reflections, readOnly), new(sampler, environment.Irradiance, readOnly)]);
-        WriteImages(4, [new(sampler, probes.Cubes.View, readOnly), new(sampler, environment.Background, readOnly)]);
-
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout, _environmentLayout], SceneDraws.PushRange);
-
-        var description = new PipelineDescription
-        {
-            VertexShader = "gbuffer.vert",
-            FragmentShader = "transparent.frag",
-            Layout = _list.Layout,
-            ColorFormats = [GBuffer.HdrFormat],
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = SceneDraws.VertexAttributes,
-            Transparent = true,
-        };
-        var culled = PipelineFactory.Create(context, description);
-        description.TwoSided = true;
-        _pipelines.Add(_list.Adopt(culled, PipelineFactory.Create(context, description)));
-        _runs = new TransparentRuns((device.Gpu, context), _list, new ScenePipelines(_pipelines, resources), _environmentSet);
+            VertexShader = _gpu.CreateShader("gbuffer.vert"),
+            FragmentShader = _gpu.CreateShader("transparent.frag"),
+            Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat), BlendState.Premultiplied)],
+            Vertices = SceneDraws.Vertices,
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
+        }));
+        _runs = new TransparentRuns((device.Gpu, context), _list, new ScenePipelines(_pipelines, resources), _environment);
     }
 
     /// <summary>
-    /// Points glass at the copy of the scene and at depth, which it reads while depth is
-    /// also attached for testing. Call again after a resize.
+    /// Points glass at the copy of the scene, read through <paramref name="sceneColor"/>'s mips, and at depth, which it
+    /// reads nearest while depth is also attached for testing. Call again after a resize, while the GPU is idle.
     /// </summary>
-    public void WriteTargets(DescriptorImageInfo sceneColor, DescriptorImageInfo depth) => WriteImages(2, [sceneColor, depth]);
+    public void WriteTargets(ViewId sceneColor, (ViewId View, SamplerId Nearest) depth)
+    {
+        _images[2] = (EnvironmentNames[2], sceneColor);
+        _images[3] = new GroupImage(EnvironmentNames[3], depth.View, depth.Nearest, GroupImageUse.Depth);
+        _environment.Make(_environmentLayout, _images);
+    }
 
     /// <summary>
-    /// Points glass at the reflection probes' cubes. Call again when the array grows, while no frame
-    /// that reads the old one is in flight.
+    /// Points glass at the reflection probes' cubes. Call again when the array grows, while the GPU is idle, after
+    /// <see cref="WriteTargets"/> has been called once.
     /// </summary>
-    public void WriteProbes(Sampler sampler, ImageView cubes) => WriteImages(4, [new(sampler, cubes, ImageLayout.ShaderReadOnlyOptimal)]);
-
-    private void WriteImages(uint firstBinding, ReadOnlySpan<DescriptorImageInfo> images)
+    public void WriteProbes(ViewId cubes)
     {
-        var writes = stackalloc WriteDescriptorSet[images.Length];
-        fixed (DescriptorImageInfo* infos = images)
-        {
-            for (int i = 0; i < images.Length; i++)
-            {
-                writes[i] = Descriptors.ImageWrite(
-                    _environmentSet, firstBinding + (uint)i, DescriptorType.CombinedImageSampler, &infos[i]);
-            }
-
-            _context.Api.UpdateDescriptorSets(_context.Device, (uint)images.Length, writes, 0, null);
-        }
+        _images[4] = (EnvironmentNames[4], cubes);
+        _environment.Make(_environmentLayout, _images);
     }
 
     /// <summary>
@@ -121,7 +110,7 @@ internal sealed unsafe class TransparentPass : IDisposable
     /// attachment and depth read-only, as it stays throughout.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
+        CommandList list, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
     {
         var frameSet = frame.FrameSet;
         int glassCount = CollectGlass(scene.Draws, scene.Details, frame.View, frame.Wind);
@@ -136,13 +125,13 @@ internal sealed unsafe class TransparentPass : IDisposable
         // needs a readable layout on frames that don't make one. Its contents go unread.
         if (glassCount > 0 && !_steps.Exists(step => step.Kind == TransparentStepKind.Copy))
         {
-            _context.Api.Transition(cmd, new ImageTransition(targets.SceneColor.Image, ImageAspectFlags.ColorBit,
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.SceneColor.Image, ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal) { MipCount = targets.SceneColor.Mips },
                 (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.None),
                 (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
         }
 
-        _runs.Record(cmd, (targets, frameSet), _steps, scene, particles);
+        _runs.Record(list, (targets, frameSet), _steps, scene, particles);
     }
 
     /// <summary>Finds the glass among the draws, with how far each is and where it lands on screen.</summary>
@@ -197,10 +186,9 @@ internal sealed unsafe class TransparentPass : IDisposable
 
     public void Dispose()
     {
-        var api = _context.Api;
         _runs.Dispose();
         _list.Dispose();
-        api.DestroyDescriptorPool(_context.Device, _pool, null);
-        api.DestroyDescriptorSetLayout(_context.Device, _environmentLayout, null);
+        _environment.Dispose();
+        _gpu.Destroy(_environmentLayout);
     }
 }

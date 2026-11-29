@@ -16,7 +16,6 @@ internal sealed class CubeShader<TConstants> : IDisposable where TConstants : un
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly ComputePass _pass;
-    private readonly CommandList _commands = new();
 
     public CubeShader((VulkanContext Context, VulkanGpu Gpu) device, string shader)
     {
@@ -31,18 +30,16 @@ internal sealed class CubeShader<TConstants> : IDisposable where TConstants : un
     /// Writes the whole of one level of <paramref name="target"/> with <paramref name="group"/> set, leaving it in
     /// General, as the group's storage view of it expects.
     /// </summary>
-    public void Record(CommandBuffer cmd, BindGroupId group, CubeLevel target, TConstants constants)
+    public void Record(CommandList list, BindGroupId group, CubeLevel target, TConstants constants)
     {
         // Moving a single mip of a cube is beyond the layer until it tracks layouts, so it is moved here.
-        _context.Api.Transition(cmd,
+        _context.Api.Transition(_gpu.Native(list),
             new ImageTransition(target.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General) { BaseMip = (uint)target.Mip, LayerCount = 6 },
             (PipelineStageFlags2.AllCommandsBit, AccessFlags2.None),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
 
         int groups = (int)(target.Size + 7) / 8;
-        _commands.Reset();
-        _pass.Record(_commands, [group], MemoryMarshal.AsBytes(new ReadOnlySpan<TConstants>(in constants)), (groups, groups, 6));
-        _gpu.Bridge.Play(_commands, cmd);
+        _pass.Record(list, [group], MemoryMarshal.AsBytes(new ReadOnlySpan<TConstants>(in constants)), (groups, groups, 6));
     }
 
     public void Dispose() => _pass.Dispose();

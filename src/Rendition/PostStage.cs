@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -12,26 +13,28 @@ namespace Rendition;
 internal sealed class PostStage
 {
     private readonly GpuTimer _timer;
+    private readonly VulkanGpu _gpu;
     private readonly DepthOfFieldPass _depthOfField;
     private readonly BloomPass _bloom;
     private readonly ExposureClock _clock = new();
     private readonly TonemapPass _tonemap;
     private (DepthOfFieldConstants? Lens, bool Softens) _taken;
 
-    public PostStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, GpuTimer timer, GBuffer targets, ImageView source)
+    public PostStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, GpuTimer timer, GBuffer targets, ViewId source)
     {
         var context = device.Context;
         _timer = timer;
-        _bloom = new BloomPass(device, targets.Picture.Resolved.View, targets.Picture.Display);
-        Flare = new LensFlarePass(device, kit.NearestSampler, targets.Picture.Display);
-        Flare.SetDepth(targets.Depth.View);
-        Meter = new ExposureMeter(device, kit.NearestSampler);
+        _gpu = device.Gpu;
+        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
+        Flare = new LensFlarePass(device.Gpu, kit.Nearest, targets.Picture.Display);
+        Flare.SetDepth(targets.Depth.Id);
+        Meter = new ExposureMeter(device.Gpu, kit.Nearest);
         _depthOfField = new DepthOfFieldPass(device, kit.FrameSetLayout);
-        _depthOfField.SetTargets(source, targets.Depth.View, targets.Extent);
+        _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
         Grade = new GradeLut(device, kit);
-        _tonemap = new TonemapPass(device.Gpu, kit, Meter.SetLayout);
-        Paint = new PaintPass(device, kit.FrameSetLayout, Meter.SetLayout);
-        Paint.SetTargets(source, targets.Depth.View, targets.Picture.Display);
+        _tonemap = new TonemapPass(device.Gpu, kit, Meter.Layout);
+        Paint = new PaintPass(device, kit.FrameSetLayout, Meter.Layout);
+        Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 
     /// <summary>What meters the frame's brightness for auto exposure, which FSR and tonemapping read.</summary>
@@ -63,7 +66,7 @@ internal sealed class PostStage
         _clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
 
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
+    public void Record(CommandList list, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
@@ -71,33 +74,33 @@ internal sealed class PostStage
         // and the meter read the blurred picture. Probe captures never come here, so they stay sharp.
         if (_taken.Lens is { } lens)
         {
-            _depthOfField.Record(cmd, frameSet, source, lens);
+            _depthOfField.Record(list, frameSet, source, lens);
         }
 
-        _timer.Mark(cmd);
+        _timer.Mark(list);
         // Timed together: bloom and the flare are both light added onto the picture, which the tonemap reads.
         // The soft blur reads bloom's blur, so bloom runs for it even with the glow off.
-        _bloom.Record(cmd, _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
-        Flare.Record(cmd);
-        _timer.Mark(cmd);
+        _bloom.Record(list, _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
+        Flare.Record(list);
+        _timer.Mark(list);
 
         // Painted after bloom, which keeps the unpainted picture's glow, and before the meter and the tonemap.
         if (Paint.Painting)
         {
-            Paint.Record(cmd, (frameSet, Meter.Set), source);
+            Paint.Record(list, (frameSet, Meter.Group), source);
         }
 
-        _timer.Mark(cmd);
+        _timer.Mark(list);
 
         // Metered from the lit frame before bloom. Its time counts towards the tonemap's.
         if (_clock.Step is { } exposureStep)
         {
-            Meter.Record(cmd, exposureStep);
+            Meter.Record(list, exposureStep);
         }
 
-        Grade.Record(cmd, frameSet);
-        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Set, Grade.ReadSet));
-        _timer.Mark(cmd);
+        Grade.Record(list, frameSet);
+        _tonemap.Record(list, targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
+        _timer.Mark(list);
     }
 
     /// <summary>
@@ -105,30 +108,30 @@ internal sealed class PostStage
     /// The source is the picture's own size, so reading it smoothly changes nothing at a pixel's centre, and lets the
     /// colour fringes and the speed blur read between pixels.
     /// </summary>
-    public void WriteSets(ImageView source, GBuffer targets)
+    public void WriteSets(ViewId source, GBuffer targets)
     {
         _tonemap.SetSources(source, _bloom.Result, Flare.Result);
         Meter.SetSource(source, targets.Picture.Display);
     }
 
     /// <summary>Points bloom, tonemapping, the meter and depth of field at <paramref name="source"/>.</summary>
-    public void SetSource(ImageView source, GBuffer targets)
+    public void SetSource(ViewId source, GBuffer targets)
     {
         _bloom.SetSource(source);
         WriteSets(source, targets);
-        _depthOfField.SetSource(source, targets.Depth.View);
-        Paint.SetSource(source, targets.Depth.View);
-        Flare.SetDepth(targets.Depth.View);
+        _depthOfField.SetSource(source, targets.Depth.Id);
+        Paint.SetSource(source, targets.Depth.Id);
+        Flare.SetDepth(targets.Depth.Id);
     }
 
     /// <summary>Makes bloom's chain, the flare's target and depth of field's targets for new targets.</summary>
-    public void Resize(ImageView source, GBuffer targets)
+    public void Resize(ViewId source, GBuffer targets)
     {
         _bloom.Resize(source, targets.Picture.Display);
         Flare.Resize(targets.Picture.Display);
-        Flare.SetDepth(targets.Depth.View);
-        _depthOfField.SetTargets(source, targets.Depth.View, targets.Extent);
-        Paint.SetTargets(source, targets.Depth.View, targets.Picture.Display);
+        Flare.SetDepth(targets.Depth.Id);
+        _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
+        Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 
     public void Dispose()

@@ -64,8 +64,8 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// The draws: their shader, their groups in the order of <see cref="DrawTargets"/>, the Environment block every
     /// draw reads, and what they read besides the photographed sky, the sky-view table and the weather map.
     /// </summary>
-    private readonly (CubeShader<DrawConstants> Shader, ImageGroup[] Groups, BufferId Uniforms, ImageView SkyView,
-        (SamplerId Repeat, ImageView View) Weather) _draw;
+    private readonly (CubeShader<DrawConstants> Shader, ImageGroup[] Groups, BufferId Uniforms, ViewId SkyView,
+        (SamplerId Repeat, ViewId View) Weather) _draw;
 
     /// <summary>
     /// The filters: their shader, one group per reflection mip, where the first, drawn rather than filtered, has none,
@@ -80,7 +80,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// <param name="uniforms">The Environment block and the physical sky's sky-view table, which environment.comp reads.</param>
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
     public EnvironmentPrefilter((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentUniforms uniforms,
-        (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) targets, (SamplerId Repeat, ImageView View) weather)
+        (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) targets, (SamplerId Repeat, ViewId View) weather)
     {
         var (context, gpu) = device;
         _gpu = gpu;
@@ -120,7 +120,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
     public bool Unfinished => _slices.Unfinished;
 
     /// <summary>The sharp environment with its panels but without the sun's disc, every mip.</summary>
-    public ImageView Background => _source.Sampled;
+    public ViewId Background => _source.Sampled;
 
     /// <summary>
     /// Points the draws at a photographed sky's cube, or at none. It makes their bind groups again, so the GPU must
@@ -128,7 +128,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// </summary>
     public void SetImage(GpuTexture? image)
     {
-        var view = image?.View ?? _noImage.View;
+        var view = image?.WholeView ?? _noImage.WholeView;
         var targets = DrawTargets;
         for (int i = 0; i < _draw.Groups.Length; i++)
         {
@@ -144,7 +144,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
     }
 
     // A filter's group, which reads a cube through all its mips and writes one level of another.
-    private ImageGroup Filter(CubeShader<FilterConstants> filter, SamplerId sampler, ImageView source, ImageView target)
+    private ImageGroup Filter(CubeShader<FilterConstants> filter, SamplerId sampler, ViewId source, ViewId target)
     {
         var group = new ImageGroup(_gpu, sampler);
         group.Make(filter.Pipeline, 0, [("source", source), new GroupImage("target", target, Use: GroupImageUse.Written)]);
@@ -155,10 +155,10 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// Records the draws and filters, leaving every level of the three cubes ready for any shader to sample. The
     /// uniforms must already be written and visible to compute shaders.
     /// </summary>
-    public void Record(CommandBuffer cmd)
+    public void Record(CommandList list)
     {
-        RecordSharp(cmd);
-        RecordRough(cmd, RoughSlices.All);
+        RecordSharp(list);
+        RecordRough(list, RoughSlices.All);
         _slices.Clear();
     }
 
@@ -167,58 +167,58 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// light all at once, since they show the most; then, while any are out of date, the next slice of the rough
     /// reflections, filtered from the source cube the last change drew. The uniforms must already be written.
     /// </summary>
-    public void RecordFrame(CommandBuffer cmd, bool changed)
+    public void RecordFrame(CommandList list, bool changed)
     {
         if (changed)
         {
-            RecordSharp(cmd);
+            RecordSharp(list);
             _slices.Restart();
         }
 
         if (_slices.Unfinished)
         {
-            RecordRough(cmd, _slices.Take());
+            RecordRough(list, _slices.Take());
         }
     }
 
     /// <summary>Records the source cube, the reflections' sharpest level, the sky and the soft light.</summary>
-    private void RecordSharp(CommandBuffer cmd)
+    private void RecordSharp(CommandList list)
     {
-        _draw.Shader.Record(cmd, _draw.Groups[0].Id, _source.Level(0), new DrawConstants { Panels = 1 });
+        _draw.Shader.Record(list, _draw.Groups[0].Id, _source.Level(0), new DrawConstants { Panels = 1 });
         // The sharpest level goes to resting, as the GPU layer expects, so the draws can halve it.
-        _source.Ready(cmd, 0);
-        _mips.Source.Play(cmd);
+        _source.Ready(list, 0);
+        _mips.Source.Record(list);
 
-        _draw.Shader.Record(cmd, _draw.Groups[1].Id, _targets.Reflections.Level(0), new DrawConstants { Panels = 1, Disc = 1, Clouds = 1 });
-        _targets.Reflections.Ready(cmd, 0);
+        _draw.Shader.Record(list, _draw.Groups[1].Id, _targets.Reflections.Level(0), new DrawConstants { Panels = 1, Disc = 1, Clouds = 1 });
+        _targets.Reflections.Ready(list, 0);
 
-        _draw.Shader.Record(cmd, _draw.Groups[2].Id, _targets.Sky.Level(0), new DrawConstants { Clouds = 1 });
-        _targets.Sky.Ready(cmd, 0);
-        _mips.Sky.Play(cmd);
-        _filter.Shader.Record(cmd, _filter.Irradiance.Id, _targets.Irradiance.Level(0), new FilterConstants
+        _draw.Shader.Record(list, _draw.Groups[2].Id, _targets.Sky.Level(0), new DrawConstants { Clouds = 1 });
+        _targets.Sky.Ready(list, 0);
+        _mips.Sky.Record(list);
+        _filter.Shader.Record(list, _filter.Irradiance.Id, _targets.Irradiance.Level(0), new FilterConstants
         {
             Irradiance = 1,
             TexelAngle = TexelAngle(_targets.Sky.Size),
             LodBias = LodBias,
             Samples = IrradianceSamples,
         });
-        _targets.Irradiance.Ready(cmd, 0);
+        _targets.Irradiance.Ready(list, 0);
     }
 
     /// <summary>Records these rough reflection levels, filtered from the source cube.</summary>
-    private void RecordRough(CommandBuffer cmd, IEnumerable<int> mips)
+    private void RecordRough(CommandList list, IEnumerable<int> mips)
     {
         int roughest = (int)_targets.Reflections.MipCount - 1;
         foreach (int mip in mips)
         {
-            _filter.Shader.Record(cmd, _filter.Reflections[mip].Id, _targets.Reflections.Level(mip), new FilterConstants
+            _filter.Shader.Record(list, _filter.Reflections[mip].Id, _targets.Reflections.Level(mip), new FilterConstants
             {
                 Roughness = mip / (float)roughest,
                 TexelAngle = TexelAngle(SourceSize),
                 LodBias = LodBias,
                 Samples = ReflectionSamples << (mip - 1),
             });
-            _targets.Reflections.Ready(cmd, mip);
+            _targets.Reflections.Ready(list, mip);
         }
     }
 

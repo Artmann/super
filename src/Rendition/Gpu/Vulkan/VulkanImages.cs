@@ -76,7 +76,8 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         context.Api.CreateImageView(context.Device, &info, null, out var view).Check();
         var extent = new Extent2D((uint)Math.Max(1, made.Width >> description.BaseMip), (uint)Math.Max(1, made.Height >> description.BaseMip));
         int viewId = views.Add(new AdoptedView(
-            view, texture.Image, extent, Storage: texture.Resting == ImageLayout.General, Mip: (uint)description.BaseMip, Layer: (uint)description.BaseLayer));
+            view, texture.Image, extent, Storage: texture.Resting == ImageLayout.General, Mip: (uint)description.BaseMip, Layer: (uint)description.BaseLayer,
+            Layers: (uint)layers));
         texture.Views.Add(viewId);
         return new ViewId(viewId);
     }

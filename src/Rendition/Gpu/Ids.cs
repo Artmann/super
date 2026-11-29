@@ -18,3 +18,5 @@ internal readonly record struct ShaderId(int Value);
 internal readonly record struct QuerySetId(int Value);
 
 internal readonly record struct TextureId(int Value);
+
+internal readonly record struct GroupLayoutId(int Value);

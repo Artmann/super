@@ -1,6 +1,7 @@
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 using static Rendition.PassStages;
@@ -16,6 +17,7 @@ internal sealed unsafe class SunShadows
     private const float ShadowDetailError = 2f;
 
     private readonly Vk _api;
+    private readonly VulkanGpu _gpu;
     private readonly ShadowPass _pass;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
@@ -27,9 +29,9 @@ internal sealed unsafe class SunShadows
     // Whether a sun casts its shadow this frame, so its maps are drawn.
     private bool _drawn;
 
-    public SunShadows(Vk api, ShadowPass pass, MeshStore meshes, FrameSwitches switches)
+    public SunShadows((Vk Api, VulkanGpu Gpu) device, ShadowPass pass, MeshStore meshes, FrameSwitches switches)
     {
-        _api = api;
+        (_api, _gpu) = device;
         _pass = pass;
         _meshes = meshes;
         _switches = switches;
@@ -129,20 +131,20 @@ internal sealed unsafe class SunShadows
     /// flight, so each first use waits for the previous frame's sampling to finish. Contents are discarded via
     /// Undefined.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, DescriptorSet frameSet, InstanceBuffer instances)
     {
         if (!_drawn)
         {
             return;
         }
 
-        _api.Transition(cmd, new ImageTransition(_pass.Target.Image, ImageAspectFlags.DepthBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(_pass.Target.Image, ImageAspectFlags.DepthBit,
             ImageLayout.Undefined, ImageLayout.DepthAttachmentOptimal) { LayerCount = ShadowPass.MaxCascades },
             (ShadowReadStages, SampledAccess), (DepthStages, DepthWrite | AccessFlags2.DepthStencilAttachmentReadBit));
         for (int cascade = 0; cascade < _cascades; cascade++)
         {
             var casters = _draws[cascade].AsSpan(0, _counts[cascade]);
-            _pass.Record(cmd, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances), cascade);
+            _pass.Record(list, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances), cascade);
         }
     }
 
@@ -151,7 +153,7 @@ internal sealed unsafe class SunShadows
     /// then leaves the maps ready to read. When no sun casts a shadow the maps aren't drawn, or even cleared, and
     /// nothing reads them, but the lighting pass still binds them.
     /// </summary>
-    public void Finish(CommandBuffer cmd, DescriptorSet frameSet, GrassStage grass)
+    public void Finish(CommandList list, DescriptorSet frameSet, GrassStage grass)
     {
         var shadowMap = _pass.Target.Image;
         if (_drawn)
@@ -164,16 +166,16 @@ internal sealed unsafe class SunShadows
                     cascades[cascade] = _pass.Cascade(cascade);
                 }
 
-                grass.RecordShadows(cmd, frameSet, cascades);
+                grass.RecordShadows(list, frameSet, cascades);
             }
 
-            _api.Transition(cmd, new ImageTransition(shadowMap, ImageAspectFlags.DepthBit,
+            _api.Transition(_gpu.Native(list), new ImageTransition(shadowMap, ImageAspectFlags.DepthBit,
                 ImageLayout.DepthAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal) { LayerCount = ShadowPass.MaxCascades },
                 (DepthStages, DepthWrite), (ShadowReadStages, SampledAccess));
         }
         else
         {
-            _api.Transition(cmd, new ImageTransition(shadowMap, ImageAspectFlags.DepthBit,
+            _api.Transition(_gpu.Native(list), new ImageTransition(shadowMap, ImageAspectFlags.DepthBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal) { LayerCount = ShadowPass.MaxCascades },
                 (ShadowReadStages, SampledAccess), (ShadowReadStages, SampledAccess));
         }

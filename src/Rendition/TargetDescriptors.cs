@@ -1,5 +1,5 @@
-using Silk.NET.Vulkan;
 using Rendition.Passes;
+using Rendition.Vulkan;
 
 namespace Rendition;
 
@@ -13,15 +13,11 @@ internal static class TargetDescriptors
     public static void Write(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var gBuffer = targets.GBuffer;
-        var depth = new DescriptorImageInfo(kit.NearestSampler, gBuffer.Depth.View, ImageLayout.ShaderReadOnlyOptimal);
-        var normal = new DescriptorImageInfo(kit.NearestSampler, gBuffer.Normal.View, ImageLayout.ShaderReadOnlyOptimal);
         stages.OpaqueStage.WriteTargets(gBuffer);
 
-        var shadowDepth = new DescriptorImageInfo(kit.NearestSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal);
-        stages.OcclusionStage.WriteSets(gBuffer, depth.ImageView, normal.ImageView, shadowDepth.ImageView);
-        stages.LightingStage.WriteSets(gBuffer, depth, normal, shadowDepth);
+        stages.OcclusionStage.WriteSets(gBuffer, gBuffer.Depth.Id, gBuffer.Normal.Id, lights.ShadowPass.Target.Id);
+        stages.LightingStage.WriteSets(gBuffer, lights.ShadowPass.Target.Id);
         WriteBlendSets(stores, passes, gBuffer);
         WriteDisplaySets(stores, passes, targets);
     }
@@ -30,37 +26,25 @@ internal static class TargetDescriptors
     private static void WriteBlendSets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, GBuffer gBuffer)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
-        lights.FrameReflectionCapture.Pass.WriteSet(
-            new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General),
-            new(map.Sampler, map.Irradiance, ImageLayout.ShaderReadOnlyOptimal),
-            kit.ShadowSampler);
-        lights.Planar.WriteSet(
-            new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General),
-            new(kit.ShadowSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, map.Irradiance, ImageLayout.ShaderReadOnlyOptimal));
+        var volume = lights.LightProbes.Volume;
+        lights.FrameReflectionCapture.Pass.WriteSet(volume.IrradianceView, volume.DepthView, map.Irradiance);
+        lights.Planar.WriteSet(new LitCaptureTextures(volume.IrradianceView, volume.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
 
-        stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.View, map);
+        stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.Id, map);
     }
 
     // From anti-aliasing to the window: anti-aliasing, tonemapping, the meter and the finish, the volumetric fog and the clouds.
     private static void WriteDisplaySets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
         stages.ResolveStage.WriteSet(targets.GBuffer);
         stages.PostStage.WriteSets(targets.DisplaySource, targets.GBuffer);
         stages.FinishStage.WriteSet(targets.GBuffer);
 
-        lights.FogStage.SetSources(
-            new(kit.ShadowSampler, lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(map.Sampler, map.Background, ImageLayout.ShaderReadOnlyOptimal),
-            (new(kit.LinearSampler, lights.LightProbes.Volume.IrradianceView, ImageLayout.General),
-            new(kit.LinearSampler, lights.LightProbes.Volume.DepthView, ImageLayout.General)));
+        var probes = lights.LightProbes.Volume;
+        lights.FogStage.SetSources(new FogSources(lights.ShadowPass.Target.Id, map.Background, probes.IrradianceView, probes.DepthView));
         stores.Frames.WriteVolumetric(lights.FogStage.Result);
 
         lights.CloudStage.SetSources(map.SkyView);

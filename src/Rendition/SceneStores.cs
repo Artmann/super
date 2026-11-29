@@ -17,8 +17,8 @@ internal sealed class SceneStores
         Settings = new RenderSettings(options);
         Context.Api.GetPhysicalDeviceProperties(Context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
-        Kit = new DescriptorKit(Context);
         Gpu = new VulkanGpu(Context);
+        Kit = new DescriptorKit(Context, Gpu);
         Frames = new FrameSlots(Context, Kit, Gpu);
         Resources = new ResourceTable(Context, Gpu);
         Retired = new RetiredResources(Ring, Meshes, Resources);
@@ -92,7 +92,7 @@ internal sealed class SceneStores
         Resources.Dispose();
         Meshes.Dispose();
         Frames.Dispose();
-        Gpu.Dispose();
         Kit.Dispose();
+        Gpu.Dispose();
     }
 }

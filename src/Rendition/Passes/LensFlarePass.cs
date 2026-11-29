@@ -1,6 +1,6 @@
 using System.Numerics;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
@@ -20,14 +20,14 @@ internal sealed class LensFlarePass : IDisposable
     private int _slot;
     private float _aspect = 1f;
 
-    public LensFlarePass((VulkanContext Context, VulkanGpu Gpu) device, Sampler depthSampler, Extent2D display)
+    public LensFlarePass(VulkanGpu gpu, SamplerId depthSampler, Extent2D display)
     {
-        _visibility = new LensFlareVisibility(device, depthSampler);
-        _draw = new LensFlareDraw(device, _visibility.SetLayout, display);
+        _visibility = new LensFlareVisibility(gpu, depthSampler);
+        _draw = new LensFlareDraw(gpu, _visibility.Layout, display);
     }
 
     /// <summary>The flare, half the picture's size, ready to sample once <see cref="Record"/> has run.</summary>
-    public ImageView Result => _draw.Result;
+    public ViewId Result => _draw.Result;
 
     /// <summary>How many lights flare this frame, for tests.</summary>
     public int SourceCount { get; private set; }
@@ -59,11 +59,11 @@ internal sealed class LensFlarePass : IDisposable
         }
     }
 
-    /// <summary>Points the visibility pass at the scene's depth. Only call it while no frame in flight uses the set.</summary>
-    public void SetDepth(ImageView depth) => _visibility.SetDepth(depth);
+    /// <summary>Points the visibility pass at the scene's depth. Only call it while no frame in flight uses the group.</summary>
+    public void SetDepth(ViewId depth) => _visibility.SetDepth(depth);
 
-    /// <summary>Points the sun's visibility at the clouds' picture. Only call it while no frame in flight uses the set.</summary>
-    public void SetClouds(ImageView picture) => _visibility.SetClouds(picture);
+    /// <summary>Points the sun's visibility at the clouds' picture. Only call it while no frame in flight uses the group.</summary>
+    public void SetClouds(ViewId picture) => _visibility.SetClouds(picture);
 
     /// <summary>Makes the target for a picture of a new size. Only call it while no frame in flight uses it.</summary>
     public void Resize(Extent2D display) => _draw.Resize(display);
@@ -72,17 +72,17 @@ internal sealed class LensFlarePass : IDisposable
     /// Works out how much of each light is seen and draws the flare, with the scene's depth read-only. Skipped, the
     /// target is cleared once, so the tonemap adds nothing.
     /// </summary>
-    public void Record(CommandBuffer cmd)
+    public void Record(CommandList list)
     {
         if (_quadCount == 0)
         {
             _visibility.Skip();
-            _draw.RecordSkipped(cmd);
+            _draw.RecordSkipped(list);
             return;
         }
 
-        _visibility.Record(cmd, _sources.AsSpan(0, SourceCount), _aspect);
-        _draw.Record(cmd, _quads.AsSpan(0, _quadCount), _slot, _visibility.Set);
+        _visibility.Record(list, _sources.AsSpan(0, SourceCount), _aspect);
+        _draw.Record(list, _quads.AsSpan(0, _quadCount), _slot, _visibility.Group);
     }
 
     public void Dispose()

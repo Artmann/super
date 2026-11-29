@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -29,7 +28,7 @@ internal sealed class EnvironmentSky
     private bool _pending;
 
     /// <param name="weather">The clouds' weather map and its repeating sampler, for the clouds the captures draw.</param>
-    public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ImageView View) weather)
+    public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ViewId View) weather)
     {
         var context = device.Context;
         _device = device;
@@ -105,15 +104,15 @@ internal sealed class EnvironmentSky
     /// pending at the first frame draws every level, so a sky a game sets before it, and a screenshot of it, show no
     /// default.
     /// </summary>
-    public void RecordFrame(CommandBuffer cmd)
+    public void RecordFrame(CommandList list)
     {
         if (_pending && _ring.FramesSubmitted == 0)
         {
-            Map.Record(cmd, Baked);
+            Map.Record(list, Baked);
         }
         else
         {
-            Map.RecordFrame(cmd, Baked, _pending);
+            Map.RecordFrame(list, Baked, _pending);
         }
 
         _pending = false;
@@ -125,7 +124,7 @@ internal sealed class EnvironmentSky
         if (_pending || Map.Unfinished)
         {
             var baked = Baked;
-            _device.Gpu.SubmitLikeAFrame(_device.Context, cmd => Map.Record(cmd, baked));
+            _device.Gpu.RecordLikeAFrame(_device.Context, list => Map.Record(list, baked));
             _pending = false;
         }
     }

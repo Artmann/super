@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rendition.Gpu;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
@@ -178,11 +178,11 @@ internal sealed class ProbeBatch
     }
 
     /// <summary>Clears the cells the cascades left and the fixed grid's old probes from the atlases.</summary>
-    public void RecordInvalidations(CommandBuffer cmd, ProbeVolume volume)
+    public void RecordInvalidations(CommandList list, ProbeVolume volume)
     {
         foreach (var invalidation in _invalidations)
         {
-            volume.RecordInvalidate(cmd, invalidation);
+            volume.RecordInvalidate(list, invalidation);
         }
 
         _invalidations.Clear();

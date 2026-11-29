@@ -53,7 +53,7 @@ internal sealed unsafe class VulkanContext : IDisposable
 
         Surface = WindowSurfaces.Create(Api, Instance, options.Surface);
         (PhysicalDevice, QueueFamily) = VulkanStartup.PickPhysicalDevice(Api, Instance, SurfaceApi, Surface);
-        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, options.DisableRayTracing, out var abilities);
+        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), out var abilities);
         Abilities = abilities;
         Api.GetDeviceQueue(Device, QueueFamily, 0, out Queue);
 

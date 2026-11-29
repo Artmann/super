@@ -20,7 +20,7 @@ internal static class BakeEncoding
     private const int TransferRunFloats = 10;
 
     /// <summary>
-    /// Writes one probe's staged tiles, as <see cref="ProbeVolume.RecordFold"/> left them in float32, into the bake's
+    /// Writes one probe's staged tiles, as <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/> left them in float32, into the bake's
     /// pages at the probe's tile: irradiance in RGBA16F with alpha 1, the depth's two moments in RGBA16F with blue and
     /// alpha 0, since the file has no two-channel format.
     /// </summary>

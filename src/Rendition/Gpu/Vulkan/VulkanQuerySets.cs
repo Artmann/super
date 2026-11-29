@@ -53,7 +53,7 @@ internal sealed unsafe class VulkanQuerySets(VulkanContext context) : IDisposabl
         set.Written[index] = true;
     }
 
-    /// <inheritdoc cref="GpuDevice.ReadQuerySet"/>
+    /// <inheritdoc cref="GpuDevice.Read(QuerySetId, Span{ulong})"/>
     public bool Read(QuerySetId id, Span<ulong> nanoseconds)
     {
         var set = _sets[id.Value];

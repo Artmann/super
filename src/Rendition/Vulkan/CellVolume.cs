@@ -17,7 +17,11 @@ internal sealed unsafe class CellVolume : IDisposable
     private readonly TextureId _texture;
     private readonly Image _image;
 
-    public readonly ImageView View;
+    /// <summary>The volume's view, resting in the general layout.</summary>
+    public readonly ViewId Id;
+
+    /// <summary>The raw handle of <see cref="Id"/>, for the sets still written outside the layer.</summary>
+    public ImageView View => _gpu.Bridge.HandleOf(Id);
 
     /// <summary>Makes a volume this many cells across, down and deep, cleared to <paramref name="clear"/>. Waits for the GPU.</summary>
     public CellVolume((VulkanContext Context, VulkanGpu Gpu) device, (int X, int Y, int Z) size, ClearColorValue clear)
@@ -54,7 +58,7 @@ internal sealed unsafe class CellVolume : IDisposable
         _texture = _gpu.CreateTexture(new TextureDescription(size.X, size.Y, GpuFormat.Rgba16Float,
             TextureUsage.Storage | TextureUsage.CopyDestination) { Layers = size.Z, Volume = true });
         _image = _gpu.Bridge.ImageOf(_texture);
-        View = _gpu.Bridge.HandleOf(_gpu.CreateView(_texture, default));
+        Id = _gpu.CreateView(_texture, default);
     }
 
     public void Dispose() => _gpu.Destroy(_texture);

@@ -1,4 +1,6 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 using static Rendition.PassStages;
@@ -10,7 +12,7 @@ namespace Rendition;
 /// their recording. A tile whose light and casters stand still keeps the depths an earlier frame drew.
 /// </summary>
 internal sealed class LightShadowTiles(
-    Vk api, ShadowPass pass, FrameSwitches switches, (MeshStore Meshes, ShadowWorld World, MaterialTable Materials) casters)
+    (Vk Api, VulkanGpu Gpu) device, ShadowPass pass, FrameSwitches switches, (MeshStore Meshes, ShadowWorld World, MaterialTable Materials) casters)
 {
     // How far a simpler model may stray in a shadow. Shadows are soft, so they can afford more than the camera.
     private const float ShadowDetailError = 2f;
@@ -72,7 +74,7 @@ internal sealed class LightShadowTiles(
     /// the atlas keeps its contents from frame to frame. On its first frame it has none, and the cache remembers no
     /// tile, so every tile is drawn.
     /// </summary>
-    public unsafe void Record(CommandBuffer cmd, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, InstanceBuffer instances)
+    public unsafe void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, InstanceBuffer instances)
     {
         // The lighting pass binds the atlas even when no light has a tile in it.
         var atlas = pass.Atlas.Image;
@@ -80,17 +82,17 @@ internal sealed class LightShadowTiles(
         var ranges = _ranges.AsSpan(0, _tileCount);
         if (ShadowPass.AnyRedrawn(ranges))
         {
-            api.Transition(cmd, new ImageTransition(atlas, ImageAspectFlags.DepthBit,
+            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(atlas, ImageAspectFlags.DepthBit,
                 kept, ImageLayout.DepthAttachmentOptimal), (ShadowReadStages, SampledAccess),
                 (DepthStages, DepthWrite | AccessFlags2.DepthStencilAttachmentReadBit));
-            pass.RecordTiles(cmd, frameSet, tiles, ranges,
+            pass.RecordTiles(list, frameSet, tiles, ranges,
                 new SceneGeometry(_draws, casters.Meshes.MeshSlots, casters.Meshes.DetailSlots, instances));
-            api.Transition(cmd, new ImageTransition(atlas, ImageAspectFlags.DepthBit,
+            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(atlas, ImageAspectFlags.DepthBit,
                 ImageLayout.DepthAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (DepthStages, DepthWrite), (ShadowReadStages, SampledAccess));
         }
         else if (!_atlasKept)
         {
-            api.Transition(cmd, new ImageTransition(atlas, ImageAspectFlags.DepthBit,
+            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(atlas, ImageAspectFlags.DepthBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (ShadowReadStages, SampledAccess), (ShadowReadStages, SampledAccess));
         }
 

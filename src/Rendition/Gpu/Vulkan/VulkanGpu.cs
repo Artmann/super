@@ -15,13 +15,15 @@ internal sealed class VulkanGpu : GpuDevice
     private readonly (VulkanPipelines Made, VulkanImages Images, VulkanBuffers Buffers, VulkanQuerySets Queries) _parts;
 
     public VulkanGpu(VulkanContext context)
+        : base(context.Abilities.Multiview)
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);
         _parts = (made, new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers), new VulkanQuerySets(context));
-        var player = new VulkanPlayer(context.Api, adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
+        var targets = new VulkanTargets(context.Api, adopted.Views, context.Abilities.Multiview);
+        var player = new VulkanPlayer((context.Api, targets), adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
             new VulkanCopies(context.Api, adopted.Buffers, _parts.Images, _parts.Buffers.Reads));
-        Bridge = new VulkanBridge(adopted, _parts.Made.Groups, _parts.Made.Pipelines, (_parts.Images, _parts.Buffers), player);
+        Bridge = new VulkanBridge(context, adopted, _parts.Made, (_parts.Images, _parts.Buffers), player);
     }
 
     public override TextureId CreateTexture(in TextureDescription description) => _parts.Images.Create(description);
@@ -42,7 +44,7 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override void MarkWritten(BufferId buffer, long offset, long length) => _parts.Buffers.Mapped.Mark(buffer, offset, length);
 
-    public override bool ReadBuffer(BufferId buffer, Span<byte> bytes) => _parts.Buffers.Read(buffer, bytes);
+    public override bool Read(BufferId buffer, Span<byte> bytes) => _parts.Buffers.Read(buffer, bytes);
 
     /// <summary>What lets code that isn't on the layer yet use it, and the layer use what that code made.</summary>
     public VulkanBridge Bridge { get; }
@@ -52,27 +54,20 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override ShaderId CreateShader(string name) => _parts.Made.CreateShader(name);
 
-    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => _parts.Made.CreateRender(description, []);
+    public override ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null) => _parts.Made.CreateShader(code, stage, name);
 
-    /// <summary>
-    /// A pipeline that uses <paramref name="borrowed"/>'s layout for each group it holds one for, so a set made outside
-    /// the layer with that layout can be bound through <see cref="VulkanBridge.Adopt(DescriptorSet)"/>. A default entry leaves the
-    /// group to be laid out from the shaders.
-    /// </summary>
-    public PipelineId CreateRenderPipeline(in RenderPipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed) =>
-        _parts.Made.CreateRender(description, borrowed);
+    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => _parts.Made.CreateRender(description);
 
-    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => _parts.Made.CreateCompute(description, []);
-
-    /// <summary>
-    /// A compute pipeline that borrows set layouts as
-    /// <see cref="CreateRenderPipeline(in RenderPipelineDescription, ReadOnlySpan{DescriptorSetLayout})"/> does.
-    /// </summary>
-    public PipelineId CreateComputePipeline(in ComputePipelineDescription description, ReadOnlySpan<DescriptorSetLayout> borrowed) =>
-        _parts.Made.CreateCompute(description, borrowed);
+    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => _parts.Made.CreateCompute(description);
 
     public override BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds) =>
         _parts.Made.Groups.Create(_parts.Made.Pipelines[pipeline.Value], group, binds);
+
+    public override GroupLayoutId CreateGroupLayout(ReadOnlySpan<GroupEntry> entries) => _parts.Made.Layouts.Create(entries);
+
+    public override BindGroupId CreateBindGroup(GroupLayoutId layout, ReadOnlySpan<Bind> binds) => _parts.Made.Groups.Create(layout, binds);
+
+    public override void Destroy(GroupLayoutId layout) => _parts.Made.Layouts.Destroy(layout);
 
     public override void Destroy(PipelineId pipeline) => _parts.Made.Destroy(pipeline);
 
@@ -80,12 +75,13 @@ internal sealed class VulkanGpu : GpuDevice
 
     public override QuerySetId CreateQuerySet(int count) => _parts.Queries.Create(count);
 
-    public override bool ReadQuerySet(QuerySetId set, Span<ulong> nanoseconds) => _parts.Queries.Read(set, nanoseconds);
+    public override bool Read(QuerySetId set, Span<ulong> nanoseconds) => _parts.Queries.Read(set, nanoseconds);
 
     public override void Destroy(QuerySetId set) => _parts.Queries.Destroy(set);
 
     public override void Dispose()
     {
+        Bridge.Frames.Dispose();
         _parts.Queries.Dispose();
         _parts.Images.Dispose();
         _parts.Buffers.Dispose();
@@ -105,6 +101,7 @@ internal static class VulkanFormats
         [GpuFormat.Rgba8Unorm] = Format.R8G8B8A8Unorm,
         [GpuFormat.Rgba8UnormSrgb] = Format.R8G8B8A8Srgb,
         [GpuFormat.Bgra8UnormSrgb] = Format.B8G8R8A8Srgb,
+        [GpuFormat.Bgra8Unorm] = Format.B8G8R8A8Unorm,
         [GpuFormat.Rg11b10Ufloat] = Format.B10G11R11UfloatPack32,
         [GpuFormat.Rgba16Float] = Format.R16G16B16A16Sfloat,
         [GpuFormat.Rgba32Float] = Format.R32G32B32A32Sfloat,

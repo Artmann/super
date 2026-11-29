@@ -8,7 +8,6 @@ namespace Rendition.Passes;
 /// <summary>Writes surface properties for every visible pixel. No lighting happens here.</summary>
 internal sealed class GBufferPass : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly ResourceTable _resources;
     private readonly SceneList _list;
     private readonly VulkanGpu _gpu;
@@ -20,36 +19,33 @@ internal sealed class GBufferPass : IDisposable
         GBuffer.BakedFormat, GBuffer.MaskFormat,
     ];
 
+    private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(VulkanFormats.ToGpu(format)))];
+    private readonly ShaderId _gbufferVertex;
+    private readonly ShaderId _gbufferFragment;
+
     private readonly List<PipelineVariants> _solids = [];
     private readonly List<PipelineVariants> _shown = [];
     private readonly List<PipelineVariants> _depthOnly = [];
     private readonly DepthFirst _depthFirst;
 
-    public GBufferPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources)
+    public GBufferPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources)
     {
-        var context = device.Context;
-        _context = context;
         _resources = resources;
         _gpu = device.Gpu;
         _targets = new GBufferTargets(device.Gpu);
 
-        _list = new SceneList(device, resources, [frameSetLayout, resources.Layout], SceneDraws.PushRange);
+        _list = new SceneList(device, frame, resources);
+        _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
+        _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
 
         // Depth alone: no fragment shader, and nothing written to the colour targets.
-        Span<PipelineColorBlendAttachmentState> noColor = stackalloc PipelineColorBlendAttachmentState[ColorFormats.Length];
-        var depthOnly = new PipelineDescription
+        Span<ColorTargetState> noColor = stackalloc ColorTargetState[Targets.Length];
+        for (int i = 0; i < noColor.Length; i++)
         {
-            VertexShader = "gbuffer.vert",
-            Layout = _list.Layout,
-            ColorFormats = ColorFormats,
-            Blends = noColor,
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = SceneDraws.VertexAttributes,
-        };
-        var depthCulled = PipelineFactory.Create(_context, depthOnly);
-        depthOnly.TwoSided = true;
-        _depthOnly.Add(_list.Adopt(depthCulled, PipelineFactory.Create(_context, depthOnly)));
+            noColor[i] = Targets[i] with { Writes = ColorWrites.None };
+        }
+
+        _depthOnly.Add(_list.Make(Description(default, noColor)));
         _depthFirst = new DepthFirst(_depthOnly, _shown);
 
         // The first entry is the standard shader, which materials use by default.
@@ -67,36 +63,31 @@ internal sealed class GBufferPass : IDisposable
     /// </summary>
     public SurfaceShaderHandle AddShader(byte[]? code, string? name = null)
     {
-        var description = new PipelineDescription
-        {
-            VertexShader = "gbuffer.vert",
-            FragmentShader = "gbuffer.frag",
-            FragmentCode = code is null ? null : (code, name),
-            Layout = _list.Layout,
-            ColorFormats = ColorFormats,
-            DepthFormat = GBuffer.DepthFormat,
-            VertexBindings = SceneDraws.VertexBindings,
-            VertexAttributes = SceneDraws.VertexAttributes,
-        };
-        var culled = PipelineFactory.Create(_context, description);
-        description.TwoSided = true;
-        _pipelines.Add(_list.Adopt(culled, PipelineFactory.Create(_context, description)));
+        var fragment = code is null ? _gbufferFragment : _gpu.CreateShader(code, ShaderStages.Fragment, name);
+        _pipelines.Add(_list.Make(Description(fragment, Targets)));
 
         // The same shader without its cut-outs, for materials with no holes, so hidden pixels are skipped unshaded.
-        description.Solid = true;
-        description.TwoSided = false;
-        var solidCulled = PipelineFactory.Create(_context, description);
-        description.TwoSided = true;
-        _solids.Add(_list.Adopt(solidCulled, PipelineFactory.Create(_context, description)));
+        ReadOnlySpan<uint> solid = [0];
+        _solids.Add(_list.Make(Description(fragment, Targets) with { Overrides = solid }));
 
         // And once more for when their depth is drawn first, to shade only the pixels that show.
-        description.DepthDrawn = true;
-        description.TwoSided = false;
-        var shownCulled = PipelineFactory.Create(_context, description);
-        description.TwoSided = true;
-        _shown.Add(_list.Adopt(shownCulled, PipelineFactory.Create(_context, description)));
+        _shown.Add(_list.Make(Description(fragment, Targets) with
+        {
+            Overrides = solid,
+            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Equal, Write: false),
+        }));
         return new SurfaceShaderHandle(_pipelines.Count - 1);
     }
+
+    // A G-buffer pipeline: the scene's vertices, reversed-Z depth, written, and the given fragment shader, or none.
+    private RenderPipelineDescription Description(ShaderId fragment, ReadOnlySpan<ColorTargetState> targets) => new()
+    {
+        VertexShader = _gbufferVertex,
+        FragmentShader = fragment,
+        Targets = targets,
+        Vertices = SceneDraws.Vertices,
+        Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+    };
 
     /// <summary>
     /// Draws the solid things into <paramref name="targets"/>. Given the camera as <paramref name="depthFirst"/>,
@@ -106,7 +97,7 @@ internal sealed class GBufferPass : IDisposable
     /// first round and the decals left in the targets, so where they stand in front of a decal they cover it.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
+        CommandList list, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
         DetailView? depthFirst = null)
     {
         if (depthFirst is { } view)
@@ -114,17 +105,16 @@ internal sealed class GBufferPass : IDisposable
             _depthFirst.Aim(view, (float)targets.Extent.Width * targets.Extent.Height);
         }
 
-        var into = _list.Begin();
+        var into = _list.Begin(list);
         _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
         into.Commands.EndPass();
-        _list.Play(cmd);
         if (pass != ScenePass.OpaqueAfterDecals)
         {
-            Grass?.RecordBlades(cmd, frameSet, (_targets, targets));
+            Grass?.RecordBlades(list, frameSet, (_targets, targets));
         }
     }
 
