@@ -36,7 +36,7 @@ internal sealed unsafe class BlendStage
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
         _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count);
-        _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, sources.Environment, sources.Probes);
+        _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingSetLayout);
     }
 
@@ -103,7 +103,7 @@ internal sealed unsafe class BlendStage
     public void WriteTargets(GBuffer targets, ImageView sunShadow, EnvironmentMap environment)
     {
         var testedDepth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), targets.Depth.View, ImageLayout.DepthReadOnlyOptimal);
-        _transparentPass.WriteTargets(new(_kit.Raw(_kit.Mip), targets.SceneColor.View, ImageLayout.ShaderReadOnlyOptimal), testedDepth);
+        _transparentPass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest));
 
         _particlePass.WriteTargets(
             testedDepth,
@@ -114,7 +114,7 @@ internal sealed unsafe class BlendStage
     }
 
     /// <summary>Points glass at the reflection probes' cubes after their array grew.</summary>
-    public void WriteProbes(Sampler sampler, ViewId cubes) => _transparentPass.WriteProbes(sampler, _kit.Raw(cubes));
+    public void WriteProbes(ViewId cubes) => _transparentPass.WriteProbes(cubes);
 
     public void Dispose()
     {

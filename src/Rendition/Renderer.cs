@@ -27,8 +27,9 @@ public sealed class Renderer : IDisposable
             (lights.ReflectionProbes, lights.FrameReflectionCapture), (lights.EnvironmentSky, lights.LightProbes, Baking.Frame), () =>
             {
                 // The probes' cube array grew, so the lighting and the glass read the new one.
+                // Glass's group is made whole each time, so it learns of the new cubes before the targets remake it.
+                stages.BlendStage.WriteProbes(lights.ReflectionProbes.Cubes.View);
                 targets.WriteDescriptors();
-                stages.BlendStage.WriteProbes(lights.EnvironmentSky.Map.Sampler, lights.ReflectionProbes.Cubes.View);
             });
     }
 

@@ -12,11 +12,10 @@ namespace Rendition.Passes;
 /// through the layer by <see cref="MipDraws"/>, with only Hdr's moves around it made by hand. Glass
 /// and particles have different layouts, so each sets every group it reads whenever the kind of draw changes.
 /// </summary>
-internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) device, SceneList list, ScenePipelines pipelines, DescriptorSet environment)
+internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) device, SceneList list, ScenePipelines pipelines, ImageGroup environment)
     : IDisposable
 {
     private readonly TransparentTargets _targets = new(device.Gpu, device.Context);
-    private readonly BindGroupId _environment = device.Gpu.Bridge.Adopt(environment);
 
     // What the last glass bound, forgotten whenever particles draw between.
     private SceneDraws.Bound _drawn = new();
@@ -87,7 +86,7 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     private void BindGlass(CommandList commands, BindGroupId frame)
     {
         commands.SetBindGroup(0, frame);
-        commands.SetBindGroup(2, _environment);
+        commands.SetBindGroup(2, environment.Id);
         _drawn = new SceneDraws.Bound();
     }
 
@@ -103,6 +102,5 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     public void Dispose()
     {
         _targets.Dispose();
-        device.Gpu.Destroy(_environment);
     }
 }
