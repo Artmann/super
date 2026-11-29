@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -11,12 +10,12 @@ namespace Rendition;
 /// </summary>
 internal sealed class DescriptorKit : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
 
     /// <summary>The layer the samplers and layouts were made on.</summary>
-    public VulkanGpu Gpu => _gpu;
+    public GpuDevice Gpu => _gpu;
 
-    public DescriptorKit(VulkanGpu gpu)
+    public DescriptorKit(GpuDevice gpu)
     {
         _gpu = gpu;
         Nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));

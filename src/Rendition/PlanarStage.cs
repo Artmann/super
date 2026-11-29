@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -15,7 +14,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class PlanarStage : IDisposable
 {
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
+    private readonly GpuDevice _device;
     private readonly FrameSwitches _switches;
     private readonly (List<Mesh?> Meshes, List<PartDetail> Details) _scene;
     private readonly MirrorPipeline _pipeline;
@@ -28,14 +27,14 @@ internal sealed class PlanarStage : IDisposable
     private DrawItem[] _draws = [];
     private int _drawn;
 
-    public PlanarStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, ResourceTable resources, FrameSwitches switches,
+    public PlanarStage(GpuDevice device, DescriptorKit kit, ResourceTable resources, FrameSwitches switches,
         (List<Mesh?> Meshes, List<PartDetail> Details) scene)
     {
         _device = device;
         _switches = switches;
         _scene = scene;
         _pipeline = new MirrorPipeline(device, kit, resources);
-        _targets = new MirrorTargets(device.Gpu, new GpuExtent(1, 1));
+        _targets = new MirrorTargets(device, new GpuExtent(1, 1));
     }
 
     /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips, as the layer knows them.</summary>
@@ -76,9 +75,9 @@ internal sealed class PlanarStage : IDisposable
         }
 
         // Frames in flight still read them.
-        _device.Gpu.Queue.WaitIdle();
+        _device.Queue.WaitIdle();
         _targets.Dispose();
-        _targets = new MirrorTargets(_device.Gpu, extent);
+        _targets = new MirrorTargets(_device, extent);
         return true;
     }
 

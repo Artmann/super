@@ -89,7 +89,19 @@ internal sealed record VulkanPipeline(
 /// </summary>
 internal readonly record struct AdoptedView(
     ImageView View, Image Image, GpuExtent Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
-    uint Layers = 1);
+    uint Layers = 1)
+{
+    /// <summary>
+    /// This view as <paramref name="read"/> rests it: depth read while attached read-only rests in
+    /// <see cref="ImageLayout.DepthReadOnlyOptimal"/>, and an image compute writes in <see cref="ImageLayout.General"/>.
+    /// </summary>
+    public AdoptedView ReadAs(ImageRead read) => read switch
+    {
+        ImageRead.AttachedDepth => this with { ReadOnlyDepth = true },
+        ImageRead.Stored => this with { Storage = true },
+        _ => this,
+    };
+}
 
 /// <summary>A buffer made outside the layer, and how many bytes of it bind groups and clears see.</summary>
 internal readonly record struct AdoptedBuffer(Silk.NET.Vulkan.Buffer Buffer, long Size);
@@ -262,7 +274,7 @@ internal sealed unsafe class VulkanBindGroups(
             }
             else
             {
-                var view = resources.Views[ViewOf(binds[i], maker).Value];
+                var view = resources.Views[ViewOf(binds[i], maker).Value].ReadAs(binds[i].Read);
                 var sampler = binds[i].Sampler.Value == 0 ? default : made.Samplers[binds[i].Sampler.Value];
                 images[i] = new DescriptorImageInfo(sampler, view.View, Described(view, found[i].Kind, moves));
                 writes[i] = Descriptors.ImageWrite(set, (uint)found[i].Binding, type, &images[i]);

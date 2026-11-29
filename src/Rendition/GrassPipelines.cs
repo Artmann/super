@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -15,15 +14,15 @@ internal sealed unsafe class GrassPipelines : IDisposable
     // Reversed-Z, written: what every grass draw tests against.
     private static readonly DepthState Depth = new(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true);
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly BindGroupId _resources;
 
     public GrassPipelines(SceneStores stores)
     {
         _gpu = stores.Gpu;
         Layout = CreateLayout(_gpu);
-        GroupLayoutId[] groups = [stores.Kit.FrameGroup, _gpu.Bridge.Adopt(stores.Resources.Layout), Layout];
-        _resources = _gpu.Bridge.Adopt(stores.Resources.Set);
+        GroupLayoutId[] groups = [stores.Kit.FrameGroup, stores.Resources.Group.Layout, Layout];
+        _resources = stores.Resources.Group.Group;
 
         Scatter = new ComputePass(_gpu, "grass_scatter.comp", groups);
         Ground = CreateGround(groups);
@@ -65,7 +64,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
 
     // The uniforms, the squares, the blades, the draws' arguments and the ground map's height and info, as grass.glsl and
     // grass_scatter.comp number them.
-    private static GroupLayoutId CreateLayout(VulkanGpu gpu)
+    private static GroupLayoutId CreateLayout(GpuDevice gpu)
     {
         const ShaderStages compute = ShaderStages.Compute;
         return gpu.CreateGroupLayout(

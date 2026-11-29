@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -11,7 +10,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class SceneList : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly GroupLayoutId[] _groups;
     private readonly int _constantsSize;
     private readonly SceneTarget _target;
@@ -23,14 +22,14 @@ internal sealed class SceneList : IDisposable
     /// <paramref name="own"/>, group 2. Draws set <paramref name="constantsSize"/> bytes of constants.
     /// </summary>
     public SceneList(
-        VulkanGpu gpu, GroupLayoutId frame, ResourceTable resources, GroupLayoutId own = default,
+        GpuDevice gpu, GroupLayoutId frame, ResourceTable resources, GroupLayoutId own = default,
         int constantsSize = SceneDraws.ConstantsSize)
     {
         _gpu = gpu;
-        var materials = gpu.Bridge.Adopt(resources.Layout);
+        var materials = resources.Group.Layout;
         _groups = own.Value == 0 ? [frame, materials] : [frame, materials, own];
         _constantsSize = constantsSize;
-        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(gpu, resources));
+        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(resources.Group.Group));
     }
 
     /// <summary>Empties the list and returns it, with the materials, to record draws into.</summary>

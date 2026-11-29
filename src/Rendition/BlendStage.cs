@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -24,15 +23,15 @@ internal sealed class BlendStage
     private int _particleCount;
 
     public BlendStage(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, (FrameRing Ring, GpuTimer Timer, MeshStore Meshes) frame,
+        GpuDevice device, DescriptorKit kit, (FrameRing Ring, GpuTimer Timer, MeshStore Meshes) frame,
         (ResourceTable Resources, EnvironmentMap Environment, ReflectionProbes Probes) sources, FrameSwitches switches)
     {
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
-        _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
+        _particlePass = new ParticlePass(device, kit.FrameGroup, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
-        _probeDebugPass = new ProbeDebugPass(device.Gpu, kit.FrameGroup, kit.LightingGroup);
+        _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
     }
 
     /// <summary>

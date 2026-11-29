@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -52,7 +51,7 @@ internal sealed class ProbeVolumePasses : IDisposable
     private readonly CommandList _commands = new();
 
     /// <summary>The passes, reading <paramref name="sky"/>'s sharpest level where a probe saw nothing.</summary>
-    public ProbeVolumePasses(VulkanGpu gpu, ViewId sky, bool supported)
+    public ProbeVolumePasses(GpuDevice gpu, ViewId sky, bool supported)
     {
         _sky = (gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)), sky);
 

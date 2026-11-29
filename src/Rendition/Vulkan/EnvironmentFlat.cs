@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -13,7 +12,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class EnvironmentFlat : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly BufferId _read;
     private readonly byte[] _bytes = new byte[2 * CubeCentres.Bytes];
     private readonly CubeLevel _irradiance;
@@ -22,7 +21,7 @@ internal sealed class EnvironmentFlat : IDisposable
     private bool _reading;
 
     /// <summary>Reads the middles of <paramref name="irradiance"/> and <paramref name="roughest"/>, the roughest reflections.</summary>
-    public EnvironmentFlat(VulkanGpu gpu, CubeLevel irradiance, CubeLevel roughest)
+    public EnvironmentFlat(GpuDevice gpu, CubeLevel irradiance, CubeLevel roughest)
     {
         _gpu = gpu;
         _irradiance = irradiance;

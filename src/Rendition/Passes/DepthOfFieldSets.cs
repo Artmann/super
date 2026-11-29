@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -9,7 +8,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class DepthOfFieldLayers : IDisposable
 {
-    public DepthOfFieldLayers(VulkanGpu gpu, GpuExtent half)
+    public DepthOfFieldLayers(GpuDevice gpu, GpuExtent half)
     {
         Half = half;
         Coc = Create(gpu, half);
@@ -32,7 +31,7 @@ internal sealed class DepthOfFieldLayers : IDisposable
         Far.Dispose();
     }
 
-    private static RenderTarget Create(VulkanGpu gpu, GpuExtent half) =>
+    private static RenderTarget Create(GpuDevice gpu, GpuExtent half) =>
         new(gpu, GBuffer.HdrFormat, half, TextureUsage.RenderTarget);
 }
 
@@ -45,7 +44,7 @@ internal sealed class DepthOfFieldSets : IDisposable
 {
     private readonly SamplerId _point;
 
-    public DepthOfFieldSets(VulkanGpu gpu)
+    public DepthOfFieldSets(GpuDevice gpu)
     {
         _point = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));

@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -14,7 +13,7 @@ internal readonly record struct FogSources(ViewId SunShadow, ViewId Sky, ViewId 
 /// </summary>
 internal sealed class FogGroups : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly DescriptorKit _kit;
     private readonly ImageGroup[] _groups;
     private readonly BufferId[] _buffers;
@@ -22,7 +21,7 @@ internal sealed class FogGroups : IDisposable
     private (ViewId First, ViewId Second, ViewId Sum)? _volumes;
 
     /// <summary>Makes the layout, with the fog volumes' buffers, one for each group, which the caller keeps.</summary>
-    public FogGroups(VulkanGpu gpu, DescriptorKit kit, BufferId[] buffers)
+    public FogGroups(GpuDevice gpu, DescriptorKit kit, BufferId[] buffers)
     {
         (_gpu, _kit, _buffers) = (gpu, kit, buffers);
         _groups = [new ImageGroup(gpu, kit.Linear), new ImageGroup(gpu, kit.Linear)];

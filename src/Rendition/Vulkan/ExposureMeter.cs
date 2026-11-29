@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -28,7 +27,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
         public int Snap;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly BufferId _state;
     private readonly ImageGroup _group;
     private readonly ComputePass _histogram;
@@ -36,7 +35,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     private GpuExtent _sourceSize;
 
     /// <summary>A meter sampling the frame through <paramref name="sampler"/>.</summary>
-    public ExposureMeter(VulkanGpu gpu, SamplerId sampler)
+    public ExposureMeter(GpuDevice gpu, SamplerId sampler)
     {
         _gpu = gpu;
         _state = gpu.CreateBuffer(new BufferDescription((long)StateSize, BufferUsage.Storage | BufferUsage.CopyDestination));

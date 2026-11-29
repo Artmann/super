@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -9,7 +8,7 @@ internal sealed class GBufferPass : IDisposable
 {
     private readonly ResourceTable _resources;
     private readonly SceneList _list;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly List<PipelineVariants> _pipelines = [];
     internal static readonly GpuFormat[] ColorFormats =
     [
@@ -26,12 +25,12 @@ internal sealed class GBufferPass : IDisposable
     private readonly List<PipelineVariants> _depthOnly = [];
     private readonly DepthFirst _depthFirst;
 
-    public GBufferPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources)
+    public GBufferPass(GpuDevice device, GroupLayoutId frame, ResourceTable resources)
     {
         _resources = resources;
-        _gpu = device.Gpu;
+        _gpu = device;
 
-        _list = new SceneList(device.Gpu, frame, resources);
+        _list = new SceneList(device, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
         _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
 

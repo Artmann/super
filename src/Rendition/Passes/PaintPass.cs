@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -72,7 +71,7 @@ internal struct PaintConstants
 /// </summary>
 internal sealed unsafe class PaintPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly PaintFilter _filter;
     private readonly FullscreenPass _composite;
     private readonly ImageGroup _compositeGroup;
@@ -86,7 +85,7 @@ internal sealed unsafe class PaintPass : IDisposable
     private PaintConstants? _constants;
 
     public PaintPass(
-        VulkanGpu gpu, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
+        GpuDevice gpu, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
     {
         _gpu = gpu;
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));

@@ -30,8 +30,8 @@ internal sealed class FrameDrawer
         _recorder = new FrameRecorder(parts, baking, (_picker, FrameCameras), stats);
         _presenter = new FramePresenter(parts, baking.Background, stats);
         var stores = parts.SceneStores;
-        ProbeTests = new ProbeTestHooks(stores.Context, parts.SceneLighting.LightProbes, stores.Kit,
-            () => stores.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), parts.FrameTargets.WriteDescriptors);
+        ProbeTests = new ProbeTestHooks(stores.Vulkan!.Context, parts.SceneLighting.LightProbes, stores.Kit,
+            () => stores.Vulkan!.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), parts.FrameTargets.WriteDescriptors);
     }
 
     /// <summary>The camera from frame to frame, and which frame this is.</summary>

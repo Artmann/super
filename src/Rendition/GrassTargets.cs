@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -18,7 +17,7 @@ internal sealed unsafe class GrassTargets : IDisposable
     // One scattered blade, as Shaders/grass.glsl lays out its Blade.
     private const int BladeSize = 48;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly CpuBuffer[] _uniforms = new CpuBuffer[FrameRing.Count];
     private readonly CpuBuffer[] _tiles = new CpuBuffer[FrameRing.Count];
     private readonly BufferId _blades;
@@ -26,7 +25,7 @@ internal sealed unsafe class GrassTargets : IDisposable
     private readonly RenderTarget _info;
     private readonly BindGroupId[] _groups = new BindGroupId[FrameRing.Count];
 
-    public GrassTargets(VulkanGpu gpu, GroupLayoutId layout, SamplerId nearest)
+    public GrassTargets(GpuDevice gpu, GroupLayoutId layout, SamplerId nearest)
     {
         _gpu = gpu;
         for (int i = 0; i < FrameRing.Count; i++)
@@ -72,7 +71,7 @@ internal sealed unsafe class GrassTargets : IDisposable
     public BindGroupId Group(int slot) => _groups[slot];
 
     // WebGPU can't write a buffer from inside an encoder, so each frame copies the arguments from this one.
-    private static BufferId CreateArgsStart(VulkanGpu gpu)
+    private static BufferId CreateArgsStart(GpuDevice gpu)
     {
         var start = gpu.CreateBuffer(new BufferDescription(
             GrassStage.ArgsSize, BufferUsage.CopySource | BufferUsage.CopyDestination));

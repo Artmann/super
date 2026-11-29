@@ -1,22 +1,20 @@
-using Silk.NET.Vulkan;
+namespace Rendition.Gpu;
 
-namespace Rendition.Gpu.Vulkan;
-
-/// <summary>How an <see cref="ImageGroup"/> binds an image, and so the layout the image rests in between passes.</summary>
+/// <summary>How an <see cref="ImageGroup"/> binds an image.</summary>
 internal enum GroupImageUse
 {
-    /// <summary>Read through a sampler, resting where the view says: where the layer leaves it, or as it was adopted.</summary>
+    /// <summary>Read through a sampler, where the pass that made it left it.</summary>
     Sampled,
 
-    /// <summary>Depth read through a sampler while it is attached read-only, as glass and particles read it, in <see cref="ImageLayout.DepthReadOnlyOptimal"/>.</summary>
+    /// <summary>Depth read through a sampler while it is attached read-only, as glass and particles read it.</summary>
     Depth,
 
-    /// <summary>An image a compute pass writes, read through a sampler while it rests in <see cref="ImageLayout.General"/>.</summary>
+    /// <summary>An image a compute pass writes, read through a sampler while it rests for compute between passes.</summary>
     Stored,
 
     /// <summary>
-    /// Bound for a compute shader to write. The layer moves a view of a texture it made to rest elsewhere to
-    /// <see cref="ImageLayout.General"/> for each dispatch; any other view rests there already, or its owner moves it.
+    /// Bound for a compute shader to write. On Vulkan the layer moves a view of a texture it made to rest elsewhere to
+    /// General for each dispatch; any other view rests there already, or its owner moves it.
     /// </summary>
     Written,
 }
@@ -32,13 +30,10 @@ internal readonly record struct GroupImage(string Name, ViewId View, SamplerId S
 
 /// <summary>
 /// A bind group of images, each bound by the name its shader gives it. Made again whenever the images change, which
-/// must only happen while the GPU is idle. An image bound as depth or stored rests
-/// somewhere its view doesn't say, so the group binds a view of its own of it, which says where.
+/// must only happen while the GPU is idle.
 /// </summary>
-internal sealed class ImageGroup(VulkanGpu gpu, SamplerId sampler) : IDisposable
+internal sealed class ImageGroup(GpuDevice gpu, SamplerId sampler) : IDisposable
 {
-    private readonly List<ViewId> _aliases = [];
-
     /// <summary>The group to set, or 0 before the first <c>Make</c>.</summary>
     public BindGroupId Id { get; private set; }
 
@@ -73,23 +68,20 @@ internal sealed class ImageGroup(VulkanGpu gpu, SamplerId sampler) : IDisposable
         for (int i = 0; i < images.Length; i++)
         {
             var image = images[i];
-            var view = image.Use is GroupImageUse.Sampled or GroupImageUse.Written ? image.View : Alias(image);
             binds[i] = image.Use == GroupImageUse.Written
-                ? Bind.StorageImage(image.Name, view)
-                : Bind.Image(image.Name, view, image.Sampler.Value == 0 ? sampler : image.Sampler);
+                ? Bind.StorageImage(image.Name, image.View)
+                : Bind.Image(image.Name, image.View, image.Sampler.Value == 0 ? sampler : image.Sampler, ReadOf(image.Use));
         }
 
         return binds;
     }
 
-    private ViewId Alias(in GroupImage image)
+    private static ImageRead ReadOf(GroupImageUse use) => use switch
     {
-        var use = image.Use;
-        var alias = gpu.Bridge.Adopt(new AdoptedView(
-            gpu.Bridge.HandleOf(image.View), default, default, ReadOnlyDepth: use == GroupImageUse.Depth, Storage: use == GroupImageUse.Stored));
-        _aliases.Add(alias);
-        return alias;
-    }
+        GroupImageUse.Depth => ImageRead.AttachedDepth,
+        GroupImageUse.Stored => ImageRead.Stored,
+        _ => ImageRead.Sampled,
+    };
 
     public void Dispose()
     {
@@ -99,12 +91,6 @@ internal sealed class ImageGroup(VulkanGpu gpu, SamplerId sampler) : IDisposable
         }
 
         gpu.Destroy(Id);
-        foreach (var alias in _aliases)
-        {
-            gpu.Bridge.Release(alias);
-        }
-
-        _aliases.Clear();
         Id = default;
     }
 }

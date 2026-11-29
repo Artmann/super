@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -14,7 +13,7 @@ internal sealed class CubeShader<TConstants> : IDisposable where TConstants : un
 {
     private readonly ComputePass _pass;
 
-    public CubeShader(VulkanGpu gpu, string shader) => _pass = new ComputePass(gpu, shader);
+    public CubeShader(GpuDevice gpu, string shader) => _pass = new ComputePass(gpu, shader);
 
     /// <summary>The pipeline the shader's bind groups are made for.</summary>
     public PipelineId Pipeline => _pass.Pipeline;

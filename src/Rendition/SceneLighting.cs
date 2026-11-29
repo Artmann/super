@@ -14,28 +14,28 @@ internal sealed class SceneLighting
     public SceneLighting(SceneStores stores)
     {
         _stores = stores;
-        var (context, kit, meshes) = (stores.Context, stores.Kit, stores.Meshes);
-        ShadowPass = new ShadowPass((context, stores.Gpu), kit.FrameGroup, stores.Resources, stores.Settings.ShadowResolution);
+        var (kit, meshes) = (stores.Kit, stores.Meshes);
+        ShadowPass = new ShadowPass(stores.Gpu, kit.FrameGroup, stores.Resources, stores.Settings.ShadowResolution);
         stores.Frames.WriteAtlas(ShadowPass.Atlas.Id);
         SunShadows = new SunShadows(ShadowPass, meshes, stores.Switches);
-        LocalLightShadows = new LocalLightShadows((context, stores.Gpu), kit.FrameGroup, ShadowPass, stores.Switches,
+        LocalLightShadows = new LocalLightShadows(stores.Gpu, kit.FrameGroup, ShadowPass, stores.Switches,
             (meshes, stores.ShadowWorld, stores.Resources.Materials));
         // The weather map is made first, since the sky captures read it from their first draw.
-        var cloudNoise = new CloudNoise(context, stores.Gpu);
-        EnvironmentSky = new EnvironmentSky((context, stores.Gpu), stores.Ring, (cloudNoise.RepeatId, cloudNoise.Weather));
+        var cloudNoise = new CloudNoise(stores.Gpu);
+        EnvironmentSky = new EnvironmentSky(stores.Gpu, stores.Ring, (cloudNoise.RepeatId, cloudNoise.Weather));
         stores.Frames.WriteSkySh(EnvironmentSky.Sh);
         var map = EnvironmentSky.Map;
-        ReflectionProbes = new ReflectionProbes(context, stores.Gpu);
+        ReflectionProbes = new ReflectionProbes(stores.Gpu);
         var captureScene = new CaptureScene(meshes.MeshSlots, meshes.DetailSlots, ShadowPass);
-        FrameReflectionCapture = new FrameReflectionCapture(new ReflectionCapturePass((context, stores.Gpu), kit.FrameGroup,
+        FrameReflectionCapture = new FrameReflectionCapture(new ReflectionCapturePass(stores.Gpu, kit.FrameGroup,
             stores.Resources, captureScene, (map.Sky, (kit.Linear, kit.Shadow))), ReflectionProbes, stores.Switches);
-        ProbeVolume = new ProbeVolume((context, stores.Gpu), map.Sky);
-        LightProbes = new LightProbes((context, stores.Gpu), map, kit,
+        ProbeVolume = new ProbeVolume(stores.Gpu, map.Sky);
+        LightProbes = new LightProbes(stores.Gpu, map, kit,
             new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume));
         stores.Settings.Probes = LightProbes;
-        FogStage = new FogStage((context, stores.Gpu), kit, stores.Switches);
-        CloudStage = new CloudStage((context, stores.Gpu), kit, stores.Switches, cloudNoise);
-        Planar = new PlanarStage((context, stores.Gpu), kit, stores.Resources, stores.Switches, (meshes.MeshSlots, meshes.DetailSlots));
+        FogStage = new FogStage(stores.Gpu, kit, stores.Switches);
+        CloudStage = new CloudStage(stores.Gpu, kit, stores.Switches, cloudNoise);
+        Planar = new PlanarStage(stores.Gpu, kit, stores.Resources, stores.Switches, (meshes.MeshSlots, meshes.DetailSlots));
     }
 
     /// <summary>The shadow maps: the sun's cascades and the lights' tiles.</summary>

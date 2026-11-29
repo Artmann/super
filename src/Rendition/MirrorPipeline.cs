@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -14,18 +13,18 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     // Where the surface stands, faces and is skinned, and its texture coordinates: what mirror.vert reads.
     private static readonly VertexLayout[] MirrorVertices = SceneDraws.Reading(0, 1, 3, 4, 5);
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly ResourceTable _resources;
     private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
 
-    public MirrorPipeline((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, ResourceTable resources)
+    public MirrorPipeline(GpuDevice device, DescriptorKit kit, ResourceTable resources)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _resources = resources;
-        _lights = new LitCaptureGroup(device.Gpu, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
-        _list = new SceneList(device.Gpu, kit.FrameGroup, resources, _lights.Layout);
+        _lights = new LitCaptureGroup(device, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
+        _list = new SceneList(device, kit.FrameGroup, resources, _lights.Layout);
 
         var hdr = new ColorTargetState(GBuffer.HdrFormat);
         _pipelines.Add(_list.Make(new RenderPipelineDescription

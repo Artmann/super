@@ -15,18 +15,18 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class DecalPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly ResourceTable _resources;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
     private readonly ImageGroup _targets;
     private readonly GpuDecal[] _packed = new GpuDecal[DecalBatch.MaxDecals];
 
-    public DecalPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, ResourceTable resources, int framesInFlight)
+    public DecalPass(GpuDevice device, GroupLayoutId frameSetLayout, ResourceTable resources, int framesInFlight)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _resources = resources;
-        _buffers = new FrameBuffers(device.Gpu, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
+        _buffers = new FrameBuffers(device, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
         _targets = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
         // The colour blends over the base colour by the decal's alpha, leaving metallic in alpha alone. The normal
@@ -45,7 +45,7 @@ internal sealed unsafe class DecalPass : IDisposable
             ],
             Vertices = [new VertexLayout(sizeof(GpuDecal), PerInstance: true, InstanceAttributes())],
             Cull = CullMode.Front,
-            Groups = [frameSetLayout, _gpu.Bridge.Adopt(resources.Layout), default],
+            Groups = [frameSetLayout, resources.Group.Layout, default],
         });
     }
 
@@ -99,7 +99,7 @@ internal sealed unsafe class DecalPass : IDisposable
     {
         list.BeginRenderPass([new ColorTarget(targets.BaseColor.Id, LoadOp.Load, default), new ColorTarget(targets.Normal.Id, LoadOp.Load, default)], null);
         list.SetPipeline(_pipeline);
-        list.SetBindGroups([frameSet, _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);
+        list.SetBindGroups([frameSet, _resources.Group.Group, _targets.Id]);
         list.SetVertexBuffer(0, _buffers[frameIndex], 0);
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.

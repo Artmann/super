@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -30,8 +29,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     /// <summary>How far round the middle of a probe's box its sun shadow map reaches, in the box's half-diagonals.</summary>
     public const float SunShadowReach = 2f;
 
-    private readonly VulkanContext _context;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly CaptureScene _scene;
     private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
@@ -43,22 +41,20 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
 
     /// <summary>Makes the pass, its capture cube and its sun shadow map. It lights with <paramref name="reads"/>' linear and compare samplers; see <see cref="ReflectionCaptureCube"/> for its sky.</summary>
     public ReflectionCapturePass(
-        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, CaptureScene scene,
+        GpuDevice device, GroupLayoutId frame, ResourceTable resources, CaptureScene scene,
         (ViewId Sky, (SamplerId Linear, SamplerId Shadow) Samplers) reads)
     {
-        var context = device.Context;
-        _context = context;
-        _gpu = device.Gpu;
+        _gpu = device;
         _scene = scene;
-        Cube = new ReflectionCaptureCube(device.Gpu, reads.Sky);
+        Cube = new ReflectionCaptureCube(device, reads.Sky);
         var materials = resources.Materials;
-        _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
+        _sun = new ProbeSunShadow(device, material => materials[material].Flags, SunShadowResolution);
 
-        _lights = new LitCaptureGroup(device.Gpu, reads.Samplers, "captureSunShadow", environment: true);
-        _list = new SceneList(device.Gpu, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
+        _lights = new LitCaptureGroup(device, reads.Samplers, "captureSunShadow", environment: true);
+        _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
-        _pipelines.Add(ProbeCapturePass.CapturePipelines(device.Gpu, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
+        _pipelines.Add(ProbeCapturePass.CapturePipelines(device, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
     }
 
     /// <summary>The cube the capture is drawn into, which the blur reads.</summary>

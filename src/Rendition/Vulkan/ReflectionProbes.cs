@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -36,9 +35,9 @@ internal sealed class ReflectionProbes : IDisposable
     /// <summary>How many probes there are, captured or waiting for their first capture.</summary>
     public int Count { get; private set; }
 
-    public ReflectionProbes(VulkanContext context, VulkanGpu gpu)
+    public ReflectionProbes(GpuDevice gpu)
     {
-        Cubes = new ProbeCubes(context, gpu);
+        Cubes = new ProbeCubes(gpu);
         _filter = new ReflectionFilter(gpu, Mips, ProbeCubes.FaceSize);
     }
 

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -19,7 +18,7 @@ internal sealed class ReflectionFilter : IDisposable
         public float Roughness;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly int _levels;
     private readonly uint _faceSize;
     private readonly SamplerId _sampler;
@@ -29,7 +28,7 @@ internal sealed class ReflectionFilter : IDisposable
     private readonly List<(ImageGroup Group, ViewId Capture, ViewId Level)[]> _groups = [];
 
     /// <summary>A filter into cubes of <paramref name="levels"/> mips whose faces are <paramref name="faceSize"/> texels across.</summary>
-    public ReflectionFilter(VulkanGpu gpu, int levels, uint faceSize)
+    public ReflectionFilter(GpuDevice gpu, int levels, uint faceSize)
     {
         _gpu = gpu;
         _levels = levels;

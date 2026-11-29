@@ -1,6 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
-using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -13,10 +11,8 @@ internal abstract class MaterialBinding
     public abstract BindGroupId For(MaterialHandle material);
 }
 
-/// <summary>Every material through the one bindless table, as the layer adopted it.</summary>
-internal sealed class GlobalMaterialBinding(VulkanGpu gpu, ResourceTable resources) : MaterialBinding
+/// <summary>Every material through the one bindless table's group.</summary>
+internal sealed class GlobalMaterialBinding(BindGroupId table) : MaterialBinding
 {
-    private readonly BindGroupId _table = gpu.Bridge.Adopt(resources.Set);
-
-    public override BindGroupId For(MaterialHandle material) => _table;
+    public override BindGroupId For(MaterialHandle material) => table;
 }

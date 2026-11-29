@@ -1,7 +1,7 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
+using GpuSurface = Rendition.Gpu.GpuSurface;
 
 namespace Rendition;
 
@@ -15,7 +15,7 @@ internal sealed class FrameTargets
     private readonly SceneLighting _lights;
     private readonly FrameStages _stages;
 
-    public FrameTargets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, (VulkanSurface Window, GBuffer Scene) first)
+    public FrameTargets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, (GpuSurface Window, GBuffer Scene) first)
     {
         _stores = stores;
         (_lights, _stages) = passes;
@@ -23,7 +23,7 @@ internal sealed class FrameTargets
     }
 
     /// <summary>The window's surface: what the frame draws into and shows.</summary>
-    public VulkanSurface Surface { get; }
+    public GpuSurface Surface { get; }
 
     /// <summary>The scene's targets.</summary>
     public GBuffer GBuffer { get; private set; }
@@ -44,10 +44,10 @@ internal sealed class FrameTargets
     public string? UpscalerVersion => Upscaling ? _stages.FsrPass.Version : null;
 
     /// <summary>The window's surface, for its size and vsync, and the first scene targets.</summary>
-    public static (VulkanSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
+    public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
     {
-        var surface = new VulkanSurface(stores.Context, stores.Gpu, FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
-        return (surface, new GBuffer((stores.Context, stores.Gpu), SceneExtent(stores, surface.Extent)));
+        var surface = stores.Vulkan!.CreateSurface(FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
+        return (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
     }
 
     /// <summary>
@@ -147,7 +147,7 @@ internal sealed class FrameTargets
         GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
-        GBuffer = new GBuffer((_stores.Context, _stores.Gpu), scene, Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
+        GBuffer = new GBuffer(_stores.Gpu, scene, Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
         if (Upscaling)
         {
             try
@@ -161,7 +161,7 @@ internal sealed class FrameTargets
                 settings.UpscalerUsed = Upscaler.Taa;
                 Upscaling = false;
                 GBuffer.Dispose();
-                GBuffer = new GBuffer((_stores.Context, _stores.Gpu), scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
+                GBuffer = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
             }
         }
         else

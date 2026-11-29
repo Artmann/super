@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -34,7 +33,7 @@ internal sealed class ProbeSunShadow : IDisposable
     private bool _drawn;
 
     /// <summary>Makes the map, <paramref name="resolution"/> texels across: <see cref="Resolution"/> unless told otherwise.</summary>
-    public ProbeSunShadow(VulkanGpu gpu, Func<MaterialHandle, MaterialFlags> flagsOf, uint resolution = Resolution)
+    public ProbeSunShadow(GpuDevice gpu, Func<MaterialHandle, MaterialFlags> flagsOf, uint resolution = Resolution)
     {
         _resolution = resolution;
         _target = new RenderTarget(

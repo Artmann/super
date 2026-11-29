@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -24,7 +23,7 @@ internal sealed class ReflectionCaptureCube : IDisposable
         public float EnvironmentIntensity;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly (TextureId Color, TextureId Depth) _textures;
     private readonly ComputePass _fill;
     private readonly ImageGroup _group;
@@ -34,7 +33,7 @@ internal sealed class ReflectionCaptureCube : IDisposable
     /// Makes the cube and the sky fill, which reads <paramref name="sky"/>, the environment's sharp cube. That stays the
     /// same image for as long as the renderer lives.
     /// </summary>
-    public ReflectionCaptureCube(VulkanGpu gpu, ViewId sky)
+    public ReflectionCaptureCube(GpuDevice gpu, ViewId sky)
     {
         _gpu = gpu;
         int size = (int)ProbeCubes.FaceSize;

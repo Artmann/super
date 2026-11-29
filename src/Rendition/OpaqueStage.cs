@@ -1,6 +1,5 @@
 using System.Globalization;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -25,7 +24,7 @@ internal sealed class OpaqueStage
     private readonly FrameSwitches _switches;
     private readonly DecalPass _decalPass;
 
-    public OpaqueStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameRing ring, MeshStore meshes, (ResourceTable Resources, FrameSwitches Switches) parts)
+    public OpaqueStage(GpuDevice device, DescriptorKit kit, FrameRing ring, MeshStore meshes, (ResourceTable Resources, FrameSwitches Switches) parts)
     {
         _ring = ring;
         _meshes = meshes;

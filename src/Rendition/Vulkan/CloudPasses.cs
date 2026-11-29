@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -16,14 +15,14 @@ internal sealed unsafe class CloudPasses : IDisposable
     private const int March = 1;
     private const int Resolve = 2;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly CloudNoise _noise;
     private readonly ComputePass[] _passes;
     private readonly ImageGroup[] _groups = new ImageGroup[6];
     private ViewId _skyView;
     private CloudTargets? _targets;
 
-    public CloudPasses(VulkanGpu gpu, GroupLayoutId frameSetLayout, CloudNoise noise)
+    public CloudPasses(GpuDevice gpu, GroupLayoutId frameSetLayout, CloudNoise noise)
     {
         _gpu = gpu;
         _noise = noise;

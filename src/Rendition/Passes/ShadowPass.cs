@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -29,7 +28,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>The furthest, in radii, that a caster can stretch a cascade towards the light.</summary>
     public const float MaxReach = 6f;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly SceneList _list;
     private readonly ScenePipelines _scene;
     private readonly TileClear _clear;
@@ -45,22 +44,22 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>Every point and spot light's shadow, each in its own square of it.</summary>
     public readonly RenderTarget Atlas;
 
-    public ShadowPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, int resolution)
+    public ShadowPass(GpuDevice device, GroupLayoutId frame, ResourceTable resources, int resolution)
     {
-        var gpu = device.Gpu;
+        var gpu = device;
         _gpu = gpu;
         Resolution = CheckResolution(resolution);
         _clear = new TileClear(gpu);
         Target = CreateTarget();
         Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
 
-        _list = new SceneList(device.Gpu, frame, resources);
+        _list = new SceneList(device, frame, resources);
         var (shaded, solid) = CreatePipelines(gpu, _list);
         _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
     }
 
     // The pipeline that clears the atlas's tiles.
-    private sealed class TileClear(VulkanGpu gpu) : IDisposable
+    private sealed class TileClear(GpuDevice gpu) : IDisposable
     {
         private readonly PipelineId _clear = gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
@@ -86,7 +85,7 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     // The casters' pipelines, culled and two-sided: one that runs shadow.frag for materials with holes, and one with no
     // fragment shader for the rest.
-    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(VulkanGpu gpu, SceneList list)
+    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(GpuDevice gpu, SceneList list)
     {
         VertexLayout[] vertices =
         [

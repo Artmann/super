@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -13,7 +12,7 @@ internal sealed class SceneMarks : IDisposable
     private readonly GridOverlayPass _grids;
     private readonly LinePass _lines;
 
-    public SceneMarks((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, int framesInFlight)
+    public SceneMarks(GpuDevice device, GpuFormat targetFormat, int framesInFlight)
     {
         _grids = new GridOverlayPass(device, targetFormat, framesInFlight);
         _lines = new LinePass(device, targetFormat, framesInFlight);

@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -33,7 +32,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         public int Flags;
     }
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly BufferId _bufferId;
     private readonly ComputePass _pass;
     private readonly ImageGroup _group;
@@ -44,7 +43,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
     /// Taps reading depth through <paramref name="depthSampler"/>. Their group's layout is shared with the flare's
     /// draw, which reads the buffer too.
     /// </summary>
-    public LensFlareVisibility(VulkanGpu gpu, SamplerId depthSampler)
+    public LensFlareVisibility(GpuDevice gpu, SamplerId depthSampler)
     {
         _gpu = gpu;
         _bufferId = gpu.CreateBuffer(new BufferDescription((long)BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));

@@ -1,5 +1,5 @@
 using System.Numerics;
-using Rendition.Gpu.Vulkan;
+using Rendition.Gpu;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -23,12 +23,12 @@ internal sealed class BackgroundBakes : IDisposable
     // Set when preparing the baker refused for the AutoBake set, so frames bake nothing until another is set.
     private bool _unavailable;
 
-    public BackgroundBakes((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, RetiredResources retired, BakeJobs jobs, BakeWants wants)
+    public BackgroundBakes(VulkanParts vulkan, FrameRing ring, RetiredResources retired, BakeJobs jobs, BakeWants wants)
     {
-        _canTrace = device.Gpu.Abilities.CanTrace;
+        _canTrace = vulkan.Gpu.Abilities.CanTrace;
         _jobs = jobs;
         _wants = wants;
-        Slicer = new BakeSlicer(device.Gpu, ring, retired, jobs.Bakers,
+        Slicer = new BakeSlicer(vulkan.Gpu, ring, retired, jobs.Bakers,
             (bake, error) => Failed(bake.Want, bake.RunQuality, error));
     }
 

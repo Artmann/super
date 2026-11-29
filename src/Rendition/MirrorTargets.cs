@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition;
@@ -16,14 +15,14 @@ internal sealed class MirrorTargets : IDisposable
 
     private const int Layers = 2;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly (TextureId Color, TextureId Depth) _textures;
 
     // What halves both layers into their mips.
     private readonly MipDraws _mips;
 
     /// <summary>Makes both layers with their mips, and the depth, at this extent.</summary>
-    public MirrorTargets(VulkanGpu gpu, GpuExtent extent)
+    public MirrorTargets(GpuDevice gpu, GpuExtent extent)
     {
         _gpu = gpu;
         Extent = extent;

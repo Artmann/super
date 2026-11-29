@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -11,7 +10,7 @@ namespace Rendition.Passes;
 /// through the layer by <see cref="MipDraws"/>, and the layer moves Hdr between them. Glass
 /// and particles have different layouts, so each sets every group it reads whenever the kind of draw changes.
 /// </summary>
-internal sealed class TransparentRuns(VulkanGpu gpu, SceneList list, ScenePipelines pipelines, ImageGroup environment)
+internal sealed class TransparentRuns(GpuDevice gpu, SceneList list, ScenePipelines pipelines, ImageGroup environment)
     : IDisposable
 {
     private readonly TransparentTargets _targets = new(gpu);

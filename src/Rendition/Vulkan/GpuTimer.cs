@@ -22,7 +22,7 @@ internal sealed class GpuTimer : IDisposable
     ];
 
     private readonly string[] _passNames;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     // One query set per frame slot, and how many marks that slot got since it was last read. A frame that left a
     // mark out isn't read, since that query still holds an older frame's time.
     private readonly (QuerySetId[] Sets, int[] Marks) _slots;
@@ -38,7 +38,7 @@ internal sealed class GpuTimer : IDisposable
     /// Times the frame's passes, or <paramref name="passNames"/> of its own, such as the slice of a background bake.
     /// A <paramref name="counter"/> made for the same passes counts their shaders too, and is disposed with the timer.
     /// </summary>
-    public GpuTimer(VulkanGpu gpu, int framesInFlight, string[]? passNames = null, GpuWorkCounter? counter = null)
+    public GpuTimer(GpuDevice gpu, int framesInFlight, string[]? passNames = null, GpuWorkCounter? counter = null)
     {
         passNames ??= FramePasses;
         _passNames = passNames;
@@ -74,7 +74,7 @@ internal sealed class GpuTimer : IDisposable
         _frame = frame;
         if (_counter is { } counter)
         {
-            counter.Begin(_gpu.Native(list), frame);
+            counter.Begin(list, frame);
         }
 
         _nextMark = 0;
@@ -91,7 +91,7 @@ internal sealed class GpuTimer : IDisposable
         {
             if (_counter is { } counter)
             {
-                counter.Mark(_gpu.Native(list), (uint)_nextMark);
+                counter.Mark(list, (uint)_nextMark);
             }
 
             list.WriteTimestamp(_slots.Sets[_frame], _nextMark++);
@@ -104,7 +104,7 @@ internal sealed class GpuTimer : IDisposable
     {
         if (_frame >= 0 && _counter is { } counter)
         {
-            counter.End(_gpu.Native(list), (uint)_nextMark);
+            counter.End(list, (uint)_nextMark);
         }
 
         _frame = -1;

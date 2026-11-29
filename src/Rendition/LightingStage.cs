@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -11,7 +10,7 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class LightingStage : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly DescriptorKit _kit;
     private readonly LightingStage.Sources _sources;
     private readonly FullscreenPass _reflectionPass;
@@ -29,7 +28,7 @@ internal sealed unsafe class LightingStage : IDisposable
     /// The lighting pass is lent the lighting set's layout, which the probe debug view's spheres read too, and the
     /// material table's. The reflections and the spread lay out their own images from their shaders.
     /// </summary>
-    public LightingStage(VulkanGpu gpu, DescriptorKit kit, Sources sources)
+    public LightingStage(GpuDevice gpu, DescriptorKit kit, Sources sources)
     {
         _gpu = gpu;
         _kit = kit;
@@ -40,7 +39,7 @@ internal sealed unsafe class LightingStage : IDisposable
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
         var hdr = GBuffer.HdrFormat;
-        var materials = gpu.Bridge.Adopt(sources.Resources.Layout);
+        var materials = sources.Resources.Group.Layout;
         _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], layouts: [kit.FrameGroup, default]);
         _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], layouts: [kit.FrameGroup, kit.LightingGroup, materials]);
         _scatterAcrossPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], layouts: [kit.FrameGroup, default, materials]);
@@ -79,7 +78,7 @@ internal sealed unsafe class LightingStage : IDisposable
     {
         var resources = _sources.Resources;
         var frame = frameSet;
-        var materials = _gpu.Bridge.Adopt(resources.Set);
+        var materials = resources.Group.Group;
         _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _lighting.Id, materials], []);
         timer.Mark(list);

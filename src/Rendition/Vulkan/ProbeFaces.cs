@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -17,12 +16,12 @@ internal sealed class ProbeFaces : IDisposable
     /// <summary>The faces' colour: the light seen in rgb and the distance in alpha.</summary>
     public const GpuFormat ColorFormat = GpuFormat.Rgba16Float;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly (TextureId Color, TextureId Depth) _textures;
     private readonly CubeViews[] _views;
 
     /// <summary>Makes faces for <paramref name="slots"/> probes, ready for the fold to sample. Waits for the GPU.</summary>
-    public ProbeFaces(VulkanGpu gpu, int slots)
+    public ProbeFaces(GpuDevice gpu, int slots)
     {
         _gpu = gpu;
         Slots = slots;

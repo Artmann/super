@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -17,7 +16,7 @@ internal readonly record struct LitCaptureTextures(ViewId Irradiance, ViewId Dep
 /// </summary>
 internal sealed class LitCaptureGroup : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly (SamplerId Linear, SamplerId Shadow) _samplers;
     private readonly (string SunShadow, bool Environment) _names;
     private readonly ImageGroup _group;
@@ -27,7 +26,7 @@ internal sealed class LitCaptureGroup : IDisposable
     /// the environment's irradiance when <paramref name="environment"/> is true. The atlases and the irradiance are read
     /// through <paramref name="samplers"/>' linear one, the sun shadow map through its compare one.
     /// </summary>
-    public LitCaptureGroup(VulkanGpu gpu, (SamplerId Linear, SamplerId Shadow) samplers, string sunShadow, bool environment)
+    public LitCaptureGroup(GpuDevice gpu, (SamplerId Linear, SamplerId Shadow) samplers, string sunShadow, bool environment)
     {
         _gpu = gpu;
         _samplers = samplers;

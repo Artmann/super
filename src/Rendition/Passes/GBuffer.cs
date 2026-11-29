@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -82,13 +81,13 @@ internal sealed class GBuffer : IDisposable
     public readonly RenderTarget SceneColor;
 
     public GBuffer(
-        (VulkanContext Context, VulkanGpu Gpu) device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
+        GpuDevice device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
         OcclusionResolution occlusion = OcclusionResolution.Half)
     {
         Extent = extent;
         Reflections = reflections;
         TracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
-        RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device.Gpu, format, extent, usage);
+        RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
         NormalCopy = Color(NormalFormat, TextureUsage.CopyDestination);
@@ -96,19 +95,19 @@ internal sealed class GBuffer : IDisposable
         Motion = Color(MotionFormat, TextureUsage.RenderTarget);
         Baked = Color(BakedFormat, TextureUsage.RenderTarget);
         Mask = Color(MaskFormat, TextureUsage.RenderTarget);
-        Depth = new RenderTarget(device.Gpu, DepthFormat, extent, TextureUsage.RenderTarget);
+        Depth = new RenderTarget(device, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
-        Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Gpu.Abilities.CanTrace ? TextureUsage.Storage : 0));
-        Picture = new PictureTargets(device.Gpu, extent, display ?? extent);
+        Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
+        Picture = new PictureTargets(device, extent, display ?? extent);
         Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
         ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
-        Occlusion = new OcclusionTargets(device.Gpu, extent, occlusion);
-        Traced = new RenderTarget(device.Gpu, HdrFormat, TracedExtent, TextureUsage.RenderTarget);
+        Occlusion = new OcclusionTargets(device, extent, occlusion);
+        Traced = new RenderTarget(device, HdrFormat, TracedExtent, TextureUsage.RenderTarget);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.
         uint mips = Math.Min(SceneColorMips, (uint)Math.Floor(Math.Log2(Math.Max(1u, Math.Min(extent.Width, extent.Height)))) + 1);
         SceneColor = new RenderTarget(
-            device.Gpu, HdrFormat, extent, TextureUsage.RenderTarget, mips: mips);
+            device, HdrFormat, extent, TextureUsage.RenderTarget, mips: mips);
     }
 
     public void Dispose()

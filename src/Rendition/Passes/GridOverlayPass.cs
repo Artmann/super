@@ -13,7 +13,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class GridOverlayPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly PipelineId _pipeline;
     private readonly (FrameBuffers Overlays, FrameBuffers Cells) _buffers;
     private readonly BindGroupId[] _bufferGroups;
@@ -22,12 +22,12 @@ internal sealed unsafe class GridOverlayPass : IDisposable
     private int _cellWords;
     private (int Frame, int Overlays) _drawn;
 
-    public GridOverlayPass((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, int framesInFlight)
+    public GridOverlayPass(GpuDevice device, GpuFormat targetFormat, int framesInFlight)
     {
-        _gpu = device.Gpu;
+        _gpu = device;
         _buffers = (
-            new FrameBuffers(device.Gpu, framesInFlight, GridOverlayBatch.MaxOverlays * sizeof(GpuGridOverlay), BufferUsage.Storage),
-            new FrameBuffers(device.Gpu, framesInFlight, GridOverlayBatch.MaxCellWords * sizeof(uint), BufferUsage.Storage));
+            new FrameBuffers(device, framesInFlight, GridOverlayBatch.MaxOverlays * sizeof(GpuGridOverlay), BufferUsage.Storage),
+            new FrameBuffers(device, framesInFlight, GridOverlayBatch.MaxCellWords * sizeof(uint), BufferUsage.Storage));
         _depth = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
         // The cube's front faces are left out, so its back faces draw even when the camera is inside it.

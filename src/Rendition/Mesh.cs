@@ -1,32 +1,26 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
 /// A mesh's vertex and index buffers, which the GPU layer made and destroys when the mesh is disposed. Baking and
-/// tracing read the Vulkan buffers behind them, as <see cref="Vertices"/> and <see cref="Indices"/>.
+/// tracing read the Vulkan buffers behind them through <see cref="MeshBuffers"/>.
 /// </summary>
 internal sealed class Mesh : IDisposable
 {
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
 
-    public Mesh(VulkanGpu gpu, BufferId vertices, BufferId indices, uint indexCount)
+    public Mesh(GpuDevice gpu, BufferId vertices, BufferId indices, uint indexCount)
     {
         _gpu = gpu;
         VertexBuffer = vertices;
         IndexBuffer = indices;
-        Vertices = gpu.Bridge.BufferOf(vertices);
-        Indices = gpu.Bridge.BufferOf(indices);
         IndexCount = indexCount;
     }
 
-    /// <summary>The Vulkan buffer behind <see cref="VertexBuffer"/>, for baking and tracing.</summary>
-    public GpuBuffer Vertices { get; }
-
-    /// <summary>The Vulkan buffer behind <see cref="IndexBuffer"/>, for baking and tracing.</summary>
-    public GpuBuffer Indices { get; }
+    /// <summary>The GPU layer the buffers are on.</summary>
+    public GpuDevice Gpu => _gpu;
 
     public uint IndexCount { get; }
 

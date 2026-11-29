@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -16,7 +15,7 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>The tonemapped picture's format.</summary>
     public const GpuFormat LdrFormat = GpuFormat.Rgba8UnormSrgb;
 
-    public PictureTargets(VulkanGpu gpu, GpuExtent extent, GpuExtent display)
+    public PictureTargets(GpuDevice gpu, GpuExtent extent, GpuExtent display)
     {
         Display = display;
         Resolved = new RenderTarget(

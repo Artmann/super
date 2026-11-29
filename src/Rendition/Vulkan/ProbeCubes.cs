@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -20,8 +19,7 @@ internal sealed class ProbeCubes : IDisposable
     /// <summary>Same roughness steps as the studio. See REFLECTION_LODS in Shaders/brdf.glsl.</summary>
     public const int Mips = 6;
 
-    private readonly VulkanContext _context;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly ViewId[] _levels = new ViewId[ReflectionProbeOrder.MaxProbes * Mips];
     private TextureId _texture;
 
@@ -32,9 +30,8 @@ internal sealed class ProbeCubes : IDisposable
     public int Capacity { get; private set; }
 
     /// <summary>Makes the array, every cube ready to sample from the start, captured or not.</summary>
-    public ProbeCubes(VulkanContext context, VulkanGpu gpu)
+    public ProbeCubes(GpuDevice gpu)
     {
-        _context = context;
         _gpu = gpu;
         Capacity = FirstCapacity;
         _texture = CreateTexture(Capacity);
@@ -51,11 +48,11 @@ internal sealed class ProbeCubes : IDisposable
     /// </summary>
     public void Grow()
     {
-        _context.WaitIdle();
+        _gpu.Queue.WaitIdle();
 
         int capacity = Math.Min(Capacity * 2, ReflectionProbeOrder.MaxProbes);
         var texture = CreateTexture(capacity);
-        _gpu.RecordLikeAFrame(_context, list => RecordCopy(list, _texture, texture));
+        _gpu.Queue.SubmitNow(list => RecordCopy(list, _texture, texture));
 
         _gpu.Destroy(_texture);
         _texture = texture;

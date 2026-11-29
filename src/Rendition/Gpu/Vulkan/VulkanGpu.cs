@@ -15,7 +15,7 @@ internal sealed class VulkanGpu : GpuDevice
     private readonly (VulkanPipelines Made, VulkanImages Images, VulkanBuffers Buffers, VulkanQuerySets Queries) _parts;
 
     public VulkanGpu(VulkanContext context)
-        : base(new GpuAbilities(context.Gpu, context.Abilities.NoTraceReason, context.Abilities.Multiview, MaterialTable: true))
+        : base(new GpuAbilities(context.Gpu, context.Abilities.NoTraceReason, context.Abilities.Multiview, context.Abilities.StorageImageExtendedFormats, MaterialTable: true))
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);
@@ -27,7 +27,8 @@ internal sealed class VulkanGpu : GpuDevice
         Queue = new VulkanQueue(context, this);
     }
 
-    public override TextureId CreateTexture(in TextureDescription description) => _parts.Images.Create(description);
+    public override TextureId CreateTexture(in TextureDescription description) =>
+        _parts.Images.Create(description, description.Stored ? ImageLayout.General : null);
 
     public override ViewId CreateView(TextureId texture, in ViewDescription description) => _parts.Images.CreateView(texture, description);
 

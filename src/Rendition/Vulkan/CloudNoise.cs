@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -11,7 +10,7 @@ namespace Rendition.Vulkan;
 /// clouds are drawn yet; the shape and detail volumes are made the first time the clouds are drawn and freed while
 /// they're switched off.
 /// </summary>
-internal sealed unsafe class CloudNoise : IDisposable
+internal sealed class CloudNoise : IDisposable
 {
     /// <summary>What cloud_noise.comp fills. Must match its push constant.</summary>
     private enum NoiseKind
@@ -25,14 +24,12 @@ internal sealed unsafe class CloudNoise : IDisposable
     private const int DetailSize = 32;
     private const int WeatherSize = 512;
 
-    private readonly VulkanContext _context;
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly CellVolume _weather;
     private (CellVolume Shape, CellVolume Detail)? _volumes;
 
-    public CloudNoise(VulkanContext context, VulkanGpu gpu)
+    public CloudNoise(GpuDevice gpu)
     {
-        _context = context;
         _gpu = gpu;
         RepeatId = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, SamplerAddress.Repeat));
         _weather = Make((NoiseKind.Weather, (WeatherSize, WeatherSize, 1)))[0];
@@ -80,16 +77,14 @@ internal sealed unsafe class CloudNoise : IDisposable
         var volumes = new CellVolume[textures.Length];
         using var pass = new ComputePass(_gpu, "cloud_noise.comp");
         using var group = new ImageGroup(_gpu, default);
-        var commands = new CommandList();
         for (int i = 0; i < textures.Length; i++)
         {
             var (kind, size) = textures[i];
-            volumes[i] = new CellVolume((_context, _gpu), size, new Vector4(0f, 0f, 0f, 0f));
+            volumes[i] = new CellVolume(_gpu, size, new Vector4(0f, 0f, 0f, 0f));
             group.Make(pass.Pipeline, 0, [new("target", volumes[i].Id, Use: GroupImageUse.Written)]);
-            int value = (int)kind;
-            commands.Reset();
-            pass.Record(commands, [group.Id], new ReadOnlySpan<byte>(&value, sizeof(int)), ((size.X + 3) / 4, (size.Y + 3) / 4, (size.Z + 3) / 4));
-            _context.SubmitAndWait(cmd => _gpu.Bridge.Play(commands, cmd));
+            byte[] constants = BitConverter.GetBytes((int)kind);
+            var made = group.Id;
+            _gpu.Queue.SubmitNow(list => pass.Record(list, [made], constants, ((size.X + 3) / 4, (size.Y + 3) / 4, (size.Z + 3) / 4)));
         }
 
         return volumes;

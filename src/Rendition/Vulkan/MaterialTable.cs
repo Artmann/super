@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -35,7 +34,7 @@ internal sealed unsafe class MaterialTable
     /// <summary>How many of a material's texture slots come before its shader textures.</summary>
     private const int OwnTextures = 10;
 
-    private readonly (VulkanGpu Gpu, BufferId Buffer) _target;
+    private readonly (GpuDevice Gpu, BufferId Buffer) _target;
     private readonly MaterialDefaults _defaults;
     private readonly MaterialFacts[] _facts = new MaterialFacts[MaxMaterials];
     private readonly int[] _textures = new int[MaxMaterials * TexturesPerMaterial];
@@ -48,7 +47,7 @@ internal sealed unsafe class MaterialTable
     /// <see cref="BufferUsage.CopyDestination"/>, which the caller owns, through <see cref="GpuDevice.WriteBuffer"/>,
     /// with <paramref name="defaults"/> where a material has no texture of its own.
     /// </summary>
-    public MaterialTable((VulkanGpu Gpu, BufferId Buffer) target, in MaterialDefaults defaults)
+    public MaterialTable((GpuDevice Gpu, BufferId Buffer) target, in MaterialDefaults defaults)
     {
         _target = target;
         _defaults = defaults;

@@ -17,17 +17,17 @@ internal sealed unsafe class LinePass : IDisposable
     /// <summary>How many lines each frame's buffer holds at first. It doubles whenever a frame draws more.</summary>
     public const int FirstCapacity = 4096;
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
     private readonly ImageGroup _depth;
     private (int Frame, int Lines) _drawn;
     private Matrix4x4 _viewProjection;
 
-    public LinePass((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, int framesInFlight)
+    public LinePass(GpuDevice device, GpuFormat targetFormat, int framesInFlight)
     {
-        _gpu = device.Gpu;
-        _buffers = new FrameBuffers(device.Gpu, framesInFlight, FirstCapacity * sizeof(LineDraw), BufferUsage.Vertex);
+        _gpu = device;
+        _buffers = new FrameBuffers(device, framesInFlight, FirstCapacity * sizeof(LineDraw), BufferUsage.Vertex);
         _depth = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
         // Each line is one instance of the vertex buffer, blended over the picture.

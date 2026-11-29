@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -8,7 +7,7 @@ namespace Rendition.Vulkan;
 /// goes, and the neutral table the grade reads when the picture has none. A destroyed table's slot is used again by the
 /// next one made.
 /// </summary>
-internal sealed class ColorLuts((VulkanContext Context, VulkanGpu Gpu) device) : IDisposable
+internal sealed class ColorLuts(GpuDevice device) : IDisposable
 {
     // A destroyed table leaves null until a new one takes its slot.
     private readonly List<CellVolume?> _luts = [];

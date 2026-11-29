@@ -1,4 +1,5 @@
 using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition;
@@ -11,11 +12,11 @@ namespace Rendition;
 internal static class KitHandles
 {
     /// <summary>The raw handle of a layer view.</summary>
-    public static ImageView Raw(this DescriptorKit kit, ViewId view) => kit.Gpu.Bridge.HandleOf(view);
+    public static ImageView Raw(this DescriptorKit kit, ViewId view) => ((VulkanGpu)kit.Gpu).Bridge.HandleOf(view);
 
     /// <summary>The raw handle of a layer sampler.</summary>
-    public static Sampler Raw(this DescriptorKit kit, SamplerId sampler) => kit.Gpu.Bridge.HandleOf(sampler);
+    public static Sampler Raw(this DescriptorKit kit, SamplerId sampler) => ((VulkanGpu)kit.Gpu).Bridge.HandleOf(sampler);
 
     /// <summary>The frame group's set layout, for sets and pipelines made outside the layer.</summary>
-    public static DescriptorSetLayout FrameSetLayout(this DescriptorKit kit) => kit.Gpu.Bridge.SetLayoutOf(kit.FrameGroup);
+    public static DescriptorSetLayout FrameSetLayout(this DescriptorKit kit) => ((VulkanGpu)kit.Gpu).Bridge.SetLayoutOf(kit.FrameGroup);
 }

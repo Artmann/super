@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Super.Tests.GpuLayer;
 
 /// <summary>
@@ -13,11 +15,12 @@ public class VulkanFenceTests
     // table, the shared samplers' and layouts' raw handles, the probe test hooks, which sample the traced probes, the
     // bakers' raw view of the sky, the raw targets the bakers make, and the handles of the layer's targets
     // for the stages that still move them by hand, and the raw work the traced probes and the bake record on the probe
-    // volume.
+    // volume, and the bake jobs, which hand the bakers the Vulkan device.
     private static readonly string[] VulkanOnly =
     [
         "Gpu/Vulkan/",
         "Baking/",
+        "BakeJobs.cs",
         "BakeSlicer.cs",
         "KitHandles.cs",
         "Passes/FsrPass.cs",
@@ -34,6 +37,7 @@ public class VulkanFenceTests
         "Vulkan/GpuWaits.cs",
         "Vulkan/GpuWorkCounter.cs",
         "Vulkan/ImageTransition.cs",
+        "Vulkan/MeshBuffers.cs",
         "Vulkan/PipelineFactory.cs",
         "Vulkan/ProbeVolumeTraces.cs",
         "Vulkan/Portability.cs",
@@ -67,20 +71,42 @@ public class VulkanFenceTests
             "Use the GPU layer instead.");
     }
 
+    // The files outside the Vulkan-only ones that may name the Vulkan device: the ones that make it and hand the rest
+    // of the renderer a GpuDevice and the Vulkan-only parts.
+    private static readonly string[] MakesTheDevice = ["SceneStores.cs", "VulkanParts.cs"];
+
+    [Fact]
+    public void Only_the_listed_files_name_the_Vulkan_device()
+    {
+        var device = new Regex(@"\b(VulkanGpu|VulkanContext)\b");
+        var unlisted = SourceFiles()
+            .Where(file => !IsVulkanOnly(file) && !MakesTheDevice.Contains(file))
+            .Where(file => device.IsMatch(Text(file)))
+            .ToList();
+
+        Assert.True(unlisted.Count == 0,
+            $"These files name VulkanGpu or VulkanContext but are not Vulkan-only: {string.Join(", ", unlisted)}. " +
+            "Take a GpuDevice, and VulkanParts for work only Vulkan does.");
+    }
+
     private static bool IsVulkanOnly(string file) =>
         VulkanOnly.Any(entry => entry.EndsWith('/') ? file.StartsWith(entry, StringComparison.Ordinal) : file == entry);
 
     // Every source file under src/Rendition that names Vulkan, as a path from there with forward slashes.
-    private static List<string> FilesUsingVulkan()
-    {
-        string root = Path.Combine(RepoRoot(), "src", "Rendition");
-        return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+    private static List<string> FilesUsingVulkan() =>
+        SourceFiles().Where(file => Text(file).Contains(Vulkan, StringComparison.Ordinal)).ToList();
+
+    // Every source file under src/Rendition, as a path from there with forward slashes.
+    private static List<string> SourceFiles() =>
+        Directory.EnumerateFiles(Root, "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
             .Where(file => !file.StartsWith("bin/", StringComparison.Ordinal) && !file.StartsWith("obj/", StringComparison.Ordinal))
-            .Where(file => File.ReadAllText(Path.Combine(root, file)).Contains(Vulkan, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .ToList();
-    }
+
+    private static string Text(string file) => File.ReadAllText(Path.Combine(Root, file));
+
+    private static readonly string Root = Path.Combine(RepoRoot(), "src", "Rendition");
 
     private static string RepoRoot()
     {

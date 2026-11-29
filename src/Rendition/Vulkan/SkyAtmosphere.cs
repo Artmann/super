@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -30,7 +29,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     /// <summary>One table: the image, the pass that draws it, its group and its size.</summary>
     private readonly record struct Table(RenderTarget Target, ComputePass Pass, ImageGroup Group, GpuExtent Size);
 
-    private readonly VulkanGpu _gpu;
+    private readonly GpuDevice _gpu;
     private readonly Table _transmittance;
     private readonly Table _multiscatter;
     private readonly Table _skyView;
@@ -39,7 +38,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     /// <summary>The sky seen from just above the ground, in the renderer's units, which rests in General.</summary>
     public ViewId SkyView => _skyView.Target.Id;
 
-    public SkyAtmosphere(VulkanGpu gpu)
+    public SkyAtmosphere(GpuDevice gpu)
     {
         _gpu = gpu;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));

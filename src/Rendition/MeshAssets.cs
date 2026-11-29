@@ -33,8 +33,8 @@ internal sealed class MeshAssets(
 
         // A mesh made this frame may still be waiting for its bytes. That copy must not
         // run into a buffer that is about to be freed.
-        stores.Gpu.Bridge.DropWrites(live.VertexBuffer);
-        stores.Gpu.Bridge.DropWrites(live.IndexBuffer);
+        stores.Gpu.Queue.DropWrites(live.VertexBuffer);
+        stores.Gpu.Queue.DropWrites(live.IndexBuffer);
         stores.Retired.AfterLastSubmitted.FreedMeshes.Add(live);
 
         // A background bake still tracing it would read freed buffers.
@@ -90,7 +90,8 @@ internal sealed class MeshAssets(
     // A buffer the next frame fills with the bytes. Where the device can trace, acceleration structure builds read it too.
     private BufferId Upload(ReadOnlySpan<byte> bytes, BufferUsage usage)
     {
-        var buffer = stores.Gpu.Bridge.CreateBuffer(new BufferDescription(bytes.Length, usage | BufferUsage.CopyDestination), GpuBuffer.TraceInput(stores.Context));
+        var description = new BufferDescription(bytes.Length, usage | BufferUsage.CopyDestination);
+        var buffer = stores.Vulkan?.CreateTraceInput(description) ?? stores.Gpu.CreateBuffer(description);
         stores.Gpu.WriteBuffer(buffer, 0, bytes);
         return buffer;
     }

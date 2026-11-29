@@ -1,6 +1,5 @@
 using System.Numerics;
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -17,7 +16,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class CloudStage : IDisposable
 {
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
+    private readonly GpuDevice _device;
     private readonly FrameSwitches _switches;
     private readonly CloudNoise _noise;
     private readonly CloudPasses _passes;
@@ -35,12 +34,12 @@ internal sealed class CloudStage : IDisposable
     private (bool Drawn, bool Shadowed) _frame;
 
     /// <param name="noise">The noise the clouds are made of, which the stage frees with itself.</param>
-    public CloudStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameSwitches switches, CloudNoise noise)
+    public CloudStage(GpuDevice device, DescriptorKit kit, FrameSwitches switches, CloudNoise noise)
     {
         _device = device;
         _switches = switches;
         _noise = noise;
-        _passes = new CloudPasses(device.Gpu, kit.FrameGroup, _noise);
+        _passes = new CloudPasses(device, kit.FrameGroup, _noise);
         _standIns = (new CellVolume(device, (1, 1, 1), new Vector4(1f, 1f, 1f, 1f)),
             new CellVolume(device, (1, 1, 1), new Vector4(0f, 0f, 0f, 1f)));
     }
@@ -69,7 +68,7 @@ internal sealed class CloudStage : IDisposable
         }
 
         // Frames in flight still read them. Drawing the first clouds or a new size is rare.
-        _device.Gpu.Queue.WaitIdle();
+        _device.Queue.WaitIdle();
         Make(scene);
         Builds++;
         return true;

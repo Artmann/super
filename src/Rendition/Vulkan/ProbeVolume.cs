@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 
 namespace Rendition.Vulkan;
@@ -44,7 +43,7 @@ internal sealed class ProbeVolume : IDisposable
     /// <summary>The faces' colour: the light seen in rgb and the distance in alpha.</summary>
     public const GpuFormat FacesFormat = ProbeFaces.ColorFormat;
 
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
+    private readonly GpuDevice _device;
     private readonly ProbeVolumePasses _passes;
 
     /// <summary>
@@ -58,12 +57,11 @@ internal sealed class ProbeVolume : IDisposable
     /// Makes the stand-in atlases. <paramref name="sky"/> is the sharp sky, which the fold reads where
     /// a probe saw nothing.
     /// </summary>
-    public ProbeVolume((VulkanContext Context, VulkanGpu Gpu) device, ViewId sky)
+    public ProbeVolume(GpuDevice device, ViewId sky)
     {
-        var context = device.Context;
         _device = device;
-        Supported = context.Abilities.StorageImageExtendedFormats;
-        _passes = new ProbeVolumePasses(device.Gpu, sky, Supported);
+        Supported = device.Abilities.StoresHalfFloats;
+        _passes = new ProbeVolumePasses(device, sky, Supported);
         Atlases = Placeholder();
     }
 
@@ -77,7 +75,7 @@ internal sealed class ProbeVolume : IDisposable
     public ProbeFaces? Faces { get; private set; }
 
     /// <summary>The device it was made on, for <see cref="ProbeVolumeTraces"/>.</summary>
-    public (VulkanContext Context, VulkanGpu Gpu) Device => _device;
+    public GpuDevice Device => _device;
 
     /// <summary>An empty command list to record a fold or blend onto outside a frame.</summary>
     public CommandList Scratch() => _passes.Scratch();
@@ -101,12 +99,12 @@ internal sealed class ProbeVolume : IDisposable
             return false;
         }
 
-        _device.Context.WaitIdle();
+        _device.Queue.WaitIdle();
         DestroyStorage();
         Quality = quality;
         var budget = ProbeBudget.For(quality);
-        Atlases = new ProbeVolumeAtlases(_device.Gpu, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
-        Faces = new ProbeFaces(_device.Gpu, budget.Raster);
+        Atlases = new ProbeVolumeAtlases(_device, ProbeVolumeAtlases.Grid(quality), budget.Traced, Supported);
+        Faces = new ProbeFaces(_device, budget.Raster);
         if (Supported)
         {
             _passes.PointAt(Atlases, Faces.ArrayView);
@@ -127,7 +125,7 @@ internal sealed class ProbeVolume : IDisposable
             return false;
         }
 
-        _device.Context.WaitIdle();
+        _device.Queue.WaitIdle();
         DestroyStorage();
         Atlases = Placeholder();
         return true;
@@ -186,11 +184,9 @@ internal sealed class ProbeVolume : IDisposable
     {
         if (Atlases.WriteIds(0, batch))
         {
-            _device.Gpu.WriteBuffer(Atlases.Staging, 0, tiles);
-            _device.Gpu.Bridge.FlushWrites();
-            var list = _passes.Scratch();
-            _passes.RecordBlend(list, 0, batch.Count, alpha, 0f);
-            _device.Context.SubmitAndWait(cmd => _device.Gpu.Bridge.Play(list, cmd));
+            _device.WriteBuffer(Atlases.Staging, 0, tiles);
+            int count = batch.Count;
+            _device.Queue.SubmitNow(list => _passes.RecordBlend(list, 0, count, alpha, 0f));
         }
     }
 
@@ -201,7 +197,7 @@ internal sealed class ProbeVolume : IDisposable
     }
 
     // One tile per layer and one staging slot: enough to bind, and to keep the test hooks working.
-    private ProbeVolumeAtlases Placeholder() => new(_device.Gpu, (1, 1), 1, Supported);
+    private ProbeVolumeAtlases Placeholder() => new(_device, (1, 1), 1, Supported);
 
     private void DestroyStorage()
     {

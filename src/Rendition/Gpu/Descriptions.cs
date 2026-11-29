@@ -216,6 +216,13 @@ internal readonly record struct TextureDescription(int Width, int Height, GpuFor
 
     /// <summary>A 3D texture of <see cref="Layers"/> slices, viewed only whole, as one 3D view.</summary>
     public bool Volume { get; init; }
+
+    /// <summary>
+    /// Rests where compute shaders read it between passes even without <see cref="TextureUsage.Storage"/>, as an atlas the
+    /// blend copies into and lighting reads. On Vulkan that is the General layout; WebGPU has no layouts, so there it
+    /// changes nothing.
+    /// </summary>
+    public bool Stored { get; init; }
 }
 
 /// <summary>What a buffer is for, as WebGPU's usages say.</summary>
