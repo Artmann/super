@@ -23,7 +23,14 @@ public class WebShaderLayoutTests
         foreach (string file in files)
         {
             string shader = Path.GetFileName(file)[..^".layout.spv".Length];
-            var breaches = WebLimits.Breaches(ShaderLayout.FromSpirv(File.ReadAllBytes(file)));
+            var layout = ShaderLayout.FromSpirv(File.ReadAllBytes(file));
+            bool raised = RaisedSampledImages.Contains(shader);
+            var breaches = WebLimits.Breaches(layout, raised ? WebLimits.RaisedSampledImages : WebLimits.SampledImages);
+            if (raised && WebLimits.Breaches(layout).Count == 0)
+            {
+                problems.Add($"{shader} fits the default sampled images now, so it comes off the raised list.");
+            }
+
             if (!MaterialSet.Contains(shader))
             {
                 problems.AddRange(breaches.Select(breach => $"{shader}: {breach}"));
@@ -50,6 +57,10 @@ public class WebShaderLayoutTests
         "decal.frag", "finish.frag", "gbuffer.frag", "grass_ground.frag", "overlay.frag", "probe_capture.frag",
         "shadow.frag", "transparent.frag",
     ];
+
+    // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
+    // web device asks for. The lighting pass reads every image of the frame at once.
+    private static readonly HashSet<string> RaisedSampledImages = ["lighting.frag"];
 
     [Fact]
     public void The_web_layout_splits_an_image_from_its_sampler_and_keeps_both_names()
@@ -93,6 +104,14 @@ public class WebShaderLayoutTests
     public void One_binding_too_many_is_a_breach(string kind, int count, string expected)
     {
         Assert.Equal([expected], WebLimits.Breaches(Many("binding", Enum.Parse<ResourceKind>(kind), count), 1));
+    }
+
+    [Fact]
+    public void A_raised_sampled_image_limit_takes_32_and_breaks_at_33()
+    {
+        Assert.Empty(WebLimits.Breaches(Many("texture", ResourceKind.SampledImage, 32), 1, sampledImages: 32));
+        Assert.Equal(["It binds 33 sampled images, and WebGPU has 32."],
+            WebLimits.Breaches(Many("texture", ResourceKind.SampledImage, 33), 1, sampledImages: 32));
     }
 
     [Fact]

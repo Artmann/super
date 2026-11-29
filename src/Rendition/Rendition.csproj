@@ -73,7 +73,7 @@
   <ItemGroup>
     <DesktopOnlyShader Include="Shaders\bake_*.vert;Shaders\bake_*.frag;Shaders\bake_*.comp" />
     <DesktopOnlyShader Include="Shaders\probe_trace.comp;Shaders\trace_debug.comp;Shaders\probe_capture.vert" />
-    <WebShaderNotYet Include="Shaders\lighting.frag;Shaders\mirror.frag;Shaders\reflection_capture.frag" />
+    <WebShaderNotYet Include="Shaders\mirror.frag;Shaders\reflection_capture.frag" />
     <WebShaderUnoptimized Include="Shaders\probe_fold.comp" />
   </ItemGroup>
 

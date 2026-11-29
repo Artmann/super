@@ -100,10 +100,90 @@
           Inputs="@(WebShader);@(ShaderDependency)"
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; %(WebShader.WebOptimize) &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
+    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot;"
+          StandardErrorImportance="high" />
+    <MoveSplitSamplers Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
+    <Exec Command="&quot;$(SpirvOpt)&quot; %(WebShader.WebOptimize) &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
           EnvironmentVariables="RUST_LOG=error"
           StandardErrorImportance="high" />
   </Target>
+
+  <!--
+    A shader that has samplers of its own as well as combined ones, as lighting.frag shares a few between its
+    textures, trips a bug in spirv-opt's split: it gives the new image and sampler variables the pointer types the
+    shader's own made, which glslang wrote later in the module, and the result uses ids before they're defined. Every
+    variable that does is moved to just before the first function, where all the types are defined. Moving one changes
+    no binding and no name.
+  -->
+  <UsingTask TaskName="MoveSplitSamplers"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const int OpVariable = 59;
+        const int OpFunction = 54;
+        const int OpTypePointer = 32;
+        const int HeaderWords = 5;
+        foreach (var file in Files)
+        {
+            var bytes = System.IO.File.ReadAllBytes(file.ItemSpec);
+            var words = new uint[bytes.Length / 4];
+            System.Buffer.BlockCopy(bytes, 0, words, 0, words.Length * 4);
+
+            var defined = new System.Collections.Generic.HashSet<uint>();
+            var kept = new System.Collections.Generic.List<uint>();
+            var moved = new System.Collections.Generic.List<uint>();
+            kept.AddRange(new System.ArraySegment<uint>(words, 0, HeaderWords));
+            int at = HeaderWords;
+            bool inFunctions = false;
+            while (at < words.Length)
+            {
+                int count = (int)(words[at] >> 16);
+                int opcode = (int)(words[at] & 0xFFFF);
+                if (count == 0)
+                {
+                    Log.LogError("{0} isn't valid SPIR-V: an instruction at word {1} has no length.", file.ItemSpec, at);
+                    return false;
+                }
+
+                if (!inFunctions && opcode == OpFunction)
+                {
+                    inFunctions = true;
+                    kept.AddRange(moved);
+                }
+
+                var instruction = new System.ArraySegment<uint>(words, at, count);
+                if (!inFunctions && opcode == OpVariable && !defined.Contains(words[at + 1]))
+                {
+                    moved.AddRange(instruction);
+                }
+                else
+                {
+                    kept.AddRange(instruction);
+                }
+
+                // A variable's type is always a pointer, so the pointers defined so far are all the check needs.
+                if (opcode == OpTypePointer)
+                {
+                    defined.Add(words[at + 1]);
+                }
+                at += count;
+            }
+
+            if (moved.Count > 0)
+            {
+                var result = kept.ToArray();
+                var output = new byte[result.Length * 4];
+                System.Buffer.BlockCopy(result, 0, output, 0, output.Length);
+                System.IO.File.WriteAllBytes(file.ItemSpec, output);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
   <!--
     Browsers check that derivatives and implicit-lod sampling happen in uniform control flow, which Vulkan doesn't, and

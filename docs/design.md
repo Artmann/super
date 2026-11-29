@@ -5698,6 +5698,12 @@ does. glslc compiles without optimizing so the split SPIR-V keeps every name, an
 beside the WGSL as `<shader>.layout.spv`, the web layout `ShaderLayout` reads. Optimizing after the
 split keeps the numbers and drops only the bindings the code never reads.
 
+A shader that declares samplers of its own beside combined ones trips a bug in the split: it gives
+the new variables the pointer types the shader's own samplers made, which glslang wrote further
+down, so the result uses ids before it defines them and naga rejects it. The `MoveSplitSamplers`
+task in `Shaders.targets` moves each such variable to just before the first function, which
+changes no binding or name.
+
 `WebShaderLayoutTests` checks every web layout against WebGPU's default limits, which every
 browser gives: 4 groups, and a stage may bind 16 sampled textures, 16 samplers, 8 storage buffers,
 4 storage textures and 12 uniform buffers and write 8 colour targets. WebGPU has no arrays of
@@ -5705,6 +5711,20 @@ bindings, images bound with their sampler or acceleration structures either. The
 the material set break the array rule until they bind one material's textures a group, and the
 test names them in a list that only shrinks. Where naga isn't installed there are no web layouts
 and the test checks nothing.
+
+`lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
+bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
+Desktop browsers give 48 or more; a phone that gives only 16 can't light a frame. Samplers stay at
+16 everywhere, so on the web `lighting.frag` shares three: `nearestSampler`, `mipSampler` and
+`shadowSampler`, declared at set 1, bindings 19 to 21 before the split numbers them again, like the kit's `Nearest`, `Mip` and `Shadow`. Each
+texture read straight from `main` or its own helpers is declared as `<name>_image` and a `#define`
+builds its sampler where it's read, as `sampler2D(baseColorMetallicTexture_image, nearestSampler)`.
+A texture handed to a shared function stays combined, because GLSL only takes a built sampler at
+the point of use, so those the split pulls apart: 15 samplers in all. The toon ramps are layers of
+one `texture2DArray` at set 2, binding 0 on the web, rather than entries of the material table,
+and the drawn bake's two probe atlases sit at set 2, bindings 2 and 3, which the includer names
+with `BAKED_PROBE_SET`, `BAKED_PROBE_BINDING` and `BAKED_PROBE_SAMPLER` before `soft_light.glsl`.
+
 
 In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
 `-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
@@ -6203,7 +6223,7 @@ exists. `CheckProbes` checks the probes: the two atlases and the grid come all o
 grid's spacing and corners are finite and the spacing above 0, it holds at most
 `BakeFiles.MaxSpaceProbes`, and each atlas is as wide as the bake's 64 columns of tiles
 (`BakedProbeAtlas.IrradianceAtlasSize`, `DepthAtlasSize`) and tall enough for a row of tiles per 64
-probes, so `bakedProbeIrradiance` in `probes.glsl` finds every probe's tile. Each page becomes a one-level linear texture with clamped edges, three a page
+probes, so `bakedProbeIrradiance` in `soft_light.glsl` finds every probe's tile. Each page becomes a one-level linear texture with clamped edges, three a page
 (irradiance, direction, mask, a missing mask as -1), and each draw's `LightmapRect` becomes a
 `GpuLightmapRect` keyed by bake id: the rect's scale and offset and the three texture indices. The instance buffer
 adds the copy's relit chunk, or -1 (see [Relighting a chunk](#relighting-a-chunk)).
@@ -6343,7 +6363,7 @@ table (set 2 binding 0, which the lighting pass binds for the materials) rather 
 group bindings, because the lighting group is made again only while the GPU is idle, and a bake
 loaded or dropped would have to wait for the GPU to remake it.
 
-`probes.glsl`'s `bakedProbeIrradiance` reads a bake's atlases with the same weights as the live
+`soft_light.glsl`'s `bakedProbeIrradiance` reads a bake's atlases with the same weights as the live
 `probeSum` (facing, visibility from the depth moments, trilinear, and no probe inside a wall), but
 from 2D textures laid out in `BakedProbeAtlas.Columns` (64) columns rather than the live atlas
 layers. It reads at level 0 with `textureLod`: the material table's sampler filters

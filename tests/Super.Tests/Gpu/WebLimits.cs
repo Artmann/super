@@ -15,11 +15,21 @@ internal static class WebLimits
     public const int UniformBuffers = 12;
     public const int ColourTargets = 8;
 
-    /// <summary>Each limit <paramref name="layout"/> goes past, said in a line.</summary>
-    public static List<string> Breaches(ShaderLayout layout) => Breaches(layout.Bindings, layout.ColourTargets);
+    /// <summary>
+    /// The sampled images a stage may bind when the web device asks for more than the default, as it does for the
+    /// lighting pass. Desktop browsers give 48 or more; a phone may give only the default, and can't light a frame.
+    /// </summary>
+    public const int RaisedSampledImages = 32;
 
-    /// <summary>Each limit a shader with <paramref name="named"/> bindings and <paramref name="colourTargets"/> goes past.</summary>
-    public static List<string> Breaches(IReadOnlyList<NamedBinding> named, int colourTargets)
+    /// <summary>Each limit <paramref name="layout"/> goes past, said in a line.</summary>
+    public static List<string> Breaches(ShaderLayout layout, int sampledImages = SampledImages) =>
+        Breaches(layout.Bindings, layout.ColourTargets, sampledImages);
+
+    /// <summary>
+    /// Each limit a shader with <paramref name="named"/> bindings and <paramref name="colourTargets"/> goes past, where a
+    /// stage may bind <paramref name="sampledImages"/> sampled images.
+    /// </summary>
+    public static List<string> Breaches(IReadOnlyList<NamedBinding> named, int colourTargets, int sampledImages = SampledImages)
     {
         var breaches = new List<string>();
         var bindings = named.Select(each => each.Binding).ToArray();
@@ -48,7 +58,7 @@ internal static class WebLimits
             }
         }
 
-        Count(ResourceKind.SampledImage, SampledImages, "sampled images");
+        Count(ResourceKind.SampledImage, sampledImages, "sampled images");
         Count(ResourceKind.Sampler, Samplers, "samplers");
         Count(ResourceKind.StorageBuffer, StorageBuffers, "storage buffers");
         Count(ResourceKind.StorageImage, StorageImages, "storage images");
