@@ -5266,6 +5266,8 @@ In stage 1g5l `SkySh`, `ProbeFaces`, `LitCaptureGroup` and `DescriptorKit` came 
 named Vulkan for raw handles no pass of theirs needed. The kit's raw handles moved to `KitHandles`,
 which stays Vulkan for the probe tracer, the trace debug view and the probe test hooks, and the baker
 finds the probe faces' image from `ProbeFaces.Color` itself.
+In stage 1g5m `GpuTexture` came off it: it no longer keeps its image and view handles, and the
+bindless table, the one reader of them, takes the view's handle from the bridge.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5580,8 +5582,8 @@ and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as 
 dying, so no later frame copies into it. WebGPU needs no such call: its `destroy` is already
 deferred, and drops what was queued for it.
 
-`GpuTexture` holds a layer texture and its whole view, and keeps their Vulkan handles for the
-bindless table until it moves to the layer.
+`GpuTexture` holds a layer texture and its whole view, and no Vulkan handles: the bindless
+table asks the bridge for the view's handle when it writes a slot.
 
 `RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code
 that isn't on the layer yet beside `Id`, the whole view, and `LayerIds`, one per layer. The

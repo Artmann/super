@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -15,8 +14,6 @@ internal sealed class GpuTexture : IDisposable
 
     public readonly TextureId Id;
     public readonly ViewId WholeView;
-    public readonly Image Image;
-    public readonly ImageView View;
     public readonly int Width;
     public readonly int Height;
     public readonly uint MipCount;
@@ -62,8 +59,6 @@ internal sealed class GpuTexture : IDisposable
         _gpu = gpu;
         Id = gpu.CreateTexture(description with { Usage = description.Usage | TextureUsage.CopyDestination });
         WholeView = gpu.CreateView(Id, view);
-        Image = gpu.Bridge.ImageOf(Id);
-        View = gpu.Bridge.HandleOf(WholeView);
         Width = description.Width;
         Height = description.Height;
         MipCount = (uint)description.Mips;

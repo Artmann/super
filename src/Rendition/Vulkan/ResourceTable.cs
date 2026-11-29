@@ -72,8 +72,8 @@ internal sealed unsafe class ResourceTable : IDisposable
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, maxTextures + MaxTextureArrays),
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 1));
         Set = context.AllocateSet(_pool, Layout);
-        Textures = new BindlessSlots(context, (Set, 0), (int)maxTextures, _samplers, "textures");
-        TextureArrays = new BindlessSlots(context, (Set, 2), (int)MaxTextureArrays, _samplers, "texture arrays");
+        Textures = new BindlessSlots(_device, (Set, 0), (int)maxTextures, _samplers, "textures");
+        TextureArrays = new BindlessSlots(_device, (Set, 2), (int)MaxTextureArrays, _samplers, "texture arrays");
 
         var white = AddTexture(SolidTexture(255, 255, 255));
         Defaults = new MaterialDefaults(

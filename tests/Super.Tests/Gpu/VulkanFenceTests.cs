@@ -70,7 +70,6 @@ public class VulkanFenceTests
         "Passes/SceneDraws.cs",
         "Passes/SceneList.cs",
         "Vulkan/EnvironmentMap.cs",
-        "Vulkan/GpuTexture.cs",
         "Vulkan/ProbeCubes.cs",
         "Vulkan/ProbeVolume.cs",
         "Vulkan/RenderTarget.cs",
