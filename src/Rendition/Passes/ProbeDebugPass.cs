@@ -27,7 +27,6 @@ internal sealed class ProbeDebugPass : IDisposable
     private readonly PipelineId _pipeline;
     private readonly AdoptedTarget _hdr;
     private readonly AdoptedTarget _depth;
-    private readonly CommandList _commands = new();
 
     /// <param name="device">The device and the GPU layer over it.</param>
     /// <param name="frameSetLayout">Group 0: the frame's uniforms, which say where the probes are.</param>
@@ -56,9 +55,9 @@ internal sealed class ProbeDebugPass : IDisposable
     /// Hdr must be a colour attachment and depth read-only, as the transparent pass leaves them, and both are left so.
     /// Depth is written while the spheres draw, so they hide each other.
     /// </summary>
-    public void Record(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, BindGroupId lightingGroup, uint spheres)
+    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, BindGroupId lightingGroup, uint spheres)
     {
-        var api = _context.Api;
+        var (api, cmd) = (_context.Api, _gpu.Native(list));
         const PipelineStageFlags2 depthStages =
             PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit;
         const PipelineStageFlags2 colorStage = PipelineStageFlags2.ColorAttachmentOutputBit;
@@ -72,17 +71,15 @@ internal sealed class ProbeDebugPass : IDisposable
             ImageLayout.DepthReadOnlyOptimal, ImageLayout.DepthAttachmentOptimal),
             (depthStages | PipelineStageFlags2.FragmentShaderBit, depthRead | AccessFlags2.ShaderSampledReadBit), (depthStages, depthAccess));
 
-        _commands.Reset();
-        _commands.BeginRenderPass(
+        list.BeginRenderPass(
             [new ColorTarget(_hdr.ForHeld(targets.Hdr.View, targets.Hdr.Image, targets.Extent), LoadOp.Load, default)],
             new DepthTarget(_depth.ForHeld(targets.Depth.View, targets.Depth.Image, targets.Extent), LoadOp.Load, 0f, ReadOnly: false));
-        _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), lightingGroup]);
-        _commands.Draw((int)VerticesPerSphere, (int)spheres, 0, 0);
-        _commands.EndPass();
-        _gpu.Bridge.Play(_commands, cmd);
+        list.SetPipeline(_pipeline);
+        list.SetBindGroups([_gpu.Bridge.Adopt(frameSet), lightingGroup]);
+        list.Draw((int)VerticesPerSphere, (int)spheres, 0, 0);
+        list.EndPass();
 
-        api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.DepthAttachmentOptimal, ImageLayout.DepthReadOnlyOptimal),
             (depthStages, AccessFlags2.DepthStencilAttachmentWriteBit),
             (depthStages | PipelineStageFlags2.FragmentShaderBit, depthRead | AccessFlags2.ShaderSampledReadBit));

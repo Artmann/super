@@ -24,7 +24,6 @@ internal sealed unsafe class DecalPass : IDisposable
     private readonly ImageGroup _targets;
     private readonly AdoptedTarget _baseColor;
     private readonly AdoptedTarget _normal;
-    private readonly CommandList _commands = new();
     private readonly GpuDecal[] _packed = new GpuDecal[DecalBatch.MaxDecals];
 
     public DecalPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ResourceTable resources, int framesInFlight)
@@ -102,21 +101,19 @@ internal sealed unsafe class DecalPass : IDisposable
     /// Draws the uploaded decals over the base colour and normal targets, which must be ready to
     /// draw into, with depth and the normal copy ready to sample.
     /// </summary>
-    public void Record(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, int frameIndex)
+    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, int frameIndex)
     {
         var extent = targets.Extent;
         var baseColor = _baseColor.ForHeld(targets.BaseColor.View, targets.BaseColor.Image, extent);
         var normal = _normal.ForHeld(targets.Normal.View, targets.Normal.Image, extent);
-        _commands.Reset();
-        _commands.BeginRenderPass([new ColorTarget(baseColor, LoadOp.Load, default), new ColorTarget(normal, LoadOp.Load, default)], null);
-        _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);
-        _commands.SetVertexBuffer(0, _buffers[frameIndex], 0);
+        list.BeginRenderPass([new ColorTarget(baseColor, LoadOp.Load, default), new ColorTarget(normal, LoadOp.Load, default)], null);
+        list.SetPipeline(_pipeline);
+        list.SetBindGroups([_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);
+        list.SetVertexBuffer(0, _buffers[frameIndex], 0);
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.
-        _commands.Draw(36, Count, 0, 0);
-        _commands.EndPass();
-        _gpu.Bridge.Play(_commands, cmd);
+        list.Draw(36, Count, 0, 0);
+        list.EndPass();
     }
 
     public void Dispose()

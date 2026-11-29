@@ -35,7 +35,7 @@ internal sealed class TransparentTargets(VulkanGpu gpu, VulkanContext context) :
     /// Copies Hdr into the scene copy, then halves it down the mips, each blurrier than the last. Hdr arrives as a
     /// colour attachment and is left as one.
     /// </summary>
-    public void CopyScene(CommandBuffer cmd, GBuffer targets)
+    public void CopyScene(CommandList list, GBuffer targets)
     {
         if (!ReferenceEquals(_copy.For, targets.SceneColor))
         {
@@ -45,12 +45,12 @@ internal sealed class TransparentTargets(VulkanGpu gpu, VulkanContext context) :
             _copy = (copy, new MipDraws(gpu, context, new MipImage(copy.Image, GpuFormat.Rgba16Float, targets.Extent, copy.Mips, 1), targets.Hdr.View));
         }
 
-        var api = context.Api;
+        var (api, cmd) = (context.Api, gpu.Native(list));
         api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (ColorStage, ColorWrite),
             (SampledStage, AccessFlags2.ShaderSampledReadBit));
-        _copy.Draws!.Play(cmd);
-        api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
+        _copy.Draws!.Record(list);
+        api.Transition(gpu.Native(list), new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, AccessFlags2.ShaderSampledReadBit),
             (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
     }

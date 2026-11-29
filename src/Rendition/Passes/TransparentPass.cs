@@ -110,7 +110,7 @@ internal sealed unsafe class TransparentPass : IDisposable
     /// attachment and depth read-only, as it stays throughout.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
+        CommandList list, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
     {
         var frameSet = frame.FrameSet;
         int glassCount = CollectGlass(scene.Draws, scene.Details, frame.View, frame.Wind);
@@ -125,13 +125,13 @@ internal sealed unsafe class TransparentPass : IDisposable
         // needs a readable layout on frames that don't make one. Its contents go unread.
         if (glassCount > 0 && !_steps.Exists(step => step.Kind == TransparentStepKind.Copy))
         {
-            _context.Api.Transition(cmd, new ImageTransition(targets.SceneColor.Image, ImageAspectFlags.ColorBit,
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.SceneColor.Image, ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal) { MipCount = targets.SceneColor.Mips },
                 (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.None),
                 (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
         }
 
-        _runs.Record(cmd, (targets, frameSet), _steps, scene, particles);
+        _runs.Record(list, (targets, frameSet), _steps, scene, particles);
     }
 
     /// <summary>Finds the glass among the draws, with how far each is and where it lands on screen.</summary>

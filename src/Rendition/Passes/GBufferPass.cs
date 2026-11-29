@@ -105,14 +105,13 @@ internal sealed class GBufferPass : IDisposable
             _depthFirst.Aim(view, (float)targets.Extent.Width * targets.Extent.Height);
         }
 
-        var into = _list.Begin();
+        var into = _list.Begin(list);
         _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
         into.Commands.EndPass();
-        _list.Play(_gpu.Native(list));
         if (pass != ScenePass.OpaqueAfterDecals)
         {
             Grass?.RecordBlades(list, frameSet, (_targets, targets));

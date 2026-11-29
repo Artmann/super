@@ -71,7 +71,6 @@ internal sealed unsafe class BlendStage
         CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
-        // Nothing goes on the list until the timer's mark at the end, so the passes record into its buffer.
         var cmd = _gpu.Native(list);
         _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
@@ -79,7 +78,7 @@ internal sealed unsafe class BlendStage
         _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
-        _transparentPass.Record(cmd, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
+        _transparentPass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
 
         // With the probes off there are no spheres, and no atlases to read.
@@ -93,10 +92,10 @@ internal sealed unsafe class BlendStage
                 spheres += (uint)(x * y * z);
             }
 
-            _probeDebugPass.Record(cmd, targets, frameSet, lit.LightingGroup, spheres);
+            _probeDebugPass.Record(list, targets, frameSet, lit.LightingGroup, spheres);
         }
 
-        _api.EndColorTarget(cmd, targets.Hdr.Image);
+        _api.EndColorTarget(_gpu.Native(list), targets.Hdr.Image);
         _timer.Mark(list);
     }
 

@@ -28,19 +28,19 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     }
 
     /// <summary>Records <paramref name="steps"/> in order. Hdr must be a colour attachment and depth read-only.</summary>
-    public void Record(CommandBuffer cmd, (GBuffer Targets, DescriptorSet Frame) into, List<TransparentStep> steps,
+    public void Record(CommandList commands, (GBuffer Targets, DescriptorSet Frame) into, List<TransparentStep> steps,
         in SceneGeometry glass, in ParticleDraws particles)
     {
         var frame = device.Gpu.Bridge.Adopt(into.Frame);
-        var run = BeginRun(into.Targets);
+        var run = BeginRun(commands, into.Targets);
         var bound = Binding.None;
         foreach (var step in steps)
         {
             if (step.Kind == TransparentStepKind.Copy)
             {
-                EndRun(cmd, run);
-                _targets.CopyScene(cmd, into.Targets);
-                run = BeginRun(into.Targets);
+                EndRun(run);
+                _targets.CopyScene(commands, into.Targets);
+                run = BeginRun(commands, into.Targets);
                 bound = Binding.None;
             }
             else if (step.Kind == TransparentStepKind.Particles)
@@ -65,21 +65,17 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
             }
         }
 
-        EndRun(cmd, run);
+        EndRun(run);
     }
 
-    private SceneTarget BeginRun(GBuffer targets)
+    private SceneTarget BeginRun(CommandList commands, GBuffer targets)
     {
-        var run = list.Begin();
+        var run = list.Begin(commands);
         _targets.Begin(run.Commands, targets);
         return run;
     }
 
-    private void EndRun(CommandBuffer cmd, SceneTarget run)
-    {
-        run.Commands.EndPass();
-        list.Play(cmd);
-    }
+    private static void EndRun(SceneTarget run) => run.Commands.EndPass();
 
     // Sets the groups glass reads, and forgets what the last glass bound, since particles may have drawn in between
     // with a layout of their own.

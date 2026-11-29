@@ -117,7 +117,7 @@ internal sealed unsafe class OpaqueStage
         // A chunk's bake is relit by the frame's sky and suns: its sky is projected first, for writeBaked.
         if (inputs.Bakes.Relight.Active)
         {
-            inputs.Sky.Record(_gpu.Native(list));
+            inputs.Sky.Record(list);
             instances.Chunks = inputs.CameraChunks;
             instances.ChunkLightmaps = inputs.Bakes.Relight.Lightmaps;
         }
@@ -180,7 +180,7 @@ internal sealed unsafe class OpaqueStage
         _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.DepthAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal), (DepthStages, DepthWrite), (SampledStage, SampledAccess));
 
-        _decalPass.Record(_gpu.Native(list), targets, frameSet, _ring.Index);
+        _decalPass.Record(list, targets, frameSet, _ring.Index);
         return true;
     }
 
