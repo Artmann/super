@@ -5238,6 +5238,9 @@ for good: the layer's Vulkan backend, the context, device and swapchain, ray tra
 structures, baking, FSR and the bindless table. Files that still use Vulkan because they haven't
 moved yet are listed apart, and that list only shrinks: a listed file that no longer uses
 Vulkan fails the test too, so it comes off. `FullscreenPass` and `ComputePass` came off it here.
+In stage 1g5e the shadow passes, `SunShadows`, `LightShadowTiles`, `CellVolume` and `FogGrid`
+came off it, once the shadow maps were made on the layer and a cleared volume was written
+instead of cleared.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
