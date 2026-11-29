@@ -14,7 +14,6 @@ internal sealed class ResolveStage
     private readonly VulkanGpu _gpu;
     private readonly HistoryCopier _copier;
     private readonly FullscreenPass _taaPass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
     private readonly SamplerId _linear;
 
@@ -34,29 +33,27 @@ internal sealed class ResolveStage
     /// anti-aliasing the lit image is the frame. <paramref name="fsr"/> is the upscaler while FSR draws the picture.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets,
+        CommandList list, DescriptorSet frameSet, GBuffer targets,
         (FsrPass Pass, FsrFrame Frame, BindGroupId MeterSet)? fsr, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         // FSR keeps its own history, at the window's size, so reflections get the lit image. It's kept every frame,
         // so the last frame's camera and motion stay known to FSR whether reflections are on or not.
         if (fsr is { } upscaler)
         {
-            RecordHistoryCopy(cmd, targets, targets.Hdr.Image);
-            upscaler.Pass.Record(cmd, (frameSet, upscaler.MeterSet), (targets.Hdr.Image, targets.Depth.Image, targets.Picture.Resolved.Image), upscaler.Frame);
+            RecordHistoryCopy(list, targets, targets.Hdr.Image);
+            upscaler.Pass.Record(list, (frameSet, upscaler.MeterSet), (targets.Hdr.Image, targets.Depth.Image, targets.Picture.Resolved.Image), upscaler.Frame);
         }
         else if (display.ReadsAntiAliased)
         {
-            _commands.Reset();
-            _taaPass.Record(_commands, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
+            _taaPass.Record(list, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
                 [_gpu.Bridge.Adopt(frameSet), _sources.Id], []);
-            _gpu.Bridge.Play(_commands, cmd);
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
-            RecordHistoryCopy(cmd, targets, targets.Picture.Resolved.Image);
+            RecordHistoryCopy(list, targets, targets.Picture.Resolved.Image);
         }
         else if (!display.Off.HasFlag(RenderEffects.Reflections)
             || (display.Off & (RenderEffects.AmbientOcclusion | RenderEffects.ScreenBounce)) == 0)
         {
-            RecordHistoryCopy(cmd, targets, targets.Hdr.Image);
+            RecordHistoryCopy(list, targets, targets.Hdr.Image);
         }
         else
         {
@@ -84,9 +81,9 @@ internal sealed class ResolveStage
     }
 
     /// <summary>Keeps this frame, which rests ready to sample, for the next one, and leaves it ready to sample.</summary>
-    private void RecordHistoryCopy(CommandBuffer cmd, GBuffer targets, Image frame)
+    private void RecordHistoryCopy(CommandList list, GBuffer targets, Image frame)
     {
-        _copier.RecordCopy(cmd, frame, targets.Picture.History.Image, targets.Extent);
+        _copier.RecordCopy(_gpu.Native(list), frame, targets.Picture.History.Image, targets.Extent);
         targets.Picture.HistoryReady = true;
     }
 }

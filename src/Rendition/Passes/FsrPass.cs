@@ -17,7 +17,6 @@ internal sealed unsafe class FsrPass : IDisposable
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _motionInputs;
     private readonly FullscreenPass _motionPass;
     private readonly FullscreenPass _exposurePass;
@@ -79,9 +78,10 @@ internal sealed unsafe class FsrPass : IDisposable
     /// Records FSR's frame, with the frame's and the exposure meter's <paramref name="sets"/>: it reads the colour image,
     /// which must be ready to sample, and depth, read-only after the scene, and writes the output at the display's
     /// size, which is left ready to sample. Depth goes back to read-only for the passes after.
+    /// FSR itself is Vulkan only, so it records at its place in the list.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
+        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
         in FsrFrame frame)
     {
         if (_fsr is null || _motion is null || _exposure is null)
@@ -89,9 +89,9 @@ internal sealed unsafe class FsrPass : IDisposable
             throw new InvalidOperationException("FSR has no targets yet. Call SetTargets first.");
         }
 
-        var api = _context.Api;
         var (color, depth, output) = images;
-        RecordInputs(cmd, sets, (_motion, _exposure));
+        RecordInputs(list, sets, (_motion, _exposure));
+        var (api, cmd) = (_context.Api, _gpu.Native(list));
 
         // FSR samples depth from compute shaders, in the layout it was told.
         api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
@@ -125,15 +125,13 @@ internal sealed unsafe class FsrPass : IDisposable
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.
     private void RecordInputs(
-        CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
+        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
         var frameSet = _gpu.Bridge.Adopt(sets.Frame);
-        _commands.Reset();
-        _motionPass.Record(_commands, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
+        _motionPass.Record(list, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
-        _exposurePass.Record(_commands, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],
+        _exposurePass.Record(list, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],
             [frameSet, sets.Exposure], []);
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

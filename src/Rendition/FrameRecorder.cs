@@ -100,7 +100,7 @@ internal sealed unsafe class FrameRecorder(
         stages.HeldPicture.Record(Native(list), gBuffer);
         RecordScene(list, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
-        stages.ResolveStage.Record(Native(list), frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
+        stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
         stages.PostStage.Record(list, frameSet, gBuffer, display);
         stages.FinishStage.Record(list, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
