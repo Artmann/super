@@ -5713,7 +5713,9 @@ shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and
 `probe_capture.vert` draws all six faces at once with multiview, where the web captures with
-`probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet.
+`probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet. `WebShaderUnoptimized` lists the
+ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
+makes it, which naga rejects.
 
 The shared shaders are written so both targets take them:
 
@@ -5731,6 +5733,10 @@ The shared shaders are written so both targets take them:
   std140 on the web and std430 on the desktop, which differ only for arrays of scalars or `vec2`s,
   so constants hold none. `WebConstantsTests` checks that every web block puts each member where
   the desktop's push constants do, so the same bytes fill both.
+- Every invocation of a workgroup reaches every `barrier()`, as WGSL only allows a barrier in
+  uniform control flow, and browsers count a branch on a built-in such as `gl_WorkGroupID` or on a
+  shared value as not uniform. A shader that has nothing to do keeps going to its last barrier
+  with its work guarded, then returns, as `paint_filter.comp` and `probe_blend.comp` do.
 
 ## Resource lifetime
 

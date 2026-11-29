@@ -140,19 +140,16 @@ void main() {
     }
     barrier();
 
-    // A group with nothing to paint writes the picture as it is and skips the tile. The flag is shared, so the whole
-    // group leaves together and no barrier below is missed.
+    // A group with nothing to paint writes the picture as it is and skips the tile. It still meets every barrier, as
+    // WGSL only lets a barrier be reached by the whole group, and it can't tell that a shared flag leaves together.
     bool painting = anyPainted != 0u;
-    if (!painting) {
-        if (all(lessThan(pixel, halfSize))) {
-            imageStore(painted, pixel, vec4(max(textureLod(sourceTexture, uv, 0.0).rgb, vec3(0.0)), 1.0));
-        }
-        return;
+    if (!painting && all(lessThan(pixel, halfSize))) {
+        imageStore(painted, pixel, vec4(max(textureLod(sourceTexture, uv, 0.0).rgb, vec3(0.0)), 1.0));
     }
 
     // Each half-size pixel is the mean of the four full-size ones it covers, read smoothly at their shared corner.
     ivec2 tileOrigin = groupOrigin - APRON;
-    for (int i = thread; i < TILE * TILE; i += GROUP * GROUP) {
+    for (int i = thread; painting && i < TILE * TILE; i += GROUP * GROUP) {
         ivec2 t = ivec2(i % TILE, i / TILE);
         vec2 at = (vec2(tileOrigin + t) * 2.0 + 1.0) / fullSize;
         vec3 light = max(textureLod(sourceTexture, at, 0.0).rgb, vec3(0.0));
@@ -162,7 +159,7 @@ void main() {
     }
     barrier();
 
-    for (int i = thread; i < TENSOR * TENSOR; i += GROUP * GROUP) {
+    for (int i = thread; painting && i < TENSOR * TENSOR; i += GROUP * GROUP) {
         ivec2 t = ivec2(i % TENSOR, i / TENSOR);
         vec3 parts = gradientTensor(t + APRON - 2);
         tensor[i] = parts;
@@ -172,7 +169,7 @@ void main() {
     }
     barrier();
 
-    if (any(greaterThanEqual(pixel, halfSize))) {
+    if (!painting || any(greaterThanEqual(pixel, halfSize))) {
         return;
     }
 

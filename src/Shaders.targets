@@ -24,7 +24,7 @@
     naga turns the SPIR-V into WGSL.
     It runs where naga is installed (cargo install naga-cli), or with SuperWebShaders=true, and a shader that stops
     converting fails the build. Shaders that never run in a browser are listed as DesktopOnlyShader, and the ones
-    that don't convert yet as WebShaderNotYet.
+    that don't convert yet as WebShaderNotYet. WebShaderUnoptimized lists the ones naga only takes unoptimized.
   -->
   <PropertyGroup>
     <Naga Condition="'$(Naga)' == '' And Exists('$(USERPROFILE)\.cargo\bin\naga.exe')">$(USERPROFILE)\.cargo\bin\naga.exe</Naga>
@@ -88,7 +88,8 @@
 
   <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
-      <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderNotYet)" />
+      <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderNotYet);@(WebShaderUnoptimized)" WebOptimize="-O" />
+      <WebShader Include="@(WebShaderUnoptimized)" WebOptimize="" />
     </ItemGroup>
   </Target>
 
@@ -99,7 +100,7 @@
           Inputs="@(WebShader);@(ShaderDependency)"
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; -O &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
+    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; %(WebShader.WebOptimize) &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
           EnvironmentVariables="RUST_LOG=error"
           StandardErrorImportance="high" />
   </Target>

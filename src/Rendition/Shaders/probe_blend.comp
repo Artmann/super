@@ -70,26 +70,29 @@ float blendShare(ivec2 irradianceTile, int layer, int entry) {
 }
 
 void main() {
+    // A group past the last entry still meets the barrier before it leaves, as WGSL only lets the whole group reach one
+    // and can't tell that this test is the same across it.
     int entry = int(gl_WorkGroupID.x);
-    if (entry >= blend.count) {
-        return;
-    }
-
+    bool inRange = entry < blend.count;
     int local = int(gl_LocalInvocationIndex);
-    int layer = ids[entry].x;
-    int slot = ids[entry].y;
+    int layer = inRange ? ids[entry].x : 0;
+    int slot = inRange ? ids[entry].y : 0;
 
     int irradianceColumns = imageSize(irradianceAtlas).x / IRRADIANCE_SIDE;
     ivec2 irradianceTile = ivec2(slot % irradianceColumns, slot / irradianceColumns) * IRRADIANCE_SIDE;
     int depthColumns = imageSize(depthAtlas).x / DEPTH_SIDE;
     ivec2 depthTile = ivec2(slot % depthColumns, slot / depthColumns) * DEPTH_SIDE;
 
-    if (local == 0) {
+    if (local == 0 && inRange) {
         bool captured = imageLoad(irradianceAtlas, ivec3(irradianceTile + 1, layer)).a > 0.5;
         share = captured ? blendShare(irradianceTile, layer, entry) : 1.0;
     }
 
     barrier();
+    if (!inRange) {
+        return;
+    }
+
     float a = share;
 
     if (local < IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
