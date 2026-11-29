@@ -437,7 +437,7 @@ internal static unsafe class SceneDraws
                 Bound.Mesh = draw.Mesh.Index;
             }
 
-            var materials = target.Materials.For(draw.Material);
+            var materials = target.Materials.For(pipeline, draw.Material);
             if (materials != Bound.Materials)
             {
                 commands.SetBindGroup(1, materials);

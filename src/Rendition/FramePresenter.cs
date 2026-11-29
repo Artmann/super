@@ -7,7 +7,7 @@ namespace Rendition;
 /// Takes a frame slot and the surface's image for a frame, submits what it recorded, and shows the image, configuring
 /// the surface again when the window has changed.
 /// </summary>
-internal sealed class FramePresenter(FrameParts parts, BackgroundBakes background, RendererStats stats)
+internal sealed class FramePresenter(FrameParts parts, BackgroundBakes? background, RendererStats stats)
 {
     /// <summary>
     /// Waits until the GPU is done with the frame slot, frees what waited on it and reads back its captures, and takes
@@ -21,7 +21,7 @@ internal sealed class FramePresenter(FrameParts parts, BackgroundBakes backgroun
         stores.Gpu.Queue.WaitFrame(stores.Ring.Index);
         stores.Retired.Release(stores.Ring.Index);
         targets.Surface.Collect(stores.Ring.Index);
-        background.Slicer.Timer.Measure(stores.Ring.Index, background.AutoBake);
+        background?.Slicer.Timer.Measure(stores.Ring.Index, background.AutoBake);
 
         if (!targets.Surface.Acquire(stores.Ring.Index, out image))
         {

@@ -41,14 +41,19 @@ internal sealed class FrameTargets
     public ViewId DisplaySource => ReadsAntiAliased ? GBuffer.Picture.Resolved.Id : GBuffer.Hdr.Id;
 
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
-    public string? UpscalerVersion => Upscaling ? _stages.FsrPass.Version : null;
+    public string? UpscalerVersion => Upscaling ? _stages.FsrPass!.Version : null;
 
     /// <summary>The window's surface, for its size and vsync, and the first scene targets.</summary>
     public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
     {
-        var surface = stores.Vulkan!.CreateSurface(FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
+        var surface = stores.CreateSurface(FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
         return (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
     }
+
+    // Whether FSR draws this frame. Without Vulkan there is no FSR, and TAA draws.
+    private bool Upscales(RenderSettings settings, RenderEffects viewOff) =>
+        _stages.FsrPass is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f
+        && !viewOff.HasFlag(RenderEffects.AntiAliasing);
 
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
@@ -58,7 +63,7 @@ internal sealed class FrameTargets
     {
         var settings = _stores.Settings;
         // FSR draws the picture at the window's size, so starting or stopping it changes the targets.
-        bool upscaling = settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f && !viewOff.HasFlag(RenderEffects.AntiAliasing);
+        bool upscaling = Upscales(settings, viewOff);
         bool upscalingChanged = upscaling != Upscaling;
         Upscaling = upscaling;
         bool rebuilt = false;
@@ -152,7 +157,7 @@ internal sealed class FrameTargets
         {
             try
             {
-                _stages.FsrPass.SetTargets(scene, Surface.Extent, GBuffer.Depth.Id, GBuffer.Motion.Id);
+                _stages.FsrPass!.SetTargets(scene, Surface.Extent, GBuffer.Depth.Id, GBuffer.Motion.Id);
             }
             catch (InvalidOperationException e)
             {
@@ -166,7 +171,7 @@ internal sealed class FrameTargets
         }
         else
         {
-            _stages.FsrPass.Release();
+            _stages.FsrPass?.Release();
         }
 
         _stages.PostStage.Resize(DisplaySource, GBuffer);

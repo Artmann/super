@@ -1,34 +1,27 @@
-using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
-
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// One binding of the <see cref="ResourceTable"/>'s set: an array of texture descriptors that shaders index directly.
-/// A texture takes a free slot, a destroyed one waits as dying for the frames that still read it, and a freed slot
-/// points at <see cref="Fallback"/> so a stale material draws something harmless.
+/// One binding of the <see cref="ResourceTable"/>: an array of textures that shaders index directly. A texture takes a
+/// free slot, a destroyed one waits as dying for the frames that still read it, and a freed slot points at
+/// <see cref="Fallback"/> so a stale material draws something harmless. On Vulkan each slot change is written into the
+/// <see cref="BindlessSet"/> through the writer; another backend has no array to write.
 /// </summary>
-internal sealed unsafe class BindlessSlots : IDisposable
+internal sealed class BindlessSlots : IDisposable
 {
-    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
-    private readonly (DescriptorSet Set, uint Binding) _target;
-    private readonly (Sampler Repeat, Sampler Clamp) _samplers;
+    private readonly Action<int, GpuTexture, bool>? _write;
     private readonly string _what;
     private readonly List<GpuTexture?> _textures = [];
     private readonly Stack<int> _free = [];
     private readonly bool[] _dying;
 
     /// <summary>
-    /// Slots for <paramref name="capacity"/> textures in a binding of a set. <paramref name="what"/> names them in the
-    /// error a full binding throws, such as "textures".
+    /// Slots for <paramref name="capacity"/> textures. <paramref name="what"/> names them in the error a full binding
+    /// throws, such as "textures". <paramref name="write"/> points a slot at a texture, clamped or repeating, or is
+    /// null where no array of descriptors backs the slots.
     /// </summary>
-    public BindlessSlots(
-        (VulkanContext Context, VulkanGpu Gpu) device, (DescriptorSet Set, uint Binding) target, int capacity, (Sampler Repeat, Sampler Clamp) samplers,
-        string what)
+    public BindlessSlots(int capacity, string what, Action<int, GpuTexture, bool>? write)
     {
-        _device = device;
-        _target = target;
-        _samplers = samplers;
+        _write = write;
         _what = what;
         Capacity = capacity;
         _dying = new bool[capacity];
@@ -72,9 +65,13 @@ internal sealed unsafe class BindlessSlots : IDisposable
 
         // The slot's descriptor is written once, so its sampler is the texture's for life. A
         // material can't change it, which would change it for every other material using it.
-        Write(slot, texture, clampEdges);
+        _write?.Invoke(slot, texture, clampEdges);
         return slot;
     }
+
+    /// <summary>The texture in a slot that holds one, dying or not. Throws for an empty slot.</summary>
+    public GpuTexture TextureAt(int slot) =>
+        Holds(slot) ? _textures[slot]! : throw new ArgumentOutOfRangeException(nameof(slot), slot, $"No texture is in slot {slot} of the {_what}.");
 
     /// <summary>Whether a slot holds a texture that hasn't been destroyed.</summary>
     public bool IsLive(int slot) => Holds(slot) && !_dying[slot];
@@ -104,9 +101,10 @@ internal sealed unsafe class BindlessSlots : IDisposable
         texture.Dispose();
         _textures[slot] = null;
         _dying[slot] = false;
-        Write(slot, _textures[Fallback]!, clampEdges: false);
+        _write?.Invoke(slot, _textures[Fallback]!, false);
         _free.Push(slot);
     }
+
 
     public void Dispose()
     {
@@ -117,13 +115,4 @@ internal sealed unsafe class BindlessSlots : IDisposable
     }
 
     private bool Holds(int slot) => slot >= 0 && slot < _textures.Count && _textures[slot] is not null;
-
-    private void Write(int slot, GpuTexture texture, bool clampEdges)
-    {
-        var imageInfo = new DescriptorImageInfo(
-            clampEdges ? _samplers.Clamp : _samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView), ImageLayout.ShaderReadOnlyOptimal);
-        var write = Descriptors.ImageWrite(_target.Set, _target.Binding, DescriptorType.CombinedImageSampler, &imageInfo);
-        write.DstArrayElement = (uint)slot;
-        _device.Context.Api.UpdateDescriptorSets(_device.Context.Device, 1, &write, 0, null);
-    }
 }

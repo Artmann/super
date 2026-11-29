@@ -13,16 +13,31 @@ internal sealed class SceneStores
 {
     public SceneStores(RendererOptions options)
     {
-        var context = new VulkanContext(options);
         Settings = new RenderSettings(options);
+        if (options.Surface.Start is { } start)
+        {
+            // A device made outside the renderer has none of Vulkan's parts: no bakes, tracing or FSR.
+            Gpu = start.Device;
+            MaxImageSize = start.MaxImageSize;
+            CreateSurface = start.CreateSurface;
+            Kit = new DescriptorKit(Gpu);
+            Frames = new FrameSlots(Kit, Gpu);
+            Resources = new ResourceTable(Gpu, bindless: null);
+            Retired = new RetiredResources(Ring, Meshes, Resources);
+            return;
+        }
+
+        var context = new VulkanContext(options);
         context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
         var gpu = new VulkanGpu(context);
         Gpu = gpu;
-        Vulkan = new VulkanParts(gpu);
+        var vulkan = new VulkanParts(gpu);
+        Vulkan = vulkan;
+        CreateSurface = vulkan.CreateSurface;
         Kit = new DescriptorKit(Gpu);
         Frames = new FrameSlots(Kit, Gpu);
-        Resources = new ResourceTable(context, gpu);
+        Resources = new ResourceTable(gpu, new BindlessSet(gpu));
         Retired = new RetiredResources(Ring, Meshes, Resources);
         if (context.CanTrace)
         {
@@ -34,6 +49,9 @@ internal sealed class SceneStores
 
     /// <summary>What only Vulkan has, such as the context, for baking, tracing and FSR, or null on another backend.</summary>
     public VulkanParts? Vulkan { get; }
+
+    /// <summary>Makes the surface frames are presented to, with the frames in flight and the window's size and vsync.</summary>
+    public Func<int, (int Width, int Height, bool Vsync), Gpu.GpuSurface> CreateSurface { get; }
 
     /// <summary>How the renderer draws: the quality and cost settings that take effect on the next frame.</summary>
     public RenderSettings Settings { get; }

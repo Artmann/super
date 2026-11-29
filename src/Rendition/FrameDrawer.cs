@@ -29,9 +29,6 @@ internal sealed class FrameDrawer
         FrameUniformWriter = new FrameUniformWriter(parts, baking.Frame, FrameCameras);
         _recorder = new FrameRecorder(parts, baking, (_picker, FrameCameras), stats);
         _presenter = new FramePresenter(parts, baking.Background, stats);
-        var stores = parts.SceneStores;
-        ProbeTests = new ProbeTestHooks(stores.Vulkan!.Context, parts.SceneLighting.LightProbes, stores.Kit,
-            () => stores.Vulkan!.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), parts.FrameTargets.WriteDescriptors);
     }
 
     /// <summary>The camera from frame to frame, and which frame this is.</summary>
@@ -40,8 +37,16 @@ internal sealed class FrameDrawer
     /// <summary>Writes each frame's uniforms, and keeps what the last frame's gave, for tests.</summary>
     public FrameUniformWriter FrameUniformWriter { get; }
 
-    /// <summary>What tests do to the live light probes.</summary>
-    public ProbeTestHooks ProbeTests { get; }
+    /// <summary>What tests do to the live light probes, made when first asked for. Needs Vulkan.</summary>
+    public ProbeTestHooks ProbeTests => field ??= MakeProbeTests();
+
+    private ProbeTestHooks MakeProbeTests()
+    {
+        var stores = _parts.SceneStores;
+        var vulkan = stores.Vulkan ?? throw new InvalidOperationException("The probe test hooks need Vulkan.");
+        return new ProbeTestHooks(vulkan.Context, _parts.SceneLighting.LightProbes, stores.Kit,
+            () => vulkan.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), _parts.FrameTargets.WriteDescriptors);
+    }
 
     /// <summary>Draws the frame, with the sun coloured by the physical sky's air.</summary>
     public void Render(in FrameView view, ReadOnlySpan<DrawItem> draws) =>
@@ -179,7 +184,7 @@ internal sealed class FrameDrawer
     private bool DrewWithoutBakedLights(in FrameView view, ReadOnlySpan<DrawItem> draws)
     {
         // Before the bakes are resolved, so a file Done saves can be fresh this very frame.
-        _baking.Background.TakeFinished();
+        _baking.Background?.TakeFinished();
 
         // Worked out once, from the original view: a frame drawn again without its baked sun keeps the sky that sun
         // lights, and its disc.
@@ -187,7 +192,7 @@ internal sealed class FrameDrawer
         bool relit = _baking.Frame.TryResolve(view, draws, _baking.Bakes, out var withoutBakedLights);
 
         // From the frame with every light, since a bake takes the lights a fresh bake would drop.
-        _baking.Background.Update(view, draws, _baking.LastFrame);
+        _baking.Background?.Update(view, draws, _baking.LastFrame);
         if (!relit)
         {
             return false;

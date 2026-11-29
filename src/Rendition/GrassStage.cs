@@ -157,11 +157,12 @@ internal sealed unsafe class GrassStage(SceneStores stores, GpuTimer timer) : ID
 
         var targets = _targets!;
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
-        _pipelines.Groups(groups, frameSet, _targets!.Group(stores.Ring.Index));
+        _pipelines.Groups(groups, _pipelines.Ground, frameSet, targets.Group(stores.Ring.Index));
         list.Copy(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
         RecordGround(list, groups);
         if (_plan.Tiles.Length > 0)
         {
+            _pipelines.Groups(groups, _pipelines.Scatter.Pipeline, frameSet, targets.Group(stores.Ring.Index));
             _pipelines.Scatter.Record(list, groups, default, (_plan.Tiles.Length, 1, 1));
         }
     }
@@ -252,7 +253,7 @@ internal sealed unsafe class GrassStage(SceneStores stores, GpuTimer timer) : ID
     private void BeginDraws(CommandList list, PipelineId pipeline, BindGroupId frameSet)
     {
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
-        _pipelines.Groups(groups, frameSet, _targets!.Group(stores.Ring.Index));
+        _pipelines.Groups(groups, pipeline, frameSet, _targets!.Group(stores.Ring.Index));
         list.SetPipeline(pipeline);
         list.SetBindGroups(groups);
     }

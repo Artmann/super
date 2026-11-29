@@ -29,7 +29,7 @@ internal sealed class SceneList : IDisposable
         var materials = resources.Group.Layout;
         _groups = own.Value == 0 ? [frame, materials] : [frame, materials, own];
         _constantsSize = constantsSize;
-        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(resources.Group.Group));
+        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(resources));
     }
 
     /// <summary>Empties the list and returns it, with the materials, to record draws into.</summary>

@@ -17,7 +17,7 @@ internal sealed class FrameStages
         var map = lights.EnvironmentSky.Map;
         TraceScene = stores.Tracing is null ? null : new TraceScene(stores.TraceFlagsOf);
         TraceDebugPass = stores.Tracing is null ? null
-            : new TraceDebugPass(vulkan!.Context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Layout);
+            : new TraceDebugPass(vulkan!.Context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Bindless!.Layout);
         OcclusionStage = new OcclusionStage(stores.Gpu, kit);
         LightingStage = new LightingStage(stores.Gpu, kit,
             new LightingStage.Sources(resources, map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));
@@ -33,7 +33,7 @@ internal sealed class FrameStages
         OpaqueStage = new OpaqueStage(stores.Gpu, kit, ring, meshes, (resources, stores.Switches));
         Grass = new GrassStage(stores, GpuTimer);
         OpaqueStage.Pass.Grass = Grass;
-        FsrPass = new FsrPass(stores.Vulkan!, kit.FrameGroup, PostStage.Meter.Layout);
+        FsrPass = vulkan is null ? null : new FsrPass(vulkan, kit.FrameGroup, PostStage.Meter.Layout);
     }
 
     /// <summary>What a frame's draws come to as the instances rays are traced through, or null when the GPU can't trace.</summary>
@@ -76,13 +76,13 @@ internal sealed class FrameStages
     public GrassStage Grass { get; }
 
     /// <summary>FSR, while it draws the picture.</summary>
-    public FsrPass FsrPass { get; }
+    public FsrPass? FsrPass { get; }
 
     /// <summary>Frees the stages from the finish back to the G-buffer. The timer and the trace view go first, apart.</summary>
     public void Dispose()
     {
         FinishStage.Dispose();
-        FsrPass.Dispose();
+        FsrPass?.Dispose();
         PostStage.Dispose();
         ResolveStage.Dispose();
         BlendStage.Dispose();

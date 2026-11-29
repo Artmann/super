@@ -15,14 +15,14 @@ internal sealed unsafe class GrassPipelines : IDisposable
     private static readonly DepthState Depth = new(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true);
 
     private readonly GpuDevice _gpu;
-    private readonly BindGroupId _resources;
+    private readonly ResourceTable _resources;
 
     public GrassPipelines(SceneStores stores)
     {
         _gpu = stores.Gpu;
         Layout = CreateLayout(_gpu);
         GroupLayoutId[] groups = [stores.Kit.FrameGroup, stores.Resources.Group.Layout, Layout];
-        _resources = stores.Resources.Group.Group;
+        _resources = stores.Resources;
 
         Scatter = new ComputePass(_gpu, "grass_scatter.comp", groups);
         Ground = CreateGround(groups);
@@ -49,12 +49,12 @@ internal sealed unsafe class GrassPipelines : IDisposable
 
     /// <summary>
     /// Fills <paramref name="groups"/> with what every grass pipeline reads: the frame's set, the resource table and
-    /// the grass's own <paramref name="grass"/>, in that order.
+    /// the grass's own <paramref name="grass"/>, in that order, for <paramref name="pipeline"/>.
     /// </summary>
-    public void Groups(Span<BindGroupId> groups, BindGroupId frameSet, BindGroupId grass)
+    public void Groups(Span<BindGroupId> groups, PipelineId pipeline, BindGroupId frameSet, BindGroupId grass)
     {
         groups[0] = frameSet;
-        groups[1] = _resources;
+        groups[1] = _resources.GroupFor(pipeline, 1);
         groups[2] = grass;
     }
 

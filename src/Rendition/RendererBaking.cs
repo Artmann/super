@@ -17,17 +17,20 @@ public sealed class RendererBaking
     private readonly SceneStores _stores;
     private readonly EnvironmentSky _sky;
 
+    // Null on a device that isn't Vulkan, which can't bake.
+    private readonly BakeJobs? _jobs;
+
     // The view's lights with the sun coloured by the physical sky's air; see SkyModel.Tinted.
     private DirectionalLight[] _tintedLights = [];
 
     internal RendererBaking(
         (SceneStores Stores, EnvironmentSky Sky) gpu,
         FrameBakes frameBakes,
-        (BakeJobs Jobs, BackgroundBakes Background, ChunkBakePool Chunks) work)
+        (BakeJobs? Jobs, BackgroundBakes? Background, ChunkBakePool Chunks) work)
     {
         (_stores, _sky) = gpu;
         Frame = frameBakes;
-        (Jobs, Background, ChunkBakes) = work;
+        (_jobs, Background, ChunkBakes) = work;
     }
 
     /// <summary>
@@ -74,24 +77,34 @@ public sealed class RendererBaking
     /// </summary>
     public AutoBake? AutoBake
     {
-        get => Background.AutoBake;
-        set => Background.AutoBake = value;
+        get => Background?.AutoBake;
+        set
+        {
+            if (Background is { } background)
+            {
+                background.AutoBake = value;
+            }
+        }
     }
 
     /// <summary>
     /// How the background bake is getting on, or null when none runs and no area waits for one. While areas wait and
     /// none runs yet, its name is empty and its fraction 0. See <see cref="AutoBake"/>.
     /// </summary>
-    public BakeProgress? Progress => Background.Progress;
+    public BakeProgress? Progress => Background?.Progress;
 
     /// <summary>
     /// Makes the jobs that bake a frame's space or chunks, on the baker it prepares. Tests prepare it and make jobs
-    /// through this; <see cref="Bake"/> and <see cref="BakeChunk"/> run a job to the end.
+    /// through this; <see cref="Bake"/> and <see cref="BakeChunk"/> run a job to the end. Throws on a device that
+    /// isn't Vulkan, such as the browser's, which can't bake.
     /// </summary>
-    internal BakeJobs Jobs { get; }
+    internal BakeJobs Jobs => _jobs ?? throw new InvalidOperationException("This GPU can't bake: baking needs Vulkan.");
 
-    /// <summary>The bakes the renderer makes by itself, a slice a frame. See <see cref="AutoBake"/>.</summary>
-    internal BackgroundBakes Background { get; }
+    /// <summary>
+    /// The bakes the renderer makes by itself, a slice a frame, or null on a device that isn't Vulkan. See
+    /// <see cref="AutoBake"/>.
+    /// </summary>
+    internal BackgroundBakes? Background { get; }
 
     /// <summary>The chunk bakes being read, uploaded or on the GPU, shared by every copy of a chunk.</summary>
     internal ChunkBakePool ChunkBakes { get; }
@@ -159,7 +172,7 @@ public sealed class RendererBaking
     private void SettleForBake(in FrameView view)
     {
         _stores.Gpu.Queue.WaitIdle();
-        Background.DropAll();
+        Background?.DropAll();
         _stores.Gpu.Queue.Flush();
         _sky.Follow(view, view.Off);
         _sky.Flush();

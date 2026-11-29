@@ -99,7 +99,7 @@ internal sealed unsafe class DecalPass : IDisposable
     {
         list.BeginRenderPass([new ColorTarget(targets.BaseColor.Id, LoadOp.Load, default), new ColorTarget(targets.Normal.Id, LoadOp.Load, default)], null);
         list.SetPipeline(_pipeline);
-        list.SetBindGroups([frameSet, _resources.Group.Group, _targets.Id]);
+        list.SetBindGroups([frameSet, _resources.GroupFor(_pipeline, 1), _targets.Id]);
         list.SetVertexBuffer(0, _buffers[frameIndex], 0);
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.
