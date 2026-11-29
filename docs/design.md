@@ -1365,7 +1365,11 @@ targets, takes the effects and the bakes, plans the probes, has `FrameUniformWri
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
 wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
-`queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+`queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `FrameRecorder` records the frame on
+the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan command buffer, which for now is most
+of the passes, asks `VulkanFrames.Native(list)` for it: that plays what the list holds so far into the frame's command
+buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
+`Submit` plays what is left. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```

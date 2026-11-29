@@ -14,6 +14,10 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
 {
     private readonly List<Slot> _slots = [];
 
+    // The frame's commands, and the command buffer they play into while a frame is recorded.
+    private readonly CommandList _list = new();
+    private CommandBuffer _recording;
+
     private readonly record struct Slot(CommandPool Pool, CommandBuffer Writes, CommandBuffer Frame, Fence Done);
 
     /// <summary>
@@ -33,11 +37,11 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
     }
 
     /// <summary>
-    /// Begins the frame in <paramref name="slot"/>, after <see cref="Wait"/>, and returns the command buffer it records
+    /// Begins the frame in <paramref name="slot"/>, after <see cref="Wait"/>, and returns the command list it records
     /// into. The writes made before it go first, into the command buffer submitted ahead of it, so what it records may
     /// count on them; their staging buffers go to <paramref name="retire"/>, to be disposed once the frame has run.
     /// </summary>
-    public CommandBuffer Begin(int slot, List<IDisposable> retire)
+    public CommandList Begin(int slot, List<IDisposable> retire)
     {
         while (_slots.Count <= slot)
         {
@@ -56,7 +60,26 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
         api.BeginCommandBuffer(writes, &beginInfo).Check();
         api.BeginCommandBuffer(frame, &beginInfo).Check();
         bridge.RecordWrites(writes, retire);
-        return frame;
+        _list.Reset();
+        _recording = frame;
+        return _list;
+    }
+
+    /// <summary>
+    /// For work the layer can't record yet: plays what <paramref name="list"/>, the frame's list, holds so far into the
+    /// frame's command buffer, empties it, and returns that buffer, so what is recorded into the buffer next lands at
+    /// its place in the list. Call it between passes, never inside one.
+    /// </summary>
+    public CommandBuffer Native(CommandList list)
+    {
+        if (list != _list || _recording.Handle == 0)
+        {
+            throw new InvalidOperationException("Native was given a list that is not the frame being recorded.");
+        }
+
+        bridge.Play(list, _recording);
+        list.Reset();
+        return _recording;
     }
 
     /// <summary>
@@ -66,6 +89,8 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
     /// </summary>
     public void Submit(int slot, List<IDisposable> retire, (Semaphore ImageAvailable, Semaphore RenderFinished) surface)
     {
+        Native(_list);
+        _recording = default;
         var (_, writes, frame, done) = _slots[slot];
         bridge.RecordWrites(writes, retire);
         context.Api.EndCommandBuffer(writes).Check();
