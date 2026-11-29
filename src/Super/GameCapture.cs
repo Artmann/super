@@ -50,8 +50,15 @@ public sealed class GameCapture : IDisposable
     }
 
     /// <summary>Saves every frame to an mp4 until <see cref="StopRecording"/>. This needs ffmpeg.</summary>
+    /// <exception cref="PlatformNotSupportedException">In a browser, which can't run ffmpeg.</exception>
     public void StartRecording(string path, int framesPerSecond = 60)
     {
+        if (OperatingSystem.IsBrowser())
+        {
+            throw new PlatformNotSupportedException(
+                "A browser can't record a video: recording needs ffmpeg, which runs only on the desktop.");
+        }
+
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(framesPerSecond);
         if (!path.EndsWith(VideoExtension, StringComparison.OrdinalIgnoreCase))

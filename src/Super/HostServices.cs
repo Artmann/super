@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Super;
@@ -36,7 +37,8 @@ internal sealed class HostServices : IDisposable
     /// headless runs, screenshots and recordings sound the same every time.
     /// </param>
     /// <param name="graphics">How the game is drawn. Left empty, everything is on.</param>
-    public static HostServices Build<TGame>(
+    // The game is made by the service provider through its constructor, which the trimmer must keep.
+    public static HostServices Build<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
         int seed, int ticksPerSecond, Action<IServiceCollection>? configure, string? userDataFolder = null, int? audioSeed = null,
         Graphics? graphics = null)
         where TGame : class, IGame

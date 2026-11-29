@@ -136,6 +136,13 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Log_input_is_an_argument()
+    {
+        Assert.True(GameArguments.Parse(["--log-input"]).LogInput);
+        Assert.False(GameArguments.Parse([]).LogInput);
+    }
+
+    [Fact]
     public void Reads_debug_channels_split_by_commas()
     {
         Assert.Equal(["ai", "physics"], GameArguments.Parse(["--debug", "ai, physics,"]).DebugChannels);

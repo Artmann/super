@@ -5,7 +5,7 @@ namespace Super;
 /// <summary>
 /// Feeds the page's DOM events into the game's input, as <see cref="WindowInputFeed"/> does for a window. The page
 /// listens and calls in here. The stats panel's <see cref="GameStats.ToggleKey"/> belongs to the engine, and the game
-/// never sees it.
+/// never sees it. The gamepad has its own <see cref="DomGamepad"/>.
 /// </summary>
 internal sealed class DomInput(Input input, GameStats stats)
 {
@@ -140,10 +140,6 @@ internal sealed class DomInput(Input input, GameStats stats)
     public void TouchUp(int id) => input.Touches.Feed.Up(id);
 
     public void TouchCancelled(int id) => input.Touches.Feed.Cancelled(id);
-
-    /// <summary>The first gamepad, read from <c>navigator.getGamepads()</c> each frame, in the standard mapping's order.</summary>
-    public void GamepadPolled(bool connected, ReadOnlySpan<float> axes, ReadOnlySpan<bool> buttons, string? name) =>
-        input.Gamepad.Polled(connected, axes, buttons, name);
 
     private void ReleaseHeld()
     {

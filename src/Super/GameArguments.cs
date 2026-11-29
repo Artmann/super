@@ -33,7 +33,8 @@ internal sealed record GameArguments(
     bool Stats = false,
     bool NeutralLut = false,
     ArtLook? Look = null,
-    IReadOnlyList<string>? DebugChannels = null)
+    IReadOnlyList<string>? DebugChannels = null,
+    bool LogInput = false)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -64,6 +65,7 @@ internal sealed record GameArguments(
         ["--debug-view"] = (parsed, reader) => parsed with { DebugView = DebugViewName(reader.Value()) },
         ["--vsync"] = (parsed, _) => parsed with { Vsync = true },
         ["--stats"] = (parsed, _) => parsed with { Stats = true },
+        ["--log-input"] = (parsed, _) => parsed with { LogInput = true },
         ["--debug"] = (parsed, reader) => parsed with { DebugChannels = DebugDraw.ChannelNames(reader.Value()) },
         ["--no-materials"] = (parsed, _) => parsed with { NoMaterials = true },
         ["--neutral-lut"] = (parsed, _) => parsed with { NeutralLut = true },

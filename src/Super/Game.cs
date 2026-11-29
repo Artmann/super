@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Super;
@@ -8,27 +9,26 @@ public static class Game
     /// Opens a window and runs the game until it closes. Register your own classes in
     /// <paramref name="services"/>. GameTime and GameRandom are already there.
     /// </summary>
-    public static void Run<TGame>(GameOptions? options = null, Action<IServiceCollection>? services = null)
+    /// <remarks>
+    /// In a browser this returns at once: the page plays the game a frame at a time from then on, and the arguments come
+    /// from the page's query string.
+    /// </remarks>
+    public static void Run<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
+        GameOptions? options = null, Action<IServiceCollection>? services = null)
         where TGame : class, IGame
     {
         options ??= new GameOptions();
         var arguments = GameArguments.Parse(Environment.GetCommandLineArgs().AsSpan(1));
-        int seed = ChooseSeed(arguments, options);
-
-        // Checked even when unused, so a bad id fails in a screenshot run as well as in play.
-        string gameId = options.Id ?? UserData.IdFromTitle(options.Title);
-        UserData.CheckId(gameId);
-
-        using var host = MakeHost<TGame>(options, arguments, services, seed, gameId);
-        host.Script = FindScript<TGame>(host, arguments.ScriptName);
-        host.Ui.Scale = arguments.UiScale ?? options.UiScale;
-        host.Stats.Shown = arguments.Stats;
-        ShowDebugChannels(host, arguments.DebugChannels);
-        if (arguments.Look is { } look)
+        if (OperatingSystem.IsBrowser())
         {
-            // After the game's constructor, so it wins over the look the game starts with.
-            ((ArtStyle)host.GetService(typeof(ArtStyle))).Use(look);
+            WebGame.Start<TGame>(options, services, arguments);
+            return;
         }
+
+        int seed = ChooseSeed(arguments, options);
+        string gameId = CheckedId(options);
+        using var host = MakeHost<TGame>(options, arguments, services, seed, gameId);
+        Prepare(host, arguments, options);
 
         using var window = MakeWindow(options, arguments, host.Graphics);
         if (!PrepareWindow(host, window, arguments))
@@ -42,8 +42,33 @@ public static class Game
         }
     }
 
+    /// <summary>The game's id, checked even when unused, so a bad id fails in a screenshot run as well as in play.</summary>
+    internal static string CheckedId(GameOptions options)
+    {
+        string gameId = options.Id ?? UserData.IdFromTitle(options.Title);
+        UserData.CheckId(gameId);
+        return gameId;
+    }
+
+    /// <summary>What the command line sets on a game once it's built, the same in a window and a browser.</summary>
+    internal static void Prepare<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
+        GameHost<TGame> host, GameArguments arguments, GameOptions options)
+        where TGame : class, IGame
+    {
+        host.Script = FindScript(host, arguments.ScriptName);
+        host.Ui.Scale = arguments.UiScale ?? options.UiScale;
+        host.Stats.Shown = arguments.Stats;
+        ShowDebugChannels(host, arguments.DebugChannels);
+        if (arguments.Look is { } look)
+        {
+            // After the game's constructor, so it wins over the look the game starts with.
+            ((ArtStyle)host.GetService(typeof(ArtStyle))).Use(look);
+        }
+    }
+
     /// <summary>Shows the debug channels named with --debug, on top of any the game showed itself.</summary>
-    private static void ShowDebugChannels<TGame>(GameHost<TGame> host, IReadOnlyList<string>? channels)
+    private static void ShowDebugChannels<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
+        GameHost<TGame> host, IReadOnlyList<string>? channels)
         where TGame : class, IGame
     {
         var debug = (DebugDraw)host.GetService(typeof(DebugDraw));
@@ -54,7 +79,7 @@ public static class Game
     }
 
     /// <summary>The seed the game plays with, said on the console. It is the one thing allowed to come from outside the game.</summary>
-    private static int ChooseSeed(GameArguments arguments, GameOptions options)
+    internal static int ChooseSeed(GameArguments arguments, GameOptions options)
     {
         if ((arguments.Seed ?? options.Seed) is { } chosen)
         {
@@ -74,7 +99,7 @@ public static class Game
         arguments.Bake || arguments.BakeCheck;
 
     /// <summary>Builds the game on its services, with the graphics settings the command line asks for.</summary>
-    private static GameHost<TGame> MakeHost<TGame>(
+    private static GameHost<TGame> MakeHost<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
         GameOptions options, GameArguments arguments, Action<IServiceCollection>? services, int seed, string gameId)
         where TGame : class, IGame
     {
@@ -120,7 +145,7 @@ public static class Game
     /// Sets the game up for the window: the debug view, the interface's scale and the GPU. Returns false, with the
     /// exit code set, when the run can't show the view it asked for.
     /// </summary>
-    private static bool PrepareWindow<TGame>(GameHost<TGame> host, GameWindow window, GameArguments arguments)
+    private static bool PrepareWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(GameHost<TGame> host, GameWindow window, GameArguments arguments)
         where TGame : class, IGame
     {
         // Said before anything plays, so a run that can't show the view fails at once instead of on its first frame.
@@ -153,7 +178,7 @@ public static class Game
     /// Runs what the command line asked for instead of play, if it did: a profile, a screenshot, a bake or a recording,
     /// and sets the exit code. Returns false when it asked for none, so the game is played.
     /// </summary>
-    private static bool RunHidden<TGame>(GameHost<TGame> host, GameWindow window, GameOptions options, GameArguments arguments)
+    private static bool RunHidden<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(GameHost<TGame> host, GameWindow window, GameOptions options, GameArguments arguments)
         where TGame : class, IGame
     {
         if (arguments.ProfilePath is { } report)
@@ -267,7 +292,8 @@ public static class Game
         }
     }
 
-    private static InputScript? FindScript<TGame>(GameHost<TGame> host, string? name)
+    private static InputScript? FindScript<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
+        GameHost<TGame> host, string? name)
         where TGame : class, IGame
     {
         if (name is null)
