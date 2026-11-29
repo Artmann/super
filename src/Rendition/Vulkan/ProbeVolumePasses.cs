@@ -90,15 +90,24 @@ internal sealed class ProbeVolumePasses : IDisposable
         _groups.Invalidate.Make(passes.Invalidate.Pipeline, 0, [irradiance]);
     }
 
+    /// <summary>
+    /// An emptied list of the passes' own, for work recorded outside a frame and played into a command buffer.
+    /// </summary>
+    public CommandList Scratch()
+    {
+        _commands.Reset();
+        return _commands;
+    }
+
     /// <summary>Folds the six faces of one slot into the same staging slot, with distances stopping at <paramref name="maxDistance"/>.</summary>
-    public void RecordFold(CommandBuffer cmd, int slot, float maxDistance, float environmentIntensity)
+    public void RecordFold(CommandList list, int slot, float maxDistance, float environmentIntensity)
     {
         var constants = new FoldConstants { Slot = slot, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity };
-        Dispatch(cmd, (_passes!.Value.Fold, _groups.Fold), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), 1);
+        Dispatch(list, (_passes!.Value.Fold, _groups.Fold), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), 1);
     }
 
     /// <summary>Makes uncaptured the cells of a slab of one layer, <paramref name="total"/> cells in the layer's box.</summary>
-    public void RecordInvalidate(CommandBuffer cmd, in ProbeInvalidation cells, int total)
+    public void RecordInvalidate(CommandList list, in ProbeInvalidation cells, int total)
     {
         var constants = new InvalidateConstants
         {
@@ -107,15 +116,15 @@ internal sealed class ProbeVolumePasses : IDisposable
             StartX = cells.SlabStart.X, StartY = cells.SlabStart.Y, StartZ = cells.SlabStart.Z, StartW = 0,
             SlabX = cells.SlabCount.X, SlabY = cells.SlabCount.Y, SlabZ = cells.SlabCount.Z, SlabW = 0,
         };
-        Dispatch(cmd, (_passes!.Value.Invalidate, _groups.Invalidate),
+        Dispatch(list, (_passes!.Value.Invalidate, _groups.Invalidate),
             MemoryMarshal.AsBytes(new ReadOnlySpan<InvalidateConstants>(in constants)), (total + 63) / 64);
     }
 
     /// <summary>Blends the first <paramref name="count"/> staging slots into the probes the ids name.</summary>
-    public void RecordBlend(CommandBuffer cmd, int count, float alpha, float snap)
+    public void RecordBlend(CommandList list, int count, float alpha, float snap)
     {
         var constants = new BlendConstants { Alpha = alpha, Count = count, Snap = snap };
-        Dispatch(cmd, (_passes!.Value.Blend, _groups.Blend), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in constants)), count);
+        Dispatch(list, (_passes!.Value.Blend, _groups.Blend), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in constants)), count);
     }
 
     public void Dispose()
@@ -142,10 +151,6 @@ internal sealed class ProbeVolumePasses : IDisposable
         }
     }
 
-    private void Dispatch(CommandBuffer cmd, (ComputePass Pass, ImageGroup Group) pass, ReadOnlySpan<byte> constants, int groups)
-    {
-        _commands.Reset();
-        pass.Pass.Record(_commands, [pass.Group.Id], constants, (groups, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
-    }
+    private static void Dispatch(CommandList list, (ComputePass Pass, ImageGroup Group) pass, ReadOnlySpan<byte> constants, int groups) =>
+        pass.Pass.Record(list, [pass.Group.Id], constants, (groups, 1, 1));
 }

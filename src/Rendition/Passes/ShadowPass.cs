@@ -164,11 +164,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// -1 for the light probes' sun map. The layer moves the target to drawing and leaves it ready to read.
     /// </summary>
     public void RecordInto(
-        CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options)
-    {
-        RecordInto(_list.Begin(), frameSet, casters, target.Id, options);
-        _list.Play(cmd);
-    }
+        CommandList list, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options) =>
+        RecordInto(_list.Begin(list), frameSet, casters, target.Id, options);
 
     // Draws the casters into a depth view, cleared first to the reversed-Z far plane.
     private void RecordInto(SceneTarget into, DescriptorSet frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)

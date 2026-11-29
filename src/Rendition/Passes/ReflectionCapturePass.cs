@@ -97,21 +97,20 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     /// Records the capture <see cref="Plan"/> planned: the sun's map, the six faces, then the sky and the mips. It leaves
     /// <see cref="ReflectionCaptureCube.CubeView"/> ready for compute shaders to sample.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    public void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
         var scene = new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances);
-        _sun.Record(_context.Api, cmd, _scene.Shadows, frameSet, scene);
-        Cube.RecordStart(cmd);
+        _sun.Record((_context.Api, _gpu), list, _scene.Shadows, frameSet, scene);
+        Cube.RecordStart(list);
 
-        var target = _list.Begin();
+        var target = _list.Begin(list);
         var shot = new CubeShot(_planned.Position, Vector4.Zero, _gpu.Bridge.Adopt(frameSet), _lights.Id);
         int[] kept = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         _kept.CopyTo(kept);
         _faces.Record(target, Cube.Views, shot, scene, kept.AsSpan(0, _kept.Count));
         System.Buffers.ArrayPool<int>.Shared.Return(kept);
-        _list.Play(cmd);
 
-        Cube.RecordFinish(cmd, _planned.EnvironmentIntensity);
+        Cube.RecordFinish(list, _planned.EnvironmentIntensity);
     }
 
     public void Dispose()

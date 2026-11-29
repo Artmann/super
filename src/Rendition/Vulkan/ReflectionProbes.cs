@@ -19,7 +19,7 @@ internal sealed unsafe class ReflectionProbes : IDisposable
     private const int MaxProbes = ReflectionProbeOrder.MaxProbes;
     private const int Mips = ProbeCubes.Mips;
 
-    private readonly VulkanContext _context;
+    private readonly (Vk Api, VulkanGpu Gpu) _device;
     private readonly ReflectionFilter _filter;
 
     // What each captured probe showed at its last capture, or null for a cube nobody has captured into yet.
@@ -40,7 +40,7 @@ internal sealed unsafe class ReflectionProbes : IDisposable
 
     public ReflectionProbes(VulkanContext context, VulkanGpu gpu)
     {
-        _context = context;
+        _device = (context.Api, gpu);
         Cubes = new ProbeCubes(context, gpu);
         _filter = new ReflectionFilter(gpu, Mips, ProbeCubes.FaceSize);
     }
@@ -146,9 +146,9 @@ internal sealed unsafe class ReflectionProbes : IDisposable
     /// in their fragment shaders, so the blur waits for the frames before to finish reading it, and the frame's own
     /// lighting waits for the blur.
     /// </summary>
-    public void RecordFilter(CommandBuffer cmd, int slot, in ReflectionProbe probe, ViewId capture)
+    public void RecordFilter(CommandList list, int slot, in ReflectionProbe probe, ViewId capture)
     {
-        var api = _context.Api;
+        var (api, cmd) = (_device.Api, _device.Gpu.Native(list));
         var image = Cubes.Image;
         uint baseLayer = (uint)slot * 6;
         api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit,
@@ -162,9 +162,9 @@ internal sealed unsafe class ReflectionProbes : IDisposable
             levels[mip] = Cubes.Level(slot, mip);
         }
 
-        _filter.Record(cmd, slot, capture, levels);
+        _filter.Record(list, slot, capture, levels);
 
-        api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit,
+        api.Transition(_device.Gpu.Native(list), new ImageTransition(image, ImageAspectFlags.ColorBit,
             ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal) { MipCount = Mips, BaseLayer = baseLayer, LayerCount = 6 },
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));

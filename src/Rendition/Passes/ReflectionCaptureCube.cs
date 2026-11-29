@@ -34,7 +34,6 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly ComputePass _fill;
     private readonly ImageGroup _group;
-    private readonly CommandList _commands = new();
     private readonly MipDraws _mips;
     private ImageView[] _faceViews = [];
     private (ImageView Faces, ImageView Cube) _raw;
@@ -82,9 +81,9 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     /// <summary>
     /// Readies the faces and depth to be drawn. The last blur may still be reading the capture, and nothing in it is kept.
     /// </summary>
-    public void RecordStart(CommandBuffer cmd)
+    public void RecordStart(CommandList list)
     {
-        var api = _context.Api;
+        var (api, cmd) = (_context.Api, _gpu.Native(list));
         api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal) { LayerCount = 6 }, (ComputeStage, AccessFlags2.ShaderSampledReadBit),
             (ColorStage, AccessFlags2.ColorAttachmentWriteBit));
@@ -97,24 +96,22 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
     /// After the faces are drawn, fills the texels nothing covered with the sky, at the view's environment intensity,
     /// then makes the mips and leaves them all ready for compute shaders to sample.
     /// </summary>
-    public void RecordFinish(CommandBuffer cmd, float environmentIntensity)
+    public void RecordFinish(CommandList list, float environmentIntensity)
     {
         var api = _context.Api;
-        api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,
+        api.Transition(_gpu.Native(list), new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.General) { LayerCount = 6 }, (ColorStage, AccessFlags2.ColorAttachmentWriteBit),
             (ComputeStage, AccessFlags2.ShaderStorageReadBit | AccessFlags2.ShaderStorageWriteBit));
 
         var constants = new SkyConstants { EnvironmentIntensity = environmentIntensity };
         int groups = (int)(ProbeCubes.FaceSize + 7) / 8;
-        _commands.Reset();
-        _fill.Record(_commands, [_group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<SkyConstants>(in constants)), (groups, groups, 6));
-        _gpu.Bridge.Play(_commands, cmd);
+        _fill.Record(list, [_group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<SkyConstants>(in constants)), (groups, groups, 6));
 
         // The sharpest level goes back to resting, as the layer expects, so the draws below halve it.
-        api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,
+        api.Transition(_gpu.Native(list), new ImageTransition(_color.Image, ImageAspectFlags.ColorBit,
             ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal) { LayerCount = 6 }, (ComputeStage, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
-        _mips.Play(cmd);
+        _mips.Record(list);
     }
 
     // The views the capture draws into, made by hand and lent to the layer held, since this cube moves its images itself.

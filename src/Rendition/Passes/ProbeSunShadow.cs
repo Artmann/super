@@ -88,7 +88,7 @@ internal sealed class ProbeSunShadow : IDisposable
     /// Draws the map if <see cref="Plan"/> asked for it, through <paramref name="shadows"/>' pipelines,
     /// and leaves it readable. The first frame readies it even without a sun, as the capture binds it.
     /// </summary>
-    public void Record(Vk api, CommandBuffer cmd, ShadowPass shadows, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record((Vk Api, VulkanGpu Gpu) device, CommandList list, ShadowPass shadows, DescriptorSet frameSet, in SceneGeometry scene)
     {
         const PipelineStageFlags2 readStages = PipelineStageFlags2.FragmentShaderBit;
         const AccessFlags2 read = AccessFlags2.ShaderSampledReadBit;
@@ -98,13 +98,13 @@ internal sealed class ProbeSunShadow : IDisposable
             // The GPU layer moves the map to drawing and leaves it ready to read.
             int count = Casters(scene.Draws, _flagsOf, ref _casters);
             var casters = new SceneGeometry(_casters.AsSpan(0, count), scene.Meshes, scene.Details, scene.Instances);
-            shadows.RecordInto(cmd, frameSet, casters, _target,
+            shadows.RecordInto(list, frameSet, casters, _target,
                 new SceneDrawOptions(ScenePass.Shadow) { Cascade = -1, Still = true });
             _ready = true;
         }
         else if (!_ready)
         {
-            api.Transition(cmd, new ImageTransition(_target.Image, ImageAspectFlags.DepthBit,
+            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(_target.Image, ImageAspectFlags.DepthBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (readStages, read), (readStages, read));
             _ready = true;
         }

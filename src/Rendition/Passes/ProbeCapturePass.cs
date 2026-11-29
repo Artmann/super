@@ -151,9 +151,9 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
-    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold"/>.
+    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/>.
     /// </summary>
-    public void Record(CommandBuffer cmd, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record(CommandList list, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
     {
         int probes = _positions.Count;
         if (probes == 0)
@@ -162,7 +162,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         }
 
         var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _lights.Id);
-        var target = _list.Begin();
+        var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         for (int p = 0; p < probes; p++)
         {
@@ -179,7 +179,6 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         }
 
         System.Buffers.ArrayPool<int>.Shared.Return(order);
-        _list.Play(cmd);
     }
 
     public void Dispose()

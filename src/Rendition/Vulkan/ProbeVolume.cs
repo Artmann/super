@@ -11,8 +11,8 @@ namespace Rendition.Vulkan;
 /// direction, which lets a surface tell whether a probe is behind a wall from it. Each atlas is a
 /// 2D array of five layers: the four cascades that follow the camera, finest first, then the fixed
 /// grid in <see cref="FixedGridLayer"/>. A frame's probe update draws each probe's six faces into
-/// its slot of the <see cref="Faces"/>, <see cref="RecordFold"/> folds them into a staging slot of the
-/// <see cref="Atlases"/>, and <see cref="RecordBlend"/> blends a batch of slots into the atlases.
+/// its slot of the <see cref="Faces"/>, <see cref="RecordFold(Gpu.CommandList, int, float, float)"/> folds them into a staging slot of the
+/// <see cref="Atlases"/>, and <see cref="RecordBlend(Gpu.CommandList, IReadOnlyList{ProbeId}, float, float)"/> blends a batch of slots into the atlases.
 ///
 /// Nothing real is made until <see cref="EnsureStorage"/>: until then the atlases are a one-tile
 /// stand-in, so a renderer with the probes switched off holds almost nothing.
@@ -148,11 +148,19 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// <paramref name="environmentIntensity"/>, whether or
     /// not the view shows the environment there, so a probe in the open reads as no probe does.
     /// </summary>
-    public void RecordFold(CommandBuffer cmd, int slot, float spacing, float environmentIntensity)
+    public void RecordFold(CommandList list, int slot, float spacing, float environmentIntensity)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
-        _passes.RecordFold(cmd, slot, spacing * 2f, environmentIntensity);
+        _passes.RecordFold(list, slot, spacing * 2f, environmentIntensity);
+    }
+
+    /// <summary>Folds one slot as the frame does, into a command buffer of its own, for the bake.</summary>
+    public void RecordFold(CommandBuffer cmd, int slot, float spacing, float environmentIntensity)
+    {
+        var list = _passes.Scratch();
+        RecordFold(list, slot, spacing, environmentIntensity);
+        _device.Gpu.Bridge.Play(list, cmd);
     }
 
     /// <summary>
@@ -175,13 +183,13 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// Makes uncaptured every probe of one atlas layer whose cell lies in the slab <paramref name="cells"/> names.
     /// The cells wrap to their slots as <see cref="ProbeCascades.Slot"/> does.
     /// </summary>
-    public void RecordInvalidate(CommandBuffer cmd, in ProbeInvalidation cells)
+    public void RecordInvalidate(CommandList list, in ProbeInvalidation cells)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cells.Layer);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(cells.Layer, Layers);
         int total = cells.Counts.X * cells.Counts.Y * cells.Counts.Z;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(total, Atlases.Columns * Atlases.Rows);
-        _passes.RecordInvalidate(cmd, cells, total);
+        _passes.RecordInvalidate(list, cells, total);
     }
 
     /// <summary>
@@ -192,31 +200,25 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// light. Surfaces lit from the probes in this same command buffer, and in later ones, wait for it.
     /// Allocates nothing.
     /// </summary>
-    public void RecordBlend(CommandBuffer cmd, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
+    public void RecordBlend(CommandList list, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
     {
-        ArgumentNullException.ThrowIfNull(batch);
-        if (batch.Count == 0)
-        {
-            return;
-        }
-
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(batch.Count, Atlases.StagingSlots);
-        var api = _device.Context.Api;
-
-        // ids is two ints per probe, and StagingSlots keeps it well under CmdUpdateBuffer's 65,536 bytes.
-        int count = batch.Count;
-        int* ids = stackalloc int[count * 2];
-        Atlases.PackIds(batch, ids);
-
-        // The last blend may still be reading the ids.
-        api.MemoryBarrier(cmd,
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageReadBit),
-            (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
-        api.CmdUpdateBuffer(cmd, Atlases.Ids.Handle, 0, (ulong)(count * 8), ids);
-
         // The layer waits for the ids, the folds or copies that filled the staging slots and anything still reading
         // the atlases, and the draws that read them after wait for the blend.
-        _passes.RecordBlend(cmd, count, alpha, snap);
+        if (Atlases.WriteIds(_device.Gpu.Native(list), batch))
+        {
+            _passes.RecordBlend(list, batch.Count, alpha, snap);
+        }
+    }
+
+    /// <summary>Blends as the frame does, into a command buffer of its own, for the probe test hooks.</summary>
+    public void RecordBlend(CommandBuffer cmd, IReadOnlyList<ProbeId> batch, float alpha, float snap = 0f)
+    {
+        if (Atlases.WriteIds(cmd, batch))
+        {
+            var list = _passes.Scratch();
+            _passes.RecordBlend(list, batch.Count, alpha, snap);
+            _device.Gpu.Bridge.Play(list, cmd);
+        }
     }
 
     public void Dispose()

@@ -158,11 +158,11 @@ internal sealed unsafe class FrameRecorder(
         var (lights, timer) = (parts.SceneLighting, parts.FrameStages.GpuTimer);
 
         // After the lights' tiles, which the probes' captures read for point and spot light shadows.
-        lights.LightProbes.Record(Native(list), frameSet, draws.Scene, instances, draws.Traced);
+        lights.LightProbes.Record(list, frameSet, draws.Scene, instances, draws.Traced);
         timer.Mark(list);
 
         // After the light probes, whose light the capture's surfaces take.
-        lights.FrameReflectionCapture.Record(Native(list), frameSet, draws.Scene, instances);
+        lights.FrameReflectionCapture.Record(list, frameSet, draws.Scene, instances);
         timer.Mark(list);
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.

@@ -110,8 +110,35 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
         CascadesWritten = false;
     }
 
-    /// <summary>Writes each probe's layer and slot into <paramref name="ids"/>, two ints a probe, and notes when a cascade is written.</summary>
-    public void PackIds(IReadOnlyList<ProbeId> batch, int* ids)
+    /// <summary>
+    /// Writes each probe's layer and slot into <see cref="Ids"/>, two ints a probe, for the blend to read, and notes when
+    /// a cascade is written. Returns false for an empty batch, which writes and blends nothing.
+    /// </summary>
+    public bool WriteIds(CommandBuffer cmd, IReadOnlyList<ProbeId> batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Count == 0)
+        {
+            return false;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(batch.Count, StagingSlots);
+
+        // ids is two ints per probe, and StagingSlots keeps it well under CmdUpdateBuffer's 65,536 bytes.
+        int count = batch.Count;
+        int* ids = stackalloc int[count * 2];
+        PackIds(batch, ids);
+
+        // The last blend may still be reading the ids.
+        var api = _context.Api;
+        api.MemoryBarrier(cmd,
+            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageReadBit),
+            (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
+        api.CmdUpdateBuffer(cmd, Ids.Handle, 0, (ulong)(count * 8), ids);
+        return true;
+    }
+
+    private void PackIds(IReadOnlyList<ProbeId> batch, int* ids)
     {
         for (int i = 0; i < batch.Count; i++)
         {
