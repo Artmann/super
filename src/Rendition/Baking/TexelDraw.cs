@@ -204,8 +204,10 @@ internal sealed unsafe class TexelDraw : IDisposable
         _pipeline?.Destroy();
 
         // Only position, normal and the second UVs: attributes 0, 1 and 6 of the scene's vertex layout.
-        var all = SceneDraws.VertexAttributes;
-        VertexInputAttributeDescription[] attributes = [all[0], all[1], all[6]];
+        var vertices = SceneDraws.Reading(0, 1, 6);
+        var bindings = new VertexInputBindingDescription[vertices.Length];
+        var attributes = new VertexInputAttributeDescription[VulkanStates.AttributeCount(vertices)];
+        VulkanStates.Fill(vertices, bindings, attributes);
         Format[] formats = [VulkanFormats.Of(BakeGpu.PositionFormat), VulkanFormats.Of(BakeGpu.NormalFormat), VulkanFormats.Of(BakeGpu.NormalFormat)];
         _pipeline = PipelineFactory.Create(_context, new PipelineDescription
         {
@@ -213,7 +215,7 @@ internal sealed unsafe class TexelDraw : IDisposable
             FragmentShader = "bake_texels.frag",
             Layout = _layout,
             ColorFormats = formats,
-            VertexBindings = SceneDraws.VertexBindings,
+            VertexBindings = bindings,
             VertexAttributes = attributes,
             CullMode = CullModeFlags.None,
             Samples = conservative ? SampleCountFlags.Count1Bit : _tiles.SampleCount(),

@@ -66,7 +66,7 @@ internal sealed class TransparentPass : IDisposable
         _images[4] = (EnvironmentNames[4], sky.Probes.Cubes.View);
         _images[5] = (EnvironmentNames[5], sky.Environment.Background);
 
-        _list = new SceneList(device, frame, resources, _environmentLayout);
+        _list = new SceneList(device.Gpu, frame, resources, _environmentLayout);
 
         // Shaded as it is drawn, blended over what is behind it, tested against depth but not writing it.
         _pipelines.Add(_list.Make(new RenderPipelineDescription

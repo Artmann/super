@@ -101,6 +101,7 @@ internal sealed unsafe class VulkanPipelines : IDisposable
             VertexAttributes = attributes,
             DepthFormat = depth is { } state ? VulkanFormats.Of(state.Format) : Format.Undefined,
             CullMode = VulkanStates.Of(description.Cull),
+            ViewMask = description.Views > 1 ? (1u << description.Views) - 1 : 0,
             Given = new GivenStates(description.Overrides.ToArray(), depth is { } test ? (VulkanStates.Of(test.Compare), test.Write) : null),
         });
         return new PipelineId(Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, owned, shaders, constantStages)));

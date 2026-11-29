@@ -54,7 +54,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         Target = CreateTarget();
         Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
 
-        _list = new SceneList(device, frame, resources);
+        _list = new SceneList(device.Gpu, frame, resources);
         var (shaded, solid) = CreatePipelines(gpu, _list);
         _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
     }

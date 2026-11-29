@@ -33,7 +33,7 @@ internal sealed class GBufferPass : IDisposable
         _gpu = device.Gpu;
         _targets = new GBufferTargets(device.Gpu);
 
-        _list = new SceneList(device, frame, resources);
+        _list = new SceneList(device.Gpu, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
         _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
 

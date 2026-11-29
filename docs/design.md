@@ -5146,7 +5146,7 @@ Every target's format is a `GpuFormat` as well. `RenderTarget.Format` holds one,
 such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat`, `OcclusionTargets.BounceFormat` and the bakers'
 `BakeGpu.PositionFormat`, name the layer's formats. A render target is a depth target when its format is
 `Depth32Float`. The code that still talks to Vulkan turns them into Vulkan's formats with `VulkanFormats.Of`: the bakers' raw
-targets, the mip and cube views made by hand, and the probe captures' multiview pipelines, which the layer can't describe yet.
+targets, and the mip and cube views made by hand.
 
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
@@ -5268,6 +5268,9 @@ which stays Vulkan for the probe tracer, the trace debug view and the probe test
 finds the probe faces' image from `ProbeFaces.Color` itself.
 In stage 1g5m `GpuTexture` came off it: it no longer keeps its image and view handles, and the
 bindless table, the one reader of them, takes the view's handle from the bridge.
+In stage 1g5n `SceneList` and `SceneDraws` came off it: the probe captures' multiview pipeline is
+made by the layer, with `RenderPipelineDescription.Views`, so the list no longer builds one by hand,
+and the bakers' texel draw turns `SceneDraws.Reading` into Vulkan's vertex input itself.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5314,11 +5317,10 @@ its solid and depth-drawn variants are the same shader with `Overrides = [0]`, t
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
 probe captures add 16 bytes for the probe. The layer builds its pipelines through
-`PipelineFactory`, so live shader reload still reaches them. The one thing it can't make is the
-captures' multiview pipeline, which draws six faces at once; WebGPU has no multiview, so
-`SceneList.Adopt` builds that one by hand on a layout of the list's groups and adopts it, and
-without multiview, as in the browser, the captures' face-a-pass pipelines are made by the
-layer. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
+`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws six faces at once, is
+made by the layer too: `RenderPipelineDescription.Views` says how many layers each draw renders
+to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
+in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
 fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
 
 The shadows begin and end their passes through the layer, depth alone. The cascades' maps, the

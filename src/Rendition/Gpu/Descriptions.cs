@@ -157,6 +157,12 @@ internal readonly ref struct RenderPipelineDescription
 
     /// <inheritdoc cref="ComputePipelineDescription.Groups"/>
     public ReadOnlySpan<GroupLayoutId> Groups { get; init; }
+
+    /// <summary>
+    /// How many layers, from the pass's first, each draw renders to at once, with multiview; 0 or 1 is one. Only for
+    /// a device whose <see cref="GpuDevice.Multiview"/> is true, which WebGPU never is, and only in a pass over as many.
+    /// </summary>
+    public int Views { get; init; }
 }
 
 /// <summary>A pipeline that runs one compute shader.</summary>
