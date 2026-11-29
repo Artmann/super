@@ -21,7 +21,7 @@ public sealed partial class NormalMapShaderTests
     /// not a normal map: RGBA8 from the baker or BC7 once cooked, both of which keep blue.
     /// </summary>
     private static readonly (string Shader, string Line)[] ReadingFullDirections =
-        [("src/Rendition/Shaders/surface.glsl", "nonuniformEXT(inLightmap.y)")];
+        [("src/Rendition/Shaders/surface.glsl", "LIGHTMAP_BYTE_PAGE(inLightmap.y)")];
 
     [GeneratedRegex(@"\.(xyz|rgb)\s*\*\s*2\.0\s*-\s*1\.0")]
     private static partial Regex DecodesXyz();

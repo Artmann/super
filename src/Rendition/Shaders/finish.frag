@@ -9,8 +9,15 @@ layout(location = 0) in vec2 inUv;
 layout(set = 1, binding = 0) uniform sampler2D sourceTexture;
 layout(set = 1, binding = 1) uniform sampler2D heldTexture;
 
-// The renderer's textures, for the screen effects' paper.
+// The renderer's textures, for the screen effects' paper. The web has no arrays of bindings, so there it binds the
+// paper alone.
+#ifdef SUPER_WEB
+layout(set = 2, binding = 0) uniform sampler2D paperTexture;
+#define PAPER_TEXTURE(paper) paperTexture
+#else
 layout(set = 2, binding = 0) uniform sampler2D textures[];
+#define PAPER_TEXTURE(paper) textures[paper]
+#endif
 
 // Must match TransitionConstants in Passes/TransitionConstants.cs.
 #include "constants.glsl"
@@ -107,8 +114,8 @@ float edgeMask(vec2 uv) {
 vec3 screenEffects(vec3 color) {
     int paper = int(frame.screenCanvas.w);
     if (paper >= 0) {
-        float tile = frame.screenCanvas.z > 0.0 ? frame.screenCanvas.z : float(textureSize(textures[paper], 0).x);
-        vec3 grain = texture(textures[paper], gl_FragCoord.xy / tile).rgb;
+        float tile = frame.screenCanvas.z > 0.0 ? frame.screenCanvas.z : float(textureSize(PAPER_TEXTURE(paper), 0).x);
+        vec3 grain = texture(PAPER_TEXTURE(paper), gl_FragCoord.xy / tile).rgb;
         color *= mix(vec3(1.0), grain, frame.screenCanvas.y);
     }
 

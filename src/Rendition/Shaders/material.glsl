@@ -15,8 +15,11 @@ const float GHOST_GLOW = 0.35;
 
 #include "material_data.glsl"
 
+#ifndef SUPER_WEB
 layout(set = 1, binding = 0) uniform sampler2D textures[];
 layout(set = 1, binding = 2) uniform sampler2DArray textureArrays[];
+#endif
+#include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
     Material materials[];
 };
