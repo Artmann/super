@@ -2473,8 +2473,8 @@ line of probes waiting for a capture, and the blur. `Renderer.Reflections.Add` t
 cube and puts the probe at the back of the line; `Reflections.Update` puts it in line
 again with a new placement, keeping its place if it's already waiting. The array starts with
 room for 8 and doubles, up to 64 (`ReflectionProbeOrder.MaxProbes`), when a probe is added
-with no cube free. Growing waits for the GPU, copies every cube into the bigger array so
-each probe keeps its place, and the renderer makes the lighting group and glass's environment group again with
+with no cube free. Growing waits for the GPU, copies every cube into the bigger array with the layer's
+`CommandList.Copy`, a mip at a time, so each probe keeps its place, and the renderer makes the lighting group and glass's environment group again with
 the new view. A probe keeps its cube until `Reflections.Remove` frees it for the next one
 added, so removing one leaves the rest as they are, and `Reflections.Clear` frees them all.
 
@@ -5282,6 +5282,8 @@ and its ground maps are textures of the layer, so nothing of the grass names Vul
 In stage 1g5t `SkyAtmosphere` and `EnvironmentMap` came off it: the sky's tables no longer go to `General` by hand, since the layer
 rests a texture only compute writes there when it makes it, and the environment's sampler is the layer's, so the bakers and the
 probes take its raw handle through the bridge and the kit.
+In stage 1g5u `ProbeCubes` came off it: the array is made with `TextureUsage.Sampled`, so it rests ready to sample with no
+raw layout, and it grows by a layer copy recorded like a frame.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5446,7 +5448,9 @@ can't tell the two apart.
 
 A render target or storage texture is moved to its resting layout as it is made, with
 `SubmitAndWait`, so a pass can sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or
-`General` when it is storage but not a render target. The wait is its own submit, so depth of
+`General` when it is storage but neither a render target nor `TextureUsage.Sampled`. `Sampled` is for a
+storage texture that shaders mostly sample, such as the reflection probes' cubes, which the blur writes a level of at a
+time: it rests ready to sample, and a group that writes it moves it to `General` and back. The wait is its own submit, so depth of
 field can still make its layers while a frame is being recorded. Any other texture is only ever
 filled by writes, and waiting would stall a game that makes textures during play, so its first
 move waits in `VulkanWrites` and rides the next recording, ahead of its writes.

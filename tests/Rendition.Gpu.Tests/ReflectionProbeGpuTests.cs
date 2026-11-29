@@ -109,26 +109,31 @@ public sealed class ReflectionProbeGpuTests(GpuFixture gpu)
     }
 
     [Fact]
-    public void A_probe_keeps_its_picture_when_the_array_grows_past_eight()
+    public void A_probe_keeps_its_picture_when_the_array_grows()
     {
         int errors = gpu.ValidationErrors;
         using var scene = new Scene(gpu);
         try
         {
-            Place(scene, Probe(RoomMin, RoomMax), scene.RedWall);
-
-            // Eight more, in small boxes off to the side, so the ninth probe needs a bigger array. The red probe isn't
-            // captured again, so it keeps its picture only if the array's copy keeps it.
-            for (int i = 0; i < 8; i++)
+            // The renderer is shared, so an earlier test may have grown the array already. Fill it however big it is:
+            // probes in small boxes off to the side, the red one in its last cube, then one more, which needs a bigger
+            // array. The red probe isn't captured again, so it keeps its picture only if the copy keeps every cube.
+            int capacity = gpu.Renderer.Reflections.Capacity;
+            for (int i = 0; i < capacity; i++)
             {
-                var corner = new Vector3(20f + 2f * i, 0f, 0f);
-                Place(scene, new ReflectionProbe { Position = corner + Vector3.One * 0.5f, BoxMin = corner, BoxMax = corner + Vector3.One }, scene.BlueWall);
+                if (i == capacity - 1)
+                {
+                    Place(scene, Probe(RoomMin, RoomMax), scene.RedWall);
+                    continue;
+                }
+
+                PlaceAside(scene, i);
             }
 
+            PlaceAside(scene, capacity);
             var reflected = Mirror(scene, scene.BlueWall);
 
-            Assert.Equal(8, Rendition.Vulkan.ProbeCubes.FirstCapacity);
-            Assert.Equal(9, gpu.Renderer.Reflections.Count);
+            Assert.True(gpu.Renderer.Reflections.Capacity > capacity, $"The array of {capacity} didn't grow.");
             Assert.True(Redness(reflected) > 40f, $"The mirror is {TestPixels.Show(reflected)} after the array grew.");
             Assert.Equal(errors, gpu.ValidationErrors);
         }
@@ -145,11 +150,12 @@ public sealed class ReflectionProbeGpuTests(GpuFixture gpu)
         using var scene = new Scene(gpu);
         try
         {
+            // Enough probes after the first to fill the array however big an earlier test left it, and one more.
+            int capacity = gpu.Renderer.Reflections.Capacity;
             var first = Place(scene, Probe(RoomMin, RoomMax), scene.RedWall);
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < capacity; i++)
             {
-                var corner = new Vector3(20f + 2f * i, 0f, 0f);
-                Place(scene, new ReflectionProbe { Position = corner + Vector3.One * 0.5f, BoxMin = corner, BoxMax = corner + Vector3.One }, scene.RedWall);
+                PlaceAside(scene, i);
             }
 
             // The array grew, so the first probe's cube has new views; its blur must write into those, not the old ones.
@@ -157,7 +163,7 @@ public sealed class ReflectionProbeGpuTests(GpuFixture gpu)
             Settle(scene, first, scene.BlueWall);
             var reflected = Mirror(scene, scene.BlueWall);
 
-            Assert.Equal(9, gpu.Renderer.Reflections.Count);
+            Assert.True(gpu.Renderer.Reflections.Capacity > capacity, $"The array of {capacity} didn't grow.");
             Assert.True(Redness(reflected) < -40f, $"The mirror is {TestPixels.Show(reflected)} after the grown array's probe was captured again.");
             Assert.Equal(errors, gpu.ValidationErrors);
         }
@@ -221,6 +227,13 @@ public sealed class ReflectionProbeGpuTests(GpuFixture gpu)
     };
 
     // Adds a probe and draws frames with the wall given until its picture is taken.
+    // A probe of the blue wall in a small box off to the side, the given number along, out of the mirror's sight.
+    private void PlaceAside(Scene scene, int index)
+    {
+        var corner = new Vector3(20f + 2f * index, 0f, 0f);
+        Place(scene, new ReflectionProbe { Position = corner + Vector3.One * 0.5f, BoxMin = corner, BoxMax = corner + Vector3.One }, scene.BlueWall);
+    }
+
     private ReflectionProbeHandle Place(Scene scene, in ReflectionProbe probe, DrawItem[] wall)
     {
         var handle = gpu.Renderer.Reflections.Add(probe);

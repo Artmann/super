@@ -192,7 +192,7 @@ internal sealed record class VulkanTexture(Image Image, GpuAllocation Allocation
     /// Where the image waits between passes: where its maker said, or, for one only compute writes, where compute can
     /// write it.
     /// </summary>
-    public ImageLayout Resting => Rests ?? (Description.Usage.HasFlag(TextureUsage.Storage) && !Description.Usage.HasFlag(TextureUsage.RenderTarget)
+    public ImageLayout Resting => Rests ?? (Description.Usage.HasFlag(TextureUsage.Storage) && (Description.Usage & (TextureUsage.RenderTarget | TextureUsage.Sampled)) == 0
         ? ImageLayout.General
         : ImageLayout.ShaderReadOnlyOptimal);
 }

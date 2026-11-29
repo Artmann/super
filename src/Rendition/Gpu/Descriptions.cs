@@ -193,6 +193,12 @@ internal enum TextureUsage
     CopySource = 4,
 
     CopyDestination = 8,
+
+    /// <summary>
+    /// Sampled by shaders between the compute passes that write it, so a <see cref="Storage"/> texture with it rests
+    /// ready to sample, and a pass that writes it moves it to where compute writes and back. Every texture can be sampled.
+    /// </summary>
+    Sampled = 16,
 }
 
 /// <summary>

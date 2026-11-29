@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -11,7 +10,7 @@ namespace Rendition.Vulkan;
 /// <see cref="ReflectionProbeOrder.MaxProbes"/>, keeping every cube in its place. It rests ready to sample, and the blur
 /// moves a level to General while it writes it.
 /// </summary>
-internal sealed unsafe class ProbeCubes : IDisposable
+internal sealed class ProbeCubes : IDisposable
 {
     public const uint FaceSize = 128;
 
@@ -31,8 +30,6 @@ internal sealed unsafe class ProbeCubes : IDisposable
 
     /// <summary>How many cubes the array holds.</summary>
     public int Capacity { get; private set; }
-
-    public Image Image { get; private set; }
 
     /// <summary>Makes the array, every cube ready to sample from the start, captured or not.</summary>
     public ProbeCubes(VulkanContext context, VulkanGpu gpu)
@@ -58,9 +55,7 @@ internal sealed unsafe class ProbeCubes : IDisposable
 
         int capacity = Math.Min(Capacity * 2, ReflectionProbeOrder.MaxProbes);
         var texture = CreateTexture(capacity);
-        var (old, image) = (Image, _gpu.Bridge.ImageOf(texture));
-        uint oldLayers = (uint)Capacity * 6;
-        _context.SubmitAndWait(cmd => RecordCopy(cmd, old, image, oldLayers, (uint)capacity * 6));
+        _gpu.RecordLikeAFrame(_context, list => RecordCopy(list, _texture, texture));
 
         _gpu.Destroy(_texture);
         _texture = texture;
@@ -70,48 +65,24 @@ internal sealed unsafe class ProbeCubes : IDisposable
 
     public void Dispose() => _gpu.Destroy(_texture);
 
-    // Copies every mip of the old cubes into the front of the new array, and leaves the whole new array ready to sample.
-    private void RecordCopy(CommandBuffer cmd, Image old, Image image, uint oldLayers, uint layers)
+    // Copies every mip of the old cubes into the front of the new array. The layer moves both for the copy and back to rest.
+    private void RecordCopy(CommandList list, TextureId old, TextureId texture)
     {
-        var api = _context.Api;
-        api.Transition(cmd, new ImageTransition(old, ImageAspectFlags.ColorBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal) { MipCount = Mips, LayerCount = oldLayers },
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
-        api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit,
-            ImageLayout.Undefined, ImageLayout.TransferDstOptimal) { MipCount = Mips, LayerCount = layers },
-            (PipelineStageFlags2.None, AccessFlags2.None),
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit));
-
-        var regions = stackalloc ImageCopy[Mips];
+        int layers = Capacity * 6;
         for (int mip = 0; mip < Mips; mip++)
         {
-            uint size = FaceSize >> mip;
-            regions[mip] = new ImageCopy
-            {
-                SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)mip, 0, oldLayers),
-                DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)mip, 0, oldLayers),
-                Extent = new Extent3D(size, size, 1),
-            };
+            int size = (int)FaceSize >> mip;
+            list.Copy(new TextureCopy(old, mip, 0, 0, size, size, 0, layers), new TextureCopy(texture, mip, 0, 0, size, size, 0, layers));
         }
-
-        api.CmdCopyImage(cmd, old, ImageLayout.TransferSrcOptimal, image, ImageLayout.TransferDstOptimal, Mips, regions);
-        api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit,
-            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal) { MipCount = Mips, LayerCount = layers },
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
     // The blur writes a level as storage, but the cubes rest sampled, as the lighting reads them.
-    private TextureId CreateTexture(int capacity) => _gpu.Bridge.CreateTexture(
+    private TextureId CreateTexture(int capacity) => _gpu.CreateTexture(
         new TextureDescription((int)FaceSize, (int)FaceSize, GpuFormat.Rgba16Float,
-            TextureUsage.Storage | TextureUsage.CopySource | TextureUsage.CopyDestination) { Layers = capacity * 6, Mips = Mips, Cube = true },
-        ImageLayout.ShaderReadOnlyOptimal);
+            TextureUsage.Storage | TextureUsage.Sampled | TextureUsage.CopySource | TextureUsage.CopyDestination) { Layers = capacity * 6, Mips = Mips, Cube = true });
 
     private void CreateViews()
     {
-        var bridge = _gpu.Bridge;
-        Image = bridge.ImageOf(_texture);
         View = _gpu.CreateView(_texture, new ViewDescription { Cube = true });
         for (int cube = 0; cube < Capacity; cube++)
         {
