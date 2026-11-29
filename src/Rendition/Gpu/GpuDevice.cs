@@ -39,6 +39,20 @@ internal abstract class GpuDevice : IDisposable
     /// <summary>Destroys the buffer at once: wait for the frames that used it first. A write still waiting is dropped.</summary>
     public abstract void Destroy(BufferId buffer);
 
+    /// <summary>
+    /// The bytes of a buffer made with <see cref="BufferUsage.CpuWrites"/>, which the CPU writes in place, for as long as
+    /// the buffer lives. Only the bytes marked with <see cref="MarkWritten"/> are sure to reach the GPU, and the GPU must
+    /// be done with the buffer before the CPU writes it again, so a frame writes only its own slot of a ring.
+    /// </summary>
+    public abstract Span<byte> Mapped(BufferId buffer);
+
+    /// <summary>
+    /// Marks <paramref name="length"/> bytes from <paramref name="offset"/> of a <see cref="Mapped"/> buffer as written,
+    /// so they reach the GPU, as they stand then, before the next work submitted. Mark before or after writing them, as
+    /// long as it is before that submit. The offset and length are whole 4-byte words that fit; otherwise it throws.
+    /// </summary>
+    public abstract void MarkWritten(BufferId buffer, long offset, long length);
+
     public abstract SamplerId CreateSampler(in SamplerDescription description);
 
     /// <summary>A compiled shader from the shaders folder, such as <c>tonemap.frag</c>, with the names of its bindings.</summary>

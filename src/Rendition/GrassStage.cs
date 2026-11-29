@@ -141,9 +141,8 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
 
         _targets ??= new GrassTargets((context, stores.Gpu), stores.Kit.NearestSampler, _pipelines.Sets);
         int slot = stores.Ring.Index;
-        Unsafe.Write(_targets.Uniforms(slot), _plan.Uniforms);
-        var tiles = _plan.Tiles;
-        tiles.CopyTo(new Span<GrassTile>(_targets.Tiles(slot), tiles.Length));
+        _targets.Uniforms(slot).Write(_plan.Uniforms);
+        _targets.Tiles(slot).Write<GrassTile>(0, _plan.Tiles);
     }
 
     /// <summary>

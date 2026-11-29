@@ -53,7 +53,7 @@ internal sealed unsafe class VolumetricFogVolume : IDisposable
         var (context, gpu) = device;
         _gpu = gpu;
         _sets = new FogInjectSets(context, linearSampler, FogVolumeBuffers.Binding);
-        _volumes = new FogVolumeBuffers(context, _sets.Sets);
+        _volumes = new FogVolumeBuffers(device, _sets.Sets);
         _passes = (
             new ComputePass(gpu, "volumetric_inject.comp", [frameSetLayout, _sets.Layout]),
             new ComputePass(gpu, "volumetric_integrate.comp", [frameSetLayout, _sets.Layout]));

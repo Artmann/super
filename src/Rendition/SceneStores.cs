@@ -19,7 +19,7 @@ internal sealed class SceneStores
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
         Kit = new DescriptorKit(Context);
         Gpu = new VulkanGpu(Context);
-        Frames = new FrameSlots(Context, Kit);
+        Frames = new FrameSlots(Context, Kit, Gpu);
         Resources = new ResourceTable(Context, Gpu);
         Retired = new RetiredResources(Ring, Meshes, Resources);
         if (Context.CanTrace)
@@ -84,15 +84,15 @@ internal sealed class SceneStores
 
     /// <summary>
     /// Frees the GPU layer, the bindless table, the meshes, the frame slots and the shared samplers, but not the
-    /// device. The passes go first, so nothing drawn through the layer is left, and the table and the meshes before the
-    /// layer, as their textures and buffers are the layer's.
+    /// device. The passes go first, so nothing drawn through the layer is left, and the table, the meshes and the frame
+    /// slots before the layer, as their textures and buffers are the layer's.
     /// </summary>
     public void DisposeStores()
     {
         Resources.Dispose();
         Meshes.Dispose();
-        Gpu.Dispose();
         Frames.Dispose();
+        Gpu.Dispose();
         Kit.Dispose();
     }
 }

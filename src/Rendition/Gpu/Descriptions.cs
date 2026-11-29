@@ -204,6 +204,14 @@ internal enum BufferUsage
 
     /// <summary>Copied into, which <see cref="GpuDevice.WriteBuffer"/> needs.</summary>
     CopyDestination = 64,
+
+    /// <summary>
+    /// Written by the CPU in place, through <see cref="GpuDevice.Mapped"/>, such as a frame's slot of a ring the CPU
+    /// fills every frame. Vulkan maps it; WebGPU has no buffer both mapped and read by shaders, so there the CPU fills a
+    /// copy, and the bytes marked with <see cref="GpuDevice.MarkWritten"/> go with <c>queue.writeBuffer</c>. Not with
+    /// <see cref="CopyDestination"/>.
+    /// </summary>
+    CpuWrites = 128,
 }
 
 /// <summary>A buffer of <see cref="Size"/> bytes in the GPU's own memory.</summary>

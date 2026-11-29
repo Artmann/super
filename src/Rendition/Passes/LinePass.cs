@@ -28,7 +28,7 @@ internal sealed unsafe class LinePass : IDisposable
     public LinePass((VulkanContext Context, VulkanGpu Gpu) device, GpuFormat targetFormat, int framesInFlight)
     {
         _gpu = device.Gpu;
-        _buffers = new FrameBuffers(device, framesInFlight, FirstCapacity * sizeof(LineDraw), BufferUsageFlags.VertexBufferBit);
+        _buffers = new FrameBuffers(device.Gpu, framesInFlight, FirstCapacity * sizeof(LineDraw), BufferUsage.Vertex);
         _depth = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
         // Each line is one instance of the vertex buffer, blended over the picture.
@@ -76,7 +76,7 @@ internal sealed unsafe class LinePass : IDisposable
             _buffers.Grow(frameIndex, (long)capacity * sizeof(LineDraw));
         }
 
-        lines.CopyTo(_buffers.Items<LineDraw>(frameIndex, capacity));
+        _buffers.Write<LineDraw>(frameIndex, lines);
     }
 
     /// <summary>Draws the lines uploaded last over <paramref name="target"/>, keeping what it holds, or does nothing when there are none.</summary>

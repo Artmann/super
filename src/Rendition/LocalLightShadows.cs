@@ -57,11 +57,14 @@ internal sealed unsafe class LocalLightShadows
         _lights.Prepare(
             _switches.DrawnLocalLights(view),
             (view.View, view.Projection, (int)scene.Height),
-            new Span<GpuLocalLight>(frame.Lights.Mapped, LocalLight.MaxPerFrame),
-            new Span<GpuShadowTile>(frame.ShadowTiles.Mapped, LocalLights.MaxTiles),
+            frame.Lights.Items<GpuLocalLight>(0, LocalLight.MaxPerFrame),
+            frame.ShadowTiles.Items<GpuShadowTile>(0, LocalLights.MaxTiles),
             shadows: !_switches.Off.HasFlag(RenderEffects.LightShadows),
             maskChannels: sorting.MaskChannels,
             cover: probes.Count > 0 ? (probes.NearDepth, probes.FarDepth) : null);
+        // The lights the view sees, then the ones only the probes see.
+        frame.Lights.Mark(0, (long)_lights.ProbeLightCount * sizeof(GpuLocalLight));
+        frame.ShadowTiles.Mark(0, (long)_lights.TileCount * sizeof(GpuShadowTile));
         ClustersNeeded = _lights.LightCount > 0 || probes.Count > 0;
         uniforms->CountBlock.LocalLightCount = _lights.LightCount;
         uniforms->ClusterBlock.Clusters = new Vector4(_lights.NearDepth, _lights.FarDepth, _lights.Parallel ? 1f : 0f, 0f);

@@ -21,8 +21,8 @@ internal sealed unsafe class GrassTargets : IDisposable
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly GpuBuffer[] _uniforms = new GpuBuffer[FrameRing.Count];
-    private readonly GpuBuffer[] _tiles = new GpuBuffer[FrameRing.Count];
+    private readonly CpuBuffer[] _uniforms = new CpuBuffer[FrameRing.Count];
+    private readonly CpuBuffer[] _tiles = new CpuBuffer[FrameRing.Count];
     private readonly BufferId _blades;
     private readonly RenderTarget _height;
     private readonly RenderTarget _info;
@@ -33,9 +33,8 @@ internal sealed unsafe class GrassTargets : IDisposable
         (_context, _gpu) = device;
         for (int i = 0; i < FrameRing.Count; i++)
         {
-            _uniforms[i] = GpuBuffer.CreateHostVisible(context, (ulong)sizeof(GrassUniforms), BufferUsageFlags.UniformBufferBit);
-            _tiles[i] = GpuBuffer.CreateHostVisible(
-                context, (ulong)(GrassField.MaxTiles * sizeof(GrassTile)), BufferUsageFlags.StorageBufferBit);
+            _uniforms[i] = CpuBuffer.Create(_gpu, sizeof(GrassUniforms), BufferUsage.Uniform);
+            _tiles[i] = CpuBuffer.Create(_gpu, (long)GrassField.MaxTiles * sizeof(GrassTile), BufferUsage.Storage);
         }
 
         _blades = _gpu.CreateBuffer(new BufferDescription(
@@ -64,11 +63,11 @@ internal sealed unsafe class GrassTargets : IDisposable
     /// <summary>The ground map's info.</summary>
     public ViewId Info { get; }
 
-    /// <summary>The mapped uniforms of <paramref name="slot"/>.</summary>
-    public void* Uniforms(int slot) => _uniforms[slot].Mapped;
+    /// <summary>The uniforms <paramref name="slot"/> writes.</summary>
+    public CpuBuffer Uniforms(int slot) => _uniforms[slot];
 
-    /// <summary>The mapped squares of <paramref name="slot"/>.</summary>
-    public void* Tiles(int slot) => _tiles[slot].Mapped;
+    /// <summary>The squares <paramref name="slot"/> writes.</summary>
+    public CpuBuffer Tiles(int slot) => _tiles[slot];
 
     // WebGPU can't write a buffer from inside an encoder, so each frame copies the arguments from this one.
     private static BufferId CreateArgsStart(VulkanGpu gpu)
@@ -96,8 +95,8 @@ internal sealed unsafe class GrassTargets : IDisposable
         var writes = stackalloc WriteDescriptorSet[6 * FrameRing.Count];
         for (int i = 0; i < FrameRing.Count; i++)
         {
-            uniforms[i] = new DescriptorBufferInfo(_uniforms[i].Handle, 0, _uniforms[i].Size);
-            tiles[i] = new DescriptorBufferInfo(_tiles[i].Handle, 0, _tiles[i].Size);
+            uniforms[i] = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_uniforms[i].Id).Handle, 0, (ulong)_uniforms[i].Size);
+            tiles[i] = new DescriptorBufferInfo(_gpu.Bridge.BufferOf(_tiles[i].Id).Handle, 0, (ulong)_tiles[i].Size);
             var set = sets[i];
             writes[6 * i] = Descriptors.BufferWrite(set, 0, &uniforms[i], DescriptorType.UniformBuffer);
             writes[6 * i + 1] = Descriptors.BufferWrite(set, 1, &tiles[i]);

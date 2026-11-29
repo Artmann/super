@@ -10,6 +10,12 @@ namespace Rendition.Gpu.Vulkan;
 /// </summary>
 internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<AdoptedBuffer> table) : IDisposable
 {
+    /// <summary>
+    /// The buffers the CPU writes in place. When validation is on, the CPU writes copies of its own and only marked
+    /// bytes reach the GPU, as on the web.
+    /// </summary>
+    public VulkanMapped Mapped { get; } = new(context.Validation is not null);
+
     private readonly record struct Made(GpuBuffer Buffer, BufferUsage Usage);
 
     private readonly record struct Pending(int Id, GpuBuffer Staging, ulong Offset);
@@ -25,9 +31,24 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// <summary>A buffer in the GPU's own memory, with <paramref name="extra"/> usage for Vulkan-only code such as tracing.</summary>
     public BufferId Create(in BufferDescription description, BufferUsageFlags extra = 0)
     {
-        var buffer = new GpuBuffer(context, (ulong)description.Size, UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
+        bool cpuWrites = description.Usage.HasFlag(BufferUsage.CpuWrites);
+        if (cpuWrites && description.Usage.HasFlag(BufferUsage.CopyDestination))
+        {
+            throw new ArgumentException(
+                "A buffer the CPU writes in place is not also copied into: make it with BufferUsage.CpuWrites or BufferUsage.CopyDestination.",
+                nameof(description));
+        }
+
+        var buffer = cpuWrites
+            ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, UsageOf(description.Usage) | extra)
+            : new GpuBuffer(context, (ulong)description.Size, UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
         int id = table.Add(new AdoptedBuffer(buffer.Handle, description.Size));
         _made[id] = new Made(buffer, description.Usage);
+        if (cpuWrites)
+        {
+            Mapped.Add(id, buffer);
+        }
+
         return new BufferId(id);
     }
 
@@ -72,6 +93,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     {
         var made = MadeOf(buffer);
         Drop(buffer);
+        Mapped.Remove(buffer.Value);
         _made.Remove(buffer.Value);
         table.Remove(buffer.Value);
         made.Buffer.Dispose();
@@ -83,6 +105,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// </summary>
     public void Record(CommandBuffer cmd, List<IDisposable> retire)
     {
+        Mapped.Send();
         if (_pending.Count == 0)
         {
             return;
@@ -113,6 +136,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// <summary>Runs every waiting write now, and waits for them.</summary>
     public void Flush()
     {
+        Mapped.Send();
         if (_pending.Count == 0)
         {
             return;
@@ -127,6 +151,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     {
         _pending.ForEach(pending => pending.Staging.Dispose());
         _pending.Clear();
+        Mapped.Dispose();
         foreach (var made in _made.Values)
         {
             made.Buffer.Dispose();

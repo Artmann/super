@@ -124,6 +124,161 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
         device.Destroy(buffer);
     }
 
+    [Fact]
+    public void A_mapped_buffer_reads_back_as_the_bytes_marked()
+    {
+        int errors = gpu.ValidationErrors;
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Mapped));
+        byte[] first = Pattern(Size);
+        byte[] second = [.. first.Reverse()];
+
+        first.CopyTo(device.Mapped(buffer));
+        device.MarkWritten(buffer, 0, Size);
+        device.Bridge.FlushWrites();
+        Assert.Equal(first, Read(device, buffer));
+
+        second.CopyTo(device.Mapped(buffer));
+        device.MarkWritten(buffer, 0, Size);
+        device.Bridge.FlushWrites();
+        Assert.Equal(second, Read(device, buffer));
+        device.Destroy(buffer);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Bytes_not_marked_do_not_reach_the_gpu_while_validation_is_on()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Mapped));
+        device.Mapped(buffer).Clear();
+        device.MarkWritten(buffer, 0, Size);
+        device.Bridge.FlushWrites();
+
+        byte[] pattern = Pattern(Size);
+        pattern.CopyTo(device.Mapped(buffer));
+        device.MarkWritten(buffer, 16, 16);
+        device.Bridge.FlushWrites();
+
+        byte[] bytes = Read(device, buffer);
+        Assert.Equal(new byte[16], bytes[..16]);
+        Assert.Equal(pattern[16..32], bytes[16..32]);
+        Assert.Equal(new byte[Size - 32], bytes[32..]);
+        device.Destroy(buffer);
+    }
+
+    [Fact]
+    public void Words_marked_one_at_a_time_in_two_buffers_in_turn_reach_the_gpu_and_the_gaps_do_not()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var first = device.CreateBuffer(new BufferDescription(Size, Mapped));
+        var second = device.CreateBuffer(new BufferDescription(Size, Mapped));
+        device.Mapped(first).Clear();
+        device.Mapped(second).Clear();
+        device.MarkWritten(first, 0, Size);
+        device.MarkWritten(second, 0, Size);
+        device.Bridge.FlushWrites();
+
+        byte[] pattern = Pattern(Size);
+        pattern.CopyTo(device.Mapped(first));
+        pattern.CopyTo(device.Mapped(second));
+        for (int word = 0; word < Size / 4; word++)
+        {
+            // The first buffer skips its sixth word, the second its tenth: neither may reach the GPU.
+            if (word != 5)
+            {
+                device.MarkWritten(first, word * 4, 4);
+            }
+
+            if (word != 9)
+            {
+                device.MarkWritten(second, word * 4, 4);
+            }
+        }
+
+        device.Bridge.FlushWrites();
+        Assert.Equal(WithGap(pattern, 5), Read(device, first));
+        Assert.Equal(WithGap(pattern, 9), Read(device, second));
+        device.Destroy(first);
+        device.Destroy(second);
+    }
+
+    // The pattern with one word left as zero.
+    private static byte[] WithGap(byte[] pattern, int word)
+    {
+        byte[] expected = [.. pattern];
+        Array.Clear(expected, word * 4, 4);
+        return expected;
+    }
+
+    [Fact]
+    public void Destroying_a_mapped_buffer_drops_what_was_marked()
+    {
+        int errors = gpu.ValidationErrors;
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Mapped));
+        device.MarkWritten(buffer, 0, Size);
+
+        device.Destroy(buffer);
+        device.Bridge.FlushWrites();
+
+        var error = Assert.Throws<ArgumentException>(() => device.Mapped(buffer));
+        Assert.Equal("A buffer is mapped only when it is made with BufferUsage.CpuWrites. (Parameter 'buffer')", error.Message);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Marking_bytes_past_the_end_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Mapped));
+
+        var error = Assert.Throws<ArgumentException>(() => device.MarkWritten(buffer, 48, 32));
+
+        Assert.Equal("32 bytes at 48 run past the end of a buffer of 64. (Parameter 'length')", error.Message);
+        device.Destroy(buffer);
+    }
+
+    [Fact]
+    public void Marking_bytes_not_in_whole_words_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Mapped));
+
+        var error = Assert.Throws<ArgumentException>(() => device.MarkWritten(buffer, 0, 6));
+
+        Assert.Equal(
+            "Written bytes are marked in whole 4-byte words, as WebGPU writes them, but 6 bytes at 0 were given. (Parameter 'offset')", error.Message);
+        device.Destroy(buffer);
+    }
+
+    [Fact]
+    public void Mapping_a_buffer_not_made_for_cpu_writes_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+        var buffer = device.CreateBuffer(new BufferDescription(Size, Written));
+
+        var error = Assert.Throws<ArgumentException>(() => device.MarkWritten(buffer, 0, Size));
+
+        Assert.Equal("A buffer is mapped only when it is made with BufferUsage.CpuWrites. (Parameter 'buffer')", error.Message);
+        device.Destroy(buffer);
+    }
+
+    [Fact]
+    public void A_buffer_written_in_place_and_copied_into_throws()
+    {
+        using var device = new VulkanGpu(gpu.Context);
+
+        var error = Assert.Throws<ArgumentException>(
+            () => device.CreateBuffer(new BufferDescription(Size, BufferUsage.CpuWrites | BufferUsage.CopyDestination)));
+
+        Assert.Equal(
+            "A buffer the CPU writes in place is not also copied into: make it with BufferUsage.CpuWrites or BufferUsage.CopyDestination. (Parameter 'description')",
+            error.Message);
+    }
+
+    private const BufferUsage Mapped = BufferUsage.CpuWrites | BufferUsage.CopySource;
+
     private static byte[] Pattern(int size) => [.. Enumerable.Range(0, size).Select(i => (byte)(i * 3 + 1))];
 
     // Copies the buffer through the layer into one the CPU reads.

@@ -876,6 +876,23 @@ Baking and tracing buffers stay Vulkan-only, and read a layer buffer's handle an
 - [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
 - [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: write static buffers through the GPU layer`.
 
+### Stage 1e5c, Task 1: Buffers the CPU writes every frame
+
+**Files:**
+- Create: `Gpu/CpuBuffer.cs`, `Gpu/Vulkan/VulkanMapped.cs`, `Gpu/Vulkan/VulkanPipelines.cs`
+- Modify: `Gpu/Descriptions.cs`, `Gpu/GpuDevice.cs`, `Gpu/Vulkan/VulkanGpu.cs`, `Gpu/Vulkan/VulkanBuffers.cs`, `Gpu/Vulkan/FrameBuffers.cs`, `FrameSlot.cs`, `FrameSlots.cs`, `SceneStores.cs`, `FrameCameras.cs`, `FrameUniformWriter.cs`, `LocalLightShadows.cs`, `ChunkRelight.cs`, `GrassTargets.cs`, `GrassStage.cs`, `Vulkan/InstanceBuffer.cs`, `Vulkan/FogVolumeBuffers.cs`, `Vulkan/VolumetricFogVolume.cs`, and the instanced passes and `ParticlePass`
+- Test: `tests/Rendition.Gpu.Tests/GpuLayerBufferGpuTests.cs`
+
+**Interfaces:**
+- `BufferUsage.CpuWrites` makes a buffer the CPU writes in place. `GpuDevice.Mapped(BufferId)` returns its bytes as a `Span<byte>`, and `MarkWritten(id, offset, length)` names the bytes written, in whole words that fit. Marked bytes go at the next submit as they stand then; on the web, through `queue.writeBuffer`.
+- With validation on, Vulkan writes a copy and sends only the marked bytes, as the web does.
+- `CpuBuffer.Create(gpu, size, usage)` with `Write`, `Items`, `Mark` and `Dispose`. `FrameBuffers(gpu, frames, bytes, usage)` with `Write(frame, items)` and `Grow`.
+
+- [ ] **Step 1: Write the failing tests** for mapped writes: marked bytes read back, unmarked bytes don't reach the GPU under validation, a destroyed buffer drops its marks, marks past the end or not in whole words throw, and per-word marks across two buffers in turn keep their gaps.
+- [ ] **Step 2: Move the writers** to `CpuBuffer` and `FrameBuffers`, then run the GPU subset. Prove the coalescing can fail by dropping its buffer check and by letting it bridge a gap.
+- [ ] **Step 3: Run the fast tests, the full GPU suite, Roe and the shots.** Expected: shots as before with 0 validation messages.
+- [ ] **Step 4: Commit and open the pull request.** The commit is `refactor: write frame buffers through the GPU layer`.
+
 ---
 
 ## Stage 0 findings

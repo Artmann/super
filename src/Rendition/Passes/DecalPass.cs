@@ -31,7 +31,7 @@ internal sealed unsafe class DecalPass : IDisposable
     {
         _gpu = device.Gpu;
         _resources = resources;
-        _buffers = new FrameBuffers(device, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsageFlags.VertexBufferBit);
+        _buffers = new FrameBuffers(device.Gpu, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
         _targets = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
         _baseColor = new AdoptedTarget(_gpu);
         _normal = new AdoptedTarget(_gpu);
@@ -95,7 +95,7 @@ internal sealed unsafe class DecalPass : IDisposable
 
     /// <summary>Copies the prepared decals to the buffer of the given frame in flight, which the GPU must be done with.</summary>
     public void Upload(int frameIndex) =>
-        _packed.AsSpan(0, Count).CopyTo(_buffers.Items<GpuDecal>(frameIndex, DecalBatch.MaxDecals));
+        _buffers.Write<GpuDecal>(frameIndex, _packed.AsSpan(0, Count));
 
     /// <summary>
     /// Draws the uploaded decals over the base colour and normal targets, which must be ready to

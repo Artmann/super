@@ -27,8 +27,8 @@ internal sealed unsafe class GridOverlayPass : IDisposable
     {
         _gpu = device.Gpu;
         _buffers = (
-            new FrameBuffers(device, framesInFlight, GridOverlayBatch.MaxOverlays * sizeof(GpuGridOverlay), BufferUsageFlags.StorageBufferBit),
-            new FrameBuffers(device, framesInFlight, GridOverlayBatch.MaxCellWords * sizeof(uint), BufferUsageFlags.StorageBufferBit));
+            new FrameBuffers(device.Gpu, framesInFlight, GridOverlayBatch.MaxOverlays * sizeof(GpuGridOverlay), BufferUsage.Storage),
+            new FrameBuffers(device.Gpu, framesInFlight, GridOverlayBatch.MaxCellWords * sizeof(uint), BufferUsage.Storage));
         _depth = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
         // The cube's front faces are left out, so its back faces draw even when the camera is inside it.
@@ -74,8 +74,8 @@ internal sealed unsafe class GridOverlayPass : IDisposable
     public void Upload(int frameIndex, in FrameView view)
     {
         _drawn = (frameIndex, Count);
-        _packed.AsSpan(0, Count).CopyTo(_buffers.Overlays.Items<GpuGridOverlay>(frameIndex, GridOverlayBatch.MaxOverlays));
-        view.Extras.GridCells[.._cellWords].CopyTo(_buffers.Cells.Items<uint>(frameIndex, GridOverlayBatch.MaxCellWords));
+        _buffers.Overlays.Write<GpuGridOverlay>(frameIndex, _packed.AsSpan(0, Count));
+        _buffers.Cells.Write<uint>(frameIndex, view.Extras.GridCells[.._cellWords]);
     }
 
     /// <summary>Draws the overlays uploaded last over <paramref name="target"/>, keeping what it holds, or does nothing when there are none.</summary>

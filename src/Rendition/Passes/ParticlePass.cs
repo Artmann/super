@@ -31,8 +31,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     // The pipeline, the set and each frame's buffer, adopted into the GPU layer; see Bind.
     private readonly PipelineId _pipeline;
     private readonly BindGroupId _group;
-    private readonly GpuBuffer[] _buffers;
-    private readonly BufferId[] _vertices;
+    private readonly FrameBuffers _vertices;
     private readonly ParticleOrder _order = new();
 
     /// <summary>Must match the Camera block in particle.vert and particle.frag.</summary>
@@ -49,14 +48,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         var context = device.Context;
         _context = context;
         _gpu = device.Gpu;
-        _buffers = new GpuBuffer[framesInFlight];
-        _vertices = new BufferId[framesInFlight];
-        for (int i = 0; i < framesInFlight; i++)
-        {
-            _buffers[i] = GpuBuffer.CreateHostVisible(
-                context, (ulong)(MaxParticles * sizeof(Particle)), BufferUsageFlags.VertexBufferBit);
-            _vertices[i] = _gpu.Bridge.Adopt(_buffers[i].Handle, (long)_buffers[i].Size);
-        }
+        _vertices = new FrameBuffers(_gpu, framesInFlight, (long)MaxParticles * sizeof(Particle), BufferUsage.Vertex);
 
         const ShaderStageFlags stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
         Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[ImageCount];
@@ -124,7 +116,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     public int Upload(int frameIndex, ReadOnlySpan<Particle> particles, Vector3 camera, Vector3 forward)
     {
         var sorted = _order.Sort(particles, camera, forward);
-        sorted.CopyTo(new Span<Particle>(_buffers[frameIndex].Mapped, MaxParticles));
+        _vertices.Write(frameIndex, sorted);
         return sorted.Length;
     }
 
@@ -146,12 +138,7 @@ internal sealed unsafe class ParticlePass : IDisposable
 
     public void Dispose()
     {
-        for (int i = 0; i < _buffers.Length; i++)
-        {
-            _gpu.Bridge.Release(_vertices[i]);
-            _buffers[i].Dispose();
-        }
-
+        _vertices.Dispose();
         var api = _context.Api;
         _gpu.Destroy(_pipeline);
         _gpu.Destroy(_group);

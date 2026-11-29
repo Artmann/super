@@ -25,7 +25,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     public LensFlareDraw((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout visibility, Extent2D display)
     {
         _gpu = device.Gpu;
-        _buffers = new FrameBuffers(device, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsageFlags.VertexBufferBit);
+        _buffers = new FrameBuffers(device.Gpu, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsage.Vertex);
 
         // Each quad is one instance, added onto the target: the shader writes no alpha, so the premultiplied blend adds.
         _pipeline = _gpu.CreateRenderPipeline(new RenderPipelineDescription
@@ -65,7 +65,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     /// </summary>
     public void Record(CommandBuffer cmd, ReadOnlySpan<FlareQuad> quads, int slot, DescriptorSet set)
     {
-        quads.CopyTo(_buffers.Items<FlareQuad>(slot, LensFlareFrame.MaxQuads));
+        _buffers.Write<FlareQuad>(slot, quads);
         _commands.Reset();
         Begin();
         _commands.SetPipeline(_pipeline);

@@ -31,7 +31,7 @@ internal sealed unsafe class OverlayPass : IDisposable
     {
         _gpu = device.Gpu;
         _resources = resources;
-        _buffers = new FrameBuffers(device, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsageFlags.VertexBufferBit);
+        _buffers = new FrameBuffers(device.Gpu, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsage.Vertex);
         _atlasSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
 
@@ -82,7 +82,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         }
 
         var fitting = quads[..Math.Min(quads.Length, MaxQuads)];
-        fitting.CopyTo(_buffers.Items<OverlayQuad>(frameIndex, MaxQuads));
+        _buffers.Write<OverlayQuad>(frameIndex, fitting);
         return fitting.Length;
     }
 

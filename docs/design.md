@@ -2287,8 +2287,8 @@ matches the closed form to within one level of 255 in every part of the frame.
 `FogVolumePack` packs them into 128-byte std430 `GpuFogVolume`s: the inverse transform, the
 colour and density, the shape, edge fade, noise and 1/noise size, the wind with the radius
 of a sphere round the centre that holds the shape (√3/2 times the longest axis), and the
-centre. Set 1 of the fog passes holds them at binding 5, in one host-visible buffer per
-descriptor set. The set a frame binds alternates with each frame that draws the fog, so the
+centre. Set 1 of the fog passes holds them at binding 5, in one buffer the CPU writes per
+descriptor set (see "Buffers the CPU writes every frame"). The set a frame binds alternates with each frame that draws the fog, so the
 frame that last read a buffer is at least two fog frames back and its fence has been waited
 on before the renderer writes it again. `volumetricGrid.z` is the count.
 
@@ -3593,7 +3593,7 @@ until content unloads; past `MaxDecalMaterials` (512, twice what a frame can use
 of every one the current frame didn't use, so a new `Surface` value each frame can't fill the
 material slots. `Renderer.Assets.DestroyMaterial` holds the slot until the frames in flight finish. `DecalBatch.Pack` checks them again and packs each one into a
 160-byte `GpuDecal`: the box, its inverse, the four weights and the material index.
-`DecalPass` keeps those in a host-visible vertex buffer for each frame in flight, read as
+`DecalPass` keeps those in a vertex buffer the CPU writes for each frame in flight, read as
 per-instance attributes, so the frame set is unchanged, and draws all of them in one
 draw of 36 vertices per instance, through the GPU layer. `decal.vert` builds the cube from
 `gl_VertexIndex` and swaps two corners of every triangle when the box is mirrored, so its
@@ -3661,7 +3661,7 @@ A particle is a plain 44-byte struct: middle, width, linear colour and opacity, 
 a variant that picks its lumpy outline and a glow, its own light as a share of its colour. `FrameView.Extras.Particles` hands the renderer
 up to `Particle.MaxPerFrame` (32,768) a frame; more are dropped. `ParticlePass` sorts
 them furthest first along the view direction on the CPU, into the frame's own
-host-visible vertex buffer, with scratch arrays made once, so nothing allocates. Each
+vertex buffer, one of `FrameBuffers`, with scratch arrays made once, so nothing allocates. Each
 particle is one instance of a six-vertex square facing the camera. With `RenderEffects.Particles` off, `Upload` gets an
 empty span, so none is drawn.
 
@@ -3803,7 +3803,7 @@ were scattered, so a blade just off screen casts no shadow.
 
 The descriptor set holds the uniforms, the planned squares, the blades, the indirect args and
 the two ground maps, written through `Descriptors`. The buffers and maps are made the first
-frame with grass and kept. The uniforms and squares sit in one host-visible buffer per frame in
+frame with grass and kept. The uniforms and squares sit in one buffer the CPU writes per frame in
 flight; the blades and args are one device buffer shared by the frames. `Record` resets the
 args by copying them from `ArgsStart`, a small buffer holding each detail's vertex count and no
 instances, since WebGPU can't write a buffer from inside a command encoder. The copy waits for
@@ -5145,8 +5145,8 @@ tested with `Greater`.
 
 The instanced passes draw this way: the debug lines, the grid overlays, the overlay's quads,
 decals, the probe debug view's spheres and the lens flare's quads. Each keeps its instances in
-`FrameBuffers`, one host-visible buffer for each frame in flight adopted into the layer, which
-the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
+`FrameBuffers`, one buffer the CPU writes for each frame in flight (see "Buffers the CPU writes
+every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
 The frame's set, the bindless resource table, the lighting set and the flare's visibility set
 are made outside the layer, so their layouts are lent and the sets adopted. Decals draw into
 the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
@@ -5347,8 +5347,31 @@ frame that redraws the sky writes them while it records, and the write goes into
 `Writes` command buffer ahead of the draws (see "Writing textures"). `VulkanGpu.SubmitLikeAFrame` draws
 the sky outside a frame: it flushes the write and then submits the draws. The exposure meter's state
 starts as a write of zeros, and the grass's blades, indirect arguments and the arguments each frame
-starts from are made by the layer, the last filled with a write. The buffers written every frame,
-the grass's uniforms and squares and the fog volumes, stay host-visible per frame slot for now.
+starts from are made by the layer, the last filled with a write.
+
+### Buffers the CPU writes every frame
+
+A buffer made with `BufferUsage.CpuWrites` is written in place each frame, as a frame's slot of a
+ring: the frame slot's uniforms, bones, local lights, shadow tiles, reflection probes and chunks,
+the copies' matrices, last positions and lightmaps (`InstanceBuffer`), the instanced passes' and
+particles' vertices (`FrameBuffers`), the grass's uniforms and squares, and the fog volumes.
+`GpuDevice.Mapped(id)` hands out the bytes to write, and `MarkWritten(id, offset, length)` says
+which bytes were written, in whole 4-byte words that fit, or it throws. The marked bytes are sent
+as they stand at the next submit, so marking before writing is fine, as the frame's uniforms do:
+they are marked whole every frame, and then filled. On Vulkan the buffer sits in host-visible
+memory and the CPU writes the mapping, and on the web the marked ranges go with
+`queue.writeBuffer`. With validation on, the CPU writes a copy of its own and only the marked
+bytes reach the mapping, as on the web, so a writer that forgets to mark what it wrote shows it on
+the desktop too. A mark that starts inside or just after one of the last four ranges marked in
+the same buffer grows that range, so `InstanceBuffer`, which marks each copy as it adds it, in
+three buffers in turn, sends three ranges rather than one per copy.
+
+`CpuBuffer` holds such a buffer with its device and size: `Write` copies items in and marks them,
+and `Items` hands out a span to fill, which the caller marks with `Mark` for what it filled, such
+as the bones, which mark only the last frame's bones `Motion.Begin` wrote. The ring slots stay
+safe to write because the frame waits on its fence before it writes its slot. The frame slots are
+disposed before the layer, since they hold its buffers. Tracing's instance buffers and geometry
+tables, the bakes' buffers and the readbacks are still Vulkan buffers.
 
 Vulkan frees a destroyed texture only once the frames in flight are done, so `TextureAssets`
 and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as they mark one
