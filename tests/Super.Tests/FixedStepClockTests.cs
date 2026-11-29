@@ -45,6 +45,29 @@ public class FixedStepClockTests
     }
 
     [Fact]
+    public void After_resume_a_minute_away_plays_one_tick()
+    {
+        var clock = new FixedStepClock(60);
+
+        clock.Resume();
+
+        Assert.Equal(1, clock.Advance(60.0));
+        Assert.Equal(1, clock.Advance(1.0 / 60));
+    }
+
+    [Fact]
+    public void Resume_drops_time_already_waiting()
+    {
+        var clock = new FixedStepClock(60);
+        Assert.Equal(0, clock.Advance(0.5 / 60));
+
+        clock.Resume();
+
+        Assert.Equal(0, clock.Advance(0.75 / 60));
+        Assert.Equal(0.75f, clock.Blend, 0.0001f);
+    }
+
+    [Fact]
     public void GameTime_rejects_a_tick_rate_of_zero()
     {
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => new GameTime(0));

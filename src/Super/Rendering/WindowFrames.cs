@@ -72,12 +72,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
         host.Capture.StartRecording(path, framesPerSecond);
         for (int frame = 0; frame < frames; frame++)
         {
-            int due = clock.Advance(step);
-            for (int i = 0; i < due; i++)
-            {
-                host.Tick();
-            }
-
+            host.Step(clock, step);
             Draw(host, clock.Blend);
             Show(host, start + (float)(frame * step));
         }

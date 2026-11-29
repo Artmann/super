@@ -92,11 +92,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
         host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(host.Graphics.Screen.UploadBudget);
 
-        int ticks = clock.Advance(step);
-        for (int i = 0; i < ticks; i++)
-        {
-            host.Tick();
-        }
+        host.Step(clock, step);
 
         unsafe
         {
