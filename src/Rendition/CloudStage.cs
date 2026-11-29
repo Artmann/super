@@ -115,14 +115,14 @@ internal sealed class CloudStage : IDisposable
     /// the sky's tables are drawn, and before the volumetric fog and the lighting pass, which read the shadow map and
     /// the picture.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         if (!_frame.Drawn || _targets is null)
         {
             return;
         }
 
-        _passes.Record(cmd, frameSet, _targets, _history.Current, _frame.Shadowed);
+        _passes.Record(list, frameSet, _targets, _history.Current, _frame.Shadowed);
         _history = (1 - _history.Current, (_history.Subpixel + 1) & 3);
         HistoryReady = true;
     }

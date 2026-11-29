@@ -25,7 +25,6 @@ internal sealed class VolumetricFogVolume : IDisposable
     private readonly FogGroups _groups;
     private readonly FogVolumeBuffers _volumes;
     private readonly (ComputePass Inject, ComputePass Integrate) _passes;
-    private readonly CommandList _commands = new();
     private readonly FogGrid _grid;
 
     // Which of the two injected volumes this frame writes; the other holds last frame's.
@@ -112,7 +111,7 @@ internal sealed class VolumetricFogVolume : IDisposable
     /// atlas and the cluster lists are ready for compute to read, and before anything looks the
     /// fog up. Fragment shaders may sample <see cref="Result"/> once it's done.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         if (!HasTargets)
         {
@@ -123,13 +122,11 @@ internal sealed class VolumetricFogVolume : IDisposable
         // integrate after the inject, and the fog's readers after the integrate.
         var size = _grid.Size;
         ReadOnlySpan<BindGroupId> groups = [_gpu.Bridge.Adopt(frameSet), _groups[_current]];
-        _commands.Reset();
 
         // Each of the inject pass's invocations lights a block of InjectBlock by InjectBlock cells.
         const int injectGroup = 8 * InjectBlock;
-        _passes.Inject.Record(_commands, groups, [], ((size.X + injectGroup - 1) / injectGroup, (size.Y + injectGroup - 1) / injectGroup, size.Z));
-        _passes.Integrate.Record(_commands, groups, [], ((size.X + 7) / 8, (size.Y + 7) / 8, 1));
-        _gpu.Bridge.Play(_commands, cmd);
+        _passes.Inject.Record(list, groups, [], ((size.X + injectGroup - 1) / injectGroup, (size.Y + injectGroup - 1) / injectGroup, size.Z));
+        _passes.Integrate.Record(list, groups, [], ((size.X + 7) / 8, (size.Y + 7) / 8, 1));
 
         _current = 1 - _current;
         HistoryReady = true;

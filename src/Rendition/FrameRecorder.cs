@@ -166,7 +166,7 @@ internal sealed unsafe class FrameRecorder(
         timer.Mark(list);
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.
-        lights.Planar.Record(Native(list), frameSet, instances);
+        lights.Planar.Record(list, frameSet, instances);
         timer.Mark(list);
 
         if (lights.LocalLightShadows.ClustersNeeded)
@@ -177,11 +177,11 @@ internal sealed unsafe class FrameRecorder(
         timer.Mark(list);
 
         // The clouds need the sky's tables, and the fog and the lighting pass their shadow map and picture.
-        lights.CloudStage.Record(Native(list), frameSet);
+        lights.CloudStage.Record(list, frameSet);
         timer.Mark(list);
 
         // The fog's air needs the shadow maps and the light lists, and the lighting pass needs the fog.
-        lights.FogStage.Record(Native(list), frameSet);
+        lights.FogStage.Record(list, frameSet);
 
         timer.Mark(list);
     }

@@ -53,9 +53,9 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     /// Draws the scene's solid surfaces into the mirror's targets, both layers cleared to nothing drawn and the depth to
     /// the far plane. <see cref="MirrorTargets"/> moves them to drawing first and on after, so they are adopted held.
     /// </summary>
-    public void Draw(CommandBuffer cmd, DescriptorSet frameSet, in SceneGeometry geometry, MirrorTargets targets)
+    public void Draw(CommandList list, DescriptorSet frameSet, in SceneGeometry geometry, MirrorTargets targets)
     {
-        var into = _list.Begin();
+        var into = _list.Begin(list);
         into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
         into.Commands.SetBindGroup(2, _lights.Id);
         var (color, depth, extent) = (targets.Color, targets.Depth, targets.Extent);
@@ -67,7 +67,6 @@ internal sealed unsafe class MirrorPipeline : IDisposable
         into.Commands.BeginRenderPass(layers, new DepthTarget(_held[2].ForHeld(depth.View, depth.Image, extent), LoadOp.Clear, 0f, ReadOnly: false));
         SceneDraws.Record(into, new ScenePipelines(_pipelines, _resources), geometry, new SceneDrawOptions(ScenePass.Opaque));
         into.Commands.EndPass();
-        _list.Play(cmd);
     }
 
     public void Dispose()

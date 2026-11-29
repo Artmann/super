@@ -150,17 +150,17 @@ internal sealed class PlanarStage : IDisposable
     /// Draws the mirror picture and halves it into its mips, when the frame has a mirror, and leaves the picture ready
     /// for the lighting pass to sample either way. After the shadow maps and the light probes, which it reads.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, DescriptorSet frameSet, InstanceBuffer instances)
     {
         if (_mirror is null)
         {
-            _targets.LayOutUnused(cmd);
+            _targets.LayOutUnused(list);
             return;
         }
 
-        _targets.Ready(cmd);
-        _pipeline.Draw(cmd, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
-        _targets.Finish(cmd);
+        _targets.Ready(list);
+        _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
+        _targets.Finish(list);
     }
 
     public void Dispose()

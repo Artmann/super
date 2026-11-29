@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -115,11 +116,11 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Fills the fog's air, once the shadow maps and the light lists are there, when the frame draws it.</summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         if (_drawn)
         {
-            _volume.Record(cmd, frameSet);
+            _volume.Record(list, frameSet);
         }
     }
 
