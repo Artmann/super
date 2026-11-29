@@ -69,18 +69,18 @@ internal sealed unsafe class BakeProbePass : IDisposable
     /// The probes' sum and their faces, <see cref="BakeGpu.ProbesPerBatch"/> rows of six
     /// <see cref="ProbeVolume.FaceSize"/> faces each.
     /// </summary>
-    public (RenderTarget Sum, RenderTarget Faces) CreateTargets()
+    public (RawTarget Sum, RawTarget Faces) CreateTargets()
     {
         var extent = Extent;
         const ImageUsageFlags usage = ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
         return (
-            new RenderTarget(_context, BakeGpu.SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit),
-            new RenderTarget(_context, GBuffer.HdrFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit));
+            new RawTarget(_context, BakeGpu.SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit),
+            new RawTarget(_context, GBuffer.HdrFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit));
     }
 
     /// <summary>The probe set from <paramref name="pool"/>, written for the scene, lights, probes, targets and sky.</summary>
     public DescriptorSet CreateSet(
-        DescriptorPool pool, in TraceInputs inputs, GpuBuffer positions, (RenderTarget Sum, RenderTarget Faces) targets)
+        DescriptorPool pool, in TraceInputs inputs, GpuBuffer positions, (RawTarget Sum, RawTarget Faces) targets)
     {
         var set = _pass.AllocateSet(pool);
         WriteSet(set, inputs, positions, targets);
@@ -101,7 +101,7 @@ internal sealed unsafe class BakeProbePass : IDisposable
     /// Copies the six faces of <paramref name="count"/> of the batch's probe rows from <paramref name="firstRow"/> into
     /// the volume's faces, one slot each, ready for the fold.
     /// </summary>
-    public void RecordCopyFaces(CommandBuffer cmd, RenderTarget faces, int firstRow, int count)
+    public void RecordCopyFaces(CommandBuffer cmd, RawTarget faces, int firstRow, int count)
     {
         var api = _context.Api;
         var volume = Volume!;
@@ -135,7 +135,7 @@ internal sealed unsafe class BakeProbePass : IDisposable
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
-    private void WriteSet(DescriptorSet set, in TraceInputs inputs, GpuBuffer positions, (RenderTarget Sum, RenderTarget Faces) targets)
+    private void WriteSet(DescriptorSet set, in TraceInputs inputs, GpuBuffer positions, (RawTarget Sum, RawTarget Faces) targets)
     {
         var handle = inputs.Scene.Handle;
         var structureInfo = new WriteDescriptorSetAccelerationStructureKHR

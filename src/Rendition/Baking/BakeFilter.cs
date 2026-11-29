@@ -172,7 +172,7 @@ internal sealed unsafe class BakeFilter : IDisposable
         api.CmdPipelineBarrier2(cmd, &dependency);
     }
 
-    private void WriteSet(DescriptorSet set, ReadOnlySpan<ImageView> page, RenderTarget[] from, RenderTarget[] to)
+    private void WriteSet(DescriptorSet set, ReadOnlySpan<ImageView> page, RawTarget[] from, RawTarget[] to)
     {
         var images = stackalloc DescriptorImageInfo[]
         {
@@ -234,12 +234,12 @@ internal sealed class FilterRun : IDisposable
         _count = Width * Height;
         var extent = new Extent2D((uint)Width, (uint)Height);
         const ImageUsageFlags usage = ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
-        A = new RenderTarget[3];
-        B = new RenderTarget[3];
+        A = new RawTarget[3];
+        B = new RawTarget[3];
         for (int i = 0; i < 3; i++)
         {
-            A[i] = new RenderTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
-            B[i] = new RenderTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+            A[i] = new RawTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+            B[i] = new RawTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
         }
 
         ulong bytes = (ulong)_count * 16;
@@ -258,10 +258,10 @@ internal sealed class FilterRun : IDisposable
     public int Height { get; }
 
     /// <summary>The irradiance, direction and mask the run uploads into.</summary>
-    public RenderTarget[] A { get; }
+    public RawTarget[] A { get; }
 
     /// <summary>The other copy, which each pass writes when it reads <see cref="A"/>.</summary>
-    public RenderTarget[] B { get; }
+    public RawTarget[] B { get; }
 
     /// <summary>Irradiance, direction then mask, four floats a texel each: uploaded from, then read back into.</summary>
     public GpuBuffer Staging { get; }

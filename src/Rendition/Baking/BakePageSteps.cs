@@ -199,7 +199,7 @@ internal sealed unsafe class BakePageSteps(BakeJobKit kit, BakeCpuWork cpu, bool
 internal sealed class PageTrace
 {
     private readonly BakeJobKit _kit;
-    private RenderTarget[]? _sums;
+    private RawTarget[]? _sums;
 
     /// <summary>Makes the page's sums and trace set, and records the sums' clear.</summary>
     public PageTrace(BakeJobKit kit, int page, CommandBuffer cmd)

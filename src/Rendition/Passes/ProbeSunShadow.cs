@@ -104,7 +104,7 @@ internal sealed class ProbeSunShadow : IDisposable
         }
         else if (!_ready)
         {
-            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(_target.Image, ImageAspectFlags.DepthBit,
+            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(_target.Image(), ImageAspectFlags.DepthBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (readStages, read), (readStages, read));
             _ready = true;
         }

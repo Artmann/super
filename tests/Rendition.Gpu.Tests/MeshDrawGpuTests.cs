@@ -344,8 +344,8 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
     {
         private readonly GpuFixture _gpu;
         private readonly int _errors;
-        private readonly RenderTarget _target;
-        private readonly RenderTarget? _depth;
+        private readonly RawTarget _target;
+        private readonly RawTarget? _depth;
         private readonly ViewId _view;
         private readonly ViewId _depthView;
         private readonly List<GpuBuffer> _buffers = [];

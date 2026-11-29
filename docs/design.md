@@ -5192,10 +5192,8 @@ group is made only once all its images are known, and `ImageGroup.Make` can take
 `GroupLayoutId` in place of a pipeline's group. An image a group reads as depth or stores into is
 aliased in the table with that use, so the same view can be sampled by one group and written by
 another. A view made outside the layer, such as a baking target or the reflection cube's faces, is
-adopted by its owner with no image, so the layer never moves it; a raw `RenderTarget` given an
-`adopter` does this for its whole view and releases it when disposed, which is how the sun's
-cascades reach the occlusion and lighting passes. Sets still written by hand get raw handles
-from `KitHandles.Raw`, for a view or a sampler, until they move too. Baking stays outside
+adopted by its owner with no image, so the layer never moves it.
+Sets still written by hand get raw handles from `KitHandles.Raw`, for a view or a sampler, until they move too. Baking stays outside
 the layer and reads the sky through `PreparedBakers.Sky`. The artist LUT the grade bakes from is
 keyed by its view's id.
 
@@ -5271,6 +5269,9 @@ bindless table, the one reader of them, takes the view's handle from the bridge.
 In stage 1g5n `SceneList` and `SceneDraws` came off it: the probe captures' multiview pipeline is
 made by the layer, with `RenderPipelineDescription.Views`, so the list no longer builds one by hand,
 and the bakers' texel draw turns `SceneDraws.Reading` into Vulkan's vertex input itself.
+In stage 1g5o `RenderTarget` came off it: it is a texture of the layer alone, the bakers and the grass
+make their images as a `RawTarget`, and the stages that still move a target by hand fetch its image
+and view handles through `TargetHandles`, which stays Vulkan-only.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5587,15 +5588,14 @@ deferred, and drops what was queued for it.
 `GpuTexture` holds a layer texture and its whole view, and no Vulkan handles: the bindless
 table asks the bridge for the view's handle when it writes a slot.
 
-`RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code
-that isn't on the layer yet beside `Id`, the whole view, and `LayerIds`, one per layer. The
+`RenderTarget` is made this way from a `TextureUsage`, and holds only layer ids:
+`Texture`, `Id`, the whole view, and `LayerIds`, one per layer. The
 G-buffer's, the occlusion's and the picture's targets, bloom's chain, depth of field's layers,
 FSR's inputs, the flare's target and the probes' sun shadow are made through the layer, and
-each pass draws to the target's id at the view's own size. The baker's targets still use the
-raw constructor, because bakes run on background threads and the layer's tables aren't safe
-to share between threads. So do the grass, the mirror, the reflection capture's cube, the
-sky's tables, the shadow atlas and cascades and paint's filtered image, until the passes that
-make them move. `Renderer.Dispose` lets go of the frame's targets before the layer, which
+each pass draws to the target's id at the view's own size. The baker's targets are a `RawTarget`
+instead, because bakes run on background threads and the layer's tables aren't safe
+to share between threads. So is the grass, until its pass moves.
+`Renderer.Dispose` lets go of the frame's targets before the layer, which
 destroys any texture still alive.
 
 ### Mips by drawing

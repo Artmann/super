@@ -165,28 +165,28 @@ internal sealed class PageTargets : IDisposable
         var extent = new Extent2D(LightmapLayout.PageSize, LightmapLayout.PageSize);
         const ImageUsageFlags usage = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.StorageBit
             | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
-        Position = new RenderTarget(context, BakeGpu.PositionFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
-        GeometricNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
-        ShadingNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
-        Validity = new RenderTarget(context, BakeGpu.ValidityFormat, extent.ToGpu(),
+        Position = new RawTarget(context, BakeGpu.PositionFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        GeometricNormal = new RawTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        ShadingNormal = new RawTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        Validity = new RawTarget(context, BakeGpu.ValidityFormat, extent.ToGpu(),
             ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit, ImageAspectFlags.ColorBit);
         Colors = [Position, GeometricNormal, ShadingNormal];
     }
 
     /// <summary>World position, w the number (from 1) of the rectangle covering the texel and 0 elsewhere.</summary>
-    public RenderTarget Position { get; }
+    public RawTarget Position { get; }
 
     /// <summary>The normal of the triangle itself, unit length.</summary>
-    public RenderTarget GeometricNormal { get; }
+    public RawTarget GeometricNormal { get; }
 
     /// <summary>The vertex normals blended, unit length.</summary>
-    public RenderTarget ShadingNormal { get; }
+    public RawTarget ShadingNormal { get; }
 
     /// <summary>1 for a covered texel outside walls, 0 otherwise.</summary>
-    public RenderTarget Validity { get; }
+    public RawTarget Validity { get; }
 
     /// <summary>The three drawn into, in the fragment shader's order.</summary>
-    public RenderTarget[] Colors { get; }
+    public RawTarget[] Colors { get; }
 
     public void Dispose()
     {

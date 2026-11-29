@@ -792,7 +792,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         return commands;
     }
 
-    private void AssertLeftHalfGreen(RenderTarget target)
+    private void AssertLeftHalfGreen(RawTarget target)
     {
         byte[] pixels = Read(target);
         for (int y = 0; y < Size; y++)
@@ -843,7 +843,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         return Assert.Throws<ArgumentException>(() => device.CreateBindGroup(pipeline, group, [Bind.Image(name, view, sampler)]));
     }
 
-    private byte[] DownsampleThroughTheLayer(VulkanGpu device, RenderTarget source, SamplerAddress address = SamplerAddress.Clamp)
+    private byte[] DownsampleThroughTheLayer(VulkanGpu device, RawTarget source, SamplerAddress address = SamplerAddress.Clamp)
     {
         using var target = Target();
         using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm]);
@@ -858,12 +858,12 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
 
     private static byte[] Pattern(int size) => LayerImages.Pattern(size);
 
-    private RenderTarget Target(int size = Size) => LayerImages.Color(gpu.Context, size);
+    private RawTarget Target(int size = Size) => LayerImages.Color(gpu.Context, size);
 
     // An image compute writes, left resting in General, as a Storage view expects.
-    private RenderTarget StorageTarget()
+    private RawTarget StorageTarget()
     {
-        var target = new RenderTarget(
+        var target = new RawTarget(
             gpu.Context, GpuFormat.Rgba8Unorm, new GpuExtent(Size, Size),
             ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.SampledBit, ImageAspectFlags.ColorBit);
         var api = gpu.Context.Api;
@@ -873,8 +873,8 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         return target;
     }
 
-    private void Upload(RenderTarget target, int size, byte[] pixels) => LayerImages.Upload(gpu.Context, target, size, pixels);
+    private void Upload(RawTarget target, int size, byte[] pixels) => LayerImages.Upload(gpu.Context, target, size, pixels);
 
-    private byte[] Read(RenderTarget target, ImageLayout resting = ImageLayout.ShaderReadOnlyOptimal) =>
+    private byte[] Read(RawTarget target, ImageLayout resting = ImageLayout.ShaderReadOnlyOptimal) =>
         LayerImages.Read(gpu.Context, target, Size, resting);
 }

@@ -70,7 +70,7 @@ internal static unsafe class BakeGpu
     };
 
     /// <summary>Records a copy out of an image in the general layout into a buffer.</summary>
-    public static void Copy(Vk api, CommandBuffer cmd, RenderTarget target, GpuBuffer buffer, BufferImageCopy region) =>
+    public static void Copy(Vk api, CommandBuffer cmd, RawTarget target, GpuBuffer buffer, BufferImageCopy region) =>
         api.CmdCopyImageToBuffer(cmd, target.Image, ImageLayout.General, buffer.Handle, 1, &region);
 
     /// <summary>The offset rounded up to 16 bytes, where each image's part of a readback starts.</summary>

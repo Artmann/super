@@ -89,7 +89,7 @@ internal sealed unsafe class BlendStage
         }
 
         // The passes after this one still read depth from the read-only layout glass used to leave it in.
-        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image(), ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         _timer.Mark(list);

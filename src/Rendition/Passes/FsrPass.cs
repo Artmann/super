@@ -109,7 +109,7 @@ internal sealed unsafe class FsrPass : IDisposable
         // FSR's own passes read what the fragment passes above wrote, and keep their history between frames.
         MemoryBarrier(cmd);
         _fsr.Dispatch(cmd, new FsrInputs(
-            color, depth, _motion.Image, _exposure.Image, output,
+            color, depth, _motion.Image(), _exposure.Image(), output,
             frame.Jitter, frame.Milliseconds, frame.Reset, frame.CameraNear, frame.VerticalFov));
         MemoryBarrier(cmd);
 

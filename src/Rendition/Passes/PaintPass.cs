@@ -147,7 +147,7 @@ internal sealed unsafe class PaintPass : IDisposable
             // while recording.
             // The painted picture rests in General, where the filter writes it and the composite samples it.
             _painted = new RenderTarget(_gpu, GBuffer.HdrFormat, _half, TextureUsage.Storage);
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(_painted.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(_painted.Image(), ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
                 (PipelineStageFlags2.None, AccessFlags2.None),
                 (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
             WriteSets();

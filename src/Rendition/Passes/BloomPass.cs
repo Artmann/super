@@ -111,7 +111,7 @@ internal sealed class BloomPass : IDisposable
             return;
         }
 
-        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_levels.Up[0].Image, ImageAspectFlags.ColorBit,
+        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_levels.Up[0].Image(), ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));

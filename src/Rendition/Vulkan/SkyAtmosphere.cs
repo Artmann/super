@@ -61,7 +61,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         {
             foreach (var table in (ReadOnlySpan<Table>)[_transmittance, _multiscatter, _skyView])
             {
-                context.Api.Transition(cmd, new ImageTransition(table.Target.Image, ImageAspectFlags.ColorBit,
+                context.Api.Transition(cmd, new ImageTransition(table.Target.Image(), ImageAspectFlags.ColorBit,
                     ImageLayout.Undefined, ImageLayout.General),
                     (PipelineStageFlags2.None, AccessFlags2.None),
                     (PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit | AccessFlags2.ShaderStorageWriteBit));

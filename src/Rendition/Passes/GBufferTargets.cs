@@ -27,10 +27,10 @@ internal sealed class GBufferTargets(VulkanGpu gpu) : IDisposable
         for (int i = 0; i < colors.Length; i++)
         {
             var clearTo = ReferenceEquals(colors[i], targets.Mask) ? Vector4.One : Vector4.Zero;
-            into[i] = new ColorTarget(_colors[i].ForHeld(colors[i].View, colors[i].Image, extent), load, clearTo);
+            into[i] = new ColorTarget(_colors[i].ForHeld(colors[i].View(), colors[i].Image(), extent), load, clearTo);
         }
 
-        commands.BeginRenderPass(into, new DepthTarget(_depth.ForHeld(targets.Depth.View, targets.Depth.Image, extent), load, 0f, ReadOnly: false));
+        commands.BeginRenderPass(into, new DepthTarget(_depth.ForHeld(targets.Depth.View(), targets.Depth.Image(), extent), load, 0f, ReadOnly: false));
     }
 
     public void Dispose()

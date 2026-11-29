@@ -24,8 +24,8 @@ internal sealed unsafe class GrassTargets : IDisposable
     private readonly CpuBuffer[] _uniforms = new CpuBuffer[FrameRing.Count];
     private readonly CpuBuffer[] _tiles = new CpuBuffer[FrameRing.Count];
     private readonly BufferId _blades;
-    private readonly RenderTarget _height;
-    private readonly RenderTarget _info;
+    private readonly RawTarget _height;
+    private readonly RawTarget _info;
 
     public GrassTargets((VulkanContext Context, VulkanGpu Gpu) device, Sampler nearest, ReadOnlySpan<DescriptorSet> sets)
     {
@@ -44,8 +44,8 @@ internal sealed unsafe class GrassTargets : IDisposable
         ArgsStart = CreateArgsStart(_gpu);
 
         var extent = new GpuExtent(GrassField.CaptureSize, GrassField.CaptureSize);
-        _height = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
-        _info = new RenderTarget(context, InfoFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
+        _height = new RawTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
+        _info = new RawTarget(context, InfoFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
         Height = _gpu.Bridge.Adopt(new AdoptedView(_height.View, _height.Image, extent));
         Info = _gpu.Bridge.Adopt(new AdoptedView(_info.View, _info.Image, extent));
         WriteSets(nearest, sets);

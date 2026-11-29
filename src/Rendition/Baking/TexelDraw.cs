@@ -136,7 +136,7 @@ internal sealed unsafe class TexelDraw : IDisposable
     /// whichever tile draws it.
     /// </summary>
     private void DrawInto(
-        CommandBuffer cmd, RenderTarget[] targets, Extent2D extent, Offset2D origin, List<(DrawItem Draw, LightmapRect Rect)> draws)
+        CommandBuffer cmd, RawTarget[] targets, Extent2D extent, Offset2D origin, List<(DrawItem Draw, LightmapRect Rect)> draws)
     {
         var api = _context.Api;
         BeginRendering(cmd, targets, extent);
@@ -168,7 +168,7 @@ internal sealed unsafe class TexelDraw : IDisposable
     }
 
     // Begins rendering into the three colour targets, cleared first, over the extent.
-    private void BeginRendering(CommandBuffer cmd, RenderTarget[] targets, Extent2D extent)
+    private void BeginRendering(CommandBuffer cmd, RawTarget[] targets, Extent2D extent)
     {
         var attachments = stackalloc RenderingAttachmentInfo[3];
         for (int i = 0; i < 3; i++)

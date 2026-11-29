@@ -65,7 +65,7 @@ internal sealed unsafe class LightingStage : IDisposable
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.Traced.Image, ImageAspectFlags.ColorBit,
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.Traced.Image(), ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
             timer.Mark(list);
             return;

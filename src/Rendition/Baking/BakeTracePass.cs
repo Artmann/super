@@ -53,22 +53,22 @@ internal sealed unsafe class BakeTracePass : IDisposable
     /// A region's sums, <see cref="BakeGpu.SumFormat"/> and cleared by <see cref="ClearSums"/>: irradiance, direction
     /// and mask, then the five transfer sums, of the region's size for a chunk and 1 x 1, never written, for a space.
     /// </summary>
-    public RenderTarget[] CreateSums(int width, int height, bool transfer)
+    public RawTarget[] CreateSums(int width, int height, bool transfer)
     {
         var extent = new Extent2D((uint)width, (uint)height);
         var transferExtent = transfer ? extent : new Extent2D(1, 1);
         const ImageUsageFlags usage = ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
-        var sums = new RenderTarget[3 + BakeGpu.TransferSums];
+        var sums = new RawTarget[3 + BakeGpu.TransferSums];
         for (int i = 0; i < sums.Length; i++)
         {
-            sums[i] = new RenderTarget(_context, BakeGpu.SumFormat, (i < 3 ? extent : transferExtent).ToGpu(), usage, ImageAspectFlags.ColorBit);
+            sums[i] = new RawTarget(_context, BakeGpu.SumFormat, (i < 3 ? extent : transferExtent).ToGpu(), usage, ImageAspectFlags.ColorBit);
         }
 
         return sums;
     }
 
     /// <summary>Clears images to zero and readies them for compute shaders to read and write.</summary>
-    public void ClearSums(CommandBuffer cmd, RenderTarget[] sums)
+    public void ClearSums(CommandBuffer cmd, RawTarget[] sums)
     {
         var api = _context.Api;
         var clear = new ClearColorValue(0f, 0f, 0f, 0f);
@@ -88,7 +88,7 @@ internal sealed unsafe class BakeTracePass : IDisposable
     }
 
     /// <summary>A trace set from <paramref name="pool"/> for one page, written for the scene, lights, sums and sky.</summary>
-    public DescriptorSet CreateSet(DescriptorPool pool, PageTargets page, in TraceInputs inputs, RenderTarget[] sums)
+    public DescriptorSet CreateSet(DescriptorPool pool, PageTargets page, in TraceInputs inputs, RawTarget[] sums)
     {
         var set = _pass.AllocateSet(pool);
         WriteSet(set, page, inputs, sums);
@@ -112,7 +112,7 @@ internal sealed unsafe class BakeTracePass : IDisposable
     /// <paramref name="buffer"/>, of <see cref="SumsReadBack.Bytes"/> at least. Read it with
     /// <see cref="SumsReadBack.Read"/> once the GPU is done.
     /// </summary>
-    public void RecordReadBack(CommandBuffer cmd, RenderTarget[] sums, GpuBuffer buffer, in SumsReadBack readBack, PageTargets page)
+    public void RecordReadBack(CommandBuffer cmd, RawTarget[] sums, GpuBuffer buffer, in SumsReadBack readBack, PageTargets page)
     {
         var api = _context.Api;
         api.MemoryBarrier(cmd, (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryWriteBit),
@@ -129,7 +129,7 @@ internal sealed unsafe class BakeTracePass : IDisposable
         BakeGpu.Copy(api, cmd, page.Validity, buffer, BakeGpu.Region(readBack.ValidityAt, region));
     }
 
-    private void WriteSet(DescriptorSet set, PageTargets targets, in TraceInputs inputs, RenderTarget[] sums)
+    private void WriteSet(DescriptorSet set, PageTargets targets, in TraceInputs inputs, RawTarget[] sums)
     {
         var handle = inputs.Scene.Handle;
         var structureInfo = new WriteDescriptorSetAccelerationStructureKHR
@@ -165,9 +165,9 @@ internal sealed unsafe class BakeTracePass : IDisposable
 
     // The set's twelve images: the page's position, geometric normal and validity, the three sums, the sky, and the
     // five transfer sums.
-    private static void FillImages(DescriptorImageInfo* images, PageTargets targets, in TraceInputs inputs, RenderTarget[] sums)
+    private static void FillImages(DescriptorImageInfo* images, PageTargets targets, in TraceInputs inputs, RawTarget[] sums)
     {
-        RenderTarget[] storage = [targets.Position, targets.GeometricNormal, targets.Validity, sums[0], sums[1], sums[2]];
+        RawTarget[] storage = [targets.Position, targets.GeometricNormal, targets.Validity, sums[0], sums[1], sums[2]];
         for (int i = 0; i < storage.Length; i++)
         {
             images[i] = new DescriptorImageInfo(default, storage[i].View, ImageLayout.General);

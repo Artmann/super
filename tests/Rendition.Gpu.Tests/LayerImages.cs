@@ -9,12 +9,12 @@ namespace Rendition.Gpu.Tests;
 /// </summary>
 internal static class LayerImages
 {
-    public static RenderTarget Color(VulkanContext context, int size) => new(
+    public static RawTarget Color(VulkanContext context, int size) => new(
         context, GpuFormat.Rgba8Unorm, new GpuExtent((uint)size, (uint)size),
         ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.SampledBit,
         ImageAspectFlags.ColorBit);
 
-    public static RenderTarget Depth(VulkanContext context, int size) => new(
+    public static RawTarget Depth(VulkanContext context, int size) => new(
         context, GpuFormat.Depth32Float, new GpuExtent((uint)size, (uint)size),
         ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.SampledBit, ImageAspectFlags.DepthBit);
 
@@ -34,7 +34,7 @@ internal static class LayerImages
     }
 
     // Leaves the target ready to be read by shaders, as the layer expects.
-    public static void Upload(VulkanContext context, RenderTarget target, int size, byte[] pixels) =>
+    public static void Upload(VulkanContext context, RawTarget target, int size, byte[] pixels) =>
         Upload(context, target.Image, new Extent2D((uint)size, (uint)size), pixels);
 
     /// <summary>Fills one mip of one layer, <paramref name="extent"/> across, and leaves it ready to be read by shaders.</summary>
@@ -62,7 +62,7 @@ internal static class LayerImages
     }
 
     // The layer leaves a target it drew to ready to be read by shaders, and so does this.
-    public static byte[] Read(VulkanContext context, RenderTarget target, int size, ImageLayout resting = ImageLayout.ShaderReadOnlyOptimal) =>
+    public static byte[] Read(VulkanContext context, RawTarget target, int size, ImageLayout resting = ImageLayout.ShaderReadOnlyOptimal) =>
         Read(context, target.Image, new Extent2D((uint)size, (uint)size), resting: resting);
 
     /// <summary>The four bytes a pixel of one mip of one layer, <paramref name="extent"/> across, which must be resting as <paramref name="resting"/> says.</summary>

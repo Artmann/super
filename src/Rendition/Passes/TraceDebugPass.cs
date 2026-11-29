@@ -64,12 +64,12 @@ internal sealed unsafe class TraceDebugPass : IDisposable
         var api = _context.Api;
         var set = _sets[frameIndex];
         var (output, extent) = target;
-        WriteSet(set, scene, output.View);
+        WriteSet(set, scene, output.View());
 
         _tracing.ReadyToTrace(cmd);
 
         // Last frame sampled it, copied it and metered it; its contents are all replaced.
-        api.Transition(cmd, new ImageTransition(output.Image, ImageAspectFlags.ColorBit,
+        api.Transition(cmd, new ImageTransition(output.Image(), ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.General),
             (PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit,
             AccessFlags2.None),
@@ -80,7 +80,7 @@ internal sealed unsafe class TraceDebugPass : IDisposable
         api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Compute, _pipelineLayout, 0, 3, sets, 0, null);
         api.CmdDispatch(cmd, (extent.Width + GroupSize - 1) / GroupSize, (extent.Height + GroupSize - 1) / GroupSize, 1);
 
-        api.Transition(cmd, new ImageTransition(output.Image, ImageAspectFlags.ColorBit,
+        api.Transition(cmd, new ImageTransition(output.Image(), ImageAspectFlags.ColorBit,
             ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));

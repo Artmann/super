@@ -103,8 +103,8 @@ internal sealed unsafe class DecalPass : IDisposable
     public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, int frameIndex)
     {
         var extent = targets.Extent;
-        var baseColor = _baseColor.ForHeld(targets.BaseColor.View, targets.BaseColor.Image, extent);
-        var normal = _normal.ForHeld(targets.Normal.View, targets.Normal.Image, extent);
+        var baseColor = _baseColor.ForHeld(targets.BaseColor.View(), targets.BaseColor.Image(), extent);
+        var normal = _normal.ForHeld(targets.Normal.View(), targets.Normal.Image(), extent);
         list.BeginRenderPass([new ColorTarget(baseColor, LoadOp.Load, default), new ColorTarget(normal, LoadOp.Load, default)], null);
         list.SetPipeline(_pipeline);
         list.SetBindGroups([frameSet, _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);

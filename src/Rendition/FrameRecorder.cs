@@ -120,7 +120,7 @@ internal sealed unsafe class FrameRecorder(
         // The lighting pass binds history even before there is any.
         if (!gBuffer.Picture.HistoryReady)
         {
-            stores.Context.Api.Transition(Native(list), new ImageTransition(gBuffer.Picture.History.Image, ImageAspectFlags.ColorBit,
+            stores.Context.Api.Transition(Native(list), new ImageTransition(gBuffer.Picture.History.Image(), ImageAspectFlags.ColorBit,
                 ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
         }
 
@@ -197,7 +197,7 @@ internal sealed unsafe class FrameRecorder(
         parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (stores.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
         timer.Mark(list);
         timer.Mark(list);
-        stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
+        stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image(), ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
             (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         timer.Mark(list);

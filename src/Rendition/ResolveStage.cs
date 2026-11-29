@@ -36,7 +36,7 @@ internal sealed class ResolveStage
         if (fsr is { } upscaler)
         {
             RecordHistoryCopy(list, targets, targets.Hdr);
-            upscaler.Pass.Record(list, (frameSet, upscaler.MeterSet), (targets.Hdr.Image, targets.Depth.Image, targets.Picture.Resolved.Image), upscaler.Frame);
+            upscaler.Pass.Record(list, (frameSet, upscaler.MeterSet), (targets.Hdr.Image(), targets.Depth.Image(), targets.Picture.Resolved.Image()), upscaler.Frame);
         }
         else if (display.ReadsAntiAliased)
         {
