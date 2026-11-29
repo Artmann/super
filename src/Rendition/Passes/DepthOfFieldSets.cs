@@ -10,7 +10,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class DepthOfFieldLayers : IDisposable
 {
-    public DepthOfFieldLayers(VulkanGpu gpu, Extent2D half)
+    public DepthOfFieldLayers(VulkanGpu gpu, GpuExtent half)
     {
         Half = half;
         Coc = Create(gpu, half);
@@ -18,7 +18,7 @@ internal sealed class DepthOfFieldLayers : IDisposable
         Far = Create(gpu, half);
     }
 
-    public Extent2D Half { get; }
+    public GpuExtent Half { get; }
 
     public RenderTarget Coc { get; }
 
@@ -33,7 +33,7 @@ internal sealed class DepthOfFieldLayers : IDisposable
         Far.Dispose();
     }
 
-    private static RenderTarget Create(VulkanGpu gpu, Extent2D half) =>
+    private static RenderTarget Create(VulkanGpu gpu, GpuExtent half) =>
         new(gpu, GBuffer.HdrFormat, half, TextureUsage.RenderTarget);
 }
 

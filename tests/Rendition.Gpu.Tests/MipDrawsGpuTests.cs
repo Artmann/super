@@ -13,7 +13,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
 {
     private const uint Layers = 2;
     private const uint Mips = 3;
-    private static readonly Extent2D Square = new(4, 4);
+    private static readonly GpuExtent Square = new(4, 4);
 
     // Mip 0 of the first layer, by its red channel: four 2x2 blocks averaging 12, 44, 104 and 200, which average 90.
     private static readonly byte[] Reds =
@@ -37,10 +37,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         Play(device, chain.Record);
 
         // The second layer holds 255 minus the first in red and the first in green, so its averages follow.
-        Assert.Equal(Pixels((12, 0), (44, 0), (104, 0), (200, 0)), Read(target, new Extent2D(2, 2), 1, 0));
-        Assert.Equal(Pixels((243, 12), (211, 44), (151, 104), (55, 200)), Read(target, new Extent2D(2, 2), 1, 1));
-        Assert.Equal(Pixels((90, 0)), Read(target, new Extent2D(1, 1), 2, 0));
-        Assert.Equal(Pixels((165, 90)), Read(target, new Extent2D(1, 1), 2, 1));
+        Assert.Equal(Pixels((12, 0), (44, 0), (104, 0), (200, 0)), Read(target, new GpuExtent(2, 2), 1, 0));
+        Assert.Equal(Pixels((243, 12), (211, 44), (151, 104), (55, 200)), Read(target, new GpuExtent(2, 2), 1, 1));
+        Assert.Equal(Pixels((90, 0)), Read(target, new GpuExtent(1, 1), 2, 0));
+        Assert.Equal(Pixels((165, 90)), Read(target, new GpuExtent(1, 1), 2, 1));
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
@@ -48,7 +48,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     public void A_chain_of_odd_sizes_matches_a_linear_blit()
     {
         int errors = gpu.ValidationErrors;
-        var extent = new Extent2D(5, 3);
+        var extent = new GpuExtent(5, 3);
         using var device = new VulkanGpu(gpu.Context);
         using var drawn = Target(extent, layers: 1, mips: 2);
         using var blitted = Target(extent, layers: 1, mips: 2);
@@ -58,10 +58,10 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         using var chain = new MipDraws(device, gpu.Context, new MipImage(drawn.Image, GpuFormat.Rgba8Unorm, extent, 2, 1));
 
         Play(device, chain.Record);
-        Blit(blitted.Image, extent, new Extent2D(2, 1));
+        Blit(blitted.Image, extent, new GpuExtent(2, 1));
 
-        var expected = Read(blitted, new Extent2D(2, 1), 1, 0);
-        var actual = Read(drawn, new Extent2D(2, 1), 1, 0);
+        var expected = Read(blitted, new GpuExtent(2, 1), 1, 0);
+        var actual = Read(drawn, new GpuExtent(2, 1), 1, 0);
         for (int i = 0; i < expected.Length; i++)
         {
             Assert.InRange(actual[i], expected[i] - 1, expected[i] + 1);
@@ -76,7 +76,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target(Square);
-        var half = new Extent2D(2, 2);
+        var half = new GpuExtent(2, 2);
         Upload(target, Square, Layer(0), 0, 0);
         Upload(target, Square, Layer(1), 0, 1);
         Upload(target, half, Pixels((1, 2), (3, 4), (5, 6), (7, 8)), 1, 0);
@@ -101,7 +101,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     public void Copying_into_mip_0_keeps_every_texel()
     {
         int errors = gpu.ValidationErrors;
-        var extent = new Extent2D(5, 3);
+        var extent = new GpuExtent(5, 3);
         using var device = new VulkanGpu(gpu.Context);
         using var source = Target(extent, layers: 1, mips: 1);
         using var target = Target(extent, layers: 1, mips: 2);
@@ -132,7 +132,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     private static byte[] Pixels(params (byte Red, byte Green)[] pixels) =>
         pixels.SelectMany(pixel => new[] { pixel.Red, pixel.Green, (byte)0, (byte)255 }).ToArray();
 
-    private static byte[] Pattern(Extent2D extent)
+    private static byte[] Pattern(GpuExtent extent)
     {
         int count = (int)(extent.Width * extent.Height);
         var pixels = new byte[count * 4];
@@ -155,7 +155,7 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     }
 
     // What CmdBlitImage with a linear filter makes of mip 0, for comparison: left resting ready to sample.
-    private unsafe void Blit(Image image, Extent2D from, Extent2D to)
+    private unsafe void Blit(Image image, GpuExtent from, GpuExtent to)
     {
         var api = gpu.Context.Api;
         gpu.Context.SubmitAndWait(cmd =>
@@ -193,14 +193,14 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         return view;
     }
 
-    private RenderTarget Target(Extent2D extent, uint layers = Layers, uint mips = Mips) => new(
+    private RenderTarget Target(GpuExtent extent, uint layers = Layers, uint mips = Mips) => new(
         gpu.Context, Format.R8G8B8A8Unorm, extent,
         ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit,
         layers: layers, mips: mips);
 
-    private void Upload(RenderTarget target, Extent2D extent, byte[] pixels, uint mip, uint layer) =>
-        LayerImages.Upload(gpu.Context, target.Image, extent, pixels, mip, layer);
+    private void Upload(RenderTarget target, GpuExtent extent, byte[] pixels, uint mip, uint layer) =>
+        LayerImages.Upload(gpu.Context, target.Image, extent.ToVulkan(), pixels, mip, layer);
 
-    private byte[] Read(RenderTarget target, Extent2D extent, uint mip, uint layer) =>
-        LayerImages.Read(gpu.Context, target.Image, extent, mip, layer);
+    private byte[] Read(RenderTarget target, GpuExtent extent, uint mip, uint layer) =>
+        LayerImages.Read(gpu.Context, target.Image, extent.ToVulkan(), mip, layer);
 }

@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Runtime.InteropServices;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
@@ -204,9 +205,9 @@ internal sealed unsafe class TileResolve : IDisposable
             const ImageUsageFlags usage = ImageUsageFlags.ColorAttachmentBit;
             Colors =
             [
-                new RenderTarget(context, BakeGpu.PositionFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
-                new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
-                new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RenderTarget(context, BakeGpu.PositionFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
             ];
         }
 

@@ -37,7 +37,7 @@ internal sealed unsafe class PaintFilter : IDisposable
         ]);
 
     /// <summary>Filters the picture into the painted picture, which is <paramref name="half"/> in size and rests in General.</summary>
-    public void Record(CommandList commands, (BindGroupId Frame, BindGroupId Exposure) tables, Extent2D half, in PaintConstants constants)
+    public void Record(CommandList commands, (BindGroupId Frame, BindGroupId Exposure) tables, GpuExtent half, in PaintConstants constants)
     {
         var lens = constants;
         var workgroups = (((int)half.Width + GroupSize - 1) / GroupSize, ((int)half.Height + GroupSize - 1) / GroupSize, 1);

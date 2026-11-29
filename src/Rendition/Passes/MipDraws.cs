@@ -6,7 +6,7 @@ using Rendition.Vulkan;
 namespace Rendition.Passes;
 
 /// <summary>An image whose mips <see cref="MipDraws"/> fills: its format, the size of its first mip, and how many mips and layers it has.</summary>
-internal readonly record struct MipImage(Image Image, GpuFormat Format, Extent2D Extent, uint Mips, uint Layers);
+internal readonly record struct MipImage(Image Image, GpuFormat Format, GpuExtent Extent, uint Mips, uint Layers);
 
 /// <summary>
 /// Fills an image's mips by drawing each from the one above through the GPU layer, which WebGPU can do too, as it has
@@ -52,7 +52,7 @@ internal sealed unsafe class MipDraws : IDisposable
             uint layer = (uint)i / image.Mips;
             uint mip = (uint)i % image.Mips;
             _views[i] = CreateView(image, mip, layer);
-            var extent = new Extent2D(Math.Max(1, image.Extent.Width >> (int)mip), Math.Max(1, image.Extent.Height >> (int)mip));
+            var extent = new GpuExtent(Math.Max(1, image.Extent.Width >> (int)mip), Math.Max(1, image.Extent.Height >> (int)mip));
             _targets[i] = gpu.Bridge.Adopt(new AdoptedView(_views[i], image.Image, extent) { Mip = mip, Layer = layer });
             if (mip + 1 < image.Mips)
             {

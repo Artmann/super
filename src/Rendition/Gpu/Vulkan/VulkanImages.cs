@@ -74,7 +74,7 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
             SubresourceRange = new ImageSubresourceRange(texture.Aspect, (uint)description.BaseMip, (uint)mips, (uint)description.BaseLayer, (uint)layers),
         };
         context.Api.CreateImageView(context.Device, &info, null, out var view).Check();
-        var extent = new Extent2D((uint)Math.Max(1, made.Width >> description.BaseMip), (uint)Math.Max(1, made.Height >> description.BaseMip));
+        var extent = new GpuExtent((uint)Math.Max(1, made.Width >> description.BaseMip), (uint)Math.Max(1, made.Height >> description.BaseMip));
         int viewId = views.Add(new AdoptedView(
             view, texture.Image, extent, Storage: texture.Resting == ImageLayout.General, Mip: (uint)description.BaseMip, Layer: (uint)description.BaseLayer,
             Layers: (uint)layers));

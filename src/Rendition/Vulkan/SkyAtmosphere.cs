@@ -29,7 +29,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     }
 
     /// <summary>One table: the image, the pass that draws it, its group and its size.</summary>
-    private readonly record struct Table(RenderTarget Target, ComputePass Pass, ImageGroup Group, Extent2D Size);
+    private readonly record struct Table(RenderTarget Target, ComputePass Pass, ImageGroup Group, GpuExtent Size);
 
     private readonly VulkanGpu _gpu;
     private readonly Table _transmittance;
@@ -46,9 +46,9 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
 
         // The sizes must match TRANSMITTANCE_SIZE, MULTISCATTER_SIZE and SKY_VIEW_SIZE in Shaders/atmosphere.glsl.
-        _transmittance = CreateTable(context, (new Extent2D(256, 64), "atmosphere_transmittance.comp"), sampler);
-        _multiscatter = CreateTable(context, (new Extent2D(32, 32), "atmosphere_multiscatter.comp"), sampler);
-        _skyView = CreateTable(context, (new Extent2D(192, 108), "atmosphere_skyview.comp"), sampler);
+        _transmittance = CreateTable(context, (new GpuExtent(256, 64), "atmosphere_transmittance.comp"), sampler);
+        _multiscatter = CreateTable(context, (new GpuExtent(32, 32), "atmosphere_multiscatter.comp"), sampler);
+        _skyView = CreateTable(context, (new GpuExtent(192, 108), "atmosphere_skyview.comp"), sampler);
         var transmittance = new GroupImage("transmittance", _transmittance.Target.Id, Use: GroupImageUse.Stored);
         _transmittance.Group.Make(_transmittance.Pass.Pipeline, 0, [Target(_transmittance)]);
         _multiscatter.Group.Make(_multiscatter.Pass.Pipeline, 0, [Target(_multiscatter), transmittance]);
@@ -99,7 +99,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
 
     private static GroupImage Target(in Table table) => new("target", table.Target.Id, Use: GroupImageUse.Written);
 
-    private Table CreateTable(VulkanContext context, (Extent2D Size, string Shader) table, SamplerId sampler)
+    private Table CreateTable(VulkanContext context, (GpuExtent Size, string Shader) table, SamplerId sampler)
     {
         var target = new RenderTarget(_gpu, TableFormat, table.Size, TextureUsage.Storage);
         return new Table(target, new ComputePass(_gpu, table.Shader), new ImageGroup(_gpu, sampler), table.Size);

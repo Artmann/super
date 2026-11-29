@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Runtime.InteropServices;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
@@ -236,8 +237,8 @@ internal sealed class FilterRun : IDisposable
         B = new RenderTarget[3];
         for (int i = 0; i < 3; i++)
         {
-            A[i] = new RenderTarget(context, SumFormat, extent, usage, ImageAspectFlags.ColorBit);
-            B[i] = new RenderTarget(context, SumFormat, extent, usage, ImageAspectFlags.ColorBit);
+            A[i] = new RenderTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+            B[i] = new RenderTarget(context, SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
         }
 
         ulong bytes = (ulong)_count * 16;

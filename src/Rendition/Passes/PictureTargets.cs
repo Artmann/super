@@ -17,7 +17,7 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>The tonemapped picture's format.</summary>
     public const Format LdrFormat = Format.R8G8B8A8Srgb;
 
-    public PictureTargets(VulkanGpu gpu, Extent2D extent, Extent2D display)
+    public PictureTargets(VulkanGpu gpu, GpuExtent extent, GpuExtent display)
     {
         Display = display;
         Resolved = new RenderTarget(
@@ -32,7 +32,7 @@ internal sealed class PictureTargets : IDisposable
     /// The size of the picture after anti-aliasing: <see cref="Resolved"/>, <see cref="Ldr"/> and <see cref="Held"/>.
     /// The scene's own size, unless FSR upscales it to the window's.
     /// </summary>
-    public Extent2D Display { get; }
+    public GpuExtent Display { get; }
 
     /// <summary>The lit image with anti-aliasing applied, at <see cref="Display"/>. TAA draws it and FSR writes it from compute.</summary>
     public RenderTarget Resolved { get; }

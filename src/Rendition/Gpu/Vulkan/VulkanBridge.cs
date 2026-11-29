@@ -35,7 +35,7 @@ internal sealed class VulkanBridge(
     /// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> between passes, as the layer leaves it. A view only shaders read
     /// can leave out its image and size; drawing to it throws.
     /// </summary>
-    public ViewId Adopt(ImageView view, Image image = default, Extent2D extent = default) =>
+    public ViewId Adopt(ImageView view, Image image = default, GpuExtent extent = default) =>
         new(adopted.Views.Add(new AdoptedView(view, image, extent)));
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -164,10 +165,10 @@ internal sealed class PageTargets : IDisposable
         var extent = new Extent2D(LightmapLayout.PageSize, LightmapLayout.PageSize);
         const ImageUsageFlags usage = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.StorageBit
             | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
-        Position = new RenderTarget(context, BakeGpu.PositionFormat, extent, usage, ImageAspectFlags.ColorBit);
-        GeometricNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit);
-        ShadingNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit);
-        Validity = new RenderTarget(context, BakeGpu.ValidityFormat, extent,
+        Position = new RenderTarget(context, BakeGpu.PositionFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        GeometricNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        ShadingNormal = new RenderTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit);
+        Validity = new RenderTarget(context, BakeGpu.ValidityFormat, extent.ToGpu(),
             ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit, ImageAspectFlags.ColorBit);
         Colors = [Position, GeometricNormal, ShadingNormal];
     }

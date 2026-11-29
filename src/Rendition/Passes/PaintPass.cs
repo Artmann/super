@@ -83,7 +83,7 @@ internal sealed unsafe class PaintPass : IDisposable
     // The half-size painted picture, made the first time a frame paints, so a game that never paints never spends the
     // memory on it. Null until then, and again after a resize.
     private RenderTarget? _painted;
-    private Extent2D _half;
+    private GpuExtent _half;
     private (ViewId Source, ViewId Depth) _reads;
     private PaintConstants? _constants;
 
@@ -112,11 +112,11 @@ internal sealed unsafe class PaintPass : IDisposable
     /// <paramref name="source"/>, the picture painted, and <paramref name="depth"/>. The half-size picture is made by the
     /// first <see cref="Record"/> after, so frames still in flight must have finished.
     /// </summary>
-    public void SetTargets(ViewId source, ViewId depth, Extent2D display)
+    public void SetTargets(ViewId source, ViewId depth, GpuExtent display)
     {
         _painted?.Dispose();
         _painted = null;
-        _half = new Extent2D(Math.Max((display.Width + 1) / 2, 1), Math.Max((display.Height + 1) / 2, 1));
+        _half = new GpuExtent(Math.Max((display.Width + 1) / 2, 1), Math.Max((display.Height + 1) / 2, 1));
         _reads = (source, depth);
     }
 

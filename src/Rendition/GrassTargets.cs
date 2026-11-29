@@ -43,7 +43,7 @@ internal sealed unsafe class GrassTargets : IDisposable
             GrassStage.ArgsSize, BufferUsage.Storage | BufferUsage.Indirect | BufferUsage.CopyDestination));
         ArgsStart = CreateArgsStart(_gpu);
 
-        var extent = new Extent2D(GrassField.CaptureSize, GrassField.CaptureSize);
+        var extent = new GpuExtent(GrassField.CaptureSize, GrassField.CaptureSize);
         _height = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
         _info = new RenderTarget(context, InfoFormat, extent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
         Height = _gpu.Bridge.Adopt(new AdoptedView(_height.View, _height.Image, extent));

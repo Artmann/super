@@ -18,7 +18,7 @@ internal sealed class OcclusionTargets : IDisposable
     /// <summary>What an image needs to be drawn to and then copied from.</summary>
     private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
 
-    public OcclusionTargets(VulkanGpu gpu, Extent2D sceneExtent, OcclusionResolution resolution)
+    public OcclusionTargets(VulkanGpu gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
     {
         Resolution = resolution;
         Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);
@@ -36,7 +36,7 @@ internal sealed class OcclusionTargets : IDisposable
     }
 
     /// <summary>The size of the targets: the scene's, or half of it each way, rounded up.</summary>
-    public Extent2D Extent { get; }
+    public GpuExtent Extent { get; }
 
     /// <summary>What the targets were sized for.</summary>
     public OcclusionResolution Resolution { get; }
@@ -82,7 +82,7 @@ internal sealed class OcclusionTargets : IDisposable
     /// The size of a half-resolution target for a scene this size. Half rounds up, so the last pixel of an odd row or
     /// column still has a pixel of its own there.
     /// </summary>
-    public static Extent2D HalfSize(Extent2D extent) => new((extent.Width + 1) / 2, (extent.Height + 1) / 2);
+    public static GpuExtent HalfSize(GpuExtent extent) => new((extent.Width + 1) / 2, (extent.Height + 1) / 2);
 
     public void Dispose()
     {

@@ -36,7 +36,7 @@ internal sealed unsafe class FogStage
     /// remakes them when the cell size or slice count changes. Each waits for the GPU, which is rare. Returns whether
     /// the volumes changed, so the sets that read them must be written again.
     /// </summary>
-    public bool KeepTargets(in FrameView view, Extent2D scene, (int CellSize, int Slices) grid)
+    public bool KeepTargets(in FrameView view, GpuExtent scene, (int CellSize, int Slices) grid)
     {
         int width = (int)scene.Width;
         int height = (int)scene.Height;
@@ -69,7 +69,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Makes the volumes again at the size of new targets, when there are any.</summary>
-    public void Resize(Extent2D scene, (int CellSize, int Slices) grid)
+    public void Resize(GpuExtent scene, (int CellSize, int Slices) grid)
     {
         if (_volume.HasTargets)
         {

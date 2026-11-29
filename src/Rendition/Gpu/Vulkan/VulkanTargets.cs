@@ -41,7 +41,7 @@ internal sealed unsafe class VulkanTargets(Vk api, IdTable<AdoptedView> views, b
 
         // The pass covers the first target, or the depth when it has no colour, as WebGPU's default viewport does.
         var first = views[count > 0 ? words[2] : words[length - 4]];
-        var extent = first.Extent;
+        var extent = first.Extent.ToVulkan();
         uint viewMask = ViewMask(words, count, first.Layers);
         if (LoadsHeld(words, count))
         {

@@ -40,7 +40,7 @@ internal sealed class ProbeSunShadow : IDisposable
     {
         _resolution = resolution;
         _target = new RenderTarget(
-            gpu, GBuffer.DepthFormat, new Extent2D(resolution, resolution), TextureUsage.RenderTarget);
+            gpu, GBuffer.DepthFormat, new GpuExtent(resolution, resolution), TextureUsage.RenderTarget);
         _flagsOf = flagsOf;
     }
 

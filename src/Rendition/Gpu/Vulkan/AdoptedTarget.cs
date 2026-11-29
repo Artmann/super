@@ -10,14 +10,12 @@ namespace Rendition.Gpu.Vulkan;
 /// </summary>
 internal sealed class AdoptedTarget(VulkanGpu gpu) : IDisposable
 {
-    private (ImageView View, Image Image, Extent2D Extent, ViewId Id) _adopted;
+    private (ImageView View, Image Image, GpuExtent Extent, ViewId Id) _adopted;
 
     /// <summary>The id to draw to <paramref name="view"/> of <paramref name="image"/>, which is <paramref name="extent"/> big.</summary>
-    public ViewId ForHeld(ImageView view, Image image, Extent2D extent)
+    public ViewId ForHeld(ImageView view, Image image, GpuExtent extent)
     {
-        // Silk's Extent2D.Equals boxes, so the sides are compared one by one.
-        if (_adopted.View.Handle != view.Handle || _adopted.Image.Handle != image.Handle
-            || _adopted.Extent.Width != extent.Width || _adopted.Extent.Height != extent.Height)
+        if (_adopted.View.Handle != view.Handle || _adopted.Image.Handle != image.Handle || _adopted.Extent != extent)
         {
             Dispose();
             var id = gpu.Bridge.Adopt(new AdoptedView(view, image, extent, Held: true));

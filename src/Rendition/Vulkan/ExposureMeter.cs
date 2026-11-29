@@ -34,7 +34,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     private readonly ImageGroup _group;
     private readonly ComputePass _histogram;
     private readonly ComputePass _adapt;
-    private Extent2D _sourceSize;
+    private GpuExtent _sourceSize;
 
     /// <summary>A meter sampling the frame through <paramref name="sampler"/>.</summary>
     public ExposureMeter(VulkanGpu gpu, SamplerId sampler)
@@ -64,7 +64,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     /// Points the histogram at the frame it meters: the lit picture before bloom. Only call it while
     /// no frame in flight uses the group.
     /// </summary>
-    public void SetSource(ViewId source, Extent2D size)
+    public void SetSource(ViewId source, GpuExtent size)
     {
         _sourceSize = size;
         _group.Make(Layout, [("hdrTexture", source)], [("exposure", _state)]);

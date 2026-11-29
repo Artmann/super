@@ -61,7 +61,7 @@ internal sealed class CloudStage : IDisposable
     /// so a sky that clears and clouds over again, as a look easing in and out does, never waits. Returns whether the
     /// targets changed, so the sets that read them must be written again.
     /// </summary>
-    public bool KeepTargets(in FrameView view, Extent2D scene)
+    public bool KeepTargets(in FrameView view, GpuExtent scene)
     {
         bool wanted = CloudModel.Tier(view, _switches.Off) > 0;
         if (!wanted || (_targets is not null && _targets.Size == CloudTargets.PictureSize(scene)))
@@ -138,7 +138,7 @@ internal sealed class CloudStage : IDisposable
 
     // The targets at this scene's size, and the noise if it isn't there yet, with no history. Only while no frame in
     // flight uses them.
-    private void Make(Extent2D scene)
+    private void Make(GpuExtent scene)
     {
         _targets?.Dispose();
         _noise.MakeVolumes();

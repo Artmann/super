@@ -51,12 +51,12 @@ internal sealed unsafe class FsrPass : IDisposable
     /// <paramref name="display"/>, reading the scene's <paramref name="depth"/> and <paramref name="motion"/>.
     /// Frames still in flight must have finished.
     /// </summary>
-    public void SetTargets(Extent2D render, Extent2D display, ViewId depth, ViewId motion)
+    public void SetTargets(GpuExtent render, GpuExtent display, ViewId depth, ViewId motion)
     {
         Release();
         _motion = new RenderTarget(_gpu, MotionFormat, render, TextureUsage.RenderTarget);
-        _exposure = new RenderTarget(_gpu, ExposureFormat, new Extent2D(1, 1), TextureUsage.RenderTarget);
-        _fsr = new Fsr(_context, render, display, debugChecking: _context.Validation is not null);
+        _exposure = new RenderTarget(_gpu, ExposureFormat, new GpuExtent(1, 1), TextureUsage.RenderTarget);
+        _fsr = new Fsr(_context, render.ToVulkan(), display.ToVulkan(), debugChecking: _context.Validation is not null);
 
         // Glass has just used depth for testing, and it stays in that layout until FSR needs it.
         _motionInputs.Make(_motionPass.Pipeline, 1,

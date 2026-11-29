@@ -77,7 +77,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     // The half-size layers, made the first time a frame draws depth of field, so a game that never
     // opens a lens never spends the memory on them. Null until then, and again after a resize.
     private DepthOfFieldLayers? _layers;
-    private Extent2D _half;
+    private GpuExtent _half;
     private (ViewId Source, ViewId Depth) _reads;
 
     public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout)
@@ -99,10 +99,10 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// leaves read-only. The layers are made by the first <see cref="Record"/> after, so frames still in
     /// flight must have finished.
     /// </summary>
-    public void SetTargets(ViewId source, ViewId depth, Extent2D extent)
+    public void SetTargets(ViewId source, ViewId depth, GpuExtent extent)
     {
         DestroyLayers();
-        _half = new Extent2D(Math.Max((extent.Width + 1) / 2, 1), Math.Max((extent.Height + 1) / 2, 1));
+        _half = new GpuExtent(Math.Max((extent.Width + 1) / 2, 1), Math.Max((extent.Height + 1) / 2, 1));
         _reads = (source, depth);
     }
 

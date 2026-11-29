@@ -41,8 +41,8 @@ internal sealed unsafe class VulkanSurface : GpuSurface
 
     public override int Height => (int)Extent.Height;
 
-    /// <summary>The swapchain's size, as Vulkan gives it.</summary>
-    public Extent2D Extent => _swapchain.Chain.Extent;
+    /// <summary>The swapchain's size.</summary>
+    public GpuExtent Extent => _swapchain.Chain.Extent.ToGpu();
 
     /// <summary>Signalled once the acquired image is there to draw into: the frame's submit waits for it.</summary>
     public Semaphore ImageAvailable => _imageAvailable[_frame];
@@ -91,7 +91,7 @@ internal sealed unsafe class VulkanSurface : GpuSurface
         var drawn = (ColorStage, AccessFlags2.ColorAttachmentWriteBit);
         if (Requested is not null)
         {
-            _readback.Copy(cmd, (image, Format), Extent, TakeRequested(_frame));
+            _readback.Copy(cmd, (image, Format), _swapchain.Chain.Extent, TakeRequested(_frame));
             (layout, drawn) = (ImageLayout.TransferSrcOptimal, (PipelineStageFlags2.CopyBit, AccessFlags2.None));
         }
 

@@ -38,7 +38,7 @@ internal sealed class SceneMarks : IDisposable
     }
 
     /// <summary>Draws the grid overlays, then the lines, over <paramref name="target"/>, keeping what it holds.</summary>
-    public void Record(CommandList commands, ViewId target, Extent2D extent)
+    public void Record(CommandList commands, ViewId target, GpuExtent extent)
     {
         _grids.Record(commands, target, extent);
         _lines.Record(commands, target, extent);

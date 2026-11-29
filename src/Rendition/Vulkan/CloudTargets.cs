@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -30,7 +31,7 @@ internal sealed class CloudTargets : IDisposable
     public CellVolume[] Histories { get; }
 
     /// <summary>The picture's texels across and down for a scene this size: half of it, rounded up.</summary>
-    public static (int Width, int Height) PictureSize(Extent2D scene) =>
+    public static (int Width, int Height) PictureSize(GpuExtent scene) =>
         ((int)Math.Max((scene.Width + 1) / 2, 1), (int)Math.Max((scene.Height + 1) / 2, 1));
 
     public void Dispose()

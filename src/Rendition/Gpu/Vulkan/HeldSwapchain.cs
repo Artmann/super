@@ -29,7 +29,7 @@ internal sealed class HeldSwapchain : IDisposable
     }
 
     /// <summary>The image at <paramref name="index"/>, as a view the layer draws into.</summary>
-    public ViewId View(uint index) => _images[index].ForHeld(Chain.Views[index], Chain.Images[index], Chain.Extent);
+    public ViewId View(uint index) => _images[index].ForHeld(Chain.Views[index], Chain.Images[index], Chain.Extent.ToGpu());
 
     public void Dispose()
     {

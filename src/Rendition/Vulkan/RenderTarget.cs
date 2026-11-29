@@ -35,7 +35,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     public readonly Format Format;
 
     /// <summary>The size of the first mip.</summary>
-    public readonly Extent2D Extent;
+    public readonly GpuExtent Extent;
 
     /// <summary>How many mip levels the image has. <see cref="View"/> covers them all.</summary>
     public readonly uint Mips;
@@ -46,7 +46,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// Makes the target through the layer, which leaves it ready to be sampled. A <paramref name="cube"/> one can be
     /// viewed as cubes too, from the image.
     /// </summary>
-    public RenderTarget(VulkanGpu gpu, Format format, Extent2D extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
+    public RenderTarget(VulkanGpu gpu, Format format, GpuExtent extent, TextureUsage usage, uint layers = 1, uint mips = 1, bool cube = false)
     {
         Format = format;
         Extent = extent;
@@ -78,7 +78,7 @@ internal sealed unsafe class RenderTarget : IDisposable
     /// sample, for a pass on the layer to read a target its owner still moves by hand.
     /// </summary>
     public RenderTarget(
-        VulkanContext context, Format format, Extent2D extent, ImageUsageFlags usage, ImageAspectFlags aspect, uint layers = 1, uint mips = 1,
+        VulkanContext context, Format format, GpuExtent extent, ImageUsageFlags usage, ImageAspectFlags aspect, uint layers = 1, uint mips = 1,
         SampleCountFlags samples = SampleCountFlags.Count1Bit, ImageCreateFlags flags = ImageCreateFlags.None, VulkanGpu? adopter = null)
     {
         _context = context;

@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -58,7 +59,7 @@ internal sealed unsafe class TraceDebugPass : IDisposable
     /// </summary>
     public void Record(
         CommandBuffer cmd, int frameIndex, in TopLevelStructure scene, (DescriptorSet Frame, DescriptorSet Resources) tables,
-        (RenderTarget Image, Extent2D Extent) target)
+        (RenderTarget Image, GpuExtent Extent) target)
     {
         var api = _context.Api;
         var set = _sets[frameIndex];

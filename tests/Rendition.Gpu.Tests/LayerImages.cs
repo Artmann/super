@@ -10,12 +10,12 @@ namespace Rendition.Gpu.Tests;
 internal static class LayerImages
 {
     public static RenderTarget Color(VulkanContext context, int size) => new(
-        context, Format.R8G8B8A8Unorm, new Extent2D((uint)size, (uint)size),
+        context, Format.R8G8B8A8Unorm, new GpuExtent((uint)size, (uint)size),
         ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.SampledBit,
         ImageAspectFlags.ColorBit);
 
     public static RenderTarget Depth(VulkanContext context, int size) => new(
-        context, Format.D32Sfloat, new Extent2D((uint)size, (uint)size),
+        context, Format.D32Sfloat, new GpuExtent((uint)size, (uint)size),
         ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.SampledBit, ImageAspectFlags.DepthBit);
 
     // Every pixel different, so filtering between them shows.

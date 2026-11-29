@@ -25,7 +25,7 @@ internal sealed class GBuffer : IDisposable
     public const uint SceneColorMips = 7;
 
     /// <summary>The scene's size: every target but the <see cref="Picture"/>'s display-sized ones.</summary>
-    public readonly Extent2D Extent;
+    public readonly GpuExtent Extent;
 
     public readonly RenderTarget BaseColor;
     public readonly RenderTarget Normal;
@@ -67,7 +67,7 @@ internal sealed class GBuffer : IDisposable
     public readonly RenderTarget Traced;
 
     /// <summary>The size of <see cref="Traced"/>: the scene's, or half of it each way, rounded up.</summary>
-    public readonly Extent2D TracedExtent;
+    public readonly GpuExtent TracedExtent;
 
     /// <summary>What <see cref="Traced"/> was sized for.</summary>
     public readonly ReflectionResolution Reflections;
@@ -83,7 +83,7 @@ internal sealed class GBuffer : IDisposable
     public readonly RenderTarget SceneColor;
 
     public GBuffer(
-        (VulkanContext Context, VulkanGpu Gpu) device, Extent2D extent, Extent2D? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
+        (VulkanContext Context, VulkanGpu Gpu) device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
         OcclusionResolution occlusion = OcclusionResolution.Half)
     {
         Extent = extent;

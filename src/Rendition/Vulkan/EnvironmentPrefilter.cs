@@ -87,7 +87,7 @@ internal sealed class EnvironmentPrefilter : IDisposable
         _targets = targets;
         _source = new EnvironmentCube(context, gpu, SourceSize, SourceMips);
         MipDraws Halving(EnvironmentCube cube) =>
-            new(gpu, context, new MipImage(cube.Image, GpuFormat.Rgba16Float, new Extent2D(cube.Size, cube.Size), cube.MipCount, 6));
+            new(gpu, context, new MipImage(cube.Image, GpuFormat.Rgba16Float, new GpuExtent(cube.Size, cube.Size), cube.MipCount, 6));
         _mips = (Halving(_source), Halving(_targets.Sky));
 
         // The photographed sky and the filters' sources are read between mips.

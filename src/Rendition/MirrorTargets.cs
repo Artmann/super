@@ -30,7 +30,7 @@ internal sealed unsafe class MirrorTargets : IDisposable
     private bool _laidOut;
 
     /// <summary>Makes both layers with their mips, and the depth, at this extent, not laid out yet.</summary>
-    public MirrorTargets((VulkanContext Context, VulkanGpu Gpu) device, Extent2D extent)
+    public MirrorTargets((VulkanContext Context, VulkanGpu Gpu) device, GpuExtent extent)
     {
         var context = device.Context;
         _context = context;
@@ -45,7 +45,7 @@ internal sealed unsafe class MirrorTargets : IDisposable
         _mips = new MipDraws(device.Gpu, context, new MipImage(_color.Image, GpuFormat.Rgba16Float, extent, mips, Layers));
     }
 
-    public Extent2D Extent { get; }
+    public GpuExtent Extent { get; }
 
     /// <summary>Both layers with their mips, as the lighting pass samples them, adopted into the layer.</summary>
     public ViewId Id { get; }

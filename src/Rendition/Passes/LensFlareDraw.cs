@@ -21,7 +21,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     // Whether the target may hold something other than nothing ready to sample: a flare, or nothing at all yet.
     private bool _targetDirty = true;
 
-    public LensFlareDraw(VulkanGpu gpu, GroupLayoutId visibility, Extent2D display)
+    public LensFlareDraw(VulkanGpu gpu, GroupLayoutId visibility, GpuExtent display)
     {
         _gpu = gpu;
         _buffers = new FrameBuffers(gpu, FrameRing.Count, LensFlareFrame.MaxQuads * sizeof(FlareQuad), BufferUsage.Vertex);
@@ -52,7 +52,7 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     public ViewId Result => _target.Id;
 
     /// <summary>Makes the target for a picture of a new size. Only call it while no frame in flight uses it.</summary>
-    public void Resize(Extent2D display)
+    public void Resize(GpuExtent display)
     {
         _target.Dispose();
         _target = CreateTarget(_gpu, display);
@@ -100,9 +100,9 @@ internal sealed unsafe class LensFlareDraw : IDisposable
         list.BeginRenderPass([new ColorTarget(_target.Id, LoadOp.Clear, default)], null);
 
     // Half the picture's size, at least a pixel: the flare is soft, so a quarter of the pixels is plenty.
-    private static RenderTarget CreateTarget(VulkanGpu gpu, Extent2D display)
+    private static RenderTarget CreateTarget(VulkanGpu gpu, GpuExtent display)
     {
-        var extent = new Extent2D(Math.Max(display.Width / 2, 1u), Math.Max(display.Height / 2, 1u));
+        var extent = new GpuExtent(Math.Max(display.Width / 2, 1u), Math.Max(display.Height / 2, 1u));
         return new RenderTarget(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
     }
 }

@@ -42,7 +42,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>How many texels across each cascade's map is: 1024, 2048 or 4096.</summary>
     public int Resolution { get; private set; }
 
-    private Extent2D Extent => new((uint)Resolution, (uint)Resolution);
+    private GpuExtent Extent => new((uint)Resolution, (uint)Resolution);
 
     /// <summary>Every point and spot light's shadow, each in its own square of it.</summary>
     public readonly RenderTarget Atlas;
@@ -56,7 +56,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         _targets = new ShadowTargets(device.Gpu);
         Target = CreateTarget();
         Atlas = new RenderTarget(
-            context, GBuffer.DepthFormat, new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize),
+            context, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize),
             ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
 
         _list = new SceneList(device, frame, resources);
@@ -210,7 +210,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         var into = _list.Begin(list);
         var commands = into.Commands;
-        var extent = new Extent2D(LocalLights.AtlasSize, LocalLights.AtlasSize);
+        var extent = new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize);
         // LightShadowTiles moves the atlas to drawing and back, so it is held.
         commands.BeginRenderPass([], new DepthTarget(_targets.Atlas.ForHeld(Atlas.View, Atlas.Image, extent), LoadOp.Load, 0f, ReadOnly: false));
         commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));

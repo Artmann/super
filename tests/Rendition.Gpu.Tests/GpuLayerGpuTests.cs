@@ -56,7 +56,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var target = Target();
         using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm]);
         var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         var commands = new CommandList();
 
         var firstSource = device.Bridge.Adopt(first.View);
@@ -83,7 +83,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         Upload(target, Size, Pattern(Size));
         var commands = new CommandList();
         // Nothing is drawn, so only the load decides what the target holds afterwards.
@@ -104,7 +104,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var second = Target();
         using var adopted = new AdoptedTarget(device);
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
 
         // As the window's images are: the same adoption, handed each new image in turn.
         FillHeld(device, pass, adopted.ForHeld(first.View, first.Image, extent), first.Image, new Vector4(1f, 0f, 0f, 1f));
@@ -123,7 +123,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var target = Target();
         using var adopted = new AdoptedTarget(device);
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
-        FillHeld(device, pass, adopted.ForHeld(target.View, target.Image, new Extent2D(Size, Size)), target.Image, new Vector4(0f, 0f, 1f, 1f));
+        FillHeld(device, pass, adopted.ForHeld(target.View, target.Image, new GpuExtent(Size, Size)), target.Image, new Vector4(0f, 0f, 1f, 1f));
 
         Assert.Equal([0, 0, 255, 255], Read(target).Take(4));
         Assert.Equal(errors, gpu.ValidationErrors);
@@ -137,7 +137,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
         using var adoptedDepth = new AdoptedTarget(device);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var pipeline = device.CreateRenderPipeline(new RenderPipelineDescription
         {
             VertexShader = device.CreateShader("fullscreen.vert"),
@@ -180,7 +180,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var depthView = device.Bridge.Adopt(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
         var cover = CoverAtFarPlane(device, device.Bridge.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: false));
@@ -202,7 +202,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var depthView = device.Bridge.Adopt(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
         var cover = CoverAtFarPlane(device, device.Bridge.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
@@ -227,7 +227,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
         using var adoptedDepth = new AdoptedTarget(device);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var depthView = adoptedDepth.ForHeld(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
         var cover = CoverAtFarPlane(device, device.Bridge.Adopt(target.View, target.Image, extent), new DepthTarget(depthView, LoadOp.Load, 0f, ReadOnly: true));
@@ -259,7 +259,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     {
         using var device = new VulkanGpu(gpu.Context);
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        var depthView = device.Bridge.Adopt(depth.View, depth.Image, new Extent2D(Size, Size));
+        var depthView = device.Bridge.Adopt(depth.View, depth.Image, new GpuExtent(Size, Size));
         var commands = new CommandList();
         commands.BeginRenderPass([], new DepthTarget(depthView, LoadOp.Clear, 0f, ReadOnly: true));
         commands.EndPass();
@@ -276,7 +276,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var first = Target();
         using var second = Target();
         using var pass = new FullscreenPass(device, "solid_colors.frag", [GpuFormat.Rgba8Unorm, GpuFormat.Rgba8Unorm]);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         ReadOnlySpan<Vector4> colors = [new(1f, 0f, 0f, 1f), new(0f, 0f, 1f, 1f)];
         var commands = new CommandList();
         pass.Record(commands,
@@ -296,7 +296,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         Upload(target, Size, Pattern(Size));
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm], blend: true);
         var color = new Vector4(0.25f, 0f, 0f, 0f);
         var commands = new CommandList();
@@ -360,7 +360,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [kit.OneTextureGroup]);
         using var group = new ImageGroup(device, kit.Linear);
         group.Make(kit.OneTextureGroup, [("sourceTexture", device.Bridge.Adopt(source.View))]);
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         long allocated = LayerImages.AllocatedPlaying(gpu.Context, device, commands =>
             pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [group.Id], []));
 
@@ -383,7 +383,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var device = new VulkanGpu(gpu.Context);
         using var image = StorageTarget();
-        var view = device.Bridge.Adopt(new AdoptedView(image.View, image.Image, new Extent2D(Size, Size), Storage: true));
+        var view = device.Bridge.Adopt(new AdoptedView(image.View, image.Image, new GpuExtent(Size, Size), Storage: true));
         using var pass = new ComputePass(device, "test_fill.comp");
         var group = device.CreateBindGroup(pass.Pipeline, 0, [Bind.StorageImage("outputImage", view)]);
         var commands = new CommandList();
@@ -562,7 +562,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var image = StorageTarget();
         using var target = Target();
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var storage = device.Bridge.Adopt(new AdoptedView(image.View, image.Image, extent, Storage: true));
         using var fill = new ComputePass(device, "test_fill.comp");
         using var sample = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm]);
@@ -615,7 +615,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     {
         using var device = new VulkanGpu(gpu.Context);
         using var image = StorageTarget();
-        var view = device.Bridge.Adopt(new AdoptedView(image.View, image.Image, new Extent2D(Size, Size), Storage: true));
+        var view = device.Bridge.Adopt(new AdoptedView(image.View, image.Image, new GpuExtent(Size, Size), Storage: true));
         using var pass = new FullscreenPass(device, "solid_color.frag", [GpuFormat.Rgba8Unorm]);
         var commands = new CommandList();
         var color = Vector4.One;
@@ -640,8 +640,8 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var group = device.CreateBindGroup(layout, [Bind.Image("sourceTexture", device.Bridge.Adopt(source.View), sampler)]);
         var commands = new CommandList();
-        bloom.Record(commands, [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default)], [group], []);
-        mip.Record(commands, [new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default)], [group], []);
+        bloom.Record(commands, [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new GpuExtent(Size, Size)), LoadOp.DontCare, default)], [group], []);
+        mip.Record(commands, [new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new GpuExtent(Size, Size)), LoadOp.DontCare, default)], [group], []);
 
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
 
@@ -681,7 +681,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
         using var depth = LayerImages.Depth(gpu.Context, Size);
-        var extent = new Extent2D(Size, Size);
+        var extent = new GpuExtent(Size, Size);
         var depthView = device.Bridge.Adopt(depth.View, depth.Image, extent);
         var halve = HalfFarDepth(device, depthView);
         using var pass = new FullscreenPass(device, "test_shadow.frag", [GpuFormat.Rgba8Unorm]);
@@ -726,7 +726,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     {
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         var pipeline = device.CreateRenderPipeline(new RenderPipelineDescription
         {
             VertexShader = device.CreateShader("fullscreen.vert"),
@@ -823,7 +823,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     {
         using var device = new VulkanGpu(gpu.Context);
         using var target = Target();
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var pipeline = device.CreateRenderPipeline(new RenderPipelineDescription
         {
@@ -841,7 +841,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm]);
         var sampler = device.CreateSampler(new SamplerDescription(SamplerFilter.Linear, address));
         var group = device.CreateBindGroup(pass.Pipeline, 0, [Bind.Image("sourceTexture", device.Bridge.Adopt(source.View), sampler)]);
-        var view = device.Bridge.Adopt(target.View, target.Image, new Extent2D(Size, Size));
+        var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         var commands = new CommandList();
         pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [group], []);
         gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
@@ -856,7 +856,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     private RenderTarget StorageTarget()
     {
         var target = new RenderTarget(
-            gpu.Context, Format.R8G8B8A8Unorm, new Extent2D(Size, Size),
+            gpu.Context, Format.R8G8B8A8Unorm, new GpuExtent(Size, Size),
             ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.SampledBit, ImageAspectFlags.ColorBit);
         var api = gpu.Context.Api;
         gpu.Context.SubmitAndWait(cmd => api.Transition(cmd,

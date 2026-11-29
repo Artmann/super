@@ -289,8 +289,8 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
         ReadOnlySpan<Vector4> colors = [new(1f, 0f, 0f, 1f), new(0f, 0f, 1f, 1f)];
         var commands = new CommandList();
         commands.BeginRenderPass(
-            [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new Extent2D(Size, Size)), LoadOp.DontCare, default),
-                new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new Extent2D(Size, Size)), LoadOp.Load, default)],
+            [new ColorTarget(device.Bridge.Adopt(first.View, first.Image, new GpuExtent(Size, Size)), LoadOp.DontCare, default),
+                new ColorTarget(device.Bridge.Adopt(second.View, second.Image, new GpuExtent(Size, Size)), LoadOp.Load, default)],
             null);
         commands.SetPipeline(pipeline);
         commands.SetConstants(MemoryMarshal.AsBytes(colors));
@@ -356,11 +356,11 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
             _errors = gpu.ValidationErrors;
             Device = new VulkanGpu(gpu.Context);
             _target = LayerImages.Color(gpu.Context, Size);
-            _view = Device.Bridge.Adopt(_target.View, _target.Image, new Extent2D(Size, Size));
+            _view = Device.Bridge.Adopt(_target.View, _target.Image, new GpuExtent(Size, Size));
             if (depth)
             {
                 _depth = LayerImages.Depth(gpu.Context, Size);
-                _depthView = Device.Bridge.Adopt(_depth.View, _depth.Image, new Extent2D(Size, Size));
+                _depthView = Device.Bridge.Adopt(_depth.View, _depth.Image, new GpuExtent(Size, Size));
             }
         }
 

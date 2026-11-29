@@ -96,7 +96,7 @@ internal sealed record VulkanPipeline(
 /// moves; a pass draws to a view of several layers once per layer at the same time, through multiview.
 /// </summary>
 internal readonly record struct AdoptedView(
-    ImageView View, Image Image, Extent2D Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
+    ImageView View, Image Image, GpuExtent Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
     uint Layers = 1);
 
 /// <summary>A buffer made outside the layer, and how many bytes of it bind groups and clears see.</summary>

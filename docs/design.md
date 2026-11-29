@@ -5135,6 +5135,11 @@ pass writes linear colour and leaves the encoding to the image. `Bgra8Unorm` is 
 canvas, which prefers it, but the window never picks it. A capture reads the image's bytes in its own order, so
 `SurfaceReadback` swaps red and blue only for a BGRA window.
 
+An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExtent3D` gives them for one layer.
+`RenderTarget.Extent`, an adopted view's size, the window's size and the passes' targets all carry one, and
+`VulkanExtents` turns it into Vulkan's `Extent2D` and back where the two meet: the player's render area, FSR's
+context, the swapchain and the bakers' raw targets.
+
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
 blurs each read a group of their own made by name. The lighting pass is given the kit's lighting

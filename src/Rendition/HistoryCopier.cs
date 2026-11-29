@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 using static Rendition.PassStages;
@@ -11,7 +12,7 @@ internal sealed unsafe class HistoryCopier(Vk api)
     /// Copies <paramref name="frame"/>, which rests ready to sample, into <paramref name="history"/>, an image of the
     /// same size and format that is only ever sampled, and leaves both ready to sample.
     /// </summary>
-    public void RecordCopy(CommandBuffer cmd, Image frame, Image history, Extent2D extent)
+    public void RecordCopy(CommandBuffer cmd, Image frame, Image history, GpuExtent extent)
     {
         api.Transition(cmd, new ImageTransition(frame, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal), (SampledStage, SampledAccess),

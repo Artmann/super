@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Runtime.InteropServices;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
@@ -60,7 +61,7 @@ internal sealed unsafe class BakeTracePass : IDisposable
         var sums = new RenderTarget[3 + BakeGpu.TransferSums];
         for (int i = 0; i < sums.Length; i++)
         {
-            sums[i] = new RenderTarget(_context, BakeGpu.SumFormat, i < 3 ? extent : transferExtent, usage, ImageAspectFlags.ColorBit);
+            sums[i] = new RenderTarget(_context, BakeGpu.SumFormat, (i < 3 ? extent : transferExtent).ToGpu(), usage, ImageAspectFlags.ColorBit);
         }
 
         return sums;

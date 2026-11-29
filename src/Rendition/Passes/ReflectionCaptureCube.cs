@@ -47,7 +47,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         var (context, gpu) = device;
         _context = context;
         _gpu = gpu;
-        var size = new Extent2D(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
+        var size = new GpuExtent(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
         _color = new RenderTarget(context, GBuffer.HdrFormat, size,
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.StorageBit,
             ImageAspectFlags.ColorBit, layers: 6, mips: Mips, flags: ImageCreateFlags.CreateCubeCompatibleBit);
@@ -120,7 +120,7 @@ internal sealed unsafe class ReflectionCaptureCube : IDisposable
         int count = multiview ? 1 : 6;
         var views = new CubeViews(new ViewId[count], new ViewId[count]);
         _faceViews = new ImageView[multiview ? 0 : 12];
-        var extent = new Extent2D(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
+        var extent = new GpuExtent(ProbeCubes.FaceSize, ProbeCubes.FaceSize);
         for (int i = 0; i < count; i++)
         {
             var (color, depth) = multiview ? (_raw.Faces, _depth.View) : (

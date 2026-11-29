@@ -43,7 +43,7 @@ internal sealed unsafe class LocalLightShadows
     /// them. <paramref name="sorting"/> gives each light's shadow mask channel and the depths the reflection probes cover.
     /// </summary>
     public void Write(
-        in FrameSlot frame, FrameUniforms* uniforms, in FrameView view, Extent2D scene,
+        in FrameSlot frame, FrameUniforms* uniforms, in FrameView view, GpuExtent scene,
         (IReadOnlyDictionary<int, int> MaskChannels, ReflectionProbeOrder Probes) sorting)
     {
         if (view.LocalLights.Length > LocalLight.MaxPerFrame)

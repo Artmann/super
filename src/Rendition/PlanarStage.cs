@@ -36,7 +36,7 @@ internal sealed class PlanarStage : IDisposable
         _switches = switches;
         _scene = scene;
         _pipeline = new MirrorPipeline(device, kit, resources);
-        _targets = new MirrorTargets(device, new Extent2D(1, 1));
+        _targets = new MirrorTargets(device, new GpuExtent(1, 1));
     }
 
     /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips, as the layer knows them.</summary>
@@ -66,11 +66,11 @@ internal sealed class PlanarStage : IDisposable
     /// doesn't. Each change waits for the GPU, which is rare. Returns whether the targets changed, so the sets that
     /// read them must be written again.
     /// </summary>
-    public bool KeepTargets(in FrameView view, Extent2D scene)
+    public bool KeepTargets(in FrameView view, GpuExtent scene)
     {
         var extent = PlaneHeight(view, _switches.Off) is null
-            ? new Extent2D(1, 1)
-            : new Extent2D(Math.Max(1, scene.Width / 2), Math.Max(1, scene.Height / 2));
+            ? new GpuExtent(1, 1)
+            : new GpuExtent(Math.Max(1, scene.Width / 2), Math.Max(1, scene.Height / 2));
         if (extent.Width == _targets.Extent.Width && extent.Height == _targets.Extent.Height)
         {
             return false;

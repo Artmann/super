@@ -80,7 +80,7 @@ internal sealed unsafe class LinePass : IDisposable
     }
 
     /// <summary>Draws the lines uploaded last over <paramref name="target"/>, keeping what it holds, or does nothing when there are none.</summary>
-    public void Record(CommandList commands, ViewId target, Extent2D extent)
+    public void Record(CommandList commands, ViewId target, GpuExtent extent)
     {
         if (_drawn.Lines == 0)
         {

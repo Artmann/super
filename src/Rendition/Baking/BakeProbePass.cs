@@ -74,8 +74,8 @@ internal sealed unsafe class BakeProbePass : IDisposable
         var extent = Extent;
         const ImageUsageFlags usage = ImageUsageFlags.StorageBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
         return (
-            new RenderTarget(_context, BakeGpu.SumFormat, extent, usage, ImageAspectFlags.ColorBit),
-            new RenderTarget(_context, GBuffer.HdrFormat, extent, usage, ImageAspectFlags.ColorBit));
+            new RenderTarget(_context, BakeGpu.SumFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit),
+            new RenderTarget(_context, GBuffer.HdrFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit));
     }
 
     /// <summary>The probe set from <paramref name="pool"/>, written for the scene, lights, probes, targets and sky.</summary>
