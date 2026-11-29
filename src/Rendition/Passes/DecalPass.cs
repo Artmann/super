@@ -11,8 +11,7 @@ namespace Rendition.Passes;
 /// Each decal is one instance of a cube drawn round its box. Its fragment shader finds the surface already drawn at
 /// each pixel from depth, keeps the pixels inside the box, and blends the material's colour into the base colour
 /// target and its normal and roughness into the normal target. The normal target is read from a copy taken before the
-/// pass, as it is also written. <see cref="OpaqueStage"/> moves the G-buffer's layouts itself, so its two targets are
-/// adopted as ones the layer leaves alone.
+/// pass, as it is also written. The layer moves the targets in and back out to rest ready to sample.
 /// </summary>
 internal sealed unsafe class DecalPass : IDisposable
 {
@@ -21,8 +20,6 @@ internal sealed unsafe class DecalPass : IDisposable
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
     private readonly ImageGroup _targets;
-    private readonly AdoptedTarget _baseColor;
-    private readonly AdoptedTarget _normal;
     private readonly GpuDecal[] _packed = new GpuDecal[DecalBatch.MaxDecals];
 
     public DecalPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, ResourceTable resources, int framesInFlight)
@@ -31,8 +28,6 @@ internal sealed unsafe class DecalPass : IDisposable
         _resources = resources;
         _buffers = new FrameBuffers(device.Gpu, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
         _targets = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        _baseColor = new AdoptedTarget(_gpu);
-        _normal = new AdoptedTarget(_gpu);
 
         // The colour blends over the base colour by the decal's alpha, leaving metallic in alpha alone. The normal
         // target is written whole: the shader has already mixed in what was there. Only the cube's far faces are
@@ -97,15 +92,12 @@ internal sealed unsafe class DecalPass : IDisposable
         _buffers.Write<GpuDecal>(frameIndex, _packed.AsSpan(0, Count));
 
     /// <summary>
-    /// Draws the uploaded decals over the base colour and normal targets, which must be ready to
-    /// draw into, with depth and the normal copy ready to sample.
+    /// Draws the uploaded decals over the base colour and normal targets, keeping what the opaque
+    /// draws left in them, while sampling depth and the normal copy.
     /// </summary>
     public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, int frameIndex)
     {
-        var extent = targets.Extent;
-        var baseColor = _baseColor.ForHeld(targets.BaseColor.View(), targets.BaseColor.Image(), extent);
-        var normal = _normal.ForHeld(targets.Normal.View(), targets.Normal.Image(), extent);
-        list.BeginRenderPass([new ColorTarget(baseColor, LoadOp.Load, default), new ColorTarget(normal, LoadOp.Load, default)], null);
+        list.BeginRenderPass([new ColorTarget(targets.BaseColor.Id, LoadOp.Load, default), new ColorTarget(targets.Normal.Id, LoadOp.Load, default)], null);
         list.SetPipeline(_pipeline);
         list.SetBindGroups([frameSet, _gpu.Bridge.Adopt(_resources.Set), _targets.Id]);
         list.SetVertexBuffer(0, _buffers[frameIndex], 0);
@@ -117,8 +109,6 @@ internal sealed unsafe class DecalPass : IDisposable
 
     public void Dispose()
     {
-        _baseColor.Dispose();
-        _normal.Dispose();
         _targets.Dispose();
         _buffers.Dispose();
         _gpu.Destroy(_pipeline);

@@ -10,7 +10,6 @@ internal sealed class GBufferPass : IDisposable
     private readonly ResourceTable _resources;
     private readonly SceneList _list;
     private readonly VulkanGpu _gpu;
-    private readonly GBufferTargets _targets;
     private readonly List<PipelineVariants> _pipelines = [];
     internal static readonly GpuFormat[] ColorFormats =
     [
@@ -31,7 +30,6 @@ internal sealed class GBufferPass : IDisposable
     {
         _resources = resources;
         _gpu = device.Gpu;
-        _targets = new GBufferTargets(device.Gpu);
 
         _list = new SceneList(device.Gpu, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
@@ -105,7 +103,7 @@ internal sealed class GBufferPass : IDisposable
         }
 
         var into = _list.Begin(list);
-        _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
+        GBufferTargets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, frameSet);
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
@@ -113,13 +111,12 @@ internal sealed class GBufferPass : IDisposable
         into.Commands.EndPass();
         if (pass != ScenePass.OpaqueAfterDecals)
         {
-            Grass?.RecordBlades(list, frameSet, (_targets, targets));
+            Grass?.RecordBlades(list, frameSet, targets);
         }
     }
 
     public void Dispose()
     {
         _list.Dispose();
-        _targets.Dispose();
     }
 }

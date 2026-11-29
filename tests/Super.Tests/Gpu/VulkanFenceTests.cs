@@ -64,7 +64,6 @@ public class VulkanFenceTests
         "GrassPipelines.cs",
         "GrassTargets.cs",
         "LightProbes.cs",
-        "OpaqueStage.cs",
         "PassStages.cs",
         "Vulkan/EnvironmentMap.cs",
         "Vulkan/ProbeCubes.cs",

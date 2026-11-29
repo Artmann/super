@@ -117,13 +117,6 @@ internal sealed unsafe class FrameRecorder(
         var gBuffer = parts.FrameTargets.GBuffer;
         var instances = stores.Frames[stores.Ring.Index].Instances;
 
-        // The lighting pass binds history even before there is any.
-        if (!gBuffer.Picture.HistoryReady)
-        {
-            stores.Context.Api.Transition(Native(list), new ImageTransition(gBuffer.Picture.History.Image(), ImageAspectFlags.ColorBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
-        }
-
         lights.SunShadows.Record(list, frameSet, instances);
         lights.LocalLightShadows.RecordTiles(list, frameSet, instances);
         stages.GpuTimer.Mark(list);

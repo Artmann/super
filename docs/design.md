@@ -3635,14 +3635,13 @@ and names it when it's missing. A normal can't be blended as a colour:
 the decal's normal map is laid over the normal underneath with reoriented normal mapping
 (RNM), so the brick's bumps show through the damp. The pass must read the normal it
 writes, and a colour attachment can't be sampled while it's drawn to, so `OpaqueStage.RecordDecals`
-copies RT1 into `GBuffer.NormalCopy` with `vkCmdCopyImage` first and the shader reads the
+copies RT1 into `GBuffer.NormalCopy` with `CommandList.Copy` first and the shader reads the
 copy. The RNM runs in the box's frame, set up the way a mesh's is: the
 tangent is the box's +X, the way u rises, the bitangent its +Z, the way v falls, and the
 normal its +Y. The bitangent comes from the box's own Z rather than a cross product, so a
 mirrored box still reads its normal map the right way up. The result is mixed in by strength times `Normal`, roughness by strength times
-`Roughness`, and RT1's w is copied through. The copy and the transitions round it are
-skipped when a frame has no decals. Depth goes to shader-read for the pass, which the AO
-pass then reads as it was going to anyway.
+`Roughness`, and RT1's w is copied through. The copy is skipped when a frame has no
+decals. The pass samples depth, which the layer leaves resting ready to sample between passes.
 
 `RenderEffects.Decals` (bit 14) works on the CPU and has no shader flag: `DecalMaterials`
 hands over no decals and the renderer packs none, so the copy and the pass are both
@@ -5111,9 +5110,7 @@ and the `GpuLayerGpuTests` check that.
 Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarget` is a held
 target a pass draws to but doesn't own, such as the window's image, adopted again only when
 the target is remade. A render target the layer made needs neither: the pass draws to its
-`Id` (see "Textures the layer makes" below). A pass that moves a G-buffer target's layout
-itself, such as the decals, still adopts it as held,
-from the image behind it.
+`Id` (see "Textures the layer makes" below).
 `ImageGroup` is a bind group of layer views, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
 images change. Depth that glass and particles sample while it is attached read-only is named with
@@ -5274,6 +5271,9 @@ make their images as a `RawTarget`, and the stages that still move a target by h
 and view handles through `TargetHandles`, which stays Vulkan-only.
 In stage 1g5p `LightingStage`, `BloomPass`, `PaintPass` and `ProbeSunShadow` came off it: each moved a
 target it might skip into the layout to sample, which the layer already does when it makes a target.
+In stage 1g5q `OpaqueStage` came off it: the G-buffer's draws, the decals and the grass blades draw
+to the targets' own ids, so the layer moves them in and back out to sampling for each pass, and the
+normals are copied for the decals with `CommandList.Copy`.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5346,9 +5346,9 @@ them. Glass and particles begin their pass through the layer over Hdr and
 read-only depth, the layer's own views, which it moves to drawing and back, with one list for each run between the copies of the scene, which
 `MipDraws` draws between plays. Their layouts differ, so each sets every group it reads through the layer
 whenever the kind of draw changes, and glass forgets the pipeline, mesh and materials it had
-bound. The G-buffer begins its pass through the layer, its targets adopted held by
-`GBufferTargets` since the opaque stage moves them, and the blades begin theirs over the same
-targets. The light and reflection probes' captures begin their passes through the layer too,
+bound. The G-buffer begins its pass through the layer over its targets' own ids, in
+`GBufferTargets`, and the blades and the decals begin theirs over the same targets, keeping what
+they hold. The light and reflection probes' captures begin their passes through the layer too,
 in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
 pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
 with nothing set. The light probes' faces and depth are layer textures, a view a cube or a

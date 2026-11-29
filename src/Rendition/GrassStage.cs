@@ -204,12 +204,12 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the scattered blades in a pass of their own over what the G-buffer's draws left in it. Marks the timer
     /// before and after, with grass or without, so the G-buffer's draws and the blades are each timed as a pass.
     /// </summary>
-    public void RecordBlades(CommandList list, BindGroupId frameSet, (GBufferTargets Targets, GBuffer GBuffer) into)
+    public void RecordBlades(CommandList list, BindGroupId frameSet, GBuffer into)
     {
         timer.Mark(list);
         if (Active)
         {
-            into.Targets.Begin(list, into.GBuffer, clear: false);
+            GBufferTargets.Begin(list, into, clear: false);
             BeginDraws(list, _pipelines.Blades, frameSet);
             for (int detail = 0; detail < GrassField.Details; detail++)
             {
