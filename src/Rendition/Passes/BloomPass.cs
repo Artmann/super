@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -55,7 +54,6 @@ internal sealed class BloomPass : IDisposable
 {
     private const int Levels = 5;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _downPass;
     private readonly FullscreenPass _upPass;
@@ -65,10 +63,8 @@ internal sealed class BloomPass : IDisposable
 
     public ViewId Result => _levels.Up[0].Id;
 
-    public BloomPass((VulkanContext Context, VulkanGpu Gpu) device, ViewId hdr, GpuExtent extent)
+    public BloomPass(VulkanGpu gpu, ViewId hdr, GpuExtent extent)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int i = 0; i < Levels; i++)
@@ -100,7 +96,7 @@ internal sealed class BloomPass : IDisposable
 
     /// <summary>
     /// Records bloom, or leaves it out of this frame when <paramref name="off"/> holds <see cref="RenderEffects.Bloom"/>.
-    /// Left out, nothing reads <see cref="Result"/>, but tonemapping still binds it, so it's made ready to sample.
+    /// Left out, nothing reads <see cref="Result"/>, but tonemapping still binds it, and it rests ready to sample as the layer leaves it.
     /// Expects the HDR image to be ready for sampling.
     /// </summary>
     public void Record(CommandList list, RenderEffects off)
@@ -108,13 +104,7 @@ internal sealed class BloomPass : IDisposable
         if (!off.HasFlag(RenderEffects.Bloom))
         {
             RecordLevels(list);
-            return;
         }
-
-        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_levels.Up[0].Image(), ImageAspectFlags.ColorBit,
-            ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
     private void RecordLevels(CommandList list)

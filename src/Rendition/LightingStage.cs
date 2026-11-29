@@ -2,7 +2,6 @@ using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 using static Rendition.PassStages;
 
 namespace Rendition;
@@ -13,7 +12,6 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class LightingStage : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly DescriptorKit _kit;
     private readonly LightingStage.Sources _sources;
@@ -32,10 +30,8 @@ internal sealed unsafe class LightingStage : IDisposable
     /// The lighting pass is lent the lighting set's layout, which the probe debug view's spheres read too, and the
     /// material table's. The reflections and the spread lay out their own images from their shaders.
     /// </summary>
-    public LightingStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, Sources sources)
+    public LightingStage(VulkanGpu gpu, DescriptorKit kit, Sources sources)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
@@ -65,8 +61,6 @@ internal sealed unsafe class LightingStage : IDisposable
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.Traced.Image(), ImageAspectFlags.ColorBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
             timer.Mark(list);
             return;
         }

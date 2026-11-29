@@ -178,7 +178,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         {
             var capture = sources.Scene;
             var geometry = new SceneGeometry(draws, capture.Meshes, capture.Details, instances);
-            _sun!.Record((device.Context.Api, device.Gpu), list, capture.Shadows, frameSet, geometry);
+            _sun!.Record(list, capture.Shadows, frameSet, geometry);
             _updatePass.Record(list, Volume, frameSet, geometry);
             var spacings = Batch.Spacings;
             for (int i = 0; i < batch.Count; i++)

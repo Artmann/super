@@ -99,7 +99,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     public void Record(CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
         var scene = new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances);
-        _sun.Record((_context.Api, _gpu), list, _scene.Shadows, frameSet, scene);
+        _sun.Record(list, _scene.Shadows, frameSet, scene);
 
         var target = _list.Begin(list);
         var shot = new CubeShot(_planned.Position, Vector4.Zero, frameSet, _lights.Id);

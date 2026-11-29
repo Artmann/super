@@ -5272,6 +5272,8 @@ and the bakers' texel draw turns `SceneDraws.Reading` into Vulkan's vertex input
 In stage 1g5o `RenderTarget` came off it: it is a texture of the layer alone, the bakers and the grass
 make their images as a `RawTarget`, and the stages that still move a target by hand fetch its image
 and view handles through `TargetHandles`, which stays Vulkan-only.
+In stage 1g5p `LightingStage`, `BloomPass`, `PaintPass` and `ProbeSunShadow` came off it: each moved a
+target it might skip into the layout to sample, which the layer already does when it makes a target.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.

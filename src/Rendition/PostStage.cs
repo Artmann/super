@@ -24,7 +24,7 @@ internal sealed class PostStage
         var context = device.Context;
         _timer = timer;
         _gpu = device.Gpu;
-        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
+        _bloom = new BloomPass(device.Gpu, targets.Picture.Resolved.Id, targets.Picture.Display);
         Flare = new LensFlarePass(device.Gpu, kit.Nearest, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
         Meter = new ExposureMeter(device.Gpu, kit.Nearest);
@@ -32,7 +32,7 @@ internal sealed class PostStage
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
         Grade = new GradeLut(device, kit);
         _tonemap = new TonemapPass(device.Gpu, kit, Meter.Layout);
-        Paint = new PaintPass(device, kit.FrameGroup, Meter.Layout);
+        Paint = new PaintPass(device.Gpu, kit.FrameGroup, Meter.Layout);
         Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 

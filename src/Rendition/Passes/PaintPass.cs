@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -73,7 +72,6 @@ internal struct PaintConstants
 /// </summary>
 internal sealed unsafe class PaintPass : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly PaintFilter _filter;
     private readonly FullscreenPass _composite;
@@ -88,10 +86,8 @@ internal sealed unsafe class PaintPass : IDisposable
     private PaintConstants? _constants;
 
     public PaintPass(
-        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
+        VulkanGpu gpu, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _point = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
@@ -147,9 +143,6 @@ internal sealed unsafe class PaintPass : IDisposable
             // while recording.
             // The painted picture rests in General, where the filter writes it and the composite samples it.
             _painted = new RenderTarget(_gpu, GBuffer.HdrFormat, _half, TextureUsage.Storage);
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(_painted.Image(), ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
-                (PipelineStageFlags2.None, AccessFlags2.None),
-                (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
             WriteSets();
         }
 

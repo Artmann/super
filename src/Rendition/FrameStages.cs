@@ -19,7 +19,7 @@ internal sealed class FrameStages
         TraceDebugPass = stores.Tracing is null ? null
             : new TraceDebugPass(context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Layout);
         OcclusionStage = new OcclusionStage(stores.Gpu, kit);
-        LightingStage = new LightingStage((context, stores.Gpu), kit,
+        LightingStage = new LightingStage(stores.Gpu, kit,
             new LightingStage.Sources(resources, map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));
         // Counting each pass's shaders needs a device feature; without it the frame is only timed.
         GpuWork = context.Abilities.PipelineStatistics ? new GpuWorkCounter(context, FrameRing.Count, GpuTimer.FramePasses) : null;
