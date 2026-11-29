@@ -13,15 +13,11 @@ internal static class TargetDescriptors
     public static void Write(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var gBuffer = targets.GBuffer;
-        var depth = new DescriptorImageInfo(kit.Raw(kit.Nearest), gBuffer.Depth.View, ImageLayout.ShaderReadOnlyOptimal);
-        var normal = new DescriptorImageInfo(kit.Raw(kit.Nearest), gBuffer.Normal.View, ImageLayout.ShaderReadOnlyOptimal);
         stages.OpaqueStage.WriteTargets(gBuffer);
 
-        var shadowDepth = new DescriptorImageInfo(kit.Raw(kit.Nearest), lights.ShadowPass.Target.View, ImageLayout.ShaderReadOnlyOptimal);
         stages.OcclusionStage.WriteSets(gBuffer, gBuffer.Depth.Id, gBuffer.Normal.Id, lights.ShadowPass.Target.Id);
-        stages.LightingStage.WriteSets(gBuffer, depth, normal, shadowDepth);
+        stages.LightingStage.WriteSets(gBuffer, lights.ShadowPass.Target.Id);
         WriteBlendSets(stores, passes, gBuffer);
         WriteDisplaySets(stores, passes, targets);
     }
@@ -30,7 +26,6 @@ internal static class TargetDescriptors
     private static void WriteBlendSets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, GBuffer gBuffer)
     {
         var (lights, stages) = passes;
-        var kit = stores.Kit;
         var map = lights.EnvironmentSky.Map;
         var volume = lights.LightProbes.Volume;
         lights.FrameReflectionCapture.Pass.WriteSet(volume.IrradianceView, volume.DepthView, map.Irradiance);

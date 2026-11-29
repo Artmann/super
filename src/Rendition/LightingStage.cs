@@ -26,6 +26,9 @@ internal sealed unsafe class LightingStage : IDisposable
     // The reflections' images, and the spread's: across from the lit scatter, then down from the blurred one.
     private readonly (ImageGroup Reflection, ImageGroup Across, ImageGroup Down, SamplerId Linear) _inputs;
 
+    // The lighting pass's textures, which the probe debug view's spheres read too.
+    private readonly ImageGroup _lighting;
+
     /// <summary>
     /// The lighting pass is lent the lighting set's layout, which the probe debug view's spheres read too, and the
     /// material table's. The reflections and the spread lay out their own images from their shaders.
@@ -37,8 +40,8 @@ internal sealed unsafe class LightingStage : IDisposable
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
-        LightingSet = kit.NewLightingSet();
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
+        _lighting = new ImageGroup(gpu, kit.Nearest);
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
@@ -50,8 +53,8 @@ internal sealed unsafe class LightingStage : IDisposable
         _scatterDownPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], blend: true, layouts: [kit.FrameGroup, default, materials]);
     }
 
-    /// <summary>The lighting pass's set, which the probe debug view's spheres read too.</summary>
-    public DescriptorSet LightingSet { get; }
+    /// <summary>The lighting pass's group, which the probe debug view's spheres read too. 0 before the first <see cref="WriteSets"/>.</summary>
+    public BindGroupId LightingGroup => _lighting.Id;
 
     /// <summary>
     /// Traces the screen-space reflections from the G-buffer just drawn and last frame's picture, for the lighting to
@@ -89,7 +92,7 @@ internal sealed unsafe class LightingStage : IDisposable
         var materials = _gpu.Bridge.Adopt(resources.Set);
         _commands.Reset();
         _lightingPass.Record(_commands, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
-            [frame, _gpu.Bridge.Adopt(LightingSet), materials], []);
+            [frame, _lighting.Id, materials], []);
         _gpu.Bridge.Play(_commands, cmd);
         timer.Mark(cmd);
 
@@ -112,9 +115,9 @@ internal sealed unsafe class LightingStage : IDisposable
     /// Points the lighting pass, the screen reflections and the spread of skin and wax at the targets. Makes the bind
     /// groups again, so it must only be called while the GPU is idle.
     /// </summary>
-    public void WriteSets(GBuffer targets, DescriptorImageInfo depth, DescriptorImageInfo normal, DescriptorImageInfo shadowDepth)
+    public void WriteSets(GBuffer targets, ViewId shadowDepth)
     {
-        WriteLightingSet(targets, depth, normal, shadowDepth);
+        WriteLightingGroup(targets, shadowDepth);
         _inputs.Reflection.Make(_reflectionPass.Pipeline, 1,
         [
             ("depthTexture", targets.Depth.Id),
@@ -126,37 +129,38 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", targets.ScatterBlurred.Id), ("depthTexture", targets.Depth.Id)]);
     }
 
-    private void WriteLightingSet(GBuffer targets, DescriptorImageInfo depth, DescriptorImageInfo normal, DescriptorImageInfo shadowDepth)
+    // Every texture but the history, the shadow comparison, the probe atlases and the planar picture reads its nearest
+    // texel; the environment and the reflection probes blend texels and mips. The names are KitEntries.LightingTextures.
+    private void WriteLightingGroup(GBuffer targets, ViewId shadowDepth)
     {
-        var nearest = _kit.Raw(_kit.Nearest);
-        var environment = _sources.Environment;
-        var volume = _sources.ProbeVolume;
-        ImageSets.Write(_context, LightingSet,
+        var (environment, volume, mip) = (_sources.Environment, _sources.ProbeVolume, _kit.Mip);
+        _lighting.Make(_kit.LightingGroup,
         [
-            new(nearest, targets.BaseColor.View, ImageLayout.ShaderReadOnlyOptimal),
-            normal,
-            depth,
-            shadowDepth,
-            new(_kit.Raw(_kit.Shadow), _sources.Shadows.Target.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Reflections), ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Irradiance), ImageLayout.ShaderReadOnlyOptimal),
-            new(nearest, targets.Emissive.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(nearest, targets.Occlusion.AoBlurred.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.Raw(_kit.Linear), targets.Picture.History.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(_sources.ReflectionProbes.Cubes.View), ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.Raw(_kit.Linear), _kit.Raw(volume.IrradianceView), ImageLayout.General),
-            new(_kit.Raw(_kit.Linear), _kit.Raw(volume.DepthView), ImageLayout.General),
-            new(nearest, targets.Baked.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(nearest, targets.Mask.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(nearest, targets.Traced.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(nearest, targets.Occlusion.BounceBlurred.View, ImageLayout.ShaderReadOnlyOptimal),
-            new(environment.Sampler, _kit.Raw(environment.Background), ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.Raw(_kit.Mip), _sources.Planar.View, ImageLayout.ShaderReadOnlyOptimal),
+            ("baseColorMetallicTexture", targets.BaseColor.Id),
+            ("normalRoughnessAoTexture", targets.Normal.Id),
+            ("depthTexture", targets.Depth.Id),
+            ("shadowDepthTexture", shadowDepth),
+            new GroupImage("shadowCompareTexture", _sources.Shadows.Target.Id, _kit.Shadow),
+            new GroupImage("reflectionTexture", environment.Reflections, mip),
+            new GroupImage("irradianceTexture", environment.Irradiance, mip),
+            ("emissiveClearcoatTexture", targets.Emissive.Id),
+            ("ambientOcclusionTexture", targets.Occlusion.AoBlurred.Id),
+            new GroupImage("historyTexture", targets.Picture.History.Id, _kit.Linear),
+            new GroupImage("probeTexture", _sources.ReflectionProbes.Cubes.View, mip),
+            new GroupImage("probeIrradianceTexture", volume.IrradianceView, _kit.Linear, GroupImageUse.Stored),
+            new GroupImage("probeDepthTexture", volume.DepthView, _kit.Linear, GroupImageUse.Stored),
+            ("bakedTexture", targets.Baked.Id),
+            ("shadowMaskTexture", targets.Mask.Id),
+            ("tracedTexture", targets.Traced.Id),
+            ("bounceTexture", targets.Occlusion.BounceBlurred.Id),
+            new GroupImage("backgroundTexture", environment.Background, mip),
+            new GroupImage("planarTexture", _sources.Planar.Id, mip),
         ]);
     }
 
     public void Dispose()
     {
+        _lighting.Dispose();
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();

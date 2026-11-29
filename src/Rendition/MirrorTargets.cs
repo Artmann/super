@@ -19,6 +19,7 @@ internal sealed unsafe class MirrorTargets : IDisposable
     private const uint Layers = 2;
 
     private readonly VulkanContext _context;
+    private readonly VulkanGpu _gpu;
     private readonly RenderTarget _color;
     private readonly RenderTarget _depth;
 
@@ -33,19 +34,21 @@ internal sealed unsafe class MirrorTargets : IDisposable
     {
         var context = device.Context;
         _context = context;
+        _gpu = device.Gpu;
         Extent = extent;
         uint mips = Math.Min(MaxMips, (uint)Math.Log2(Math.Max(extent.Width, extent.Height)) + 1);
         _color = new RenderTarget(context, GBuffer.HdrFormat, extent,
             ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit,
             layers: Layers, mips: mips);
+        Id = _gpu.Bridge.Adopt(_color.View);
         _depth = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
         _mips = new MipDraws(device.Gpu, context, new MipImage(_color.Image, GpuFormat.Rgba16Float, extent, mips, Layers));
     }
 
     public Extent2D Extent { get; }
 
-    /// <summary>Both layers with their mips, as the lighting pass samples them.</summary>
-    public ImageView View => _color.View;
+    /// <summary>Both layers with their mips, as the lighting pass samples them, adopted into the layer.</summary>
+    public ViewId Id { get; }
 
     /// <summary>The picture's mip count.</summary>
     public uint Mips => _color.Mips;
@@ -96,6 +99,7 @@ internal sealed unsafe class MirrorTargets : IDisposable
     public void Dispose()
     {
         _mips.Dispose();
+        _gpu.Bridge.Release(Id);
         _color.Dispose();
         _depth.Dispose();
     }

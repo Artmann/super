@@ -37,7 +37,7 @@ internal sealed unsafe class BlendStage
         _switches = switches;
         _particlePass = new ParticlePass(device, kit.FrameSetLayout, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameSetLayout, sources.Resources, (sources.Environment, sources.Probes), kit);
-        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingSetLayout);
+        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingGroup);
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ internal sealed unsafe class BlendStage
     /// </summary>
     public void Record(
         CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
-        (InstanceBuffer Instances, LightProbes Probes, DescriptorSet LightingSet) lit)
+        (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
         _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
@@ -89,7 +89,7 @@ internal sealed unsafe class BlendStage
                 spheres += (uint)(x * y * z);
             }
 
-            _probeDebugPass.Record(cmd, targets, frameSet, lit.LightingSet, spheres);
+            _probeDebugPass.Record(cmd, targets, frameSet, lit.LightingGroup, spheres);
         }
 
         _api.EndColorTarget(cmd, targets.Hdr.Image);

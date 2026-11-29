@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -38,8 +39,8 @@ internal sealed class PlanarStage : IDisposable
         _targets = new MirrorTargets(device, new Extent2D(1, 1));
     }
 
-    /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips.</summary>
-    public ImageView View => _targets.View;
+    /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips, as the layer knows them.</summary>
+    public ViewId Id => _targets.Id;
 
     /// <summary>
     /// The height a frame mirrors at: its own plane, or with none the puddles' level while they're on, or null for no

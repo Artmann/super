@@ -15,7 +15,6 @@ internal sealed class DescriptorKit : IDisposable
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly DescriptorPool _pool;
-    private readonly DescriptorPool _lightingPool;
 
     public DescriptorKit(VulkanContext context, VulkanGpu gpu)
     {
@@ -41,8 +40,6 @@ internal sealed class DescriptorKit : IDisposable
             new DescriptorPoolSize(DescriptorType.UniformBuffer, FrameRing.Count),
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 10 * FrameRing.Count),
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 43 + 5 * FrameRing.Count));
-        _lightingPool = context.CreateDescriptorPool(
-            DescriptorPoolCreateFlags.UpdateAfterBindBit, 1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, (uint)KitEntries.LightingTextures.Length));
     }
 
     /// <summary>Reads the nearest texel, clamped at the edges.</summary>
@@ -75,23 +72,16 @@ internal sealed class DescriptorKit : IDisposable
     /// <summary>The frame group's set layout, for sets and pipelines made outside the layer.</summary>
     public DescriptorSetLayout FrameSetLayout => _gpu.Bridge.SetLayoutOf(FrameGroup);
 
-    /// <summary>The lighting group's set layout.</summary>
-    public DescriptorSetLayout LightingSetLayout => _gpu.Bridge.SetLayoutOf(LightingGroup);
-
     /// <summary>The one-texture group's set layout.</summary>
     public DescriptorSetLayout OneTextureLayout => _gpu.Bridge.SetLayoutOf(OneTextureGroup);
 
     /// <summary>A set from the shared pool.</summary>
     public DescriptorSet NewSet(DescriptorSetLayout layout) => _context.AllocateSet(_pool, layout);
 
-    /// <summary>The lighting pass's set, from its own pool, which allows updates after binding.</summary>
-    public DescriptorSet NewLightingSet() => _context.AllocateSet(_lightingPool, LightingSetLayout);
-
     /// <summary>Destroys the pools and the group layouts, before the device goes; the samplers are the device's.</summary>
     public unsafe void Dispose()
     {
         _context.Api.DestroyDescriptorPool(_context.Device, _pool, null);
-        _context.Api.DestroyDescriptorPool(_context.Device, _lightingPool, null);
         _gpu.Destroy(OneTextureGroup);
         _gpu.Destroy(LightingGroup);
         _gpu.Destroy(FrameGroup);

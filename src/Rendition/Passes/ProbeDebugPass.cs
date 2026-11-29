@@ -9,7 +9,7 @@ namespace Rendition.Passes;
 /// The probe debug view (<see cref="DebugView.Probes"/>): after glass and particles, probe_debug.vert draws a small
 /// sphere round every light probe of the finest cascade and of the fixed grid into the lit HDR target, and
 /// probe_debug.frag shades it from the probe's own irradiance tile, through the GPU layer. It reads the atlases
-/// through the lighting pass's set, so it needs no group of its own and works on any GPU that runs the probes, traced
+/// through the lighting pass's group, so it needs no group of its own and works on any GPU that runs the probes, traced
 /// or not. <see cref="BlendStage"/> moves Hdr and depth itself, so both are adopted as targets the layer leaves alone.
 /// See "Light probes" in docs/design.md.
 /// </summary>
@@ -31,15 +31,15 @@ internal sealed class ProbeDebugPass : IDisposable
 
     /// <param name="device">The device and the GPU layer over it.</param>
     /// <param name="frameSetLayout">Group 0: the frame's uniforms, which say where the probes are.</param>
-    /// <param name="lightingSetLayout">Group 1: the lighting pass's textures, among them the probe atlases.</param>
-    public ProbeDebugPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, DescriptorSetLayout lightingSetLayout)
+    /// <param name="lightingGroup">Group 1: the lighting pass's textures, among them the probe atlases.</param>
+    public ProbeDebugPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId lightingGroup)
     {
         (_context, _gpu) = device;
         _hdr = new AdoptedTarget(_gpu);
         _depth = new AdoptedTarget(_gpu);
 
-        // Opaque, so the spheres hide each other and anything behind them: reversed-Z, nearer is greater. Both sets
-        // are made outside the layer, so their layouts are lent.
+        // Opaque, so the spheres hide each other and anything behind them: reversed-Z, nearer is greater. The frame set is
+        // made outside the layer, so its layout is lent; the lighting group is the layer's own.
         _pipeline = _gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
             VertexShader = _gpu.CreateShader("probe_debug.vert"),
@@ -47,7 +47,7 @@ internal sealed class ProbeDebugPass : IDisposable
             Targets = [new ColorTargetState(VulkanFormats.ToGpu(GBuffer.HdrFormat))],
             Depth = new DepthState(VulkanFormats.ToGpu(GBuffer.DepthFormat), CompareFunction.Greater, Write: true),
             Cull = CullMode.Back,
-            Groups = [_gpu.Bridge.Adopt(frameSetLayout), _gpu.Bridge.Adopt(lightingSetLayout)],
+            Groups = [_gpu.Bridge.Adopt(frameSetLayout), lightingGroup],
         });
     }
 
@@ -56,7 +56,7 @@ internal sealed class ProbeDebugPass : IDisposable
     /// Hdr must be a colour attachment and depth read-only, as the transparent pass leaves them, and both are left so.
     /// Depth is written while the spheres draw, so they hide each other.
     /// </summary>
-    public void Record(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, DescriptorSet lightingSet, uint spheres)
+    public void Record(CommandBuffer cmd, GBuffer targets, DescriptorSet frameSet, BindGroupId lightingGroup, uint spheres)
     {
         var api = _context.Api;
         const PipelineStageFlags2 depthStages =
@@ -77,7 +77,7 @@ internal sealed class ProbeDebugPass : IDisposable
             [new ColorTarget(_hdr.ForHeld(targets.Hdr.View, targets.Hdr.Image, targets.Extent), LoadOp.Load, default)],
             new DepthTarget(_depth.ForHeld(targets.Depth.View, targets.Depth.Image, targets.Extent), LoadOp.Load, 0f, ReadOnly: false));
         _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), _gpu.Bridge.Adopt(lightingSet)]);
+        _commands.SetBindGroups([_gpu.Bridge.Adopt(frameSet), lightingGroup]);
         _commands.Draw((int)VerticesPerSphere, (int)spheres, 0, 0);
         _commands.EndPass();
         _gpu.Bridge.Play(_commands, cmd);

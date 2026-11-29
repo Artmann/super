@@ -155,7 +155,7 @@ internal sealed unsafe class FrameRecorder(
 
         stages.LightingStage.RecordReflections(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
         stages.LightingStage.RecordLighting(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.BlendStage.Record(cmd, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingSet));
+        stages.BlendStage.Record(cmd, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingGroup));
     }
 
     /// <summary>
