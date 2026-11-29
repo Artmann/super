@@ -3950,7 +3950,7 @@ triangles:
 Texels no triangle covers read as flat, open, high and fully broken up, (128, 255, 255, 255),
 which is clean. Eight rings around each island take the average of their covered neighbours,
 so bilinear filtering and the first mips at an island's edge read the island. The texture
-is sampled with a clamp-to-edge sampler (the clamp sampler `ResourceTable` hands its `BindlessSlots`), so an island
+is sampled with a clamp-to-edge sampler (the clamp sampler of the `BindlessSet` the table writes its slots into), so an island
 at the border never filters in the opposite side. The sampler belongs to the texture, not the
 material: `CreateModel` creates mask textures with `TextureEdges.Clamp`, and the slot's
 descriptor is written once, so a texture another material tiles is never changed under it. Each texel is independent, so rows run
@@ -4659,8 +4659,8 @@ on linear colour: the paper, the loss of colour (Rec. 709 luma), the two edge ti
 a screen blend (`1 - (1 - c)(1 - flash)`, so it never passes white) and the fade as a mix. The
 edge mask is a rounded square, `smoothstep(0.35, 1.1, r) * 1.5` of the fourth-power distance,
 clamped after the strength, so strength 1 covers the edges and a half strength still reaches
-three quarters at the corners. The paper comes from the bindless table: the finish pass takes
-`ResourceTable`'s layout as set 2 and reads `textures[slot]` at `gl_FragCoord / tile`, so it stays
+three quarters at the corners. The paper comes from the bindless table: the finish pass binds
+`ResourceTable.GroupFor` as group 2 and reads `textures[slot]` at `gl_FragCoord / tile`, so it stays
 put on screen. `screenCanvas.w` is the slot or -1, and `FrameUniformWriter` sends -1 when the
 texture is gone, so a destroyed paper never reads a freed slot. Super names the paper by its
 content index (`TextureRef` turns into a `TextureHandle`), and `FrameMaker.WithRendererItems`
@@ -5091,6 +5091,23 @@ only `SceneStores.cs` and `VulkanParts.cs` may name `VulkanGpu` or `VulkanContex
 the context by casting the device and asking its `Bridge.Context`. A mesh's Vulkan buffers, for tracing, come from
 the `MeshBuffers` extensions.
 
+The renderer can run on a device made outside it, which is how the browser's WebGPU device reaches
+it. `RendererSurface.On` takes a `GpuStart`: the device, a function that makes the surface, and the
+largest image side. `SceneStores` then makes no `VulkanParts` and no `RayTracing`, so what only
+Vulkan does is left out. Nothing is baked: `RendererBaking.Background` is null, `AutoBake` is
+ignored, `Progress` stays null and `Bake` and `BakeChunk` throw. Bakes are still read and drawn,
+since `ChunkBakePool` makes its pages on any device. `FrameStages.FsrPass` is null and TAA draws
+instead. The probe test hooks need Vulkan and are only made when a test asks for them.
+
+The `ResourceTable` keeps its slots, defaults and materials' buffer the same way on every device.
+On Vulkan it writes each slot into a `BindlessSet`, the descriptor set shaders index directly, and
+`GroupFor` hands that one set to every pipeline. Without one, `GroupFor(pipeline, group)` makes a
+bind group by name for each pipeline and group, once, with the materials' buffer as `Materials`,
+white in the colour slots, flat in the normal slots and the white array in the array slots. A
+pipeline only gets the names its shaders declare. `NoVulkanTests` runs the renderer on a
+`CountingGpu`, which draws nothing and keeps the words of the last frame, and checks the frames
+reach the surface with their draws.
+
 A bind group is filled by name. `CreateShader` reads the shader's `<name>.layout.spv`, which
 keeps the names the optimized `.spv` loses, and `ShaderLayout` finds each binding's group,
 number and kind in it. A name the shaders lack, or one in another group, throws with the
@@ -5350,7 +5367,9 @@ glass.
 Scene draws record into a `CommandList` too. Each `Mesh` adopts its vertex and index buffers
 as `VertexBuffer` and `IndexBuffer` and releases them when it's destroyed. `SceneTarget` is
 the list and a `MaterialBinding`, which gives the bind group a draw's material reads through as
-group 1; on Vulkan that's `GlobalMaterialBinding`, the one bindless table adopted once.
+group 1. `GlobalMaterialBinding` asks the table's `GroupFor` for the draw's pipeline: on Vulkan
+that's the one bindless set adopted once, and on any other device a group of the default textures
+and the materials' buffer, made by name once for each pipeline (see "GPU layer").
 
 The layer makes the scene's pipelines. Each scene pass keeps a `SceneList`: the groups its
 pipelines share, the frame's at 0, the materials' at 1 and one of the pass's own at 2 if it has

@@ -3,7 +3,6 @@ using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
@@ -35,7 +34,7 @@ internal sealed class ChunkBakePool : IDisposable
     private int _frame;
 
     /// <param name="unreadable">Told, on the render thread, of each file that couldn't be read, checked or put on the GPU: the file, what went wrong ("can't be read" or "can't go on the GPU") and why.</param>
-    public ChunkBakePool(VulkanGpu gpu, ResourceTable resources, long uploadBudget, Action<string, string, string> unreadable)
+    public ChunkBakePool(GpuDevice gpu, ResourceTable resources, long uploadBudget, Action<string, string, string> unreadable)
     {
         _uploads = new PageUploads(gpu, resources, uploadBudget);
         _held = new HeldBakes(_uploads);
@@ -223,7 +222,7 @@ internal sealed class ChunkBakePool : IDisposable
         public (ulong LightHash, int Channel)[] Channels { get; internal set; } = [];
 
         // Makes an image for each of the bake's pages, for the uploads to fill.
-        internal void AddPages(VulkanGpu gpu, LightBakeFile bake)
+        internal void AddPages(GpuDevice gpu, LightBakeFile bake)
         {
             var transfer = bake.Transfer!;
             AddPage(gpu, transfer.SkyRed, 0);
@@ -243,7 +242,7 @@ internal sealed class ChunkBakePool : IDisposable
             }
         }
 
-        private void AddPage(VulkanGpu gpu, LightBakePage source, int role)
+        private void AddPage(GpuDevice gpu, LightBakePage source, int role)
         {
             var texture = new GpuTexture(gpu, new TextureDescription(
                 source.Width, source.Height, GpuTexture.FormatOf(BakePages.Format(source.Format), TextureKind.Linear), TextureUsage.CopyDestination));
@@ -515,7 +514,7 @@ internal sealed class ChunkBakePool : IDisposable
     /// The bakes whose pages are going up, a share each frame, and how many have every page up. Also lets a bake's pages
     /// go, since only it knows which reached the material table.
     /// </summary>
-    private sealed class PageUploads(VulkanGpu gpu, ResourceTable resources, long budget)
+    private sealed class PageUploads(GpuDevice gpu, ResourceTable resources, long budget)
     {
         private readonly ChunkPageUploader _uploader = new(resources, budget);
         private readonly List<Entry> _uploading = [];

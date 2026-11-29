@@ -243,15 +243,15 @@ public sealed class AutoBakeGpuTests(GpuFixture gpu)
             gpu.Renderer.Baking.AutoBake = new AutoBake(Budget, true, [BakeQuality.Final], d => done = d);
 
             // The first slices find out how long a pass takes, so only those from the fourth on must fit.
-            int measured = gpu.Renderer.Baking.Background.Slicer.Timer.SlicesMeasured;
+            int measured = gpu.Renderer.Baking.Background!.Slicer.Timer.SlicesMeasured;
             int slices = 0;
             float largest = 0f;
             int largestAt = -1;
             int frames = RenderUntil(view, room, () =>
             {
-                if (gpu.Renderer.Baking.Background.Slicer.Timer.SlicesMeasured != measured && gpu.Renderer.Baking.Progress is { } progress)
+                if (gpu.Renderer.Baking.Background!.Slicer.Timer.SlicesMeasured != measured && gpu.Renderer.Baking.Progress is { } progress)
                 {
-                    measured = gpu.Renderer.Baking.Background.Slicer.Timer.SlicesMeasured;
+                    measured = gpu.Renderer.Baking.Background!.Slicer.Timer.SlicesMeasured;
                     slices++;
                     if (slices >= 4 && progress.LastSliceMilliseconds > largest)
                     {
@@ -301,9 +301,9 @@ public sealed class AutoBakeGpuTests(GpuFixture gpu)
             int frames = RenderUntil(view, room, () =>
             {
                 frame++;
-                if (gpu.Renderer.Baking.Background.Slicer.StepCpuMilliseconds > largest)
+                if (gpu.Renderer.Baking.Background!.Slicer.StepCpuMilliseconds > largest)
                 {
-                    largest = gpu.Renderer.Baking.Background.Slicer.StepCpuMilliseconds;
+                    largest = gpu.Renderer.Baking.Background!.Slicer.StepCpuMilliseconds;
                     largestAt = frame;
                 }
 

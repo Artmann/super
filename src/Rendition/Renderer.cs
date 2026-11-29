@@ -134,7 +134,7 @@ public sealed class Renderer : IDisposable
     {
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
         stores.Gpu.Queue.WaitIdle();
-        Baking.Background.DropAll();
+        Baking.Background?.DropAll();
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {
             stores.Retired.Release(slot);
@@ -143,10 +143,14 @@ public sealed class Renderer : IDisposable
         // Its pages already in the material table go with the table.
         Baking.ChunkBakes.Dispose();
         stages.TraceDebugPass?.Dispose();
-        Baking.Jobs.Bakers.Dispose();
+        if (Baking.Background is not null)
+        {
+            Baking.Jobs.Bakers.Dispose();
+        }
+
         stores.Tracing?.Dispose();
         stages.GpuTimer.Dispose();
-        Baking.Background.Dispose();
+        Baking.Background?.Dispose();
         stages.Dispose();
         FrameParts.SceneLighting.Dispose();
         // Before the stores, since the targets are textures the GPU layer made.

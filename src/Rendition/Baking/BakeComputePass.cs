@@ -26,7 +26,7 @@ internal sealed unsafe class BakeComputePass : IDisposable
         _stores = stores;
         SetLayout = context.CreateSetLayout(bindings);
         Layout = context.CreatePipelineLayout(
-            [SetLayout, stores.Resources.Layout], new PushConstantRange(ShaderStageFlags.ComputeBit, 0, pushSize));
+            [SetLayout, stores.Resources.Bindless!.Layout], new PushConstantRange(ShaderStageFlags.ComputeBit, 0, pushSize));
         _pipeline = PipelineFactory.CreateCompute(context, shader, Layout);
     }
 
@@ -43,7 +43,7 @@ internal sealed unsafe class BakeComputePass : IDisposable
     /// <summary>Binds <paramref name="set"/> as set 0 and the renderer's resource table as set 1.</summary>
     public void BindSets(CommandBuffer cmd, DescriptorSet set)
     {
-        var sets = stackalloc DescriptorSet[] { set, _stores.Resources.Set };
+        var sets = stackalloc DescriptorSet[] { set, _stores.Resources.Bindless!.Set };
         _context.Api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Compute, Layout, 0, 2, sets, 0, null);
     }
 

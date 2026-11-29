@@ -1,3 +1,5 @@
+using Rendition.Gpu;
+
 namespace Rendition;
 
 /// <summary>
@@ -6,10 +8,11 @@ namespace Rendition;
 /// </summary>
 public sealed class RendererSurface
 {
-    private RendererSurface(RendererSurfaceKind kind, nint window)
+    private RendererSurface(RendererSurfaceKind kind, nint window, GpuStart? start = null)
     {
         Kind = kind;
         GlfwWindow = window;
+        Start = start;
     }
 
     /// <summary>
@@ -23,6 +26,9 @@ public sealed class RendererSurface
     /// <summary>The GLFW window drawn into, for <see cref="RendererSurfaceKind.Glfw"/>.</summary>
     internal nint GlfwWindow { get; }
 
+    /// <summary>The device made outside the renderer, for <see cref="RendererSurfaceKind.Device"/>.</summary>
+    internal GpuStart? Start { get; }
+
     /// <summary>
     /// Draws into a GLFW window, made with no client API. GLFW must have been started with the renderer's Vulkan loader,
     /// as Super's window does.
@@ -31,6 +37,9 @@ public sealed class RendererSurface
         glfwWindow != 0
             ? new RendererSurface(RendererSurfaceKind.Glfw, glfwWindow)
             : throw new ArgumentException("The GLFW window is null.", nameof(glfwWindow));
+
+    /// <summary>Draws through a device made outside the renderer, which isn't Vulkan, into the surface it makes.</summary>
+    internal static RendererSurface On(GpuStart start) => new(RendererSurfaceKind.Device, 0, start);
 }
 
 /// <summary>The kinds of <see cref="RendererSurface"/>.</summary>
@@ -38,4 +47,5 @@ internal enum RendererSurfaceKind
 {
     Glfw,
     Headless,
+    Device,
 }

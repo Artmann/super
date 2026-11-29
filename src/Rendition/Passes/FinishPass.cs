@@ -12,11 +12,11 @@ internal sealed class FinishPass : IDisposable
 {
     private readonly FullscreenPass _pass;
     private readonly ImageGroup _sources;
-    private readonly BindGroupId _resources;
+    private readonly ResourceTable _resources;
 
     public FinishPass(GpuDevice gpu, DescriptorKit kit, (GpuFormat Format, ResourceTable Resources) window)
     {
-        _resources = window.Resources.Group.Group;
+        _resources = window.Resources;
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from finish.frag; the frame's set and the window's resources are lent.
         _pass = new FullscreenPass(gpu, "finish.frag", [window.Format],
@@ -38,7 +38,7 @@ internal sealed class FinishPass : IDisposable
         CommandList list, ViewId surface, BindGroupId frameSet, ReadOnlySpan<byte> constants)
     {
         _pass.Record(list, [new ColorTarget(surface, LoadOp.DontCare, default)],
-            [frameSet, _sources.Id, _resources], constants);
+            [frameSet, _sources.Id, _resources.GroupFor(_pass.Pipeline, 2)], constants);
     }
 
     public void Dispose()

@@ -79,7 +79,7 @@ internal sealed unsafe class FrameRecorder(
         // The chunk bakes no copy named this frame are let go once it is done.
         baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.
-        baking.Background.Slicer.RecordSlice(list);
+        baking.Background?.Slicer.RecordSlice(list);
         return list;
     }
 
@@ -92,7 +92,7 @@ internal sealed unsafe class FrameRecorder(
         stages.HeldPicture.Record(list, gBuffer);
         RecordScene(list, frameSet, draws);
         var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
-        stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
+        stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass!, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
         stages.PostStage.Record(list, frameSet, gBuffer, display);
         stages.FinishStage.Record(list, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
@@ -178,7 +178,7 @@ internal sealed unsafe class FrameRecorder(
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
+        parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), (targets.Hdr, targets.Extent));
         timer.Mark(list);
         timer.Mark(list);
         timer.Mark(list);

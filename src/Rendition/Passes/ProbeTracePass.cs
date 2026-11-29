@@ -116,7 +116,7 @@ internal sealed unsafe class ProbeTracePass : IDisposable
         _probes = CreateProbeBuffers(context, framesInFlight, capacity);
 
         _pipelineLayout = context.CreatePipelineLayout(
-            [frameSetLayout, resources.Layout, _probeLayout, _sceneLayout],
+            [frameSetLayout, resources.Bindless!.Layout, _probeLayout, _sceneLayout],
             new PushConstantRange(ShaderStageFlags.ComputeBit, 0, (uint)sizeof(TraceConstants)));
         _pipeline = PipelineFactory.CreateCompute(context, "probe_trace.comp", _pipelineLayout);
     }
@@ -173,7 +173,7 @@ internal sealed unsafe class ProbeTracePass : IDisposable
             Frame = probes.Seed,
             EnvironmentIntensity = probes.EnvironmentIntensity,
         };
-        var sets = stackalloc DescriptorSet[] { frame.Set, _resources.Set, _probeSet, sceneSet };
+        var sets = stackalloc DescriptorSet[] { frame.Set, _resources.Bindless!.Set, _probeSet, sceneSet };
         api.CmdBindPipeline(cmd, PipelineBindPoint.Compute, _pipeline);
         api.CmdBindDescriptorSets(cmd, PipelineBindPoint.Compute, _pipelineLayout, 0, 4, sets, 0, null);
         api.CmdPushConstants(cmd, _pipelineLayout, ShaderStageFlags.ComputeBit, 0, (uint)sizeof(TraceConstants), &constants);

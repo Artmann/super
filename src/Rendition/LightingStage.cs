@@ -78,18 +78,17 @@ internal sealed unsafe class LightingStage : IDisposable
     {
         var resources = _sources.Resources;
         var frame = frameSet;
-        var materials = resources.Group.Group;
         _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
-            [frame, _lighting.Id, materials], []);
+            [frame, _lighting.Id, resources.GroupFor(_lightingPass.Pipeline, 2)], []);
         timer.Mark(list);
 
         if (resources.Materials.AnySubsurface && !off.HasFlag(RenderEffects.Subsurface))
         {
             var across = BlurConstants.Across;
             var down = BlurConstants.Down;
-            _scatterAcrossPass.Record(list, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, materials],
+            _scatterAcrossPass.Record(list, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, resources.GroupFor(_scatterAcrossPass.Pipeline, 2)],
                 new ReadOnlySpan<byte>(&across, (int)BlurConstants.Size));
-            _scatterDownPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, materials],
+            _scatterDownPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, resources.GroupFor(_scatterDownPass.Pipeline, 2)],
                 new ReadOnlySpan<byte>(&down, (int)BlurConstants.Size));
         }
 

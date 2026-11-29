@@ -13,7 +13,7 @@ internal static class AssetsAndBakes
     public static (RendererBaking Baking, RendererAssets Assets) Make(FrameParts parts)
     {
         var (stores, sky, stages) = (parts.SceneStores, parts.SceneLighting.EnvironmentSky, parts.FrameStages);
-        var (vulkan, resources, retired) = (stores.Vulkan!, stores.Resources, stores.Retired);
+        var (resources, retired) = (stores.Resources, stores.Retired);
 
         // The space bake needs the textures, and the textures need the background bake made from it. Before it is
         // made there is no bake to stop.
@@ -23,14 +23,20 @@ internal static class AssetsAndBakes
 
         // Bakes are asked through this, so a bake that can't be read counts as missing until the store reloads.
         var readableBakes = new ReadableBakes();
-        var chunkPool = new ChunkBakePool(vulkan.Gpu, resources, ChunkBakePool.ChunkUploadBudget, readableBakes.ChunkUnreadable);
+        var chunkPool = new ChunkBakePool(stores.Gpu, resources, ChunkBakePool.ChunkUploadBudget, readableBakes.ChunkUnreadable);
         var areaInputs = new AreaInputs(stores.Meshes.PartBounds, () => sky.Hash);
         var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy);
         var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake);
-        var bakeJobs = new BakeJobs(vulkan.Context, new PreparedBakers((vulkan.Context, vulkan.Gpu), sky.Map, () => new Baker(vulkan.Context, stores)),
-            stores.Meshes, resources, areaInputs);
-        background = new BackgroundBakes(vulkan, stores.Ring, retired, bakeJobs,
-            new BackgroundBakes.BakeWants(frameBakes.Resolver, readableBakes, areaInputs.Lights));
+        // Baking traces rays through Vulkan; on another device bakes are only read.
+        BakeJobs? bakeJobs = null;
+        if (stores.Vulkan is { } vulkan)
+        {
+            bakeJobs = new BakeJobs(vulkan.Context, new PreparedBakers((vulkan.Context, vulkan.Gpu), sky.Map, () => new Baker(vulkan.Context, stores)),
+                stores.Meshes, resources, areaInputs);
+            background = new BackgroundBakes(vulkan, stores.Ring, retired, bakeJobs,
+                new BackgroundBakes.BakeWants(frameBakes.Resolver, readableBakes, areaInputs.Lights));
+        }
+
         var baking = new RendererBaking((stores, sky), frameBakes, (bakeJobs, background, chunkPool));
 
         var assets = new RendererAssets(new MeshAssets(stores, StopBakesThat),
