@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -9,17 +10,17 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class FogGrid : IDisposable
 {
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly CellVolume _empty;
     private CellVolume[]? _injected;
     private CellVolume? _integrated;
 
-    public FogGrid(VulkanContext context)
+    public FogGrid((VulkanContext Context, VulkanGpu Gpu) device)
     {
-        _context = context;
+        _device = device;
 
         // Nothing in front, and everything behind gets through.
-        _empty = new CellVolume(context, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f));
+        _empty = new CellVolume(device, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f));
     }
 
     /// <summary>The cells across, down and deep of the volumes made last; meaningless without <see cref="HasTargets"/>.</summary>
@@ -40,8 +41,8 @@ internal sealed class FogGrid : IDisposable
         Release();
         Size = size;
         var black = new ClearColorValue(0f, 0f, 0f, 0f);
-        _injected = [new CellVolume(_context, size, black), new CellVolume(_context, size, black)];
-        _integrated = new CellVolume(_context, size, new ClearColorValue(0f, 0f, 0f, 1f));
+        _injected = [new CellVolume(_device, size, black), new CellVolume(_device, size, black)];
+        _integrated = new CellVolume(_device, size, new ClearColorValue(0f, 0f, 0f, 1f));
     }
 
     /// <summary>Frees the volumes, leaving the stand-in texel.</summary>

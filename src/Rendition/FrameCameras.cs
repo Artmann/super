@@ -69,8 +69,11 @@ internal sealed unsafe class FrameCameras(FrameTargets targets)
     /// </summary>
     public void Advance(in FrameSlot frame, in FrameView view, ReadOnlySpan<DrawItem> draws, in FrameCamera camera)
     {
-        Motion.Begin(draws, view.Bones, camera.LastFrameKnown,
-            new Span<Matrix4x4>((Matrix4x4*)frame.Bones.Mapped + view.Bones.Length, 2 * FrameSlots.MaxBones - view.Bones.Length));
+        // Last frame's bones go after this frame's.
+        long previous = (long)view.Bones.Length * sizeof(Matrix4x4);
+        int written = Motion.Begin(draws, view.Bones, camera.LastFrameKnown,
+            frame.Bones.Items<Matrix4x4>(previous, 2 * FrameSlots.MaxBones - view.Bones.Length));
+        frame.Bones.Mark(previous, (long)written * sizeof(Matrix4x4));
         _previousViewProjection = camera.ViewProjection;
         PreviousTime = view.Time;
         FrameNumber++;

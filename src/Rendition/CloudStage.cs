@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.Vulkan;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -16,7 +17,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class CloudStage : IDisposable
 {
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly FrameSwitches _switches;
     private readonly CloudNoise _noise;
     private readonly CloudPasses _passes;
@@ -34,14 +35,14 @@ internal sealed class CloudStage : IDisposable
     private (bool Drawn, bool Shadowed) _frame;
 
     /// <param name="noise">The noise the clouds are made of, which the stage frees with itself.</param>
-    public CloudStage(VulkanContext context, DescriptorKit kit, FrameSwitches switches, CloudNoise noise)
+    public CloudStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, FrameSwitches switches, CloudNoise noise)
     {
-        _context = context;
+        _device = device;
         _switches = switches;
         _noise = noise;
-        _passes = new CloudPasses(context, kit.FrameSetLayout, kit.LinearSampler, _noise);
-        _standIns = (new CellVolume(context, (1, 1, 1), new ClearColorValue(1f, 1f, 1f, 1f)),
-            new CellVolume(context, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f)));
+        _passes = new CloudPasses(device.Gpu, kit.FrameSetLayout, _noise);
+        _standIns = (new CellVolume(device, (1, 1, 1), new ClearColorValue(1f, 1f, 1f, 1f)),
+            new CellVolume(device, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f)));
     }
 
     /// <summary>The clouds' shadow map, or a texel that lets all the light through until it's made.</summary>
@@ -68,7 +69,7 @@ internal sealed class CloudStage : IDisposable
         }
 
         // Frames in flight still read them. Drawing the first clouds or a new size is rare.
-        _context.WaitIdle();
+        _device.Context.WaitIdle();
         Make(scene);
         Builds++;
         return true;
@@ -78,7 +79,7 @@ internal sealed class CloudStage : IDisposable
     public int Builds { get; private set; }
 
     /// <summary>Points the march at the physical sky's sky-view table, which it takes the sky's light from.</summary>
-    public void SetSources(in DescriptorImageInfo skyView) => _passes.SetSources(skyView);
+    public void SetSources(ImageView skyView) => _passes.SetSources(skyView);
 
     /// <summary>
     /// Fills the clouds' part of the frame block, and decides whether this frame draws them and their shadow.
@@ -140,7 +141,7 @@ internal sealed class CloudStage : IDisposable
     {
         _targets?.Dispose();
         _noise.MakeVolumes();
-        _targets = new CloudTargets(_context, CloudTargets.PictureSize(scene));
+        _targets = new CloudTargets(_device, CloudTargets.PictureSize(scene));
         _passes.PointAt(_targets);
         HistoryReady = false;
     }

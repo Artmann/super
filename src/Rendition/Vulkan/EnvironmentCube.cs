@@ -1,17 +1,19 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// An Rgba16f cube map for the environment: a view that samples all its mips, one storage view per mip for compute
-/// shaders to write, and the layout changes between writing a level and sampling it.
+/// An Rgba16f cube map for the environment, made by the GPU layer: a view that samples all its mips, one storage view
+/// per mip for compute shaders to write, and the layout change between writing a level and sampling it. Its lower mips
+/// can be drawn too, halved from the ones above by <see cref="Passes.MipDraws"/>. It rests ready to sample.
 /// </summary>
-internal sealed unsafe class EnvironmentCube : IDisposable
+internal sealed class EnvironmentCube : IDisposable
 {
-    private const Format CubeFormat = Format.R16G16B16A16Sfloat;
-
     private readonly VulkanContext _context;
-    private readonly GpuAllocation _memory;
+    private readonly VulkanGpu _gpu;
+    private readonly TextureId _texture;
     private readonly ImageView[] _mips;
 
     public Image Image { get; }
@@ -21,50 +23,30 @@ internal sealed unsafe class EnvironmentCube : IDisposable
     /// <summary>A cube view over every mip, for sampling.</summary>
     public ImageView Sampled { get; }
 
-    public EnvironmentCube(VulkanContext context, uint size, uint mipCount)
+    public EnvironmentCube(VulkanContext context, VulkanGpu gpu, uint size, uint mipCount)
     {
         _context = context;
+        _gpu = gpu;
         Size = size;
         MipCount = mipCount;
-        var api = context.Api;
-        var imageInfo = new ImageCreateInfo
-        {
-            SType = StructureType.ImageCreateInfo,
-            Flags = ImageCreateFlags.CreateCubeCompatibleBit,
-            ImageType = ImageType.Type2D,
-            Format = CubeFormat,
-            Extent = new Extent3D(size, size, 1),
-            MipLevels = mipCount,
-            ArrayLayers = 6,
-            Samples = SampleCountFlags.Count1Bit,
-            Tiling = ImageTiling.Optimal,
-            Usage = ImageUsageFlags.StorageBit | ImageUsageFlags.SampledBit
-                | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit,
-            SharingMode = SharingMode.Exclusive,
-            InitialLayout = ImageLayout.Undefined,
-        };
-        api.CreateImage(context.Device, &imageInfo, null, out var image).Check();
-        Image = image;
-
-        api.GetImageMemoryRequirements(context.Device, image, out var requirements);
-        _memory = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit);
-        api.BindImageMemory(context.Device, image, _memory.Memory, _memory.Offset).Check();
-
+        _texture = gpu.CreateTexture(new TextureDescription((int)size, (int)size, GpuFormat.Rgba16Float,
+            TextureUsage.RenderTarget | TextureUsage.Storage | TextureUsage.CopySource) { Layers = 6, Mips = (int)mipCount, Cube = true });
+        Image = gpu.Bridge.ImageOf(_texture);
         Sampled = CreateView(mipCount);
         _mips = new ImageView[mipCount];
-        for (uint mip = 0; mip < mipCount; mip++)
+        for (int mip = 0; mip < mipCount; mip++)
         {
-            _mips[mip] = CreateView(ImageViewType.Type2DArray, mip, 1);
+            _mips[mip] = gpu.Bridge.HandleOf(gpu.CreateView(_texture, new ViewDescription(BaseMip: mip, Mips: 1, Array: true)));
         }
     }
 
     /// <summary>A view of one mip's six faces as an array, for a compute shader to write.</summary>
     public ImageView Storage(int mip) => _mips[mip];
 
-    public CubeLevel Level(int mip) => new(Image, mip, Size >> mip);
+    public CubeLevel Level(int mip) => new(Image, mip, Size >> mip, _texture);
 
-    /// <summary>A cube view of the first <paramref name="mipCount"/> mips. The caller destroys it.</summary>
-    public ImageView CreateView(uint mipCount) => CreateView(ImageViewType.TypeCube, 0, mipCount);
+    /// <summary>A cube view of the first <paramref name="mipCount"/> mips, which goes with the cube.</summary>
+    public ImageView CreateView(uint mipCount) => _gpu.Bridge.HandleOf(_gpu.CreateView(_texture, new ViewDescription(Mips: (int)mipCount) { Cube = true }));
 
     /// <summary>Takes a level a compute shader just wrote from General to ready for any shader to sample.</summary>
     public void Ready(CommandBuffer cmd, int mip) =>
@@ -73,76 +55,6 @@ internal sealed unsafe class EnvironmentCube : IDisposable
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit));
 
-    /// <summary>
-    /// Fills every mip below the sharpest by halving the one above with linear blits, then leaves them all ready to
-    /// sample. The sharpest level arrives in General, as a compute shader left it.
-    /// </summary>
-    public void BuildMips(CommandBuffer cmd)
-    {
-        var api = _context.Api;
-        api.Transition(cmd,
-            new ImageTransition(Image, ImageAspectFlags.ColorBit, ImageLayout.General, ImageLayout.TransferSrcOptimal) { LayerCount = 6 },
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
-            (PipelineStageFlags2.BlitBit, AccessFlags2.TransferReadBit));
-        api.Transition(cmd,
-            new ImageTransition(Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.TransferDstOptimal)
-            {
-                BaseMip = 1,
-                MipCount = MipCount - 1,
-                LayerCount = 6,
-            },
-            (PipelineStageFlags2.AllCommandsBit, AccessFlags2.None),
-            (PipelineStageFlags2.BlitBit, AccessFlags2.TransferWriteBit));
-
-        int width = (int)Size;
-        for (uint mip = 1; mip < MipCount; mip++)
-        {
-            int next = Math.Max(1, width / 2);
-            var blit = new ImageBlit
-            {
-                SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, mip - 1, 0, 6),
-                DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, mip, 0, 6),
-            };
-            blit.SrcOffsets[1] = new Offset3D(width, width, 1);
-            blit.DstOffsets[1] = new Offset3D(next, next, 1);
-            api.CmdBlitImage(cmd, Image, ImageLayout.TransferSrcOptimal, Image, ImageLayout.TransferDstOptimal, 1, &blit, Filter.Linear);
-            api.Transition(cmd,
-                new ImageTransition(Image, ImageAspectFlags.ColorBit, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal) { BaseMip = mip, LayerCount = 6 },
-                (PipelineStageFlags2.BlitBit, AccessFlags2.TransferWriteBit),
-                (PipelineStageFlags2.BlitBit, AccessFlags2.TransferReadBit));
-            width = next;
-        }
-
-        api.Transition(cmd,
-            new ImageTransition(Image, ImageAspectFlags.ColorBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal) { MipCount = MipCount, LayerCount = 6 },
-            (PipelineStageFlags2.BlitBit, AccessFlags2.TransferWriteBit),
-            (PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit));
-    }
-
-    public void Dispose()
-    {
-        var api = _context.Api;
-        foreach (var view in _mips)
-        {
-            api.DestroyImageView(_context.Device, view, null);
-        }
-
-        api.DestroyImageView(_context.Device, Sampled, null);
-        api.DestroyImage(_context.Device, Image, null);
-        _context.Memory.Free(_memory);
-    }
-
-    private ImageView CreateView(ImageViewType type, uint baseMip, uint mipCount)
-    {
-        var viewInfo = new ImageViewCreateInfo
-        {
-            SType = StructureType.ImageViewCreateInfo,
-            Image = Image,
-            ViewType = type,
-            Format = CubeFormat,
-            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, baseMip, mipCount, 0, 6),
-        };
-        _context.Api.CreateImageView(_context.Device, &viewInfo, null, out var view).Check();
-        return view;
-    }
+    /// <summary>Destroys the cube and every view of it.</summary>
+    public void Dispose() => _gpu.Destroy(_texture);
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rendition.Gpu;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -111,14 +112,14 @@ internal sealed unsafe class ChunkRelight(ChunkBakePool pool, ReadableBakes read
     /// Writes the space's mask slots into a frame's chunk buffer, and while chunks are relit, the suns' coefficients
     /// and the chunks.
     /// </summary>
-    public void WriteTo(GpuBuffer chunks, int[] spaceSlots)
+    public void WriteTo(in CpuBuffer chunks, int[] spaceSlots)
     {
         // The space's slots go every frame, so a frame drawing only the space reads its mask as it always has.
-        spaceSlots.AsSpan().CopyTo(new Span<int>((byte*)chunks.Mapped + SunShBytes, spaceSlots.Length));
+        chunks.Write<int>(SunShBytes, spaceSlots);
         if (Active)
         {
-            _sunSh.AsSpan().CopyTo(new Span<Vector4>(chunks.Mapped, _sunSh.Length));
-            _chunkData.AsSpan(0, _chunkCount).CopyTo(new Span<GpuChunk>((byte*)chunks.Mapped + HeaderBytes, _chunkCount));
+            chunks.Write<Vector4>(0, _sunSh);
+            chunks.Write<GpuChunk>(HeaderBytes, _chunkData.AsSpan(0, _chunkCount));
         }
     }
 

@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
 using static Rendition.PassStages;
@@ -16,7 +17,7 @@ internal sealed unsafe class FrameRecorder(
     /// Records the frame's command buffer: the uploads, a bake slice, the sky, and then the frame itself. Counts its
     /// draw calls while the GPU is measured.
     /// </summary>
-    public CommandBuffer Record(in FrameSlot frame, in FrameView view, uint imageIndex, in FrameDraws draws, bool timed)
+    public CommandBuffer Record(in FrameSlot frame, in FrameView view, ViewId image, in FrameDraws draws, bool timed)
     {
         var (stores, stages) = (parts.SceneStores, parts.FrameStages);
         long issued = DrawCallCount.Issued;
@@ -46,8 +47,11 @@ internal sealed unsafe class FrameRecorder(
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         stages.PostStage.StepExposure(view, stores.Switches.Off);
-        RecordFrame(cmd, frame.Set, imageIndex, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        RecordFrame(cmd, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
         stages.GpuTimer.End(cmd);
+        // The writes made while the frame was recorded join those made before, ahead of the frame.
+        stores.Gpu.Bridge.RecordWrites(frame.Writes, stores.Retired.AfterRecording.FreedOthers);
+        stores.Context.Api.EndCommandBuffer(frame.Writes).Check();
         stores.Context.Api.EndCommandBuffer(cmd).Check();
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
         return cmd;
@@ -70,8 +74,8 @@ internal sealed unsafe class FrameRecorder(
     }
 
     /// <summary>
-    /// Begins the frame's command buffer with the uploads, this frame's share of the chunk bakes going up, and a slice
-    /// of the background bake.
+    /// Begins the frame's two command buffers: the writes, with those waiting, and the frame's own, with this frame's
+    /// share of the chunk bakes going up and a slice of the background bake.
     /// </summary>
     private CommandBuffer Begin(in FrameSlot frame)
     {
@@ -83,17 +87,20 @@ internal sealed unsafe class FrameRecorder(
             SType = StructureType.CommandBufferBeginInfo,
             Flags = CommandBufferUsageFlags.OneTimeSubmitBit,
         };
+        stores.Context.Api.BeginCommandBuffer(frame.Writes, &beginInfo).Check();
         stores.Context.Api.BeginCommandBuffer(cmd, &beginInfo).Check();
         var retiring = stores.Retired.AfterRecording;
-        stores.Uploads.Record(cmd, retiring.FreedOthers);
+        // The writes made before the frame, into the command buffer submitted ahead of it, so what the frame records
+        // next, such as a mesh's structure, may count on them.
+        stores.Gpu.Bridge.RecordWrites(frame.Writes, retiring.FreedOthers);
         // The chunk bakes no copy named this frame are let go once it is done.
-        baking.ChunkBakes.Record(cmd, retiring.FreedTextures, retiring.FreedOthers);
+        baking.ChunkBakes.EndFrame(retiring.FreedTextures, retiring.FreedOthers);
         // After the uploads, so a mesh made this frame is in the bake's scene.
         baking.Background.Slicer.RecordSlice(cmd);
         return cmd;
     }
 
-    private void RecordFrame(CommandBuffer cmd, DescriptorSet frameSet, uint imageIndex, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandBuffer cmd, DescriptorSet frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
     {
         var (stages, targets) = (parts.FrameStages, parts.FrameTargets);
         var gBuffer = targets.GBuffer;
@@ -105,7 +112,7 @@ internal sealed unsafe class FrameRecorder(
         stages.ResolveStage.Record(cmd, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass, steps.Cameras.FsrFrame, stages.PostStage.Meter.Set) : null, display);
         stages.GpuTimer.Mark(cmd);
         stages.PostStage.Record(cmd, frameSet, gBuffer, display);
-        stages.FinishStage.Record(cmd, frameSet, (targets.Swapchain, imageIndex), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
+        stages.FinishStage.Record(cmd, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
     }
 
     /// <summary>
@@ -135,7 +142,7 @@ internal sealed unsafe class FrameRecorder(
         stages.OpaqueStage.Record(cmd, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView));
 
-        // The G-buffer's draws and the grass's blades were timed inside it, so this ends the decals.
+        // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
         stages.GpuTimer.Mark(cmd);
 
         stages.OcclusionStage.Record(cmd, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
@@ -164,7 +171,7 @@ internal sealed unsafe class FrameRecorder(
         timer.Mark(cmd);
 
         // After the light probes, whose light the capture's surfaces take.
-        lights.FrameReflectionCapture.Record(cmd, frameSet, draws.Scene, instances, parts.SceneStores.Ring.Index);
+        lights.FrameReflectionCapture.Record(cmd, frameSet, draws.Scene, instances);
         timer.Mark(cmd);
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.

@@ -119,7 +119,8 @@ public sealed class RendererAssets
 
     /// <summary>
     /// Replaces the image that <see cref="FrameExtras.Overlay"/> quads read from. Only its
-    /// alpha is used. Waits for the GPU, so it isn't for every frame.
+    /// alpha is used. It doesn't wait for the GPU: one of the same size is written over the old one on the next frame,
+    /// and one of another size is made new while the old one is let go of once the frames that read it are done.
     /// </summary>
     public void SetOverlayAtlas(TextureData data) => _textures.SetOverlayAtlas(data);
 

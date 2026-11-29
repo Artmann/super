@@ -14,19 +14,18 @@ public sealed class RendererBaking
     /// <summary>The longest <see cref="FadeSeconds"/> can be.</summary>
     public const float MaxFadeSeconds = 10f;
 
-    private readonly VulkanContext _context;
-    private readonly UploadQueue _uploads;
+    private readonly SceneStores _stores;
     private readonly EnvironmentSky _sky;
 
     // The view's lights with the sun coloured by the physical sky's air; see SkyModel.Tinted.
     private DirectionalLight[] _tintedLights = [];
 
     internal RendererBaking(
-        (VulkanContext Context, UploadQueue Uploads, EnvironmentSky Sky) gpu,
+        (SceneStores Stores, EnvironmentSky Sky) gpu,
         FrameBakes frameBakes,
         (BakeJobs Jobs, BackgroundBakes Background, ChunkBakePool Chunks) work)
     {
-        (_context, _uploads, _sky) = gpu;
+        (_stores, _sky) = gpu;
         Frame = frameBakes;
         (Jobs, Background, ChunkBakes) = work;
     }
@@ -69,7 +68,7 @@ public sealed class RendererBaking
     /// <summary>
     /// What the renderer bakes by itself, in the background, a slice a frame: each area a frame names whose bake is
     /// missing or stale, once its lights have settled. Null, the default, bakes nothing. Ignored where
-    /// <see cref="Renderer.CanTrace"/> is false. Setting it stops the running bake and forgets what was baked, and
+    /// <see cref="GpuInfo.CanTrace"/> is false. Setting it stops the running bake and forgets what was baked, and
     /// prepares baking, which waits for the GPU the first time, so set it outside a frame. Where the GPU can trace rays
     /// but can't bake, that is reported once and nothing is baked. See "Baking in the background" in docs/rendering.md.
     /// </summary>
@@ -159,9 +158,9 @@ public sealed class RendererBaking
     // done, and the view's sky drawn.
     private void SettleForBake(in FrameView view)
     {
-        _context.WaitIdle();
+        _stores.Context.WaitIdle();
         Background.DropAll();
-        _uploads.Flush();
+        _stores.Gpu.Bridge.FlushWrites();
         _sky.Follow(view, view.Off);
         _sky.Flush();
     }

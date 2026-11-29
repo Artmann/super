@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -15,18 +16,10 @@ internal sealed class TextureAssets(
     /// <summary>See <see cref="RendererAssets.CreateTexture"/>.</summary>
     public TextureHandle Create(TextureData data, TextureEdges edges)
     {
-        var texture = new GpuTexture(stores.Context, new TextureShape(data.Width, data.Height, data.Kind, (uint)data.Mips.Length, Format: data.Format));
-        stores.Uploads.Add(texture.CreateStaging([data]), texture);
-        try
-        {
-            return stores.Resources.AddTexture(texture, edges);
-        }
-        catch
-        {
-            // A full table has already let the texture go, so its copy must never ride a frame.
-            stores.Uploads.Cancel(texture);
-            throw;
-        }
+        // A full table destroys the texture, which drops its writes, so they never ride a frame.
+        var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(data, 1));
+        texture.Write([data]);
+        return stores.Resources.AddTexture(texture, edges);
     }
 
     /// <summary>See <see cref="RendererAssets.CreateTextureArray"/>.</summary>
@@ -51,8 +44,8 @@ internal sealed class TextureAssets(
             }
         }
 
-        var texture = new GpuTexture(stores.Context, new TextureShape(first.Width, first.Height, first.Kind, (uint)first.Mips.Length, (uint)layers.Length, first.Format) { Array = true });
-        stores.Uploads.Add(texture.CreateStaging(layers), texture);
+        var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(first, layers.Length), new ViewDescription(Array: true));
+        texture.Write(layers);
         return stores.Resources.AddTextureArray(texture);
     }
 
@@ -75,7 +68,7 @@ internal sealed class TextureAssets(
             throw new ArgumentException("The texture array does not exist.", nameof(array));
         }
 
-        stores.Uploads.Cancel(stores.Resources.TextureArrays.MarkDying(array.Index));
+        stores.Resources.TextureArrays.MarkDying(array.Index).DropWrites();
         stores.Retired.AfterLastSubmitted.FreedTextureArrays.Add(array.Index);
     }
 
@@ -90,7 +83,7 @@ internal sealed class TextureAssets(
     }
 
     /// <summary>See <see cref="RendererAssets.SetOverlayAtlas"/>.</summary>
-    public void SetOverlayAtlas(TextureData data) => finish.SetOverlayAtlas(data);
+    public void SetOverlayAtlas(TextureData data) => finish.SetOverlayAtlas(data, stores.Retired.AfterLastSubmitted);
 
     /// <summary>Marks a live texture as gone, drops any copy still waiting for it, and queues its release.</summary>
     private void QueueDestroy(int slot)
@@ -99,7 +92,7 @@ internal sealed class TextureAssets(
         // A background bake whose materials read it would trace a freed image.
         stopBakesThat(job => BakeReads(job, slot));
 
-        stores.Uploads.Cancel(stores.Resources.Textures.MarkDying(slot));
+        stores.Resources.Textures.MarkDying(slot).DropWrites();
         stores.Retired.AfterLastSubmitted.FreedTextures.Add(slot);
     }
 

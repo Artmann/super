@@ -1,12 +1,40 @@
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
 
-internal sealed class Mesh(GpuBuffer vertices, GpuBuffer indices, uint indexCount) : IDisposable
+/// <summary>
+/// A mesh's vertex and index buffers, which the GPU layer made and destroys when the mesh is disposed. Baking and
+/// tracing read the Vulkan buffers behind them, as <see cref="Vertices"/> and <see cref="Indices"/>.
+/// </summary>
+internal sealed class Mesh : IDisposable
 {
-    public GpuBuffer Vertices { get; } = vertices;
-    public GpuBuffer Indices { get; } = indices;
-    public uint IndexCount { get; } = indexCount;
+    private readonly VulkanGpu _gpu;
+
+    public Mesh(VulkanGpu gpu, BufferId vertices, BufferId indices, uint indexCount)
+    {
+        _gpu = gpu;
+        VertexBuffer = vertices;
+        IndexBuffer = indices;
+        Vertices = gpu.Bridge.BufferOf(vertices);
+        Indices = gpu.Bridge.BufferOf(indices);
+        IndexCount = indexCount;
+    }
+
+    /// <summary>The Vulkan buffer behind <see cref="VertexBuffer"/>, for baking and tracing.</summary>
+    public GpuBuffer Vertices { get; }
+
+    /// <summary>The Vulkan buffer behind <see cref="IndexBuffer"/>, for baking and tracing.</summary>
+    public GpuBuffer Indices { get; }
+
+    public uint IndexCount { get; }
+
+    /// <summary>The vertices as the GPU layer knows them.</summary>
+    public BufferId VertexBuffer { get; }
+
+    /// <summary>The indices as the GPU layer knows them.</summary>
+    public BufferId IndexBuffer { get; }
 
     /// <summary>The running total of the mesh's triangle areas, found when it was made. See <see cref="LightmapLayout.CumulativeAreas"/>.</summary>
     public float[] CumulativeAreas { get; set; } = [0f];
@@ -16,7 +44,7 @@ internal sealed class Mesh(GpuBuffer vertices, GpuBuffer indices, uint indexCoun
 
     public void Dispose()
     {
-        Vertices.Dispose();
-        Indices.Dispose();
+        _gpu.Destroy(VertexBuffer);
+        _gpu.Destroy(IndexBuffer);
     }
 }

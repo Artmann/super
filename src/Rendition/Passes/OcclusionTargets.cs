@@ -1,4 +1,6 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -14,23 +16,23 @@ internal sealed class OcclusionTargets : IDisposable
     public const Format AoSteadyFormat = Format.R16G16B16A16Sfloat;
 
     /// <summary>What an image needs to be drawn to and then copied from.</summary>
-    private const ImageUsageFlags DrawnAndCopied = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit;
+    private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
 
-    public OcclusionTargets(VulkanContext context, Extent2D sceneExtent, OcclusionResolution resolution)
+    public OcclusionTargets(VulkanGpu gpu, Extent2D sceneExtent, OcclusionResolution resolution)
     {
         Resolution = resolution;
         Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);
-        RenderTarget Color(Format format, ImageUsageFlags usage) => new(context, format, Extent, usage, ImageAspectFlags.ColorBit);
-        Ao = Color(AoFormat, ImageUsageFlags.ColorAttachmentBit);
-        AoAcross = Color(AoFormat, ImageUsageFlags.ColorAttachmentBit);
-        AoBlurred = Color(AoFormat, ImageUsageFlags.ColorAttachmentBit);
-        Bounce = Color(BounceFormat, ImageUsageFlags.ColorAttachmentBit);
-        BounceAcross = Color(BounceFormat, ImageUsageFlags.ColorAttachmentBit);
-        BounceBlurred = Color(BounceFormat, ImageUsageFlags.ColorAttachmentBit);
+        RenderTarget Color(Format format, TextureUsage usage) => new(gpu, format, Extent, usage);
+        Ao = Color(AoFormat, TextureUsage.RenderTarget);
+        AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
+        AoBlurred = Color(AoFormat, TextureUsage.RenderTarget);
+        Bounce = Color(BounceFormat, TextureUsage.RenderTarget);
+        BounceAcross = Color(BounceFormat, TextureUsage.RenderTarget);
+        BounceBlurred = Color(BounceFormat, TextureUsage.RenderTarget);
         AoSteady = Color(AoSteadyFormat, DrawnAndCopied);
-        AoHistory = Color(AoSteadyFormat, ImageUsageFlags.TransferDstBit);
+        AoHistory = Color(AoSteadyFormat, TextureUsage.CopyDestination);
         BounceSteady = Color(AoSteadyFormat, DrawnAndCopied);
-        BounceHistory = Color(AoSteadyFormat, ImageUsageFlags.TransferDstBit);
+        BounceHistory = Color(AoSteadyFormat, TextureUsage.CopyDestination);
     }
 
     /// <summary>The size of the targets: the scene's, or half of it each way, rounded up.</summary>

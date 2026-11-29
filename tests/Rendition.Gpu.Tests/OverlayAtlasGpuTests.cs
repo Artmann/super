@@ -1,0 +1,107 @@
+using System.Numerics;
+using Xunit.Abstractions;
+
+namespace Rendition.Gpu.Tests;
+
+// The overlay's atlas swapped while frames are in flight, as a game's text does each time it draws a character it
+// hasn't drawn before. One white box covers the picture and takes how solid it is from the atlas, so a solid atlas
+// paints it white and a clear one leaves the sky behind.
+[Collection(GpuCollection.Name)]
+[Trait("Speed", "Slow")]
+[Trait("Needs", "GPU")]
+public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper output)
+{
+    private const int Size = 64;
+
+    private int _wide = Size;
+
+    [Fact]
+    public void An_atlas_the_same_size_is_written_in_place_without_waiting_for_the_gpu()
+    {
+        int errors = gpu.ValidationErrors;
+        var sky = SkyAlone();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: true));
+        Draw(2);
+
+        int waits = Waits();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: false));
+        Draw(3);
+        Assert.Equal(waits, Waits());
+
+        var middle = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
+        output.WriteLine($"Under the clear atlas {TestPixels.Show(middle)}, the sky alone {TestPixels.Show(sky)}.");
+        TestPixels.AssertNear(sky, middle, 2f, "the box under a clear atlas");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void An_atlas_of_a_new_size_replaces_the_old_one_without_waiting_for_the_gpu()
+    {
+        int errors = gpu.ValidationErrors;
+        var sky = SkyAlone();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: false));
+        Draw(2);
+
+        // A capture reads the picture back, which waits, so the waits are counted around each swap alone.
+        int waits = Waits();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(16, solid: true));
+        Draw(1);
+        Assert.Equal(waits, Waits());
+        var solid = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
+
+        waits = Waits();
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(4, solid: false));
+        // Enough frames for both slots to come round, so both old atlases are freed while the validation layers watch.
+        Draw(4);
+        Assert.Equal(waits, Waits());
+
+        var clear = TestPixels.Around(Capture(), _wide, 0.5f, 0.5f);
+        output.WriteLine($"Under the 16 x 16 solid atlas {TestPixels.Show(solid)}, the 4 x 4 clear one {TestPixels.Show(clear)}.");
+        TestPixels.AssertNear(new Vector3(255f), solid, 2f, "the box under the solid atlas");
+        TestPixels.AssertNear(sky, clear, 2f, "the box under the clear atlas that replaced it");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // Every way the renderer waits for the GPU: the whole device, or a copy submitted and waited on its own.
+    private int Waits() => gpu.Context.Waits.WaitIdleCount + gpu.Context.Waits.SubmitAndWaitCount;
+
+    private static TextureData Atlas(int size, bool solid)
+    {
+        byte alpha = solid ? (byte)255 : (byte)0;
+        var pixels = new byte[size * size * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (255, 255, 255, alpha);
+        }
+
+        return new TextureData { Width = size, Height = size, Kind = TextureKind.Linear, Mips = [pixels] };
+    }
+
+    private static OverlayQuad[] Box() =>
+    [
+        new OverlayQuad { Position = Vector2.Zero, Size = new Vector2(4096f), UvMax = Vector2.One, Color = Vector4.One },
+    ];
+
+    // At the size the window already is, so no frame configures it again, which waits for the GPU. A window may hold
+    // more pixels than asked for, such as on a screen scaled up.
+    private FrameView View(bool box)
+    {
+        var view = TestSky.Bare(Size);
+        var window = gpu.Renderer.FrameParts.FrameTargets.Surface;
+        (view.Width, view.Height) = (window.Width, window.Height);
+        view.Extras.Overlay = box ? Box() : [];
+        return view;
+    }
+
+    private void Draw(int frames)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            gpu.Renderer.Render(View(box: true), []);
+        }
+    }
+
+    private byte[] Capture() => TestSky.Capture(gpu, View(box: true), [], 1, out _wide);
+
+    private Vector3 SkyAlone() => TestPixels.Around(TestSky.Capture(gpu, View(box: false), [], 1, out _wide), _wide, 0.5f, 0.5f);
+}

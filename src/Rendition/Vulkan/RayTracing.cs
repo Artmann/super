@@ -1,3 +1,4 @@
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -36,7 +37,7 @@ internal sealed unsafe class RayTracing : IDisposable
     public RayTracing(
         VulkanContext context,
         ResourceTable resources,
-        (Func<MeshHandle, Mesh> Live, Func<GpuBuffer, bool> UploadPending) meshes,
+        (Func<MeshHandle, Mesh> Live, Func<BufferId, bool> UploadPending) meshes,
         (Action<IDisposable> AfterSubmitted, Action<IDisposable> AfterRecorded) release)
     {
         if (!context.CanTrace)

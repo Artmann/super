@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Silk.NET.Vulkan;
 
@@ -65,26 +67,26 @@ internal sealed unsafe class InstanceBuffer : IDisposable
 {
     private const int StartingCapacity = 4096;
 
-    private readonly VulkanContext _context;
-    private GpuBuffer _buffer;
-    private GpuBuffer _previous;
-    private GpuBuffer _lightmaps;
+    private readonly VulkanGpu _gpu;
+    private CpuBuffer _buffer;
+    private CpuBuffer _previous;
+    private CpuBuffer _lightmaps;
 
-    public InstanceBuffer(VulkanContext context)
+    public InstanceBuffer(VulkanGpu gpu)
     {
-        _context = context;
-        (_buffer, _previous, _lightmaps) = Create(context, StartingCapacity);
+        _gpu = gpu;
+        (_buffer, _previous, _lightmaps) = Create(gpu, StartingCapacity);
         Capacity = StartingCapacity;
     }
 
     /// <summary>The whole buffer of each copy's <see cref="GpuInstance"/>, for a descriptor.</summary>
-    public DescriptorBufferInfo ModelsInfo => new(_buffer.Handle, 0, _buffer.Size);
+    public DescriptorBufferInfo ModelsInfo => InfoOf(_buffer);
 
     /// <summary>Where each copy stood last frame, as <see cref="PreviousInstance"/>s.</summary>
-    public DescriptorBufferInfo PreviousInfo => new(_previous.Handle, 0, _previous.Size);
+    public DescriptorBufferInfo PreviousInfo => InfoOf(_previous);
 
     /// <summary>Where each copy reads its baked light, as <see cref="GpuLightmapRect"/>s.</summary>
-    public DescriptorBufferInfo LightmapInfo => new(_lightmaps.Handle, 0, _lightmaps.Size);
+    public DescriptorBufferInfo LightmapInfo => InfoOf(_lightmaps);
 
     public int Capacity { get; private set; }
 
@@ -134,7 +136,7 @@ internal sealed unsafe class InstanceBuffer : IDisposable
         _buffer.Dispose();
         _previous.Dispose();
         _lightmaps.Dispose();
-        (_buffer, _previous, _lightmaps) = Create(_context, capacity);
+        (_buffer, _previous, _lightmaps) = Create(_gpu, capacity);
         Capacity = capacity;
         return true;
     }
@@ -147,7 +149,8 @@ internal sealed unsafe class InstanceBuffer : IDisposable
     public int Add(in DrawItem draw, int index)
     {
         int at = AddPlacing(draw);
-        ((PreviousInstance*)_previous.Mapped)[at] = History is { } history ? history.Previous(draw) : PreviousInstance.None(draw);
+        var previous = History is { } history ? history.Previous(draw) : PreviousInstance.None(draw);
+        _previous.Write(at * (long)sizeof(PreviousInstance), new ReadOnlySpan<PreviousInstance>(in previous));
         var lightmap = GpuLightmapRect.None;
         int chunk = Chunks is { } chunks ? chunks[index] : -1;
         var rects = chunk >= 0 ? ChunkLightmaps?[chunk] : Lightmaps;
@@ -157,7 +160,7 @@ internal sealed unsafe class InstanceBuffer : IDisposable
             lightmap.Chunk = chunk;
         }
 
-        ((GpuLightmapRect*)_lightmaps.Mapped)[at] = lightmap;
+        _lightmaps.Write(at * (long)sizeof(GpuLightmapRect), new ReadOnlySpan<GpuLightmapRect>(in lightmap));
         return at;
     }
 
@@ -173,11 +176,12 @@ internal sealed unsafe class InstanceBuffer : IDisposable
             throw new InvalidOperationException($"This frame draws more than the {Capacity} copies it made room for.");
         }
 
-        ((GpuInstance*)_buffer.Mapped)[Count] = new GpuInstance
+        var instance = new GpuInstance
         {
             Model = draw.Transform,
             Swim = new Vector4(draw.Swim.Amplitude, draw.Swim.BodyLength, draw.Swim.Phase, draw.Dither),
         };
+        _buffer.Write(Count * (long)sizeof(GpuInstance), new ReadOnlySpan<GpuInstance>(in instance));
         return Count++;
     }
 
@@ -188,8 +192,11 @@ internal sealed unsafe class InstanceBuffer : IDisposable
         _lightmaps.Dispose();
     }
 
-    private static (GpuBuffer Models, GpuBuffer Previous, GpuBuffer Lightmaps) Create(VulkanContext context, int capacity) => (
-        GpuBuffer.CreateHostVisible(context, (ulong)(capacity * sizeof(GpuInstance)), BufferUsageFlags.StorageBufferBit),
-        GpuBuffer.CreateHostVisible(context, (ulong)(capacity * sizeof(PreviousInstance)), BufferUsageFlags.StorageBufferBit),
-        GpuBuffer.CreateHostVisible(context, (ulong)(capacity * sizeof(GpuLightmapRect)), BufferUsageFlags.StorageBufferBit));
+    private DescriptorBufferInfo InfoOf(in CpuBuffer buffer) => new(_gpu.Bridge.BufferOf(buffer.Id).Handle, 0, (ulong)buffer.Size);
+
+    // Each copy's buffers, written as copies are added and each marked as it is written.
+    private static (CpuBuffer Models, CpuBuffer Previous, CpuBuffer Lightmaps) Create(GpuDevice gpu, int capacity) => (
+        CpuBuffer.Create(gpu, (long)capacity * sizeof(GpuInstance), BufferUsage.Storage),
+        CpuBuffer.Create(gpu, (long)capacity * sizeof(PreviousInstance), BufferUsage.Storage),
+        CpuBuffer.Create(gpu, (long)capacity * sizeof(GpuLightmapRect), BufferUsage.Storage));
 }

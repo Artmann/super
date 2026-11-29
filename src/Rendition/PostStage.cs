@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -10,31 +11,26 @@ namespace Rendition;
 /// </summary>
 internal sealed class PostStage
 {
-    private readonly VulkanContext _context;
-    private readonly DescriptorKit _kit;
     private readonly GpuTimer _timer;
     private readonly DepthOfFieldPass _depthOfField;
     private readonly BloomPass _bloom;
     private readonly ExposureClock _clock = new();
-    private readonly (FullscreenPass Pass, DescriptorSet Set) _tonemap;
+    private readonly TonemapPass _tonemap;
     private (DepthOfFieldConstants? Lens, bool Softens) _taken;
 
-    public PostStage(VulkanContext context, DescriptorKit kit, GpuTimer timer, GBuffer targets, ImageView source)
+    public PostStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, GpuTimer timer, GBuffer targets, ImageView source)
     {
-        _context = context;
-        _kit = kit;
+        var context = device.Context;
         _timer = timer;
-        _bloom = new BloomPass(context, kit.LinearSampler, targets.Picture.Resolved.View, targets.Picture.Display);
-        Flare = new LensFlarePass(context, kit.NearestSampler, targets.Picture.Display);
+        _bloom = new BloomPass(device, targets.Picture.Resolved.View, targets.Picture.Display);
+        Flare = new LensFlarePass(device, kit.NearestSampler, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.View);
-        Meter = new ExposureMeter(context, kit.NearestSampler);
-        _depthOfField = new DepthOfFieldPass(context, kit.NearestSampler, kit.LinearSampler, kit.FrameSetLayout);
+        Meter = new ExposureMeter(device, kit.NearestSampler);
+        _depthOfField = new DepthOfFieldPass(device, kit.FrameSetLayout);
         _depthOfField.SetTargets(source, targets.Depth.View, targets.Extent);
-        Grade = new GradeLut(context, kit);
-        // The tonemap's set holds the picture, bloom and the lens flare. The fourth binding is free: tonemap.frag never reads it.
-        _tonemap = (new FullscreenPass(context, "tonemap.frag", GBuffer.LdrFormat,
-            [kit.FrameSetLayout, kit.FourTextureLayout, Meter.SetLayout, kit.OneTextureLayout]), kit.NewSet(kit.FourTextureLayout));
-        Paint = new PaintPass(context, (kit.NearestSampler, kit.LinearSampler), kit.FrameSetLayout, Meter.SetLayout);
+        Grade = new GradeLut(device, kit);
+        _tonemap = new TonemapPass(device.Gpu, kit, Meter.SetLayout);
+        Paint = new PaintPass(device, kit.FrameSetLayout, Meter.SetLayout);
         Paint.SetTargets(source, targets.Depth.View, targets.Picture.Display);
     }
 
@@ -69,15 +65,13 @@ internal sealed class PostStage
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
     public void Record(CommandBuffer cmd, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
-        // The picture's size from anti-aliasing on: the scene's, or the window's once FSR has rebuilt it.
-        var extent = targets.Picture.Display;
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
         // After the history is kept, so anti-aliasing and reflections next frame see the scene sharp. Bloom
         // and the meter read the blurred picture. Probe captures never come here, so they stay sharp.
         if (_taken.Lens is { } lens)
         {
-            _depthOfField.Record(cmd, frameSet, (source.Image, source.View, extent), lens);
+            _depthOfField.Record(cmd, frameSet, source, lens);
         }
 
         _timer.Mark(cmd);
@@ -90,7 +84,7 @@ internal sealed class PostStage
         // Painted after bloom, which keeps the unpainted picture's glow, and before the meter and the tonemap.
         if (Paint.Painting)
         {
-            Paint.Record(cmd, (frameSet, Meter.Set), (source.Image, source.View, extent));
+            Paint.Record(cmd, (frameSet, Meter.Set), source);
         }
 
         _timer.Mark(cmd);
@@ -102,10 +96,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(cmd, frameSet);
-        ReadOnlySpan<DescriptorSet> tonemapSets = [frameSet, _tonemap.Set, Meter.Set, Grade.ReadSet];
-        _context.Api.BeginColorTarget(cmd, targets.Picture.Ldr.Image);
-        _tonemap.Pass.Record(cmd, targets.Picture.Ldr.View, extent, tonemapSets);
-        _context.Api.EndColorTarget(cmd, targets.Picture.Ldr.Image);
+        _tonemap.Record(cmd, targets.Picture.Ldr, (frameSet, Meter.Set, Grade.ReadSet));
         _timer.Mark(cmd);
     }
 
@@ -116,12 +107,7 @@ internal sealed class PostStage
     /// </summary>
     public void WriteSets(ImageView source, GBuffer targets)
     {
-        ImageSets.Write(_context, _tonemap.Set,
-        [
-            new(_kit.LinearSampler, source, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.LinearSampler, _bloom.Result, ImageLayout.ShaderReadOnlyOptimal),
-            new(_kit.LinearSampler, Flare.Result, ImageLayout.ShaderReadOnlyOptimal),
-        ]);
+        _tonemap.SetSources(source, _bloom.Result, Flare.Result);
         Meter.SetSource(source, targets.Picture.Display);
     }
 
@@ -147,7 +133,7 @@ internal sealed class PostStage
 
     public void Dispose()
     {
-        _tonemap.Pass.Dispose();
+        _tonemap.Dispose();
         Paint.Dispose();
         Grade.Dispose();
         Meter.Dispose();

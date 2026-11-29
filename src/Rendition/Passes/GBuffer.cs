@@ -1,4 +1,6 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition.Passes;
@@ -81,33 +83,33 @@ internal sealed class GBuffer : IDisposable
     public readonly RenderTarget SceneColor;
 
     public GBuffer(
-        VulkanContext context, Extent2D extent, Extent2D? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
+        (VulkanContext Context, VulkanGpu Gpu) device, Extent2D extent, Extent2D? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
         OcclusionResolution occlusion = OcclusionResolution.Half)
     {
         Extent = extent;
         Reflections = reflections;
         TracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
-        RenderTarget Color(Format format, ImageUsageFlags usage) => new(context, format, extent, usage, ImageAspectFlags.ColorBit);
-        BaseColor = Color(BaseColorFormat, ImageUsageFlags.ColorAttachmentBit);
-        Normal = Color(NormalFormat, ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit);
-        NormalCopy = Color(NormalFormat, ImageUsageFlags.TransferDstBit);
-        Emissive = Color(EmissiveFormat, ImageUsageFlags.ColorAttachmentBit);
-        Motion = Color(MotionFormat, ImageUsageFlags.ColorAttachmentBit);
-        Baked = Color(BakedFormat, ImageUsageFlags.ColorAttachmentBit);
-        Mask = Color(MaskFormat, ImageUsageFlags.ColorAttachmentBit);
-        Depth = new RenderTarget(context, DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
+        RenderTarget Color(Format format, TextureUsage usage) => new(device.Gpu, format, extent, usage);
+        BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
+        Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
+        NormalCopy = Color(NormalFormat, TextureUsage.CopyDestination);
+        Emissive = Color(EmissiveFormat, TextureUsage.RenderTarget);
+        Motion = Color(MotionFormat, TextureUsage.RenderTarget);
+        Baked = Color(BakedFormat, TextureUsage.RenderTarget);
+        Mask = Color(MaskFormat, TextureUsage.RenderTarget);
+        Depth = new RenderTarget(device.Gpu, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
-        Hdr = Color(HdrFormat, ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | (context.CanTrace ? ImageUsageFlags.StorageBit : 0));
-        Picture = new PictureTargets(context, extent, display ?? extent);
-        Scatter = Color(HdrFormat, ImageUsageFlags.ColorAttachmentBit);
-        ScatterBlurred = Color(HdrFormat, ImageUsageFlags.ColorAttachmentBit);
-        Occlusion = new OcclusionTargets(context, extent, occlusion);
-        Traced = new RenderTarget(context, HdrFormat, TracedExtent, ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit);
+        Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Context.CanTrace ? TextureUsage.Storage : 0));
+        Picture = new PictureTargets(device.Gpu, extent, display ?? extent);
+        Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
+        ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
+        Occlusion = new OcclusionTargets(device.Gpu, extent, occlusion);
+        Traced = new RenderTarget(device.Gpu, HdrFormat, TracedExtent, TextureUsage.RenderTarget);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.
         uint mips = Math.Min(SceneColorMips, (uint)Math.Floor(Math.Log2(Math.Max(1u, Math.Min(extent.Width, extent.Height)))) + 1);
         SceneColor = new RenderTarget(
-            context, HdrFormat, extent, ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit, mips: mips);
+            device.Gpu, HdrFormat, extent, TextureUsage.RenderTarget, mips: mips);
     }
 
     public void Dispose()

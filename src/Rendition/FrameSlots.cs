@@ -1,6 +1,8 @@
 using System.Numerics;
 using Silk.NET.Vulkan;
 using Rendition.Passes;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
 namespace Rendition;
@@ -13,12 +15,14 @@ internal sealed unsafe class FrameSlots
 
     private readonly VulkanContext _context;
     private readonly DescriptorKit _kit;
+    private readonly VulkanGpu _gpu;
     private readonly FrameSlot[] _slots = new FrameSlot[FrameRing.Count];
 
-    public FrameSlots(VulkanContext context, DescriptorKit kit)
+    public FrameSlots(VulkanContext context, DescriptorKit kit, VulkanGpu gpu)
     {
         _context = context;
         _kit = kit;
+        _gpu = gpu;
         for (int i = 0; i < FrameRing.Count; i++)
         {
             _slots[i] = CreateFrame();
@@ -132,7 +136,7 @@ internal sealed unsafe class FrameSlots
             throw new ArgumentException($"A frame can have at most {MaxBones} bone matrices, not {bones.Length}.", nameof(bones));
         }
 
-        bones.CopyTo(new Span<Matrix4x4>(frame.Bones.Mapped, bones.Length));
+        frame.Bones.Write(0, bones);
     }
 
     public void Dispose()
@@ -142,6 +146,9 @@ internal sealed unsafe class FrameSlots
             frame.Dispose(_context.Api, _context.Device);
         }
     }
+
+    // A buffer the CPU writes each frame, which the frame's shaders read.
+    private CpuBuffer Create(long size, BufferUsage usage = BufferUsage.Storage) => CpuBuffer.Create(_gpu, size, usage);
 
     private FrameSlot CreateFrame()
     {
@@ -161,9 +168,11 @@ internal sealed unsafe class FrameSlots
             SType = StructureType.CommandBufferAllocateInfo,
             CommandPool = frame.CommandPool,
             Level = CommandBufferLevel.Primary,
-            CommandBufferCount = 1,
+            CommandBufferCount = 2,
         };
-        api.AllocateCommandBuffers(_context.Device, &allocInfo, out frame.CommandBuffer).Check();
+        var buffers = stackalloc CommandBuffer[2];
+        api.AllocateCommandBuffers(_context.Device, &allocInfo, buffers).Check();
+        (frame.CommandBuffer, frame.Writes) = (buffers[0], buffers[1]);
 
         var fenceInfo = new FenceCreateInfo
         {
@@ -172,13 +181,10 @@ internal sealed unsafe class FrameSlots
         };
         api.CreateFence(_context.Device, &fenceInfo, null, out frame.InFlight).Check();
 
-        var semaphoreInfo = new SemaphoreCreateInfo { SType = StructureType.SemaphoreCreateInfo };
-        api.CreateSemaphore(_context.Device, &semaphoreInfo, null, out frame.ImageAvailable).Check();
-
         CreateFrameBuffers(ref frame);
         frame.Set = _kit.NewSet(_kit.FrameSetLayout);
         WriteFrameDescriptors(frame);
-        frame.Instances = new InstanceBuffer(_context);
+        frame.Instances = new InstanceBuffer(_gpu);
         WriteInstanceDescriptor(frame);
         return frame;
     }
@@ -186,33 +192,30 @@ internal sealed unsafe class FrameSlots
     // The frame's uniforms and the buffers its shaders read: bones, lights, shadow tiles, clusters, chunks and probes.
     private void CreateFrameBuffers(ref FrameSlot frame)
     {
-        frame.Uniforms = GpuBuffer.CreateHostVisible(
-            _context, (ulong)sizeof(FrameUniforms), BufferUsageFlags.UniformBufferBit);
-        // This frame's bone matrices, then last frame's for motion vectors.
-        frame.Bones = GpuBuffer.CreateHostVisible(
-            _context, (ulong)(2 * MaxBones * sizeof(Matrix4x4)), BufferUsageFlags.StorageBufferBit);
-        frame.Lights = GpuBuffer.CreateHostVisible(
-            _context, (ulong)(LocalLight.MaxPerFrame * sizeof(GpuLocalLight)), BufferUsageFlags.StorageBufferBit);
-        frame.ShadowTiles = GpuBuffer.CreateHostVisible(
-            _context, (ulong)(LocalLights.MaxTiles * sizeof(GpuShadowTile)), BufferUsageFlags.StorageBufferBit);
+        frame.Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform);
+        frame.Bones = Create(2L * MaxBones * sizeof(Matrix4x4));
+        frame.Lights = Create((long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight));
+        frame.ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile));
         frame.Clusters = new GpuBuffer(
             _context, LocalLights.ClusterBytes, BufferUsageFlags.StorageBufferBit, MemoryPropertyFlags.DeviceLocalBit);
-        frame.Chunks = GpuBuffer.CreateHostVisible(
-            _context, (ulong)(ChunkRelight.HeaderBytes + BakeFiles.MaxChunks * sizeof(GpuChunk)), BufferUsageFlags.StorageBufferBit);
-        frame.ReflectionProbes = GpuBuffer.CreateHostVisible(
-            _context, (ulong)(ReflectionProbeOrder.MaxProbes * sizeof(GpuReflectionProbe)), BufferUsageFlags.StorageBufferBit);
+        frame.Chunks = Create(ChunkRelight.HeaderBytes + (long)BakeFiles.MaxChunks * sizeof(GpuChunk));
+        frame.ReflectionProbes = Create((long)ReflectionProbeOrder.MaxProbes * sizeof(GpuReflectionProbe));
     }
+
+    // The whole of a layer buffer, for the frame's set.
+    private DescriptorBufferInfo InfoOf(in CpuBuffer buffer) =>
+        new(_gpu.Bridge.BufferOf(buffer.Id).Handle, 0, (ulong)buffer.Size);
 
     // Points the frame's set at its buffers, as CreateFrameSetLayout lays them out.
     private void WriteFrameDescriptors(in FrameSlot frame)
     {
-        var chunksInfo = new DescriptorBufferInfo(frame.Chunks.Handle, 0, frame.Chunks.Size);
-        var uniformInfo = new DescriptorBufferInfo(frame.Uniforms.Handle, 0, (ulong)sizeof(FrameUniforms));
-        var bonesInfo = new DescriptorBufferInfo(frame.Bones.Handle, 0, frame.Bones.Size);
-        var lightsInfo = new DescriptorBufferInfo(frame.Lights.Handle, 0, frame.Lights.Size);
-        var tilesInfo = new DescriptorBufferInfo(frame.ShadowTiles.Handle, 0, frame.ShadowTiles.Size);
+        var chunksInfo = InfoOf(frame.Chunks);
+        var uniformInfo = InfoOf(frame.Uniforms);
+        var bonesInfo = InfoOf(frame.Bones);
+        var lightsInfo = InfoOf(frame.Lights);
+        var tilesInfo = InfoOf(frame.ShadowTiles);
         var clustersInfo = new DescriptorBufferInfo(frame.Clusters.Handle, 0, frame.Clusters.Size);
-        var probesInfo = new DescriptorBufferInfo(frame.ReflectionProbes.Handle, 0, frame.ReflectionProbes.Size);
+        var probesInfo = InfoOf(frame.ReflectionProbes);
         var writes = stackalloc WriteDescriptorSet[]
         {
             Descriptors.BufferWrite(frame.Set, 0, &uniformInfo, DescriptorType.UniformBuffer),

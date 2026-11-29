@@ -1,4 +1,6 @@
 using Silk.NET.Vulkan;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 using static Rendition.PassStages;
@@ -20,19 +22,24 @@ internal sealed unsafe class MirrorTargets : IDisposable
     private readonly RenderTarget _color;
     private readonly RenderTarget _depth;
 
+    // What halves both layers into their mips.
+    private readonly MipDraws _mips;
+
     // Whether the picture has been laid out for sampling since it was made.
     private bool _laidOut;
 
     /// <summary>Makes both layers with their mips, and the depth, at this extent, not laid out yet.</summary>
-    public MirrorTargets(VulkanContext context, Extent2D extent)
+    public MirrorTargets((VulkanContext Context, VulkanGpu Gpu) device, Extent2D extent)
     {
+        var context = device.Context;
         _context = context;
         Extent = extent;
         uint mips = Math.Min(MaxMips, (uint)Math.Log2(Math.Max(extent.Width, extent.Height)) + 1);
         _color = new RenderTarget(context, GBuffer.HdrFormat, extent,
-            ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit,
+            ImageUsageFlags.ColorAttachmentBit, ImageAspectFlags.ColorBit,
             layers: Layers, mips: mips);
         _depth = new RenderTarget(context, GBuffer.DepthFormat, extent, ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
+        _mips = new MipDraws(device.Gpu, context, new MipImage(_color.Image, GpuFormat.Rgba16Float, extent, mips, Layers));
     }
 
     public Extent2D Extent { get; }
@@ -57,57 +64,38 @@ internal sealed unsafe class MirrorTargets : IDisposable
         _laidOut = true;
     }
 
+    /// <summary>The picture, whose two layers <see cref="MirrorPipeline"/> draws into through their own views.</summary>
+    public RenderTarget Color => _color;
+
+    /// <summary>The depth the mirror tests against while it draws.</summary>
+    public RenderTarget Depth => _depth;
+
     /// <summary>
-    /// Begins drawing into both layers' first mip, cleared to nothing drawn, and the depth, cleared to the far plane.
+    /// Moves both layers' first mip and the depth to drawing. They stay with this class rather than the GPU layer,
+    /// because two views of one image are drawn at once and the picture goes on to be halved into its mips.
     /// </summary>
-    public void Begin(CommandBuffer cmd)
+    public void Ready(CommandBuffer cmd)
     {
         var api = _context.Api;
         api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined,
             ImageLayout.ColorAttachmentOptimal) { LayerCount = Layers }, (SampledStage, SampledAccess), (ColorStage, ColorWrite));
         api.Transition(cmd, new ImageTransition(_depth.Image, ImageAspectFlags.DepthBit, ImageLayout.Undefined,
             ImageLayout.DepthAttachmentOptimal), (DepthStages, DepthWrite), (DepthStages, DepthWrite | AccessFlags2.DepthStencilAttachmentReadBit));
-
-        var colors = stackalloc RenderingAttachmentInfo[]
-        {
-            VulkanExtensions.ClearedAttachment(_color.LayerViews[0], ImageLayout.ColorAttachmentOptimal, default),
-            VulkanExtensions.ClearedAttachment(_color.LayerViews[1], ImageLayout.ColorAttachmentOptimal, default),
-        };
-        var depth = VulkanExtensions.ClearedAttachment(_depth.View, ImageLayout.DepthAttachmentOptimal,
-            new ClearValue(depthStencil: new ClearDepthStencilValue(0f, 0)));
-        var rendering = new RenderingInfo
-        {
-            SType = StructureType.RenderingInfo,
-            RenderArea = new Rect2D(default, Extent),
-            LayerCount = 1,
-            ColorAttachmentCount = Layers,
-            PColorAttachments = colors,
-            PDepthAttachment = &depth,
-        };
-        api.CmdBeginRendering(cmd, &rendering);
-        api.SetFullViewport(cmd, Extent);
     }
 
-    /// <summary>Ends drawing and halves both layers down their mips, leaving the picture ready to sample.</summary>
-    public void End(CommandBuffer cmd)
+    /// <summary>Halves both layers down their mips once drawing has ended, leaving the picture ready to sample.</summary>
+    public void Finish(CommandBuffer cmd)
     {
-        var api = _context.Api;
-        api.CmdEndRendering(cmd);
-        api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal,
-            ImageLayout.TransferDstOptimal) { LayerCount = Layers }, (ColorStage, ColorWrite), (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
-        if (_color.Mips > 1)
-        {
-            api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined,
-                ImageLayout.TransferDstOptimal) { BaseMip = 1, MipCount = _color.Mips - 1, LayerCount = Layers },
-                (SampledStage, SampledAccess), (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
-        }
-
-        MipBlits.Fill(api, cmd, _color, Extent, Layers);
+        // The first mip goes to resting, as the GPU layer expects, so the draws can halve it.
+        _context.Api.Transition(cmd, new ImageTransition(_color.Image, ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal,
+            ImageLayout.ShaderReadOnlyOptimal) { LayerCount = Layers }, (ColorStage, ColorWrite), (SampledStage, SampledAccess));
+        _mips.Play(cmd);
         _laidOut = true;
     }
 
     public void Dispose()
     {
+        _mips.Dispose();
         _color.Dispose();
         _depth.Dispose();
     }

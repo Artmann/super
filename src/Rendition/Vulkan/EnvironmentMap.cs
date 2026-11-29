@@ -1,4 +1,6 @@
 using System.Numerics;
+using Rendition.Gpu;
+using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Silk.NET.Vulkan;
 
@@ -47,13 +49,14 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// </summary>
     public ImageView Background => _prefilter.Background;
 
-    /// <summary>The physical sky's sky-view table, in the shader-read layout, which the clouds take their sky light from.</summary>
+    /// <summary>The physical sky's sky-view table, in the General layout, which the clouds take their sky light from.</summary>
     public ImageView SkyView => _uniforms.SkyView;
 
     /// <summary>
     /// What Graphics.Lighting.EnvironmentLight off gives every side; see <see cref="EnvironmentFlat"/>. After a
-    /// <see cref="Record"/> that was waited for it is exact; after a recorded update it is the last one the GPU has finished, and its reflection half can trail
-    /// the last slice of the rough reflections.
+    /// <see cref="Record"/> submitted through <see cref="FrameLikeSubmit.SubmitLikeAFrame"/> it is exact; after a recorded
+    /// update it is the newest one read back, from a frame the GPU has finished, and its reflection half can trail the last
+    /// slice of the rough reflections.
     /// </summary>
     public (Vector3 Irradiance, Vector3 Reflection) Flat => _flat.Value;
 
@@ -61,15 +64,15 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     public bool Unfinished => _prefilter.Unfinished;
 
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentMap(VulkanContext context, (Sampler Repeat, ImageView View) weather)
+    public EnvironmentMap(VulkanContext context, VulkanGpu gpu, (SamplerId Repeat, ImageView View) weather)
     {
         _context = context;
         _cubes = (
-            new EnvironmentCube(context, ReflectionSize, ReflectionMips),
-            new EnvironmentCube(context, IrradianceSize, 1),
-            new EnvironmentCube(context, SkySize, SkyMips));
+            new EnvironmentCube(context, gpu, ReflectionSize, ReflectionMips),
+            new EnvironmentCube(context, gpu, IrradianceSize, 1),
+            new EnvironmentCube(context, gpu, SkySize, SkyMips));
         Sky = _cubes.Sky.CreateView(1);
-        _flat = new EnvironmentFlat(context, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
+        _flat = new EnvironmentFlat(gpu, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
 
         var samplerInfo = new SamplerCreateInfo
         {
@@ -83,8 +86,8 @@ internal sealed unsafe class EnvironmentMap : IDisposable
             MaxLod = Vk.LodClampNone,
         };
         context.Api.CreateSampler(context.Device, &samplerInfo, null, out Sampler).Check();
-        _uniforms = new EnvironmentUniforms(context, Sampler);
-        _prefilter = new EnvironmentPrefilter(context, _uniforms, Sampler, _cubes, weather);
+        _uniforms = new EnvironmentUniforms(context, gpu);
+        _prefilter = new EnvironmentPrefilter((context, gpu), _uniforms, _cubes, weather);
     }
 
     /// <summary>The cube level a test reads back.</summary>
@@ -106,9 +109,14 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// gives a surface the sun's diffuse light and its highlight, so the soft light and the rougher levels would count
     /// it twice. Their sky still brightens round the sun.
     /// </summary>
+    /// <remarks>
+    /// The uniforms go through <see cref="GpuDevice.WriteBuffer"/>, so they land with the frame's other writes, before
+    /// <paramref name="cmd"/> runs. Outside a frame, record it through <see cref="FrameLikeSubmit.SubmitLikeAFrame"/>.
+    /// </remarks>
     public void Record(CommandBuffer cmd, in SkySun sky)
     {
-        _uniforms.Write(cmd, sky);
+        _uniforms.Write(sky);
+        _uniforms.RecordSky(cmd, sky);
         _prefilter.Record(cmd);
         _flat.Record(cmd);
     }
@@ -123,12 +131,19 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     {
         if (!changed && !_prefilter.Unfinished)
         {
+            // A copy owed while the last was read back still has to be made, or the flat colour would trail.
+            if (_flat.Owed)
+            {
+                _flat.Record(cmd);
+            }
+
             return;
         }
 
         if (changed)
         {
-            _uniforms.Write(cmd, sky);
+            _uniforms.Write(sky);
+            _uniforms.RecordSky(cmd, sky);
         }
 
         _prefilter.RecordFrame(cmd, changed);
@@ -141,7 +156,6 @@ internal sealed unsafe class EnvironmentMap : IDisposable
         _uniforms.Dispose();
         _context.Api.DestroySampler(_context.Device, Sampler, null);
         _flat.Dispose();
-        _context.Api.DestroyImageView(_context.Device, Sky, null);
         _cubes.Sky.Dispose();
         _cubes.Irradiance.Dispose();
         _cubes.Reflections.Dispose();

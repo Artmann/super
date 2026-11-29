@@ -73,6 +73,8 @@ public sealed class OcclusionMapGpuTests(GpuFixture gpu)
         // the quad themselves.
         view.Off = RenderEffects.AntiAliasing | RenderEffects.LightProbes | RenderEffects.AmbientOcclusion;
         view.Environment.Intensity = 1f;
+        // The first frame after another test changed the sky is still lit by that sky, so both captures wait a frame.
+        gpu.Renderer.Render(view, [quad]);
         return gpu.Renderer.Capture(view, [quad], out _, out _);
     }
 

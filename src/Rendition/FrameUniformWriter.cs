@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Rendition.Passes;
 
 namespace Rendition;
@@ -48,11 +49,15 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         var (stores, lights, gBuffer) = (parts.SceneStores, parts.SceneLighting, parts.FrameTargets.GBuffer);
         var switches = stores.Switches;
         bool historyValid = gBuffer.Picture.HistoryReady;
-        var uniforms = (FrameUniforms*)frame.Uniforms.Mapped;
+        // Every frame writes all of its uniforms, here and by the passes it hands them to, so all of them are marked.
+        var uniforms = (FrameUniforms*)Unsafe.AsPointer(ref frame.Uniforms.Items<FrameUniforms>(0, 1)[0]);
+        frame.Uniforms.Mark(0, sizeof(FrameUniforms));
         WriteCamera(uniforms, view, camera);
         WriteEffects(uniforms, view, camera.Shift, historyValid);
-        uniforms->CountBlock.ProbeCount = lights.ReflectionProbes.Prepare(
-            view.View, view.Projection, new Span<GpuReflectionProbe>(frame.ReflectionProbes.Mapped, ReflectionProbeOrder.MaxProbes));
+        int probes = lights.ReflectionProbes.Prepare(
+            view.View, view.Projection, frame.ReflectionProbes.Items<GpuReflectionProbe>(0, ReflectionProbeOrder.MaxProbes));
+        frame.ReflectionProbes.Mark(0, (long)probes * sizeof(GpuReflectionProbe));
+        uniforms->CountBlock.ProbeCount = probes;
         ProbeUniforms.WriteLive(uniforms, view, lights.LightProbes);
         ProbeUniforms.WriteBaked(uniforms, bakes, BakedProbeBand);
         WriteSky(uniforms, view);
