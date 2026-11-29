@@ -1,23 +1,19 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
 /// <summary>
 /// Blends glass and particles over the lit image, furthest first, and the probe debug view's spheres over everything.
 /// </summary>
-internal sealed unsafe class BlendStage
+internal sealed class BlendStage
 {
-    private readonly Vk _api;
     private readonly DescriptorKit _kit;
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
-    private readonly VulkanGpu _gpu;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
     private readonly TransparentPass _transparentPass;
@@ -31,9 +27,6 @@ internal sealed unsafe class BlendStage
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, (FrameRing Ring, GpuTimer Timer, MeshStore Meshes) frame,
         (ResourceTable Resources, EnvironmentMap Environment, ReflectionProbes Probes) sources, FrameSwitches switches)
     {
-        var context = device.Context;
-        _api = context.Api;
-        _gpu = device.Gpu;
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
@@ -88,10 +81,6 @@ internal sealed unsafe class BlendStage
             _probeDebugPass.Record(list, targets, frameSet, lit.LightingGroup, spheres);
         }
 
-        // The passes after this one still read depth from the read-only layout glass used to leave it in.
-        _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image(), ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
-            (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         _timer.Mark(list);
     }
 

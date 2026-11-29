@@ -167,6 +167,6 @@ internal sealed unsafe class PaintPass : IDisposable
     {
         _filter.Write(_reads.Source, _reads.Depth, _painted!.Id);
         _compositeGroup.Make(_composite.Pipeline, 1,
-            [new GroupImage("paintedTexture", _painted.Id, Use: GroupImageUse.Stored), new GroupImage("depthTexture", _reads.Depth, _point, Use: GroupImageUse.Depth)]);
+            [new GroupImage("paintedTexture", _painted.Id, Use: GroupImageUse.Stored), new GroupImage("depthTexture", _reads.Depth, _point)]);
     }
 }

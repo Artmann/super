@@ -59,8 +59,6 @@ public class VulkanFenceTests
     // Files that still use Vulkan until stage 1g moves them onto the GPU layer. See the plan's stage 1g.
     private static readonly string[] NotYetMoved =
     [
-        "BlendStage.cs",
-        "FrameRecorder.cs",
         "GrassPipelines.cs",
         "GrassTargets.cs",
         "LightProbes.cs",

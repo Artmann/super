@@ -1,9 +1,7 @@
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
@@ -30,7 +28,7 @@ internal sealed unsafe class FrameRecorder(
         {
             // After the uploads, so a mesh made this frame is traced this frame. From here until the submit below,
             // nothing may destroy or change a material: see RayTracing.TopLevel.
-            traced = stores.Tracing!.TopLevel(Native(list), stages.TraceScene!.Collect(draws.Scene));
+            traced = stores.Tracing!.TopLevel(stores.Gpu.Native(list), stages.TraceScene!.Collect(draws.Scene));
         }
 
         int overlayQuads = stages.FinishStage.UploadOverlay(view.Extras.Overlay);
@@ -84,12 +82,6 @@ internal sealed unsafe class FrameRecorder(
         baking.Background.Slicer.RecordSlice(list);
         return list;
     }
-
-    /// <summary>
-    /// Plays what the frame's list holds into its command buffer and returns the buffer, for the work still recorded
-    /// into one. See <see cref="Gpu.Vulkan.VulkanFrames.Native"/>.
-    /// </summary>
-    private CommandBuffer Native(CommandList list) => parts.SceneStores.Gpu.Native(list);
 
     private void RecordFrame(CommandList list, BindGroupId frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
     {
@@ -180,19 +172,15 @@ internal sealed unsafe class FrameRecorder(
     }
 
     /// <summary>
-    /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Depth is left read-only as the
-    /// transparent pass would leave it, for the passes after. Marks the timer as the passes it stands in for would.
+    /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Marks the timer as the passes it stands in for would.
     /// </summary>
     private void RecordTraceView(CommandList list, GBuffer targets, BindGroupId frameSet, TopLevelStructure scene)
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (stores.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
+        parts.FrameStages.TraceDebugPass!.Record(stores.Gpu.Native(list), stores.Ring.Index, scene, (stores.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
         timer.Mark(list);
         timer.Mark(list);
-        stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image(), ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
-            (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         timer.Mark(list);
     }
 }

@@ -60,7 +60,7 @@ internal sealed unsafe class FsrPass : IDisposable
 
         // Glass has just used depth for testing, and it stays in that layout until FSR needs it.
         _motionInputs.Make(_motionPass.Pipeline, 1,
-            [new GroupImage("depthTexture", depth, Use: GroupImageUse.Depth), ("motionTexture", motion)]);
+            [new GroupImage("depthTexture", depth), ("motionTexture", motion)]);
     }
 
     /// <summary>Frees the context and its targets, while FSR isn't used. Frames still in flight must have finished.</summary>
@@ -93,13 +93,6 @@ internal sealed unsafe class FsrPass : IDisposable
         RecordInputs(list, sets, (_motion, _exposure));
         var (api, cmd) = (_context.Api, _gpu.Native(list));
 
-        // FSR samples depth from compute shaders, in the layout it was told.
-        api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
-            ImageLayout.DepthReadOnlyOptimal, ImageLayout.ShaderReadOnlyOptimal),
-            (PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit | PipelineStageFlags2.FragmentShaderBit,
-            AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
-
         // Last frame's passes after FSR sampled the output. FSR writes all of it, so what it held goes.
         api.Transition(cmd, new ImageTransition(output, ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.General),
@@ -117,10 +110,6 @@ internal sealed unsafe class FsrPass : IDisposable
             ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
-        api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.

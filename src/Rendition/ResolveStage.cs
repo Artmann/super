@@ -65,7 +65,7 @@ internal sealed class ResolveStage
         [
             ("currentTexture", targets.Hdr.Id),
             new GroupImage("historyTexture", targets.Picture.History.Id, _linear),
-            new GroupImage("depthTexture", targets.Depth.Id, Use: GroupImageUse.Depth),
+            new GroupImage("depthTexture", targets.Depth.Id),
             ("motionTexture", targets.Motion.Id),
         ]);
 

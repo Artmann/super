@@ -31,7 +31,7 @@ internal sealed unsafe class PaintFilter : IDisposable
         _group.Make(_pass.Pipeline, 1,
         [
             ("sourceTexture", source),
-            new GroupImage("depthTexture", depth, _nearest, GroupImageUse.Depth),
+            new GroupImage("depthTexture", depth, _nearest),
             new GroupImage("painted", painted, Use: GroupImageUse.Written),
         ]);
 

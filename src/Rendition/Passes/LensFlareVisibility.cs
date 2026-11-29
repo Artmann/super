@@ -125,7 +125,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         {
             _group.Make(Layout,
                 [
-                    new GroupImage("depthTexture", _reads.Depth, Use: GroupImageUse.Depth),
+                    new GroupImage("depthTexture", _reads.Depth),
                     new GroupImage("cloudPictureTexture", _reads.Clouds, Use: GroupImageUse.Stored),
                 ],
                 [("visibility", _bufferId)]);

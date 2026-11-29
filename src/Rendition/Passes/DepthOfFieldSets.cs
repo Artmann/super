@@ -66,7 +66,7 @@ internal sealed class DepthOfFieldSets : IDisposable
     /// </summary>
     public void Write(ViewId source, ViewId depth, DepthOfFieldLayers layers, (PipelineId Coc, PipelineId Blur, PipelineId Combine) pipelines)
     {
-        var depthImage = new GroupImage("depthTexture", depth, _point, Use: GroupImageUse.Depth);
+        var depthImage = new GroupImage("depthTexture", depth, _point);
         Coc.Make(pipelines.Coc, 1, [("sourceTexture", source), depthImage]);
         Blur.Make(pipelines.Blur, 1, [new GroupImage("circleTexture", layers.Coc.Id, _point)]);
         Combine.Make(pipelines.Combine, 1, [("nearTexture", layers.Near.Id), depthImage, ("farTexture", layers.Far.Id)]);

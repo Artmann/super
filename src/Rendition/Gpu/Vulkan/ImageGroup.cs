@@ -8,7 +8,7 @@ internal enum GroupImageUse
     /// <summary>Read through a sampler, resting where the view says: where the layer leaves it, or as it was adopted.</summary>
     Sampled,
 
-    /// <summary>Depth read through a sampler, resting in <see cref="ImageLayout.DepthReadOnlyOptimal"/>, as glass leaves it.</summary>
+    /// <summary>Depth read through a sampler while it is attached read-only, as glass and particles read it, in <see cref="ImageLayout.DepthReadOnlyOptimal"/>.</summary>
     Depth,
 
     /// <summary>An image a compute pass writes, read through a sampler while it rests in <see cref="ImageLayout.General"/>.</summary>

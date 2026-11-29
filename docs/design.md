@@ -1370,7 +1370,7 @@ the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
-the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the G-buffer and its decals (their normal copy and layout moves go through `Native`), the sky's light for relit chunks, glass, particles and the probe debug spheres, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the G-buffer and its decals, the sky's light for relit chunks, glass, particles and the probe debug spheres, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```
@@ -3547,7 +3547,7 @@ the view, with runs of the already sorted particles between. Particles are depth
 tested by hand in their shader, so their pipeline keeps the depth attachment format
 but always passes the test (`CompareFunction.Always`, without writes), and depth is in
 `DepthReadOnlyOptimal` throughout each pass, both attached and sampled. The layer moves it back
-to rest between passes, and `BlendStage` leaves it read-only at the end for the passes after.
+to rest between passes, ready to sample, so the passes after read it as any other texture.
 
 Glass sees what's behind it through `GBuffer.SceneColor`, a copy of HDR with up to 7
 mips, each drawn from the one before. `MipDraws` copies HDR into the first mip with a draw
@@ -5274,6 +5274,9 @@ target it might skip into the layout to sample, which the layer already does whe
 In stage 1g5q `OpaqueStage` came off it: the G-buffer's draws, the decals and the grass blades draw
 to the targets' own ids, so the layer moves them in and back out to sampling for each pass, and the
 normals are copied for the decals with `CommandList.Copy`.
+In stage 1g5r `BlendStage` and `FrameRecorder` came off it: depth no longer goes back to read-only after glass
+(or after the traced view), since only the groups glass and particles sample inside their pass name
+`GroupImageUse.Depth`, and every pass after samples depth where the layer leaves it resting, FSR included.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
