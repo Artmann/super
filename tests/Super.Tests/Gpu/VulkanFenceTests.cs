@@ -1,9 +1,8 @@
 namespace Super.Tests.GpuLayer;
 
 /// <summary>
-/// Keeps Vulkan inside the files that are Vulkan-only for good, so the renderer can run on WebGPU. Files that still
-/// use Vulkan because they haven't moved to the GPU layer yet are listed in <see cref="NotYetMoved"/>, which only
-/// shrinks: a file there that no longer uses Vulkan fails too, so it comes off the list.
+/// Keeps Vulkan inside the files that are Vulkan-only for good, so the renderer can run on WebGPU: everything else
+/// goes through the GPU layer.
 /// </summary>
 public class VulkanFenceTests
 {
@@ -13,7 +12,8 @@ public class VulkanFenceTests
     // context, device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless
     // table, the shared samplers' and layouts' raw handles, the probe test hooks, which sample the traced probes, the
     // bakers' raw view of the sky, the raw targets the bakers make, and the handles of the layer's targets
-    // for the stages that still move them by hand.
+    // for the stages that still move them by hand, and the raw work the traced probes and the bake record on the probe
+    // volume.
     private static readonly string[] VulkanOnly =
     [
         "Gpu/Vulkan/",
@@ -35,6 +35,7 @@ public class VulkanFenceTests
         "Vulkan/GpuWorkCounter.cs",
         "Vulkan/ImageTransition.cs",
         "Vulkan/PipelineFactory.cs",
+        "Vulkan/ProbeVolumeTraces.cs",
         "Vulkan/Portability.cs",
         "Vulkan/RawTarget.cs",
         "Vulkan/RayTracing.cs",
@@ -56,36 +57,14 @@ public class VulkanFenceTests
         "VulkanLibrary.cs",
     ];
 
-    // Files that still use Vulkan until stage 1g moves them onto the GPU layer. See the plan's stage 1g.
-    private static readonly string[] NotYetMoved =
-    [
-        "LightProbes.cs",
-        "Vulkan/ProbeVolume.cs",
-    ];
-
     [Fact]
     public void Only_the_listed_files_use_Vulkan()
     {
-        var unlisted = FilesUsingVulkan().Where(file => !IsVulkanOnly(file) && !NotYetMoved.Contains(file)).ToList();
+        var unlisted = FilesUsingVulkan().Where(file => !IsVulkanOnly(file)).ToList();
 
         Assert.True(unlisted.Count == 0,
-            $"These files use {Vulkan} but are neither Vulkan-only nor waiting to move: {string.Join(", ", unlisted)}. " +
+            $"These files use {Vulkan} but are not Vulkan-only: {string.Join(", ", unlisted)}. " +
             "Use the GPU layer instead.");
-    }
-
-    [Fact]
-    public void Every_file_not_yet_moved_still_uses_Vulkan()
-    {
-        var moved = NotYetMoved.Except(FilesUsingVulkan()).ToList();
-
-        Assert.True(moved.Count == 0,
-            $"These files no longer use {Vulkan} (or are gone): {string.Join(", ", moved)}. Take them off NotYetMoved.");
-    }
-
-    [Fact]
-    public void No_file_is_both_Vulkan_only_and_waiting_to_move()
-    {
-        Assert.DoesNotContain(NotYetMoved, IsVulkanOnly);
     }
 
     private static bool IsVulkanOnly(string file) =>

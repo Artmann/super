@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -18,7 +17,7 @@ namespace Rendition.Vulkan;
 /// stand-in, so a renderer with the probes switched off holds almost nothing.
 /// See "Light probes" in docs/design.md.
 /// </summary>
-internal sealed unsafe class ProbeVolume : IDisposable
+internal sealed class ProbeVolume : IDisposable
 {
     /// <summary>How many texels across each captured face is. The probes keep only soft light, so this is plenty.</summary>
     public const uint FaceSize = ProbeFaces.FaceSize;
@@ -77,6 +76,12 @@ internal sealed unsafe class ProbeVolume : IDisposable
     /// <summary>The faces a batch of probes is drawn into. Null until <see cref="EnsureStorage"/> makes them.</summary>
     public ProbeFaces? Faces { get; private set; }
 
+    /// <summary>The device it was made on, for <see cref="ProbeVolumeTraces"/>.</summary>
+    public (VulkanContext Context, VulkanGpu Gpu) Device => _device;
+
+    /// <summary>An empty command list to record a fold or blend onto outside a frame.</summary>
+    public CommandList Scratch() => _passes.Scratch();
+
     /// <summary>Whether the real atlases and faces exist, rather than the stand-in.</summary>
     public bool Allocated => Faces is not null;
 
@@ -129,15 +134,6 @@ internal sealed unsafe class ProbeVolume : IDisposable
     }
 
     /// <summary>
-    /// Makes the staging slots safe for <see cref="Passes.ProbeTracePass"/> to write, which runs outside the GPU layer:
-    /// the last blend or read-back may still be reading them. The folds need no such call, as the layer orders them.
-    /// </summary>
-    public void BeginTraces(CommandBuffer cmd) =>
-        _device.Context.Api.MemoryBarrier(cmd,
-            (PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit, AccessFlags2.ShaderStorageReadBit | AccessFlags2.TransferReadBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
-
-    /// <summary>
     /// Folds the six faces of one slot of the <see cref="Faces"/> into the same staging slot.
     /// <paramref name="spacing"/> is the probe's cascade's: further than two spacings a probe lights
     /// nothing, so distances stop there. Where it saw nothing it sees the sky: the environment times
@@ -149,30 +145,6 @@ internal sealed unsafe class ProbeVolume : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
         _passes.RecordFold(list, slot, spacing * 2f, environmentIntensity);
-    }
-
-    /// <summary>Folds one slot as the frame does, into a command buffer of its own, for the bake.</summary>
-    public void RecordFold(CommandBuffer cmd, int slot, float spacing, float environmentIntensity)
-    {
-        var list = _passes.Scratch();
-        RecordFold(list, slot, spacing, environmentIntensity);
-        _device.Gpu.Bridge.Play(list, cmd);
-    }
-
-    /// <summary>
-    /// Copies the first <paramref name="slots"/> staging slots, as the folds recorded before it wrote them, into
-    /// <paramref name="buffer"/>, <see cref="StagedTileBytes"/> each. The baker folds its traced faces this way and
-    /// writes the tiles into its own atlases.
-    /// </summary>
-    public void RecordStagingReadBack(CommandBuffer cmd, GpuBuffer buffer, int slots)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(slots, Atlases.StagingSlots);
-        _device.Context.Api.MemoryBarrier(cmd,
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
-            (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
-        var region = new BufferCopy(0, 0, (ulong)slots * StagedTileBytes);
-        _device.Context.Api.CmdCopyBuffer(cmd, _device.Gpu.Bridge.BufferOf(Atlases.Staging).Handle, buffer.Handle, 1, &region);
     }
 
     /// <summary>

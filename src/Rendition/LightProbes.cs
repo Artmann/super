@@ -3,7 +3,6 @@ using System.Numerics;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
@@ -88,10 +87,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         var materials = sources.Resources.Materials;
         _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
         _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
-        var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.IrradianceView), ImageLayout.General);
-        var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.Atlases.DepthView), ImageLayout.General);
-        _tracePass?.WriteSet(irradiance, depth, device.Gpu.Bridge.BufferOf(Volume.Atlases.Staging).Handle,
-            new DescriptorImageInfo(kit.Raw(environment.Sampler), kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
+        _tracePass?.WriteSet(Volume, kit, environment);
         return true;
     }
 
@@ -201,15 +197,12 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
     {
         const float tracedBlend = 0.25f;
         const float tracedSnap = 0.05f;
-        var cmd = device.Gpu.Native(list);
-        Volume.BeginTraces(cmd);
-        sources.Tracing!.ReadyToTrace(cmd);
         var probes = new TracedProbes(Batch.Ids, Batch.Positions, Batch.Spacings)
         {
             Seed = (uint)Batch.Scheduler!.Frame,
             EnvironmentIntensity = Batch.EnvironmentIntensity,
         };
-        tracePass.Record(cmd, scene, probes, (sources.Ring.Index, device.Gpu.Bridge.HandleOf(frameSet)));
+        Volume.RecordTraces(list, (tracePass, sources.Tracing!, scene), probes, (sources.Ring.Index, frameSet));
         Volume.RecordBlend(list, sources.Ring.Index, Batch.Ids, tracedBlend, tracedSnap);
     }
 

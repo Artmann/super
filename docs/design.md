@@ -3371,7 +3371,7 @@ a bounce through `pathFrom`. `Baked` lights, emission and the sky count in full.
 The fold is the live one. The baker keeps a `ProbeVolume` of its own at `ProbeQuality.Low`, made by
 `PreparedBakers.Prepare` (`BakeProbePass.EnsureVolume`), and
 for each group of up to `ProbeFaces.Slots` (8) probes copies their faces into the faces image, one slot each,
-calls `ProbeVolume.RecordFold` per slot, and `RecordStagingReadBack` copies the staging slots to a
+calls `ProbeVolumeTraces.RecordFold` per slot, and `RecordStagingReadBack` copies the staging slots to a
 host buffer. So the tiles, borders, depth moments and inside marks come from `probe_fold.comp`
 itself, not a copy of it. `BakeEncoding.WriteTile` writes each probe's float32 tiles into the pages as
 `Rgba16f`: irradiance (640²) with alpha 1, and depth (1152²) widened from two channels with blue and
@@ -5284,6 +5284,10 @@ rests a texture only compute writes there when it makes it, and the environment'
 probes take its raw handle through the bridge and the kit.
 In stage 1g5u `ProbeCubes` came off it: the array is made with `TextureUsage.Sampled`, so it rests ready to sample with no
 raw layout, and it grows by a layer copy recorded like a frame.
+In stage 1g5v `ProbeVolume` came off it: the work the ray-traced probes and the bake record with raw command buffers, the
+barrier before the traces, the bake's fold and the staging read-back, moved to `ProbeVolumeTraces`, which stays Vulkan-only.
+`LightProbes` came off it last: it points the trace pass at the atlases and records the traces through the same
+file. With that the list was empty, so it is gone, and every file outside the Vulkan-only ones uses the layer.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5419,7 +5423,7 @@ blend and invalidate moved after them. A sampler can read between mips now, with
 `ImageGroup.Make` takes buffers too, by their block's name, so the probe passes bind the staging
 slots and ids `ProbeVolumeAtlases` makes. The sky fill and the fold read only the sky's sharpest
 level, so they use a plain linear sampler. Their own barriers are gone, but three stay:
-`ProbeVolume.BeginTraces` before `ProbeTracePass`, which still records outside the layer and
+`ProbeVolumeTraces.BeginTraces` before `ProbeTracePass`, which still records outside the layer and
 writes the staging slots, the barrier before `RecordBlend` updates the ids with
 `CmdUpdateBuffer`, and the one before the baker copies the staging slots back. Stage 1g5f
 retired the second: the ids are written in place now, into the frame's own buffer. The reflection
