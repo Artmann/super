@@ -13,7 +13,8 @@ layout(set = 0, binding = 0) uniform samplerCube source;
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray target;
 
 // Must match FilterConstants in Vulkan/EnvironmentMap.cs.
-layout(push_constant) uniform Filter {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Filter {
     int irradiance;     // 1: cosine-weighted over the hemisphere, for the soft light; 0: GGX
     float roughness;
     float texelAngle;   // the solid angle of one texel of the source's sharpest level

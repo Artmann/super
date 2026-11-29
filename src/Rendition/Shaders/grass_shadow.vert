@@ -6,7 +6,8 @@
 #include "grass.glsl"
 
 // Must match GrassConstants in GrassStage.cs.
-layout(push_constant) uniform GrassDraw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform GrassDraw {
     mat4 model;
     ivec4 params;     // x: the cascade; w: the detail the blades are drawn at
     vec4 densityArea; // unused here

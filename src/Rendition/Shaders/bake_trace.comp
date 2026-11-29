@@ -33,7 +33,8 @@ layout(set = 0, binding = 13, rgba32f) uniform image2D sunSum;
 layout(set = 0, binding = 14, rgba32f) uniform image2D sunTintSum; // rgb: the sun transfer's colour; w unused.
 
 // Must match TraceConstants in Baking/Baker.cs.
-layout(push_constant) uniform Trace {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Trace {
     ivec2 origin;       // The region's first texel on the page; the sums cover the region alone.
     ivec2 size;
     uint pass;          // Which pass this is, which seeds its random numbers.

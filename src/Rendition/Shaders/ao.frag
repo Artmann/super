@@ -12,7 +12,8 @@ layout(set = 1, binding = 2) uniform sampler2DArray shadowDepthTexture;
 // Last frame's lit picture, which the bounce reads the light of nearby surfaces from.
 layout(set = 1, binding = 3) uniform sampler2D historyTexture;
 
-layout(push_constant) uniform Occlusion {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Occlusion {
     int scale; // Screen pixels per pixel of the target, along each axis: 1 or 2.
     int slices; // How many slices this frame traces round a pixel, 1 or 2; see AoSlices in Renderer.cs.
 } occlusion;

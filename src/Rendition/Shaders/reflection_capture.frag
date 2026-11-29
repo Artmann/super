@@ -27,7 +27,8 @@ layout(location = 2) in vec3 inPosition;
 layout(location = 0) out vec4 outColor;
 
 // Must match probe_capture.vert.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost;
     int material;

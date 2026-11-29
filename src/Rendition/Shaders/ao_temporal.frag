@@ -12,7 +12,8 @@ layout(set = 1, binding = 3) uniform sampler2D bounceHistory;
 layout(set = 1, binding = 4) uniform sampler2D depthTexture;
 layout(set = 1, binding = 5) uniform sampler2D motionTexture;     // see Passes/Motion.cs
 
-layout(push_constant) uniform Temporal {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Temporal {
     int scale;        // Screen pixels per pixel of the occlusion, along each axis: 1 or 2.
     int historyValid; // 1 when the history holds last frame's occlusion.
 } temporal;

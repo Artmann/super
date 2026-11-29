@@ -5,7 +5,8 @@ layout(local_size_x = 4, local_size_y = 4) in;
 
 layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outputImage;
 
-layout(push_constant) uniform Constants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Constants {
     float scale;
     float blue;
 } constants;

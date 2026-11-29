@@ -19,7 +19,8 @@ layout(location = 11) in vec4 inParams;
 layout(location = 12) in vec2 inWidths;
 layout(location = 13) in ivec3 inKinds;
 
-layout(push_constant) uniform Screen
+#include "constants.glsl"
+layout(CONSTANTS) uniform Screen
 {
     vec2 size;
 } screen;

@@ -7,7 +7,8 @@ layout(location = 3) in vec2 inUv;
 // The tangent (2), joints, weights and second UV (4 to 6) are left out: nothing here bends a normal or moves a vertex.
 
 // Must match DrawConstants in Passes/SceneDraws.cs, then ProbeConstants in Passes/ProbeCapturePass.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost;
     int material;

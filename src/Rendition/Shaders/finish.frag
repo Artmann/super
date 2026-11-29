@@ -13,7 +13,8 @@ layout(set = 1, binding = 1) uniform sampler2D heldTexture;
 layout(set = 2, binding = 0) uniform sampler2D textures[];
 
 // Must match TransitionConstants in Passes/TransitionConstants.cs.
-layout(push_constant) uniform Transition {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Transition {
     vec4 colorAmount; // rgb: the fade's colour; a: how far along.
     vec4 shape;       // xy: which way a wipe travels; zw: where an iris opens from.
     vec4 style;       // x: none, fade, dissolve, wipe or iris; y: the edge's softness; z: 1 when the scene isn't the window's size.

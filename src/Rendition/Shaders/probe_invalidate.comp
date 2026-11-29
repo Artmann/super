@@ -13,7 +13,8 @@ layout(local_size_x = 64) in;
 layout(rgba16f, set = 0, binding = 3) uniform writeonly image2DArray irradianceAtlas;
 
 // Must match InvalidateConstants in Vulkan/ProbeVolume.cs.
-layout(push_constant) uniform Invalidate {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Invalidate {
     ivec4 origin;    // xyz: the cascade's minimum cell after the move; w: its atlas layer
     ivec4 counts;    // xyz: probes along each axis; w: all of them
     ivec4 slabStart; // xyz: the first cell along each axis that is new

@@ -51,7 +51,8 @@ const float SKY_IMAGE_SIZE = 256.0;
 layout(set = 0, binding = 4) uniform sampler3D cloudWeather;
 
 // Must match DrawConstants in Vulkan/EnvironmentPrefilter.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     int panels; // 1: show the panels; the light probes' sky leaves them out, since direct lights give their light
     int disc;   // 1: show the sun's disc; only the sharp reflection does, since the direct light gives the rest
     int clouds; // 1: show the clouds; the background leaves them out, since the lighting pass draws them over it

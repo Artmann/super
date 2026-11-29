@@ -25,7 +25,8 @@ layout(std430, set = EXPOSURE_SET, binding = 0) EXPOSURE_ACCESS buffer ExposureS
 
 #ifdef EXPOSURE_METERING
 // What both metering passes are told for a frame. Must match MeteringConstants in Vulkan/ExposureMeter.cs.
-layout(push_constant) uniform Metering {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Metering {
     float rise;      // The most the exposure may rise this frame, in stops: the speed into the light times the time since the last.
     float fall;      // The most it may fall, at the speed into the dark.
     float darkest;   // The target is held to darkest..brightest, which is the float range without limits.

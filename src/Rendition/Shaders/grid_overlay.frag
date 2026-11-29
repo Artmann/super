@@ -11,7 +11,8 @@
 
 layout(set = 0, binding = 0) uniform sampler2D sceneDepth;
 
-layout(push_constant) uniform GridOverlayConstants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform GridOverlayConstants {
     vec4 screen; // The window's size in pixels, then one over it.
 } constants;
 

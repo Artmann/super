@@ -131,11 +131,11 @@ public class WebShaderLayoutTests
     private static NamedBinding[] Many(string name, ResourceKind kind, int count) =>
         [.. Enumerable.Range(0, count).Select(at => new NamedBinding($"{name}{at}", new ShaderBinding(at % WebLimits.Groups, at, kind, 1)))];
 
-    private static ShaderLayout Load(string shader) =>
+    internal static ShaderLayout Load(string shader) =>
         ShaderLayout.FromSpirv(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", shader + ".layout.spv")));
 
     // The web layouts the Rendition build left in its obj folder, or null when it builds none.
-    private static string[]? WebLayouts()
+    internal static string[]? WebLayouts()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {

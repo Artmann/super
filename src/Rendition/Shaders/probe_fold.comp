@@ -23,7 +23,8 @@ layout(std430, set = 0, binding = 1) buffer StagingTiles {
 layout(set = 0, binding = 5) uniform samplerCube sky;
 
 // Must match FoldConstants in Vulkan/ProbeVolume.cs.
-layout(push_constant) uniform Fold {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Fold {
     int slot;
     float maxDistance;
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by

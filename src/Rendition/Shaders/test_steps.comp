@@ -9,7 +9,8 @@ layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) buffer First { uint first[]; };
 layout(set = 0, binding = 1) buffer Second { uint second[]; };
 
-layout(push_constant) uniform Constants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Constants {
     uint step;
     uint work;
 } constants;

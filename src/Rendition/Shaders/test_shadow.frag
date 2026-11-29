@@ -6,7 +6,8 @@ layout(location = 0) in vec2 inUv;
 
 layout(set = 0, binding = 0) uniform sampler2DShadow depthMap;
 
-layout(push_constant) uniform Constants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Constants {
     float reference;
 } constants;
 

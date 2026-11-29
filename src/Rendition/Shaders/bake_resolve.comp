@@ -16,7 +16,8 @@ layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D geometricNormals
 layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D shadingNormals;
 
 // Must match ResolveConstants in Baking/Baker.cs.
-layout(push_constant) uniform Tile {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Tile {
     ivec2 origin; // The tile's corner on the page, in texels.
     int samples;
 } tile;

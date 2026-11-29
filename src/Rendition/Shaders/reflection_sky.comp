@@ -13,7 +13,8 @@ layout(set = 0, binding = 0) uniform samplerCube sky;
 layout(rgba16f, set = 0, binding = 1) uniform image2DArray capture;
 
 // Must match SkyConstants in Passes/ReflectionCaptureCube.cs.
-layout(push_constant) uniform Fill {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Fill {
     float environmentIntensity;
 } fill;
 

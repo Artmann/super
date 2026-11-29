@@ -14,7 +14,8 @@ layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(rgba16f, set = 0, binding = 0) uniform writeonly image3D target;
 
 // Must match NoiseKind in CloudStage.cs.
-layout(push_constant) uniform Noise {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Noise {
     int kind; // 0: shape; 1: detail; 2: weather
 } noise;
 

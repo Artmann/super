@@ -9,7 +9,8 @@ layout(set = 1, binding = 1) uniform sampler2D bounceTexture;
 layout(set = 1, binding = 2) uniform sampler2D depthTexture;
 layout(set = 1, binding = 3) uniform sampler2D normalRoughnessAoTexture;
 
-layout(push_constant) uniform Blur {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Blur {
     ivec2 step; // One pixel of the occlusion along the way this pass blurs.
     int scale;  // Screen pixels per pixel of the occlusion, along each axis: 1 or 2.
 } blur;

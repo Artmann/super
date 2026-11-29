@@ -5725,6 +5725,12 @@ The shared shaders are written so both targets take them:
   can't be added to.
 - `cloud_noise.glsl` writes out the remainder that wraps a cell, because naga turns a signed `%`
   into a float `floor`, which WGSL rejects for integers.
+- Constants are declared `layout(CONSTANTS) uniform` with `constants.glsl` included. That is
+  push constants on the desktop and a uniform block at group 3, binding 0 on the web
+  (`ShaderLayout.WebConstantsGroup`), as WebGPU has no push constants. The block lays out by
+  std140 on the web and std430 on the desktop, which differ only for arrays of scalars or `vec2`s,
+  so constants hold none. `WebConstantsTests` checks that every web block puts each member where
+  the desktop's push constants do, so the same bytes fill both.
 
 ## Resource lifetime
 

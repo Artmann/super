@@ -12,7 +12,8 @@ layout(location = 2) in uvec4 inJoints;
 layout(location = 3) in vec4 inWeights;
 
 // Must match DrawConstants in Passes/SceneDraws.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost; // rgb is the colour of a ghost and a its opacity, or 0 for no ghost.
     int material;

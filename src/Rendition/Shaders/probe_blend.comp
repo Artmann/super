@@ -27,7 +27,8 @@ layout(rgba16f, set = 0, binding = 3) uniform image2DArray irradianceAtlas;
 layout(rg16f, set = 0, binding = 4) uniform image2DArray depthAtlas;
 
 // Must match BlendConstants in Vulkan/ProbeVolume.cs.
-layout(push_constant) uniform Blend {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Blend {
     float alpha;
     int count;
     float snap;
