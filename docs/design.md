@@ -2468,7 +2468,7 @@ cube and puts the probe at the back of the line; `Reflections.Update` puts it in
 again with a new placement, keeping its place if it's already waiting. The array starts with
 room for 8 and doubles, up to 64 (`ReflectionProbeOrder.MaxProbes`), when a probe is added
 with no cube free. Growing waits for the GPU, copies every cube into the bigger array so
-each probe keeps its place, and the renderer points the lighting set and the glass pass at
+each probe keeps its place, and the renderer makes the lighting group and glass's environment group again with
 the new view. A probe keeps its cube until `Reflections.Remove` frees it for the next one
 added, so removing one leaves the rest as they are, and `Reflections.Clear` frees them all.
 
@@ -2574,7 +2574,7 @@ are cleared to 0. `MipDraws`, which the glass pass's copy of the picture shares,
 halves both layers down the chain, so each mip holds the coverage-weighted average of what was
 drawn. `FrameDrawPicker.SelectMirror` picks the draws with the mirrored view's frustum and
 level of detail, and the mirror's set (set 2) holds the light probes' atlases, the sun's
-cascades and the environment's irradiance, laid out and written by `LitCaptureSet`, which
+cascades and the environment's irradiance, made as a layer group by `LitCaptureGroup`, which
 `ReflectionCapturePass` shares. `GpuTimer` reports it as "Planar reflection", after
 "Reflection probes". While no frame wants a mirror, `KeepTargets` shrinks the picture to one
 texel, and each change of size waits for the GPU once.
@@ -5030,8 +5030,8 @@ manifest names its library with no folder, which macOS only finds with `DYLD_LIB
 with libc's `setenv`, since .NET's own doesn't reach native code on Unix.
 
 MoltenVK's ordinary descriptor limits are low: 16 samplers a stage and 1212 descriptors a set. The
-texture table and the lighting set, which with the frame set's five samples 24 textures, are made
-update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`), which counts them against
+texture table and the lighting group, which with the frame set's five samples 24 textures, are made
+update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`, and the layer's layouts of more than 16 images), which counts them against
 the far higher update-after-bind limits, so the device needs
 `descriptorBindingSampledImageUpdateAfterBind`. The table sizes itself from `maxPerSetDescriptors`
 (`ResourceTable.TexturesFor`): 1024 textures where it fits, 955 on MoltenVK.
@@ -5125,8 +5125,8 @@ test in `Super.Tests` checks every format the swapchain can pick has a layer for
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
 blurs each read a group of their own made by name. The lighting pass is given the kit's lighting
-set's layout, because the probe debug view's spheres read that set too, and the material
-table's, and adopts both sets. The lighting pass writes Hdr and the scatter in one pass with
+group layout, because the probe debug view's spheres read that group too, and the material
+table's, whose set it adopts. The lighting pass writes Hdr and the scatter in one pass with
 two targets, and the downward spread blends back onto Hdr with `LoadOp.Load`. Hdr now rests
 ready to sample after lighting, so `BlendStage` moves it to `ColorAttachmentOptimal` from
 `ShaderReadOnlyOptimal`. The occlusion average rests ready to sample too, so
@@ -5134,7 +5134,7 @@ ready to sample after lighting, so `BlendStage` moves it to `ColorAttachmentOpti
 
 Every fullscreen pass now draws through the layer, so `FullscreenPass` has only its layer
 constructor, and the descriptor kit keeps only the layouts several pipelines share: the
-frame's, the lighting set's and the one-texture layout. What waits is the rest of the frame.
+frame's, the lighting group's and the one-texture layout. What waits is the rest of the frame.
 
 Group layouts are shared as WebGPU's `createBindGroupLayout` shares them.
 `GpuDevice.CreateGroupLayout(entries)` makes one from `GroupEntry`s, each a name, a binding, a
@@ -5156,8 +5156,8 @@ lighting group's 19 need on MoltenVK, and its groups come from pools that allow 
 The descriptor kit's three layouts are made this way, and its samplers are the device's,
 asked for by description, so the kit and the layer share one sampler for each description. A
 `SamplerDescription` with `Compare` compares depth with `GreaterOrEqual`, for reversed-Z shadow
-maps: a point is lit where its depth is at least the map's. The frame's and the lighting sets
-are still written outside the layer, from the kit's pools.
+maps: a point is lit where its depth is at least the map's. The frame's set
+is still written outside the layer, from the kit's pool.
 
 Every image a group binds is a `ViewId`. Owners such as the environment map, the probe volume,
 the reflection probes, the colour LUTs and the sky's tables hand out `ViewId`s, not image views. A
@@ -5171,6 +5171,30 @@ cascades reach the occlusion and lighting passes. Sets still written by hand get
 from `DescriptorKit.Raw`, for a view or a sampler, until they move too. Baking stays outside
 the layer and reads the sky through `PreparedBakers.Sky`. The artist LUT the grade bakes from is
 keyed by its view's id.
+
+#### Groups in place of hand-written sets
+
+The sets passes wrote by hand outside the layer are layer groups now, each made whole by an
+`ImageGroup` whenever one of its images changes, and only while the GPU is idle, as
+`TargetDescriptors.Write` and the reflection probes' growth are. The grade's table, the light
+capture's set that the reflection capture and the mirror share (`LitCaptureGroup`), glass's
+environment, the particles' images, the lighting pass's textures and the volumetric fog's two
+sets moved this way, and `ImageSets` and the kit's lighting pool went with them. The kit's
+samplers stand in for the ones the sets held: `Shadow` compares the sun's cascades, `Mip` reads
+the environment's cubes as `EnvironmentMap.Sampler` did, and `Linear` reads the probe atlases,
+which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
+change to the reflection probes' cubes makes it again with the rest, which is why
+`WriteProbes` now comes before `WriteDescriptors` when the cube array grows. The mirror's
+picture is adopted once as a `ViewId` (`MirrorTargets.Id`).
+
+The fog's groups need both its sources and its volumes. `FogGroups` keeps each half as it is
+given and makes both groups once it has the two: group i writes injected volume i, reads the
+other as history and writes the sum, and binds the fog volumes' buffer i by its block's name.
+When the fog is switched off its volumes go, and `Forget` lets go of the groups with them, so a
+new source can't name a volume that no longer exists.
+
+Still written by hand: the frame's set (`FrameSlots`), the grass's sets, the material table,
+the flare's visibility set, and the ray-traced and baking passes' sets.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
@@ -5199,7 +5223,7 @@ The instanced passes draw this way: the debug lines, the grid overlays, the over
 decals, the probe debug view's spheres and the lens flare's quads. Each keeps its instances in
 `FrameBuffers`, one buffer the CPU writes for each frame in flight (see "Buffers the CPU writes
 every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
-The frame's set, the bindless resource table, the lighting set and the flare's visibility set
+The frame's set, the bindless resource table and the flare's visibility set
 are made outside the layer, so their layouts and sets are adopted. Decals draw into
 the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
 `OpaqueStage` and `BlendStage` still move those layouts by hand, so those targets are adopted
@@ -5281,9 +5305,9 @@ read, `Project`, copies the projection into a buffer the CPU reads (see "Buffers
 each have two groups, one for each history the resolve writes in turn, since a group made from
 one pipeline's layout can't be bound to another in WebGPU. A sampler can repeat past the edges
 now, with `SamplerDescription.Address`, which the cloud noise needs. The volumetric fog's
-inject and integrate run as two `ComputePass`es, but their own set still comes from
-`FogInjectSets` and is adopted with its layout lent, because it reads the sun's shadow through
-a comparing sampler and the sky through one with mips, and the layer can make neither yet.
+inject and integrate run as two `ComputePass`es, and their own two groups, one for each
+injected volume, are made by `FogGroups` from a layout of its own (see "Groups in place of
+hand-written sets" below).
 Losing `BeginHistoryCompute`'s barrier costs nothing: a compute pass's opening barrier waits
 for last frame's fragment reads of the history and the sum as that one did.
 
@@ -6141,8 +6165,8 @@ indices. They are all 0 with no fresh bake. `bakedFade.x` holds the space's fade
 multiplies by it, and so does the alpha `writeBaked` gives a space's lightmapped pixel, so a
 space's bake fades in as a whole (see "Each frame's bakes"). The bake's atlases are read through the material
 table (set 2 binding 0, which the lighting pass binds for the materials) rather than new lighting
-set bindings, because the lighting set is written once for every frame in flight, and a bake
-loaded or dropped would have to rewrite it while a frame still reads it.
+group bindings, because the lighting group is made again only while the GPU is idle, and a bake
+loaded or dropped would have to wait for the GPU to remake it.
 
 `probes.glsl`'s `bakedProbeIrradiance` reads a bake's atlases with the same weights as the live
 `probeSum` (facing, visibility from the depth moments, trilinear, and no probe inside a wall), but
