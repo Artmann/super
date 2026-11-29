@@ -73,7 +73,7 @@ internal sealed unsafe class FinishStage
         var transition = picture.Transition;
         transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
         // The resources' textures are there for the screen effects' paper.
-        _finishPass.Record(_gpu.Native(list), image, (frameSet, _resources.Set), new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
+        _finishPass.Record(list, image, (frameSet, _resources.Set), new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
         picture.Targets.Picture.LdrReady = true;
         _timer.Mark(list);
 

@@ -59,7 +59,6 @@ internal sealed class BloomPass : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _downPass;
     private readonly FullscreenPass _upPass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup[] _downGroups = new ImageGroup[Levels];
     private readonly ImageGroup[] _upGroups = new ImageGroup[Levels - 1];
     private BloomLevels _levels;
@@ -104,37 +103,35 @@ internal sealed class BloomPass : IDisposable
     /// Left out, nothing reads <see cref="Result"/>, but tonemapping still binds it, so it's made ready to sample.
     /// Expects the HDR image to be ready for sampling.
     /// </summary>
-    public void Record(CommandBuffer cmd, RenderEffects off)
+    public void Record(CommandList list, RenderEffects off)
     {
         if (!off.HasFlag(RenderEffects.Bloom))
         {
-            RecordLevels(cmd);
+            RecordLevels(list);
             return;
         }
 
-        _context.Api.Transition(cmd, new ImageTransition(_levels.Up[0].Image, ImageAspectFlags.ColorBit,
+        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_levels.Up[0].Image, ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
             (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
-    private void RecordLevels(CommandBuffer cmd)
+    private void RecordLevels(CommandList list)
     {
         var (down, up) = (_levels.Down, _levels.Up);
-        _commands.Reset();
         for (int i = 0; i < Levels; i++)
         {
-            _downPass.Record(_commands, [new ColorTarget(down[i].Id, LoadOp.DontCare, default)],
+            _downPass.Record(list, [new ColorTarget(down[i].Id, LoadOp.DontCare, default)],
                 [_downGroups[i].Id], []);
         }
 
         for (int i = Levels - 2; i >= 0; i--)
         {
-            _upPass.Record(_commands, [new ColorTarget(up[i].Id, LoadOp.DontCare, default)],
+            _upPass.Record(list, [new ColorTarget(up[i].Id, LoadOp.DontCare, default)],
                 [_upGroups[i].Id], []);
         }
 
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

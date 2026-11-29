@@ -37,7 +37,6 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly BufferId _bufferId;
     private readonly ComputePass _pass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _group;
     private readonly LensFlareHistory _history = new();
     private (ViewId Depth, ViewId Clouds) _reads;
@@ -91,7 +90,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
         _history.Take(sources, hold, historyReady, clouds);
 
     /// <summary>Records the taps for the lights <see cref="Take"/> was given, after the scene's depth is drawn.</summary>
-    public void Record(CommandBuffer cmd, ReadOnlySpan<FlareSource> sources, float aspect)
+    public void Record(CommandList list, ReadOnlySpan<FlareSource> sources, float aspect)
     {
         var (slot, flags) = _history.Record(sources);
         var constants = new Constants
@@ -106,9 +105,7 @@ internal sealed unsafe class LensFlareVisibility : IDisposable
             Flags = flags,
         };
         // A compute pass sees the depth drawn and the buffer read before it, and the flare's draw after it sees the buffer.
-        _commands.Reset();
-        _pass.Record(_commands, [Group], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
+        _pass.Record(list, [Group], new ReadOnlySpan<byte>(&constants, sizeof(Constants)), (sources.Length, 1, 1));
     }
 
     /// <inheritdoc cref="LensFlareHistory.Skip"/>

@@ -16,7 +16,6 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
-    private readonly CommandList _commands = new();
     private RenderTarget _target;
 
     // Whether the target may hold something other than nothing ready to sample: a flare, or nothing at all yet.
@@ -64,32 +63,28 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     /// Copies the quads into the buffer of <paramref name="slot"/>, whose last frame is done with it, and draws them,
     /// reading the visibility from <paramref name="visibility"/>.
     /// </summary>
-    public void Record(CommandBuffer cmd, ReadOnlySpan<FlareQuad> quads, int slot, BindGroupId visibility)
+    public void Record(CommandList list, ReadOnlySpan<FlareQuad> quads, int slot, BindGroupId visibility)
     {
         _buffers.Write<FlareQuad>(slot, quads);
-        _commands.Reset();
-        Begin();
-        _commands.SetPipeline(_pipeline);
-        _commands.SetBindGroup(0, visibility);
-        _commands.SetVertexBuffer(0, _buffers[slot], 0);
-        _commands.Draw(6, quads.Length, 0, 0);
-        _commands.EndPass();
-        _gpu.Bridge.Play(_commands, cmd);
+        Begin(list);
+        list.SetPipeline(_pipeline);
+        list.SetBindGroup(0, visibility);
+        list.SetVertexBuffer(0, _buffers[slot], 0);
+        list.Draw(6, quads.Length, 0, 0);
+        list.EndPass();
         _targetDirty = true;
     }
 
     /// <summary>Clears the target, once, for a frame with no flare, so the tonemap adds nothing.</summary>
-    public void RecordSkipped(CommandBuffer cmd)
+    public void RecordSkipped(CommandList list)
     {
         if (!_targetDirty)
         {
             return;
         }
 
-        _commands.Reset();
-        Begin();
-        _commands.EndPass();
-        _gpu.Bridge.Play(_commands, cmd);
+        Begin(list);
+        list.EndPass();
         _targetDirty = false;
     }
 
@@ -101,8 +96,8 @@ internal sealed unsafe class LensFlareDraw : IDisposable
     }
 
     // Clears the target to nothing, so the flare's elements add onto black.
-    private void Begin() =>
-        _commands.BeginRenderPass([new ColorTarget(_target.Id, LoadOp.Clear, default)], null);
+    private void Begin(CommandList list) =>
+        list.BeginRenderPass([new ColorTarget(_target.Id, LoadOp.Clear, default)], null);
 
     // Half the picture's size, at least a pixel: the flare is soft, so a quarter of the pixels is plenty.
     private static RenderTarget CreateTarget(VulkanGpu gpu, Extent2D display)

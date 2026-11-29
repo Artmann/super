@@ -74,20 +74,20 @@ internal sealed class PostStage
         // and the meter read the blurred picture. Probe captures never come here, so they stay sharp.
         if (_taken.Lens is { } lens)
         {
-            _depthOfField.Record(_gpu.Native(list), frameSet, source, lens);
+            _depthOfField.Record(list, frameSet, source, lens);
         }
 
         _timer.Mark(list);
         // Timed together: bloom and the flare are both light added onto the picture, which the tonemap reads.
         // The soft blur reads bloom's blur, so bloom runs for it even with the glow off.
-        _bloom.Record(_gpu.Native(list), _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
-        Flare.Record(_gpu.Native(list));
+        _bloom.Record(list, _taken.Softens ? display.Off & ~RenderEffects.Bloom : display.Off);
+        Flare.Record(list);
         _timer.Mark(list);
 
         // Painted after bloom, which keeps the unpainted picture's glow, and before the meter and the tonemap.
         if (Paint.Painting)
         {
-            Paint.Record(_gpu.Native(list), (frameSet, Meter.Group), source);
+            Paint.Record(list, (frameSet, Meter.Group), source);
         }
 
         _timer.Mark(list);
@@ -95,11 +95,11 @@ internal sealed class PostStage
         // Metered from the lit frame before bloom. Its time counts towards the tonemap's.
         if (_clock.Step is { } exposureStep)
         {
-            Meter.Record(_gpu.Native(list), exposureStep);
+            Meter.Record(list, exposureStep);
         }
 
-        Grade.Record(_gpu.Native(list), frameSet);
-        _tonemap.Record(_gpu.Native(list), targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
+        Grade.Record(list, frameSet);
+        _tonemap.Record(list, targets.Picture.Ldr, (frameSet, Meter.Group, Grade.ReadGroup));
         _timer.Mark(list);
     }
 

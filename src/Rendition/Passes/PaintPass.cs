@@ -79,7 +79,6 @@ internal sealed unsafe class PaintPass : IDisposable
     private readonly FullscreenPass _composite;
     private readonly ImageGroup _compositeGroup;
     private readonly SamplerId _point;
-    private readonly CommandList _commands = new();
 
     // The half-size painted picture, made the first time a frame paints, so a game that never paints never spends the
     // memory on it. Null until then, and again after a resize.
@@ -135,7 +134,7 @@ internal sealed unsafe class PaintPass : IDisposable
     /// Paints <paramref name="target"/>, the picture <see cref="SetSource"/> was given, in place, when <see cref="Take"/>
     /// said to. It must be ready to sample, and is left ready to sample again.
     /// </summary>
-    public void Record(CommandBuffer cmd, (DescriptorSet Frame, BindGroupId Exposure) tables, RenderTarget target)
+    public void Record(CommandList list, (DescriptorSet Frame, BindGroupId Exposure) tables, RenderTarget target)
     {
         if (_constants is not { } constants)
         {
@@ -148,7 +147,7 @@ internal sealed unsafe class PaintPass : IDisposable
             // while recording.
             // The painted picture rests in General, where the filter writes it and the composite samples it.
             _painted = new RenderTarget(_gpu, GBuffer.HdrFormat, _half, TextureUsage.Storage);
-            _context.Api.Transition(cmd, new ImageTransition(_painted.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
+            _context.Api.Transition(_gpu.Native(list), new ImageTransition(_painted.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General),
                 (PipelineStageFlags2.None, AccessFlags2.None),
                 (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
             WriteSets();
@@ -157,12 +156,10 @@ internal sealed unsafe class PaintPass : IDisposable
         // The composite blends over the picture the filter just read, so it loads what's there. The meter, a compute
         // pass, and the tonemap read it after.
         var frame = _gpu.Bridge.Adopt(tables.Frame);
-        _commands.Reset();
-        _filter.Record(_commands, (frame, tables.Exposure), _half, constants);
+        _filter.Record(list, (frame, tables.Exposure), _half, constants);
         var bytes = new ReadOnlySpan<byte>(&constants, (int)PaintConstants.Size);
-        _composite.Record(_commands, [new ColorTarget(target.Id, LoadOp.Load, default)],
+        _composite.Record(list, [new ColorTarget(target.Id, LoadOp.Load, default)],
             [frame, _compositeGroup.Id], bytes);
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

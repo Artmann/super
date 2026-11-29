@@ -14,7 +14,6 @@ internal sealed class TonemapPass : IDisposable
 {
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _pass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
 
     public TonemapPass(VulkanGpu gpu, DescriptorKit kit, GroupLayoutId meterLayout)
@@ -36,12 +35,10 @@ internal sealed class TonemapPass : IDisposable
     /// <summary>
     /// Tonemaps into <paramref name="ldr"/>, reading the frame's, the meter's and the grade's sets.
     /// </summary>
-    public void Record(CommandBuffer cmd, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, BindGroupId Grade) sets)
+    public void Record(CommandList list, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, BindGroupId Grade) sets)
     {
-        _commands.Reset();
-        _pass.Record(_commands, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
+        _pass.Record(list, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
             [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, sets.Meter, sets.Grade], []);
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

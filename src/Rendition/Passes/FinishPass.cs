@@ -14,7 +14,6 @@ internal sealed class FinishPass : IDisposable
 {
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _pass;
-    private readonly CommandList _commands = new();
     private readonly ImageGroup _sources;
 
     public FinishPass(VulkanGpu gpu, DescriptorKit kit, (Format Format, DescriptorSetLayout Resources) window)
@@ -38,12 +37,10 @@ internal sealed class FinishPass : IDisposable
     /// the window's resources.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, ViewId surface, (DescriptorSet Frame, DescriptorSet Resources) sets, ReadOnlySpan<byte> constants)
+        CommandList list, ViewId surface, (DescriptorSet Frame, DescriptorSet Resources) sets, ReadOnlySpan<byte> constants)
     {
-        _commands.Reset();
-        _pass.Record(_commands, [new ColorTarget(surface, LoadOp.DontCare, default)],
+        _pass.Record(list, [new ColorTarget(surface, LoadOp.DontCare, default)],
             [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, _gpu.Bridge.Adopt(sets.Resources)], constants);
-        _gpu.Bridge.Play(_commands, cmd);
     }
 
     public void Dispose()

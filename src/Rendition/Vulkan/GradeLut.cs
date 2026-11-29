@@ -30,7 +30,6 @@ internal sealed unsafe class GradeLut : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly CellVolume _table;
     private readonly ComputePass _bake;
-    private readonly CommandList _commands = new();
 
     // One group a frame slot, as the artist's table the bake reads can change between bakes.
     private readonly ImageGroup[] _bakeGroups = new ImageGroup[FrameRing.Count];
@@ -102,7 +101,7 @@ internal sealed unsafe class GradeLut : IDisposable
     /// Bakes the table again when what <see cref="Take"/> took differs from the last bake, before the tonemap reads it.
     /// It waits on the GPU for nothing: the bake is a compute pass, which comes after the last frame's reads.
     /// </summary>
-    public void Record(CommandBuffer cmd, DescriptorSet frameSet)
+    public void Record(CommandList list, DescriptorSet frameSet)
     {
         _wanted.Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle;
         if (BakeKey.Same(_wanted, _baked))
@@ -119,9 +118,7 @@ internal sealed unsafe class GradeLut : IDisposable
         ]);
 
         const int groups = (Size + GroupSize - 1) / GroupSize;
-        _commands.Reset();
-        _bake.Record(_commands, [_gpu.Bridge.Adopt(frameSet), group.Id], [], (groups, groups, groups));
-        _gpu.Bridge.Play(_commands, cmd);
+        _bake.Record(list, [_gpu.Bridge.Adopt(frameSet), group.Id], [], (groups, groups, groups));
         _baked = _wanted;
         Bakes++;
     }

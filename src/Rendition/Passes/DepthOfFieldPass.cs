@@ -73,7 +73,6 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     private readonly FullscreenPass _cocPass;
     private readonly FullscreenPass _blurPass;
     private readonly FullscreenPass _combinePass;
-    private readonly CommandList _commands = new();
 
     // The half-size layers, made the first time a frame draws depth of field, so a game that never
     // opens a lens never spends the memory on them. Null until then, and again after a resize.
@@ -125,7 +124,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// ready to sample, and is left ready to sample again.
     /// </summary>
     public void Record(
-        CommandBuffer cmd, DescriptorSet frameSet, RenderTarget target, in DepthOfFieldConstants constants)
+        CommandList list, DescriptorSet frameSet, RenderTarget target, in DepthOfFieldConstants constants)
     {
         if (_layers is null)
         {
@@ -140,13 +139,11 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
         var bytes = new ReadOnlySpan<byte>(&lens, (int)DepthOfFieldConstants.Size);
         var frame = _gpu.Bridge.Adopt(frameSet);
 
-        _commands.Reset();
-        _cocPass.Record(_commands, [Draw(layers.Coc, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
-        _blurPass.Record(_commands, [Draw(layers.Near, LoadOp.DontCare), Draw(layers.Far, LoadOp.DontCare)],
+        _cocPass.Record(list, [Draw(layers.Coc, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
+        _blurPass.Record(list, [Draw(layers.Near, LoadOp.DontCare), Draw(layers.Far, LoadOp.DontCare)],
             [frame, _sets.Blur.Id], bytes);
         // The combine blends over the picture, so it keeps what's there.
-        _combinePass.Record(_commands, [Draw(target, LoadOp.Load)], [frame, _sets.Combine.Id], bytes);
-        _gpu.Bridge.Play(_commands, cmd);
+        _combinePass.Record(list, [Draw(target, LoadOp.Load)], [frame, _sets.Combine.Id], bytes);
     }
 
     public void Dispose()

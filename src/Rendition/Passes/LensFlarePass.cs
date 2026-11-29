@@ -72,17 +72,17 @@ internal sealed class LensFlarePass : IDisposable
     /// Works out how much of each light is seen and draws the flare, with the scene's depth read-only. Skipped, the
     /// target is cleared once, so the tonemap adds nothing.
     /// </summary>
-    public void Record(CommandBuffer cmd)
+    public void Record(CommandList list)
     {
         if (_quadCount == 0)
         {
             _visibility.Skip();
-            _draw.RecordSkipped(cmd);
+            _draw.RecordSkipped(list);
             return;
         }
 
-        _visibility.Record(cmd, _sources.AsSpan(0, SourceCount), _aspect);
-        _draw.Record(cmd, _quads.AsSpan(0, _quadCount), _slot, _visibility.Group);
+        _visibility.Record(list, _sources.AsSpan(0, SourceCount), _aspect);
+        _draw.Record(list, _quads.AsSpan(0, _quadCount), _slot, _visibility.Group);
     }
 
     public void Dispose()

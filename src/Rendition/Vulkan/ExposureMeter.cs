@@ -34,7 +34,6 @@ internal sealed unsafe class ExposureMeter : IDisposable
     private readonly ImageGroup _group;
     private readonly ComputePass _histogram;
     private readonly ComputePass _adapt;
-    private readonly CommandList _commands = new();
     private Extent2D _sourceSize;
 
     /// <summary>A meter sampling the frame through <paramref name="sampler"/>.</summary>
@@ -75,7 +74,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     /// Counts this frame's pixels and moves the exposure by <paramref name="step"/>, before the tonemap reads it. Each
     /// dispatch is a compute pass, which sees what was drawn and dispatched before it, so the meter places no barriers.
     /// </summary>
-    public void Record(CommandBuffer cmd, ExposureStep step)
+    public void Record(CommandList list, ExposureStep step)
     {
         var aim = step.Aim;
         var constants = new MeteringConstants
@@ -90,10 +89,8 @@ internal sealed unsafe class ExposureMeter : IDisposable
         var bytes = new ReadOnlySpan<byte>(&constants, sizeof(MeteringConstants));
         var groups = (((int)_sourceSize.Width + GroupSize - 1) / GroupSize, ((int)_sourceSize.Height + GroupSize - 1) / GroupSize, 1);
 
-        _commands.Reset();
-        _histogram.Record(_commands, [Group], bytes, groups);
-        _adapt.Record(_commands, [Group], bytes, (1, 1, 1));
-        _gpu.Bridge.Play(_commands, cmd);
+        _histogram.Record(list, [Group], bytes, groups);
+        _adapt.Record(list, [Group], bytes, (1, 1, 1));
     }
 
     public void Dispose()
