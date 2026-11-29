@@ -8,6 +8,9 @@ public enum ColliderShape
     Ball,
     Box,
     Capsule,
+
+    /// <summary>Ground sampled from a terrain chunk. Static only; see <see cref="Collider.Heightfield"/>.</summary>
+    Heightfield,
 }
 
 /// <summary>
@@ -15,7 +18,8 @@ public enum ColliderShape
 /// <see cref="Transform"/>, and moves, turns and scales with it, following <see cref="Parent"/> too.
 /// Without a <see cref="Body"/> it's kinematic; add one to make it static or dynamic, or a <see cref="Trigger"/> to make
 /// it an area. Make one with
-/// <see cref="Ball"/>, <see cref="Box"/> or <see cref="Capsule"/>; the offset is in the entity's own space.
+/// <see cref="Ball"/>, <see cref="Box"/> or <see cref="Capsule"/>; the offset is in the entity's own space. Ground from
+/// a terrain chunk is a <see cref="Heightfield"/>, which needs <see cref="Body.Static"/>.
 /// <see cref="Layers"/> says which of up to 16 layers it's on, as bits, so a query can pick some and skip the rest.
 /// </summary>
 public readonly record struct Collider
@@ -23,13 +27,14 @@ public readonly record struct Collider
     /// <summary>The layer a collider is on when none is given: bit 0.</summary>
     public const uint DefaultLayer = 1;
 
-    private Collider(ColliderShape shape, float radius, Vector3 size, Vector3 offset, uint layers)
+    private Collider(ColliderShape shape, float radius, Vector3 size, Vector3 offset, uint layers, HeightSamples? heights = null)
     {
         Shape = shape;
         Radius = radius;
         Size = size;
         Offset = offset;
         Layers = layers;
+        Heights = heights;
     }
 
     public ColliderShape Shape { get; }
@@ -46,6 +51,9 @@ public readonly record struct Collider
     /// <summary>The layers the collider is on, one bit each, from bit 0 to bit 15.</summary>
     public uint Layers { get; }
 
+    /// <summary>A height field's ground heights, sampled when it was made. Null for every other shape.</summary>
+    public HeightSamples? Heights { get; }
+
     /// <summary>A ball centred on the offset.</summary>
     public static Collider Ball(float radius, Vector3 offset = default, uint layers = DefaultLayer) =>
         new(ColliderShape.Ball, radius, new Vector3(radius * 2f), offset, layers);
@@ -61,8 +69,70 @@ public readonly record struct Collider
     public static Collider Capsule(float height, float radius, Vector3 offset = default, uint layers = DefaultLayer) =>
         new(ColliderShape.Capsule, radius, new Vector3(radius * 2f, height, radius * 2f), offset, layers);
 
+    /// <summary>
+    /// The ground of one terrain chunk, for an entity at <see cref="Transform.Identity"/>, as the chunk's mesh is. It
+    /// takes the same arguments as <see cref="Super.Terrain.Heightfield.Chunk"/> and samples the field's heights at the
+    /// same grid points, once, now, so it matches that mesh triangle for triangle and meets its neighbours exactly. It
+    /// can only be static: give the entity <see cref="Body.Static"/>.
+    /// </summary>
+    public static Collider Heightfield(Super.Terrain.Heightfield field, int chunkX, int chunkZ, int quads, uint layers = DefaultLayer)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (quads < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quads), quads, "A height-field chunk needs at least one quad; give it as many as the chunk's mesh has.");
+        }
+
+        int side = quads + 1;
+        float spacing = field.Spacing;
+        var samples = new float[side * side];
+        for (int row = 0; row < side; row++)
+        {
+            for (int column = 0; column < side; column++)
+            {
+                // The same grid indices as the mesh, so the edge samples match it and the neighbours bit for bit.
+                float x = (chunkX * quads + column) * spacing;
+                float z = (chunkZ * quads + row) * spacing;
+                samples[row * side + column] = field.Height(x, z);
+            }
+        }
+
+        var origin = new Vector3(chunkX * quads * spacing, 0f, chunkZ * quads * spacing);
+        var heights = new HeightSamples(side, spacing, origin, samples);
+        return new(ColliderShape.Heightfield, 0f, default, default, layers, heights);
+    }
+
     /// <summary>The same shape on other layers.</summary>
-    public Collider OnLayers(uint layers) => new(Shape, Radius, Size, Offset, layers);
+    public Collider OnLayers(uint layers) => new(Shape, Radius, Size, Offset, layers, Heights);
+}
+
+/// <summary>
+/// The ground heights behind a height-field <see cref="Collider"/>: a square grid of <see cref="Side"/> by
+/// <see cref="Side"/> samples, <see cref="Spacing"/> metres apart, starting at <see cref="Origin"/>.
+/// </summary>
+public sealed class HeightSamples
+{
+    private readonly float[] _samples;
+
+    internal HeightSamples(int side, float spacing, Vector3 origin, float[] samples)
+    {
+        Side = side;
+        Spacing = spacing;
+        Origin = origin;
+        _samples = samples;
+    }
+
+    /// <summary>How many samples there are along each side: the chunk's quads plus one.</summary>
+    public int Side { get; }
+
+    /// <summary>How far apart the samples are, in metres.</summary>
+    public float Spacing { get; }
+
+    /// <summary>The chunk's first corner, at its lowest x and z, in the entity's space. Heights are added to its Y.</summary>
+    public Vector3 Origin { get; }
+
+    /// <summary>The heights, row by row along z: the sample at column x and row z is at <c>z * Side + x</c>.</summary>
+    public ReadOnlySpan<float> Samples => _samples;
 }
 
 /// <summary>Where a ray met a <see cref="Collider"/>: whose it is, how far along the ray, and the point in the world.</summary>

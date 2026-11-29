@@ -174,6 +174,11 @@ public sealed class PhysicsCharacters
         }
 
         ColliderShapes.Check($"Entity {entity.Id}'s Collider", collider);
+        if (collider.Shape == ColliderShape.Heightfield)
+        {
+            throw new InvalidOperationException($"Entity {entity.Id} has a height-field Collider and a Character; a character needs a capsule, box or ball to walk with.");
+        }
+
         CheckCharacter(entity, settings);
         return Build(entity, walker);
     }

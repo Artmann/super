@@ -20,7 +20,13 @@ internal sealed class QueryShapeCache
             return shape;
         }
 
-        ColliderShapes.Check(owner is { } entity ? $"Entity {entity.Id}'s Collider" : $"The {query} shape", collider);
+        string what = owner is { } entity ? $"Entity {entity.Id}'s Collider" : $"The {query} shape";
+        ColliderShapes.Check(what, collider);
+        if (collider.Shape == ColliderShape.Heightfield)
+        {
+            throw new InvalidOperationException($"{what} is a height field; a {query} needs a ball, box or capsule.");
+        }
+
         if (_shapes.Count >= Most)
         {
             Dispose();

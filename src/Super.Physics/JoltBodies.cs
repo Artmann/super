@@ -80,7 +80,7 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
         var collider = wanted.Collider;
         if (tracked.Collider != collider || tracked.Scale != wanted.Scale)
         {
-            ColliderShapes.Check($"Entity {wanted.Entity.Id}'s Collider", collider);
+            BodySetup.Check(wanted.Entity, collider, wanted.Settings);
             using var shape = ColliderShapes.Make(collider, wanted.Scale);
             bodies.SetShape(in tracked.Body, shape, false, Activation.DontActivate);
 

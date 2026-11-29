@@ -9,6 +9,11 @@ internal static class BodySetup
     public static void Check(Entity entity, Collider collider, Body body)
     {
         ColliderShapes.Check($"Entity {entity.Id}'s Collider", collider);
+        if (collider.Shape == ColliderShape.Heightfield && body.Kind != BodyKind.Static)
+        {
+            throw new InvalidOperationException($"A height-field collider can only be static: add Body.Static to entity {entity.Id}.");
+        }
+
         CheckBody(entity, body);
     }
 
