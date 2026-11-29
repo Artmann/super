@@ -3,7 +3,7 @@
 `UserData` keeps what belongs to the person playing rather than to a saved game:
 volume, key choices, whether they've seen the intro, which chapters they've unlocked.
 It lasts across every save slot and survives a new game. Saved games themselves are
-[planned](roadmap.md) and separate.
+kept by [`Saves`](saves.md) and are separate.
 
 ## Using it
 

@@ -19,13 +19,16 @@ internal sealed class GameHost<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// Where <see cref="UserData"/> keeps its files. Left empty, it's a throwaway folder that's
     /// deleted afterwards, so a test or a screenshot never touches the player's own settings.
     /// </param>
+    /// <param name="savesFolder">
+    /// Where <see cref="Saves"/> keeps its slots. Left empty, it's a <c>saves</c> folder inside the user data folder.
+    /// </param>
     /// <param name="audioSeed">
     /// Seeds audio's own randomness, such as pitch variation and ambience timing. Null gives the fixed seed 1, so
     /// headless runs, screenshots and recordings sound the same every time.
     /// </param>
     /// <param name="graphics">How the game is drawn. Left empty, everything is on.</param>
-    public GameHost(int seed, int ticksPerSecond, Action<IServiceCollection>? configure, string? userDataFolder = null, int? audioSeed = null, Graphics? graphics = null)
-        : this(seed, HostServices.Build<TGame>(seed, ticksPerSecond, configure, userDataFolder, audioSeed, graphics))
+    public GameHost(int seed, int ticksPerSecond, Action<IServiceCollection>? configure, string? userDataFolder = null, int? audioSeed = null, Graphics? graphics = null, string? savesFolder = null)
+        : this(seed, HostServices.Build<TGame>(seed, ticksPerSecond, configure, userDataFolder, audioSeed, graphics, savesFolder))
     {
     }
 

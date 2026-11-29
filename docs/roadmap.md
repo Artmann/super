@@ -57,8 +57,8 @@ Super is early. These are the known gaps, so you can plan around them.
   forms, tab views and navigation stacks, and ease controls, numbers and views in. Views
   don't animate out yet, pages don't slide, and touch hasn't been tried on a real touch
   screen.
-- **Saved games and levels.** `saves.Write` and `saves.Read` are the plan; see
-  [JSON content](content.md#planned).
+- **Levels.** Saved games are done (see [Saved games](saves.md)); levels as JSON are still
+  planned, see [JSON content](content.md#planned).
 - **Run logs.** Recording game events and checking them in tests is planned; see
   [Testing](testing.md#planned).
 - **`--headless` and `--json`.** A command-line run with no GPU that prints a result.

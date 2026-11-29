@@ -545,14 +545,9 @@ give the test a `CookedFolder` over its cooked output.
 
 ## Planned
 
-Levels and saved games will be JSON too, which is handy early on because you can read
-them and fix them by hand. Keep your state in plain objects, so the format can change.
-
-```csharp
-// Planned: not in Super yet.
-saves.Write("slot-1", colony);
-var colony = saves.Read<Colony>("slot-1");
-```
+Levels will be JSON too, which is handy early on because you can read them and fix them by
+hand. Saved games already are: see [Saved games](saves.md). Keep your state in plain objects,
+so the format can change.
 
 Mods should be folders of JSON that add or replace entries by id, but only one content
 folder can be read so far.
