@@ -18,7 +18,10 @@
 
   <!--
     The web pass: the same shaders built for the browser, as WGSL. glslc builds them for Vulkan 1.1 with SUPER_WEB
-    defined, spirv-opt splits the combined image samplers WGSL has no room for, and naga turns the SPIR-V into WGSL.
+    defined, and spirv-opt splits the combined image samplers WGSL has no room for. The split renames them (hdrTexture
+    becomes hdrTexture_image and hdrTexture_sampler) and numbers the bindings again, so its output, which still has
+    every name, is kept as the web layout, web\*.layout.spv. Then spirv-opt optimizes it, which keeps the numbers, and
+    naga turns the SPIR-V into WGSL.
     It runs where naga is installed (cargo install naga-cli), or with SuperWebShaders=true, and a shader that stops
     converting fails the build. Shaders that never run in a browser are listed as DesktopOnlyShader, and the ones
     that don't convert yet as WebShaderNotYet.
@@ -32,7 +35,7 @@
     <SpirvOpt Condition="'$(VULKAN_SDK)' != '' And !$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/spirv-opt</SpirvOpt>
     <SpirvOpt Condition="'$(SpirvOpt)' == '' And Exists('/opt/homebrew/bin/spirv-opt')">/opt/homebrew/bin/spirv-opt</SpirvOpt>
     <SpirvOpt Condition="'$(SpirvOpt)' == ''">spirv-opt</SpirvOpt>
-    <GlslcWebFlags>--target-env=vulkan1.1 -O -Werror -DSUPER_WEB</GlslcWebFlags>
+    <GlslcWebFlags>--target-env=vulkan1.1 -Werror -DSUPER_WEB</GlslcWebFlags>
     <WebShaderOutputDir>$(ShaderOutputDir)web\</WebShaderOutputDir>
   </PropertyGroup>
 
@@ -96,7 +99,7 @@
           Inputs="@(WebShader);@(ShaderDependency)"
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
+    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; -O &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).opt.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
           EnvironmentVariables="RUST_LOG=error"
           StandardErrorImportance="high" />
   </Target>

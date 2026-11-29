@@ -5687,16 +5687,31 @@ window changed size during that frame, so nothing was drawn, it throws.
 The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
 compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
 samplers with `spirv-opt --split-combined-image-sampler --resolve-binding-conflicts`, as WGSL keeps
-textures and samplers apart, and turns the SPIR-V into WGSL with naga. The `.wgsl` files land in
-`obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
+textures and samplers apart, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
+naga. The `.wgsl` files land in `obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
 because browsers refuse a derivative or an implicit-lod sample after a branch that isn't uniform, and
 Vulkan allows it.
+
+The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
+`hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
+does. glslc compiles without optimizing so the split SPIR-V keeps every name, and that is kept
+beside the WGSL as `<shader>.layout.spv`, the web layout `ShaderLayout` reads. Optimizing after the
+split keeps the numbers and drops only the bindings the code never reads.
+
+`WebShaderLayoutTests` checks every web layout against WebGPU's default limits, which every
+browser gives: 4 groups, and a stage may bind 16 sampled textures, 16 samplers, 8 storage buffers,
+4 storage textures and 12 uniform buffers and write 8 colour targets. WebGPU has no arrays of
+bindings, images bound with their sampler or acceleration structures either. The shaders that read
+the material set break the array rule until they bind one material's textures a group, and the
+test names them in a list that only shrinks. Where naga isn't installed there are no web layouts
+and the test checks nothing.
 
 In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
 `-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
 A game built from the Super package leaves it off, as games can't run in a browser yet. Windows CI installs naga, so a
 shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
-shaders a browser never runs: the bake and the traced probes need ray queries, and
+shaders a browser never runs: light is baked on the desktop and ships with the game, so every
+`bake_` shader stays there, the traced probes need ray queries, and
 `probe_capture.vert` draws all six faces at once with multiview, where the web captures with
 `probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet.
 

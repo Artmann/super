@@ -32,10 +32,11 @@ internal sealed class ShaderLayout
 {
     private readonly Dictionary<string, ShaderBinding> _byName;
 
-    private ShaderLayout(Dictionary<string, ShaderBinding> byName, int constantsSize)
+    private ShaderLayout(Dictionary<string, ShaderBinding> byName, int constantsSize, int colourTargets)
     {
         _byName = byName;
         ConstantsSize = constantsSize;
+        ColourTargets = colourTargets;
         Bindings = [.. byName.Select(pair => new NamedBinding(pair.Key, pair.Value))];
     }
 
@@ -44,6 +45,9 @@ internal sealed class ShaderLayout
 
     /// <summary>How many bytes of push constants the shader reads, or 0 when it reads none.</summary>
     public int ConstantsSize { get; }
+
+    /// <summary>How many colour targets a fragment shader writes, or 0 for any other stage.</summary>
+    public int ColourTargets { get; }
 
     public bool TryFind(string name, out ShaderBinding binding) => _byName.TryGetValue(name, out binding);
 
@@ -76,7 +80,7 @@ internal sealed class ShaderLayout
             byName[NameOf(module, (id, type), (set, number))] = new ShaderBinding(set, number, kind, count);
         }
 
-        return new ShaderLayout(byName, constantsSize);
+        return new ShaderLayout(byName, constantsSize, module.ColourTargets());
     }
 
     // A binding goes by its variable's name, or else its block's. Optimized code keeps neither, so such a binding goes
@@ -96,14 +100,23 @@ internal sealed class ShaderLayout
 /// <summary>The parts of a SPIR-V module <see cref="ShaderLayout"/> needs: names, decorations, types and variables.</summary>
 internal sealed class SpirvModule
 {
+    public const int Output = 3;
+
     public const int PushConstant = 9;
 
     private const int StorageBuffer = 12;
+
+    private const int ExecutionModelFragment = 4;
 
     private readonly Dictionary<int, int[]> _types = [];
     private readonly Dictionary<int, int> _constants = [];
     private readonly HashSet<int> _bufferBlocks = [];
     private readonly Dictionary<(int Struct, int Member), int> _offsets = [];
+
+    // The variables decorated with a location: a stage's inputs and outputs.
+    private readonly HashSet<int> _locations = [];
+
+    private bool _isFragment;
 
     public Dictionary<int, string> Names { get; } = [];
 
@@ -163,6 +176,31 @@ internal sealed class SpirvModule
         return (KindOf(storage, type), count);
     }
 
+    /// <summary>
+    /// How many colour targets a fragment shader writes: its outputs at a location, counting each element of an array.
+    /// The depth it may write is built in and has no location. Other stages write none.
+    /// </summary>
+    public int ColourTargets()
+    {
+        if (!_isFragment)
+        {
+            return 0;
+        }
+
+        int targets = 0;
+        foreach (var (id, pointerType) in Variables)
+        {
+            var (storage, type) = Pointers[pointerType];
+            if (storage == Output && _locations.Contains(id))
+            {
+                var op = _types[type];
+                targets += op[0] == OpTypeArray ? _constants.GetValueOrDefault(op[3], 1) : 1;
+            }
+        }
+
+        return targets;
+    }
+
     private ResourceKind KindOf(int storage, int type)
     {
         var op = _types[type];
@@ -172,14 +210,12 @@ internal sealed class SpirvModule
             OpTypeSampler => ResourceKind.Sampler,
             OpTypeImage => op[7] == 2 ? ResourceKind.StorageImage : ResourceKind.SampledImage,
             OpTypeAccelerationStructure => ResourceKind.Structure,
-            OpTypeStruct => BufferKind(storage, type),
+            // Old SPIR-V marks a storage buffer as a BufferBlock in Uniform storage; newer SPIR-V uses StorageBuffer storage.
+            OpTypeStruct when storage == StorageBuffer || _bufferBlocks.Contains(type) => ResourceKind.StorageBuffer,
+            OpTypeStruct => ResourceKind.UniformBuffer,
             _ => throw new InvalidDataException($"A binding has a type SPIR-V calls opcode {op[0]}, which the GPU layer doesn't bind."),
         };
     }
-
-    /// <summary>Old SPIR-V marks a storage buffer as a BufferBlock in Uniform storage; newer SPIR-V uses StorageBuffer storage.</summary>
-    private ResourceKind BufferKind(int storage, int type) =>
-        storage == StorageBuffer || _bufferBlocks.Contains(type) ? ResourceKind.StorageBuffer : ResourceKind.UniformBuffer;
 
     /// <summary>How many bytes a push-constant block takes: the end of its furthest member.</summary>
     public int SizeOf(int type)
@@ -208,6 +244,7 @@ internal sealed class SpirvModule
     }
 
     private const int OpName = 5;
+    private const int OpEntryPoint = 15;
     private const int OpTypeInt = 21;
     private const int OpTypeFloat = 22;
     private const int OpTypeVector = 23;
@@ -226,6 +263,7 @@ internal sealed class SpirvModule
     private const int OpTypeAccelerationStructure = 5341;
 
     private const int DecorationBufferBlock = 3;
+    private const int DecorationLocation = 30;
     private const int DecorationBinding = 33;
     private const int DecorationDescriptorSet = 34;
     private const int DecorationOffset = 35;
@@ -239,12 +277,26 @@ internal sealed class SpirvModule
             case OpName:
                 Names[instruction[1]] = ReadString(instruction[2..]);
                 break;
+            case OpEntryPoint:
+                _isFragment = instruction[1] == ExecutionModelFragment;
+                break;
             case OpDecorate:
                 Decorate(instruction[1], instruction[2], instruction.Length > 3 ? instruction[3] : 0);
                 break;
             case OpMemberDecorate when instruction[3] == DecorationOffset:
                 _offsets[(instruction[1], instruction[2])] = instruction[4];
                 break;
+            default:
+                Define(opcode, instruction);
+                break;
+        }
+    }
+
+    /// <summary>Notes an instruction that defines something: a type, a constant or a variable.</summary>
+    private void Define(int opcode, ReadOnlySpan<int> instruction)
+    {
+        switch (opcode)
+        {
             case OpTypePointer:
                 Pointers[instruction[1]] = (instruction[2], instruction[3]);
                 break;
@@ -276,6 +328,9 @@ internal sealed class SpirvModule
                 break;
             case DecorationBufferBlock:
                 _bufferBlocks.Add(target);
+                break;
+            case DecorationLocation:
+                _locations.Add(target);
                 break;
         }
     }
