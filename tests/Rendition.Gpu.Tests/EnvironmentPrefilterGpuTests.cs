@@ -115,10 +115,10 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         environment.SetDescription(new EnvironmentDescription { Ceiling = colour, Horizon = colour, Floor = colour });
 
         int waits = -1;
-        layer.SubmitLikeAFrame(gpu.Context, cmd =>
+        layer.RecordLikeAFrame(gpu.Context, list =>
         {
             int before = gpu.Context.Waits.SubmitAndWaitCount;
-            environment.Record(cmd, default);
+            environment.Record(list, default);
             waits = gpu.Context.Waits.SubmitAndWaitCount - before;
         });
 
@@ -141,7 +141,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         environment.Bake((layer, gpu.Context), Even(before), default);
 
         environment.SetDescription(Even(after));
-        layer.SubmitLikeAFrame(gpu.Context, cmd => environment.RecordFrame(cmd, default, changed: true));
+        layer.RecordLikeAFrame(gpu.Context, list => environment.RecordFrame(list, default, changed: true));
 
         AssertNear(after, Centre(ReadFace(environment.ReflectionLevel(0), PositiveX), ReflectionSize), "the sharpest level");
         AssertNear(after, environment.Flat.Irradiance, "the soft light");
@@ -151,7 +151,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
 
         for (int frame = 1; frame < RoughSlices.Count; frame++)
         {
-            layer.SubmitLikeAFrame(gpu.Context, cmd => environment.RecordFrame(cmd, default, changed: false));
+            layer.RecordLikeAFrame(gpu.Context, list => environment.RecordFrame(list, default, changed: false));
         }
 
         Assert.False(environment.Unfinished);

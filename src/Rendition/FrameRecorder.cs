@@ -61,7 +61,7 @@ internal sealed unsafe class FrameRecorder(
         // A changed sky, redrawn before the frame's passes read it. It waits on the GPU for earlier reads itself, so the
         // bake slice recorded before it traces last frame's sky, a frame behind, which the timer leaves out of the
         // "Sky" pass.
-        parts.SceneLighting.EnvironmentSky.RecordFrame(Native(list));
+        parts.SceneLighting.EnvironmentSky.RecordFrame(list);
         stages.GpuTimer.Mark(list);
 
         // The grass's blades, scattered before the shadows and the G-buffer draw them.

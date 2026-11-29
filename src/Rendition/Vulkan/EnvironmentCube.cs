@@ -49,8 +49,8 @@ internal sealed class EnvironmentCube : IDisposable
     public ViewId CreateView(uint mipCount) => _gpu.CreateView(_texture, new ViewDescription(Mips: (int)mipCount) { Cube = true });
 
     /// <summary>Takes a level a compute shader just wrote from General to ready for any shader to sample.</summary>
-    public void Ready(CommandBuffer cmd, int mip) =>
-        _context.Api.Transition(cmd,
+    public void Ready(CommandList list, int mip) =>
+        _context.Api.Transition(_gpu.Native(list),
             new ImageTransition(Image, ImageAspectFlags.ColorBit, ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal) { BaseMip = (uint)mip, LayerCount = 6 },
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit));

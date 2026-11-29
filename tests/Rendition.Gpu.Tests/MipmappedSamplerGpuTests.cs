@@ -55,14 +55,17 @@ public sealed class MipmappedSamplerGpuTests(GpuFixture gpu)
         context.SubmitAndWait(cmd =>
         {
             Fill(api, cmd, (layer, source));
-            filter.Record(cmd, group.Id, target.Level(0), new FilterConstants
+            layer.Bridge.Frames.RecordInto(cmd, frame =>
             {
-                Irradiance = 1,
-                TexelAngle = 4f * MathF.PI / (6f * SourceSize * SourceSize),
-                LodBias = 2f,
-                Samples = 64,
+                filter.Record(frame, group.Id, target.Level(0), new FilterConstants
+                {
+                    Irradiance = 1,
+                    TexelAngle = 4f * MathF.PI / (6f * SourceSize * SourceSize),
+                    LodBias = 2f,
+                    Samples = 64,
+                });
+                target.Ready(frame, 0);
             });
-            target.Ready(cmd, 0);
             layer.Bridge.Play(list, cmd);
             Assert.False(layer.Read(readback, bytes));
         });

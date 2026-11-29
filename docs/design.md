@@ -1370,7 +1370,7 @@ the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
-the timer's marks go on it in order, and the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```
@@ -5439,8 +5439,10 @@ The buffers written once, or only now and then, are layer buffers too. The mater
 takes each material through `WriteBuffer`, so `UpdateMaterial` lands before the next frame runs and
 a frame already on the GPU keeps the old values. The sky's uniforms are written the same way: a
 frame that redraws the sky writes them while it records, and the write goes into the frame's
-`Writes` command buffer ahead of the draws (see "Writing textures"). `VulkanGpu.SubmitLikeAFrame` draws
-the sky outside a frame: it flushes the write and then submits the draws. The exposure meter's state
+`Writes` command buffer ahead of the draws (see "Writing textures"). `VulkanGpu.RecordLikeAFrame` draws
+the sky outside a frame: it lends the frame's command list to the redraw through `VulkanFrames.RecordInto`, so
+the sky records onto a list there as it does in a frame, and `SubmitLikeAFrame` flushes the write and then
+submits the draws. The exposure meter's state
 starts as a write of zeros, and the grass's blades, indirect arguments and the arguments each frame
 starts from are made by the layer, the last filled with a write.
 

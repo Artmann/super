@@ -111,14 +111,14 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// </summary>
     /// <remarks>
     /// The uniforms go through <see cref="GpuDevice.WriteBuffer"/>, so they land with the frame's other writes, before
-    /// <paramref name="cmd"/> runs. Outside a frame, record it through <see cref="FrameLikeSubmit.SubmitLikeAFrame"/>.
+    /// <paramref name="list"/> runs. Outside a frame, record it through <see cref="FrameLikeSubmit.RecordLikeAFrame"/>.
     /// </remarks>
-    public void Record(CommandBuffer cmd, in SkySun sky)
+    public void Record(CommandList list, in SkySun sky)
     {
         _uniforms.Write(sky);
-        _uniforms.RecordSky(cmd, sky);
-        _prefilter.Record(cmd);
-        _flat.Record(cmd);
+        _uniforms.RecordSky(list, sky);
+        _prefilter.Record(list);
+        _flat.Record(list);
     }
 
     /// <summary>
@@ -127,14 +127,14 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// until they are all done. A sky that changes every frame keeps the slices turning, so each rough level is at most
     /// a few frames old; redrawing them all every frame would cost about twice the GPU time.
     /// </summary>
-    public void RecordFrame(CommandBuffer cmd, in SkySun sky, bool changed)
+    public void RecordFrame(CommandList list, in SkySun sky, bool changed)
     {
         if (!changed && !_prefilter.Unfinished)
         {
             // A copy owed while the last was read back still has to be made, or the flat colour would trail.
             if (_flat.Owed)
             {
-                _flat.Record(cmd);
+                _flat.Record(list);
             }
 
             return;
@@ -143,11 +143,11 @@ internal sealed unsafe class EnvironmentMap : IDisposable
         if (changed)
         {
             _uniforms.Write(sky);
-            _uniforms.RecordSky(cmd, sky);
+            _uniforms.RecordSky(list, sky);
         }
 
-        _prefilter.RecordFrame(cmd, changed);
-        _flat.Record(cmd);
+        _prefilter.RecordFrame(list, changed);
+        _flat.Record(list);
     }
 
     public void Dispose()

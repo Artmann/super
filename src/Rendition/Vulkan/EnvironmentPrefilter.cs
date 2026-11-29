@@ -155,10 +155,10 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// Records the draws and filters, leaving every level of the three cubes ready for any shader to sample. The
     /// uniforms must already be written and visible to compute shaders.
     /// </summary>
-    public void Record(CommandBuffer cmd)
+    public void Record(CommandList list)
     {
-        RecordSharp(cmd);
-        RecordRough(cmd, RoughSlices.All);
+        RecordSharp(list);
+        RecordRough(list, RoughSlices.All);
         _slices.Clear();
     }
 
@@ -167,58 +167,58 @@ internal sealed class EnvironmentPrefilter : IDisposable
     /// light all at once, since they show the most; then, while any are out of date, the next slice of the rough
     /// reflections, filtered from the source cube the last change drew. The uniforms must already be written.
     /// </summary>
-    public void RecordFrame(CommandBuffer cmd, bool changed)
+    public void RecordFrame(CommandList list, bool changed)
     {
         if (changed)
         {
-            RecordSharp(cmd);
+            RecordSharp(list);
             _slices.Restart();
         }
 
         if (_slices.Unfinished)
         {
-            RecordRough(cmd, _slices.Take());
+            RecordRough(list, _slices.Take());
         }
     }
 
     /// <summary>Records the source cube, the reflections' sharpest level, the sky and the soft light.</summary>
-    private void RecordSharp(CommandBuffer cmd)
+    private void RecordSharp(CommandList list)
     {
-        _draw.Shader.Record(cmd, _draw.Groups[0].Id, _source.Level(0), new DrawConstants { Panels = 1 });
+        _draw.Shader.Record(list, _draw.Groups[0].Id, _source.Level(0), new DrawConstants { Panels = 1 });
         // The sharpest level goes to resting, as the GPU layer expects, so the draws can halve it.
-        _source.Ready(cmd, 0);
-        _mips.Source.Play(cmd);
+        _source.Ready(list, 0);
+        _mips.Source.Record(list);
 
-        _draw.Shader.Record(cmd, _draw.Groups[1].Id, _targets.Reflections.Level(0), new DrawConstants { Panels = 1, Disc = 1, Clouds = 1 });
-        _targets.Reflections.Ready(cmd, 0);
+        _draw.Shader.Record(list, _draw.Groups[1].Id, _targets.Reflections.Level(0), new DrawConstants { Panels = 1, Disc = 1, Clouds = 1 });
+        _targets.Reflections.Ready(list, 0);
 
-        _draw.Shader.Record(cmd, _draw.Groups[2].Id, _targets.Sky.Level(0), new DrawConstants { Clouds = 1 });
-        _targets.Sky.Ready(cmd, 0);
-        _mips.Sky.Play(cmd);
-        _filter.Shader.Record(cmd, _filter.Irradiance.Id, _targets.Irradiance.Level(0), new FilterConstants
+        _draw.Shader.Record(list, _draw.Groups[2].Id, _targets.Sky.Level(0), new DrawConstants { Clouds = 1 });
+        _targets.Sky.Ready(list, 0);
+        _mips.Sky.Record(list);
+        _filter.Shader.Record(list, _filter.Irradiance.Id, _targets.Irradiance.Level(0), new FilterConstants
         {
             Irradiance = 1,
             TexelAngle = TexelAngle(_targets.Sky.Size),
             LodBias = LodBias,
             Samples = IrradianceSamples,
         });
-        _targets.Irradiance.Ready(cmd, 0);
+        _targets.Irradiance.Ready(list, 0);
     }
 
     /// <summary>Records these rough reflection levels, filtered from the source cube.</summary>
-    private void RecordRough(CommandBuffer cmd, IEnumerable<int> mips)
+    private void RecordRough(CommandList list, IEnumerable<int> mips)
     {
         int roughest = (int)_targets.Reflections.MipCount - 1;
         foreach (int mip in mips)
         {
-            _filter.Shader.Record(cmd, _filter.Reflections[mip].Id, _targets.Reflections.Level(mip), new FilterConstants
+            _filter.Shader.Record(list, _filter.Reflections[mip].Id, _targets.Reflections.Level(mip), new FilterConstants
             {
                 Roughness = mip / (float)roughest,
                 TexelAngle = TexelAngle(SourceSize),
                 LodBias = LodBias,
                 Samples = ReflectionSamples << (mip - 1),
             });
-            _targets.Reflections.Ready(cmd, mip);
+            _targets.Reflections.Ready(list, mip);
         }
     }
 

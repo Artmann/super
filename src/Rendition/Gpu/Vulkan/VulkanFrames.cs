@@ -83,6 +83,32 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
     }
 
     /// <summary>
+    /// Lends the frame's list to work recorded outside a frame into <paramref name="cmd"/>, so what <paramref name="record"/>
+    /// puts on it, and what it records through <see cref="Native"/>, lands in <paramref name="cmd"/> in order. Never while a
+    /// frame is being recorded.
+    /// </summary>
+    public void RecordInto(CommandBuffer cmd, Action<CommandList> record)
+    {
+        if (_recording.Handle != 0)
+        {
+            throw new InvalidOperationException("A frame is being recorded, so its list can't be lent.");
+        }
+
+        _list.Reset();
+        _recording = cmd;
+        try
+        {
+            record(_list);
+            Native(_list);
+        }
+        finally
+        {
+            _recording = default;
+            _list.Reset();
+        }
+    }
+
+    /// <summary>
     /// Ends the frame in <paramref name="slot"/> and submits it once the window's image is there,
     /// <paramref name="surface"/>'s first semaphore, signalling its second once every command has run. The writes made
     /// while it was recorded join those made before, ahead of it.

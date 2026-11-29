@@ -21,4 +21,11 @@ internal static class FrameLikeSubmit
         });
         layer.Bridge.FinishReads();
     }
+
+    /// <summary>
+    /// Records onto a command list and runs it as a frame does, as <see cref="SubmitLikeAFrame"/> does. Work the layer
+    /// can't record yet goes through <see cref="NativeCommands.Native"/>, as it does in a frame. Stalls the GPU.
+    /// </summary>
+    public static void RecordLikeAFrame(this VulkanGpu layer, VulkanContext context, Action<CommandList> record) =>
+        layer.SubmitLikeAFrame(context, cmd => layer.Bridge.Frames.RecordInto(cmd, record));
 }

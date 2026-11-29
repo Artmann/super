@@ -10,6 +10,6 @@ internal static class EnvironmentBake
     public static void Bake(this EnvironmentMap environment, (VulkanGpu Layer, VulkanContext Context) gpu, EnvironmentDescription description, SkySun sky)
     {
         environment.SetDescription(description);
-        gpu.Layer.SubmitLikeAFrame(gpu.Context, cmd => environment.Record(cmd, sky));
+        gpu.Layer.RecordLikeAFrame(gpu.Context, list => environment.Record(list, sky));
     }
 }

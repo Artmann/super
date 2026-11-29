@@ -66,26 +66,26 @@ public sealed class FlatEnvironmentGpuTests(GpuFixture gpu)
         // The change and the slices after it all run while the first frame's read is out, so each of their copies is
         // owed. The first frame's copy, read back, still has the earlier roughest reflections.
         environment.SetDescription(Uniform(Colours.Second));
-        Frame(layer, cmd => environment.RecordFrame(cmd, Bands, changed: true));
+        Frame(layer, list => environment.RecordFrame(list, Bands, changed: true));
         while (environment.Unfinished)
         {
-            Frame(layer, cmd => environment.RecordFrame(cmd, Bands, changed: false));
+            Frame(layer, list => environment.RecordFrame(list, Bands, changed: false));
         }
 
         layer.Bridge.FinishReads();
         AssertClose(Colours.First, environment.Flat.Reflection);
 
         // Nothing changes and nothing is left to draw, but the owed copy is still made.
-        layer.SubmitLikeAFrame(gpu.Context, cmd => environment.RecordFrame(cmd, Bands, changed: false));
+        layer.RecordLikeAFrame(gpu.Context, list => environment.RecordFrame(list, Bands, changed: false));
         AssertClose(Colours.Second, environment.Flat.Reflection);
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
     // Records like a frame without ending its reads, as when the GPU is still drawing it.
-    private void Frame(VulkanGpu layer, Action<Silk.NET.Vulkan.CommandBuffer> record) =>
+    private void Frame(VulkanGpu layer, Action<Rendition.Gpu.CommandList> record) =>
         gpu.Context.SubmitAndWait(cmd =>
         {
-            record(cmd);
+            layer.Bridge.Frames.RecordInto(cmd, record);
             layer.Bridge.FlushWrites();
         });
 

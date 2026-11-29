@@ -1,7 +1,6 @@
 using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -17,7 +16,6 @@ internal sealed class EnvironmentFlat : IDisposable
     private readonly VulkanGpu _gpu;
     private readonly BufferId _read;
     private readonly byte[] _bytes = new byte[2 * CubeCentres.Bytes];
-    private readonly CommandList _list = new();
     private readonly CubeLevel _irradiance;
     private readonly CubeLevel _roughest;
     private (Vector3 Irradiance, Vector3 Reflection) _value;
@@ -49,7 +47,7 @@ internal sealed class EnvironmentFlat : IDisposable
     /// Records the copy of both levels' face middles, after the work that drew them, and asks for them back; or, while
     /// the last copy is still being read, owes it.
     /// </summary>
-    public void Record(CommandBuffer cmd)
+    public void Record(CommandList list)
     {
         Collect();
         if (_reading)
@@ -58,10 +56,8 @@ internal sealed class EnvironmentFlat : IDisposable
             return;
         }
 
-        _list.Reset();
-        CubeCentres.Copy(_list, _irradiance, _read, 0);
-        CubeCentres.Copy(_list, _roughest, _read, CubeCentres.Bytes);
-        _gpu.Bridge.Play(_list, cmd);
+        CubeCentres.Copy(list, _irradiance, _read, 0);
+        CubeCentres.Copy(list, _roughest, _read, CubeCentres.Bytes);
         // Asks for the bytes as they are once this frame has run.
         _reading = !_gpu.Read(_read, _bytes);
         Owed = false;
