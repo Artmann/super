@@ -129,6 +129,9 @@ internal sealed unsafe class VulkanPlayer(
             case Command.CopyTextureToBuffer:
                 copies.Texture(cmd, words, Before);
                 return 12;
+            case Command.CopyTextureToTexture:
+                copies.Between(cmd, words, Before);
+                return 14;
             case Command.WriteTimestamp:
                 sets.Queries.Write(cmd, new QuerySetId(words[1]), words[2]);
                 return 3;
@@ -209,9 +212,42 @@ internal sealed unsafe class VulkanPlayer(
     private void Dispatch(CommandBuffer cmd, ReadOnlySpan<int> words)
     {
         BindGroups(cmd);
+        MoveStorage(cmd, toGeneral: true);
         _api.CmdDispatch(cmd, (uint)words[1], (uint)words[2], (uint)words[3]);
-        _api.MemoryBarrier(cmd, (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit), Users);
+        _api.MemoryBarrier(cmd, Written, Users);
+        MoveStorage(cmd, toGeneral: false);
     }
+
+    /// <summary>
+    /// Moves the storage views the bound groups hold of textures resting out of General there before a dispatch, and
+    /// back after it, keeping what they hold, as WebGPU lets a texture be bound for storage between samplings.
+    /// </summary>
+    private void MoveStorage(CommandBuffer cmd, bool toGeneral)
+    {
+        for (int group = 0; group < _pipeline!.SetLayouts.Length; group++)
+        {
+            if (_bound[group].Value == 0)
+            {
+                continue;
+            }
+
+            foreach (var move in sets.Groups.MovesOf(_bound[group]))
+            {
+                var (from, to) = toGeneral ? (move.Resting, ImageLayout.General) : (ImageLayout.General, move.Resting);
+                var transition = new ImageTransition(move.Image, ImageAspectFlags.ColorBit, from, to)
+                {
+                    BaseMip = move.Mip,
+                    BaseLayer = move.Layer,
+                    LayerCount = move.Layers,
+                };
+                _api.Transition(cmd, transition, toGeneral ? Before : Written, toGeneral ? Within : Users);
+            }
+        }
+    }
+
+    /// <summary>What a dispatch writes, which the work after it waits for.</summary>
+    private static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Written = (
+        PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit);
 
     private void ClearBuffer(CommandBuffer cmd, ReadOnlySpan<int> words)
     {

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -11,18 +10,18 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class OcclusionTargets : IDisposable
 {
-    public const Format AoFormat = Format.R8G8B8A8Unorm;
-    public const Format BounceFormat = Format.B10G11R11UfloatPack32;
-    public const Format AoSteadyFormat = Format.R16G16B16A16Sfloat;
+    public const GpuFormat AoFormat = GpuFormat.Rgba8Unorm;
+    public const GpuFormat BounceFormat = GpuFormat.Rg11b10Ufloat;
+    public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
 
     /// <summary>What an image needs to be drawn to and then copied from.</summary>
     private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
 
-    public OcclusionTargets(VulkanGpu gpu, Extent2D sceneExtent, OcclusionResolution resolution)
+    public OcclusionTargets(VulkanGpu gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
     {
         Resolution = resolution;
         Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);
-        RenderTarget Color(Format format, TextureUsage usage) => new(gpu, format, Extent, usage);
+        RenderTarget Color(GpuFormat format, TextureUsage usage) => new(gpu, format, Extent, usage);
         Ao = Color(AoFormat, TextureUsage.RenderTarget);
         AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
         AoBlurred = Color(AoFormat, TextureUsage.RenderTarget);
@@ -36,7 +35,7 @@ internal sealed class OcclusionTargets : IDisposable
     }
 
     /// <summary>The size of the targets: the scene's, or half of it each way, rounded up.</summary>
-    public Extent2D Extent { get; }
+    public GpuExtent Extent { get; }
 
     /// <summary>What the targets were sized for.</summary>
     public OcclusionResolution Resolution { get; }
@@ -82,7 +81,7 @@ internal sealed class OcclusionTargets : IDisposable
     /// The size of a half-resolution target for a scene this size. Half rounds up, so the last pixel of an odd row or
     /// column still has a pixel of its own there.
     /// </summary>
-    public static Extent2D HalfSize(Extent2D extent) => new((extent.Width + 1) / 2, (extent.Height + 1) / 2);
+    public static GpuExtent HalfSize(GpuExtent extent) => new((extent.Width + 1) / 2, (extent.Height + 1) / 2);
 
     public void Dispose()
     {

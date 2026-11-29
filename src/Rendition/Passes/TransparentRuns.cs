@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -9,13 +8,13 @@ namespace Rendition.Passes;
 /// <summary>
 /// Records <see cref="TransparentPass"/>'s plan through the GPU layer, as runs between the copies of the scene. Each
 /// run is one list played into a pass over Hdr and read-only depth; between plays, each copy is drawn
-/// through the layer by <see cref="MipDraws"/>, with only Hdr's moves around it made by hand. Glass
+/// through the layer by <see cref="MipDraws"/>, and the layer moves Hdr between them. Glass
 /// and particles have different layouts, so each sets every group it reads whenever the kind of draw changes.
 /// </summary>
-internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) device, SceneList list, ScenePipelines pipelines, ImageGroup environment)
+internal sealed class TransparentRuns(VulkanGpu gpu, SceneList list, ScenePipelines pipelines, ImageGroup environment)
     : IDisposable
 {
-    private readonly TransparentTargets _targets = new(device.Gpu, device.Context);
+    private readonly TransparentTargets _targets = new(gpu);
 
     // What the last glass bound, forgotten whenever particles draw between.
     private SceneDraws.Bound _drawn = new();
@@ -27,11 +26,11 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
         Glass,
     }
 
-    /// <summary>Records <paramref name="steps"/> in order. Hdr must be a colour attachment and depth read-only.</summary>
-    public void Record(CommandList commands, (GBuffer Targets, DescriptorSet Frame) into, List<TransparentStep> steps,
+    /// <summary>Records <paramref name="steps"/> in order, each run a pass over Hdr with depth attached read-only.</summary>
+    public void Record(CommandList commands, (GBuffer Targets, BindGroupId Frame) into, List<TransparentStep> steps,
         in SceneGeometry glass, in ParticleDraws particles)
     {
-        var frame = device.Gpu.Bridge.Adopt(into.Frame);
+        var frame = into.Frame;
         var run = BeginRun(commands, into.Targets);
         var bound = Binding.None;
         foreach (var step in steps)
@@ -71,7 +70,7 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     private SceneTarget BeginRun(CommandList commands, GBuffer targets)
     {
         var run = list.Begin(commands);
-        _targets.Begin(run.Commands, targets);
+        TransparentTargets.Begin(run.Commands, targets);
         return run;
     }
 

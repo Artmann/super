@@ -6,7 +6,8 @@
 layout(set = 1, binding = 0) uniform sampler2D textures[];
 
 // Must match GrassConstants in GrassStage.cs.
-layout(push_constant) uniform GrassDraw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform GrassDraw {
     mat4 model;
     ivec4 params;     // x: the density map's slot, -1 for none; y: its channel; z: the look
     vec4 densityArea; // the density map's corners in the ground's own x and z: xy the first, zw the last

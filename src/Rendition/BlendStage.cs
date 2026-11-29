@@ -1,23 +1,19 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
 /// <summary>
 /// Blends glass and particles over the lit image, furthest first, and the probe debug view's spheres over everything.
 /// </summary>
-internal sealed unsafe class BlendStage
+internal sealed class BlendStage
 {
-    private readonly Vk _api;
     private readonly DescriptorKit _kit;
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
-    private readonly VulkanGpu _gpu;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
     private readonly TransparentPass _transparentPass;
@@ -31,15 +27,12 @@ internal sealed unsafe class BlendStage
         (VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, (FrameRing Ring, GpuTimer Timer, MeshStore Meshes) frame,
         (ResourceTable Resources, EnvironmentMap Environment, ReflectionProbes Probes) sources, FrameSwitches switches)
     {
-        var context = device.Context;
-        _api = context.Api;
-        _gpu = device.Gpu;
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
         _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
-        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingGroup);
+        _probeDebugPass = new ProbeDebugPass(device.Gpu, kit.FrameGroup, kit.LightingGroup);
     }
 
     /// <summary>
@@ -68,16 +61,9 @@ internal sealed unsafe class BlendStage
     /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them.
     /// </summary>
     public void Record(
-        CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
+        CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
-        var cmd = _gpu.Native(list);
-        _api.Transition(cmd, new ImageTransition(targets.Hdr.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal), (SampledStage, SampledAccess),
-            (ColorStage, ColorWrite | AccessFlags2.ColorAttachmentReadBit));
-        _api.Transition(cmd, new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal), (SampledStage, SampledAccess),
-            (DepthStages | SampledStage, AccessFlags2.DepthStencilAttachmentReadBit | SampledAccess));
         _transparentPass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
 
@@ -95,7 +81,6 @@ internal sealed unsafe class BlendStage
             _probeDebugPass.Record(list, targets, frameSet, lit.LightingGroup, spheres);
         }
 
-        _api.EndColorTarget(_gpu.Native(list), targets.Hdr.Image);
         _timer.Mark(list);
     }
 

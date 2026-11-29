@@ -1,7 +1,8 @@
 #version 460
 
 // Fills two targets with a colour each, given as push constants. The GPU layer's tests draw with it.
-layout(push_constant) uniform Constants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Constants {
     vec4 first;
     vec4 second;
 } constants;

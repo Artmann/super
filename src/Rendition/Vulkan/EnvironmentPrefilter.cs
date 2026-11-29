@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -79,16 +78,13 @@ internal sealed class EnvironmentPrefilter : IDisposable
 
     /// <param name="uniforms">The Environment block and the physical sky's sky-view table, which environment.comp reads.</param>
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentPrefilter((VulkanContext Context, VulkanGpu Gpu) device, EnvironmentUniforms uniforms,
+    public EnvironmentPrefilter(VulkanGpu gpu, EnvironmentUniforms uniforms,
         (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) targets, (SamplerId Repeat, ViewId View) weather)
     {
-        var (context, gpu) = device;
         _gpu = gpu;
         _targets = targets;
-        _source = new EnvironmentCube(context, gpu, SourceSize, SourceMips);
-        MipDraws Halving(EnvironmentCube cube) =>
-            new(gpu, context, new MipImage(cube.Image, GpuFormat.Rgba16Float, new Extent2D(cube.Size, cube.Size), cube.MipCount, 6));
-        _mips = (Halving(_source), Halving(_targets.Sky));
+        _source = new EnvironmentCube(gpu, SourceSize, SourceMips);
+        _mips = (new MipDraws(gpu, _source.Mips), new MipDraws(gpu, _targets.Sky.Mips));
 
         // The photographed sky and the filters' sources are read between mips.
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true));
@@ -98,12 +94,12 @@ internal sealed class EnvironmentPrefilter : IDisposable
         };
         _noImage = GpuTexture.Cube(gpu, [black, black, black, black, black, black]);
 
-        _draw = (new CubeShader<DrawConstants>(device, "environment.comp"),
+        _draw = (new CubeShader<DrawConstants>(gpu, "environment.comp"),
             [new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler), new ImageGroup(gpu, sampler)],
             uniforms.Buffer, uniforms.SkyView, weather);
         SetImage(null);
 
-        var filter = new CubeShader<FilterConstants>(device, "environment_filter.comp");
+        var filter = new CubeShader<FilterConstants>(gpu, "environment_filter.comp");
         var reflections = new ImageGroup[_targets.Reflections.MipCount];
         for (int mip = 1; mip < reflections.Length; mip++)
         {
@@ -185,15 +181,11 @@ internal sealed class EnvironmentPrefilter : IDisposable
     private void RecordSharp(CommandList list)
     {
         _draw.Shader.Record(list, _draw.Groups[0].Id, _source.Level(0), new DrawConstants { Panels = 1 });
-        // The sharpest level goes to resting, as the GPU layer expects, so the draws can halve it.
-        _source.Ready(list, 0);
         _mips.Source.Record(list);
 
         _draw.Shader.Record(list, _draw.Groups[1].Id, _targets.Reflections.Level(0), new DrawConstants { Panels = 1, Disc = 1, Clouds = 1 });
-        _targets.Reflections.Ready(list, 0);
 
         _draw.Shader.Record(list, _draw.Groups[2].Id, _targets.Sky.Level(0), new DrawConstants { Clouds = 1 });
-        _targets.Sky.Ready(list, 0);
         _mips.Sky.Record(list);
         _filter.Shader.Record(list, _filter.Irradiance.Id, _targets.Irradiance.Level(0), new FilterConstants
         {
@@ -202,7 +194,6 @@ internal sealed class EnvironmentPrefilter : IDisposable
             LodBias = LodBias,
             Samples = IrradianceSamples,
         });
-        _targets.Irradiance.Ready(list, 0);
     }
 
     /// <summary>Records these rough reflection levels, filtered from the source cube.</summary>
@@ -218,7 +209,6 @@ internal sealed class EnvironmentPrefilter : IDisposable
                 LodBias = LodBias,
                 Samples = ReflectionSamples << (mip - 1),
             });
-            _targets.Reflections.Ready(list, mip);
         }
     }
 

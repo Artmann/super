@@ -151,6 +151,20 @@ jobs:
           cache: true
           stripdown: true
 
+      # The build also turns the shaders into WGSL for the browser with naga, so a shader change that breaks the web
+      # fails here. Building naga takes a few minutes, so the program is kept between runs.
+      - name: Restore naga
+        id: naga
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga.exe
+          key: naga-30.0.2-${{ runner.os }}
+
+      - name: Install naga
+        if: runner.os == 'Windows' && steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.2 --locked
+
       # Taking ffmpeg.exe straight from the build's zip takes a few seconds, where Chocolatey took about 30.
       - name: Install ffmpeg
         if: runner.os == 'Windows'
@@ -215,7 +229,10 @@ jobs:
       - name: Build the cook tool
         run: dotnet build tools/Super.Cook.Tool -c Release --no-restore
 
+      # On Windows the web pass must run, so a naga the build can't find fails it instead of skipping it.
       - name: Build
+        env:
+          SuperWebShaders: ${{ runner.os == 'Windows' }}
         run: dotnet build Super.slnx -c Release --no-restore
 
       - name: Look for new cook cache entries

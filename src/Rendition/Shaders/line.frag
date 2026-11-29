@@ -6,7 +6,8 @@
 
 layout(set = 0, binding = 0) uniform sampler2D sceneDepth;
 
-layout(push_constant) uniform LineConstants
+#include "constants.glsl"
+layout(CONSTANTS) uniform LineConstants
 {
     mat4 viewProjection;
     vec4 screen;

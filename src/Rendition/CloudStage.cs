@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -41,9 +40,9 @@ internal sealed class CloudStage : IDisposable
         _device = device;
         _switches = switches;
         _noise = noise;
-        _passes = new CloudPasses(device.Gpu, kit.FrameSetLayout, _noise);
-        _standIns = (new CellVolume(device, (1, 1, 1), new ClearColorValue(1f, 1f, 1f, 1f)),
-            new CellVolume(device, (1, 1, 1), new ClearColorValue(0f, 0f, 0f, 1f)));
+        _passes = new CloudPasses(device.Gpu, kit.FrameGroup, _noise);
+        _standIns = (new CellVolume(device, (1, 1, 1), new Vector4(1f, 1f, 1f, 1f)),
+            new CellVolume(device, (1, 1, 1), new Vector4(0f, 0f, 0f, 1f)));
     }
 
     /// <summary>The clouds' shadow map, or a texel that lets all the light through until it's made.</summary>
@@ -61,7 +60,7 @@ internal sealed class CloudStage : IDisposable
     /// so a sky that clears and clouds over again, as a look easing in and out does, never waits. Returns whether the
     /// targets changed, so the sets that read them must be written again.
     /// </summary>
-    public bool KeepTargets(in FrameView view, Extent2D scene)
+    public bool KeepTargets(in FrameView view, GpuExtent scene)
     {
         bool wanted = CloudModel.Tier(view, _switches.Off) > 0;
         if (!wanted || (_targets is not null && _targets.Size == CloudTargets.PictureSize(scene)))
@@ -115,7 +114,7 @@ internal sealed class CloudStage : IDisposable
     /// the sky's tables are drawn, and before the volumetric fog and the lighting pass, which read the shadow map and
     /// the picture.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (!_frame.Drawn || _targets is null)
         {
@@ -138,7 +137,7 @@ internal sealed class CloudStage : IDisposable
 
     // The targets at this scene's size, and the noise if it isn't there yet, with no history. Only while no frame in
     // flight uses them.
-    private void Make(Extent2D scene)
+    private void Make(GpuExtent scene)
     {
         _targets?.Dispose();
         _noise.MakeVolumes();

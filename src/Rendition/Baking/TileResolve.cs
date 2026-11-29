@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Runtime.InteropServices;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
@@ -56,7 +57,7 @@ internal sealed unsafe class TileResolve : IDisposable
     }
 
     /// <summary>Readies the tile's targets to be drawn into, once the last tile's resolve has read them, and gives them.</summary>
-    public RenderTarget[] BeginTile(CommandBuffer cmd)
+    public RawTarget[] BeginTile(CommandBuffer cmd)
     {
         var api = _context.Api;
         var tile = _tile!;
@@ -204,15 +205,15 @@ internal sealed unsafe class TileResolve : IDisposable
             const ImageUsageFlags usage = ImageUsageFlags.ColorAttachmentBit;
             Colors =
             [
-                new RenderTarget(context, BakeGpu.PositionFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
-                new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
-                new RenderTarget(context, BakeGpu.NormalFormat, extent, usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RawTarget(context, BakeGpu.PositionFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RawTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
+                new RawTarget(context, BakeGpu.NormalFormat, extent.ToGpu(), usage, ImageAspectFlags.ColorBit, samples: samples),
             ];
         }
 
         public uint SampleCount { get; }
 
-        public RenderTarget[] Colors { get; }
+        public RawTarget[] Colors { get; }
 
         public void Dispose()
         {

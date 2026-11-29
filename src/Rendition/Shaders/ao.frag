@@ -4,6 +4,7 @@
 #include "brdf.glsl"
 #include "sampling.glsl"
 #include "screen_trace.glsl"
+#include "numbers.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
 layout(set = 1, binding = 1) uniform sampler2D normalRoughnessAoTexture;
@@ -11,7 +12,8 @@ layout(set = 1, binding = 2) uniform sampler2DArray shadowDepthTexture;
 // Last frame's lit picture, which the bounce reads the light of nearby surfaces from.
 layout(set = 1, binding = 3) uniform sampler2D historyTexture;
 
-layout(push_constant) uniform Occlusion {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Occlusion {
     int scale; // Screen pixels per pixel of the target, along each axis: 1 or 2.
     int slices; // How many slices this frame traces round a pixel, 1 or 2; see AoSlices in Renderer.cs.
 } occlusion;
@@ -131,7 +133,7 @@ void gatherBounce(
     vec3 radiance = texture(historyTexture, historyUv).rgb;
     // Last frame's light, where a pixel that isn't a number would be bounced onto its neighbours, and from them onto
     // theirs, frame after frame. So one that isn't a number counts as none.
-    radiance = any(isnan(radiance)) ? vec3(0.0) : min(radiance, vec3(BOUNCE_MAX_RADIANCE));
+    radiance = hasNaN(radiance) ? vec3(0.0) : min(radiance, vec3(BOUNCE_MAX_RADIANCE));
     light += radiance * (float(bitCount(bits)) / 32.0 * facing * fade);
 }
 

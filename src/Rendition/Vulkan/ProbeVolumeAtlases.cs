@@ -1,16 +1,16 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
 /// <summary>
 /// The light probes' two atlases, the light each probe sees and the distances it sees, five layers each, with the
 /// staging slots the folds write tiles into and the ids buffer that names each slot's probe for the blend. Both
-/// atlases stay in the general layout for good, so the blend writes them and lighting samples them.
+/// atlases stay in the general layout for good, so the blend writes them and lighting samples them. They're cleared by
+/// writing zeros into every layer, since WebGPU has no way to clear a texture outside a render pass.
 /// </summary>
-internal sealed unsafe class ProbeVolumeAtlases : IDisposable
+internal sealed class ProbeVolumeAtlases : IDisposable
 {
     /// <summary>Texels across a tile, without its border. Must match probes.glsl and probe_fold.glsl.</summary>
     public const int IrradianceTexels = 8;
@@ -28,36 +28,30 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
     /// </summary>
     public const int StagedTileBytes = (IrradianceTexels + 2) * (IrradianceTexels + 2) * 16 + (DepthTexels + 2) * (DepthTexels + 2) * 8;
 
-
-    /// <summary>Everything that reads or writes the atlases after a pass changes them: lighting, the blend and the next clear.</summary>
-    public static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Readers = (
-        PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit,
-        AccessFlags2.ShaderSampledReadBit | AccessFlags2.ShaderStorageReadBit | AccessFlags2.ShaderStorageWriteBit);
-
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly (TextureId Id, Image Image) _irradiance;
-    private readonly (TextureId Id, Image Image) _depth;
+    // Each atlas with the bytes one of its layers takes.
+    private readonly ((TextureId Id, int LayerBytes) Irradiance, (TextureId Id, int LayerBytes) Depth) _atlases;
+    private readonly int[] _ids;
 
     /// <summary>
     /// Makes atlases of <paramref name="grid"/> tiles in each layer, all cleared, with <paramref name="stagingSlots"/>
     /// staging slots. With <paramref name="storage"/> compute shaders can write them. Waits for the GPU.
     /// </summary>
-    public ProbeVolumeAtlases((VulkanContext Context, VulkanGpu Gpu) device, (int Columns, int Rows) grid, int stagingSlots, bool storage)
+    public ProbeVolumeAtlases(VulkanGpu gpu, (int Columns, int Rows) grid, int stagingSlots, bool storage)
     {
-        var context = device.Context;
-        (_context, _gpu) = device;
+        _gpu = gpu;
         (Columns, Rows) = grid;
         StagingSlots = stagingSlots;
+        _ids = new int[stagingSlots * 2];
         const int irradianceTile = IrradianceTexels + 2;
         const int depthTile = DepthTexels + 2;
-        (_irradiance, IrradianceView) = CreateAtlas(Columns * irradianceTile, Rows * irradianceTile, GpuFormat.Rgba16Float, storage);
-        (_depth, DepthView) = CreateAtlas(Columns * depthTile, Rows * depthTile, GpuFormat.Rg16Float, storage);
-        Staging = new GpuBuffer(context, (ulong)stagingSlots * StagedTileBytes,
-            BufferUsageFlags.TransferSrcBit |
-            BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
-        Ids = new GpuBuffer(context, (ulong)stagingSlots * 8,
-            BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
+        (var irradiance, IrradianceView) = CreateAtlas(Columns * irradianceTile, Rows * irradianceTile, GpuFormat.Rgba16Float, storage);
+        (var depth, DepthView) = CreateAtlas(Columns * depthTile, Rows * depthTile, GpuFormat.Rg16Float, storage);
+        _atlases = (irradiance, depth);
+        Staging = gpu.CreateBuffer(new BufferDescription((long)stagingSlots * StagedTileBytes,
+            BufferUsage.Storage | BufferUsage.CopySource | BufferUsage.CopyDestination));
+        Ids = new FrameBuffers(gpu, FrameRing.Count, (long)stagingSlots * 8, BufferUsage.Storage);
+        Clear();
     }
 
     /// <summary>Tiles across each atlas layer.</summary>
@@ -74,10 +68,13 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
     public ViewId DepthView { get; }
 
     /// <summary>Folded tiles waiting to be blended into the atlases, <see cref="StagedTileBytes"/> each.</summary>
-    public GpuBuffer Staging { get; }
+    public BufferId Staging { get; }
 
-    /// <summary>Two ints a staging slot: the layer and the slot of the probe it blends into.</summary>
-    public GpuBuffer Ids { get; }
+    /// <summary>
+    /// Two ints a staging slot: the layer and the slot of the probe it blends into, in a buffer for each frame in flight,
+    /// so a frame writes its batch in place while the GPU may still blend the one before.
+    /// </summary>
+    public FrameBuffers Ids { get; }
 
     /// <summary>
     /// Whether any cascade tile has been written since the atlases were last cleared. Until one is,
@@ -94,27 +91,21 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
         return (columns, rows);
     }
 
-    /// <summary>Clears every layer of both atlases, so every probe is uncaptured again.</summary>
-    public void RecordClear(CommandBuffer cmd)
+    /// <summary>Clears every layer of both atlases, so every probe is uncaptured again. Waits for the GPU.</summary>
+    public void Clear()
     {
-        var api = _context.Api;
-        api.MemoryBarrier(cmd,
-            (PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.FragmentShaderBit,
-                AccessFlags2.ShaderStorageWriteBit | AccessFlags2.ShaderSampledReadBit | AccessFlags2.ShaderStorageReadBit),
-            (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit));
-        var black = new ClearColorValue(0f, 0f, 0f, 0f);
-        var cleared = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, Layers);
-        api.CmdClearColorImage(cmd, _irradiance.Image, ImageLayout.General, &black, 1, &cleared);
-        api.CmdClearColorImage(cmd, _depth.Image, ImageLayout.General, &black, 1, &cleared);
-        api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Readers);
+        ClearAtlas(_atlases.Irradiance);
+        ClearAtlas(_atlases.Depth);
+        _gpu.Bridge.FlushWrites();
         CascadesWritten = false;
     }
 
     /// <summary>
-    /// Writes each probe's layer and slot into <see cref="Ids"/>, two ints a probe, for the blend to read, and notes when
-    /// a cascade is written. Returns false for an empty batch, which writes and blends nothing.
+    /// Writes each probe's layer and slot into frame <paramref name="frame"/>'s <see cref="Ids"/>, two ints a probe, for
+    /// the blend to read, and notes when a cascade is written. Returns false for an empty batch,
+    /// which writes and blends nothing.
     /// </summary>
-    public bool WriteIds(CommandBuffer cmd, IReadOnlyList<ProbeId> batch)
+    public bool WriteIds(int frame, IReadOnlyList<ProbeId> batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
         if (batch.Count == 0)
@@ -123,22 +114,12 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
         }
 
         ArgumentOutOfRangeException.ThrowIfGreaterThan(batch.Count, StagingSlots);
-
-        // ids is two ints per probe, and StagingSlots keeps it well under CmdUpdateBuffer's 65,536 bytes.
-        int count = batch.Count;
-        int* ids = stackalloc int[count * 2];
-        PackIds(batch, ids);
-
-        // The last blend may still be reading the ids.
-        var api = _context.Api;
-        api.MemoryBarrier(cmd,
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageReadBit),
-            (PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit));
-        api.CmdUpdateBuffer(cmd, Ids.Handle, 0, (ulong)(count * 8), ids);
+        PackIds(batch);
+        Ids.Write(frame, _ids.AsSpan(0, batch.Count * 2));
         return true;
     }
 
-    private void PackIds(IReadOnlyList<ProbeId> batch, int* ids)
+    private void PackIds(IReadOnlyList<ProbeId> batch)
     {
         for (int i = 0; i < batch.Count; i++)
         {
@@ -148,8 +129,8 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
                 throw new ArgumentOutOfRangeException(nameof(batch), id, "There is no such probe in the atlases.");
             }
 
-            ids[i * 2] = id.Cascade;
-            ids[i * 2 + 1] = id.Slot;
+            _ids[i * 2] = id.Cascade;
+            _ids[i * 2 + 1] = id.Slot;
             if (id.Cascade < FixedGridLayer)
             {
                 CascadesWritten = true;
@@ -159,29 +140,28 @@ internal sealed unsafe class ProbeVolumeAtlases : IDisposable
 
     public void Dispose()
     {
-        _gpu.Destroy(_irradiance.Id);
-        _gpu.Destroy(_depth.Id);
-        Staging.Dispose();
+        _gpu.Destroy(_atlases.Irradiance.Id);
+        _gpu.Destroy(_atlases.Depth.Id);
+        _gpu.Destroy(Staging);
         Ids.Dispose();
     }
 
-    // A five-layer atlas, cleared: black, and every probe uncaptured. Without storage it still rests in General, where
-    // the blend's copies and lighting expect it.
-    private ((TextureId Id, Image Image) Atlas, ViewId View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
+    // A five-layer atlas. Without storage it still rests in General, where the blend and lighting expect it.
+    private ((TextureId Id, int LayerBytes) Atlas, ViewId View) CreateAtlas(int width, int height, GpuFormat format, bool storage)
     {
         var description = new TextureDescription(width, height, format,
             TextureUsage.CopySource | TextureUsage.CopyDestination | (storage ? TextureUsage.Storage : 0)) { Layers = Layers };
-        var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateTexture(description, ImageLayout.General);
-        var image = _gpu.Bridge.ImageOf(id);
-        var view = _gpu.CreateView(id, default);
-        var api = _context.Api;
-        _context.SubmitAndWait(cmd =>
+        var id = storage ? _gpu.CreateTexture(description) : _gpu.Bridge.CreateStored(description);
+        return ((id, GpuFormats.Size(format, width, height)), _gpu.CreateView(id, default));
+    }
+
+    // Zeros into every layer: black, and every probe uncaptured.
+    private void ClearAtlas((TextureId Id, int LayerBytes) atlas)
+    {
+        var zeros = new byte[atlas.LayerBytes];
+        for (int layer = 0; layer < Layers; layer++)
         {
-            var black = new ClearColorValue(0f, 0f, 0f, 0f);
-            var cleared = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, Layers);
-            api.CmdClearColorImage(cmd, image, ImageLayout.General, &black, 1, &cleared);
-            api.MemoryBarrier(cmd, (PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit), Readers);
-        });
-        return ((id, image), view);
+            _gpu.WriteTexture(atlas.Id, new TextureWrite(Layer: layer), zeros);
+        }
     }
 }

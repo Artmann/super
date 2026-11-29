@@ -2,8 +2,6 @@ using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
@@ -13,7 +11,6 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class LightingStage : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly DescriptorKit _kit;
     private readonly LightingStage.Sources _sources;
@@ -32,10 +29,8 @@ internal sealed unsafe class LightingStage : IDisposable
     /// The lighting pass is lent the lighting set's layout, which the probe debug view's spheres read too, and the
     /// material table's. The reflections and the spread lay out their own images from their shaders.
     /// </summary>
-    public LightingStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, Sources sources)
+    public LightingStage(VulkanGpu gpu, DescriptorKit kit, Sources sources)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
@@ -44,7 +39,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
 
-        var hdr = VulkanFormats.ToGpu(GBuffer.HdrFormat);
+        var hdr = GBuffer.HdrFormat;
         var materials = gpu.Bridge.Adopt(sources.Resources.Layout);
         _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], layouts: [kit.FrameGroup, default]);
         _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], layouts: [kit.FrameGroup, kit.LightingGroup, materials]);
@@ -61,19 +56,17 @@ internal sealed unsafe class LightingStage : IDisposable
     /// nothing would be traced: with reflections or specular off, or with no last frame. The lighting reads no
     /// reflection then, but it still binds the target.
     /// </summary>
-    public void RecordReflections(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordReflections(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
-            _context.Api.Transition(_gpu.Native(list), new ImageTransition(targets.Traced.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
             timer.Mark(list);
             return;
         }
 
         int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
         _reflectionPass.Record(list, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
+            [frameSet, _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
         timer.Mark(list);
     }
 
@@ -82,10 +75,10 @@ internal sealed unsafe class LightingStage : IDisposable
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
     /// sample, as the layer leaves every target.
     /// </summary>
-    public void RecordLighting(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
         var materials = _gpu.Bridge.Adopt(resources.Set);
         _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _lighting.Id, materials], []);
@@ -140,8 +133,8 @@ internal sealed unsafe class LightingStage : IDisposable
             ("ambientOcclusionTexture", targets.Occlusion.AoBlurred.Id),
             new GroupImage("historyTexture", targets.Picture.History.Id, _kit.Linear),
             new GroupImage("probeTexture", _sources.ReflectionProbes.Cubes.View, mip),
-            new GroupImage("probeIrradianceTexture", volume.IrradianceView, _kit.Linear, GroupImageUse.Stored),
-            new GroupImage("probeDepthTexture", volume.DepthView, _kit.Linear, GroupImageUse.Stored),
+            new GroupImage("probeIrradianceTexture", volume.Atlases.IrradianceView, _kit.Linear, GroupImageUse.Stored),
+            new GroupImage("probeDepthTexture", volume.Atlases.DepthView, _kit.Linear, GroupImageUse.Stored),
             ("bakedTexture", targets.Baked.Id),
             ("shadowMaskTexture", targets.Mask.Id),
             ("tracedTexture", targets.Traced.Id),

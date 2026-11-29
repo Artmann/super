@@ -1,7 +1,7 @@
+using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -84,7 +84,7 @@ internal sealed unsafe class CloudNoise : IDisposable
         for (int i = 0; i < textures.Length; i++)
         {
             var (kind, size) = textures[i];
-            volumes[i] = new CellVolume((_context, _gpu), size, new ClearColorValue(0f, 0f, 0f, 0f));
+            volumes[i] = new CellVolume((_context, _gpu), size, new Vector4(0f, 0f, 0f, 0f));
             group.Make(pass.Pipeline, 0, [new("target", volumes[i].Id, Use: GroupImageUse.Written)]);
             int value = (int)kind;
             commands.Reset();

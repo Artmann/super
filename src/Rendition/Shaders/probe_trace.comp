@@ -49,7 +49,8 @@ layout(std430, set = TRACE_GEOMETRY_SET, binding = 2) readonly buffer TracedProb
 };
 
 // Must match TraceConstants in Passes/ProbeTracePass.cs.
-layout(push_constant) uniform Trace {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Trace {
     uint frame;                 // the probe scheduler's frame, which seeds the rays' rotation
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by
 } trace;

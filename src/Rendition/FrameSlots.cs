@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Passes;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
@@ -13,14 +12,13 @@ internal sealed unsafe class FrameSlots
     /// <summary>The most skin matrices one frame can hold across every skinned draw.</summary>
     public const int MaxBones = 16384;
 
-    private readonly VulkanContext _context;
     private readonly DescriptorKit _kit;
     private readonly VulkanGpu _gpu;
     private readonly FrameSlot[] _slots = new FrameSlot[FrameRing.Count];
+    private SharedSources _sources;
 
-    public FrameSlots(VulkanContext context, DescriptorKit kit, VulkanGpu gpu)
+    public FrameSlots(DescriptorKit kit, VulkanGpu gpu)
     {
-        _context = context;
         _kit = kit;
         _gpu = gpu;
         for (int i = 0; i < FrameRing.Count; i++)
@@ -31,97 +29,46 @@ internal sealed unsafe class FrameSlots
 
     public ref FrameSlot this[int slot] => ref _slots[slot];
 
-    /// <summary>The shadow atlas, read once with a depth comparison and once as plain depth, in every slot's set.</summary>
-    public void WriteAtlas(ImageView atlas)
+    /// <summary>The shadow atlas, read once with a depth comparison and once as plain depth, in every slot's group.</summary>
+    public void WriteAtlas(ViewId atlas)
     {
-        var compare = new DescriptorImageInfo(_kit.Raw(_kit.Shadow), atlas, ImageLayout.ShaderReadOnlyOptimal);
-        var depth = new DescriptorImageInfo(_kit.Raw(_kit.Nearest), atlas, ImageLayout.ShaderReadOnlyOptimal);
-        var writes = stackalloc WriteDescriptorSet[]
-        {
-            new()
-            {
-                SType = StructureType.WriteDescriptorSet,
-                DstBinding = 6,
-                DescriptorCount = 1,
-                DescriptorType = DescriptorType.CombinedImageSampler,
-                PImageInfo = &compare,
-            },
-            new()
-            {
-                SType = StructureType.WriteDescriptorSet,
-                DstBinding = 7,
-                DescriptorCount = 1,
-                DescriptorType = DescriptorType.CombinedImageSampler,
-                PImageInfo = &depth,
-            },
-        };
-        foreach (ref var frame in _slots.AsSpan())
-        {
-            writes[0].DstSet = frame.Set;
-            writes[1].DstSet = frame.Set;
-            _context.Api.UpdateDescriptorSets(_context.Device, 2, writes, 0, null);
-        }
+        _sources.Atlas = atlas;
+        RemakeAll();
     }
 
-    /// <summary>The sky's projection, which relit chunks read, in every slot's set.</summary>
+    /// <summary>The sky's projection, which relit chunks read, in every slot's group.</summary>
     public void WriteSkySh(SkySh skySh)
     {
-        foreach (ref var frame in _slots.AsSpan())
-        {
-            var skyShInfo = new DescriptorBufferInfo(skySh.Handle, 0, SkySh.Size);
-            var skyShWrite = Descriptors.BufferWrite(frame.Set, 12, &skyShInfo);
-            _context.Api.UpdateDescriptorSets(_context.Device, 1, &skyShWrite, 0, null);
-        }
+        _sources.SkySh = skySh.Buffer;
+        RemakeAll();
     }
 
-    /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made, in every slot's set.</summary>
-    public void WriteVolumetric(ImageView result)
+    /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made, in every slot's group.</summary>
+    public void WriteVolumetric(ViewId result)
     {
-        var info = new DescriptorImageInfo(_kit.Raw(_kit.Linear), result, ImageLayout.General);
-        foreach (ref var frame in _slots.AsSpan())
-        {
-            var write = new WriteDescriptorSet
-            {
-                SType = StructureType.WriteDescriptorSet,
-                DstSet = frame.Set,
-                DstBinding = 8,
-                DescriptorCount = 1,
-                DescriptorType = DescriptorType.CombinedImageSampler,
-                PImageInfo = &info,
-            };
-            _context.Api.UpdateDescriptorSets(_context.Device, 1, &write, 0, null);
-        }
+        _sources.Volumetric = result;
+        RemakeAll();
     }
 
     /// <summary>
-    /// The clouds' shadow map and their picture, or the texels that stand in until they're made, in every slot's set.
+    /// The clouds' shadow map and their picture, or the texels that stand in until they're made, in every slot's group.
     /// </summary>
     public void WriteClouds(ViewId shadow, ViewId picture)
     {
-        var infos = stackalloc DescriptorImageInfo[]
-        {
-            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(shadow), ImageLayout.General),
-            new(_kit.Raw(_kit.Linear), _gpu.Bridge.HandleOf(picture), ImageLayout.General),
-        };
-        var writes = stackalloc WriteDescriptorSet[2];
-        foreach (ref var frame in _slots.AsSpan())
-        {
-            writes[0] = Descriptors.ImageWrite(frame.Set, 14, DescriptorType.CombinedImageSampler, &infos[0]);
-            writes[1] = Descriptors.ImageWrite(frame.Set, 15, DescriptorType.CombinedImageSampler, &infos[1]);
-            _context.Api.UpdateDescriptorSets(_context.Device, 2, writes, 0, null);
-        }
+        (_sources.CloudShadow, _sources.CloudPicture) = (shadow, picture);
+        RemakeAll();
     }
 
     /// <summary>
-    /// Empties this frame's model matrices for a frame of at most <paramref name="copies"/>
-    /// draws, growing the buffer first if they won't fit. Must happen after the frame's
-    /// fence and before its commands are recorded, since they bind the descriptor.
+    /// Empties this frame's model matrices for a frame of at most <paramref name="copies"/> draws, growing the buffers
+    /// first if they won't fit and making the frame's group again over them. Must happen after the frame's fence and
+    /// before its commands are recorded, since they bind the group.
     /// </summary>
-    public void ResetInstances(in FrameSlot frame, int copies)
+    public void ResetInstances(ref FrameSlot frame, int copies)
     {
         if (frame.Instances.Reset(copies))
         {
-            WriteInstanceDescriptor(frame);
+            Remake(ref frame);
         }
     }
 
@@ -143,6 +90,8 @@ internal sealed unsafe class FrameSlots
     {
         foreach (ref var frame in _slots.AsSpan())
         {
+            DestroyGroup(ref frame);
+            _gpu.Destroy(frame.Clusters);
             frame.Dispose();
         }
     }
@@ -152,66 +101,81 @@ internal sealed unsafe class FrameSlots
 
     private FrameSlot CreateFrame()
     {
-        var frame = new FrameSlot();
-        CreateFrameBuffers(ref frame);
-        frame.Set = _kit.NewSet(_kit.FrameSetLayout);
-        WriteFrameDescriptors(frame);
-        frame.Instances = new InstanceBuffer(_gpu);
-        WriteInstanceDescriptor(frame);
+        var frame = new FrameSlot
+        {
+            Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
+            Bones = Create(2L * MaxBones * sizeof(Matrix4x4)),
+            Lights = Create((long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight)),
+            ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile)),
+            // Only the cluster pass writes the lists, so they stay on the GPU.
+            Clusters = _gpu.CreateBuffer(new BufferDescription(LocalLights.ClusterBytes, BufferUsage.Storage)),
+            Chunks = Create(ChunkRelight.HeaderBytes + (long)BakeFiles.MaxChunks * sizeof(GpuChunk)),
+            ReflectionProbes = Create((long)ReflectionProbeOrder.MaxProbes * sizeof(GpuReflectionProbe)),
+            Instances = new InstanceBuffer(_gpu),
+        };
         return frame;
     }
 
-    // The frame's uniforms and the buffers its shaders read: bones, lights, shadow tiles, clusters, chunks and probes.
-    private void CreateFrameBuffers(ref FrameSlot frame)
+    // Every slot's group, made again once all the textures it reads are known. Only while the GPU is idle, since a
+    // frame in flight may still bind the old groups.
+    private void RemakeAll()
     {
-        frame.Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform);
-        frame.Bones = Create(2L * MaxBones * sizeof(Matrix4x4));
-        frame.Lights = Create((long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight));
-        frame.ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile));
-        frame.Clusters = new GpuBuffer(
-            _context, LocalLights.ClusterBytes, BufferUsageFlags.StorageBufferBit, MemoryPropertyFlags.DeviceLocalBit);
-        frame.Chunks = Create(ChunkRelight.HeaderBytes + (long)BakeFiles.MaxChunks * sizeof(GpuChunk));
-        frame.ReflectionProbes = Create((long)ReflectionProbeOrder.MaxProbes * sizeof(GpuReflectionProbe));
+        if (!_sources.Complete)
+        {
+            return;
+        }
+
+        foreach (ref var frame in _slots.AsSpan())
+        {
+            Remake(ref frame);
+        }
     }
 
-    // The whole of a layer buffer, for the frame's set.
-    private DescriptorBufferInfo InfoOf(in CpuBuffer buffer) =>
-        new(_gpu.Bridge.BufferOf(buffer.Id).Handle, 0, (ulong)buffer.Size);
-
-    // Points the frame's set at its buffers, as CreateFrameSetLayout lays them out.
-    private void WriteFrameDescriptors(in FrameSlot frame)
+    // The frame's group, as KitEntries.Frame lays it out, over the slot's buffers and the shared textures.
+    private void Remake(ref FrameSlot frame)
     {
-        var chunksInfo = InfoOf(frame.Chunks);
-        var uniformInfo = InfoOf(frame.Uniforms);
-        var bonesInfo = InfoOf(frame.Bones);
-        var lightsInfo = InfoOf(frame.Lights);
-        var tilesInfo = InfoOf(frame.ShadowTiles);
-        var clustersInfo = new DescriptorBufferInfo(frame.Clusters.Handle, 0, frame.Clusters.Size);
-        var probesInfo = InfoOf(frame.ReflectionProbes);
-        var writes = stackalloc WriteDescriptorSet[]
-        {
-            Descriptors.BufferWrite(frame.Set, 0, &uniformInfo, DescriptorType.UniformBuffer),
-            Descriptors.BufferWrite(frame.Set, 1, &bonesInfo),
-            Descriptors.BufferWrite(frame.Set, 3, &lightsInfo),
-            Descriptors.BufferWrite(frame.Set, 4, &tilesInfo),
-            Descriptors.BufferWrite(frame.Set, 5, &clustersInfo),
-            Descriptors.BufferWrite(frame.Set, 11, &chunksInfo),
-            Descriptors.BufferWrite(frame.Set, 13, &probesInfo),
-        };
-        _context.Api.UpdateDescriptorSets(_context.Device, 7, writes, 0, null);
+        DestroyGroup(ref frame);
+        var (nearest, linear, shadow) = (_kit.Nearest, _kit.Linear, _kit.Shadow);
+        frame.Group = _gpu.CreateBindGroup(_kit.FrameGroup,
+        [
+            Bind.Buffer("frame", frame.Uniforms.Id),
+            Bind.Buffer("skin", frame.Bones.Id),
+            Bind.Buffer("instances", frame.Instances.Models),
+            Bind.Buffer("LocalLights", frame.Lights.Id),
+            Bind.Buffer("ShadowTiles", frame.ShadowTiles.Id),
+            Bind.Buffer("Clusters", frame.Clusters),
+            Bind.Image("shadowAtlasCompare", _sources.Atlas, shadow),
+            Bind.Image("shadowAtlasDepth", _sources.Atlas, nearest),
+            Bind.Image("volumetricFogTexture", _sources.Volumetric, linear),
+            Bind.Buffer("previousInstances", frame.Instances.Previous),
+            Bind.Buffer("lightmapRects", frame.Instances.LightmapRects),
+            Bind.Buffer("chunkData", frame.Chunks.Id),
+            Bind.Buffer("skySh", _sources.SkySh),
+            Bind.Buffer("ReflectionProbes", frame.ReflectionProbes.Id),
+            Bind.Image("cloudShadowTexture", _sources.CloudShadow, linear),
+            Bind.Image("cloudPictureTexture", _sources.CloudPicture, linear),
+        ]);
     }
 
-    private void WriteInstanceDescriptor(in FrameSlot frame)
+    private void DestroyGroup(ref FrameSlot frame)
     {
-        var info = frame.Instances.ModelsInfo;
-        var previousInfo = frame.Instances.PreviousInfo;
-        var lightmapInfo = frame.Instances.LightmapInfo;
-        var writes = stackalloc WriteDescriptorSet[]
+        if (frame.Group.Value != 0)
         {
-            Descriptors.BufferWrite(frame.Set, 2, &info),
-            Descriptors.BufferWrite(frame.Set, 9, &previousInfo),
-            Descriptors.BufferWrite(frame.Set, 10, &lightmapInfo),
-        };
-        _context.Api.UpdateDescriptorSets(_context.Device, 3, writes, 0, null);
+            _gpu.Destroy(frame.Group);
+            frame.Group = default;
+        }
+    }
+
+    // The textures and the buffer every slot's group shares, which the scene's lighting hands over once made.
+    private struct SharedSources
+    {
+        public ViewId Atlas;
+        public BufferId SkySh;
+        public ViewId Volumetric;
+        public ViewId CloudShadow;
+        public ViewId CloudPicture;
+
+        public readonly bool Complete =>
+            Atlas.Value != 0 && SkySh.Value != 0 && Volumetric.Value != 0 && CloudShadow.Value != 0 && CloudPicture.Value != 0;
     }
 }

@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Buffer = Silk.NET.Vulkan.Buffer;
 
 namespace Rendition.Passes;
 
@@ -42,8 +41,8 @@ internal sealed class SkySh : IDisposable
         _group = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sky", _sky, sampler), Bind.Buffer("projected", _buffer)]);
     }
 
-    /// <summary>The projected sky, for the frame's set 0, binding 12.</summary>
-    public Buffer Handle => _gpu.Bridge.BufferOf(_buffer).Handle;
+    /// <summary>The projected sky, for the frame group's binding 12.</summary>
+    public BufferId Buffer => _buffer;
 
     /// <summary>
     /// Projects the sky. The layer's barriers keep the write after the scene's earlier frames' reads, and the G-buffer
@@ -61,7 +60,7 @@ internal sealed class SkySh : IDisposable
             _gpu.RecordLikeAFrame(_context, list =>
             {
                 Record(list);
-                list.CopyToBuffer(_buffer, 0, read, 0, Size);
+                list.Copy(_buffer, 0, read, 0, Size);
                 _gpu.Read(read, bytes);
             });
             if (!_gpu.Read(read, bytes))

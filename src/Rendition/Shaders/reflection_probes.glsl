@@ -18,7 +18,8 @@ vec3 probeReflection(samplerCubeArray probes, samplerCube studio, vec2 fragCoord
     for (int word = 0; word < 2; word++) {
         uint bits = mask[word];
         while (bits != 0u && covered < 1.0 && blended < BLENDED_PROBES) {
-            int i = word * 32 + findLSB(bits);
+            // findLSB of an int: naga gives findLSB of a uint a uint, which an int can't be added to.
+            int i = word * 32 + findLSB(int(bits));
             bits &= bits - 1u;
 
             ReflectionProbe probe = reflectionProbes[i];

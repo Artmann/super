@@ -1,7 +1,8 @@
 // Shared by the depth of field passes. Needs common.glsl first.
 
 // Must match DepthOfFieldConstants in Passes/DepthOfFieldPass.cs.
-layout(push_constant) uniform Lens {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Lens {
     float focusDistance;    // Metres in front of the camera.
     float pixelsAtInfinity; // The circle's width in scene pixels for a point at the horizon.
     float maxRadius;        // The widest circle's radius, in scene pixels.

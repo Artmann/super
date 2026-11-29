@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -88,7 +87,7 @@ internal sealed unsafe class OverlayPass : IDisposable
     }
 
     /// <summary>Draws the frame's quads over <paramref name="target"/>, keeping what it holds.</summary>
-    public void Record(CommandList commands, ViewId target, Extent2D extent, int frameIndex, int quadCount)
+    public void Record(CommandList commands, ViewId target, GpuExtent extent, int frameIndex, int quadCount)
     {
         var screen = new Vector2(extent.Width, extent.Height);
         commands.BeginRenderPass([new ColorTarget(target, LoadOp.Load, default)], null);

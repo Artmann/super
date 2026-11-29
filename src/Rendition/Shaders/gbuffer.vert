@@ -15,7 +15,8 @@ layout(location = 5) in vec4 inWeights;
 layout(location = 6) in vec2 inUv2; // For baked masks; see applyLayers in surface.glsl.
 
 // Must match DrawConstants in Passes/SceneDraws.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost; // rgb is the colour of a ghost and a its opacity, or 0 for no ghost.
     int material;

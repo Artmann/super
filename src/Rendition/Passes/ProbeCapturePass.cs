@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -47,7 +46,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         _gpu = device.Gpu;
 
         _lights = new LitCaptureGroup(device.Gpu, samplers, "probeSunShadow", environment: false);
-        _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
+        _list = new SceneList(device.Gpu, frame, resources, _lights.Layout, CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
         _pipelines.Add(CapturePipelines(device.Gpu, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
@@ -58,34 +57,20 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
-    /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU can, they draw the six
-    /// faces at once; that is built by hand and adopted, since the layer, like WebGPU, has no multiview. Elsewhere a
-    /// face a pass, told which by the constants, made by the layer.
+    /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU has multiview, they draw
+    /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
-        VulkanGpu gpu, SceneList list, (string Shader, Format Format) fragment, bool cull)
+        VulkanGpu gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
     {
-        if (gpu.Multiview)
-        {
-            return list.Adopt(new PipelineDescription
-            {
-                VertexShader = "probe_capture.vert",
-                FragmentShader = fragment.Shader,
-                ColorFormats = [fragment.Format],
-                DepthFormat = GBuffer.DepthFormat,
-                VertexBindings = SceneDraws.VertexBindings,
-                VertexAttributes = [SceneDraws.VertexAttributes[0], SceneDraws.VertexAttributes[1], SceneDraws.VertexAttributes[3]],
-                ViewMask = 0x3Fu,
-            }, cull);
-        }
-
         return list.Make(new RenderPipelineDescription
         {
-            VertexShader = gpu.CreateShader("probe_capture_face.vert"),
+            VertexShader = gpu.CreateShader(gpu.Multiview ? "probe_capture.vert" : "probe_capture_face.vert"),
             FragmentShader = gpu.CreateShader(fragment.Shader),
-            Targets = [new ColorTargetState(VulkanFormats.ToGpu(fragment.Format))],
+            Targets = [new ColorTargetState(fragment.Format)],
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+            Views = gpu.Multiview ? 6 : 1,
         }, cull);
     }
 
@@ -153,7 +138,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
     /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/>.
     /// </summary>
-    public void Record(CommandList list, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record(CommandList list, ProbeVolume volume, BindGroupId frameSet, in SceneGeometry scene)
     {
         int probes = _positions.Count;
         if (probes == 0)
@@ -161,7 +146,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             return;
         }
 
-        var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _lights.Id);
+        var (frame, lights) = (frameSet, _lights.Id);
         var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         for (int p = 0; p < probes; p++)

@@ -18,11 +18,12 @@ layout(std430, set = 1, binding = 0) readonly buffer Samples {
     ProbeSample samples[];
 };
 
-layout(std430, set = 1, binding = 1) writeonly buffer Results {
+layout(std430, set = 1, binding = 1) buffer Results {
     vec4 results[];
 };
 
-layout(push_constant) uniform Count {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Count {
     int count;
 } sampled;
 

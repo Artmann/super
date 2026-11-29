@@ -17,7 +17,8 @@ layout(location = 5) in vec4 inWeights;
 // The tangent (2) and second UV (6) are left out: nothing here bends a normal or reads a baked mask.
 
 // Must match DrawConstants in Passes/SceneDraws.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost;
     int material;

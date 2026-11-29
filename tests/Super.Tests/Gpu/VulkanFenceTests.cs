@@ -1,9 +1,8 @@
 namespace Super.Tests.GpuLayer;
 
 /// <summary>
-/// Keeps Vulkan inside the files that are Vulkan-only for good, so the renderer can run on WebGPU. Files that still
-/// use Vulkan because they haven't moved to the GPU layer yet are listed in <see cref="NotYetMoved"/>, which only
-/// shrinks: a file there that no longer uses Vulkan fails too, so it comes off the list.
+/// Keeps Vulkan inside the files that are Vulkan-only for good, so the renderer can run on WebGPU: everything else
+/// goes through the GPU layer.
 /// </summary>
 public class VulkanFenceTests
 {
@@ -11,12 +10,16 @@ public class VulkanFenceTests
 
     // Folders, ending in a slash, and files under src/Rendition that stay Vulkan: the layer's Vulkan backend, the
     // context, device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless
-    // table, the probe test hooks, which sample the traced probes, and the bakers' raw view of the sky.
+    // table, the shared samplers' and layouts' raw handles, the probe test hooks, which sample the traced probes, the
+    // bakers' raw view of the sky, the raw targets the bakers make, and the handles of the layer's targets
+    // for the stages that still move them by hand, and the raw work the traced probes and the bake record on the probe
+    // volume.
     private static readonly string[] VulkanOnly =
     [
         "Gpu/Vulkan/",
         "Baking/",
         "BakeSlicer.cs",
+        "KitHandles.cs",
         "Passes/FsrPass.cs",
         "Passes/ProbeTracePass.cs",
         "Passes/TraceDebugPass.cs",
@@ -32,11 +35,14 @@ public class VulkanFenceTests
         "Vulkan/GpuWorkCounter.cs",
         "Vulkan/ImageTransition.cs",
         "Vulkan/PipelineFactory.cs",
+        "Vulkan/ProbeVolumeTraces.cs",
         "Vulkan/Portability.cs",
+        "Vulkan/RawTarget.cs",
         "Vulkan/RayTracing.cs",
         "Vulkan/RayTracingSupport.cs",
         "Vulkan/ResourceTable.cs",
         "Vulkan/StructureBuilder.cs",
+        "Vulkan/TargetHandles.cs",
         "Vulkan/Swapchain.cs",
         "Vulkan/TopLevelPool.cs",
         "Vulkan/TopLevelStructure.cs",
@@ -51,123 +57,14 @@ public class VulkanFenceTests
         "VulkanLibrary.cs",
     ];
 
-    // Files that still use Vulkan until stage 1g moves them onto the GPU layer. See the plan's stage 1g.
-    private static readonly string[] NotYetMoved =
-    [
-        "BlendStage.cs",
-        "CloudStage.cs",
-        "DescriptorKit.cs",
-        "FinishStage.cs",
-        "FogStage.cs",
-        "FrameDrawer.cs",
-        "FrameRecorder.cs",
-        "FrameReflectionCapture.cs",
-        "FrameSlot.cs",
-        "FrameSlots.cs",
-        "FrameTargets.cs",
-        "GrassPipelines.cs",
-        "GrassStage.cs",
-        "GrassTargets.cs",
-        "HeldPicture.cs",
-        "HistoryCopier.cs",
-        "LightProbes.cs",
-        "LightShadowTiles.cs",
-        "LightingStage.cs",
-        "LocalLightShadows.cs",
-        "MirrorPipeline.cs",
-        "MirrorTargets.cs",
-        "OcclusionStage.cs",
-        "OpaqueStage.cs",
-        "PassStages.cs",
-        "Passes/BloomPass.cs",
-        "Passes/DecalPass.cs",
-        "Passes/DepthOfFieldPass.cs",
-        "Passes/DepthOfFieldSets.cs",
-        "Passes/FinishPass.cs",
-        "Passes/GBuffer.cs",
-        "Passes/GBufferPass.cs",
-        "Passes/GridOverlayPass.cs",
-        "Passes/LensFlareDraw.cs",
-        "Passes/LensFlarePass.cs",
-        "Passes/LensFlareVisibility.cs",
-        "Passes/LinePass.cs",
-        "Passes/LitCaptureGroup.cs",
-        "Passes/MipDraws.cs",
-        "Passes/OcclusionTargets.cs",
-        "Passes/OverlayPass.cs",
-        "Passes/PaintFilter.cs",
-        "Passes/PaintPass.cs",
-        "Passes/PictureTargets.cs",
-        "Passes/ProbeCapturePass.cs",
-        "Passes/ProbeDebugPass.cs",
-        "Passes/ProbeSunShadow.cs",
-        "Passes/ReflectionCaptureCube.cs",
-        "Passes/ReflectionCapturePass.cs",
-        "Passes/SceneDraws.cs",
-        "Passes/SceneList.cs",
-        "Passes/SceneMarks.cs",
-        "Passes/ShadowPass.cs",
-        "Passes/SkySh.cs",
-        "Passes/TonemapPass.cs",
-        "Passes/TransparentPass.cs",
-        "Passes/TransparentRuns.cs",
-        "Passes/TransparentTargets.cs",
-        "PlanarStage.cs",
-        "PostStage.cs",
-        "ResolveStage.cs",
-        "SceneLighting.cs",
-        "SceneStores.cs",
-        "SunShadows.cs",
-        "Vulkan/CellVolume.cs",
-        "Vulkan/CloudNoise.cs",
-        "Vulkan/CloudPasses.cs",
-        "Vulkan/CloudTargets.cs",
-        "Vulkan/ColorLuts.cs",
-        "Vulkan/CubeCentres.cs",
-        "Vulkan/CubeShader.cs",
-        "Vulkan/EnvironmentCube.cs",
-        "Vulkan/EnvironmentMap.cs",
-        "Vulkan/EnvironmentPrefilter.cs",
-        "Vulkan/ExposureMeter.cs",
-        "Vulkan/FogGrid.cs",
-        "Vulkan/GpuTexture.cs",
-        "Vulkan/GradeLut.cs",
-        "Vulkan/InstanceBuffer.cs",
-        "Vulkan/MaterialTable.cs",
-        "Vulkan/ProbeCubes.cs",
-        "Vulkan/ProbeFaces.cs",
-        "Vulkan/ProbeVolume.cs",
-        "Vulkan/ProbeVolumeAtlases.cs",
-        "Vulkan/ProbeVolumePasses.cs",
-        "Vulkan/ReflectionProbes.cs",
-        "Vulkan/RenderTarget.cs",
-        "Vulkan/SkyAtmosphere.cs",
-        "Vulkan/VolumetricFogVolume.cs",
-    ];
-
     [Fact]
     public void Only_the_listed_files_use_Vulkan()
     {
-        var unlisted = FilesUsingVulkan().Where(file => !IsVulkanOnly(file) && !NotYetMoved.Contains(file)).ToList();
+        var unlisted = FilesUsingVulkan().Where(file => !IsVulkanOnly(file)).ToList();
 
         Assert.True(unlisted.Count == 0,
-            $"These files use {Vulkan} but are neither Vulkan-only nor waiting to move: {string.Join(", ", unlisted)}. " +
+            $"These files use {Vulkan} but are not Vulkan-only: {string.Join(", ", unlisted)}. " +
             "Use the GPU layer instead.");
-    }
-
-    [Fact]
-    public void Every_file_not_yet_moved_still_uses_Vulkan()
-    {
-        var moved = NotYetMoved.Except(FilesUsingVulkan()).ToList();
-
-        Assert.True(moved.Count == 0,
-            $"These files no longer use {Vulkan} (or are gone): {string.Join(", ", moved)}. Take them off NotYetMoved.");
-    }
-
-    [Fact]
-    public void No_file_is_both_Vulkan_only_and_waiting_to_move()
-    {
-        Assert.DoesNotContain(NotYetMoved, IsVulkanOnly);
     }
 
     private static bool IsVulkanOnly(string file) =>

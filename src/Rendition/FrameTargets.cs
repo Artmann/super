@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -176,9 +175,9 @@ internal sealed class FrameTargets
     }
 
     /// <summary>The scene's size for a window this size, at the render scale.</summary>
-    private static Extent2D SceneExtent(SceneStores stores, Extent2D window)
+    private static GpuExtent SceneExtent(SceneStores stores, GpuExtent window)
     {
         var (width, height) = RenderSettings.SceneSize((int)window.Width, (int)window.Height, stores.Settings.RenderScale, stores.MaxImageSize);
-        return new Extent2D((uint)width, (uint)height);
+        return new GpuExtent((uint)width, (uint)height);
     }
 }

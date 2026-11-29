@@ -19,7 +19,8 @@ layout(std430, set = 2, binding = 1) readonly buffer Materials {
     Material materials[];
 };
 
-layout(push_constant) uniform Blur {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Blur {
     vec4 direction; // xy: one pixel across the blur; z: 1 for the last pass.
 } blur;
 

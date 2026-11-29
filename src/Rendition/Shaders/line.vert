@@ -8,7 +8,8 @@ layout(location = 0) in vec4 inFrom; // xyz: the start; w: the width in pixels
 layout(location = 1) in vec4 inTo;   // xyz: the end; w: how much shows where the scene is in front
 layout(location = 2) in vec4 inColor;
 
-layout(push_constant) uniform LineConstants
+#include "constants.glsl"
+layout(CONSTANTS) uniform LineConstants
 {
     mat4 viewProjection;
     vec4 screen;

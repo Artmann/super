@@ -1,7 +1,6 @@
-using Silk.NET.Vulkan;
+using System.Numerics;
+using Rendition.Gpu;
 using Rendition.Passes;
-using Rendition.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
@@ -9,7 +8,7 @@ namespace Rendition;
 /// The picture a dissolve, wipe or iris shows over the new frames: the last finished frame, kept when the view asks
 /// for a new one, and the transition the finish pass draws with it.
 /// </summary>
-internal sealed unsafe class HeldPicture(Vk api)
+internal sealed class HeldPicture
 {
     // Which hold the frame asks for, and which hold the held picture belongs to. Whether the held picture and the last
     // finished frame exist yet is on the targets.
@@ -26,58 +25,31 @@ internal sealed unsafe class HeldPicture(Vk api)
         _hold = transition.Hold;
     }
 
-    /// <summary>Keeps the last finished frame when the frame names a new hold. Ldr still holds it, before this frame draws over it.</summary>
-    public void Record(CommandBuffer cmd, GBuffer targets)
-    {
-        if (_hold != _heldNumber || !targets.Picture.HeldReady)
-        {
-            RecordHold(cmd, targets, copyLastFrame: _hold != _heldNumber && targets.Picture.LdrReady);
-            _heldNumber = _hold;
-        }
-    }
-
     /// <summary>
-    /// Keeps the last finished frame for a dissolve or wipe to show over the new ones,
-    /// or black if there is none yet. Leaves both images ready to sample.
+    /// Keeps the last finished frame when the frame names a new hold, for a dissolve or wipe to show over the new ones,
+    /// or black if there is none yet. Ldr still holds it, before this frame draws over it. The layer leaves both ready
+    /// to sample.
     /// </summary>
-    private void RecordHold(CommandBuffer cmd, GBuffer targets, bool copyLastFrame)
+    public void Record(CommandList list, GBuffer targets)
     {
-        // The finish pass sampled both in the frame before.
-        api.Transition(cmd, new ImageTransition(targets.Picture.Held.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.Undefined, ImageLayout.TransferDstOptimal), (SampledStage, SampledAccess),
-            (PipelineStageFlags2.CopyBit | PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit));
-
-        if (copyLastFrame)
+        if (_hold == _heldNumber && targets.Picture.HeldReady)
         {
-            api.Transition(cmd, new ImageTransition(targets.Picture.Ldr.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal), (SampledStage, SampledAccess),
-                (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
+            return;
+        }
 
-            var region = new ImageCopy
-            {
-                SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1),
-                DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1),
-                Extent = new Extent3D(targets.Picture.Display.Width, targets.Picture.Display.Height, 1),
-            };
-            api.CmdCopyImage(cmd, targets.Picture.Ldr.Image, ImageLayout.TransferSrcOptimal,
-                targets.Picture.Held.Image, ImageLayout.TransferDstOptimal, 1, &region);
-
-            // Tonemapping waits on the fragment stage before it writes Ldr, which comes after this.
-            api.Transition(cmd, new ImageTransition(targets.Picture.Ldr.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal),
-                (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit), (SampledStage, AccessFlags2.None));
+        var picture = targets.Picture;
+        if (_hold != _heldNumber && picture.LdrReady)
+        {
+            HistoryCopier.Record(list, picture.Ldr, picture.Held, picture.Display);
         }
         else
         {
-            var black = new ClearColorValue(0f, 0f, 0f, 1f);
-            var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1);
-            api.CmdClearColorImage(cmd, targets.Picture.Held.Image, ImageLayout.TransferDstOptimal, &black, 1, &range);
+            // WebGPU clears a texture only as a render pass begins, so this is a pass that draws nothing.
+            list.BeginRenderPass([new ColorTarget(picture.Held.Id, LoadOp.Clear, new Vector4(0f, 0f, 0f, 1f))], null);
+            list.EndPass();
         }
 
-        api.Transition(cmd, new ImageTransition(targets.Picture.Held.Image, ImageAspectFlags.ColorBit,
-            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal),
-            (PipelineStageFlags2.CopyBit | PipelineStageFlags2.ClearBit, AccessFlags2.TransferWriteBit),
-            (SampledStage, SampledAccess));
-        targets.Picture.HeldReady = true;
+        _heldNumber = _hold;
+        picture.HeldReady = true;
     }
 }

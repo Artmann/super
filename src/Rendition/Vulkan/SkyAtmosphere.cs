@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -11,11 +10,11 @@ namespace Rendition.Vulkan;
 /// The physical sky's tables, after Hillaire 2020: transmittance, multiple scattering and the sky seen from the ground.
 /// The first two hang on the turbidity alone and are redrawn only when it changes; the sky-view table is redrawn each
 /// time the sun moves, and Shaders/environment.comp draws the sky's cubes from it. Each table is drawn by a compute pass
-/// of the GPU layer and rests in <see cref="ImageLayout.General"/>, where its readers sample it.
+/// of the GPU layer and rests in General, where its readers sample it: the layer puts a texture only compute writes there when it makes it.
 /// </summary>
 internal sealed unsafe class SkyAtmosphere : IDisposable
 {
-    private const Format TableFormat = Format.R16G16B16A16Sfloat;
+    private const GpuFormat TableFormat = GpuFormat.Rgba16Float;
 
     /// <summary>Must match the Air block in Shaders/atmosphere_*.comp.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -29,7 +28,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     }
 
     /// <summary>One table: the image, the pass that draws it, its group and its size.</summary>
-    private readonly record struct Table(RenderTarget Target, ComputePass Pass, ImageGroup Group, Extent2D Size);
+    private readonly record struct Table(RenderTarget Target, ComputePass Pass, ImageGroup Group, GpuExtent Size);
 
     private readonly VulkanGpu _gpu;
     private readonly Table _transmittance;
@@ -37,36 +36,23 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
     private readonly Table _skyView;
     private float _turbidity = float.NaN;
 
-    /// <summary>The sky seen from just above the ground, in the renderer's units, which rests in <see cref="ImageLayout.General"/>.</summary>
+    /// <summary>The sky seen from just above the ground, in the renderer's units, which rests in General.</summary>
     public ViewId SkyView => _skyView.Target.Id;
 
-    public SkyAtmosphere(VulkanContext context, VulkanGpu gpu)
+    public SkyAtmosphere(VulkanGpu gpu)
     {
         _gpu = gpu;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
 
         // The sizes must match TRANSMITTANCE_SIZE, MULTISCATTER_SIZE and SKY_VIEW_SIZE in Shaders/atmosphere.glsl.
-        _transmittance = CreateTable(context, (new Extent2D(256, 64), "atmosphere_transmittance.comp"), sampler);
-        _multiscatter = CreateTable(context, (new Extent2D(32, 32), "atmosphere_multiscatter.comp"), sampler);
-        _skyView = CreateTable(context, (new Extent2D(192, 108), "atmosphere_skyview.comp"), sampler);
+        _transmittance = CreateTable((new GpuExtent(256, 64), "atmosphere_transmittance.comp"), sampler);
+        _multiscatter = CreateTable((new GpuExtent(32, 32), "atmosphere_multiscatter.comp"), sampler);
+        _skyView = CreateTable((new GpuExtent(192, 108), "atmosphere_skyview.comp"), sampler);
         var transmittance = new GroupImage("transmittance", _transmittance.Target.Id, Use: GroupImageUse.Stored);
         _transmittance.Group.Make(_transmittance.Pass.Pipeline, 0, [Target(_transmittance)]);
         _multiscatter.Group.Make(_multiscatter.Pass.Pipeline, 0, [Target(_multiscatter), transmittance]);
         _skyView.Group.Make(_skyView.Pass.Pipeline, 0,
             [Target(_skyView), transmittance, new("multiscatter", _multiscatter.Target.Id, Use: GroupImageUse.Stored)]);
-
-        // The tables rest in General from the start, and the cubes' shader binds the sky-view even for a sky that
-        // never draws it.
-        context.SubmitAndWait(cmd =>
-        {
-            foreach (var table in (ReadOnlySpan<Table>)[_transmittance, _multiscatter, _skyView])
-            {
-                context.Api.Transition(cmd, new ImageTransition(table.Target.Image, ImageAspectFlags.ColorBit,
-                    ImageLayout.Undefined, ImageLayout.General),
-                    (PipelineStageFlags2.None, AccessFlags2.None),
-                    (PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit | AccessFlags2.ShaderStorageWriteBit));
-            }
-        });
     }
 
     /// <summary>
@@ -99,7 +85,7 @@ internal sealed unsafe class SkyAtmosphere : IDisposable
 
     private static GroupImage Target(in Table table) => new("target", table.Target.Id, Use: GroupImageUse.Written);
 
-    private Table CreateTable(VulkanContext context, (Extent2D Size, string Shader) table, SamplerId sampler)
+    private Table CreateTable((GpuExtent Size, string Shader) table, SamplerId sampler)
     {
         var target = new RenderTarget(_gpu, TableFormat, table.Size, TextureUsage.Storage);
         return new Table(target, new ComputePass(_gpu, table.Shader), new ImageGroup(_gpu, sampler), table.Size);

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -29,14 +28,14 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made.</summary>
-    public ImageView Result => _volume.Result;
+    public ViewId Result => _volume.Result;
 
     /// <summary>
     /// Makes the volumetric fog's volumes the first time a frame draws it, frees them while it's switched off, and
     /// remakes them when the cell size or slice count changes. Each waits for the GPU, which is rare. Returns whether
     /// the volumes changed, so the sets that read them must be written again.
     /// </summary>
-    public bool KeepTargets(in FrameView view, Extent2D scene, (int CellSize, int Slices) grid)
+    public bool KeepTargets(in FrameView view, GpuExtent scene, (int CellSize, int Slices) grid)
     {
         int width = (int)scene.Width;
         int height = (int)scene.Height;
@@ -69,7 +68,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Makes the volumes again at the size of new targets, when there are any.</summary>
-    public void Resize(Extent2D scene, (int CellSize, int Slices) grid)
+    public void Resize(GpuExtent scene, (int CellSize, int Slices) grid)
     {
         if (_volume.HasTargets)
         {
@@ -116,7 +115,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Fills the fog's air, once the shadow maps and the light lists are there, when the frame draws it.</summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (_drawn)
         {

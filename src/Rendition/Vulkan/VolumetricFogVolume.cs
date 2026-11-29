@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -40,7 +39,7 @@ internal sealed class VolumetricFogVolume : IDisposable
     public bool HasTargets => _grid.HasTargets;
 
     /// <summary>The summed volume, or until it's made a texel that lets everything through.</summary>
-    public ImageView Result => _grid.Result;
+    public ViewId Result => _grid.Result;
 
     /// <summary>
     /// The passes run on the GPU layer and bind their own groups through it. The frame set is still made outside the
@@ -52,7 +51,7 @@ internal sealed class VolumetricFogVolume : IDisposable
         _gpu = gpu;
         _volumes = new FogVolumeBuffers(gpu);
         _groups = new FogGroups(gpu, kit, _volumes.Ids);
-        ReadOnlySpan<GroupLayoutId> layouts = [gpu.Bridge.Adopt(kit.FrameSetLayout), _groups.Layout];
+        ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, _groups.Layout];
         _passes = (
             new ComputePass(gpu, "volumetric_inject.comp", layouts),
             new ComputePass(gpu, "volumetric_integrate.comp", layouts));
@@ -82,7 +81,7 @@ internal sealed class VolumetricFogVolume : IDisposable
         _grid.Make(size);
         HistoryReady = false;
         var injected = _grid.Injected!;
-        _groups.PointAt(injected[0].Id, injected[1].Id, _grid.ResultId);
+        _groups.PointAt(injected[0].Id, injected[1].Id, _grid.Result);
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ internal sealed class VolumetricFogVolume : IDisposable
     /// atlas and the cluster lists are ready for compute to read, and before anything looks the
     /// fog up. Fragment shaders may sample <see cref="Result"/> once it's done.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (!HasTargets)
         {
@@ -121,7 +120,7 @@ internal sealed class VolumetricFogVolume : IDisposable
         // The layer's barriers keep this frame's writes after last frame's reads of the history and the sum, the
         // integrate after the inject, and the fog's readers after the integrate.
         var size = _grid.Size;
-        ReadOnlySpan<BindGroupId> groups = [_gpu.Bridge.Adopt(frameSet), _groups[_current]];
+        ReadOnlySpan<BindGroupId> groups = [frameSet, _groups[_current]];
 
         // Each of the inject pass's invocations lights a block of InjectBlock by InjectBlock cells.
         const int injectGroup = 8 * InjectBlock;

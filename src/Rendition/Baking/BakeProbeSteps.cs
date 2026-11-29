@@ -174,9 +174,9 @@ internal sealed unsafe class ProbeTargets
 
     public GpuBuffer Positions { get; }
 
-    public RenderTarget Sum { get; }
+    public RawTarget Sum { get; }
 
-    public RenderTarget Faces { get; }
+    public RawTarget Faces { get; }
 
     public DescriptorSet Set { get; }
 

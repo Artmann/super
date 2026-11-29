@@ -1347,7 +1347,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | Graphics API | Vulkan 1.3 minimum | Dynamic rendering and synchronization2 remove boilerplate; leaves Linux open |
 | Bindings | Silk.NET.Vulkan | Thin, no per-call allocations |
 | Window | Silk.NET.GLFW | Small and portable; the renderer never depends on it directly |
-| Shaders | GLSL compiled to SPIR-V by `glslc` at build time | No compiler in the shipped game; a game compiles its custom shaders the same way |
+| Shaders | GLSL compiled to SPIR-V by `glslc` at build time, and to WGSL by naga for the web | No compiler in the shipped game; a game compiles its custom shaders the same way |
 | Math | System.Numerics | SIMD-accelerated value types |
 | Model import | Cooked by `Super.Cook.Models` through the asset pipeline, using Assimp, writing our own `.rmodel` | The game loads a fast flat file and never ships an FBX or glTF parser; see [Asset pipeline](#asset-pipeline) |
 | Textures and materials | One global descriptor set indexed by material | Adding materials adds no binding work per draw |
@@ -1365,12 +1365,12 @@ targets, takes the effects and the bakes, plans the probes, has `FrameUniformWri
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
 wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
-`queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `FrameRecorder` records the frame on
+`queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
 the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan command buffer, which for now is most
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
-the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the G-buffer and its decals (their normal copy and layout moves go through `Native`), the sky's light for relit chunks, glass, particles and the probe debug spheres, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
+the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the G-buffer and its decals, the sky's light for relit chunks, glass, particles and the probe debug spheres, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
 
 ```
@@ -1521,9 +1521,8 @@ Because they read the scene's depth, overlays lie on anything in their box: the 
 a raised deck, a character standing in it. They draw over glass and water, which write no
 depth. The depth is at the scene size, so below render scale 1 their edges are as blocky
 as the scene's, and the unantialiased edge of a raised thing leaves a one-pixel staircase.
-The pass has its own descriptor pool and per-frame buffers for the overlays and the cell
-words. `SceneMarks` holds it with `LinePass` and gives both the one depth set they read,
-from the shared `DescriptorKit` pool.
+The pass keeps per-frame buffers for the overlays and the cell words, each in its own bind
+group. `SceneMarks` holds it with `LinePass` and points both at the scene's depth view.
 
 ### Motion vectors
 
@@ -2211,7 +2210,7 @@ after a device wait, when the cell size or slice count changes, which drops the 
 Turning `RenderEffects.VolumetricFog` off, or both `RenderEffects.Fog` and
 `RenderEffects.FogVolumes`, frees them after a device wait, and turning one on again makes
 them anew with no history. Without them binding 8 of
-the frame set holds a 1×1×1 texel of (0, 0, 0, 1), which lets everything through. Two passes run after the shadow maps and the cluster lists, before
+the frame group holds a 1×1×1 texel of (0, 0, 0, 1), which lets everything through. Two passes run after the shadow maps and the cluster lists, before
 the lighting pass, and the shadow maps' barriers list the compute stage among their readers.
 `GpuTimer` reports the two together as "Volumetric fog", and the light lists before them as
 "Light clusters". At 1600×900 they take about 0.16 ms in the Courtyard. In the Crypt at
@@ -2394,7 +2393,7 @@ usable history they take the march blended between its texels. The picture is wr
 for this frame's readers and once as the next frame's history. rgb is the clouds' light and a how
 much of what lies behind shows through.
 
-The frame set holds the shadow map at binding 14 and the picture at binding 15; until the clouds are
+The frame group holds the shadow map at binding 14 and the picture at binding 15; until the clouds are
 drawn both are stand-in texels that let all the light through. `lighting.frag`'s `underClouds()`
 puts the picture over the sky, and over a surface farther than where its ray enters the layer, so
 mountains standing in the clouds are hidden by them. `GpuTimer` reports the shadow, march and resolve
@@ -2474,8 +2473,8 @@ line of probes waiting for a capture, and the blur. `Renderer.Reflections.Add` t
 cube and puts the probe at the back of the line; `Reflections.Update` puts it in line
 again with a new placement, keeping its place if it's already waiting. The array starts with
 room for 8 and doubles, up to 64 (`ReflectionProbeOrder.MaxProbes`), when a probe is added
-with no cube free. Growing waits for the GPU, copies every cube into the bigger array so
-each probe keeps its place, and the renderer makes the lighting group and glass's environment group again with
+with no cube free. Growing waits for the GPU, copies every cube into the bigger array with the layer's
+`CommandList.Copy`, a mip at a time, so each probe keeps its place, and the renderer makes the lighting group and glass's environment group again with
 the new view. A probe keeps its cube until `Reflections.Remove` frees it for the next one
 added, so removing one leaves the rest as they are, and `Reflections.Clear` frees them all.
 
@@ -2512,7 +2511,7 @@ that captures happen without stopping, and the GPU timer shows the capture and b
 Each frame `ReflectionProbeOrder` picks the probes whose box the view can see and sorts
 them: higher `ReflectionProbe.Priority` first, then the smaller box, then the lower cube,
 so a room's probe goes before the yard's round it. It writes them in that order to the
-frame's probe buffer (frame set binding 13, `GpuReflectionProbe`, whose `BoxMin.w` is the
+frame's probe buffer (frame group binding 13, `GpuReflectionProbe`, whose `BoxMin.w` is the
 probe's cube in the array), and the depths their boxes span widen the clusters' slices
 (`LocalLights.Prepare`'s `cover`). `cluster.comp` then marks, in two words a cluster, the
 probes whose box touches the cluster's piece of the view, boxed in the world. The clusters
@@ -2705,8 +2704,8 @@ same way. The direction each cube face texel looks in comes from `cube_faces.gls
 
 The fold doesn't write the atlases. It writes a slot of the staging buffer
 (`ProbeVolumeAtlases.Staging`, one bordered tile pair of 4,192 bytes per slot, as many slots as the
-traced budget: about 4.3 MB at High), and `RecordBlend(cmd, ids, alpha, snap)` then moves staging slot
-i into probe `ids[i]` with `probe_blend.comp`, one workgroup per probe. A probe not yet captured
+traced budget: about 4.3 MB at High), and `RecordBlend(list, frame, ids, alpha, snap)` then moves staging
+slot i into probe `ids[i]` with `probe_blend.comp`, one workgroup per probe. A probe not yet captured
 takes the new tile whole; one that was moves towards it by alpha, so its light settles over a few
 updates instead of flickering. The inside mark in the depth tile's first texel is never blended:
 when the old or the new tile has it, the new texel is copied. Rasterised updates blend with
@@ -3372,7 +3371,7 @@ a bounce through `pathFrom`. `Baked` lights, emission and the sky count in full.
 The fold is the live one. The baker keeps a `ProbeVolume` of its own at `ProbeQuality.Low`, made by
 `PreparedBakers.Prepare` (`BakeProbePass.EnsureVolume`), and
 for each group of up to `ProbeFaces.Slots` (8) probes copies their faces into the faces image, one slot each,
-calls `ProbeVolume.RecordFold` per slot, and `RecordStagingReadBack` copies the staging slots to a
+calls `ProbeVolumeTraces.RecordFold` per slot, and `RecordStagingReadBack` copies the staging slots to a
 host buffer. So the tiles, borders, depth moments and inside marks come from `probe_fold.comp`
 itself, not a copy of it. `BakeEncoding.WriteTile` writes each probe's float32 tiles into the pages as
 `Rgba16f`: irradiance (640²) with alpha 1, and depth (1152²) widened from two channels with blue and
@@ -3546,8 +3545,9 @@ colour is scaled by opacity.
 `TransparentPlan` gives: glass sorted furthest first by the middle of its bounds along
 the view, with runs of the already sorted particles between. Particles are depth
 tested by hand in their shader, so their pipeline keeps the depth attachment format
-but always passes the test (`CompareFunction.Always`, without writes), and depth stays in
-`DepthReadOnlyOptimal` throughout, both attached and sampled.
+but always passes the test (`CompareFunction.Always`, without writes), and depth is in
+`DepthReadOnlyOptimal` throughout each pass, both attached and sampled. The layer moves it back
+to rest between passes, ready to sample, so the passes after read it as any other texture.
 
 Glass sees what's behind it through `GBuffer.SceneColor`, a copy of HDR with up to 7
 mips, each drawn from the one before. `MipDraws` copies HDR into the first mip with a draw
@@ -3604,7 +3604,7 @@ of every one the current frame didn't use, so a new `Surface` value each frame c
 material slots. `Renderer.Assets.DestroyMaterial` holds the slot until the frames in flight finish. `DecalBatch.Pack` checks them again and packs each one into a
 160-byte `GpuDecal`: the box, its inverse, the four weights and the material index.
 `DecalPass` keeps those in a vertex buffer the CPU writes for each frame in flight, read as
-per-instance attributes, so the frame set is unchanged, and draws all of them in one
+per-instance attributes, so the frame group is unchanged, and draws all of them in one
 draw of 36 vertices per instance, through the GPU layer. `decal.vert` builds the cube from
 `gl_VertexIndex` and swaps two corners of every triangle when the box is mirrored, so its
 winding stays the same.
@@ -3635,14 +3635,13 @@ and names it when it's missing. A normal can't be blended as a colour:
 the decal's normal map is laid over the normal underneath with reoriented normal mapping
 (RNM), so the brick's bumps show through the damp. The pass must read the normal it
 writes, and a colour attachment can't be sampled while it's drawn to, so `OpaqueStage.RecordDecals`
-copies RT1 into `GBuffer.NormalCopy` with `vkCmdCopyImage` first and the shader reads the
+copies RT1 into `GBuffer.NormalCopy` with `CommandList.Copy` first and the shader reads the
 copy. The RNM runs in the box's frame, set up the way a mesh's is: the
 tangent is the box's +X, the way u rises, the bitangent its +Z, the way v falls, and the
 normal its +Y. The bitangent comes from the box's own Z rather than a cross product, so a
 mirrored box still reads its normal map the right way up. The result is mixed in by strength times `Normal`, roughness by strength times
-`Roughness`, and RT1's w is copied through. The copy and the transitions round it are
-skipped when a frame has no decals. Depth goes to shader-read for the pass, which the AO
-pass then reads as it was going to anyway.
+`Roughness`, and RT1's w is copied through. The copy is skipped when a frame has no
+decals. The pass samples depth, which the layer leaves resting ready to sample between passes.
 
 `RenderEffects.Decals` (bit 14) works on the CPU and has no shader flag: `DecalMaterials`
 hands over no decals and the renderer packs none, so the copy and the pass are both
@@ -3722,8 +3721,8 @@ frame allocates nothing.
 
 `FrameView.Extras.Grass` holds a `GrassDraw` for each ground draw: the `DrawItem` it grows on,
 its `GrassSettings` and an optional `GrassDensity` map. `GrassStage` owns everything else:
-`GrassPlan` is the CPU side, `GrassPipelines` holds the pipelines and sets, and `GrassTargets`
-holds the buffers and the ground map, made the first frame with grass. Nothing about a blade is
+`GrassPlan` is the CPU side, `GrassPipelines` holds the pipelines and the layout of the grass's group, and `GrassTargets`
+holds the buffers, the ground map and each slot's bind group, made the first frame with grass. Nothing about a blade is
 kept from frame to frame. Every blade comes from a hash of its point on a lattice fixed to the world, so each frame grows the same blades and they never crawl as the
 camera moves. The technique follows the usual GPU grass recipe (Ghost of Tsushima's talk is the
 best reference): a compute pass scatters blades per frame into a buffer, and indirect draws,
@@ -3821,12 +3820,12 @@ last frame's indirect draws, and the scatter's dispatch is waited on by this fra
 grass places no barriers of its own.
 
 The grass draws through the GPU layer. `GrassPipelines` makes its three draw pipelines through
-the layer, lent the frame's group, the materials' and the grass's own set layout, adopted, and
-makes the scatter a `ComputePass` lent the same. Each ring slot's set is adopted as a bind group
-of its own, and every grass pipeline sets groups 0 to 2 itself, since its constants differ from
+the layer, with the frame's group, the materials' layout, adopted, and the grass's own group layout
+made by the layer, and makes the scatter a `ComputePass` with the same. Each ring slot has a bind group
+of its own, made from that layout once the ground map is made, and every grass pipeline sets groups 0 to 2 itself, since its constants differ from
 the scene's and Vulkan won't keep sets bound across layouts that differ.
-`GrassTargets` makes the blades, the args and `ArgsStart` through the layer and adopts the two ground maps, which the layer moves
-in and out of their passes. The ground map is a pass with both maps cleared first.
+`GrassTargets` makes the blades, the args, `ArgsStart` and the two ground maps through the layer, which moves the maps
+in and out of their passes and leaves them resting ready to sample. The ground map is a pass with both maps cleared first.
 
 `RenderEffects.Grass` off, or no grass in the frame, leaves `Active` false and every step and
 draw returns at once, so a frame without grass costs nothing. `RenderSettings.GrassDetail`, from
@@ -4856,7 +4855,8 @@ mix, so they don't move.
 The Super side (`Transitions`) raises the hold number each time a transition that needs
 the old picture starts. When the renderer sees a new number, it copies the LDR target,
 which still holds the last frame, into `Held` before drawing the new one. `Held` is cleared
-to black when there is no last frame yet, such as on the first frame or after a resize.
+to black when there is no last frame yet, such as on the first frame or after a resize. WebGPU
+clears a texture only as a render pass begins, so that clear is a pass that draws nothing.
 A blend never reaches the renderer: Super moves the camera between the last camera shown
 and the one `Draw` sets.
 
@@ -5038,7 +5038,7 @@ manifest names its library with no folder, which macOS only finds with `DYLD_LIB
 with libc's `setenv`, since .NET's own doesn't reach native code on Unix.
 
 MoltenVK's ordinary descriptor limits are low: 16 samplers a stage and 1212 descriptors a set. The
-texture table and the lighting group, which with the frame set's five samples 24 textures, are made
+texture table and the lighting group, which with the frame group's five samples 24 textures, are made
 update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`, and the layer's layouts of more than 16 images), which counts them against
 the far higher update-after-bind limits, so the device needs
 `descriptorBindingSampledImageUpdateAfterBind`. The table sizes itself from `maxPerSetDescriptors`
@@ -5082,7 +5082,7 @@ to `DepthAttachmentOptimal` as the pass begins (from `Undefined` unless it loads
 `ShaderReadOnlyOptimal` as it ends, waiting for and readying the depth tests as well as the
 shaders. A read-only depth target must load, moves to `DepthReadOnlyOptimal` instead, so shaders
 may sample it in the same pass, and stores nothing. A held one is left in that layout by its
-caller, as glass's depth is. A pass that loads a held target begins with a barrier from
+caller. A pass that loads a held target begins with a barrier from
 drawn colour and depth, since no move orders it after the pass that drew there. A view of
 several layers draws them all at once with multiview: the pass's view mask has a bit for each
 of its targets' layers, and they must all have the same count. `GpuDevice.Multiview` says
@@ -5097,7 +5097,8 @@ way, as a `GroupLayoutId`, so a pipeline whose group binds a set an old pass mak
 that set's layout, since a layout built from the shader wouldn't match it. `VulkanGpu.Bridge.Play` records into a command buffer the old passes
 also record into. A view only shaders read can be adopted without its image, and drawing to
 one throws. `Release` lets go of an adopted view. Adopting the same descriptor set again gives
-the same id, so a pass can adopt the frame's sets every frame without the table growing.
+the same id, so a pass can adopt a set it writes by hand every frame without the table growing. `Bridge.HandleOf`
+goes the other way, from a group to its raw set, for the ray-traced passes that still bind raw sets.
 
 The tonemap was the first pass to move. `TonemapPass` draws through `FullscreenPass`'s layer
 constructor: its own group, the picture, bloom and the flare, is a bind group made by name,
@@ -5109,13 +5110,11 @@ and the `GpuLayerGpuTests` check that.
 Passes that have moved share two helpers in `Rendition.Gpu.Vulkan`. `AdoptedTarget` is a held
 target a pass draws to but doesn't own, such as the window's image, adopted again only when
 the target is remade. A render target the layer made needs neither: the pass draws to its
-`Id` (see "Textures the layer makes" below). A pass that moves a G-buffer target's layout
-itself, such as the decals, the probe debug view and the mirrors, still adopts it as held,
-from the image behind it.
+`Id` (see "Textures the layer makes" below).
 `ImageGroup` is a bind group of layer views, each named as its shader names
 it, read through the group's sampler or one given per image, and made again whenever its
-images change. Depth that glass leaves in `DepthReadOnlyOptimal` is adopted with
-`ReadOnlyDepth` set on its `AdoptedView`, so a group samples it in that layout. Bloom, depth of field and
+images change. Depth that glass and particles sample while it is attached read-only is named with
+`GroupImageUse.Depth`, which sets `ReadOnlyDepth`, so the group samples it in `DepthReadOnlyOptimal`. Bloom, depth of field and
 paint's composite draw this way: a pass drawn several times a frame, such as bloom's nine
 steps or depth of field's three, records every draw into one `CommandList` and plays it once.
 Paint's filter is compute and moved in stage 1c (see below).
@@ -5135,6 +5134,17 @@ pass writes linear colour and leaves the encoding to the image. `Bgra8Unorm` is 
 canvas, which prefers it, but the window never picks it. A capture reads the image's bytes in its own order, so
 `SurfaceReadback` swaps red and blue only for a BGRA window.
 
+An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExtent3D` gives them for one layer.
+`RenderTarget.Extent`, an adopted view's size, the window's size and the passes' targets all carry one, and
+`VulkanExtents` turns it into Vulkan's `Extent2D` and back where the two meet: the player's render area, FSR's
+context, the swapchain and the bakers' raw targets.
+
+Every target's format is a `GpuFormat` as well. `RenderTarget.Format` holds one, and the constants the passes share,
+such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat`, `OcclusionTargets.BounceFormat` and the bakers'
+`BakeGpu.PositionFormat`, name the layer's formats. A render target is a depth target when its format is
+`Depth32Float`. The code that still talks to Vulkan turns them into Vulkan's formats with `VulkanFormats.Of`: the bakers' raw
+targets, and the mip and cube views made by hand.
+
 Ambient occlusion, reflections, lighting and the spread of skin and wax draw this way as
 well, each to its targets' own ids. The occlusion trace, average and blur, the reflections and the two spread
 blurs each read a group of their own made by name. The lighting pass is given the kit's lighting
@@ -5142,8 +5152,9 @@ group layout, because the probe debug view's spheres read that group too, and th
 table's, whose set it adopts. The lighting pass writes Hdr and the scatter in one pass with
 two targets, and the downward spread blends back onto Hdr with `LoadOp.Load`. Hdr now rests
 ready to sample after lighting, so `BlendStage` moves it to `ColorAttachmentOptimal` from
-`ShaderReadOnlyOptimal`. The occlusion average rests ready to sample too, so
-`HistoryCopier.RecordCopy` always reads its frame from `ShaderReadOnlyOptimal`.
+`ShaderReadOnlyOptimal`. The occlusion average rests ready to sample too. `HistoryCopier` copies a frame into
+its history with `CommandList.Copy` between two textures, and the layer moves both out of their resting
+layouts and back.
 
 Every fullscreen pass now draws through the layer, so `FullscreenPass` has only its layer
 constructor, and the descriptor kit keeps only the layouts several pipelines share: the
@@ -5178,10 +5189,8 @@ group is made only once all its images are known, and `ImageGroup.Make` can take
 `GroupLayoutId` in place of a pipeline's group. An image a group reads as depth or stores into is
 aliased in the table with that use, so the same view can be sampled by one group and written by
 another. A view made outside the layer, such as a baking target or the reflection cube's faces, is
-adopted by its owner with no image, so the layer never moves it; a raw `RenderTarget` given an
-`adopter` does this for its whole view and releases it when disposed, which is how the sun's
-cascades reach the occlusion and lighting passes. Sets still written by hand get raw handles
-from `DescriptorKit.Raw`, for a view or a sampler, until they move too. Baking stays outside
+adopted by its owner with no image, so the layer never moves it.
+Sets still written by hand get raw handles from `KitHandles.Raw`, for a view or a sampler, until they move too. Baking stays outside
 the layer and reads the sky through `PreparedBakers.Sky`. The artist LUT the grade bakes from is
 keyed by its view's id.
 
@@ -5194,11 +5203,11 @@ capture's set that the reflection capture and the mirror share (`LitCaptureGroup
 environment, the particles' images, the lighting pass's textures and the volumetric fog's two
 sets moved this way, and `ImageSets` and the kit's lighting pool went with them. The kit's
 samplers stand in for the ones the sets held: `Shadow` compares the sun's cascades, `Mip` reads
-the environment's cubes as `EnvironmentMap.Sampler` did, and `Linear` reads the probe atlases,
+the environment's cubes with the same description as `EnvironmentMap.Sampler`, so the layer, which keeps one sampler per description, hands both the same one, and `Linear` reads the probe atlases,
 which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
 change to the reflection probes' cubes makes it again with the rest, which is why
 `WriteProbes` now comes before `WriteDescriptors` when the cube array grows. The mirror's
-picture is adopted once as a `ViewId` (`MirrorTargets.Id`).
+picture is a view of a layer texture (`MirrorTargets.Id`).
 
 The fog's groups need both its sources and its volumes. `FogGroups` keeps each half as it is
 given and makes both groups once it has the two: group i writes injected volume i, reads the
@@ -5206,14 +5215,79 @@ other as history and writes the sum, and binds the fog volumes' buffer i by its 
 When the fog is switched off its volumes go, and `Forget` lets go of the groups with them, so a
 new source can't name a volume that no longer exists.
 
-Still written by hand: the frame's set (`FrameSlots`), the grass's sets, the material table,
-the flare's visibility set, and the ray-traced and baking passes' sets.
+The frame's group moved in stage 1g5d. Each slot of `FrameSlots` has one, made by name over
+the slot's buffers and five things every slot shares: the local lights' shadow atlas, the sky's
+projection, the volumetric fog's sum and the clouds' shadow and picture. The scene's lighting hands
+each over as it is made (`WriteAtlas`, `WriteSkySh`, `WriteVolumetric`, `WriteClouds`), and no
+group is made until all five are known. A WebGPU group can't be changed, so each hand-over makes
+every slot's group again, which is safe since they come from `TargetDescriptors.Write`, while the
+GPU is idle. A slot's instance buffers grow after its own fence, so `ResetInstances` makes only
+that slot's group again. The atlas was a raw target that `LightShadowTiles` moved by hand, adopted
+resting in `ShaderReadOnly`, until stage 1g5e made it on the layer. The cluster lists became a
+layer buffer, and the kit's descriptor pool, which only ever held the frame's sets, went with
+them. The probe tracer and the trace debug view still bind raw sets, so they take the frame's
+with `Bridge.HandleOf` and keep `KitHandles.FrameSetLayout`.
+
+Still written by hand: the grass's sets, the material table, the flare's visibility set, and the
+ray-traced and baking passes' sets.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
 structures, baking, FSR and the bindless table. Files that still use Vulkan because they haven't
 moved yet are listed apart, and that list only shrinks: a listed file that no longer uses
 Vulkan fails the test too, so it comes off. `FullscreenPass` and `ComputePass` came off it here.
+In stage 1g5e the shadow passes, `SunShadows`, `LightShadowTiles`, `CellVolume` and `FogGrid`
+came off it, once the shadow maps were made on the layer and a cleared volume was written
+instead of cleared.
+In stage 1g5f `ProbeVolumeAtlases` came off it: the atlases, staging slots and ids are made on the
+layer, a clear writes zeros into every layer of both atlases, and each frame writes its batch's ids
+in place into a buffer of its own, one for each frame in flight, with a blend group for each.
+In stage 1g5g `HeldPicture`, `HistoryCopier`, `OcclusionStage` and `ResolveStage` came off it, once
+the layer could copy one texture into another. The occlusion targets no longer move to be read
+before anything draws them, since layer targets rest ready to sample from the start.
+In stage 1g5h `FinishPass`, `CubeCentres`, `CubeShader`, `EnvironmentCube` and `ReflectionProbes` came
+off it, once the layer moved storage views round each dispatch. `MipDraws` can draw the mips of a
+layer texture, which the environment's cubes use, and the finish pass takes the window's resource
+table instead of its raw set.
+In stage 1g5i `ReflectionCaptureCube` came off it: the capture cube and its depth are layer textures,
+drawn through views from `CubeViews.Of` as the light probes' faces are, so the layer moves them
+to drawing, round the sky fill and through the mips, and the cube no longer moves them by hand.
+In stage 1g5j `MirrorTargets` came off it: the mirror's picture and depth are layer textures, which
+rest ready to sample from the start, so a frame without a mirror no longer lays them out by hand.
+In stage 1g5k `MipDraws`, `TransparentPass`, `TransparentTargets` and `ProbeDebugPass` came off it:
+glass and the probe spheres draw straight to Hdr and depth, which the layer moves, and glass's copy
+of Hdr is drawn from Hdr's layer view, so `MipDraws` only draws layer textures now.
+In stage 1g5l `SkySh`, `ProbeFaces`, `LitCaptureGroup` and `DescriptorKit` came off it: they only
+named Vulkan for raw handles no pass of theirs needed. The kit's raw handles moved to `KitHandles`,
+which stays Vulkan for the probe tracer, the trace debug view and the probe test hooks, and the baker
+finds the probe faces' image from `ProbeFaces.Color` itself.
+In stage 1g5m `GpuTexture` came off it: it no longer keeps its image and view handles, and the
+bindless table, the one reader of them, takes the view's handle from the bridge.
+In stage 1g5n `SceneList` and `SceneDraws` came off it: the probe captures' multiview pipeline is
+made by the layer, with `RenderPipelineDescription.Views`, so the list no longer builds one by hand,
+and the bakers' texel draw turns `SceneDraws.Reading` into Vulkan's vertex input itself.
+In stage 1g5o `RenderTarget` came off it: it is a texture of the layer alone, the bakers and the grass
+make their images as a `RawTarget`, and the stages that still move a target by hand fetch its image
+and view handles through `TargetHandles`, which stays Vulkan-only.
+In stage 1g5p `LightingStage`, `BloomPass`, `PaintPass` and `ProbeSunShadow` came off it: each moved a
+target it might skip into the layout to sample, which the layer already does when it makes a target.
+In stage 1g5q `OpaqueStage` came off it: the G-buffer's draws, the decals and the grass blades draw
+to the targets' own ids, so the layer moves them in and back out to sampling for each pass, and the
+normals are copied for the decals with `CommandList.Copy`.
+In stage 1g5r `BlendStage` and `FrameRecorder` came off it: depth no longer goes back to read-only after glass
+(or after the traced view), since only the groups glass and particles sample inside their pass name
+`GroupImageUse.Depth`, and every pass after samples depth where the layer leaves it resting, FSR included.
+In stage 1g5s `GrassPipelines` and `GrassTargets` came off it: the grass's group is a layout and bind groups of the layer,
+and its ground maps are textures of the layer, so nothing of the grass names Vulkan. `PassStages`, which nothing used, is gone.
+In stage 1g5t `SkyAtmosphere` and `EnvironmentMap` came off it: the sky's tables no longer go to `General` by hand, since the layer
+rests a texture only compute writes there when it makes it, and the environment's sampler is the layer's, so the bakers and the
+probes take its raw handle through the bridge and the kit.
+In stage 1g5u `ProbeCubes` came off it: the array is made with `TextureUsage.Sampled`, so it rests ready to sample with no
+raw layout, and it grows by a layer copy recorded like a frame.
+In stage 1g5v `ProbeVolume` came off it: the work the ray-traced probes and the bake record with raw command buffers, the
+barrier before the traces, the bake's fold and the staging read-back, moved to `ProbeVolumeTraces`, which stays Vulkan-only.
+`LightProbes` came off it last: it points the trace pass at the atlases and records the traces through the same
+file. With that the list was empty, so it is gone, and every file outside the Vulkan-only ones uses the layer.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5236,11 +5310,11 @@ The instanced passes draw this way: the debug lines, the grid overlays, the over
 decals, the probe debug view's spheres and the lens flare's quads. Each keeps its instances in
 `FrameBuffers`, one buffer the CPU writes for each frame in flight (see "Buffers the CPU writes
 every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
-The frame's set, the bindless resource table and the flare's visibility set
-are made outside the layer, so their layouts and sets are adopted. Decals draw into
-the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
-`OpaqueStage` and `BlendStage` still move those layouts by hand, so those targets are adopted
-held. Particles draw inside glass's pass, in one back-to-front order with it, so they move with
+The bindless resource table and the flare's visibility set are made outside the layer, so
+their layouts and sets are adopted. Decals draw into
+the G-buffer's base colour and normals while `OpaqueStage` still moves those layouts by hand,
+so those targets are adopted held. The probe spheres draw into Hdr and writable depth through
+the layer's own views. Particles draw inside glass's pass, in one back-to-front order with it, so they move with
 glass.
 
 Scene draws record into a `CommandList` too. Each `Mesh` adopts its vertex and index buffers
@@ -5260,17 +5334,19 @@ its solid and depth-drawn variants are the same shader with `Overrides = [0]`, t
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
 probe captures add 16 bytes for the probe. The layer builds its pipelines through
-`PipelineFactory`, so live shader reload still reaches them. The one thing it can't make is the
-captures' multiview pipeline, which draws six faces at once; WebGPU has no multiview, so
-`SceneList.Adopt` builds that one by hand on a layout of the list's groups and adopts it, and
-without multiview, as in the browser, the captures' face-a-pass pipelines are made by the
-layer. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
+`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws six faces at once, is
+made by the layer too: `RenderPipelineDescription.Views` says how many layers each draw renders
+to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
+in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
 fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
 
-The shadows begin and end their passes through the layer, depth alone. Each cascade's layer
-and the atlas are adopted held, because `SunShadows` and `LightShadowTiles` move them by hand
-around the grass and the other cascades, and the light probes' sun map is adopted as an
-ordinary target, so the layer moves it and leaves it ready to sample. The atlas is one pass:
+The shadows begin and end their passes through the layer, depth alone. The cascades' maps, the
+atlas and the light probes' sun map are made by the layer, so it moves each pass's target to
+drawing and leaves it ready to sample: each cascade draws into its layer's view, cleared, and the
+grass loads it again, and the atlas is loaded so the tiles not drawn again keep their depths.
+When no sun casts, or no tile is drawn again, nothing is moved, since they rest ready to sample
+from when they were made. Until stage 1g5e they were adopted held and `SunShadows` and
+`LightShadowTiles` moved them by hand. The atlas is one pass:
 each redrawn tile sets its viewport and scissor and is cleared by drawing `depth_clear.vert`, a
 fullscreen triangle at the far plane with compare `Always`, since WebGPU has no way to clear
 part of a target. The grass's blades begin their own pass over each of the nearer
@@ -5278,15 +5354,15 @@ cascades, loading it, through `ShadowPass.Cascade`. A pass that loads a held tar
 with a barrier from drawn colour and depth to the attachments' reads and writes, since a held
 target gets no moves that would order it after the pass that drew it, and WebGPU orders them.
 The mirror begins its pass through the layer
-too, with its two layers and its depth adopted held: `MirrorTargets` moves them to drawing
-first and back to resting after, since two views of one image are drawn at once, and then
-`MipDraws` halves them. Glass and particles begin their pass through the layer over Hdr and
-read-only depth, both held, with one list for each run between the copies of the scene, which
+too. Its two layers and its depth are layer textures, and the pass moves just the first mip of
+each layer it draws, so two views of one texture are drawn at once, and then `MipDraws` halves
+them. Glass and particles begin their pass through the layer over Hdr and
+read-only depth, the layer's own views, which it moves to drawing and back, with one list for each run between the copies of the scene, which
 `MipDraws` draws between plays. Their layouts differ, so each sets every group it reads through the layer
 whenever the kind of draw changes, and glass forgets the pipeline, mesh and materials it had
-bound. The G-buffer begins its pass through the layer, its targets adopted held by
-`GBufferTargets` since the opaque stage moves them, and the blades begin theirs over the same
-targets. The light and reflection probes' captures begin their passes through the layer too,
+bound. The G-buffer begins its pass through the layer over its targets' own ids, in
+`GBufferTargets`, and the blades and the decals begin theirs over the same targets, keeping what
+they hold. The light and reflection probes' captures begin their passes through the layer too,
 in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
 pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
 with nothing set. The light probes' faces and depth are layer textures, a view a cube or a
@@ -5316,7 +5392,12 @@ taps and the light clusters run this way, and the barriers they placed are gone.
 gained a barrier before them they didn't have, which costs little at one dispatch a frame.
 `GroupImage` says how a group uses each image with a `GroupImageUse`: `Sampled`, `Depth` for
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
-`Written` for a storage image the shader writes. Paint's half-size picture rests in `General`
+`Written` for a storage image the shader writes. A `Written` view is bound as it is, with no alias. When the
+layer made its texture to rest anywhere but `General`, such as a cube a compute shader fills and
+later passes sample, the bind group records the view, and each dispatch that sets the group moves
+that mip and those layers to `General` before it and back after it, keeping what they hold. So
+`CubeShader`, the environment cubes and the reflection probes' blur place no moves of their own. A
+view adopted without its image is bound as `General`, and its owner moves it. Paint's half-size picture rests in `General`
 from the moment it is made, so the filter writes it and the composite samples it without a
 move. The exposure meter's buffer and the flare's are made by the layer, and so are their groups,
 which the tonemap, FSR and the flare's draw bind beside their own.
@@ -5342,9 +5423,10 @@ blend and invalidate moved after them. A sampler can read between mips now, with
 `ImageGroup.Make` takes buffers too, by their block's name, so the probe passes bind the staging
 slots and ids `ProbeVolumeAtlases` makes. The sky fill and the fold read only the sky's sharpest
 level, so they use a plain linear sampler. Their own barriers are gone, but three stay:
-`ProbeVolume.BeginTraces` before `ProbeTracePass`, which still records outside the layer and
+`ProbeVolumeTraces.BeginTraces` before `ProbeTracePass`, which still records outside the layer and
 writes the staging slots, the barrier before `RecordBlend` updates the ids with
-`CmdUpdateBuffer`, and the one before the baker copies the staging slots back. The reflection
+`CmdUpdateBuffer`, and the one before the baker copies the staging slots back. Stage 1g5f
+retired the second: the ids are written in place now, into the frame's own buffer. The reflection
 capture's layout moves stay hand-recorded: it is drawn into as six layers at once and filled
 in `General` by compute, then handed to `MipDraws` resting. `probe_sample.comp` and the
 probe test hooks stay on Vulkan, as only tests run them.
@@ -5370,7 +5452,9 @@ can't tell the two apart.
 
 A render target or storage texture is moved to its resting layout as it is made, with
 `SubmitAndWait`, so a pass can sample one nothing has drawn to yet: `ShaderReadOnlyOptimal`, or
-`General` when it is storage but not a render target. The wait is its own submit, so depth of
+`General` when it is storage but neither a render target nor `TextureUsage.Sampled`. `Sampled` is for a
+storage texture that shaders mostly sample, such as the reflection probes' cubes, which the blur writes a level of at a
+time: it rests ready to sample, and a group that writes it moves it to `General` and back. The wait is its own submit, so depth of
 field can still make its layers while a frame is being recorded. Any other texture is only ever
 filled by writes, and waiting would stall a game that makes textures during play, so its first
 move waits in `VulkanWrites` and rides the next recording, ahead of its writes.
@@ -5382,7 +5466,12 @@ cube view of more than six layers is a cube array, as the reflection probes' `Pr
 A texture made with `TextureDescription.Volume` is a 3D texture whose `Layers` are its slices,
 as WebGPU's `3d` dimension is: the volumetric fog's grids, the clouds' noise and the colour
 tables (`CellVolume`). Its one view is all of it, so a view that picks slices or asks for an
-array or a cube throws. A `TextureWrite`'s `Layer` is the slice it fills.
+array or a cube throws. A `TextureWrite`'s `Layer` is the slice it fills, and a `TextureCopy`'s
+`FirstLayer` and `Layers` are the slices it copies out. A `CellVolume` made cleared takes its
+colour as a `Vector4`, like a pass's `ColorTarget.Clear`, and is cleared by writing that colour
+into every slice, since WebGPU can only clear a texture by drawing into it. Its `Texture` can be
+copied out of, which is how its test reads the cells back. The volumetric fog's `FogGrid.Result`
+is the view of the volume the frame reads.
 
 `Bridge.CreateTexture(description, rests)` makes a texture that rests in a layout other than
 its usage gives, and places it at once. The reflection probes' cube array is storage, which the
@@ -5479,7 +5568,7 @@ tables, the bakes' buffers and their readbacks are still Vulkan buffers.
 
 A buffer made with `BufferUsage.CpuReads` is one the CPU reads, and it is made with
 `CopyDestination` and nothing else, as WebGPU's `MAP_READ` goes only with `COPY_DST`. Work copies
-into it with `CommandList.CopyToBuffer`, from a buffer or from a `TextureCopy` (a texture's mip, a
+into it with `CommandList.Copy`, from a buffer or from a `TextureCopy` (a texture's mip, a
 rectangle and a run of layers) with `bytesPerRow`, which must be a multiple of 256 for more than
 one row, as `copyTextureToBuffer` asks. `GpuDevice.Read(id, bytes)` asks for the bytes as
 they are once the frame being recorded has run and returns false; later calls return false until
@@ -5487,6 +5576,10 @@ they are there, then true with the bytes, which ends the read. A copy into the b
 that asked is fine, but once that frame is submitted, a copy into it throws until the read ends,
 since on the web the buffer is being mapped. Each copy's barrier makes the bytes visible to the
 host too.
+
+Work copies one texture into another with `CommandList.Copy(source, destination)`, two
+`TextureCopy`s of the same size, as `copyTextureToTexture` does. On Vulkan both move out of their
+resting layouts for the copy and back. Volumes can't be copied this way yet.
 
 On Vulkan the buffer is mapped for its whole life, and `VulkanReads` keeps the reads. The frame's
 submit calls `Bridge.Submitted(slot, fence)`, which tags the reads asked for with that frame's slot
@@ -5510,34 +5603,33 @@ and the bake pool call `Bridge.DropWrites` (through `GpuTexture.DropWrites`) as 
 dying, so no later frame copies into it. WebGPU needs no such call: its `destroy` is already
 deferred, and drops what was queued for it.
 
-`GpuTexture` holds a layer texture and its whole view, and keeps their Vulkan handles for the
-bindless table until it moves to the layer.
+`GpuTexture` holds a layer texture and its whole view, and no Vulkan handles: the bindless
+table asks the bridge for the view's handle when it writes a slot.
 
-`RenderTarget` is made this way from a `TextureUsage`, and keeps its Vulkan handles for code
-that isn't on the layer yet beside `Id`, the whole view, and `LayerIds`, one per layer. The
+`RenderTarget` is made this way from a `TextureUsage`, and holds only layer ids:
+`Texture`, `Id`, the whole view, and `LayerIds`, one per layer. The
 G-buffer's, the occlusion's and the picture's targets, bloom's chain, depth of field's layers,
 FSR's inputs, the flare's target and the probes' sun shadow are made through the layer, and
-each pass draws to the target's id at the view's own size. The baker's targets still use the
-raw constructor, because bakes run on background threads and the layer's tables aren't safe
-to share between threads. So do the grass, the mirror, the reflection capture's cube, the
-sky's tables, the shadow atlas and cascades and paint's filtered image, until the passes that
-make them move. `Renderer.Dispose` lets go of the frame's targets before the layer, which
+each pass draws to the target's id at the view's own size. The baker's targets are a `RawTarget`
+instead, because bakes run on background threads and the layer's tables aren't safe
+to share between threads. So is the grass, until its pass moves.
+`Renderer.Dispose` lets go of the frame's targets before the layer, which
 destroys any texture still alive.
 
 ### Mips by drawing
 
 WebGPU has no blits, so every mip chain outside baking is drawn instead, by `MipDraws`. It
-adopts one 2D view of each mip of each layer, and each pass draws a mip with `mip_down.frag`,
+makes one 2D view of each mip of each layer of a layer texture, and each pass draws a mip with `mip_down.frag`,
 which samples the mip above it linearly at the pixel's centre. That weighs the texels exactly
 as a linear blit does: at even sizes the sample lands between four texels and averages them,
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
 step of 8 bits).
-An `AdoptedView` carries the `Mip` and `Layer` it covers, and a pass moves only those, so one
-pass draws a mip while the mip above rests ready to be sampled. Given a view to copy from,
+A view covers one mip and layer, and a pass moves only those, so one pass draws a mip while
+the mip above rests ready to be sampled. Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
-as the glass copy of HDR does. The sharpest mip must rest ready to sample before `Play`, so
-each user moves it there by hand from where it was drawn: the mirror from drawing, and the
-reflection capture and the environment cubes from compute's `General`.
+as the glass copy of HDR does from Hdr's own view. The glass copy, the environment cubes, the
+reflection capture and the mirror are all layer textures, and the layer leaves their sharpest mip ready to sample after the
+pass or dispatch that wrote it.
 
 `CreateSampler` hands back the sampler it made before for the same description. The layer has
 no way to destroy a sampler, and the glass copy's `MipDraws` is made again each resize.
@@ -5589,6 +5681,82 @@ the capture with that frame slot. When a later frame waits on that slot's fence,
 `FramePresenter` calls `Collect`, which turns the BGRA bytes to RGBA, opaque, and makes the
 capture ready. `Renderer.Capture` is the same request, then `WaitIdle` and `Collect`. If the
 window changed size during that frame, so nothing was drawn, it throws.
+
+### Shaders for the web
+
+The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
+compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
+samplers with `spirv-opt --split-combined-image-sampler --resolve-binding-conflicts`, as WGSL keeps
+textures and samplers apart, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
+naga. The `.wgsl` files land in `obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
+because browsers refuse a derivative or an implicit-lod sample after a branch that isn't uniform, and
+Vulkan allows it.
+
+The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
+`hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
+does. glslc compiles without optimizing so the split SPIR-V keeps every name, and that is kept
+beside the WGSL as `<shader>.layout.spv`, the web layout `ShaderLayout` reads. Optimizing after the
+split keeps the numbers and drops only the bindings the code never reads.
+
+A shader that declares samplers of its own beside combined ones trips a bug in the split: it gives
+the new variables the pointer types the shader's own samplers made, which glslang wrote further
+down, so the result uses ids before it defines them and naga rejects it. The `MoveSplitSamplers`
+task in `Shaders.targets` moves each such variable to just before the first function, which
+changes no binding or name.
+
+`WebShaderLayoutTests` checks every web layout against WebGPU's default limits, which every
+browser gives: 4 groups, and a stage may bind 16 sampled textures, 16 samplers, 8 storage buffers,
+4 storage textures and 12 uniform buffers and write 8 colour targets. WebGPU has no arrays of
+bindings, images bound with their sampler or acceleration structures either. The shaders that read
+the material set break the array rule until they bind one material's textures a group, and the
+test names them in a list that only shrinks. Where naga isn't installed there are no web layouts
+and the test checks nothing.
+
+`lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
+bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
+Desktop browsers give 48 or more; a phone that gives only 16 can't light a frame. Samplers stay at
+16 everywhere, so on the web `lighting.frag` shares three: `nearestSampler`, `mipSampler` and
+`shadowSampler`, declared at set 1, bindings 19 to 21 before the split numbers them again, like the kit's `Nearest`, `Mip` and `Shadow`. Each
+texture read straight from `main` or its own helpers is declared as `<name>_image` and a `#define`
+builds its sampler where it's read, as `sampler2D(baseColorMetallicTexture_image, nearestSampler)`.
+A texture handed to a shared function stays combined, because GLSL only takes a built sampler at
+the point of use, so those the split pulls apart: 15 samplers in all. The toon ramps are layers of
+one `texture2DArray` at set 2, binding 0 on the web, rather than entries of the material table,
+and the drawn bake's two probe atlases sit at set 2, bindings 2 and 3, which the includer names
+with `BAKED_PROBE_SET`, `BAKED_PROBE_BINDING` and `BAKED_PROBE_SAMPLER` before `soft_light.glsl`.
+
+
+In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
+`-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
+A game built from the Super package leaves it off, as games can't run in a browser yet. Windows CI installs naga, so a
+shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
+shaders a browser never runs: light is baked on the desktop and ships with the game, so every
+`bake_` shader stays there, the traced probes need ray queries, and
+`probe_capture.vert` draws all six faces at once with multiview, where the web captures with
+`probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet. `WebShaderUnoptimized` lists the
+ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
+makes it, which naga rejects.
+
+The shared shaders are written so both targets take them:
+
+- `numbers.glsl` tests for NaN and infinity by the float's bits, since WGSL has no `isnan` or
+  `isinf`.
+- Storage buffers are never `writeonly`, as WGSL storage is read or read-write.
+- Matrices go between stages and into vertex input as four `vec4` columns, as in `decal.vert`.
+- `findLSB` takes an `int`, because naga gives `findLSB` of a `uint` a `uint`, which an `int`
+  can't be added to.
+- `cloud_noise.glsl` writes out the remainder that wraps a cell, because naga turns a signed `%`
+  into a float `floor`, which WGSL rejects for integers.
+- Constants are declared `layout(CONSTANTS) uniform` with `constants.glsl` included. That is
+  push constants on the desktop and a uniform block at group 3, binding 0 on the web
+  (`ShaderLayout.WebConstantsGroup`), as WebGPU has no push constants. The block lays out by
+  std140 on the web and std430 on the desktop, which differ only for arrays of scalars or `vec2`s,
+  so constants hold none. `WebConstantsTests` checks that every web block puts each member where
+  the desktop's push constants do, so the same bytes fill both.
+- Every invocation of a workgroup reaches every `barrier()`, as WGSL only allows a barrier in
+  uniform control flow, and browsers count a branch on a built-in such as `gl_WorkGroupID` or on a
+  shared value as not uniform. A shader that has nothing to do keeps going to its last barrier
+  with its work guarded, then returns, as `paint_filter.comp` and `probe_blend.comp` do.
 
 ## Resource lifetime
 
@@ -6055,7 +6223,7 @@ exists. `CheckProbes` checks the probes: the two atlases and the grid come all o
 grid's spacing and corners are finite and the spacing above 0, it holds at most
 `BakeFiles.MaxSpaceProbes`, and each atlas is as wide as the bake's 64 columns of tiles
 (`BakedProbeAtlas.IrradianceAtlasSize`, `DepthAtlasSize`) and tall enough for a row of tiles per 64
-probes, so `bakedProbeIrradiance` in `probes.glsl` finds every probe's tile. Each page becomes a one-level linear texture with clamped edges, three a page
+probes, so `bakedProbeIrradiance` in `soft_light.glsl` finds every probe's tile. Each page becomes a one-level linear texture with clamped edges, three a page
 (irradiance, direction, mask, a missing mask as -1), and each draw's `LightmapRect` becomes a
 `GpuLightmapRect` keyed by bake id: the rect's scale and offset and the three texture indices. The instance buffer
 adds the copy's relit chunk, or -1 (see [Relighting a chunk](#relighting-a-chunk)).
@@ -6195,7 +6363,7 @@ table (set 2 binding 0, which the lighting pass binds for the materials) rather 
 group bindings, because the lighting group is made again only while the GPU is idle, and a bake
 loaded or dropped would have to wait for the GPU to remake it.
 
-`probes.glsl`'s `bakedProbeIrradiance` reads a bake's atlases with the same weights as the live
+`soft_light.glsl`'s `bakedProbeIrradiance` reads a bake's atlases with the same weights as the live
 `probeSum` (facing, visibility from the depth moments, trilinear, and no probe inside a wall), but
 from 2D textures laid out in `BakedProbeAtlas.Columns` (64) columns rather than the live atlas
 layers. It reads at level 0 with `textureLod`: the material table's sampler filters

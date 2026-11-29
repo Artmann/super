@@ -13,7 +13,8 @@ layout(location = 2) in vec3 inShape;        // x: rotation in radians; y: varia
 layout(set = 1, binding = 1) uniform sampler2DArrayShadow shadowCompareTexture;
 
 // Must match ParticlePass.CameraConstants.
-layout(push_constant) uniform Camera {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Camera {
     vec4 right;
     vec4 up;
     vec4 forward;

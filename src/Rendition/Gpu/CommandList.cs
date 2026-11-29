@@ -21,6 +21,7 @@ internal enum Command
     CopyBuffer,
     WriteTimestamp,
     CopyTextureToBuffer,
+    CopyTextureToTexture,
 }
 
 /// <summary>
@@ -156,9 +157,9 @@ internal sealed class CommandList
     /// is how a list resets what a dispatch counts into: from a buffer that holds the starting values. It is also how
     /// a buffer the GPU uses reaches one the CPU reads.
     /// </summary>
-    public void CopyToBuffer(BufferId source, int sourceOffset, BufferId destination, int destinationOffset, int size)
+    public void Copy(BufferId source, int sourceOffset, BufferId destination, int destinationOffset, int size)
     {
-        _words.Require(PassKind.None, "CopyToBuffer was called inside a pass; copy between passes.");
+        _words.Require(PassKind.None, "Copy was called inside a pass; copy between passes.");
         _words.Write(Command.CopyBuffer, [source.Value, sourceOffset, destination.Value, destinationOffset, size]);
     }
 
@@ -169,9 +170,9 @@ internal sealed class CommandList
     /// A copy of more than one row or layer puts its rows a multiple of 256 bytes apart, as WebGPU asks. The texture is
     /// made with <see cref="TextureUsage.CopySource"/>.
     /// </summary>
-    public void CopyToBuffer(in TextureCopy copy, BufferId destination, int destinationOffset, int bytesPerRow)
+    public void Copy(in TextureCopy copy, BufferId destination, int destinationOffset, int bytesPerRow)
     {
-        _words.Require(PassKind.None, "CopyToBuffer was called inside a pass; copy between passes.");
+        _words.Require(PassKind.None, "Copy was called inside a pass; copy between passes.");
         if ((copy.Height > 1 || copy.Layers > 1) && bytesPerRow % 256 != 0)
         {
             throw new ArgumentException(
@@ -181,6 +182,26 @@ internal sealed class CommandList
         _words.Write(Command.CopyTextureToBuffer, [
             copy.Texture.Value, copy.Mip, copy.X, copy.Y, copy.Width, copy.Height, copy.FirstLayer, copy.Layers,
             destination.Value, destinationOffset, bytesPerRow]);
+    }
+
+    /// <summary>
+    /// Copies the texels <paramref name="source"/> picks into the place <paramref name="destination"/> picks, between
+    /// passes, as WebGPU's <c>copyTextureToTexture</c> does. Both pick the same size, the textures share a format, and
+    /// they are made with <see cref="TextureUsage.CopySource"/> and <see cref="TextureUsage.CopyDestination"/>.
+    /// </summary>
+    public void Copy(in TextureCopy source, in TextureCopy destination)
+    {
+        _words.Require(PassKind.None, "Copy was called inside a pass; copy between passes.");
+        if (source.Width != destination.Width || source.Height != destination.Height || source.Layers != destination.Layers)
+        {
+            throw new ArgumentException(
+                $"A texture copy moves the same size it takes, as WebGPU's does: {source.Width} by {source.Height} by {source.Layers} " +
+                $"into {destination.Width} by {destination.Height} by {destination.Layers}.", nameof(destination));
+        }
+
+        _words.Write(Command.CopyTextureToTexture, [
+            source.Texture.Value, source.Mip, source.X, source.Y, source.Width, source.Height, source.FirstLayer, source.Layers,
+            destination.Texture.Value, destination.Mip, destination.X, destination.Y, destination.FirstLayer]);
     }
 
     /// <summary>Sets <paramref name="size"/> bytes of <paramref name="buffer"/> from <paramref name="offset"/> to zero, between passes, as WebGPU's <c>clearBuffer</c> does.</summary>

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -20,7 +19,7 @@ internal sealed class LensFlarePass : IDisposable
     private int _slot;
     private float _aspect = 1f;
 
-    public LensFlarePass(VulkanGpu gpu, SamplerId depthSampler, Extent2D display)
+    public LensFlarePass(VulkanGpu gpu, SamplerId depthSampler, GpuExtent display)
     {
         _visibility = new LensFlareVisibility(gpu, depthSampler);
         _draw = new LensFlareDraw(gpu, _visibility.Layout, display);
@@ -37,7 +36,7 @@ internal sealed class LensFlarePass : IDisposable
     /// with the switch off, the intensity 0 or no light on screen. The quads go to the GPU in <see cref="Record"/>, once
     /// the slot's last frame is done with its buffer.
     /// </summary>
-    public void Take(in FrameView view, RenderEffects off, Vector4 fog, (int Slot, bool HistoryReady, Extent2D Scene) frame)
+    public void Take(in FrameView view, RenderEffects off, Vector4 fog, (int Slot, bool HistoryReady, GpuExtent Scene) frame)
     {
         _slot = frame.Slot;
         SourceCount = 0;
@@ -66,7 +65,7 @@ internal sealed class LensFlarePass : IDisposable
     public void SetClouds(ViewId picture) => _visibility.SetClouds(picture);
 
     /// <summary>Makes the target for a picture of a new size. Only call it while no frame in flight uses it.</summary>
-    public void Resize(Extent2D display) => _draw.Resize(display);
+    public void Resize(GpuExtent display) => _draw.Resize(display);
 
     /// <summary>
     /// Works out how much of each light is seen and draws the flare, with the scene's depth read-only. Skipped, the

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -12,17 +11,17 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class FinishPass : IDisposable
 {
-    private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _pass;
     private readonly ImageGroup _sources;
+    private readonly BindGroupId _resources;
 
-    public FinishPass(VulkanGpu gpu, DescriptorKit kit, (GpuFormat Format, DescriptorSetLayout Resources) window)
+    public FinishPass(VulkanGpu gpu, DescriptorKit kit, (GpuFormat Format, ResourceTable Resources) window)
     {
-        _gpu = gpu;
+        _resources = gpu.Bridge.Adopt(window.Resources.Set);
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from finish.frag; the frame's set and the window's resources are lent.
         _pass = new FullscreenPass(gpu, "finish.frag", [window.Format],
-            layouts: [kit.FrameGroup, default, gpu.Bridge.Adopt(window.Resources)]);
+            layouts: [kit.FrameGroup, default, gpu.Bridge.Adopt(window.Resources.Layout)]);
     }
 
     /// <summary>
@@ -37,10 +36,10 @@ internal sealed class FinishPass : IDisposable
     /// the window's resources.
     /// </summary>
     public void Record(
-        CommandList list, ViewId surface, (DescriptorSet Frame, DescriptorSet Resources) sets, ReadOnlySpan<byte> constants)
+        CommandList list, ViewId surface, BindGroupId frameSet, ReadOnlySpan<byte> constants)
     {
         _pass.Record(list, [new ColorTarget(surface, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, _gpu.Bridge.Adopt(sets.Resources)], constants);
+            [frameSet, _sources.Id, _resources], constants);
     }
 
     public void Dispose()

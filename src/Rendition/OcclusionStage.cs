@@ -3,8 +3,6 @@ using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
@@ -14,9 +12,6 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class OcclusionStage : IDisposable
 {
-    private readonly Vk _api;
-    private readonly VulkanGpu _gpu;
-    private readonly HistoryCopier _copier;
     private readonly FullscreenPass _aoPass;
     private readonly FullscreenPass _aoSteadyPass;
     private readonly FullscreenPass _aoBlurPass;
@@ -25,21 +20,17 @@ internal sealed unsafe class OcclusionStage : IDisposable
     // The trace's images, the average's, and the blur's: across from the trace or the average, then down.
     private readonly ImageGroup[] _groups;
 
-    public OcclusionStage((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, HistoryCopier copier)
+    public OcclusionStage(VulkanGpu gpu, DescriptorKit kit)
     {
-        var (context, gpu) = device;
-        _api = context.Api;
-        _gpu = gpu;
-        _copier = copier;
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _groups = [.. Enumerable.Range(0, (int)Group.Count).Select(_ => new ImageGroup(gpu, nearest))];
 
         // Group 1 is each pass's own, laid out from its shader; the frame's set is lent.
         ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, default];
-        _aoPass = new FullscreenPass(gpu, "ao.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], layouts: layouts);
-        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [Format(GBuffer.AoFormat), Format(GBuffer.BounceFormat)], layouts: layouts);
-        _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [Format(GBuffer.AoSteadyFormat), Format(GBuffer.AoSteadyFormat)], layouts: layouts);
+        _aoPass = new FullscreenPass(gpu, "ao.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: layouts);
+        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: layouts);
+        _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [GBuffer.AoSteadyFormat, GBuffer.AoSteadyFormat], layouts: layouts);
     }
 
     private enum Group
@@ -57,20 +48,19 @@ internal sealed unsafe class OcclusionStage : IDisposable
     /// frame's picture, and takes their grain away, as two timed passes: the trace, and then the average over the last
     /// frames and the blur. Left out, the lighting pass reads neither, but it still binds the targets.
     /// </summary>
-    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var occlusion = targets.Occlusion;
         if (off.HasFlag(RenderEffects.AmbientOcclusion))
         {
             occlusion.HistoryReady = false;
-            MakeReadable(list, occlusion.AoBlurred.Image, occlusion.BounceBlurred.Image);
             timer.Mark(list);
             timer.Mark(list);
             return;
         }
 
         int scale = occlusion.Resolution == OcclusionResolution.Full ? 1 : 2;
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
@@ -100,30 +90,14 @@ internal sealed unsafe class OcclusionStage : IDisposable
     /// </summary>
     private void RecordAverage(CommandList list, OcclusionTargets occlusion, BindGroupId frame, int scale)
     {
-        if (!occlusion.HistoryReady)
-        {
-            // The pass binds the history even before there is any.
-            MakeReadable(list, occlusion.AoHistory.Image, occlusion.BounceHistory.Image);
-        }
-
         var extent = occlusion.Extent;
         var steady = new AoSteadyConstants(scale, occlusion.HistoryReady ? 1 : 0);
         _aoSteadyPass.Record(list, [new ColorTarget(occlusion.AoSteady.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.BounceSteady.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Steady].Id], new ReadOnlySpan<byte>(&steady, sizeof(AoSteadyConstants)));
 
         // The layer leaves the average ready to sample.
-        _copier.RecordCopy(_gpu.Native(list), occlusion.AoSteady.Image, occlusion.AoHistory.Image, extent);
-        _copier.RecordCopy(_gpu.Native(list), occlusion.BounceSteady.Image, occlusion.BounceHistory.Image, extent);
-    }
-
-    /// <summary>Lets a pass sample an occlusion and a bounce image nothing has drawn, whatever they held.</summary>
-    private void MakeReadable(CommandList list, Image occlusion, Image bounce)
-    {
-        foreach (var image in (ReadOnlySpan<Image>)[occlusion, bounce])
-        {
-            _api.Transition(_gpu.Native(list), new ImageTransition(image, ImageAspectFlags.ColorBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (SampledStage, SampledAccess), (SampledStage, SampledAccess));
-        }
+        HistoryCopier.Record(list, occlusion.AoSteady, occlusion.AoHistory, extent);
+        HistoryCopier.Record(list, occlusion.BounceSteady, occlusion.BounceHistory, extent);
     }
 
     /// <summary>
@@ -182,8 +156,6 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _aoSteadyPass.Dispose();
         _aoPass.Dispose();
     }
-
-    private static GpuFormat Format(Format format) => VulkanFormats.ToGpu(format);
 
     /// <summary>ao_blur.frag's constants: one pixel along the way a pass blurs, and screen pixels per pixel of occlusion.</summary>
     [StructLayout(LayoutKind.Sequential)]

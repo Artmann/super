@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -9,7 +10,7 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed unsafe class BindlessSlots : IDisposable
 {
-    private readonly VulkanContext _context;
+    private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
     private readonly (DescriptorSet Set, uint Binding) _target;
     private readonly (Sampler Repeat, Sampler Clamp) _samplers;
     private readonly string _what;
@@ -22,10 +23,10 @@ internal sealed unsafe class BindlessSlots : IDisposable
     /// error a full binding throws, such as "textures".
     /// </summary>
     public BindlessSlots(
-        VulkanContext context, (DescriptorSet Set, uint Binding) target, int capacity, (Sampler Repeat, Sampler Clamp) samplers,
+        (VulkanContext Context, VulkanGpu Gpu) device, (DescriptorSet Set, uint Binding) target, int capacity, (Sampler Repeat, Sampler Clamp) samplers,
         string what)
     {
-        _context = context;
+        _device = device;
         _target = target;
         _samplers = samplers;
         _what = what;
@@ -120,9 +121,9 @@ internal sealed unsafe class BindlessSlots : IDisposable
     private void Write(int slot, GpuTexture texture, bool clampEdges)
     {
         var imageInfo = new DescriptorImageInfo(
-            clampEdges ? _samplers.Clamp : _samplers.Repeat, texture.View, ImageLayout.ShaderReadOnlyOptimal);
+            clampEdges ? _samplers.Clamp : _samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView), ImageLayout.ShaderReadOnlyOptimal);
         var write = Descriptors.ImageWrite(_target.Set, _target.Binding, DescriptorType.CombinedImageSampler, &imageInfo);
         write.DstArrayElement = (uint)slot;
-        _context.Api.UpdateDescriptorSets(_context.Device, 1, &write, 0, null);
+        _device.Context.Api.UpdateDescriptorSets(_device.Context.Device, 1, &write, 0, null);
     }
 }

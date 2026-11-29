@@ -24,18 +24,27 @@ internal sealed class VulkanBridge(
     /// </summary>
     public TextureId CreateTexture(in TextureDescription description, ImageLayout rests) => memory.Images.Create(description, rests);
 
+    /// <summary>
+    /// A texture with no storage usage that still rests in the general layout, where storage textures rest, so code that
+    /// binds it with <see cref="GroupImageUse.Stored"/> finds it there whether this GPU can write it or not.
+    /// </summary>
+    public TextureId CreateStored(in TextureDescription description) => memory.Images.Create(description, ImageLayout.General);
+
     /// <summary>The image the layer made for <paramref name="texture"/>, for code that isn't on the layer yet, such as baking.</summary>
     public Image ImageOf(TextureId texture) => memory.Images.TextureOf(texture).Image;
 
     /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
     public ImageView HandleOf(ViewId view) => adopted.Views[view.Value].View;
 
+    /// <summary>The Vulkan set behind <paramref name="group"/>, for passes that still bind sets themselves.</summary>
+    public DescriptorSet HandleOf(BindGroupId group) => made.Groups[group];
+
     /// <summary>
     /// An image view made outside the layer, such as a render target. Its image must rest in
     /// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> between passes, as the layer leaves it. A view only shaders read
     /// can leave out its image and size; drawing to it throws.
     /// </summary>
-    public ViewId Adopt(ImageView view, Image image = default, Extent2D extent = default) =>
+    public ViewId Adopt(ImageView view, Image image = default, GpuExtent extent = default) =>
         new(adopted.Views.Add(new AdoptedView(view, image, extent)));
 
     /// <summary>
@@ -64,15 +73,6 @@ internal sealed class VulkanBridge(
 
     /// <summary>The Vulkan sampler behind <paramref name="sampler"/>, for descriptors written outside the layer.</summary>
     public Sampler HandleOf(SamplerId sampler) => made.Samplers[sampler.Value];
-
-    /// <summary>
-    /// A graphics pipeline the renderer built itself, such as a scene pass's from a surface shader's code or a
-    /// multiview capture's, for command lists to draw with. The layer takes the pipeline and destroys it with
-    /// <see cref="GpuDevice.Destroy(PipelineId)"/>; <paramref name="layout"/> and <paramref name="setLayouts"/> stay lent.
-    /// Constants go to <paramref name="constantStages"/> from offset 0, and live reload still swaps the pipeline under the id.
-    /// </summary>
-    public PipelineId Adopt(LivePipeline pipeline, PipelineLayout layout, DescriptorSetLayout[] setLayouts, ShaderStageFlags constantStages) =>
-        new(made.Pipelines.Add(new VulkanPipeline(pipeline, layout, setLayouts, new bool[setLayouts.Length], [], constantStages) { LayoutLent = true }));
 
     /// <summary>
     /// The Vulkan pipeline <paramref name="pipeline"/> is now, which changes when its shaders are reloaded live, for a

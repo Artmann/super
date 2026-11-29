@@ -42,8 +42,8 @@ internal sealed class ReflectionFilter : IDisposable
 
     /// <summary>
     /// Records the blur of <paramref name="capture"/>, with its mips ready to sample, into each of
-    /// <paramref name="levels"/>, a view of one mip of <paramref name="slot"/>'s cube each, which must be in the general
-    /// layout. A capture or level other than last time's must only come while the GPU is idle.
+    /// <paramref name="levels"/>, a view of one mip of <paramref name="slot"/>'s cube each, which the layer moves to General for its
+    /// dispatch. A capture or level other than last time's must only come while the GPU is idle.
     /// </summary>
     public void Record(CommandList list, int slot, ViewId capture, ReadOnlySpan<ViewId> levels)
     {

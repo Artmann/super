@@ -50,30 +50,22 @@ internal sealed record VulkanShader(string Name, ShaderLayout Layout, ShaderStag
 /// <summary>
 /// A pipeline with the set layouts it was made with. <see cref="Owned"/> says which of them the GPU layer laid out
 /// from the shaders; the rest were lent by a pass that hasn't moved to the layer, and stay that pass's to destroy.
-/// An adopted pipeline, built by the renderer itself, has no shaders the layer read and a <see cref="LayoutLent"/>
-/// layout, which stays its maker's to destroy along with every set layout.
 /// </summary>
 internal sealed record VulkanPipeline(
     LivePipeline Pipeline, PipelineLayout Layout, DescriptorSetLayout[] SetLayouts, bool[] Owned, VulkanShader[] Shaders,
     ShaderStageFlags ConstantStages)
 {
-    /// <summary>Whether the layout was lent by the pipeline's maker, which destroys it.</summary>
-    public bool LayoutLent { get; init; }
-
     /// <summary>The shader errors name: the fragment shader when there is one.</summary>
-    public string Name => Shaders.Length > 0 ? Shaders[^1].Name : "an adopted pipeline";
+    public string Name => Shaders[^1].Name;
 
     public PipelineBindPoint BindPoint =>
-        Shaders.Length > 0 && Shaders[0].Stage == ShaderStageFlags.ComputeBit ? PipelineBindPoint.Compute : PipelineBindPoint.Graphics;
+        Shaders[0].Stage == ShaderStageFlags.ComputeBit ? PipelineBindPoint.Compute : PipelineBindPoint.Graphics;
 
     /// <summary>Destroys the pipeline, its layout and the set layouts the layer made for it, but not lent ones.</summary>
     public unsafe void Destroy(VulkanContext context)
     {
         Pipeline.Destroy();
-        if (!LayoutLent)
-        {
-            context.Api.DestroyPipelineLayout(context.Device, Layout, null);
-        }
+        context.Api.DestroyPipelineLayout(context.Device, Layout, null);
 
         for (int group = 0; group < SetLayouts.Length; group++)
         {
@@ -96,14 +88,20 @@ internal sealed record VulkanPipeline(
 /// moves; a pass draws to a view of several layers once per layer at the same time, through multiview.
 /// </summary>
 internal readonly record struct AdoptedView(
-    ImageView View, Image Image, Extent2D Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
+    ImageView View, Image Image, GpuExtent Extent, bool ReadOnlyDepth = false, bool Held = false, bool Storage = false, uint Mip = 0, uint Layer = 0,
     uint Layers = 1);
 
 /// <summary>A buffer made outside the layer, and how many bytes of it bind groups and clears see.</summary>
 internal readonly record struct AdoptedBuffer(Silk.NET.Vulkan.Buffer Buffer, long Size);
 
-/// <summary>A descriptor set, and the pool it came from when the layer made it. An adopted set has no pool.</summary>
-internal readonly record struct VulkanBindGroup(DescriptorSet Set, DescriptorPool Pool);
+/// <summary>
+/// A descriptor set, the pool it came from when the layer made it, and the storage views it holds of textures that
+/// rest out of General, which each dispatch moves there and back. An adopted set has no pool and moves nothing.
+/// </summary>
+internal readonly record struct VulkanBindGroup(DescriptorSet Set, DescriptorPool Pool, StorageMove[] Moves);
+
+/// <summary>One mip of the layers of an image that rests in <see cref="Resting"/>, which a compute shader writes in General.</summary>
+internal readonly record struct StorageMove(Image Image, ImageLayout Resting, uint Mip, uint Layer, uint Layers);
 
 /// <summary>
 /// Lays out descriptor sets from what the shaders declare, and fills bind groups by binding name. Each bind group
@@ -129,6 +127,9 @@ internal sealed unsafe class VulkanBindGroups(
     private readonly Dictionary<ulong, BindGroupId> _adopted = [];
 
     public DescriptorSet this[BindGroupId group] => _groups[group.Value].Set;
+
+    /// <summary>The storage views <paramref name="group"/> holds that a dispatch moves to General and back.</summary>
+    public StorageMove[] MovesOf(BindGroupId group) => _groups[group.Value].Moves;
 
     /// <summary>The descriptor type for each kind of resource a shader declares.</summary>
     public static DescriptorType TypeOf(ResourceKind kind) => Types[kind];
@@ -249,6 +250,7 @@ internal sealed unsafe class VulkanBindGroups(
         var images = stackalloc DescriptorImageInfo[binds.Length];
         var buffers = stackalloc DescriptorBufferInfo[binds.Length];
         var writes = stackalloc WriteDescriptorSet[binds.Length];
+        var moves = new List<StorageMove>();
         for (int i = 0; i < binds.Length; i++)
         {
             var type = Types[found[i].Kind];
@@ -262,13 +264,33 @@ internal sealed unsafe class VulkanBindGroups(
             {
                 var view = resources.Views[ViewOf(binds[i], maker).Value];
                 var sampler = binds[i].Sampler.Value == 0 ? default : made.Samplers[binds[i].Sampler.Value];
-                images[i] = new DescriptorImageInfo(sampler, view.View, RestingLayout(view));
+                images[i] = new DescriptorImageInfo(sampler, view.View, Described(view, found[i].Kind, moves));
                 writes[i] = Descriptors.ImageWrite(set, (uint)found[i].Binding, type, &images[i]);
             }
         }
 
         context.Api.UpdateDescriptorSets(context.Device, (uint)binds.Length, writes, 0, null);
-        return new BindGroupId(_groups.Add(new VulkanBindGroup(set, pool)));
+        return new BindGroupId(_groups.Add(new VulkanBindGroup(set, pool, [.. moves])));
+    }
+
+    /// <summary>
+    /// The layout <paramref name="view"/>'s descriptor says it is in: where it rests, or General for a storage image a
+    /// shader writes. A storage view of a texture the layer made to rest elsewhere is added to <paramref name="moves"/>,
+    /// for each dispatch to move there and back; one adopted without its image is moved by its owner.
+    /// </summary>
+    private static ImageLayout Described(AdoptedView view, ResourceKind kind, List<StorageMove> moves)
+    {
+        if (kind != ResourceKind.StorageImage || view.Storage)
+        {
+            return RestingLayout(view);
+        }
+
+        if (view.Image.Handle != 0)
+        {
+            moves.Add(new StorageMove(view.Image, RestingLayout(view), view.Mip, view.Layer, view.Layers));
+        }
+
+        return ImageLayout.General;
     }
 
     /// <summary>The layout an adopted view's image rests in, which its descriptors say it is in.</summary>
@@ -315,7 +337,7 @@ internal sealed unsafe class VulkanBindGroups(
     {
         if (!_adopted.TryGetValue(set.Handle, out var id))
         {
-            id = new BindGroupId(_groups.Add(new VulkanBindGroup(set, default)));
+            id = new BindGroupId(_groups.Add(new VulkanBindGroup(set, default, [])));
             _adopted[set.Handle] = id;
         }
 

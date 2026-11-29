@@ -9,7 +9,8 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 6) in vec2 inUv2; // The lightmap's 0 to 1 for this draw's material; the masks read the same set.
 
 // Must match TexelConstants in Baking/Baker.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     mat4 model;
     vec4 rect; // xy scale and zw offset from Uv2 to 0 to 1 on the page: the draw's LightmapRect.
     float chart; // The rectangle's number, from 1, which the filter keeps texels of different rectangles apart by.

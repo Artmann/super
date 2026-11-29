@@ -30,10 +30,9 @@ internal sealed class EnvironmentSky
     /// <param name="weather">The clouds' weather map and its repeating sampler, for the clouds the captures draw.</param>
     public EnvironmentSky((VulkanContext Context, VulkanGpu Gpu) device, FrameRing ring, (SamplerId Repeat, ViewId View) weather)
     {
-        var context = device.Context;
         _device = device;
         _ring = ring;
-        Map = new EnvironmentMap(context, device.Gpu, weather);
+        Map = new EnvironmentMap(device.Gpu, weather);
         Set(new EnvironmentDescription
         {
             Ceiling = new Vector3(0.5f),

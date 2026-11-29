@@ -13,7 +13,7 @@ internal sealed class PreparedBakers((VulkanContext Context, VulkanGpu Gpu) devi
     private Baker? _baker;
 
     /// <summary>The sky a bake lights its area with, as baking reads it outside the GPU layer, and its sampler.</summary>
-    public (ImageView View, Sampler Sampler) Sky => (device.Gpu.Bridge.HandleOf(environment.Sky), environment.Sampler);
+    public (ImageView View, Sampler Sampler) Sky => (device.Gpu.Bridge.HandleOf(environment.Sky), device.Gpu.Bridge.HandleOf(environment.Sampler));
 
     /// <summary>Whether the last bake still holds the baker's pages, so the next can't set up on them yet.</summary>
     public bool PagesClaimed => _baker!.Pages.Claimed;

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -12,13 +11,11 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class SceneList : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly GroupLayoutId[] _groups;
     private readonly int _constantsSize;
     private readonly SceneTarget _target;
     private readonly List<PipelineVariants> _made = [];
-    private PipelineLayout _adoptedLayout;
 
     /// <summary>
     /// Group 0 is the frame's <paramref name="frame"/> and group 1 the materials' <paramref name="resources"/>, which
@@ -26,14 +23,14 @@ internal sealed class SceneList : IDisposable
     /// <paramref name="own"/>, group 2. Draws set <paramref name="constantsSize"/> bytes of constants.
     /// </summary>
     public SceneList(
-        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frame, ResourceTable resources, GroupLayoutId own = default,
+        VulkanGpu gpu, GroupLayoutId frame, ResourceTable resources, GroupLayoutId own = default,
         int constantsSize = SceneDraws.ConstantsSize)
     {
-        (_context, _gpu) = device;
-        var materials = device.Gpu.Bridge.Adopt(resources.Layout);
+        _gpu = gpu;
+        var materials = gpu.Bridge.Adopt(resources.Layout);
         _groups = own.Value == 0 ? [frame, materials] : [frame, materials, own];
         _constantsSize = constantsSize;
-        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(device.Gpu, resources));
+        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(gpu, resources));
     }
 
     /// <summary>Empties the list and returns it, with the materials, to record draws into.</summary>
@@ -43,17 +40,8 @@ internal sealed class SceneList : IDisposable
         return _target;
     }
 
-    /// <summary>
-    /// Returns <paramref name="list"/>, with the materials, to record draws straight into, as a pass on the frame's list
-    /// does. <see cref="Play"/> has nothing of it to play.
-    /// </summary>
+    /// <summary>Returns <paramref name="list"/>, with the materials, to record draws straight into, as a pass on the frame's list does.</summary>
     public SceneTarget Begin(CommandList list) => new(list, _target.Materials);
-
-    /// <summary>
-    /// Plays what was recorded since <see cref="Begin()"/> into <paramref name="cmd"/>: a whole pass, or draws into the
-    /// rendering a probe capture began by hand.
-    /// </summary>
-    public void Play(CommandBuffer cmd) => _gpu.Bridge.Play(_target.Commands, cmd);
 
     /// <summary>
     /// Makes <paramref name="description"/> with the list's groups and constants twice, culling back faces and drawing
@@ -70,44 +58,7 @@ internal sealed class SceneList : IDisposable
         return variants;
     }
 
-    /// <summary>
-    /// The layout for a pipeline the pass builds itself, as a probe capture drawing six faces at once does, which the
-    /// layer has no way to: the list's groups and constants, for every stage that <see cref="SceneDraws.PushStages"/>
-    /// names. Made the first time it is asked for.
-    /// </summary>
-    public PipelineLayout AdoptedLayout
-    {
-        get
-        {
-            if (_adoptedLayout.Handle == 0)
-            {
-                _adoptedLayout = _context.CreatePipelineLayout(SetLayouts(), new PushConstantRange(SceneDraws.PushStages, 0, (uint)_constantsSize));
-            }
-
-            return _adoptedLayout;
-        }
-    }
-
-    /// <summary>
-    /// Builds <paramref name="description"/> by hand with <see cref="AdoptedLayout"/>, twice or once as
-    /// <see cref="Make"/> does, for what the layer can't make, and hands it to the layer. The list destroys them when
-    /// disposed.
-    /// </summary>
-    public PipelineVariants Adopt(PipelineDescription description, bool cull = true)
-    {
-        description.Layout = AdoptedLayout;
-        var twoSided = AdoptOne(description with { TwoSided = true });
-        var variants = new PipelineVariants(cull ? AdoptOne(description with { TwoSided = false }) : twoSided, twoSided);
-        _made.Add(variants);
-        return variants;
-    }
-
-    private PipelineId AdoptOne(PipelineDescription description) =>
-        _gpu.Bridge.Adopt(PipelineFactory.Create(_context, description), AdoptedLayout, SetLayouts(), SceneDraws.PushStages);
-
-    private DescriptorSetLayout[] SetLayouts() => [.. _groups.Select(_gpu.Bridge.SetLayoutOf)];
-
-    public unsafe void Dispose()
+    public void Dispose()
     {
         foreach (var (culled, twoSided) in _made)
         {
@@ -116,11 +67,6 @@ internal sealed class SceneList : IDisposable
             {
                 _gpu.Destroy(culled);
             }
-        }
-
-        if (_adoptedLayout.Handle != 0)
-        {
-            _context.Api.DestroyPipelineLayout(_context.Device, _adoptedLayout, null);
         }
     }
 }

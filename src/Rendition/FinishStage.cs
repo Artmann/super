@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -16,7 +15,6 @@ internal sealed unsafe class FinishStage
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
     private readonly FinishPass _finishPass;
-    private readonly ResourceTable _resources;
     private readonly OverlayPass _overlayPass;
     private readonly SceneMarks _marks;
     private readonly VulkanGpu _gpu;
@@ -26,8 +24,7 @@ internal sealed unsafe class FinishStage
     {
         _ring = ring;
         _timer = timer;
-        _resources = window.Resources;
-        _finishPass = new FinishPass(device.Gpu, kit, (window.Format, window.Resources.Layout));
+        _finishPass = new FinishPass(device.Gpu, kit, (window.Format, window.Resources));
         _gpu = device.Gpu;
         _overlayPass = new OverlayPass(device, window.Format, window.Resources, FrameRing.Count);
         _marks = new SceneMarks(device, window.Format, FrameRing.Count);
@@ -60,7 +57,7 @@ internal sealed unsafe class FinishStage
     /// over it, and leaves the image to present, copied first when a capture was asked for.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, (VulkanSurface Surface, ViewId Image) window,
+        CommandList list, BindGroupId frameSet, (VulkanSurface Surface, ViewId Image) window,
         (GBuffer Targets, TransitionConstants Transition) picture, int overlayQuads)
     {
         var (surface, image) = window;
@@ -72,7 +69,7 @@ internal sealed unsafe class FinishStage
         var transition = picture.Transition;
         transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
         // The resources' textures are there for the screen effects' paper.
-        _finishPass.Record(list, image, (frameSet, _resources.Set), new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
+        _finishPass.Record(list, image, frameSet, new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
         picture.Targets.Picture.LdrReady = true;
         _timer.Mark(list);
 

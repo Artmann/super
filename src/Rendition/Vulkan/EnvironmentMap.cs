@@ -2,7 +2,6 @@ using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -14,7 +13,7 @@ namespace Rendition.Vulkan;
 /// without waiting, and <see cref="RecordFrame"/> spreads the rough reflections over a few frames, so the sky can
 /// change every frame within its budget.
 /// </summary>
-internal sealed unsafe class EnvironmentMap : IDisposable
+internal sealed class EnvironmentMap : IDisposable
 {
     private const uint ReflectionSize = 512;
     private const uint IrradianceSize = 32;
@@ -24,15 +23,15 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     /// <summary>One roughness step per mip. REFLECTION_LODS in Shaders/lighting.frag must be one less.</summary>
     private const int ReflectionMips = 6;
 
-    private readonly VulkanContext _context;
-
     /// <summary>The three cubes the prefilter draws: the reflections, the soft light and the sky.</summary>
     private readonly (EnvironmentCube Reflections, EnvironmentCube Irradiance, EnvironmentCube Sky) _cubes;
     private readonly EnvironmentUniforms _uniforms;
     private readonly EnvironmentFlat _flat;
     private readonly EnvironmentPrefilter _prefilter;
 
-    public readonly Sampler Sampler;
+    /// <summary>The sampler the cubes are read with: linear, clamped, across every mip.</summary>
+    public readonly SamplerId Sampler;
+
     public ViewId Reflections => _cubes.Reflections.Sampled;
     public ViewId Irradiance => _cubes.Irradiance.Sampled;
 
@@ -64,30 +63,18 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     public bool Unfinished => _prefilter.Unfinished;
 
     /// <param name="weather">The clouds' weather map and the repeating sampler it is read with, for the clouds the captures draw.</param>
-    public EnvironmentMap(VulkanContext context, VulkanGpu gpu, (SamplerId Repeat, ViewId View) weather)
+    public EnvironmentMap(VulkanGpu gpu, (SamplerId Repeat, ViewId View) weather)
     {
-        _context = context;
         _cubes = (
-            new EnvironmentCube(context, gpu, ReflectionSize, ReflectionMips),
-            new EnvironmentCube(context, gpu, IrradianceSize, 1),
-            new EnvironmentCube(context, gpu, SkySize, SkyMips));
+            new EnvironmentCube(gpu, ReflectionSize, ReflectionMips),
+            new EnvironmentCube(gpu, IrradianceSize, 1),
+            new EnvironmentCube(gpu, SkySize, SkyMips));
         Sky = _cubes.Sky.CreateView(1);
         _flat = new EnvironmentFlat(gpu, _cubes.Irradiance.Level(0), _cubes.Reflections.Level(ReflectionMips - 1));
 
-        var samplerInfo = new SamplerCreateInfo
-        {
-            SType = StructureType.SamplerCreateInfo,
-            MagFilter = Filter.Linear,
-            MinFilter = Filter.Linear,
-            MipmapMode = SamplerMipmapMode.Linear,
-            AddressModeU = SamplerAddressMode.ClampToEdge,
-            AddressModeV = SamplerAddressMode.ClampToEdge,
-            AddressModeW = SamplerAddressMode.ClampToEdge,
-            MaxLod = Vk.LodClampNone,
-        };
-        context.Api.CreateSampler(context.Device, &samplerInfo, null, out Sampler).Check();
-        _uniforms = new EnvironmentUniforms(context, gpu);
-        _prefilter = new EnvironmentPrefilter((context, gpu), _uniforms, _cubes, weather);
+        Sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true));
+        _uniforms = new EnvironmentUniforms(gpu);
+        _prefilter = new EnvironmentPrefilter(gpu, _uniforms, _cubes, weather);
     }
 
     /// <summary>The cube level a test reads back.</summary>
@@ -154,7 +141,6 @@ internal sealed unsafe class EnvironmentMap : IDisposable
     {
         _prefilter.Dispose();
         _uniforms.Dispose();
-        _context.Api.DestroySampler(_context.Device, Sampler, null);
         _flat.Dispose();
         _cubes.Sky.Dispose();
         _cubes.Irradiance.Dispose();

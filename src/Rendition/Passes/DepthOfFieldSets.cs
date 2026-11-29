@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -10,7 +9,7 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class DepthOfFieldLayers : IDisposable
 {
-    public DepthOfFieldLayers(VulkanGpu gpu, Extent2D half)
+    public DepthOfFieldLayers(VulkanGpu gpu, GpuExtent half)
     {
         Half = half;
         Coc = Create(gpu, half);
@@ -18,7 +17,7 @@ internal sealed class DepthOfFieldLayers : IDisposable
         Far = Create(gpu, half);
     }
 
-    public Extent2D Half { get; }
+    public GpuExtent Half { get; }
 
     public RenderTarget Coc { get; }
 
@@ -33,7 +32,7 @@ internal sealed class DepthOfFieldLayers : IDisposable
         Far.Dispose();
     }
 
-    private static RenderTarget Create(VulkanGpu gpu, Extent2D half) =>
+    private static RenderTarget Create(VulkanGpu gpu, GpuExtent half) =>
         new(gpu, GBuffer.HdrFormat, half, TextureUsage.RenderTarget);
 }
 
@@ -67,7 +66,7 @@ internal sealed class DepthOfFieldSets : IDisposable
     /// </summary>
     public void Write(ViewId source, ViewId depth, DepthOfFieldLayers layers, (PipelineId Coc, PipelineId Blur, PipelineId Combine) pipelines)
     {
-        var depthImage = new GroupImage("depthTexture", depth, _point, Use: GroupImageUse.Depth);
+        var depthImage = new GroupImage("depthTexture", depth, _point);
         Coc.Make(pipelines.Coc, 1, [("sourceTexture", source), depthImage]);
         Blur.Make(pipelines.Blur, 1, [new GroupImage("circleTexture", layers.Coc.Id, _point)]);
         Combine.Make(pipelines.Combine, 1, [("nearTexture", layers.Near.Id), depthImage, ("farTexture", layers.Far.Id)]);

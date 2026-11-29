@@ -1,24 +1,23 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
-/// The samplers, group layouts and descriptor pools the renderer's own passes share: the frame's group, the lighting
+/// The samplers and group layouts the renderer's own passes share: the frame's group, the lighting
 /// pass's group, and the group of one texture the fullscreen passes read. The samplers and layouts are the GPU
-/// layer's; the raw handles stay for the passes that still write their sets themselves.
+/// layer's; <see cref="KitHandles"/> gives their raw handles to the passes that still write their sets themselves.
 /// </summary>
 internal sealed class DescriptorKit : IDisposable
 {
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
-    private readonly DescriptorPool _pool;
 
-    public DescriptorKit(VulkanContext context, VulkanGpu gpu)
+    /// <summary>The layer the samplers and layouts were made on.</summary>
+    public VulkanGpu Gpu => _gpu;
+
+    public DescriptorKit(VulkanGpu gpu)
     {
-        _context = context;
         _gpu = gpu;
         Nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         Linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
@@ -34,12 +33,6 @@ internal sealed class DescriptorKit : IDisposable
         // updated after binding.
         LightingGroup = gpu.CreateGroupLayout(KitEntries.Textures(KitEntries.LightingTextures));
         OneTextureGroup = gpu.CreateGroupLayout(KitEntries.Textures(["sourceTexture"]));
-
-        _pool = context.CreateDescriptorPool(
-            FrameRing.Count + 13,
-            new DescriptorPoolSize(DescriptorType.UniformBuffer, FrameRing.Count),
-            new DescriptorPoolSize(DescriptorType.StorageBuffer, 10 * FrameRing.Count),
-            new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 43 + 5 * FrameRing.Count));
     }
 
     /// <summary>Reads the nearest texel, clamped at the edges.</summary>
@@ -54,12 +47,6 @@ internal sealed class DescriptorKit : IDisposable
     /// <summary>Compares depth for the shadow maps, reversed-Z.</summary>
     public SamplerId Shadow { get; }
 
-    /// <summary>The raw handle of a layer view, for the sets still written outside the layer.</summary>
-    public ImageView Raw(ViewId view) => _gpu.Bridge.HandleOf(view);
-
-    /// <summary>The raw handle of a layer sampler, for the sets still written outside the layer.</summary>
-    public Sampler Raw(SamplerId sampler) => _gpu.Bridge.HandleOf(sampler);
-
     /// <summary>The frame's group, as <see cref="KitEntries.Frame"/> lays it out.</summary>
     public GroupLayoutId FrameGroup { get; }
 
@@ -69,19 +56,9 @@ internal sealed class DescriptorKit : IDisposable
     /// <summary>One fragment texture, <c>sourceTexture</c>, at binding 0.</summary>
     public GroupLayoutId OneTextureGroup { get; }
 
-    /// <summary>The frame group's set layout, for sets and pipelines made outside the layer.</summary>
-    public DescriptorSetLayout FrameSetLayout => _gpu.Bridge.SetLayoutOf(FrameGroup);
-
-    /// <summary>The one-texture group's set layout.</summary>
-    public DescriptorSetLayout OneTextureLayout => _gpu.Bridge.SetLayoutOf(OneTextureGroup);
-
-    /// <summary>A set from the shared pool.</summary>
-    public DescriptorSet NewSet(DescriptorSetLayout layout) => _context.AllocateSet(_pool, layout);
-
-    /// <summary>Destroys the pools and the group layouts, before the device goes; the samplers are the device's.</summary>
-    public unsafe void Dispose()
+    /// <summary>Destroys the group layouts, before the device goes; the samplers are the device's.</summary>
+    public void Dispose()
     {
-        _context.Api.DestroyDescriptorPool(_context.Device, _pool, null);
         _gpu.Destroy(OneTextureGroup);
         _gpu.Destroy(LightingGroup);
         _gpu.Destroy(FrameGroup);

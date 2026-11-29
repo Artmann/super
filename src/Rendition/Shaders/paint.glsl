@@ -1,7 +1,8 @@
 // Shared by the paint passes. Needs common.glsl first. See "Paint" in docs/design.md.
 
 // Must match PaintConstants in Passes/PaintPass.cs.
-layout(push_constant) uniform Paint {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Paint {
     float amount;   // How much of the painted picture shows, 0 to 1.
     float near;     // Metres in front of the camera where the paint starts fading in.
     float far;      // Metres where it reaches the full amount; 0 paints the whole picture.

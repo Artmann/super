@@ -17,7 +17,8 @@ layout(set = 0, binding = 3, rgba16f) uniform readonly image2D geometricNormals;
 layout(set = 0, binding = 4, r8) uniform writeonly image2D validity;
 
 // Must match ProbeConstants in Baking/Baker.cs.
-layout(push_constant) uniform Probe {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Probe {
     uint rays;
     float rayLength;
     float invalidShare; // A texel is invalid when more than this share of its rays hit backs.

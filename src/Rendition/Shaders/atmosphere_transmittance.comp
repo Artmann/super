@@ -10,7 +10,8 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba16f, set = 0, binding = 0) uniform writeonly image2D target;
 
 // Must match AirConstants in Vulkan/SkyAtmosphere.cs.
-layout(push_constant) uniform Air {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Air {
     vec4 sun;     // xyz: towards the sun
     vec4 aerosol; // x: the aerosol's scattering per kilometre at the ground; y: its extinction
 } air;

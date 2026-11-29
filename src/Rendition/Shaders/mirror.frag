@@ -28,7 +28,8 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outHeight;
 
 // Must match DrawConstants in Passes/SceneDraws.cs.
-layout(push_constant) uniform Draw {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Draw {
     vec4 tint;
     vec4 ghost;
     int material;

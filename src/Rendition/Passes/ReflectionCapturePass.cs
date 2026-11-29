@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
 
@@ -51,12 +50,12 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         _context = context;
         _gpu = device.Gpu;
         _scene = scene;
-        Cube = new ReflectionCaptureCube(device, reads.Sky);
+        Cube = new ReflectionCaptureCube(device.Gpu, reads.Sky);
         var materials = resources.Materials;
         _sun = new ProbeSunShadow(device.Gpu, material => materials[material].Flags, SunShadowResolution);
 
         _lights = new LitCaptureGroup(device.Gpu, reads.Samplers, "captureSunShadow", environment: true);
-        _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
+        _list = new SceneList(device.Gpu, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 
         _pipelines.Add(ProbeCapturePass.CapturePipelines(device.Gpu, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
@@ -97,14 +96,13 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     /// Records the capture <see cref="Plan"/> planned: the sun's map, the six faces, then the sky and the mips. It leaves
     /// <see cref="ReflectionCaptureCube.CubeView"/> ready for compute shaders to sample.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    public void Record(CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
         var scene = new SceneGeometry(draws, _scene.Meshes, _scene.Details, instances);
-        _sun.Record((_context.Api, _gpu), list, _scene.Shadows, frameSet, scene);
-        Cube.RecordStart(list);
+        _sun.Record(list, _scene.Shadows, frameSet, scene);
 
         var target = _list.Begin(list);
-        var shot = new CubeShot(_planned.Position, Vector4.Zero, _gpu.Bridge.Adopt(frameSet), _lights.Id);
+        var shot = new CubeShot(_planned.Position, Vector4.Zero, frameSet, _lights.Id);
         int[] kept = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         _kept.CopyTo(kept);
         _faces.Record(target, Cube.Views, shot, scene, kept.AsSpan(0, _kept.Count));

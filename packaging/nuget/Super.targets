@@ -9,6 +9,8 @@
     <SuperPackageFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</SuperPackageFolder>
     <!-- The cook tool comes built, so the build runs this one and doesn't build its own. -->
     <SuperCookPrebuilt>$(SuperPackageFolder)tools\super-cook\super-cook.dll</SuperCookPrebuilt>
+    <!-- Games can't run in a browser yet, so their shaders aren't built for it even where naga is installed. -->
+    <SuperWebShaders Condition="'$(SuperWebShaders)' == ''">false</SuperWebShaders>
   </PropertyGroup>
 
   <!-- Rendition's compiled shaders, which it reads from a shaders folder next to the game. -->

@@ -22,7 +22,8 @@ layout(set = 1, binding = 3) uniform samplerCube reflectionTexture;
 layout(set = 1, binding = 4) uniform samplerCube backgroundTexture;
 
 // Must match ParticlePass.CameraConstants.
-layout(push_constant) uniform Camera {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Camera {
     vec4 right;
     vec4 up;
     vec4 forward;

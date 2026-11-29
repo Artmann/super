@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -20,9 +19,9 @@ internal sealed unsafe class PaintFilter : IDisposable
     /// A filter reading the picture through <paramref name="samplers"/>' linear one and depth through its nearest one.
     /// The frame's and the meter's sets are made outside the layer, so their layouts are lent.
     /// </summary>
-    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureLayout)
+    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
     {
-        _pass = new ComputePass(gpu, "paint_filter.comp", [gpu.Bridge.Adopt(frameSetLayout), default, exposureLayout]);
+        _pass = new ComputePass(gpu, "paint_filter.comp", [frameSetLayout, default, exposureLayout]);
         _group = new ImageGroup(gpu, samplers.Linear);
         _nearest = samplers.Nearest;
     }
@@ -32,12 +31,12 @@ internal sealed unsafe class PaintFilter : IDisposable
         _group.Make(_pass.Pipeline, 1,
         [
             ("sourceTexture", source),
-            new GroupImage("depthTexture", depth, _nearest, GroupImageUse.Depth),
+            new GroupImage("depthTexture", depth, _nearest),
             new GroupImage("painted", painted, Use: GroupImageUse.Written),
         ]);
 
     /// <summary>Filters the picture into the painted picture, which is <paramref name="half"/> in size and rests in General.</summary>
-    public void Record(CommandList commands, (BindGroupId Frame, BindGroupId Exposure) tables, Extent2D half, in PaintConstants constants)
+    public void Record(CommandList commands, (BindGroupId Frame, BindGroupId Exposure) tables, GpuExtent half, in PaintConstants constants)
     {
         var lens = constants;
         var workgroups = (((int)half.Width + GroupSize - 1) / GroupSize, ((int)half.Height + GroupSize - 1) / GroupSize, 1);

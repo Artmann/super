@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -53,7 +52,7 @@ internal sealed unsafe class LinePass : IDisposable
     /// Points the lines at the scene's depth, which they read to find what hides them. Makes the bind group again, so
     /// it must only be called while the GPU is idle.
     /// </summary>
-    public void SetDepth(ViewId depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth, Use: GroupImageUse.Depth)]);
+    public void SetDepth(ViewId depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth)]);
 
     /// <summary>
     /// Copies this frame's lines to the GPU, growing the frame's buffer first when they don't fit, and keeps the camera
@@ -80,7 +79,7 @@ internal sealed unsafe class LinePass : IDisposable
     }
 
     /// <summary>Draws the lines uploaded last over <paramref name="target"/>, keeping what it holds, or does nothing when there are none.</summary>
-    public void Record(CommandList commands, ViewId target, Extent2D extent)
+    public void Record(CommandList commands, ViewId target, GpuExtent extent)
     {
         if (_drawn.Lines == 0)
         {

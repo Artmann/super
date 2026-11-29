@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -32,7 +31,7 @@ internal sealed class FrameDrawer
         _presenter = new FramePresenter(parts, baking.Background, stats);
         var stores = parts.SceneStores;
         ProbeTests = new ProbeTestHooks(stores.Context, parts.SceneLighting.LightProbes, stores.Kit,
-            () => stores.Frames[FrameUniformWriter.LastSlot].Set, parts.FrameTargets.WriteDescriptors);
+            () => stores.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), parts.FrameTargets.WriteDescriptors);
     }
 
     /// <summary>The camera from frame to frame, and which frame this is.</summary>
@@ -121,7 +120,7 @@ internal sealed class FrameDrawer
 
         bool timed = _presenter.Reset();
         var camera = FrameCameras.Of(view, antiAliased);
-        int cameraCount = WriteFrameData(frame, view, draws, camera);
+        int cameraCount = WriteFrameData(ref frame, view, draws, camera);
         _recorder.Record(frame, view, image, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
         _presenter.Submit();
         _presenter.Present(view);
@@ -211,7 +210,7 @@ internal sealed class FrameDrawer
     /// Plans the probes, writes the frame's uniforms, bones and chunks, and picks what each view draws. Returns how
     /// many draws the camera has, at the head of <see cref="FrameDrawPicker.CameraDraws"/>.
     /// </summary>
-    private int WriteFrameData(in FrameSlot frame, in FrameView view, ReadOnlySpan<DrawItem> draws, in FrameCamera camera)
+    private int WriteFrameData(ref FrameSlot frame, in FrameView view, ReadOnlySpan<DrawItem> draws, in FrameCamera camera)
     {
         var (stores, lights) = (_parts.SceneStores, _parts.SceneLighting);
         // Before the uniforms, which carry the probes' sun shadow maps and whether surfaces read the probes.
@@ -226,7 +225,7 @@ internal sealed class FrameDrawer
         _parts.FrameStages.HeldPicture.Take(view.Picture.Transition);
         var (cameraCount, shadowCount) = _picker.Select(view, camera.ViewProjection, draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws);
-        stores.Frames.ResetInstances(frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount);
+        stores.Frames.ResetInstances(ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount);
         _baking.Frame.Relight.WriteTo(frame.Chunks, _baking.Frame.MaskSlots.SpaceSlots);
         return cameraCount;
     }

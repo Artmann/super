@@ -6,7 +6,8 @@ layout(local_size_x = 1) in;
 
 layout(set = 0, binding = 0) buffer Args { uint args[4]; };
 
-layout(push_constant) uniform Constants {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Constants {
     uvec4 values;
 } constants;
 

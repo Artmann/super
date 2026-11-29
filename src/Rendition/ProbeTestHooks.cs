@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -18,7 +19,7 @@ internal sealed unsafe class ProbeTestHooks(
     {
         Ensure();
         context.WaitIdle();
-        context.SubmitAndWait(probes.Volume.Atlases.RecordClear);
+        probes.Volume.Atlases.Clear();
         probes.SettledOnce = false;
     }
 
@@ -51,19 +52,11 @@ internal sealed unsafe class ProbeTestHooks(
 
         Ensure();
         context.WaitIdle();
-        using var source = GpuBuffer.CreateHostVisible(context, ProbeVolume.StagedTileBytes, BufferUsageFlags.TransferSrcBit);
-        var irradianceTile = new Span<Vector4>(source.Mapped, irradianceTexels);
-        irradianceTile.Fill(new Vector4(irradiance, 0f));
-        var depthTile = new Span<Vector2>((Vector4*)source.Mapped + irradianceTexels, depthTexels);
-        depthTile.Fill(new Vector2(100f, 100f * 100f));
+        var tile = new byte[ProbeVolume.StagedTileBytes];
+        MemoryMarshal.Cast<byte, Vector4>(tile.AsSpan(0, irradianceTexels * 16)).Fill(new Vector4(irradiance, 0f));
+        MemoryMarshal.Cast<byte, Vector2>(tile.AsSpan(irradianceTexels * 16, depthTexels * 8)).Fill(new Vector2(100f, 100f * 100f));
 
-        var volume = probes.Volume;
-        context.SubmitAndWait(cmd =>
-        {
-            var copy = new BufferCopy(0, 0, ProbeVolume.StagedTileBytes);
-            context.Api.CmdCopyBuffer(cmd, source.Handle, volume.Atlases.Staging.Handle, 1, &copy);
-            volume.RecordBlend(cmd, [id], 1f);
-        });
+        probes.Volume.Blend(tile, [id], 1f);
     }
 
     /// <summary>
@@ -115,7 +108,7 @@ internal sealed unsafe class ProbeTestHooks(
             new DescriptorPoolSize(DescriptorType.StorageBuffer, 2),
             new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 2));
         var pipelineLayout = context.CreatePipelineLayout(
-            [kit.FrameSetLayout, setLayout],
+            [kit.FrameSetLayout(), setLayout],
             new PushConstantRange(ShaderStageFlags.ComputeBit, 0, sizeof(int)));
         var pipeline = PipelineFactory.CreateCompute(context, "probe_sample.comp", pipelineLayout);
 
@@ -152,8 +145,8 @@ internal sealed unsafe class ProbeTestHooks(
     {
         var inputInfo = new DescriptorBufferInfo(input.Handle, 0, Vk.WholeSize);
         var outputInfo = new DescriptorBufferInfo(output.Handle, 0, Vk.WholeSize);
-        var irradianceInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.IrradianceView), ImageLayout.General);
-        var depthInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.DepthView), ImageLayout.General);
+        var irradianceInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.Atlases.IrradianceView), ImageLayout.General);
+        var depthInfo = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(probes.Volume.Atlases.DepthView), ImageLayout.General);
         var writes = stackalloc WriteDescriptorSet[]
         {
             Descriptors.BufferWrite(set, 0, &inputInfo),

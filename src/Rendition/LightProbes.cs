@@ -3,7 +3,6 @@ using System.Numerics;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition;
 
@@ -18,7 +17,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
 {
     private readonly ProbeCapturePass _updatePass = new(device, kit.FrameGroup, sources.Resources, (kit.Linear, kit.Shadow));
     private readonly ProbeTracePass? _tracePass = sources.Tracing is not null && sources.Volume.Supported
-        ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout, sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
+        ? new ProbeTracePass(device.Context, FrameRing.Count, kit.FrameSetLayout(), sources.Resources, ProbeBudget.For(ProbeQuality.High).Traced)
         : null;
     private ProbeSunShadow? _sun;
 
@@ -87,11 +86,8 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         SettledOnce = false;
         var materials = sources.Resources.Materials;
         _sun ??= new ProbeSunShadow(device.Gpu, material => materials[material].Flags);
-        _updatePass.WriteSet(Volume.IrradianceView, Volume.DepthView, _sun.Id);
-        var irradiance = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.IrradianceView), ImageLayout.General);
-        var depth = new DescriptorImageInfo(kit.Raw(kit.Linear), kit.Raw(Volume.DepthView), ImageLayout.General);
-        _tracePass?.WriteSet(irradiance, depth, Volume.Atlases.Staging.Handle,
-            new DescriptorImageInfo(environment.Sampler, kit.Raw(environment.Sky), ImageLayout.ShaderReadOnlyOptimal));
+        _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
+        _tracePass?.WriteSet(Volume, kit, environment);
         return true;
     }
 
@@ -156,7 +152,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
     /// probes are traced through <paramref name="traced"/> instead.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances, TopLevelStructure? traced)
+        CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances, TopLevelStructure? traced)
     {
         // How far a probe already captured moves towards a new rasterized capture: halfway, so its light settles over
         // a few updates instead of flickering. A first capture is taken whole.
@@ -178,7 +174,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
         {
             var capture = sources.Scene;
             var geometry = new SceneGeometry(draws, capture.Meshes, capture.Details, instances);
-            _sun!.Record((device.Context.Api, device.Gpu), list, capture.Shadows, frameSet, geometry);
+            _sun!.Record(list, capture.Shadows, frameSet, geometry);
             _updatePass.Record(list, Volume, frameSet, geometry);
             var spacings = Batch.Spacings;
             for (int i = 0; i < batch.Count; i++)
@@ -186,7 +182,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
                 Volume.RecordFold(list, i, spacings[i], Batch.EnvironmentIntensity);
             }
 
-            Volume.RecordBlend(list, batch, rasterBlend);
+            Volume.RecordBlend(list, sources.Ring.Index, batch, rasterBlend);
         }
 
         scheduler.Updated(batch);
@@ -197,20 +193,17 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
     // a few updates averages out, unless its tile's mean light changed by TracedSnap or more: then it is taken whole,
     // and a smaller change moves in proportion, never less than the quarter. A first capture is still taken whole.
     // Lower than 0.05 and a dim probe flickers more.
-    private void RecordTraced(CommandList list, DescriptorSet frameSet, ProbeTracePass tracePass, TopLevelStructure scene)
+    private void RecordTraced(CommandList list, BindGroupId frameSet, ProbeTracePass tracePass, TopLevelStructure scene)
     {
         const float tracedBlend = 0.25f;
         const float tracedSnap = 0.05f;
-        var cmd = device.Gpu.Native(list);
-        Volume.BeginTraces(cmd);
-        sources.Tracing!.ReadyToTrace(cmd);
         var probes = new TracedProbes(Batch.Ids, Batch.Positions, Batch.Spacings)
         {
             Seed = (uint)Batch.Scheduler!.Frame,
             EnvironmentIntensity = Batch.EnvironmentIntensity,
         };
-        tracePass.Record(cmd, scene, probes, (sources.Ring.Index, frameSet));
-        Volume.RecordBlend(list, Batch.Ids, tracedBlend, tracedSnap);
+        Volume.RecordTraces(list, (tracePass, sources.Tracing!, scene), probes, (sources.Ring.Index, frameSet));
+        Volume.RecordBlend(list, sources.Ring.Index, Batch.Ids, tracedBlend, tracedSnap);
     }
 
     public void Dispose()

@@ -80,6 +80,9 @@ public sealed class RendererReflections
     /// <summary>How many reflection probes there are, captured or waiting for their first capture.</summary>
     public int Count => _probes.Count;
 
+    /// <summary>How many probes fit before the array grows again. It never shrinks.</summary>
+    internal int Capacity => _probes.Cubes.Capacity;
+
     /// <summary>How many reflection probe captures the frames have drawn since the renderer was made.</summary>
     public int CapturesDrawn => _capture.Drawn;
 

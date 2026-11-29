@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -13,31 +12,19 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class CubeShader<TConstants> : IDisposable where TConstants : unmanaged
 {
-    private readonly VulkanContext _context;
-    private readonly VulkanGpu _gpu;
     private readonly ComputePass _pass;
 
-    public CubeShader((VulkanContext Context, VulkanGpu Gpu) device, string shader)
-    {
-        (_context, _gpu) = device;
-        _pass = new ComputePass(_gpu, shader);
-    }
+    public CubeShader(VulkanGpu gpu, string shader) => _pass = new ComputePass(gpu, shader);
 
     /// <summary>The pipeline the shader's bind groups are made for.</summary>
     public PipelineId Pipeline => _pass.Pipeline;
 
     /// <summary>
-    /// Writes the whole of one level of <paramref name="target"/> with <paramref name="group"/> set, leaving it in
-    /// General, as the group's storage view of it expects.
+    /// Writes the whole of one level of <paramref name="target"/> with <paramref name="group"/> set. The layer moves the
+    /// level to General for the dispatch and back to rest ready to sample.
     /// </summary>
     public void Record(CommandList list, BindGroupId group, CubeLevel target, TConstants constants)
     {
-        // Moving a single mip of a cube is beyond the layer until it tracks layouts, so it is moved here.
-        _context.Api.Transition(_gpu.Native(list),
-            new ImageTransition(target.Image, ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.General) { BaseMip = (uint)target.Mip, LayerCount = 6 },
-            (PipelineStageFlags2.AllCommandsBit, AccessFlags2.None),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
-
         int groups = (int)(target.Size + 7) / 8;
         _pass.Record(list, [group], MemoryMarshal.AsBytes(new ReadOnlySpan<TConstants>(in constants)), (groups, groups, 6));
     }

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -11,13 +10,13 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class BloomLevels : IDisposable
 {
-    public BloomLevels(VulkanGpu gpu, Extent2D extent, int levels)
+    public BloomLevels(VulkanGpu gpu, GpuExtent extent, int levels)
     {
         Down = new RenderTarget[levels];
         Up = new RenderTarget[levels - 1];
         for (int i = 0; i < levels; i++)
         {
-            var size = new Extent2D(Math.Max(extent.Width >> (i + 1), 1), Math.Max(extent.Height >> (i + 1), 1));
+            var size = new GpuExtent(Math.Max(extent.Width >> (i + 1), 1), Math.Max(extent.Height >> (i + 1), 1));
             Down[i] = Create(gpu, size);
             if (i < levels - 1)
             {
@@ -43,7 +42,7 @@ internal sealed class BloomLevels : IDisposable
         }
     }
 
-    private static RenderTarget Create(VulkanGpu gpu, Extent2D extent) =>
+    private static RenderTarget Create(VulkanGpu gpu, GpuExtent extent) =>
         new(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
 }
 
@@ -55,7 +54,6 @@ internal sealed class BloomPass : IDisposable
 {
     private const int Levels = 5;
 
-    private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly FullscreenPass _downPass;
     private readonly FullscreenPass _upPass;
@@ -65,10 +63,8 @@ internal sealed class BloomPass : IDisposable
 
     public ViewId Result => _levels.Up[0].Id;
 
-    public BloomPass((VulkanContext Context, VulkanGpu Gpu) device, ViewId hdr, Extent2D extent)
+    public BloomPass(VulkanGpu gpu, ViewId hdr, GpuExtent extent)
     {
-        var (context, gpu) = device;
-        _context = context;
         _gpu = gpu;
         var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int i = 0; i < Levels; i++)
@@ -88,7 +84,7 @@ internal sealed class BloomPass : IDisposable
     }
 
     /// <summary>Remakes the targets for a new window size. Frames still in flight must have finished.</summary>
-    public void Resize(ViewId hdr, Extent2D extent)
+    public void Resize(ViewId hdr, GpuExtent extent)
     {
         _levels.Dispose();
         _levels = new BloomLevels(_gpu, extent, Levels);
@@ -100,7 +96,7 @@ internal sealed class BloomPass : IDisposable
 
     /// <summary>
     /// Records bloom, or leaves it out of this frame when <paramref name="off"/> holds <see cref="RenderEffects.Bloom"/>.
-    /// Left out, nothing reads <see cref="Result"/>, but tonemapping still binds it, so it's made ready to sample.
+    /// Left out, nothing reads <see cref="Result"/>, but tonemapping still binds it, and it rests ready to sample as the layer leaves it.
     /// Expects the HDR image to be ready for sampling.
     /// </summary>
     public void Record(CommandList list, RenderEffects off)
@@ -108,13 +104,7 @@ internal sealed class BloomPass : IDisposable
         if (!off.HasFlag(RenderEffects.Bloom))
         {
             RecordLevels(list);
-            return;
         }
-
-        _context.Api.Transition(_gpu.Native(list), new ImageTransition(_levels.Up[0].Image, ImageAspectFlags.ColorBit,
-            ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
     private void RecordLevels(CommandList list)

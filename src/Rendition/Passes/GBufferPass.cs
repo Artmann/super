@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -11,15 +10,14 @@ internal sealed class GBufferPass : IDisposable
     private readonly ResourceTable _resources;
     private readonly SceneList _list;
     private readonly VulkanGpu _gpu;
-    private readonly GBufferTargets _targets;
     private readonly List<PipelineVariants> _pipelines = [];
-    internal static readonly Format[] ColorFormats =
+    internal static readonly GpuFormat[] ColorFormats =
     [
         GBuffer.BaseColorFormat, GBuffer.NormalFormat, GBuffer.EmissiveFormat, GBuffer.MotionFormat,
         GBuffer.BakedFormat, GBuffer.MaskFormat,
     ];
 
-    private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(VulkanFormats.ToGpu(format)))];
+    private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(format))];
     private readonly ShaderId _gbufferVertex;
     private readonly ShaderId _gbufferFragment;
 
@@ -32,9 +30,8 @@ internal sealed class GBufferPass : IDisposable
     {
         _resources = resources;
         _gpu = device.Gpu;
-        _targets = new GBufferTargets(device.Gpu);
 
-        _list = new SceneList(device, frame, resources);
+        _list = new SceneList(device.Gpu, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
         _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
 
@@ -97,7 +94,7 @@ internal sealed class GBufferPass : IDisposable
     /// first round and the decals left in the targets, so where they stand in front of a decal they cover it.
     /// </summary>
     public void Record(
-        CommandList list, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
+        CommandList list, GBuffer targets, BindGroupId frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
         DetailView? depthFirst = null)
     {
         if (depthFirst is { } view)
@@ -106,21 +103,20 @@ internal sealed class GBufferPass : IDisposable
         }
 
         var into = _list.Begin(list);
-        _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
-        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        GBufferTargets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
+        into.Commands.SetBindGroup(0, frameSet);
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
         into.Commands.EndPass();
         if (pass != ScenePass.OpaqueAfterDecals)
         {
-            Grass?.RecordBlades(list, frameSet, (_targets, targets));
+            Grass?.RecordBlades(list, frameSet, targets);
         }
     }
 
     public void Dispose()
     {
         _list.Dispose();
-        _targets.Dispose();
     }
 }

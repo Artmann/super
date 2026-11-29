@@ -2,7 +2,6 @@ using Rendition.Gpu;
 using System.Numerics;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -14,12 +13,11 @@ namespace Rendition.Vulkan;
 /// lands it keeps its last. A removed probe's cube goes to the next one added, and when none is free the array grows.
 /// Each frame <see cref="Prepare"/> picks and orders the captured probes the view sees.
 /// </summary>
-internal sealed unsafe class ReflectionProbes : IDisposable
+internal sealed class ReflectionProbes : IDisposable
 {
     private const int MaxProbes = ReflectionProbeOrder.MaxProbes;
     private const int Mips = ProbeCubes.Mips;
 
-    private readonly (Vk Api, VulkanGpu Gpu) _device;
     private readonly ReflectionFilter _filter;
 
     // What each captured probe showed at its last capture, or null for a cube nobody has captured into yet.
@@ -40,7 +38,6 @@ internal sealed unsafe class ReflectionProbes : IDisposable
 
     public ReflectionProbes(VulkanContext context, VulkanGpu gpu)
     {
-        _device = (context.Api, gpu);
         Cubes = new ProbeCubes(context, gpu);
         _filter = new ReflectionFilter(gpu, Mips, ProbeCubes.FaceSize);
     }
@@ -144,18 +141,10 @@ internal sealed unsafe class ReflectionProbes : IDisposable
     /// Records the blur of a capture, <paramref name="capture"/> with its mips ready to sample, into each level of
     /// <paramref name="slot"/>'s cube, and shows <paramref name="probe"/> there from this frame on. Surfaces read the cube
     /// in their fragment shaders, so the blur waits for the frames before to finish reading it, and the frame's own
-    /// lighting waits for the blur.
+    /// lighting waits for the blur: the layer moves each level to General for its dispatch and back.
     /// </summary>
     public void RecordFilter(CommandList list, int slot, in ReflectionProbe probe, ViewId capture)
     {
-        var (api, cmd) = (_device.Api, _device.Gpu.Native(list));
-        var image = Cubes.Image;
-        uint baseLayer = (uint)slot * 6;
-        api.Transition(cmd, new ImageTransition(image, ImageAspectFlags.ColorBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.General) { MipCount = Mips, BaseLayer = baseLayer, LayerCount = 6 },
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
-
         Span<ViewId> levels = stackalloc ViewId[Mips];
         for (int mip = 0; mip < Mips; mip++)
         {
@@ -163,11 +152,6 @@ internal sealed unsafe class ReflectionProbes : IDisposable
         }
 
         _filter.Record(list, slot, capture, levels);
-
-        api.Transition(_device.Gpu.Native(list), new ImageTransition(image, ImageAspectFlags.ColorBit,
-            ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal) { MipCount = Mips, BaseLayer = baseLayer, LayerCount = 6 },
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
         _slots[slot] = probe;
     }
 

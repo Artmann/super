@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -86,8 +85,6 @@ internal sealed class DepthFirst(List<PipelineVariants> depth, List<PipelineVari
 /// <summary>Issues the draws for a pass that renders scene geometry.</summary>
 internal static unsafe class SceneDraws
 {
-    public const ShaderStageFlags PushStages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
-
     /// <summary>How many bytes of constants each draw sets: the size of <see cref="DrawConstants"/>.</summary>
     public const int ConstantsSize = 64;
 
@@ -122,22 +119,6 @@ internal static unsafe class SceneDraws
         public float WindSway;
     }
 
-    public static readonly VertexInputBindingDescription[] VertexBindings =
-    [
-        new(0, (uint)sizeof(Vertex), VertexInputRate.Vertex),
-    ];
-
-    public static readonly VertexInputAttributeDescription[] VertexAttributes =
-    [
-        new(0, 0, Format.R32G32B32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position))),
-        new(1, 0, Format.R32G32B32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Normal))),
-        new(2, 0, Format.R32G32B32A32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Tangent))),
-        new(3, 0, Format.R32G32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv))),
-        new(4, 0, Format.R8G8B8A8Uint, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Joints))),
-        new(5, 0, Format.R8G8B8A8Unorm, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
-        new(6, 0, Format.R32G32Sfloat, (uint)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv2))),
-    ];
-
     /// <summary>The scene's vertices as the GPU layer reads them: one buffer, with every attribute.</summary>
     public static readonly VertexLayout[] Vertices = Reading(0, 1, 2, 3, 4, 5, 6);
 
@@ -147,14 +128,21 @@ internal static unsafe class SceneDraws
     /// </summary>
     public static VertexLayout[] Reading(params int[] locations)
     {
+        int[] offsets =
+        [
+            Offset(nameof(Vertex.Position)), Offset(nameof(Vertex.Normal)), Offset(nameof(Vertex.Tangent)), Offset(nameof(Vertex.Uv)),
+            Offset(nameof(Vertex.Joints)), Offset(nameof(Vertex.Weights)), Offset(nameof(Vertex.Uv2)),
+        ];
         VertexFormat[] formats =
         [
             VertexFormat.Float32x3, VertexFormat.Float32x3, VertexFormat.Float32x4, VertexFormat.Float32x2,
             VertexFormat.Uint8x4, VertexFormat.Unorm8x4, VertexFormat.Float32x2,
         ];
-        var attributes = locations.Select(at => new VertexAttribute(at, formats[at], (int)VertexAttributes[at].Offset)).ToArray();
+        var attributes = locations.Select(at => new VertexAttribute(at, formats[at], offsets[at])).ToArray();
         return [new VertexLayout(sizeof(Vertex), PerInstance: false, attributes)];
     }
+
+    private static int Offset(string field) => (int)Marshal.OffsetOf<Vertex>(field);
 
     /// <summary>
     /// Whether a draw belongs in a pass. Glass goes with the transparent pass and casts a

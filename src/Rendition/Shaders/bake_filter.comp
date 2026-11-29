@@ -25,7 +25,8 @@ layout(set = 0, binding = 7, rgba32f) uniform writeonly image2D directionOut;
 layout(set = 0, binding = 8, rgba32f) uniform writeonly image2D maskOut;
 
 // Must match FilterConstants in Baking/Baker.cs.
-layout(push_constant) uniform Region {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Region {
     ivec2 origin; // The region's corner on the page, in texels.
     ivec2 size;
     int stage;    // 0 prepares; above that, the à-trous step in texels.

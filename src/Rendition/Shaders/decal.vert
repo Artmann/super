@@ -3,12 +3,24 @@
 #include "common.glsl"
 
 // One decal per instance. Must match GpuDecal in Passes/DecalBatch.cs.
-layout(location = 0) in mat4 inBox;     // The cube from -0.5 to 0.5 to the world. Takes locations 0 to 3.
-layout(location = 4) in mat4 inInverse; // The world back into the cube. Takes locations 4 to 7.
+// The matrices come and go as four columns each, as WGSL has no matrices between stages or in vertex input.
+// The cube from -0.5 to 0.5 to the world, by columns.
+layout(location = 0) in vec4 inBox0;
+layout(location = 1) in vec4 inBox1;
+layout(location = 2) in vec4 inBox2;
+layout(location = 3) in vec4 inBox3;
+// The world back into the cube, by columns.
+layout(location = 4) in vec4 inInverse0;
+layout(location = 5) in vec4 inInverse1;
+layout(location = 6) in vec4 inInverse2;
+layout(location = 7) in vec4 inInverse3;
 layout(location = 8) in vec4 inWeights; // Colour, normal and roughness weights, and the angle fade.
 layout(location = 9) in uint inMaterial;
 
-layout(location = 0) flat out mat4 outInverse;
+layout(location = 0) flat out vec4 outInverse0;
+layout(location = 1) flat out vec4 outInverse1;
+layout(location = 2) flat out vec4 outInverse2;
+layout(location = 3) flat out vec4 outInverse3;
 layout(location = 4) flat out vec4 outWeights;
 layout(location = 5) flat out vec3 outAcross; // The box's X in the world: the material's width.
 layout(location = 6) flat out vec3 outUp;     // The box's Y in the world, which the decal projects down.
@@ -26,6 +38,7 @@ const int CORNERS[36] = int[](
     4, 5, 7, 4, 7, 6); // +z
 
 void main() {
+    mat4 inBox = mat4(inBox0, inBox1, inBox2, inBox3);
     // A mirrored box turns its triangles inside out, so they're wound the other way round to match.
     int index = gl_VertexIndex;
     if (determinant(mat3(inBox)) < 0.0 && index % 3 != 0) {
@@ -36,7 +49,10 @@ void main() {
     vec3 local = vec3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1) - 0.5;
     gl_Position = frame.viewProjection * (inBox * vec4(local, 1.0));
 
-    outInverse = inInverse;
+    outInverse0 = inInverse0;
+    outInverse1 = inInverse1;
+    outInverse2 = inInverse2;
+    outInverse3 = inInverse3;
     outWeights = inWeights;
     outAcross = inBox[0].xyz;
     outUp = inBox[1].xyz;

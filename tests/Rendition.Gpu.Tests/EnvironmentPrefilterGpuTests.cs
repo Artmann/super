@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -32,13 +33,13 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         int errors = gpu.ValidationErrors;
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription { Ceiling = Ceiling, Horizon = Horizon, Floor = Floor }, default);
 
         float roughness = mip / (float)(ReflectionMips - 1);
         foreach (var (face, direction) in new[] { (PositiveX, Vector3.UnitX), (PositiveY, Vector3.UnitY), (NegativeY, -Vector3.UnitY) })
         {
-            var texels = ReadFace(environment.ReflectionLevel(mip), face);
+            var texels = ReadFace(layer, environment.ReflectionLevel(mip), face);
             var actual = Centre(texels, ReflectionSize >> mip);
             var expected = GgxReference(direction, roughness, Bands);
             AssertNear(expected, actual, $"mip {mip}, face {face}");
@@ -55,7 +56,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var grey = new Vector3(0.2f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), new EnvironmentDescription
         {
             Ceiling = grey,
@@ -65,7 +66,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         }, default);
 
         int size = ReflectionSize >> mip;
-        var texels = ReadFace(environment.ReflectionLevel(mip), PositiveY);
+        var texels = ReadFace(layer, environment.ReflectionLevel(mip), PositiveY);
         for (int y = 1; y < size - 1; y++)
         {
             for (int x = 1; x < size - 1; x++)
@@ -111,7 +112,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var colour = new Vector3(0.3f, 0.6f, 0.15f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.SetDescription(new EnvironmentDescription { Ceiling = colour, Horizon = colour, Floor = colour });
 
         int waits = -1;
@@ -137,15 +138,15 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         var after = new Vector3(0.1f, 0.4f, 0.8f);
         using var layer = new VulkanGpu(gpu.Context);
         using var noise = new CloudNoise(gpu.Context, layer);
-        using var environment = new EnvironmentMap(gpu.Context, layer, (noise.RepeatId, noise.Weather));
+        using var environment = new EnvironmentMap(layer, (noise.RepeatId, noise.Weather));
         environment.Bake((layer, gpu.Context), Even(before), default);
 
         environment.SetDescription(Even(after));
         layer.RecordLikeAFrame(gpu.Context, list => environment.RecordFrame(list, default, changed: true));
 
-        AssertNear(after, Centre(ReadFace(environment.ReflectionLevel(0), PositiveX), ReflectionSize), "the sharpest level");
+        AssertNear(after, Centre(ReadFace(layer, environment.ReflectionLevel(0), PositiveX), ReflectionSize), "the sharpest level");
         AssertNear(after, environment.Flat.Irradiance, "the soft light");
-        AssertNear(before, Centre(ReadFace(environment.ReflectionLevel(ReflectionMips - 1), PositiveX),
+        AssertNear(before, Centre(ReadFace(layer, environment.ReflectionLevel(ReflectionMips - 1), PositiveX),
             ReflectionSize >> (ReflectionMips - 1)), "the roughest level, a slice later");
         Assert.True(environment.Unfinished);
 
@@ -157,7 +158,7 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
         Assert.False(environment.Unfinished);
         for (int mip = 1; mip < ReflectionMips; mip++)
         {
-            AssertNear(after, Centre(ReadFace(environment.ReflectionLevel(mip), PositiveX), ReflectionSize >> mip), $"mip {mip}");
+            AssertNear(after, Centre(ReadFace(layer, environment.ReflectionLevel(mip), PositiveX), ReflectionSize >> mip), $"mip {mip}");
         }
 
         AssertNear(after, environment.Flat.Reflection, "the flat reflection");
@@ -237,36 +238,26 @@ public sealed class EnvironmentPrefilterGpuTests(GpuFixture gpu)
             + texels[(corner + 1) * size + corner] + texels[(corner + 1) * size + corner + 1]) / 4f;
     }
 
-    private unsafe Vector3[] ReadFace(CubeLevel level, int face)
+    // Copies the face out through the layer, each row padded to 256 bytes as the layer asks.
+    private Vector3[] ReadFace(VulkanGpu layer, CubeLevel level, int face)
     {
         int size = (int)level.Size;
-        ulong bytes = (ulong)(size * size * 4 * sizeof(ushort));
-        using var buffer = GpuBuffer.CreateHostVisible(gpu.Context, bytes, BufferUsageFlags.TransferDstBit);
-        var api = gpu.Context.Api;
-        var handle = buffer.Handle;
-        gpu.Context.SubmitAndWait(cmd =>
+        int row = (size * 4 * sizeof(ushort) + 255) / 256 * 256;
+        var buffer = layer.CreateBuffer(new BufferDescription(row * size, BufferUsage.CpuReads | BufferUsage.CopyDestination));
+        var bytes = new byte[row * size];
+        layer.RecordLikeAFrame(gpu.Context, list =>
         {
-            api.Transition(cmd, new ImageTransition(level.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal) { BaseMip = (uint)level.Mip, LayerCount = 6 },
-                (PipelineStageFlags2.AllCommandsBit, AccessFlags2.MemoryWriteBit),
-                (PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit));
-            var region = new BufferImageCopy
-            {
-                ImageSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)level.Mip, (uint)face, 1),
-                ImageExtent = new Extent3D((uint)size, (uint)size, 1),
-            };
-            api.CmdCopyImageToBuffer(cmd, level.Image, ImageLayout.TransferSrcOptimal, handle, 1, &region);
-            api.Transition(cmd, new ImageTransition(level.Image, ImageAspectFlags.ColorBit,
-                ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal) { BaseMip = (uint)level.Mip, LayerCount = 6 },
-                (PipelineStageFlags2.CopyBit, AccessFlags2.None),
-                (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
+            list.Copy(new TextureCopy(level.Texture, level.Mip, 0, 0, size, size, FirstLayer: face, Layers: 1), buffer, 0, row);
+            Assert.False(layer.Read(buffer, bytes));
         });
+        Assert.True(layer.Read(buffer, bytes));
+        layer.Destroy(buffer);
 
-        var halves = new ReadOnlySpan<Half>(buffer.Mapped, size * size * 4);
         var texels = new Vector3[size * size];
         for (int i = 0; i < texels.Length; i++)
         {
-            texels[i] = new Vector3((float)halves[i * 4], (float)halves[i * 4 + 1], (float)halves[i * 4 + 2]);
+            var halves = MemoryMarshal.Cast<byte, Half>(bytes.AsSpan((i / size) * row + (i % size) * 8, 8));
+            texels[i] = new Vector3((float)halves[0], (float)halves[1], (float)halves[2]);
         }
 
         return texels;

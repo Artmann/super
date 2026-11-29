@@ -12,8 +12,8 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed unsafe class FsrPass : IDisposable
 {
-    private const Format MotionFormat = Format.R16G16Sfloat;
-    private const Format ExposureFormat = Format.R32Sfloat;
+    private const GpuFormat MotionFormat = GpuFormat.Rg16Float;
+    private const GpuFormat ExposureFormat = GpuFormat.R32Float;
 
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
@@ -29,15 +29,15 @@ internal sealed unsafe class FsrPass : IDisposable
     /// The two passes that ready FSR's inputs draw through the GPU layer, lent the frame's set layout and the exposure
     /// meter's.
     /// </summary>
-    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureSetLayout)
+    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId exposureSetLayout)
     {
         var (context, gpu) = device;
         _context = context;
         _gpu = gpu;
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [VulkanFormats.ToGpu(MotionFormat)], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
-        _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [VulkanFormats.ToGpu(ExposureFormat)],
-            layouts: [gpu.Bridge.Adopt(frameSetLayout), exposureSetLayout]);
+        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [MotionFormat], layouts: [frameSetLayout, default]);
+        _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [ExposureFormat],
+            layouts: [frameSetLayout, exposureSetLayout]);
     }
 
     /// <summary>Whether FSR has a context, from <see cref="SetTargets"/> until <see cref="Release"/>.</summary>
@@ -51,16 +51,16 @@ internal sealed unsafe class FsrPass : IDisposable
     /// <paramref name="display"/>, reading the scene's <paramref name="depth"/> and <paramref name="motion"/>.
     /// Frames still in flight must have finished.
     /// </summary>
-    public void SetTargets(Extent2D render, Extent2D display, ViewId depth, ViewId motion)
+    public void SetTargets(GpuExtent render, GpuExtent display, ViewId depth, ViewId motion)
     {
         Release();
         _motion = new RenderTarget(_gpu, MotionFormat, render, TextureUsage.RenderTarget);
-        _exposure = new RenderTarget(_gpu, ExposureFormat, new Extent2D(1, 1), TextureUsage.RenderTarget);
-        _fsr = new Fsr(_context, render, display, debugChecking: _context.Validation is not null);
+        _exposure = new RenderTarget(_gpu, ExposureFormat, new GpuExtent(1, 1), TextureUsage.RenderTarget);
+        _fsr = new Fsr(_context, render.ToVulkan(), display.ToVulkan(), debugChecking: _context.Validation is not null);
 
         // Glass has just used depth for testing, and it stays in that layout until FSR needs it.
         _motionInputs.Make(_motionPass.Pipeline, 1,
-            [new GroupImage("depthTexture", depth, Use: GroupImageUse.Depth), ("motionTexture", motion)]);
+            [new GroupImage("depthTexture", depth), ("motionTexture", motion)]);
     }
 
     /// <summary>Frees the context and its targets, while FSR isn't used. Frames still in flight must have finished.</summary>
@@ -81,7 +81,7 @@ internal sealed unsafe class FsrPass : IDisposable
     /// FSR itself is Vulkan only, so it records at its place in the list.
     /// </summary>
     public void Record(
-        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
+        CommandList list, (BindGroupId Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
         in FsrFrame frame)
     {
         if (_fsr is null || _motion is null || _exposure is null)
@@ -93,13 +93,6 @@ internal sealed unsafe class FsrPass : IDisposable
         RecordInputs(list, sets, (_motion, _exposure));
         var (api, cmd) = (_context.Api, _gpu.Native(list));
 
-        // FSR samples depth from compute shaders, in the layout it was told.
-        api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
-            ImageLayout.DepthReadOnlyOptimal, ImageLayout.ShaderReadOnlyOptimal),
-            (PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit | PipelineStageFlags2.FragmentShaderBit,
-            AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
-
         // Last frame's passes after FSR sampled the output. FSR writes all of it, so what it held goes.
         api.Transition(cmd, new ImageTransition(output, ImageAspectFlags.ColorBit,
             ImageLayout.Undefined, ImageLayout.General),
@@ -109,7 +102,7 @@ internal sealed unsafe class FsrPass : IDisposable
         // FSR's own passes read what the fragment passes above wrote, and keep their history between frames.
         MemoryBarrier(cmd);
         _fsr.Dispatch(cmd, new FsrInputs(
-            color, depth, _motion.Image, _exposure.Image, output,
+            color, depth, _motion.Image(), _exposure.Image(), output,
             frame.Jitter, frame.Milliseconds, frame.Reset, frame.CameraNear, frame.VerticalFov));
         MemoryBarrier(cmd);
 
@@ -117,17 +110,13 @@ internal sealed unsafe class FsrPass : IDisposable
             ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit),
             (PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit));
-        api.Transition(cmd, new ImageTransition(depth, ImageAspectFlags.DepthBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthReadOnlyOptimal),
-            (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit),
-            (PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit));
     }
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.
     private void RecordInputs(
-        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
+        CommandList list, (BindGroupId Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
-        var frameSet = _gpu.Bridge.Adopt(sets.Frame);
+        var frameSet = sets.Frame;
         _motionPass.Record(list, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
         _exposurePass.Record(list, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],

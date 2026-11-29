@@ -15,7 +15,8 @@ layout(set = 1, binding = 1) uniform sampler2D normalRoughnessAoTexture;
 layout(set = 1, binding = 2) uniform sampler2D emissiveClearcoatTexture;
 layout(set = 1, binding = 3) uniform sampler2D historyTexture;
 
-layout(push_constant) uniform Trace {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Trace {
     int scale; // Screen pixels per pixel of the target, along each axis: 1 or 2.
 } trace;
 

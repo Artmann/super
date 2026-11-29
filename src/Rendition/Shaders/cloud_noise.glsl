@@ -28,7 +28,9 @@ uvec3 pcg3d(uvec3 v) {
 // A cell's three random numbers from 0 to 1, the same for every cell a period apart. seed keeps
 // the layers of noise apart.
 vec3 cellRandom(ivec3 cell, ivec3 period, uint seed) {
-    ivec3 wrapped = ((cell % period) + period) % period;
+    // The remainder written out: naga turns a signed % into a float floor, which WGSL rejects for integers.
+    ivec3 left = cell - period * (cell / period);
+    ivec3 wrapped = left + period * ivec3(lessThan(left, ivec3(0)));
     return vec3(pcg3d(uvec3(wrapped) + uvec3(seed * 7919u, seed * 104729u, seed * 1299709u))) * (1.0 / 4294967295.0);
 }
 

@@ -108,7 +108,7 @@ public sealed class FlatEnvironmentGpuTests(GpuFixture gpu)
             _context = context;
             Layer = new VulkanGpu(context);
             _noise = new CloudNoise(context, Layer);
-            Environment = new EnvironmentMap(context, Layer, (_noise.RepeatId, _noise.Weather));
+            Environment = new EnvironmentMap(Layer, (_noise.RepeatId, _noise.Weather));
         }
 
         public VulkanGpu Layer { get; }

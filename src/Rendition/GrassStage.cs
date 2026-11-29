@@ -2,7 +2,6 @@ using Rendition.Gpu.Vulkan;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -90,7 +89,7 @@ internal struct GrassConstants
 /// that stand are drawn into the G-buffer and the sun's nearest two cascades from one indirect draw. See "Grass" in
 /// docs/design.md.
 /// </summary>
-internal sealed unsafe class GrassStage(VulkanContext context, SceneStores stores, GpuTimer timer) : IDisposable
+internal sealed unsafe class GrassStage(SceneStores stores, GpuTimer timer) : IDisposable
 {
     /// <summary>The sun's cascades the blades are drawn into: the nearest, where their shadows show.</summary>
     public const int ShadowCascades = 2;
@@ -106,7 +105,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
 
     private const int ArgsStride = 16;
 
-    private readonly GrassPipelines _pipelines = new(context, stores);
+    private readonly GrassPipelines _pipelines = new(stores);
     private readonly GrassPlan _plan = new(stores.Meshes, stores.Resources);
 
     // Made the first frame with grass, and kept.
@@ -139,7 +138,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
             return;
         }
 
-        _targets ??= new GrassTargets((context, stores.Gpu), stores.Kit.Raw(stores.Kit.Nearest), _pipelines.Sets);
+        _targets ??= new GrassTargets(stores.Gpu, _pipelines.Layout, stores.Kit.Nearest);
         int slot = stores.Ring.Index;
         _targets.Uniforms(slot).Write(_plan.Uniforms);
         _targets.Tiles(slot).Write<GrassTile>(0, _plan.Tiles);
@@ -149,7 +148,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the ground map and scatters the blades, before the shadow maps and the G-buffer draw them. The copy that
     /// resets the draws' arguments waits for last frame's draws of the blades, as the blades are shared.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (!Active)
         {
@@ -158,8 +157,8 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
 
         var targets = _targets!;
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
-        _pipelines.Groups(groups, frameSet, stores.Ring.Index);
-        list.CopyToBuffer(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
+        _pipelines.Groups(groups, frameSet, _targets!.Group(stores.Ring.Index));
+        list.Copy(targets.ArgsStart, 0, targets.Args, 0, ArgsSize);
         RecordGround(list, groups);
         if (_plan.Tiles.Length > 0)
         {
@@ -205,12 +204,12 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the scattered blades in a pass of their own over what the G-buffer's draws left in it. Marks the timer
     /// before and after, with grass or without, so the G-buffer's draws and the blades are each timed as a pass.
     /// </summary>
-    public void RecordBlades(CommandList list, DescriptorSet frameSet, (GBufferTargets Targets, GBuffer GBuffer) into)
+    public void RecordBlades(CommandList list, BindGroupId frameSet, GBuffer into)
     {
         timer.Mark(list);
         if (Active)
         {
-            into.Targets.Begin(list, into.GBuffer, clear: false);
+            GBufferTargets.Begin(list, into, clear: false);
             BeginDraws(list, _pipelines.Blades, frameSet);
             for (int detail = 0; detail < GrassField.Details; detail++)
             {
@@ -228,7 +227,7 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     /// Draws the nearer details' blades over what the casters left in the nearest of <paramref name="cascades"/>, the
     /// sun's map's layers, a pass for each.
     /// </summary>
-    public void RecordShadows(CommandList list, DescriptorSet frameSet, ReadOnlySpan<ViewId> cascades)
+    public void RecordShadows(CommandList list, BindGroupId frameSet, ReadOnlySpan<ViewId> cascades)
     {
         if (!Active)
         {
@@ -250,17 +249,17 @@ internal sealed unsafe class GrassStage(VulkanContext context, SceneStores store
     }
 
     // Sets a draw pipeline and the groups every grass pipeline reads.
-    private void BeginDraws(CommandList list, PipelineId pipeline, DescriptorSet frameSet)
+    private void BeginDraws(CommandList list, PipelineId pipeline, BindGroupId frameSet)
     {
         Span<BindGroupId> groups = stackalloc BindGroupId[3];
-        _pipelines.Groups(groups, frameSet, stores.Ring.Index);
+        _pipelines.Groups(groups, frameSet, _targets!.Group(stores.Ring.Index));
         list.SetPipeline(pipeline);
         list.SetBindGroups(groups);
     }
 
     public void Dispose()
     {
-        _pipelines.Dispose();
         _targets?.Dispose();
+        _pipelines.Dispose();
     }
 }

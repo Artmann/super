@@ -157,6 +157,12 @@ internal readonly ref struct RenderPipelineDescription
 
     /// <inheritdoc cref="ComputePipelineDescription.Groups"/>
     public ReadOnlySpan<GroupLayoutId> Groups { get; init; }
+
+    /// <summary>
+    /// How many layers, from the pass's first, each draw renders to at once, with multiview; 0 or 1 is one. Only for
+    /// a device whose <see cref="GpuDevice.Multiview"/> is true, which WebGPU never is, and only in a pass over as many.
+    /// </summary>
+    public int Views { get; init; }
 }
 
 /// <summary>A pipeline that runs one compute shader.</summary>
@@ -187,6 +193,12 @@ internal enum TextureUsage
     CopySource = 4,
 
     CopyDestination = 8,
+
+    /// <summary>
+    /// Sampled by shaders between the compute passes that write it, so a <see cref="Storage"/> texture with it rests
+    /// ready to sample, and a pass that writes it moves it to where compute writes and back. Every texture can be sampled.
+    /// </summary>
+    Sampled = 16,
 }
 
 /// <summary>
@@ -242,7 +254,7 @@ internal enum BufferUsage
 internal readonly record struct BufferDescription(long Size, BufferUsage Usage);
 
 /// <summary>
-/// A box of texels <see cref="CommandList.CopyToBuffer(in TextureCopy, BufferId, int, int)"/> copies: a
+/// A box of texels <see cref="CommandList.Copy(in TextureCopy, BufferId, int, int)"/> copies: a
 /// <see cref="Width"/> by <see cref="Height"/> rectangle from (<see cref="X"/>, <see cref="Y"/>) of one mip, in
 /// <see cref="Layers"/> layers from <see cref="FirstLayer"/>.
 /// </summary>

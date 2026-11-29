@@ -4,6 +4,7 @@
 #include "common.glsl"
 #include "sampling.glsl"
 #include "material_data.glsl"
+#include "numbers.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D textures[];
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
@@ -13,7 +14,11 @@ layout(std430, set = 1, binding = 1) readonly buffer Materials {
 layout(set = 2, binding = 0) uniform sampler2D depthTexture;
 layout(set = 2, binding = 1) uniform sampler2D normalCopy; // The normal target as the opaque surfaces left it.
 
-layout(location = 0) flat in mat4 inInverse;
+// The world back into the cube, by columns, as WGSL has no matrices between stages.
+layout(location = 0) flat in vec4 inInverse0;
+layout(location = 1) flat in vec4 inInverse1;
+layout(location = 2) flat in vec4 inInverse2;
+layout(location = 3) flat in vec4 inInverse3;
 layout(location = 4) flat in vec4 inWeights; // Colour, normal and roughness weights, and the angle fade.
 layout(location = 5) flat in vec3 inAcross;
 layout(location = 6) flat in vec3 inUp;
@@ -34,7 +39,7 @@ const float MAX_SLOPE = 4.0;
 
 vec3 boxPosition(vec2 pixel, float depth, vec2 size) {
     vec4 world = frame.inverseViewProjection * vec4(pixel / size * 2.0 - 1.0, depth, 1.0);
-    return (inInverse * vec4(world.xyz / world.w, 1.0)).xyz;
+    return (mat4(inInverse0, inInverse1, inInverse2, inInverse3) * vec4(world.xyz / world.w, 1.0)).xyz;
 }
 
 // A tangent-space normal from a normal map's red and green, as surface.glsl reads them.
@@ -59,7 +64,7 @@ void main() {
 
     // The far plane is infinitely far off, so a sky pixel has no position. It is put just outside
     // the box instead, so it can't feed infinities into its neighbours' derivatives below.
-    bool sky = depth <= 0.0 || any(isnan(local)) || any(isinf(local));
+    bool sky = depth <= 0.0 || !isFinite(local);
     if (sky) {
         local = vec3(0.0, 0.0, 0.75);
     }

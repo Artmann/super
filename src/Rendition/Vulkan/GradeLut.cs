@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -48,7 +47,7 @@ internal sealed unsafe class GradeLut : IDisposable
         var gpu = device.Gpu;
         _gpu = gpu;
         Luts = new ColorLuts(device);
-        _table = new CellVolume(device, (Size, Size, Size), new ClearColorValue(0f, 0f, 0f, 1f));
+        _table = new CellVolume(device, (Size, Size, Size), new Vector4(0f, 0f, 0f, 1f));
 
         _read = new ImageGroup(gpu, kit.Linear);
         _read.Make(kit.OneTextureGroup, [new GroupImage("sourceTexture", _table.Id, Use: GroupImageUse.Stored)]);
@@ -101,7 +100,7 @@ internal sealed unsafe class GradeLut : IDisposable
     /// Bakes the table again when what <see cref="Take"/> took differs from the last bake, before the tonemap reads it.
     /// It waits on the GPU for nothing: the bake is a compute pass, which comes after the last frame's reads.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         _wanted.Pipeline = (ulong)_gpu.Bridge.Current(_bake.Pipeline).Handle;
         if (BakeKey.Same(_wanted, _baked))
@@ -118,7 +117,7 @@ internal sealed unsafe class GradeLut : IDisposable
         ]);
 
         const int groups = (Size + GroupSize - 1) / GroupSize;
-        _bake.Record(list, [_gpu.Bridge.Adopt(frameSet), group.Id], [], (groups, groups, groups));
+        _bake.Record(list, [frameSet, group.Id], [], (groups, groups, groups));
         _baked = _wanted;
         Bakes++;
     }

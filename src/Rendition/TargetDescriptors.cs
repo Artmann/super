@@ -28,8 +28,8 @@ internal static class TargetDescriptors
         var (lights, stages) = passes;
         var map = lights.EnvironmentSky.Map;
         var volume = lights.LightProbes.Volume;
-        lights.FrameReflectionCapture.Pass.WriteSet(volume.IrradianceView, volume.DepthView, map.Irradiance);
-        lights.Planar.WriteSet(new LitCaptureTextures(volume.IrradianceView, volume.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
+        lights.FrameReflectionCapture.Pass.WriteSet(volume.Atlases.IrradianceView, volume.Atlases.DepthView, map.Irradiance);
+        lights.Planar.WriteSet(new LitCaptureTextures(volume.Atlases.IrradianceView, volume.Atlases.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
 
         stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.Id, map);
     }
@@ -43,7 +43,7 @@ internal static class TargetDescriptors
         stages.PostStage.WriteSets(targets.DisplaySource, targets.GBuffer);
         stages.FinishStage.WriteSet(targets.GBuffer);
 
-        var probes = lights.LightProbes.Volume;
+        var probes = lights.LightProbes.Volume.Atlases;
         lights.FogStage.SetSources(new FogSources(lights.ShadowPass.Target.Id, map.Background, probes.IrradianceView, probes.DepthView));
         stores.Frames.WriteVolumetric(lights.FogStage.Result);
 

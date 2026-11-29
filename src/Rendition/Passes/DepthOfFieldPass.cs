@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -77,16 +76,16 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     // The half-size layers, made the first time a frame draws depth of field, so a game that never
     // opens a lens never spends the memory on them. Null until then, and again after a resize.
     private DepthOfFieldLayers? _layers;
-    private Extent2D _half;
+    private GpuExtent _half;
     private (ViewId Source, ViewId Depth) _reads;
 
-    public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout)
+    public DepthOfFieldPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout)
     {
         var gpu = device.Gpu;
         _gpu = gpu;
         _sets = new DepthOfFieldSets(gpu);
         // Group 0 is the frame's set, lent by the pass that fills it; group 1 is laid out from each shader.
-        ReadOnlySpan<GroupLayoutId> layouts = [gpu.Bridge.Adopt(frameSetLayout), default];
+        ReadOnlySpan<GroupLayoutId> layouts = [frameSetLayout, default];
         ReadOnlySpan<GpuFormat> hdr = [GpuFormat.Rgba16Float];
         _cocPass = new FullscreenPass(gpu, "dof_coc.frag", hdr, layouts: layouts);
         _blurPass = new FullscreenPass(gpu, "dof_blur.frag", [GpuFormat.Rgba16Float, GpuFormat.Rgba16Float], layouts: layouts);
@@ -99,10 +98,10 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// leaves read-only. The layers are made by the first <see cref="Record"/> after, so frames still in
     /// flight must have finished.
     /// </summary>
-    public void SetTargets(ViewId source, ViewId depth, Extent2D extent)
+    public void SetTargets(ViewId source, ViewId depth, GpuExtent extent)
     {
         DestroyLayers();
-        _half = new Extent2D(Math.Max((extent.Width + 1) / 2, 1), Math.Max((extent.Height + 1) / 2, 1));
+        _half = new GpuExtent(Math.Max((extent.Width + 1) / 2, 1), Math.Max((extent.Height + 1) / 2, 1));
         _reads = (source, depth);
     }
 
@@ -124,7 +123,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
     /// ready to sample, and is left ready to sample again.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, RenderTarget target, in DepthOfFieldConstants constants)
+        CommandList list, BindGroupId frameSet, RenderTarget target, in DepthOfFieldConstants constants)
     {
         if (_layers is null)
         {
@@ -137,7 +136,7 @@ internal sealed unsafe class DepthOfFieldPass : IDisposable
         var layers = _layers;
         var lens = constants;
         var bytes = new ReadOnlySpan<byte>(&lens, (int)DepthOfFieldConstants.Size);
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
 
         _cocPass.Record(list, [Draw(layers.Coc, LoadOp.DontCare)], [frame, _sets.Coc.Id], bytes);
         _blurPass.Record(list, [Draw(layers.Near, LoadOp.DontCare), Draw(layers.Far, LoadOp.DontCare)],

@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -12,12 +11,12 @@ namespace Rendition.Passes;
 internal sealed class PictureTargets : IDisposable
 {
     /// <summary>The lit picture's format, which <see cref="GBuffer.HdrFormat"/> is too.</summary>
-    public const Format HdrFormat = Format.R16G16B16A16Sfloat;
+    public const GpuFormat HdrFormat = GpuFormat.Rgba16Float;
 
     /// <summary>The tonemapped picture's format.</summary>
-    public const Format LdrFormat = Format.R8G8B8A8Srgb;
+    public const GpuFormat LdrFormat = GpuFormat.Rgba8UnormSrgb;
 
-    public PictureTargets(VulkanGpu gpu, Extent2D extent, Extent2D display)
+    public PictureTargets(VulkanGpu gpu, GpuExtent extent, GpuExtent display)
     {
         Display = display;
         Resolved = new RenderTarget(
@@ -25,14 +24,14 @@ internal sealed class PictureTargets : IDisposable
         History = new RenderTarget(gpu, HdrFormat, extent, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
             gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
-        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.CopyDestination);
+        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopyDestination);
     }
 
     /// <summary>
     /// The size of the picture after anti-aliasing: <see cref="Resolved"/>, <see cref="Ldr"/> and <see cref="Held"/>.
     /// The scene's own size, unless FSR upscales it to the window's.
     /// </summary>
-    public Extent2D Display { get; }
+    public GpuExtent Display { get; }
 
     /// <summary>The lit image with anti-aliasing applied, at <see cref="Display"/>. TAA draws it and FSR writes it from compute.</summary>
     public RenderTarget Resolved { get; }

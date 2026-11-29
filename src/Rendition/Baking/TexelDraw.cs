@@ -1,3 +1,4 @@
+using Rendition.Gpu.Vulkan;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Passes;
@@ -135,7 +136,7 @@ internal sealed unsafe class TexelDraw : IDisposable
     /// whichever tile draws it.
     /// </summary>
     private void DrawInto(
-        CommandBuffer cmd, RenderTarget[] targets, Extent2D extent, Offset2D origin, List<(DrawItem Draw, LightmapRect Rect)> draws)
+        CommandBuffer cmd, RawTarget[] targets, Extent2D extent, Offset2D origin, List<(DrawItem Draw, LightmapRect Rect)> draws)
     {
         var api = _context.Api;
         BeginRendering(cmd, targets, extent);
@@ -167,7 +168,7 @@ internal sealed unsafe class TexelDraw : IDisposable
     }
 
     // Begins rendering into the three colour targets, cleared first, over the extent.
-    private void BeginRendering(CommandBuffer cmd, RenderTarget[] targets, Extent2D extent)
+    private void BeginRendering(CommandBuffer cmd, RawTarget[] targets, Extent2D extent)
     {
         var attachments = stackalloc RenderingAttachmentInfo[3];
         for (int i = 0; i < 3; i++)
@@ -203,16 +204,18 @@ internal sealed unsafe class TexelDraw : IDisposable
         _pipeline?.Destroy();
 
         // Only position, normal and the second UVs: attributes 0, 1 and 6 of the scene's vertex layout.
-        var all = SceneDraws.VertexAttributes;
-        VertexInputAttributeDescription[] attributes = [all[0], all[1], all[6]];
-        Format[] formats = [BakeGpu.PositionFormat, BakeGpu.NormalFormat, BakeGpu.NormalFormat];
+        var vertices = SceneDraws.Reading(0, 1, 6);
+        var bindings = new VertexInputBindingDescription[vertices.Length];
+        var attributes = new VertexInputAttributeDescription[VulkanStates.AttributeCount(vertices)];
+        VulkanStates.Fill(vertices, bindings, attributes);
+        Format[] formats = [VulkanFormats.Of(BakeGpu.PositionFormat), VulkanFormats.Of(BakeGpu.NormalFormat), VulkanFormats.Of(BakeGpu.NormalFormat)];
         _pipeline = PipelineFactory.Create(_context, new PipelineDescription
         {
             VertexShader = "bake_texels.vert",
             FragmentShader = "bake_texels.frag",
             Layout = _layout,
             ColorFormats = formats,
-            VertexBindings = SceneDraws.VertexBindings,
+            VertexBindings = bindings,
             VertexAttributes = attributes,
             CullMode = CullModeFlags.None,
             Samples = conservative ? SampleCountFlags.Count1Bit : _tiles.SampleCount(),

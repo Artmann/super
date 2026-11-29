@@ -1,10 +1,8 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
-using static Rendition.PassStages;
 
 namespace Rendition;
 
@@ -20,13 +18,13 @@ internal sealed unsafe class LocalLightShadows
     private readonly ComputePass _clusters;
 
     public LocalLightShadows(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, ShadowPass pass, FrameSwitches switches,
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, ShadowPass pass, FrameSwitches switches,
         (MeshStore Meshes, ShadowWorld World, MaterialTable Materials) casters)
     {
         _gpu = device.Gpu;
         _switches = switches;
-        Tiles = new LightShadowTiles((device.Context.Api, device.Gpu), pass, switches, casters);
-        _clusters = new ComputePass(device.Gpu, "cluster.comp", [device.Gpu.Bridge.Adopt(frameSetLayout)]);
+        Tiles = new LightShadowTiles(pass, switches, casters);
+        _clusters = new ComputePass(device.Gpu, "cluster.comp", [frameSetLayout]);
     }
 
     /// <summary>The lights' shadow tiles: what each draws, which a frame draws again, and how many it kept.</summary>
@@ -43,7 +41,7 @@ internal sealed unsafe class LocalLightShadows
     /// them. <paramref name="sorting"/> gives each light's shadow mask channel and the depths the reflection probes cover.
     /// </summary>
     public void Write(
-        in FrameSlot frame, FrameUniforms* uniforms, in FrameView view, Extent2D scene,
+        in FrameSlot frame, FrameUniforms* uniforms, in FrameView view, GpuExtent scene,
         (IReadOnlyDictionary<int, int> MaskChannels, ReflectionProbeOrder Probes) sorting)
     {
         if (view.LocalLights.Length > LocalLight.MaxPerFrame)
@@ -78,7 +76,7 @@ internal sealed unsafe class LocalLightShadows
         Tiles.Select(_lights.Tiles, draws, measured, meshDetailScale);
 
     /// <summary>Draws the shadow tiles of the point and spot lights that need it into the atlas.</summary>
-    public void RecordTiles(CommandList list, DescriptorSet frameSet, InstanceBuffer instances) =>
+    public void RecordTiles(CommandList list, BindGroupId frameSet, InstanceBuffer instances) =>
         Tiles.Record(list, frameSet, _lights.Tiles, instances);
 
     /// <summary>
@@ -87,8 +85,8 @@ internal sealed unsafe class LocalLightShadows
     /// as its fence was waited on, and the layer's barrier after the dispatch makes the lists visible to this frame's
     /// readers.
     /// </summary>
-    public void RecordClusters(CommandList list, DescriptorSet frameSet) =>
-        _clusters.Record(list, [_gpu.Bridge.Adopt(frameSet)], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
+    public void RecordClusters(CommandList list, BindGroupId frameSet) =>
+        _clusters.Record(list, [frameSet], [], ((LocalLights.ClusterCount + 63) / 64, 1, 1));
 
     public void Dispose() => _clusters.Dispose();
 }

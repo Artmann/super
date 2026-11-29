@@ -14,7 +14,7 @@ layout(set = 0, binding = 0) uniform samplerCube sky;
 
 // Coefficient k's red, green and blue in rgb, its luminance in a, in ShL1's order: constant, then y, z, x. Unscaled by
 // the environment's intensity.
-layout(std430, set = 0, binding = 1) writeonly buffer Projected {
+layout(std430, set = 0, binding = 1) buffer Projected {
     vec4 coefficients[4];
 } projected;
 

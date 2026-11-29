@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Rendition.Gpu;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -84,11 +85,12 @@ public class GpuMaterialTests
     [Fact]
     public void The_scene_vertex_layout_feeds_the_second_uv_set_to_location_6()
     {
-        var attribute = Assert.Single(SceneDraws.VertexAttributes, a => a.Location == 6);
-        Assert.Equal(Silk.NET.Vulkan.Format.R32G32Sfloat, attribute.Format);
+        var vertices = Assert.Single(SceneDraws.Vertices);
+        var attribute = Assert.Single(vertices.Attributes, a => a.Location == 6);
+        Assert.Equal(VertexFormat.Float32x2, attribute.Format);
         // Position 12, normal 12, tangent 16, uv 8, joints 4 and weights 4 come first.
-        Assert.Equal(56u, attribute.Offset);
-        Assert.Equal(64, Unsafe.SizeOf<Rendition.Vertex>());
+        Assert.Equal(56, attribute.Offset);
+        Assert.Equal(64, vertices.Stride);
     }
 
     [Fact]

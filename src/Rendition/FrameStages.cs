@@ -17,24 +17,23 @@ internal sealed class FrameStages
         var map = lights.EnvironmentSky.Map;
         TraceScene = stores.Tracing is null ? null : new TraceScene(stores.TraceFlagsOf);
         TraceDebugPass = stores.Tracing is null ? null
-            : new TraceDebugPass(context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout, resources.Layout);
-        var copier = new HistoryCopier(context.Api);
-        OcclusionStage = new OcclusionStage((context, stores.Gpu), kit, copier);
-        LightingStage = new LightingStage((context, stores.Gpu), kit,
+            : new TraceDebugPass(context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Layout);
+        OcclusionStage = new OcclusionStage(stores.Gpu, kit);
+        LightingStage = new LightingStage(stores.Gpu, kit,
             new LightingStage.Sources(resources, map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));
         // Counting each pass's shaders needs a device feature; without it the frame is only timed.
         GpuWork = context.Abilities.PipelineStatistics ? new GpuWorkCounter(context, FrameRing.Count, GpuTimer.FramePasses) : null;
         GpuTimer = new GpuTimer(stores.Gpu, FrameRing.Count, counter: GpuWork);
-        ResolveStage = new ResolveStage(stores.Gpu, kit, copier);
+        ResolveStage = new ResolveStage(stores.Gpu, kit);
         // Bloom and tonemapping start out reading the anti-aliased image.
         PostStage = new PostStage((context, stores.Gpu), kit, GpuTimer, targets, targets.Picture.Resolved.Id);
-        HeldPicture = new HeldPicture(context.Api);
+        HeldPicture = new HeldPicture();
         FinishStage = new FinishStage((context, stores.Gpu), kit, ring, GpuTimer, (windowFormat, resources));
         BlendStage = new BlendStage((context, stores.Gpu), kit, (ring, GpuTimer, meshes), (resources, map, lights.ReflectionProbes), stores.Switches);
         OpaqueStage = new OpaqueStage((context, stores.Gpu), kit, ring, meshes, (resources, stores.Switches));
-        Grass = new GrassStage(context, stores, GpuTimer);
+        Grass = new GrassStage(stores, GpuTimer);
         OpaqueStage.Pass.Grass = Grass;
-        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameSetLayout, PostStage.Meter.Layout);
+        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameGroup, PostStage.Meter.Layout);
     }
 
     /// <summary>What a frame's draws come to as the instances rays are traced through, or null when the GPU can't trace.</summary>

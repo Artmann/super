@@ -28,7 +28,8 @@ layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D faces;
 layout(set = 0, binding = 6) uniform samplerCube sky;
 
 // Must match ProbeTraceConstants in Baking/Baker.cs.
-layout(push_constant) uniform Trace {
+#include "constants.glsl"
+layout(CONSTANTS) uniform Trace {
     uint firstProbe;    // The batch's first probe.
     uint probeCount;    // Every probe of the space.
     uint pass;          // Which pass this is, which seeds its random numbers.

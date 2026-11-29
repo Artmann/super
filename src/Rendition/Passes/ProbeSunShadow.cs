@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -33,14 +32,13 @@ internal sealed class ProbeSunShadow : IDisposable
     private float _radius;
     private long _drawnFrame;
     private bool _drawn;
-    private bool _ready;
 
     /// <summary>Makes the map, <paramref name="resolution"/> texels across: <see cref="Resolution"/> unless told otherwise.</summary>
     public ProbeSunShadow(VulkanGpu gpu, Func<MaterialHandle, MaterialFlags> flagsOf, uint resolution = Resolution)
     {
         _resolution = resolution;
         _target = new RenderTarget(
-            gpu, GBuffer.DepthFormat, new Extent2D(resolution, resolution), TextureUsage.RenderTarget);
+            gpu, GBuffer.DepthFormat, new GpuExtent(resolution, resolution), TextureUsage.RenderTarget);
         _flagsOf = flagsOf;
     }
 
@@ -86,13 +84,11 @@ internal sealed class ProbeSunShadow : IDisposable
 
     /// <summary>
     /// Draws the map if <see cref="Plan"/> asked for it, through <paramref name="shadows"/>' pipelines,
-    /// and leaves it readable. The first frame readies it even without a sun, as the capture binds it.
+    /// and leaves it readable. Without a sun it is never drawn, but the capture still binds it, and the layer made it
+    /// ready to sample.
     /// </summary>
-    public void Record((Vk Api, VulkanGpu Gpu) device, CommandList list, ShadowPass shadows, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record(CommandList list, ShadowPass shadows, BindGroupId frameSet, in SceneGeometry scene)
     {
-        const PipelineStageFlags2 readStages = PipelineStageFlags2.FragmentShaderBit;
-        const AccessFlags2 read = AccessFlags2.ShaderSampledReadBit;
-
         if (Redraw)
         {
             // The GPU layer moves the map to drawing and leaves it ready to read.
@@ -100,13 +96,6 @@ internal sealed class ProbeSunShadow : IDisposable
             var casters = new SceneGeometry(_casters.AsSpan(0, count), scene.Meshes, scene.Details, scene.Instances);
             shadows.RecordInto(list, frameSet, casters, _target,
                 new SceneDrawOptions(ScenePass.Shadow) { Cascade = -1, Still = true });
-            _ready = true;
-        }
-        else if (!_ready)
-        {
-            device.Api.Transition(device.Gpu.Native(list), new ImageTransition(_target.Image, ImageAspectFlags.DepthBit,
-                ImageLayout.Undefined, ImageLayout.ShaderReadOnlyOptimal), (readStages, read), (readStages, read));
-            _ready = true;
         }
     }
 

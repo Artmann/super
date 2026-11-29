@@ -1,0 +1,170 @@
+using Rendition.Gpu;
+
+namespace Super.Tests.GpuLayer;
+
+/// <summary>
+/// The layouts of the shaders built for the browser, which Shaders.targets keeps in obj\shaders\web where naga is
+/// installed, and the WebGPU limits they have to fit.
+/// </summary>
+public class WebShaderLayoutTests
+{
+    [Fact]
+    public void Every_web_shader_fits_WebGPU_limits()
+    {
+        var files = WebLayouts();
+        if (files is null)
+        {
+            // This machine builds no web shaders: naga isn't installed.
+            return;
+        }
+
+        Assert.True(files.Length > 50, $"Only {files.Length} web layouts were found.");
+        var problems = new List<string>();
+        foreach (string file in files)
+        {
+            string shader = Path.GetFileName(file)[..^".layout.spv".Length];
+            var layout = ShaderLayout.FromSpirv(File.ReadAllBytes(file));
+            bool raised = RaisedSampledImages.Contains(shader);
+            var breaches = WebLimits.Breaches(layout, raised ? WebLimits.RaisedSampledImages : WebLimits.SampledImages);
+            if (raised && WebLimits.Breaches(layout).Count == 0)
+            {
+                problems.Add($"{shader} fits the default sampled images now, so it comes off the raised list.");
+            }
+
+            if (!MaterialSet.Contains(shader))
+            {
+                problems.AddRange(breaches.Select(breach => $"{shader}: {breach}"));
+            }
+            else if (breaches.Count == 0)
+            {
+                problems.Add($"{shader} fits now, so it comes off the material set list.");
+            }
+            else
+            {
+                problems.AddRange(breaches.Where(breach => !breach.EndsWith("is an array of bindings, which WebGPU doesn't have.", StringComparison.Ordinal))
+                    .Select(breach => $"{shader}: {breach}"));
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // The shaders that read the material set, an array of every material's textures, which WebGPU has no binding
+    // arrays for. Until they bind one material's textures a group they may break that limit and no other. The list
+    // only shrinks.
+    private static readonly HashSet<string> MaterialSet =
+    [
+        "decal.frag", "finish.frag", "gbuffer.frag", "grass_ground.frag", "overlay.frag", "probe_capture.frag",
+        "shadow.frag", "transparent.frag",
+    ];
+
+    // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
+    // web device asks for. The lighting pass reads every image of the frame at once.
+    private static readonly HashSet<string> RaisedSampledImages = ["lighting.frag"];
+
+    [Fact]
+    public void The_web_layout_splits_an_image_from_its_sampler_and_keeps_both_names()
+    {
+        var files = WebLayouts();
+        if (files is null)
+        {
+            return;
+        }
+
+        var layout = ShaderLayout.FromSpirv(File.ReadAllBytes(files.Single(file => Path.GetFileName(file) == "tonemap.frag.layout.spv")));
+
+        Assert.True(layout.TryFind("hdrTexture_image", out var image));
+        Assert.True(layout.TryFind("hdrTexture_sampler", out var sampler));
+        Assert.Equal(ResourceKind.SampledImage, image.Kind);
+        Assert.Equal(ResourceKind.Sampler, sampler.Kind);
+        Assert.Equal(image.Group, sampler.Group);
+        Assert.NotEqual(image.Binding, sampler.Binding);
+        Assert.False(layout.TryFind("hdrTexture", out _));
+    }
+
+    [Fact]
+    public void A_shader_inside_every_limit_has_no_breaches()
+    {
+        var bindings = Many("texture", ResourceKind.SampledImage, WebLimits.SampledImages)
+            .Concat(Many("sampler", ResourceKind.Sampler, WebLimits.Samplers))
+            .Concat(Many("buffer", ResourceKind.StorageBuffer, WebLimits.StorageBuffers))
+            .Concat(Many("image", ResourceKind.StorageImage, WebLimits.StorageImages))
+            .Concat(Many("uniform", ResourceKind.UniformBuffer, WebLimits.UniformBuffers))
+            .ToArray();
+
+        Assert.Empty(WebLimits.Breaches(bindings, WebLimits.ColourTargets));
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourceKind.SampledImage), 17, "It binds 17 sampled images, and WebGPU has 16.")]
+    [InlineData(nameof(ResourceKind.Sampler), 17, "It binds 17 samplers, and WebGPU has 16.")]
+    [InlineData(nameof(ResourceKind.StorageBuffer), 9, "It binds 9 storage buffers, and WebGPU has 8.")]
+    [InlineData(nameof(ResourceKind.StorageImage), 5, "It binds 5 storage images, and WebGPU has 4.")]
+    [InlineData(nameof(ResourceKind.UniformBuffer), 13, "It binds 13 uniform buffers, and WebGPU has 12.")]
+    public void One_binding_too_many_is_a_breach(string kind, int count, string expected)
+    {
+        Assert.Equal([expected], WebLimits.Breaches(Many("binding", Enum.Parse<ResourceKind>(kind), count), 1));
+    }
+
+    [Fact]
+    public void A_raised_sampled_image_limit_takes_32_and_breaks_at_33()
+    {
+        Assert.Empty(WebLimits.Breaches(Many("texture", ResourceKind.SampledImage, 32), 1, sampledImages: 32));
+        Assert.Equal(["It binds 33 sampled images, and WebGPU has 32."],
+            WebLimits.Breaches(Many("texture", ResourceKind.SampledImage, 33), 1, sampledImages: 32));
+    }
+
+    [Fact]
+    public void A_fifth_group_is_a_breach()
+    {
+        var bindings = new[] { new NamedBinding("far", new ShaderBinding(4, 0, ResourceKind.UniformBuffer, 1)) };
+
+        Assert.Equal(["It uses 5 groups, and WebGPU has 4."], WebLimits.Breaches(bindings, 1));
+    }
+
+    [Fact]
+    public void A_ninth_colour_target_is_a_breach()
+    {
+        Assert.Equal(["It writes 9 colour targets, and WebGPU has 8."], WebLimits.Breaches([], 9));
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourceKind.ImageWithSampler), 1, "textures is an image with its sampler, which WebGPU binds apart.")]
+    [InlineData(nameof(ResourceKind.SampledImage), 0, "textures is an array of bindings, which WebGPU doesn't have.")]
+    [InlineData(nameof(ResourceKind.Structure), 1, "textures is an acceleration structure, which WebGPU doesn't have.")]
+    public void A_binding_WebGPU_has_no_kind_of_is_a_breach(string kind, int count, string expected)
+    {
+        var bindings = new[] { new NamedBinding("textures", new ShaderBinding(0, 0, Enum.Parse<ResourceKind>(kind), count)) };
+
+        Assert.Equal([expected], WebLimits.Breaches(bindings, 1));
+    }
+
+    [Fact]
+    public void A_fragment_shader_counts_the_colour_targets_it_writes()
+    {
+        Assert.Equal(6, Load("gbuffer.frag").ColourTargets);
+        Assert.Equal(1, Load("tonemap.frag").ColourTargets);
+        Assert.Equal(0, Load("fullscreen.vert").ColourTargets);
+    }
+
+    private static NamedBinding[] Many(string name, ResourceKind kind, int count) =>
+        [.. Enumerable.Range(0, count).Select(at => new NamedBinding($"{name}{at}", new ShaderBinding(at % WebLimits.Groups, at, kind, 1)))];
+
+    internal static ShaderLayout Load(string shader) =>
+        ShaderLayout.FromSpirv(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", shader + ".layout.spv")));
+
+    // The web layouts the Rendition build left in its obj folder, or null when it builds none.
+    internal static string[]? WebLayouts()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            string web = Path.Combine(folder.FullName, "src", "Rendition", "obj", "shaders", "web");
+            if (File.Exists(Path.Combine(folder.FullName, "src", "Rendition", "Rendition.csproj")))
+            {
+                return Directory.Exists(web) ? Directory.GetFiles(web, "*.layout.spv") : null;
+            }
+        }
+
+        throw new DirectoryNotFoundException("No folder above the tests holds src/Rendition/Rendition.csproj.");
+    }
+}
