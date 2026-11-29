@@ -95,20 +95,24 @@ internal abstract class GameLoop
 
     public void Tick() => _tick.Run(Ui, new Vector2(ScreenWidth, ScreenHeight));
 
+    public void Draw(float blend) => _draw.Run(View, Ui, ScreenWidth, ScreenHeight, blend);
+}
+
+/// <summary>How a frame's ticks are played, the same way in a window and a browser.</summary>
+internal static class LoopSteps
+{
     /// <summary>
-    /// One frame's play: hands the clock the time since the last frame and runs the ticks it says are due. The window and
-    /// the browser both play through here. Returns how many ticks ran.
+    /// One frame's play: hands the clock the time since the last frame and runs the ticks it says are due. Returns how
+    /// many ticks ran.
     /// </summary>
-    public int Step(FixedStepClock clock, double elapsedSeconds)
+    public static int Step(this GameLoop host, FixedStepClock clock, double elapsedSeconds)
     {
         int ticks = clock.Advance(elapsedSeconds);
         for (int i = 0; i < ticks; i++)
         {
-            Tick();
+            host.Tick();
         }
 
         return ticks;
     }
-
-    public void Draw(float blend) => _draw.Run(View, Ui, ScreenWidth, ScreenHeight, blend);
 }
