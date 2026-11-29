@@ -61,7 +61,6 @@ public class VulkanFenceTests
         "GrassTargets.cs",
         "LightProbes.cs",
         "LightingStage.cs",
-        "MirrorTargets.cs",
         "OpaqueStage.cs",
         "PassStages.cs",
         "Passes/BloomPass.cs",

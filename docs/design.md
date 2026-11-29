@@ -5211,7 +5211,7 @@ the environment's cubes as `EnvironmentMap.Sampler` did, and `Linear` reads the 
 which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
 change to the reflection probes' cubes makes it again with the rest, which is why
 `WriteProbes` now comes before `WriteDescriptors` when the cube array grows. The mirror's
-picture is adopted once as a `ViewId` (`MirrorTargets.Id`).
+picture is a view of a layer texture (`MirrorTargets.Id`).
 
 The fog's groups need both its sources and its volumes. `FogGroups` keeps each half as it is
 given and makes both groups once it has the two: group i writes injected volume i, reads the
@@ -5256,6 +5256,8 @@ table instead of its raw set.
 In stage 1g5i `ReflectionCaptureCube` came off it: the capture cube and its depth are layer textures,
 drawn through views from `CubeViews.Of` as the light probes' faces are, so the layer moves them
 to drawing, round the sky fill and through the mips, and the cube no longer moves them by hand.
+In stage 1g5j `MirrorTargets` came off it: the mirror's picture and depth are layer textures, which
+rest ready to sample from the start, so a frame without a mirror no longer lays them out by hand.
 Compute passes moved in stage 1c, below. Passes with vertex input moved in stage 1d, below,
 and passes with scene geometry, such as the G-buffer, shadows and glass, follow them with the
 draw-data buffer and material binding. FSR itself is AMD's code and stays outside the layer.
@@ -5323,9 +5325,9 @@ cascades, loading it, through `ShadowPass.Cascade`. A pass that loads a held tar
 with a barrier from drawn colour and depth to the attachments' reads and writes, since a held
 target gets no moves that would order it after the pass that drew it, and WebGPU orders them.
 The mirror begins its pass through the layer
-too, with its two layers and its depth adopted held: `MirrorTargets` moves them to drawing
-first and back to resting after, since two views of one image are drawn at once, and then
-`MipDraws` halves them. Glass and particles begin their pass through the layer over Hdr and
+too. Its two layers and its depth are layer textures, and the pass moves just the first mip of
+each layer it draws, so two views of one texture are drawn at once, and then `MipDraws` halves
+them. Glass and particles begin their pass through the layer over Hdr and
 read-only depth, both held, with one list for each run between the copies of the scene, which
 `MipDraws` draws between plays. Their layouts differ, so each sets every group it reads through the layer
 whenever the kind of draw changes, and glass forgets the pipeline, mesh and materials it had
@@ -5596,10 +5598,9 @@ step of 8 bits).
 An `AdoptedView` carries the `Mip` and `Layer` it covers, and a pass moves only those, so one
 pass draws a mip while the mip above rests ready to be sampled. Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
-as the glass copy of HDR does. The sharpest mip must rest ready to sample before `Play`, so
-each user of a raw image moves it there by hand from where it was drawn, as the mirror does. The
-environment cubes and the reflection capture are layer textures, and the layer leaves their sharpest
-mip ready to sample after the pass or dispatch that wrote it.
+as the glass copy of HDR does, the last user of a raw image. The environment cubes, the reflection capture and
+the mirror are layer textures, and the layer leaves their sharpest mip ready to sample after the
+pass or dispatch that wrote it.
 
 `CreateSampler` hands back the sampler it made before for the same description. The layer has
 no way to destroy a sampler, and the glass copy's `MipDraws` is made again each resize.

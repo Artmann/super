@@ -20,12 +20,8 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
 
-    // The mirror's two layers and its depth, adopted into the layer; see Draw.
-    private readonly AdoptedTarget[] _held;
-
     public MirrorPipeline((VulkanContext Context, VulkanGpu Gpu) device, DescriptorKit kit, ResourceTable resources)
     {
-        _held = [new(device.Gpu), new(device.Gpu), new(device.Gpu)];
         _gpu = device.Gpu;
         _resources = resources;
         _lights = new LitCaptureGroup(device.Gpu, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
@@ -50,31 +46,25 @@ internal sealed unsafe class MirrorPipeline : IDisposable
 
     /// <summary>
     /// Draws the scene's solid surfaces into the mirror's targets, both layers cleared to nothing drawn and the depth to
-    /// the far plane. <see cref="MirrorTargets"/> moves them to drawing first and on after, so they are adopted held.
+    /// the far plane.
     /// </summary>
     public void Draw(CommandList list, BindGroupId frameSet, in SceneGeometry geometry, MirrorTargets targets)
     {
         var into = _list.Begin(list);
         into.Commands.SetBindGroup(0, frameSet);
         into.Commands.SetBindGroup(2, _lights.Id);
-        var (color, depth, extent) = (targets.Color, targets.Depth, targets.Extent);
         ReadOnlySpan<ColorTarget> layers =
         [
-            new(_held[0].ForHeld(color.LayerViews[0], color.Image, extent), LoadOp.Clear, default),
-            new(_held[1].ForHeld(color.LayerViews[1], color.Image, extent), LoadOp.Clear, default),
+            new(targets.LayerViews[0], LoadOp.Clear, default),
+            new(targets.LayerViews[1], LoadOp.Clear, default),
         ];
-        into.Commands.BeginRenderPass(layers, new DepthTarget(_held[2].ForHeld(depth.View, depth.Image, extent), LoadOp.Clear, 0f, ReadOnly: false));
+        into.Commands.BeginRenderPass(layers, new DepthTarget(targets.Depth, LoadOp.Clear, 0f, ReadOnly: false));
         SceneDraws.Record(into, new ScenePipelines(_pipelines, _resources), geometry, new SceneDrawOptions(ScenePass.Opaque));
         into.Commands.EndPass();
     }
 
     public void Dispose()
     {
-        foreach (var held in _held)
-        {
-            held.Dispose();
-        }
-
         _list.Dispose();
         _lights.Dispose();
     }

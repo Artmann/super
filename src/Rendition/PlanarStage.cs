@@ -35,7 +35,7 @@ internal sealed class PlanarStage : IDisposable
         _switches = switches;
         _scene = scene;
         _pipeline = new MirrorPipeline(device, kit, resources);
-        _targets = new MirrorTargets(device, new GpuExtent(1, 1));
+        _targets = new MirrorTargets(device.Gpu, new GpuExtent(1, 1));
     }
 
     /// <summary>The mirror picture's two layers, colour and height over the plane, with their mips, as the layer knows them.</summary>
@@ -78,7 +78,7 @@ internal sealed class PlanarStage : IDisposable
         // Frames in flight still read them.
         _device.Context.WaitIdle();
         _targets.Dispose();
-        _targets = new MirrorTargets(_device, extent);
+        _targets = new MirrorTargets(_device.Gpu, extent);
         return true;
     }
 
@@ -153,11 +153,9 @@ internal sealed class PlanarStage : IDisposable
     {
         if (_mirror is null)
         {
-            _targets.LayOutUnused(list);
             return;
         }
 
-        _targets.Ready(list);
         _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
         _targets.Finish(list);
     }
