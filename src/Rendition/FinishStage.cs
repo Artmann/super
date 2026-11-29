@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -60,7 +59,7 @@ internal sealed unsafe class FinishStage
     /// over it, and leaves the image to present, copied first when a capture was asked for.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, (VulkanSurface Surface, ViewId Image) window,
+        CommandList list, BindGroupId frameSet, (VulkanSurface Surface, ViewId Image) window,
         (GBuffer Targets, TransitionConstants Transition) picture, int overlayQuads)
     {
         var (surface, image) = window;

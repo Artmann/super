@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -28,10 +27,10 @@ internal sealed class TransparentRuns((VulkanGpu Gpu, VulkanContext Context) dev
     }
 
     /// <summary>Records <paramref name="steps"/> in order. Hdr must be a colour attachment and depth read-only.</summary>
-    public void Record(CommandList commands, (GBuffer Targets, DescriptorSet Frame) into, List<TransparentStep> steps,
+    public void Record(CommandList commands, (GBuffer Targets, BindGroupId Frame) into, List<TransparentStep> steps,
         in SceneGeometry glass, in ParticleDraws particles)
     {
-        var frame = device.Gpu.Bridge.Adopt(into.Frame);
+        var frame = into.Frame;
         var run = BeginRun(commands, into.Targets);
         var bound = Binding.None;
         foreach (var step in steps)

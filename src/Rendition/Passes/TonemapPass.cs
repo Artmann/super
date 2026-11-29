@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -35,10 +34,10 @@ internal sealed class TonemapPass : IDisposable
     /// <summary>
     /// Tonemaps into <paramref name="ldr"/>, reading the frame's, the meter's and the grade's sets.
     /// </summary>
-    public void Record(CommandList list, RenderTarget ldr, (DescriptorSet Frame, BindGroupId Meter, BindGroupId Grade) sets)
+    public void Record(CommandList list, RenderTarget ldr, (BindGroupId Frame, BindGroupId Meter, BindGroupId Grade) sets)
     {
         _pass.Record(list, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, sets.Meter, sets.Grade], []);
+            [sets.Frame, _sources.Id, sets.Meter, sets.Grade], []);
     }
 
     public void Dispose()

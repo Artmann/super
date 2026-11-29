@@ -1365,7 +1365,7 @@ targets, takes the effects and the bakes, plans the probes, has `FrameUniformWri
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
 wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
-`queue.submit`; `FrameSlots` keeps the rest of a slot, its set and ring buffers. `FrameRecorder` records the frame on
+`queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
 the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan command buffer, which for now is most
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
@@ -1521,9 +1521,8 @@ Because they read the scene's depth, overlays lie on anything in their box: the 
 a raised deck, a character standing in it. They draw over glass and water, which write no
 depth. The depth is at the scene size, so below render scale 1 their edges are as blocky
 as the scene's, and the unantialiased edge of a raised thing leaves a one-pixel staircase.
-The pass has its own descriptor pool and per-frame buffers for the overlays and the cell
-words. `SceneMarks` holds it with `LinePass` and gives both the one depth set they read,
-from the shared `DescriptorKit` pool.
+The pass keeps per-frame buffers for the overlays and the cell words, each in its own bind
+group. `SceneMarks` holds it with `LinePass` and points both at the scene's depth view.
 
 ### Motion vectors
 
@@ -2211,7 +2210,7 @@ after a device wait, when the cell size or slice count changes, which drops the 
 Turning `RenderEffects.VolumetricFog` off, or both `RenderEffects.Fog` and
 `RenderEffects.FogVolumes`, frees them after a device wait, and turning one on again makes
 them anew with no history. Without them binding 8 of
-the frame set holds a 1×1×1 texel of (0, 0, 0, 1), which lets everything through. Two passes run after the shadow maps and the cluster lists, before
+the frame group holds a 1×1×1 texel of (0, 0, 0, 1), which lets everything through. Two passes run after the shadow maps and the cluster lists, before
 the lighting pass, and the shadow maps' barriers list the compute stage among their readers.
 `GpuTimer` reports the two together as "Volumetric fog", and the light lists before them as
 "Light clusters". At 1600×900 they take about 0.16 ms in the Courtyard. In the Crypt at
@@ -2394,7 +2393,7 @@ usable history they take the march blended between its texels. The picture is wr
 for this frame's readers and once as the next frame's history. rgb is the clouds' light and a how
 much of what lies behind shows through.
 
-The frame set holds the shadow map at binding 14 and the picture at binding 15; until the clouds are
+The frame group holds the shadow map at binding 14 and the picture at binding 15; until the clouds are
 drawn both are stand-in texels that let all the light through. `lighting.frag`'s `underClouds()`
 puts the picture over the sky, and over a surface farther than where its ray enters the layer, so
 mountains standing in the clouds are hidden by them. `GpuTimer` reports the shadow, march and resolve
@@ -2512,7 +2511,7 @@ that captures happen without stopping, and the GPU timer shows the capture and b
 Each frame `ReflectionProbeOrder` picks the probes whose box the view can see and sorts
 them: higher `ReflectionProbe.Priority` first, then the smaller box, then the lower cube,
 so a room's probe goes before the yard's round it. It writes them in that order to the
-frame's probe buffer (frame set binding 13, `GpuReflectionProbe`, whose `BoxMin.w` is the
+frame's probe buffer (frame group binding 13, `GpuReflectionProbe`, whose `BoxMin.w` is the
 probe's cube in the array), and the depths their boxes span widen the clusters' slices
 (`LocalLights.Prepare`'s `cover`). `cluster.comp` then marks, in two words a cluster, the
 probes whose box touches the cluster's piece of the view, boxed in the world. The clusters
@@ -3604,7 +3603,7 @@ of every one the current frame didn't use, so a new `Surface` value each frame c
 material slots. `Renderer.Assets.DestroyMaterial` holds the slot until the frames in flight finish. `DecalBatch.Pack` checks them again and packs each one into a
 160-byte `GpuDecal`: the box, its inverse, the four weights and the material index.
 `DecalPass` keeps those in a vertex buffer the CPU writes for each frame in flight, read as
-per-instance attributes, so the frame set is unchanged, and draws all of them in one
+per-instance attributes, so the frame group is unchanged, and draws all of them in one
 draw of 36 vertices per instance, through the GPU layer. `decal.vert` builds the cube from
 `gl_VertexIndex` and swaps two corners of every triangle when the box is mirrored, so its
 winding stays the same.
@@ -5038,7 +5037,7 @@ manifest names its library with no folder, which macOS only finds with `DYLD_LIB
 with libc's `setenv`, since .NET's own doesn't reach native code on Unix.
 
 MoltenVK's ordinary descriptor limits are low: 16 samplers a stage and 1212 descriptors a set. The
-texture table and the lighting group, which with the frame set's five samples 24 textures, are made
+texture table and the lighting group, which with the frame group's five samples 24 textures, are made
 update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`, and the layer's layouts of more than 16 images), which counts them against
 the far higher update-after-bind limits, so the device needs
 `descriptorBindingSampledImageUpdateAfterBind`. The table sizes itself from `maxPerSetDescriptors`
@@ -5097,7 +5096,8 @@ way, as a `GroupLayoutId`, so a pipeline whose group binds a set an old pass mak
 that set's layout, since a layout built from the shader wouldn't match it. `VulkanGpu.Bridge.Play` records into a command buffer the old passes
 also record into. A view only shaders read can be adopted without its image, and drawing to
 one throws. `Release` lets go of an adopted view. Adopting the same descriptor set again gives
-the same id, so a pass can adopt the frame's sets every frame without the table growing.
+the same id, so a pass can adopt a set it writes by hand every frame without the table growing. `Bridge.HandleOf`
+goes the other way, from a group to its raw set, for the ray-traced passes that still bind raw sets.
 
 The tonemap was the first pass to move. `TonemapPass` draws through `FullscreenPass`'s layer
 constructor: its own group, the picture, bloom and the flare, is a bind group made by name,
@@ -5217,8 +5217,21 @@ other as history and writes the sum, and binds the fog volumes' buffer i by its 
 When the fog is switched off its volumes go, and `Forget` lets go of the groups with them, so a
 new source can't name a volume that no longer exists.
 
-Still written by hand: the frame's set (`FrameSlots`), the grass's sets, the material table,
-the flare's visibility set, and the ray-traced and baking passes' sets.
+The frame's group moved in stage 1g5d. Each slot of `FrameSlots` has one, made by name over
+the slot's buffers and five things every slot shares: the local lights' shadow atlas, the sky's
+projection, the volumetric fog's sum and the clouds' shadow and picture. The scene's lighting hands
+each over as it is made (`WriteAtlas`, `WriteSkySh`, `WriteVolumetric`, `WriteClouds`), and no
+group is made until all five are known. A WebGPU group can't be changed, so each hand-over makes
+every slot's group again, which is safe since they come from `TargetDescriptors.Write`, while the
+GPU is idle. A slot's instance buffers grow after its own fence, so `ResetInstances` makes only
+that slot's group again. The atlas is a raw target that `LightShadowTiles` moves by hand, so it
+is adopted resting in `ShaderReadOnly`, the layout it is left in. The cluster lists became a
+layer buffer, and the kit's descriptor pool, which only ever held the frame's sets, went with
+them. The probe tracer and the trace debug view still bind raw sets, so they take the frame's
+with `Bridge.HandleOf` and keep `DescriptorKit.FrameSetLayout`.
+
+Still written by hand: the grass's sets, the material table, the flare's visibility set, and the
+ray-traced and baking passes' sets.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
@@ -5247,8 +5260,8 @@ The instanced passes draw this way: the debug lines, the grid overlays, the over
 decals, the probe debug view's spheres and the lens flare's quads. Each keeps its instances in
 `FrameBuffers`, one buffer the CPU writes for each frame in flight (see "Buffers the CPU writes
 every frame"), which the lines grow when a frame draws more than fit. Their own images are bind groups made by name.
-The frame's set, the bindless resource table and the flare's visibility set
-are made outside the layer, so their layouts and sets are adopted. Decals draw into
+The bindless resource table and the flare's visibility set are made outside the layer, so
+their layouts and sets are adopted. Decals draw into
 the G-buffer's base colour and normals, and the probe spheres into Hdr with depth, while
 `OpaqueStage` and `BlendStage` still move those layouts by hand, so those targets are adopted
 held. Particles draw inside glass's pass, in one back-to-front order with it, so they move with

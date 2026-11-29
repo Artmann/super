@@ -42,8 +42,8 @@ internal sealed class SkySh : IDisposable
         _group = gpu.CreateBindGroup(_pass.Pipeline, 0, [Bind.Image("sky", _sky, sampler), Bind.Buffer("projected", _buffer)]);
     }
 
-    /// <summary>The projected sky, for the frame's set 0, binding 12.</summary>
-    public Buffer Handle => _gpu.Bridge.BufferOf(_buffer).Handle;
+    /// <summary>The projected sky, for the frame group's binding 12.</summary>
+    public BufferId Buffer => _buffer;
 
     /// <summary>
     /// Projects the sky. The layer's barriers keep the write after the scene's earlier frames' reads, and the G-buffer

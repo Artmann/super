@@ -57,7 +57,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         Target = CreateTarget();
         Atlas = new RenderTarget(
             context, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize),
-            ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit);
+            ImageUsageFlags.DepthStencilAttachmentBit, ImageAspectFlags.DepthBit, adopter: device.Gpu);
 
         _list = new SceneList(device, frame, resources);
         var (shaded, solid) = CreatePipelines(device.Gpu, _list);
@@ -155,7 +155,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// Draws one cascade into its layer of the map. <see cref="SunShadows"/> moves the layers to drawing and back, so
     /// the layer is adopted as held.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, in SceneGeometry casters, int cascade) =>
+    public void Record(CommandList list, BindGroupId frameSet, in SceneGeometry casters, int cascade) =>
         RecordInto(_list.Begin(list), frameSet, casters, Cascade(cascade),
             new SceneDrawOptions(ScenePass.Shadow) { Cascade = cascade });
 
@@ -164,14 +164,14 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// -1 for the light probes' sun map. The layer moves the target to drawing and leaves it ready to read.
     /// </summary>
     public void RecordInto(
-        CommandList list, DescriptorSet frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options) =>
+        CommandList list, BindGroupId frameSet, in SceneGeometry casters, RenderTarget target, in SceneDrawOptions options) =>
         RecordInto(_list.Begin(list), frameSet, casters, target.Id, options);
 
     // Draws the casters into a depth view, cleared first to the reversed-Z far plane.
-    private void RecordInto(SceneTarget into, DescriptorSet frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)
+    private void RecordInto(SceneTarget into, BindGroupId frameSet, in SceneGeometry casters, ViewId target, in SceneDrawOptions options)
     {
         into.Commands.BeginRenderPass([], new DepthTarget(target, LoadOp.Clear, 0f, ReadOnly: false));
-        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        into.Commands.SetBindGroup(0, frameSet);
         SceneDraws.Record(into, _scene, casters, options);
         into.Commands.EndPass();
     }
@@ -205,7 +205,7 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// of the <paramref name="casters"/> belong to each tile.
     /// </summary>
     public void RecordTiles(
-        CommandList list, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<TileDraws> ranges,
+        CommandList list, BindGroupId frameSet, ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<TileDraws> ranges,
         in SceneGeometry casters)
     {
         var into = _list.Begin(list);
@@ -213,7 +213,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         var extent = new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize);
         // LightShadowTiles moves the atlas to drawing and back, so it is held.
         commands.BeginRenderPass([], new DepthTarget(_targets.Atlas.ForHeld(Atlas.View, Atlas.Image, extent), LoadOp.Load, 0f, ReadOnly: false));
-        commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        commands.SetBindGroup(0, frameSet);
         for (int tile = 0; tile < tiles.Length; tile++)
         {
             var (first, count, redraw) = ranges[tile];

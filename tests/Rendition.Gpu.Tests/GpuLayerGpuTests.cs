@@ -330,13 +330,21 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     }
 
     [Fact]
-    public void Adopting_a_set_twice_gives_the_same_id()
+    public unsafe void Adopting_a_set_twice_gives_the_same_id()
     {
         using var device = new VulkanGpu(gpu.Context);
-        using var kit = new DescriptorKit(gpu.Context, device);
-        var set = kit.NewSet(kit.OneTextureLayout);
+        using var kit = new DescriptorKit(device);
+        var pool = gpu.Context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1));
+        try
+        {
+            var set = gpu.Context.AllocateSet(pool, device.Bridge.SetLayoutOf(kit.OneTextureGroup));
 
-        Assert.Equal(device.Bridge.Adopt(set), device.Bridge.Adopt(set));
+            Assert.Equal(device.Bridge.Adopt(set), device.Bridge.Adopt(set));
+        }
+        finally
+        {
+            gpu.Context.Api.DestroyDescriptorPool(gpu.Context.Device, pool, null);
+        }
     }
 
     [Fact]
@@ -353,7 +361,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
     public void Recording_and_playing_a_pass_again_allocates_nothing()
     {
         using var device = new VulkanGpu(gpu.Context);
-        using var kit = new DescriptorKit(gpu.Context, device);
+        using var kit = new DescriptorKit(device);
         using var source = Target();
         using var target = Target();
         Upload(source, Size, Pattern(Size));

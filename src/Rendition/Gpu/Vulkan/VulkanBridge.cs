@@ -30,6 +30,9 @@ internal sealed class VulkanBridge(
     /// <summary>The Vulkan view behind <paramref name="view"/>, made by the layer or adopted, for code that isn't on the layer yet.</summary>
     public ImageView HandleOf(ViewId view) => adopted.Views[view.Value].View;
 
+    /// <summary>The Vulkan set behind <paramref name="group"/>, for passes that still bind sets themselves.</summary>
+    public DescriptorSet HandleOf(BindGroupId group) => made.Groups[group];
+
     /// <summary>
     /// An image view made outside the layer, such as a render target. Its image must rest in
     /// <see cref="ImageLayout.ShaderReadOnlyOptimal"/> between passes, as the layer leaves it. A view only shaders read

@@ -57,7 +57,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
     /// frame's picture, and takes their grain away, as two timed passes: the trace, and then the average over the last
     /// frames and the blur. Left out, the lighting pass reads neither, but it still binds the targets.
     /// </summary>
-    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var occlusion = targets.Occlusion;
         if (off.HasFlag(RenderEffects.AmbientOcclusion))
@@ -70,7 +70,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         }
 
         int scale = occlusion.Resolution == OcclusionResolution.Full ? 1 : 2;
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);

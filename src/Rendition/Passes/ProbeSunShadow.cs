@@ -88,7 +88,7 @@ internal sealed class ProbeSunShadow : IDisposable
     /// Draws the map if <see cref="Plan"/> asked for it, through <paramref name="shadows"/>' pipelines,
     /// and leaves it readable. The first frame readies it even without a sun, as the capture binds it.
     /// </summary>
-    public void Record((Vk Api, VulkanGpu Gpu) device, CommandList list, ShadowPass shadows, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record((Vk Api, VulkanGpu Gpu) device, CommandList list, ShadowPass shadows, BindGroupId frameSet, in SceneGeometry scene)
     {
         const PipelineStageFlags2 readStages = PipelineStageFlags2.FragmentShaderBit;
         const AccessFlags2 read = AccessFlags2.ShaderSampledReadBit;

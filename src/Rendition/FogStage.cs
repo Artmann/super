@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -29,7 +28,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>The volumetric fog's summed volume, or the texel that stands in until it's made.</summary>
-    public ImageView Result => _volume.Result;
+    public ViewId Result => _volume.Result;
 
     /// <summary>
     /// Makes the volumetric fog's volumes the first time a frame draws it, frees them while it's switched off, and
@@ -116,7 +115,7 @@ internal sealed unsafe class FogStage
     }
 
     /// <summary>Fills the fog's air, once the shadow maps and the light lists are there, when the frame draws it.</summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (_drawn)
         {

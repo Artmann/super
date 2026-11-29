@@ -88,7 +88,7 @@ internal sealed unsafe class PaintPass : IDisposable
     private PaintConstants? _constants;
 
     public PaintPass(
-        (VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureLayout)
+        (VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
     {
         var (context, gpu) = device;
         _context = context;
@@ -96,7 +96,7 @@ internal sealed unsafe class PaintPass : IDisposable
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _point = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _filter = new PaintFilter(gpu, (_point, linear), frameSetLayout, exposureLayout);
-        _composite = new FullscreenPass(gpu, "paint_composite.frag", [GpuFormat.Rgba16Float], blend: true, layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
+        _composite = new FullscreenPass(gpu, "paint_composite.frag", [GpuFormat.Rgba16Float], blend: true, layouts: [frameSetLayout, default]);
         _compositeGroup = new ImageGroup(gpu, linear);
     }
 
@@ -134,7 +134,7 @@ internal sealed unsafe class PaintPass : IDisposable
     /// Paints <paramref name="target"/>, the picture <see cref="SetSource"/> was given, in place, when <see cref="Take"/>
     /// said to. It must be ready to sample, and is left ready to sample again.
     /// </summary>
-    public void Record(CommandList list, (DescriptorSet Frame, BindGroupId Exposure) tables, RenderTarget target)
+    public void Record(CommandList list, (BindGroupId Frame, BindGroupId Exposure) tables, RenderTarget target)
     {
         if (_constants is not { } constants)
         {
@@ -155,7 +155,7 @@ internal sealed unsafe class PaintPass : IDisposable
 
         // The composite blends over the picture the filter just read, so it loads what's there. The meter, a compute
         // pass, and the tonemap read it after.
-        var frame = _gpu.Bridge.Adopt(tables.Frame);
+        var frame = tables.Frame;
         _filter.Record(list, (frame, tables.Exposure), _half, constants);
         var bytes = new ReadOnlySpan<byte>(&constants, (int)PaintConstants.Size);
         _composite.Record(list, [new ColorTarget(target.Id, LoadOp.Load, default)],

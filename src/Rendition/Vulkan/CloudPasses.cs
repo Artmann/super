@@ -1,7 +1,6 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -24,15 +23,15 @@ internal sealed unsafe class CloudPasses : IDisposable
     private ViewId _skyView;
     private CloudTargets? _targets;
 
-    public CloudPasses(VulkanGpu gpu, DescriptorSetLayout frameSetLayout, CloudNoise noise)
+    public CloudPasses(VulkanGpu gpu, GroupLayoutId frameSetLayout, CloudNoise noise)
     {
         _gpu = gpu;
         _noise = noise;
         _passes =
         [
-            new ComputePass(gpu, "cloud_shadow.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
-            new ComputePass(gpu, "cloud_march.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
-            new ComputePass(gpu, "cloud_resolve.comp", [gpu.Bridge.Adopt(frameSetLayout)]),
+            new ComputePass(gpu, "cloud_shadow.comp", [frameSetLayout]),
+            new ComputePass(gpu, "cloud_march.comp", [frameSetLayout]),
+            new ComputePass(gpu, "cloud_resolve.comp", [frameSetLayout]),
         ];
         var linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         for (int i = 0; i < _groups.Length; i++)
@@ -63,9 +62,9 @@ internal sealed unsafe class CloudPasses : IDisposable
     /// history <paramref name="history"/>. The layer's barriers let each pass see what the one before it wrote, and
     /// the lighting see the picture.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, CloudTargets targets, int history, bool shadowed)
+    public void Record(CommandList list, BindGroupId frameSet, CloudTargets targets, int history, bool shadowed)
     {
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
         if (shadowed)
         {
             const int shadowGroups = CloudModel.ShadowResolution / 8;

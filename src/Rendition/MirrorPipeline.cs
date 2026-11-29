@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -53,10 +52,10 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     /// Draws the scene's solid surfaces into the mirror's targets, both layers cleared to nothing drawn and the depth to
     /// the far plane. <see cref="MirrorTargets"/> moves them to drawing first and on after, so they are adopted held.
     /// </summary>
-    public void Draw(CommandList list, DescriptorSet frameSet, in SceneGeometry geometry, MirrorTargets targets)
+    public void Draw(CommandList list, BindGroupId frameSet, in SceneGeometry geometry, MirrorTargets targets)
     {
         var into = _list.Begin(list);
-        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        into.Commands.SetBindGroup(0, frameSet);
         into.Commands.SetBindGroup(2, _lights.Id);
         var (color, depth, extent) = (targets.Color, targets.Depth, targets.Extent);
         ReadOnlySpan<ColorTarget> layers =

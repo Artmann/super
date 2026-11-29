@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -153,7 +152,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
     /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/>.
     /// </summary>
-    public void Record(CommandList list, ProbeVolume volume, DescriptorSet frameSet, in SceneGeometry scene)
+    public void Record(CommandList list, ProbeVolume volume, BindGroupId frameSet, in SceneGeometry scene)
     {
         int probes = _positions.Count;
         if (probes == 0)
@@ -161,7 +160,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             return;
         }
 
-        var (frame, lights) = (_gpu.Bridge.Adopt(frameSet), _lights.Id);
+        var (frame, lights) = (frameSet, _lights.Id);
         var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
         for (int p = 0; p < probes; p++)

@@ -61,7 +61,7 @@ internal sealed unsafe class LightingStage : IDisposable
     /// nothing would be traced: with reflections or specular off, or with no last frame. The lighting reads no
     /// reflection then, but it still binds the target.
     /// </summary>
-    public void RecordReflections(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordReflections(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
@@ -73,7 +73,7 @@ internal sealed unsafe class LightingStage : IDisposable
 
         int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
         _reflectionPass.Record(list, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(frameSet), _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
+            [frameSet, _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
         timer.Mark(list);
     }
 
@@ -82,10 +82,10 @@ internal sealed unsafe class LightingStage : IDisposable
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
     /// sample, as the layer leaves every target.
     /// </summary>
-    public void RecordLighting(CommandList list, GBuffer targets, DescriptorSet frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
-        var frame = _gpu.Bridge.Adopt(frameSet);
+        var frame = frameSet;
         var materials = _gpu.Bridge.Adopt(resources.Set);
         _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _lighting.Id, materials], []);

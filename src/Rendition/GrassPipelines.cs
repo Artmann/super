@@ -79,9 +79,9 @@ internal sealed unsafe class GrassPipelines : IDisposable
     /// Fills <paramref name="groups"/> with what every grass pipeline reads: the frame's set, the resource table and
     /// the grass's set for <paramref name="slot"/>, in that order.
     /// </summary>
-    public void Groups(Span<BindGroupId> groups, DescriptorSet frameSet, int slot)
+    public void Groups(Span<BindGroupId> groups, BindGroupId frameSet, int slot)
     {
-        groups[0] = _gpu.Bridge.Adopt(frameSet);
+        groups[0] = frameSet;
         groups[1] = _resources;
         groups[2] = _slots[slot];
     }

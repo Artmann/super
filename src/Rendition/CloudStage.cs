@@ -1,5 +1,4 @@
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -41,7 +40,7 @@ internal sealed class CloudStage : IDisposable
         _device = device;
         _switches = switches;
         _noise = noise;
-        _passes = new CloudPasses(device.Gpu, kit.FrameSetLayout, _noise);
+        _passes = new CloudPasses(device.Gpu, kit.FrameGroup, _noise);
         _standIns = (new CellVolume(device, (1, 1, 1), new Vector4(1f, 1f, 1f, 1f)),
             new CellVolume(device, (1, 1, 1), new Vector4(0f, 0f, 0f, 1f)));
     }
@@ -115,7 +114,7 @@ internal sealed class CloudStage : IDisposable
     /// the sky's tables are drawn, and before the volumetric fog and the lighting pass, which read the shadow map and
     /// the picture.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet)
+    public void Record(CommandList list, BindGroupId frameSet)
     {
         if (!_frame.Drawn || _targets is null)
         {

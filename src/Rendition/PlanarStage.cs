@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
@@ -150,7 +149,7 @@ internal sealed class PlanarStage : IDisposable
     /// Draws the mirror picture and halves it into its mips, when the frame has a mirror, and leaves the picture ready
     /// for the lighting pass to sample either way. After the shadow maps and the light probes, which it reads.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances)
     {
         if (_mirror is null)
         {

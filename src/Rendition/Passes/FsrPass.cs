@@ -29,15 +29,15 @@ internal sealed unsafe class FsrPass : IDisposable
     /// The two passes that ready FSR's inputs draw through the GPU layer, lent the frame's set layout and the exposure
     /// meter's.
     /// </summary>
-    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureSetLayout)
+    public FsrPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId exposureSetLayout)
     {
         var (context, gpu) = device;
         _context = context;
         _gpu = gpu;
         _motionInputs = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
-        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [MotionFormat], layouts: [gpu.Bridge.Adopt(frameSetLayout), default]);
+        _motionPass = new FullscreenPass(gpu, "fsr_motion.frag", [MotionFormat], layouts: [frameSetLayout, default]);
         _exposurePass = new FullscreenPass(gpu, "fsr_exposure.frag", [ExposureFormat],
-            layouts: [gpu.Bridge.Adopt(frameSetLayout), exposureSetLayout]);
+            layouts: [frameSetLayout, exposureSetLayout]);
     }
 
     /// <summary>Whether FSR has a context, from <see cref="SetTargets"/> until <see cref="Release"/>.</summary>
@@ -81,7 +81,7 @@ internal sealed unsafe class FsrPass : IDisposable
     /// FSR itself is Vulkan only, so it records at its place in the list.
     /// </summary>
     public void Record(
-        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
+        CommandList list, (BindGroupId Frame, BindGroupId Exposure) sets, (Image Color, Image Depth, Image Output) images,
         in FsrFrame frame)
     {
         if (_fsr is null || _motion is null || _exposure is null)
@@ -125,9 +125,9 @@ internal sealed unsafe class FsrPass : IDisposable
 
     // Draws the motion vectors FSR reads, and the exposure it reads, into their own targets.
     private void RecordInputs(
-        CommandList list, (DescriptorSet Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
+        CommandList list, (BindGroupId Frame, BindGroupId Exposure) sets, (RenderTarget Motion, RenderTarget Exposure) inputs)
     {
-        var frameSet = _gpu.Bridge.Adopt(sets.Frame);
+        var frameSet = sets.Frame;
         _motionPass.Record(list, [new ColorTarget(inputs.Motion.Id, LoadOp.DontCare, default)],
             [frameSet, _motionInputs.Id], []);
         _exposurePass.Record(list, [new ColorTarget(inputs.Exposure.Id, LoadOp.DontCare, default)],

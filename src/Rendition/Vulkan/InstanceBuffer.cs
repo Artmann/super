@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
 
@@ -79,14 +78,14 @@ internal sealed unsafe class InstanceBuffer : IDisposable
         Capacity = StartingCapacity;
     }
 
-    /// <summary>The whole buffer of each copy's <see cref="GpuInstance"/>, for a descriptor.</summary>
-    public DescriptorBufferInfo ModelsInfo => InfoOf(_buffer);
+    /// <summary>The whole buffer of each copy's <see cref="GpuInstance"/>, for the frame group.</summary>
+    public BufferId Models => _buffer.Id;
 
     /// <summary>Where each copy stood last frame, as <see cref="PreviousInstance"/>s.</summary>
-    public DescriptorBufferInfo PreviousInfo => InfoOf(_previous);
+    public BufferId Previous => _previous.Id;
 
     /// <summary>Where each copy reads its baked light, as <see cref="GpuLightmapRect"/>s.</summary>
-    public DescriptorBufferInfo LightmapInfo => InfoOf(_lightmaps);
+    public BufferId LightmapRects => _lightmaps.Id;
 
     public int Capacity { get; private set; }
 
@@ -191,8 +190,6 @@ internal sealed unsafe class InstanceBuffer : IDisposable
         _previous.Dispose();
         _lightmaps.Dispose();
     }
-
-    private DescriptorBufferInfo InfoOf(in CpuBuffer buffer) => new(_gpu.Bridge.BufferOf(buffer.Id).Handle, 0, (ulong)buffer.Size);
 
     // Each copy's buffers, written as copies are added and each marked as it is written.
     private static (CpuBuffer Models, CpuBuffer Previous, CpuBuffer Lightmaps) Create(GpuDevice gpu, int capacity) => (

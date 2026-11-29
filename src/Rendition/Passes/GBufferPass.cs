@@ -1,4 +1,3 @@
-using Silk.NET.Vulkan;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -97,7 +96,7 @@ internal sealed class GBufferPass : IDisposable
     /// first round and the decals left in the targets, so where they stand in front of a decal they cover it.
     /// </summary>
     public void Record(
-        CommandList list, GBuffer targets, DescriptorSet frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
+        CommandList list, GBuffer targets, BindGroupId frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
         DetailView? depthFirst = null)
     {
         if (depthFirst is { } view)
@@ -107,7 +106,7 @@ internal sealed class GBufferPass : IDisposable
 
         var into = _list.Begin(list);
         _targets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
-        into.Commands.SetBindGroup(0, _gpu.Bridge.Adopt(frameSet));
+        into.Commands.SetBindGroup(0, frameSet);
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });

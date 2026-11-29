@@ -31,7 +31,7 @@ internal sealed class ProbeDebugPass : IDisposable
     /// <param name="device">The device and the GPU layer over it.</param>
     /// <param name="frameSetLayout">Group 0: the frame's uniforms, which say where the probes are.</param>
     /// <param name="lightingGroup">Group 1: the lighting pass's textures, among them the probe atlases.</param>
-    public ProbeDebugPass((VulkanContext Context, VulkanGpu Gpu) device, DescriptorSetLayout frameSetLayout, GroupLayoutId lightingGroup)
+    public ProbeDebugPass((VulkanContext Context, VulkanGpu Gpu) device, GroupLayoutId frameSetLayout, GroupLayoutId lightingGroup)
     {
         (_context, _gpu) = device;
         _hdr = new AdoptedTarget(_gpu);
@@ -46,7 +46,7 @@ internal sealed class ProbeDebugPass : IDisposable
             Targets = [new ColorTargetState(GBuffer.HdrFormat)],
             Depth = new DepthState(GBuffer.DepthFormat, CompareFunction.Greater, Write: true),
             Cull = CullMode.Back,
-            Groups = [_gpu.Bridge.Adopt(frameSetLayout), lightingGroup],
+            Groups = [frameSetLayout, lightingGroup],
         });
     }
 
@@ -55,7 +55,7 @@ internal sealed class ProbeDebugPass : IDisposable
     /// Hdr must be a colour attachment and depth read-only, as the transparent pass leaves them, and both are left so.
     /// Depth is written while the spheres draw, so they hide each other.
     /// </summary>
-    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, BindGroupId lightingGroup, uint spheres)
+    public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, BindGroupId lightingGroup, uint spheres)
     {
         var (api, cmd) = (_context.Api, _gpu.Native(list));
         const PipelineStageFlags2 depthStages =
@@ -75,7 +75,7 @@ internal sealed class ProbeDebugPass : IDisposable
             [new ColorTarget(_hdr.ForHeld(targets.Hdr.View, targets.Hdr.Image, targets.Extent), LoadOp.Load, default)],
             new DepthTarget(_depth.ForHeld(targets.Depth.View, targets.Depth.Image, targets.Extent), LoadOp.Load, 0f, ReadOnly: false));
         list.SetPipeline(_pipeline);
-        list.SetBindGroups([_gpu.Bridge.Adopt(frameSet), lightingGroup]);
+        list.SetBindGroups([frameSet, lightingGroup]);
         list.Draw((int)VerticesPerSphere, (int)spheres, 0, 0);
         list.EndPass();
 

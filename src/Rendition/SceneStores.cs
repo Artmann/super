@@ -17,8 +17,8 @@ internal sealed class SceneStores
         Context.Api.GetPhysicalDeviceProperties(Context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
         Gpu = new VulkanGpu(Context);
-        Kit = new DescriptorKit(Context, Gpu);
-        Frames = new FrameSlots(Context, Kit, Gpu);
+        Kit = new DescriptorKit(Gpu);
+        Frames = new FrameSlots(Kit, Gpu);
         Resources = new ResourceTable(Context, Gpu);
         Retired = new RetiredResources(Ring, Meshes, Resources);
         if (Context.CanTrace)

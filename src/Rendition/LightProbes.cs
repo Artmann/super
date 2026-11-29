@@ -156,7 +156,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
     /// probes are traced through <paramref name="traced"/> instead.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances, TopLevelStructure? traced)
+        CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances, TopLevelStructure? traced)
     {
         // How far a probe already captured moves towards a new rasterized capture: halfway, so its light settles over
         // a few updates instead of flickering. A first capture is taken whole.
@@ -197,7 +197,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
     // a few updates averages out, unless its tile's mean light changed by TracedSnap or more: then it is taken whole,
     // and a smaller change moves in proportion, never less than the quarter. A first capture is still taken whole.
     // Lower than 0.05 and a dim probe flickers more.
-    private void RecordTraced(CommandList list, DescriptorSet frameSet, ProbeTracePass tracePass, TopLevelStructure scene)
+    private void RecordTraced(CommandList list, BindGroupId frameSet, ProbeTracePass tracePass, TopLevelStructure scene)
     {
         const float tracedBlend = 0.25f;
         const float tracedSnap = 0.05f;
@@ -209,7 +209,7 @@ internal sealed class LightProbes((VulkanContext Context, VulkanGpu Gpu) device,
             Seed = (uint)Batch.Scheduler!.Frame,
             EnvironmentIntensity = Batch.EnvironmentIntensity,
         };
-        tracePass.Record(cmd, scene, probes, (sources.Ring.Index, frameSet));
+        tracePass.Record(cmd, scene, probes, (sources.Ring.Index, device.Gpu.Bridge.HandleOf(frameSet)));
         Volume.RecordBlend(list, Batch.Ids, tracedBlend, tracedSnap);
     }
 

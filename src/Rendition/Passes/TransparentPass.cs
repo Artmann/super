@@ -8,7 +8,7 @@ namespace Rendition.Passes;
 
 /// <summary>Where glass is seen from: to sort it, and to tell where on screen it lands.</summary>
 /// <summary>What the transparent pass needs of the frame: its descriptor set, the view, and how far the wind reaches.</summary>
-internal readonly record struct TransparentFrame(DescriptorSet FrameSet, TransparentView View, WindReach Wind);
+internal readonly record struct TransparentFrame(BindGroupId FrameSet, TransparentView View, WindReach Wind);
 
 /// <summary>The frame's particles: the pass that holds them sorted, the frame's slot, how many there are and the camera.</summary>
 internal readonly record struct ParticleDraws(ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera);

@@ -39,7 +39,7 @@ internal sealed unsafe class BlendStage
         _switches = switches;
         _particlePass = new ParticlePass(device.Gpu, kit.FrameGroup, FrameRing.Count, kit.Mip);
         _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
-        _probeDebugPass = new ProbeDebugPass(device, kit.FrameSetLayout, kit.LightingGroup);
+        _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ internal sealed unsafe class BlendStage
     /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them.
     /// </summary>
     public void Record(
-        CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws,
+        CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
         var cmd = _gpu.Native(list);

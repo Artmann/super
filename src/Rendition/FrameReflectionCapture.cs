@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using System.Numerics;
-using Silk.NET.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 
@@ -53,7 +52,7 @@ internal sealed class FrameReflectionCapture(ReflectionCapturePass pass, Reflect
     /// Records the capture <see cref="Plan"/> planned, if any, and blurs it into the probe's cube, after the lights'
     /// tiles and the light probes, which the capture reads.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    public void Record(CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
         if (_slot < 0)
         {

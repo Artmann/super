@@ -131,7 +131,7 @@ internal sealed unsafe class SunShadows
     /// flight, so each first use waits for the previous frame's sampling to finish. Contents are discarded via
     /// Undefined.
     /// </summary>
-    public void Record(CommandList list, DescriptorSet frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances)
     {
         if (!_drawn)
         {
@@ -153,7 +153,7 @@ internal sealed unsafe class SunShadows
     /// then leaves the maps ready to read. When no sun casts a shadow the maps aren't drawn, or even cleared, and
     /// nothing reads them, but the lighting pass still binds them.
     /// </summary>
-    public void Finish(CommandList list, DescriptorSet frameSet, GrassStage grass)
+    public void Finish(CommandList list, BindGroupId frameSet, GrassStage grass)
     {
         var shadowMap = _pass.Target.Image;
         if (_drawn)

@@ -1,5 +1,4 @@
 using Rendition.Gpu;
-using Silk.NET.Vulkan;
 using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
@@ -29,11 +28,11 @@ internal sealed class PostStage
         Flare = new LensFlarePass(device.Gpu, kit.Nearest, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
         Meter = new ExposureMeter(device.Gpu, kit.Nearest);
-        _depthOfField = new DepthOfFieldPass(device, kit.FrameSetLayout);
+        _depthOfField = new DepthOfFieldPass(device, kit.FrameGroup);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
         Grade = new GradeLut(device, kit);
         _tonemap = new TonemapPass(device.Gpu, kit, Meter.Layout);
-        Paint = new PaintPass(device, kit.FrameSetLayout, Meter.Layout);
+        Paint = new PaintPass(device, kit.FrameGroup, Meter.Layout);
         Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 
@@ -66,7 +65,7 @@ internal sealed class PostStage
         _clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
 
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
-    public void Record(CommandList list, DescriptorSet frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
+    public void Record(CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 

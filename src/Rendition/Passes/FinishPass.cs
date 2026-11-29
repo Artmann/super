@@ -37,10 +37,10 @@ internal sealed class FinishPass : IDisposable
     /// the window's resources.
     /// </summary>
     public void Record(
-        CommandList list, ViewId surface, (DescriptorSet Frame, DescriptorSet Resources) sets, ReadOnlySpan<byte> constants)
+        CommandList list, ViewId surface, (BindGroupId Frame, DescriptorSet Resources) sets, ReadOnlySpan<byte> constants)
     {
         _pass.Record(list, [new ColorTarget(surface, LoadOp.DontCare, default)],
-            [_gpu.Bridge.Adopt(sets.Frame), _sources.Id, _gpu.Bridge.Adopt(sets.Resources)], constants);
+            [sets.Frame, _sources.Id, _gpu.Bridge.Adopt(sets.Resources)], constants);
     }
 
     public void Dispose()

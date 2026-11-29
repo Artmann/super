@@ -44,17 +44,17 @@ internal sealed unsafe class FrameRecorder(
             stages.GpuTimer.Begin(list, stores.Ring.Index);
         }
 
-        RecordBeforePasses(list, frame.Set);
+        RecordBeforePasses(list, frame.Group);
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         stages.PostStage.StepExposure(view, stores.Switches.Off);
-        RecordFrame(list, frame.Set, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        RecordFrame(list, frame.Group, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
 
     // What the frame's passes read, each measured by the timer as a pass of its own: the sky, then the grass.
-    private void RecordBeforePasses(CommandList list, DescriptorSet frameSet)
+    private void RecordBeforePasses(CommandList list, BindGroupId frameSet)
     {
         var stages = parts.FrameStages;
 
@@ -91,7 +91,7 @@ internal sealed unsafe class FrameRecorder(
     /// </summary>
     private CommandBuffer Native(CommandList list) => parts.SceneStores.Gpu.Native(list);
 
-    private void RecordFrame(CommandList list, DescriptorSet frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandList list, BindGroupId frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
     {
         var (stages, targets) = (parts.FrameStages, parts.FrameTargets);
         var gBuffer = targets.GBuffer;
@@ -111,7 +111,7 @@ internal sealed unsafe class FrameRecorder(
     /// <see cref="FrameDrawPicker.Select"/>. The whole scene's draws update this frame's batch of light probes and its
     /// reflection probe capture.
     /// </summary>
-    private void RecordScene(CommandList list, DescriptorSet frameSet, in FrameDraws draws)
+    private void RecordScene(CommandList list, BindGroupId frameSet, in FrameDraws draws)
     {
         var (stores, lights, stages) = (parts.SceneStores, parts.SceneLighting, parts.FrameStages);
         var gBuffer = parts.FrameTargets.GBuffer;
@@ -153,7 +153,7 @@ internal sealed unsafe class FrameRecorder(
     /// Updates the light probes, the reflection probe capture and the planar reflection, sorts the lights into clusters
     /// and fills the volumetric fog, each as a timed pass, ahead of the G-buffer.
     /// </summary>
-    private void RecordLightSetup(CommandList list, DescriptorSet frameSet, in FrameDraws draws, InstanceBuffer instances)
+    private void RecordLightSetup(CommandList list, BindGroupId frameSet, in FrameDraws draws, InstanceBuffer instances)
     {
         var (lights, timer) = (parts.SceneLighting, parts.FrameStages.GpuTimer);
 
@@ -190,11 +190,11 @@ internal sealed unsafe class FrameRecorder(
     /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Depth is left read-only as the
     /// transparent pass would leave it, for the passes after. Marks the timer as the passes it stands in for would.
     /// </summary>
-    private void RecordTraceView(CommandList list, GBuffer targets, DescriptorSet frameSet, TopLevelStructure scene)
+    private void RecordTraceView(CommandList list, GBuffer targets, BindGroupId frameSet, TopLevelStructure scene)
     {
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (frameSet, stores.Resources.Set), (targets.Hdr, targets.Extent));
+        parts.FrameStages.TraceDebugPass!.Record(Native(list), stores.Ring.Index, scene, (stores.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Set), (targets.Hdr, targets.Extent));
         timer.Mark(list);
         timer.Mark(list);
         stores.Context.Api.Transition(Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,

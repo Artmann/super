@@ -1,6 +1,5 @@
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace Rendition.Passes;
 
@@ -20,9 +19,9 @@ internal sealed unsafe class PaintFilter : IDisposable
     /// A filter reading the picture through <paramref name="samplers"/>' linear one and depth through its nearest one.
     /// The frame's and the meter's sets are made outside the layer, so their layouts are lent.
     /// </summary>
-    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, DescriptorSetLayout frameSetLayout, GroupLayoutId exposureLayout)
+    public PaintFilter(VulkanGpu gpu, (SamplerId Nearest, SamplerId Linear) samplers, GroupLayoutId frameSetLayout, GroupLayoutId exposureLayout)
     {
-        _pass = new ComputePass(gpu, "paint_filter.comp", [gpu.Bridge.Adopt(frameSetLayout), default, exposureLayout]);
+        _pass = new ComputePass(gpu, "paint_filter.comp", [frameSetLayout, default, exposureLayout]);
         _group = new ImageGroup(gpu, samplers.Linear);
         _nearest = samplers.Nearest;
     }

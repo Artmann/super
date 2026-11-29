@@ -35,7 +35,7 @@ internal sealed unsafe class OpaqueStage
         _meshes = meshes;
         _resources = parts.Resources;
         _switches = parts.Switches;
-        _decalPass = new DecalPass(device, kit.FrameSetLayout, parts.Resources, FrameRing.Count);
+        _decalPass = new DecalPass(device, kit.FrameGroup, parts.Resources, FrameRing.Count);
         Pass = new GBufferPass(device, kit.FrameGroup, parts.Resources);
     }
 
@@ -71,7 +71,7 @@ internal sealed unsafe class OpaqueStage
     /// Draws the camera's opaque draws and the decals into the G-buffer, and leaves it ready to sample. Draws that
     /// don't take decals, such as characters, are drawn after them, over what they laid.
     /// </summary>
-    public void Record(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
+    public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
     {
         ReadOnlySpan<Image> colors =
             [targets.BaseColor.Image, targets.Normal.Image, targets.Emissive.Image, targets.Motion.Image, targets.Baked.Image, targets.Mask.Image];
@@ -110,7 +110,7 @@ internal sealed unsafe class OpaqueStage
     /// lightmaps and, for the camera's draws, which know their chunk, a relit chunk's bake. Returns whether depth is
     /// still a target: the decals leave it ready to read, unless draws came after them.
     /// </summary>
-    private bool RecordOpaque(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
+    private bool RecordOpaque(CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
     {
         var instances = inputs.Instances;
 
@@ -145,7 +145,7 @@ internal sealed unsafe class OpaqueStage
     /// They read the normal target while writing it, so it is copied first and they read the copy.
     /// Depth is left ready to sample, the base colour and normal targets ready to draw into.
     /// </summary>
-    private bool RecordDecals(CommandList list, GBuffer targets, DescriptorSet frameSet)
+    private bool RecordDecals(CommandList list, GBuffer targets, BindGroupId frameSet)
     {
         if (_decalPass.Count == 0)
         {
@@ -188,7 +188,7 @@ internal sealed unsafe class OpaqueStage
     /// Draws what doesn't take decals over the G-buffer the decals were laid on. The decals read depth and wrote the
     /// colour and normals, so depth goes back to being drawn into, and the draws wait for the decals' writes.
     /// </summary>
-    private void RecordAfterDecals(CommandList list, GBuffer targets, DescriptorSet frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
+    private void RecordAfterDecals(CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances)
     {
         _api.Transition(_gpu.Native(list), new ImageTransition(targets.Depth.Image, ImageAspectFlags.DepthBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.DepthAttachmentOptimal), (SampledStage, SampledAccess),

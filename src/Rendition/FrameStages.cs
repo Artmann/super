@@ -34,7 +34,7 @@ internal sealed class FrameStages
         OpaqueStage = new OpaqueStage((context, stores.Gpu), kit, ring, meshes, (resources, stores.Switches));
         Grass = new GrassStage(context, stores, GpuTimer);
         OpaqueStage.Pass.Grass = Grass;
-        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameSetLayout, PostStage.Meter.Layout);
+        FsrPass = new FsrPass((context, stores.Gpu), kit.FrameGroup, PostStage.Meter.Layout);
     }
 
     /// <summary>What a frame's draws come to as the instances rays are traced through, or null when the GPU can't trace.</summary>

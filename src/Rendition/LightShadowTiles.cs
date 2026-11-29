@@ -74,7 +74,7 @@ internal sealed class LightShadowTiles(
     /// the atlas keeps its contents from frame to frame. On its first frame it has none, and the cache remembers no
     /// tile, so every tile is drawn.
     /// </summary>
-    public unsafe void Record(CommandList list, DescriptorSet frameSet, ReadOnlySpan<ShadowView> tiles, InstanceBuffer instances)
+    public unsafe void Record(CommandList list, BindGroupId frameSet, ReadOnlySpan<ShadowView> tiles, InstanceBuffer instances)
     {
         // The lighting pass binds the atlas even when no light has a tile in it.
         var atlas = pass.Atlas.Image;

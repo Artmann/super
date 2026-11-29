@@ -33,7 +33,7 @@ internal sealed class ResolveStage
     /// anti-aliasing the lit image is the frame. <paramref name="fsr"/> is the upscaler while FSR draws the picture.
     /// </summary>
     public void Record(
-        CommandList list, DescriptorSet frameSet, GBuffer targets,
+        CommandList list, BindGroupId frameSet, GBuffer targets,
         (FsrPass Pass, FsrFrame Frame, BindGroupId MeterSet)? fsr, (bool ReadsAntiAliased, RenderEffects Off) display)
     {
         // FSR keeps its own history, at the window's size, so reflections get the lit image. It's kept every frame,
@@ -46,7 +46,7 @@ internal sealed class ResolveStage
         else if (display.ReadsAntiAliased)
         {
             _taaPass.Record(list, [new ColorTarget(targets.Picture.Resolved.Id, LoadOp.DontCare, default)],
-                [_gpu.Bridge.Adopt(frameSet), _sources.Id], []);
+                [frameSet, _sources.Id], []);
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
             RecordHistoryCopy(list, targets, targets.Picture.Resolved.Image);
         }
