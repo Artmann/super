@@ -38,6 +38,13 @@ public sealed class RendererSurface
             ? new RendererSurface(RendererSurfaceKind.Glfw, glfwWindow)
             : throw new ArgumentException("The GLFW window is null.", nameof(glfwWindow));
 
+    /// <summary>
+    /// Draws into the page's canvas through WebGPU, in the browser. The page asks for the WebGPU device before the game
+    /// starts, as Super's loader does; see docs/web.md.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    public static RendererSurface Canvas() => On(Gpu.Web.WebGpu.Start());
+
     /// <summary>Draws through a device made outside the renderer, which isn't Vulkan, into the surface it makes.</summary>
     internal static RendererSurface On(GpuStart start) => new(RendererSurfaceKind.Device, 0, start);
 }

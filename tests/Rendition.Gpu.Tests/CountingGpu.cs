@@ -38,27 +38,11 @@ internal sealed class CountingGpu : GpuDevice
         {
             var command = (Command)words[at];
             commands.Add(command);
-            at += Length(command, words[at..]);
+            at += CommandListExtensions.LengthOf(words[at..]);
         }
 
         return commands;
     }
-
-    // How many words the command at the start of words takes, as CommandList writes them.
-    private static int Length(Command command, ReadOnlySpan<int> words) => command switch
-    {
-        Command.BeginRenderPass => 2 + words[1] * 6 + 4,
-        Command.EndPass or Command.BeginComputePass => 1,
-        Command.SetPipeline => 2,
-        Command.SetBindGroup or Command.SetIndexBuffer or Command.DrawIndirect or Command.WriteTimestamp => 3,
-        Command.SetConstants => 3 + (words[2] + 3) / 4,
-        Command.SetVertexBuffer or Command.Dispatch or Command.ClearBuffer => 4,
-        Command.Draw or Command.SetViewport or Command.SetScissor => 5,
-        Command.DrawIndexed or Command.CopyBuffer => 6,
-        Command.CopyTextureToBuffer => 12,
-        Command.CopyTextureToTexture => 14,
-        _ => throw new NotSupportedException($"The counting GPU can't read {command}."),
-    };
 
     public int NextId() => ++_nextId;
 
