@@ -76,7 +76,7 @@ internal sealed class PlanarStage : IDisposable
         }
 
         // Frames in flight still read them.
-        _device.Context.WaitIdle();
+        _device.Gpu.Queue.WaitIdle();
         _targets.Dispose();
         _targets = new MirrorTargets(_device.Gpu, extent);
         return true;

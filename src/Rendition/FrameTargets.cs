@@ -72,14 +72,14 @@ internal sealed class FrameTargets
         {
             // Frames in flight still read the targets being replaced. Changing the scale, the upscaler or the
             // resolution of the reflections or the occlusion is rare.
-            _stores.Context.WaitIdle();
+            _stores.Gpu.Queue.WaitIdle();
             Rebuild();
         }
 
         if (settings.ShadowResolution != _lights.ShadowPass.Resolution)
         {
             // Frames in flight still read the maps being replaced. Changing this is rare.
-            _stores.Context.WaitIdle();
+            _stores.Gpu.Queue.WaitIdle();
             _lights.ShadowPass.Resize(settings.ShadowResolution);
             WriteDescriptors();
         }
@@ -94,7 +94,7 @@ internal sealed class FrameTargets
         }
 
         // Frames in flight still read the sets being rewritten. Changing this is rare.
-        _stores.Context.WaitIdle();
+        _stores.Gpu.Queue.WaitIdle();
         ReadsAntiAliased = antiAliased;
         _stages.PostStage.SetSource(DisplaySource, GBuffer);
     }

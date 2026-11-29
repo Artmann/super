@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Rendition.Gpu;
-using Rendition.Vulkan;
 
 namespace Rendition;
 
@@ -19,7 +18,7 @@ internal sealed class FramePresenter(FrameParts parts, BackgroundBakes backgroun
         var (stores, targets) = (parts.SceneStores, parts.FrameTargets);
         long waitStart = Stopwatch.GetTimestamp();
         // Which ends the reads asked for while the frame last in this slot was recorded.
-        stores.Gpu.Bridge.Frames.Wait(stores.Ring.Index);
+        stores.Gpu.Queue.WaitFrame(stores.Ring.Index);
         stores.Retired.Release(stores.Ring.Index);
         targets.Surface.Collect(stores.Ring.Index);
         background.Slicer.Timer.Measure(stores.Ring.Index, background.AutoBake);
@@ -54,14 +53,13 @@ internal sealed class FramePresenter(FrameParts parts, BackgroundBakes backgroun
     }
 
     /// <summary>
-    /// Submits the frame's commands, the writes made while it was recorded first, once the surface's image is there,
-    /// signalling the surface's render-finished semaphore and the frame's fence.
+    /// Submits the frame's commands, the writes made while it was recorded first, to draw into the surface's image once
+    /// it is there.
     /// </summary>
     public void Submit()
     {
         var (stores, surface) = (parts.SceneStores, parts.FrameTargets.Surface);
-        stores.Gpu.Bridge.Frames.Submit(
-            stores.Ring.Index, stores.Retired.AfterRecording.FreedOthers, (surface.ImageAvailable, surface.RenderFinished));
+        stores.Gpu.Queue.SubmitFrame(stores.Ring.Index, stores.Retired.AfterRecording.FreedOthers, surface);
         stores.Ring.Submitted();
     }
 

@@ -65,12 +65,12 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     {
         return list.Make(new RenderPipelineDescription
         {
-            VertexShader = gpu.CreateShader(gpu.Multiview ? "probe_capture.vert" : "probe_capture_face.vert"),
+            VertexShader = gpu.CreateShader(gpu.Abilities.Multiview ? "probe_capture.vert" : "probe_capture_face.vert"),
             FragmentShader = gpu.CreateShader(fragment.Shader),
             Targets = [new ColorTargetState(fragment.Format)],
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
-            Views = gpu.Multiview ? 6 : 1,
+            Views = gpu.Abilities.Multiview ? 6 : 1,
         }, cull);
     }
 

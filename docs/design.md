@@ -1371,9 +1371,10 @@ passes at them. `FrameParts` hands these four to each step of a frame. `FrameDra
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
-wait on belong to the GPU layer's `VulkanFrames`, since on WebGPU a frame is only a command list handed to
+wait on belong to the GPU layer's `VulkanFrames`, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
+since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
-the command list `VulkanFrames.Begin` hands it. What still records into a Vulkan command buffer, which for now is most
+the command list `BeginFrame` hands it. What still records into a Vulkan command buffer, which for now is most
 of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
 buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
@@ -5069,6 +5070,17 @@ push constants and WebGPU will play through a uniform ring. It takes a byte offs
 number of words, so a pass can set the constants after the draw constants without writing them
 again; the words are the offset, the byte count, then the bytes.
 
+The device's `Queue` runs the frames and the work between them, as WebGPU's `device.queue` does. `WaitFrame`, `BeginFrame` and
+`SubmitFrame` wait for a frame slot, hand out the command list it records into, and submit it to
+draw into the image the surface acquired; on Vulkan they go to `VulkanFrames`. `SubmitNow` records
+work outside a frame, such as the sky drawn at load, and submits it at once, after the writes made
+before it and before anything submitted later. Vulkan waits for it too, which ends the reads it
+asked for; the browser can't wait, so code that reads back what it made must not count on that.
+`WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
+can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
+and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
+allow). `Abilities.Info` is the GPU's name, kind and memory.
+
 A bind group is filled by name. `CreateShader` reads the shader's `<name>.layout.spv`, which
 keeps the names the optimized `.spv` loses, and `ShaderLayout` finds each binding's group,
 number and kind in it. A name the shaders lack, or one in another group, throws with the
@@ -5092,7 +5104,7 @@ may sample it in the same pass, and stores nothing. A held one is left in that l
 caller. A pass that loads a held target begins with a barrier from
 drawn colour and depth, since no move orders it after the pass that drew there. A view of
 several layers draws them all at once with multiview: the pass's view mask has a bit for each
-of its targets' layers, and they must all have the same count. `GpuDevice.Multiview` says
+of its targets' layers, and they must all have the same count. `GpuDevice.Abilities.Multiview` says
 whether the device can; without it a pass over such a view throws, so the cube captures make a
 view a layer and draw a pass a face, as WebGPU must. `RendererOptions.DisableMultiview` turns it
 off on Vulkan, for the tests. The list has
@@ -5540,8 +5552,8 @@ The buffers written once, or only now and then, are layer buffers too. The mater
 takes each material through `WriteBuffer`, so `UpdateMaterial` lands before the next frame runs and
 a frame already on the GPU keeps the old values. The sky's uniforms are written the same way: a
 frame that redraws the sky writes them while it records, and the write goes into the frame's
-`Writes` command buffer ahead of the draws (see "Writing textures"). `VulkanGpu.RecordLikeAFrame` draws
-the sky outside a frame: it lends the frame's command list to the redraw through `VulkanFrames.RecordInto`, so
+`Writes` command buffer ahead of the draws (see "Writing textures"). `SubmitNow` draws
+the sky outside a frame: on Vulkan it lends the frame's command list to the redraw through `VulkanFrames.RecordInto`, so
 the sky records onto a list there as it does in a frame, and `SubmitLikeAFrame` flushes the write and then
 submits the draws. The exposure meter's state
 starts as a write of zeros, and the grass's blades, indirect arguments and the arguments each frame

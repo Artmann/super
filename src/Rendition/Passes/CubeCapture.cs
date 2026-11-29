@@ -16,7 +16,7 @@ internal readonly record struct CubeViews(ViewId[] Colors, ViewId[] Depths)
     /// </summary>
     public static CubeViews Of(GpuDevice gpu, (TextureId Color, TextureId Depth) textures, int firstLayer)
     {
-        int count = gpu.Multiview ? 1 : 6;
+        int count = gpu.Abilities.Multiview ? 1 : 6;
         var views = new CubeViews(new ViewId[count], new ViewId[count]);
         for (int i = 0; i < count; i++)
         {

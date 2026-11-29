@@ -160,7 +160,7 @@ internal readonly ref struct RenderPipelineDescription
 
     /// <summary>
     /// How many layers, from the pass's first, each draw renders to at once, with multiview; 0 or 1 is one. Only for
-    /// a device whose <see cref="GpuDevice.Multiview"/> is true, which WebGPU never is, and only in a pass over as many.
+    /// a device whose <see cref="GpuAbilities.Multiview"/> is true, which WebGPU never is, and only in a pass over as many.
     /// </summary>
     public int Views { get; init; }
 }

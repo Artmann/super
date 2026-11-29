@@ -69,7 +69,7 @@ internal sealed class CloudStage : IDisposable
         }
 
         // Frames in flight still read them. Drawing the first clouds or a new size is rare.
-        _device.Context.WaitIdle();
+        _device.Gpu.Queue.WaitIdle();
         Make(scene);
         Builds++;
         return true;

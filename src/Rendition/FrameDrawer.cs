@@ -53,7 +53,7 @@ internal sealed class FrameDrawer
     /// <summary>Draws the frame at the view's size and reads its picture back as RGBA bytes, waiting for the GPU.</summary>
     public byte[] Capture(in FrameView view, ReadOnlySpan<DrawItem> draws, out int width, out int height)
     {
-        var (context, targets) = (_parts.SceneStores.Context, _parts.FrameTargets);
+        var (gpu, targets) = (_parts.SceneStores.Gpu, _parts.FrameTargets);
         var surface = targets.Surface;
         if (view.Width != surface.Width || view.Height != surface.Height)
         {
@@ -81,7 +81,7 @@ internal sealed class FrameDrawer
             throw new InvalidOperationException("The window changed while capturing, so no frame was rendered.");
         }
 
-        context.WaitIdle();
+        gpu.Queue.WaitIdle();
         surface.Collect(capture.Frame);
         (width, height) = (capture.Width, capture.Height);
         return capture.Pixels;
@@ -95,7 +95,7 @@ internal sealed class FrameDrawer
         }
 
         var (stores, targets) = (_parts.SceneStores, _parts.FrameTargets);
-        var viewOff = stores.Switches.TakeDebugView(view, stores.Tracing is not null, stores.Context.Abilities.NoTraceReason);
+        var viewOff = stores.Switches.TakeDebugView(view, stores.Tracing is not null, stores.Gpu.Abilities.NoTraceReason);
         targets.Keep(view, viewOff);
         TakeEffects(view, viewOff);
         bool antiAliased = !stores.Switches.Off.HasFlag(RenderEffects.AntiAliasing);
