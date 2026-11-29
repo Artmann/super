@@ -66,14 +66,12 @@
   <!--
     The shaders the web pass in Shaders.targets leaves out. Light is baked on the desktop and ships with the game, so
     the bake_ shaders stay there. The ray-traced probes need ray queries, and probe_capture.vert draws every face at
-    once with multiview, which WebGPU has neither of: the web captures with probe_capture_face.vert. The rest don't
-    convert yet, and come off the list as they do. Optimized, probe_fold.comp uses a value outside the block that
-    makes it, which naga rejects, so the web takes it unoptimized.
+    once with multiview, which WebGPU has neither of: the web captures with probe_capture_face.vert. Optimized,
+    probe_fold.comp uses a value outside the block that makes it, which naga rejects, so the web takes it unoptimized.
   -->
   <ItemGroup>
     <DesktopOnlyShader Include="Shaders\bake_*.vert;Shaders\bake_*.frag;Shaders\bake_*.comp" />
     <DesktopOnlyShader Include="Shaders\probe_trace.comp;Shaders\trace_debug.comp;Shaders\probe_capture.vert" />
-    <WebShaderNotYet Include="Shaders\mirror.frag;Shaders\reflection_capture.frag" />
     <WebShaderUnoptimized Include="Shaders\probe_fold.comp" />
   </ItemGroup>
 

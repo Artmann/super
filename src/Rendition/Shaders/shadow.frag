@@ -23,8 +23,8 @@ const float GLASS_LIGHT = 0.75;
 // lighter shadow.
 void main() {
     Material material = materials[draw.material];
-    float opacity = texture(textures[material.baseColorTexture], inUv).a * material.baseColor.a
-        * texture(textures[material.surfaceTexture], inUv).a;
+    float opacity = texture(MATERIAL_TEXTURE(material, baseColorTexture), inUv).a * material.baseColor.a
+        * texture(MATERIAL_TEXTURE(material, surfaceTexture), inUv).a;
     if (opacity < material.alphaCutoff) {
         discard;
     }

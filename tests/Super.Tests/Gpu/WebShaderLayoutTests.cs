@@ -31,36 +31,20 @@ public class WebShaderLayoutTests
                 problems.Add($"{shader} fits the default sampled images now, so it comes off the raised list.");
             }
 
-            if (!MaterialSet.Contains(shader))
-            {
-                problems.AddRange(breaches.Select(breach => $"{shader}: {breach}"));
-            }
-            else if (breaches.Count == 0)
-            {
-                problems.Add($"{shader} fits now, so it comes off the material set list.");
-            }
-            else
-            {
-                problems.AddRange(breaches.Where(breach => !breach.EndsWith("is an array of bindings, which WebGPU doesn't have.", StringComparison.Ordinal))
-                    .Select(breach => $"{shader}: {breach}"));
-            }
+            problems.AddRange(breaches.Select(breach => $"{shader}: {breach}"));
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
-    // The shaders that read the material set, an array of every material's textures, which WebGPU has no binding
-    // arrays for. Until they bind one material's textures a group they may break that limit and no other. The list
-    // only shrinks.
-    private static readonly HashSet<string> MaterialSet =
+    // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
+    // web device asks for. The lighting pass reads every image of the frame at once, and the shaders that draw with a
+    // material bind its 17 textures besides their own.
+    private static readonly HashSet<string> RaisedSampledImages =
     [
-        "decal.frag", "finish.frag", "gbuffer.frag", "grass_ground.frag", "overlay.frag", "probe_capture.frag",
+        "decal.frag", "gbuffer.frag", "lighting.frag", "mirror.frag", "probe_capture.frag", "reflection_capture.frag",
         "shadow.frag", "transparent.frag",
     ];
-
-    // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
-    // web device asks for. The lighting pass reads every image of the frame at once.
-    private static readonly HashSet<string> RaisedSampledImages = ["lighting.frag"];
 
     [Fact]
     public void The_web_layout_splits_an_image_from_its_sampler_and_keeps_both_names()

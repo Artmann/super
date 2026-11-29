@@ -39,7 +39,10 @@ layout(CONSTANTS) uniform Draw {
     vec4 probe;
 } draw;
 
+#ifndef SUPER_WEB
 layout(set = 1, binding = 0) uniform sampler2D textures[];
+#endif
+#include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
     Material materials[];
 };
@@ -49,6 +52,14 @@ layout(std430, set = 1, binding = 1) readonly buffer Materials {
 layout(set = PROBE_ATLAS_SET, binding = 14) uniform sampler2DShadow captureSunShadow;
 layout(set = PROBE_ATLAS_SET, binding = 15) uniform samplerCube irradianceTexture;
 
+// The web binds the drawn bake's probe atlases beside the probes' own, with a linear sampler of their own (see
+// soft_light.glsl). The desktop reads them from the material table's textures.
+#ifdef SUPER_WEB
+layout(set = PROBE_ATLAS_SET, binding = 18) uniform sampler bakedProbeSampler;
+#define BAKED_PROBE_SET PROBE_ATLAS_SET
+#define BAKED_PROBE_BINDING 16
+#define BAKED_PROBE_SAMPLER bakedProbeSampler
+#endif
 #include "soft_light.glsl"
 
 // How far a point moves off its surface before its shadows are looked up, so it doesn't shadow itself.
@@ -76,8 +87,8 @@ float captureSunVisibility(vec3 position, vec3 normal) {
 
 void main() {
     Material material = materials[draw.material];
-    vec4 base = texture(textures[material.baseColorTexture], inUv);
-    float opacity = base.a * material.baseColor.a * texture(textures[material.surfaceTexture], inUv).a;
+    vec4 base = texture(MATERIAL_TEXTURE(material, baseColorTexture), inUv);
+    float opacity = base.a * material.baseColor.a * texture(MATERIAL_TEXTURE(material, surfaceTexture), inUv).a;
     if (opacity < material.alphaCutoff) {
         discard;
     }
@@ -98,7 +109,7 @@ void main() {
     vec3 toProbe = normalize(draw.probe.xyz - inPosition);
     vec3 soft = max(softLight(inPosition, normal, toProbe), vec3(0.0));
     vec3 direct = probeDirectLight(inPosition, normal);
-    vec3 emissive = isOff(OFF_EMISSIVE) ? vec3(0.0) : texture(textures[material.emissiveTexture], inUv).rgb * material.emissive.rgb;
+    vec3 emissive = isOff(OFF_EMISSIVE) ? vec3(0.0) : texture(MATERIAL_TEXTURE(material, emissiveTexture), inUv).rgb * material.emissive.rgb;
     vec3 lit = color * (1.0 - metallic) * (direct / PI + soft) + color * metallic * soft + emissive;
     outColor = vec4(lit, 1.0);
 }

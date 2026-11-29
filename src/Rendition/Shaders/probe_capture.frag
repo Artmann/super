@@ -38,7 +38,10 @@ layout(CONSTANTS) uniform Draw {
     vec4 probe;
 } draw;
 
+#ifndef SUPER_WEB
 layout(set = 1, binding = 0) uniform sampler2D textures[];
+#endif
+#include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
     Material materials[];
 };
@@ -72,8 +75,8 @@ float probeSunVisibility(vec3 position, vec3 normal) {
 
 void main() {
     Material material = materials[draw.material];
-    vec4 base = texture(textures[material.baseColorTexture], inUv);
-    float opacity = base.a * material.baseColor.a * texture(textures[material.surfaceTexture], inUv).a;
+    vec4 base = texture(MATERIAL_TEXTURE(material, baseColorTexture), inUv);
+    float opacity = base.a * material.baseColor.a * texture(MATERIAL_TEXTURE(material, surfaceTexture), inUv).a;
     if (opacity < material.alphaCutoff) {
         discard;
     }
@@ -97,6 +100,6 @@ void main() {
         albedo = base.rgb * material.baseColor.rgb * draw.tint.rgb * (1.0 - material.metallic);
     }
 
-    vec3 emissive = texture(textures[material.emissiveTexture], inUv).rgb * material.emissive.rgb;
+    vec3 emissive = texture(MATERIAL_TEXTURE(material, emissiveTexture), inUv).rgb * material.emissive.rgb;
     outColor = vec4(probeRadiance(inPosition, normal, albedo, emissive), distanceToProbe);
 }

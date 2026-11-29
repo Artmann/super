@@ -108,7 +108,7 @@ void applyLayers(Material material, inout vec3 color, inout float roughness) {
         return;
     }
 
-    vec4 mask = texture(textures[material.maskTexture], inUv2, frame.mipBias);
+    vec4 mask = texture(MATERIAL_TEXTURE(material, maskTexture), inUv2, frame.mipBias);
     float wear = smoothstep(WEAR_FROM, WEAR_FULL, mask.r) * mask.a * material.wear.a;
     float hollow = smoothstep(DIRT_FROM, DIRT_FULL, 1.0 - mask.g);
     float dirt = max(hollow, clamp(1.0 - mask.b, 0.0, 1.0)) * material.dirt.a * (1.0 - wear);
@@ -239,8 +239,20 @@ float uvPerMetre(vec2 uvX, vec2 uvY) {
 // Follows the view ray down into a height map (red, white at the top) until it meets
 // the surface, and returns the uv it meets it at. depth is how far below the top black
 // lies, in metres. uvX and uvY are the uv's screen derivatives, which keep the mip level
-// steady at the steep edges of grooves.
-vec2 parallaxUvIn(uint heightTexture, vec2 uv, float depth, mat3 basis, vec2 uvX, vec2 uvY) {
+// steady at the steep edges of grooves. heightMap names the height map: on the desktop its slot in textures[], and on
+// the web, which can't hand a texture on, OWN_HEIGHT_MAP for the material's height texture or a shader texture's slot.
+#ifdef SUPER_WEB
+const uint WEB_OWN_HEIGHT_MAP = 4u;
+#define OWN_HEIGHT_MAP(material) WEB_OWN_HEIGHT_MAP
+#define SHADER_HEIGHT_MAP(slot) uint(slot)
+#define PARALLAX_HEIGHT(map, at, uvX, uvY) \
+    (map == WEB_OWN_HEIGHT_MAP ? textureGrad(sampler2D(heightTexture, materialSampler), at, uvX, uvY) : shaderTextureGrad(int(map), at, uvX, uvY))
+#else
+#define OWN_HEIGHT_MAP(material) material.heightTexture
+#define SHADER_HEIGHT_MAP(slot) materials[draw.material].shaderTextures[slot]
+#define PARALLAX_HEIGHT(map, at, uvX, uvY) textureGrad(textures[map], at, uvX, uvY)
+#endif
+vec2 parallaxUvIn(uint heightMap, vec2 uv, float depth, mat3 basis, vec2 uvX, vec2 uvY) {
     // Screen derivatives are only defined before any pixel of the quad leaves early.
     float density = uvPerMetre(uvX, uvY);
     vec3 toEye = frame.cameraPosition.xyz - inPosition;
@@ -259,7 +271,7 @@ vec2 parallaxUvIn(uint heightTexture, vec2 uv, float depth, mat3 basis, vec2 uvX
 
     float ray = 1.0;
     vec2 at = uv;
-    float height = textureGrad(textures[heightTexture], at, uvX, uvY).r;
+    float height = PARALLAX_HEIGHT(heightMap, at, uvX, uvY).r;
     float previousRay = ray;
     float previousHeight = height;
     for (int i = 0; i < steps && ray > height; i++) {
@@ -267,7 +279,7 @@ vec2 parallaxUvIn(uint heightTexture, vec2 uv, float depth, mat3 basis, vec2 uvX
         previousHeight = height;
         ray -= layer;
         at += slide * layer;
-        height = textureGrad(textures[heightTexture], at, uvX, uvY).r;
+        height = PARALLAX_HEIGHT(heightMap, at, uvX, uvY).r;
     }
 
     // Where between the last two steps the ray crossed the surface, so the result moves
@@ -282,13 +294,13 @@ vec2 parallaxUvIn(uint heightTexture, vec2 uv, float depth, mat3 basis, vec2 uvX
 // in the given slot (red, white at the top). depth is how far below the top black lies,
 // in metres. Sample the other textures at the uv it returns.
 vec2 parallaxUv(int slot, vec2 uv, float depth) {
-    return parallaxUvIn(materials[draw.material].shaderTextures[slot], uv, depth, surfaceFrame(), dFdx(uv), dFdy(uv));
+    return parallaxUvIn(SHADER_HEIGHT_MAP(slot), uv, depth, surfaceFrame(), dFdx(uv), dFdy(uv));
 }
 
 // The material's own uv for this pixel, shifted by its height texture when it has one.
 vec2 materialUv() {
     Material material = materials[draw.material];
-    return parallaxUvIn(material.heightTexture, inUv, material.heightDepth, surfaceFrame(), dFdx(inUv), dFdy(inUv));
+    return parallaxUvIn(OWN_HEIGHT_MAP(material), inUv, material.heightDepth, surfaceFrame(), dFdx(inUv), dFdy(inUv));
 }
 
 // A tangent-space normal from a normal map's red and green. The third axis is worked out
@@ -327,8 +339,8 @@ Surface materialSurface(vec2 uv) {
 
     // Opacity can come from either texture. Asset packs and glTF keep it in the colour
     // texture, and both read white where a material has no texture.
-    vec4 baseColor = textureGrad(textures[material.baseColorTexture], uv, uvX, uvY) * material.baseColor;
-    vec4 mask = textureGrad(textures[material.surfaceTexture], uv, uvX, uvY);
+    vec4 baseColor = textureGrad(MATERIAL_TEXTURE(material, baseColorTexture), uv, uvX, uvY) * material.baseColor;
+    vec4 mask = textureGrad(MATERIAL_TEXTURE(material, surfaceTexture), uv, uvX, uvY);
     if (CUT_OUTS && baseColor.a * mask.a < material.alphaCutoff) {
         discard;
     }
@@ -341,15 +353,15 @@ Surface materialSurface(vec2 uv) {
         }
     }
 
-    vec3 mapped = normalize(normalFrom(textureGrad(textures[material.normalTexture], uv, uvX, uvY)));
+    vec3 mapped = normalize(normalFrom(textureGrad(MATERIAL_TEXTURE(material, normalTexture), uv, uvX, uvY)));
     if (material.detailScale > 0.0) {
         float strength = (material.flags & MATERIAL_DETAIL_MASK) != 0u ? mask.b : 1.0;
         vec2 detailUv = uv * material.detailScale;
         vec2 detailX = uvX * material.detailScale;
         vec2 detailY = uvY * material.detailScale;
-        vec3 grain = textureGrad(textures[material.detailColorTexture], detailUv, detailX, detailY).rgb / DETAIL_NEUTRAL;
+        vec3 grain = textureGrad(MATERIAL_TEXTURE(material, detailColorTexture), detailUv, detailX, detailY).rgb / DETAIL_NEUTRAL;
         baseColor.rgb *= mix(vec3(1.0), grain, strength);
-        vec3 detail = normalFrom(textureGrad(textures[material.detailNormalTexture], detailUv, detailX, detailY));
+        vec3 detail = normalFrom(textureGrad(MATERIAL_TEXTURE(material, detailNormalTexture), detailUv, detailX, detailY));
         mapped = blendNormals(mapped, normalize(mix(vec3(0.0, 0.0, 1.0), detail, strength)));
     }
 
@@ -370,21 +382,21 @@ Surface materialSurface(vec2 uv) {
     surface.metallic = material.metallic * mask.r;
     surface.roughness = roughness;
     surface.normal = normalize(basis * mapped);
-    surface.emissive = textureGrad(textures[material.emissiveTexture], uv, uvX, uvY).rgb * material.emissive.rgb;
+    surface.emissive = textureGrad(MATERIAL_TEXTURE(material, emissiveTexture), uv, uvX, uvY).rgb * material.emissive.rgb;
     surface.clearcoat = material.clearcoat;
 
     // Occlusion on the first uv moves with the height map like the rest. On the second it was baked onto a layout
     // of its own, which the height map doesn't shift.
     if ((material.flags & MATERIAL_OCCLUSION_UV2) != 0u) {
-        surfaceOcclusion = textureGrad(textures[material.occlusionTexture], inUv2,
+        surfaceOcclusion = textureGrad(MATERIAL_TEXTURE(material, occlusionTexture), inUv2,
             dFdx(inUv2) * sharper, dFdy(inUv2) * sharper).r;
     } else {
-        surfaceOcclusion = textureGrad(textures[material.occlusionTexture], uv, uvX, uvY).r;
+        surfaceOcclusion = textureGrad(MATERIAL_TEXTURE(material, occlusionTexture), uv, uvX, uvY).r;
     }
 
     // Without a level set, or with Graphics.Surfaces.Puddles off, frame.puddles.z is 0 and nothing is wet.
     if (puddlesHere()) {
-        float height = material.heightDepth > 0.0 ? textureGrad(textures[material.heightTexture], uv, uvX, uvY).r : 1.0;
+        float height = material.heightDepth > 0.0 ? textureGrad(MATERIAL_TEXTURE(material, heightTexture), uv, uvX, uvY).r : 1.0;
         applyPuddles(surface, inPosition, height, material.heightDepth);
     }
 
@@ -400,13 +412,21 @@ Surface materialSurface() {
 
 // The material's shader texture in the given slot, 0 to 3. Unset slots read white.
 vec4 shaderTexture(int slot, vec2 uv) {
+#ifdef SUPER_WEB
+    return shaderTextureAt(slot, uv, frame.mipBias);
+#else
     return texture(textures[materials[draw.material].shaderTextures[slot]], uv, frame.mipBias);
+#endif
 }
 
 // One layer of the material's shader texture array in the given slot, 0 to 3. Layers
 // blend when the layer number is fractional. Unset slots read white.
 vec4 shaderLayer(int slot, vec2 uv, float layer) {
+#ifdef SUPER_WEB
+    return shaderArrayAt(slot, vec3(uv, layer), frame.mipBias);
+#else
     return texture(textureArrays[materials[draw.material].shaderArrays[slot]], vec3(uv, layer), frame.mipBias);
+#endif
 }
 
 // Writes the baked light a copy with a lightmap gets, turned to the normal it is lit with, and its shadow mask. The
@@ -438,15 +458,32 @@ const float LIGHTMAP_PI = 3.14159265359;
 const float LIGHTMAP_LEAST_SHARE = 0.5;
 const vec3 LIGHTMAP_LUMINANCE = vec3(0.2126, 0.7152, 0.0722);
 
+// A lightmap page at this pixel, at its one level. On the desktop a page is a texture of the material table and its
+// number the texture's slot. The web has no arrays of bindings, and every page is LightmapLayout.PageSize a side, so
+// there the pages are layers of two textures in group 2, one for the half-float pages (irradiance and the sky's and
+// suns' transfers) and one for the byte pages (direction, tint and shadow mask), and the number is the page's layer.
+#ifdef SUPER_WEB
+layout(set = 2, binding = 2) uniform sampler lightmapSampler;
+layout(set = 2, binding = 0) uniform texture2DArray lightmapHalfPages;
+layout(set = 2, binding = 1) uniform texture2DArray lightmapBytePages;
+#define LIGHTMAP_HALF_PAGE(page) \
+    textureLod(sampler2DArray(lightmapHalfPages, lightmapSampler), vec3(inLightmapUv, float(page)), 0.0)
+#define LIGHTMAP_BYTE_PAGE(page) \
+    textureLod(sampler2DArray(lightmapBytePages, lightmapSampler), vec3(inLightmapUv, float(page)), 0.0)
+#else
+#define LIGHTMAP_HALF_PAGE(page) textureLod(textures[nonuniformEXT(page)], inLightmapUv, 0.0)
+#define LIGHTMAP_BYTE_PAGE(page) textureLod(textures[nonuniformEXT(page)], inLightmapUv, 0.0)
+#endif
+
 // The irradiance, with pi in, that the frame's sky and suns give a chunk's texel, and in towards the way its sky light
 // leans, in the chunk's own space, unnormalised.
 vec3 chunkLight(int c, out vec3 towards) {
     ChunkData chunk = chunkData.chunks[c];
-    vec4 skyR = textureLod(textures[nonuniformEXT(chunk.transfer.x)], inLightmapUv, 0.0);
-    vec4 skyG = textureLod(textures[nonuniformEXT(chunk.transfer.y)], inLightmapUv, 0.0);
-    vec4 skyB = textureLod(textures[nonuniformEXT(chunk.transfer.z)], inLightmapUv, 0.0);
-    vec4 sun = textureLod(textures[nonuniformEXT(chunk.transfer.w)], inLightmapUv, 0.0);
-    vec3 tint = textureLod(textures[nonuniformEXT(chunk.pages.x)], inLightmapUv, 0.0).rgb;
+    vec4 skyR = LIGHTMAP_HALF_PAGE(chunk.transfer.x);
+    vec4 skyG = LIGHTMAP_HALF_PAGE(chunk.transfer.y);
+    vec4 skyB = LIGHTMAP_HALF_PAGE(chunk.transfer.z);
+    vec4 sun = LIGHTMAP_HALF_PAGE(chunk.transfer.w);
+    vec3 tint = LIGHTMAP_BYTE_PAGE(chunk.pages.x).rgb;
 
     // The sky's sets per colour, and its luminance's, each coefficient's colours in one vec4 of the buffer.
     mat4 sky = mat4(skySh.coefficients[0], skySh.coefficients[1], skySh.coefficients[2], skySh.coefficients[3]);
@@ -471,7 +508,7 @@ vec3 chunkLight(int c, out vec3 towards) {
 // nothing, where the table has -1. A light's shadow there is then its real-time one alone. With no page every slot is 1.
 // See "Shadow mask channels" in docs/design.md.
 vec4 frameMaskSlots(int page, ivec4 table) {
-    vec4 mask = page < 0 ? vec4(1.0) : textureLod(textures[nonuniformEXT(page)], inLightmapUv, 0.0);
+    vec4 mask = page < 0 ? vec4(1.0) : LIGHTMAP_BYTE_PAGE(page);
     vec4 slots;
     for (int s = 0; s < 4; s++) {
         slots[s] = table[s] < 0 ? 1.0 : mask[table[s]];
@@ -510,8 +547,8 @@ void writeBaked(vec3 normal) {
     vec3 irradiance = vec3(0.0);
     vec3 d = vec3(0.0);
     if (inLightmap.x >= 0) {
-        irradiance = textureLod(textures[nonuniformEXT(inLightmap.x)], inLightmapUv, 0.0).rgb;
-        d = textureLod(textures[nonuniformEXT(inLightmap.y)], inLightmapUv, 0.0).xyz * 2.0 - 1.0;
+        irradiance = LIGHTMAP_HALF_PAGE(inLightmap.x).rgb;
+        d = LIGHTMAP_BYTE_PAGE(inLightmap.y).xyz * 2.0 - 1.0;
     }
 
     vec3 vertexNormal = surfaceFrame()[2];

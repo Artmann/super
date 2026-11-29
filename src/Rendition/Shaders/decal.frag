@@ -6,7 +6,10 @@
 #include "material_data.glsl"
 #include "numbers.glsl"
 
+#ifndef SUPER_WEB
 layout(set = 1, binding = 0) uniform sampler2D textures[];
+#endif
+#include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
     Material materials[];
 };
@@ -105,8 +108,8 @@ void main() {
     }
 
     Material material = materials[inMaterial];
-    vec4 color = textureGrad(textures[material.baseColorTexture], uv, uvX, uvY) * material.baseColor;
-    vec4 mask = textureGrad(textures[material.surfaceTexture], uv, uvX, uvY);
+    vec4 color = textureGrad(MATERIAL_TEXTURE(material, baseColorTexture), uv, uvX, uvY) * material.baseColor;
+    vec4 mask = textureGrad(MATERIAL_TEXTURE(material, surfaceTexture), uv, uvX, uvY);
     float alpha = clamp(color.a * mask.a, 0.0, 1.0) * reach;
     if (alpha <= 0.0) {
         discard;
@@ -120,7 +123,7 @@ void main() {
     vec3 along = inAlong - up * dot(up, inAlong);
     along = normalize(along - across * dot(across, along));
     vec3 base = vec3(dot(normal, across), dot(normal, along), facing);
-    vec3 mapped = normalize(normalFrom(textureGrad(textures[material.normalTexture], uv, uvX, uvY)));
+    vec3 mapped = normalize(normalFrom(textureGrad(MATERIAL_TEXTURE(material, normalTexture), uv, uvX, uvY)));
     vec3 blended = blendNormals(base, mapped);
     vec3 decalNormal = normalize(across * blended.x + along * blended.y + up * blended.z);
     vec3 finalNormal = normalize(mix(normal, decalNormal, alpha * inWeights.y));

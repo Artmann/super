@@ -5707,10 +5707,8 @@ changes no binding or name.
 `WebShaderLayoutTests` checks every web layout against WebGPU's default limits, which every
 browser gives: 4 groups, and a stage may bind 16 sampled textures, 16 samplers, 8 storage buffers,
 4 storage textures and 12 uniform buffers and write 8 colour targets. WebGPU has no arrays of
-bindings, images bound with their sampler or acceleration structures either. The shaders that read
-the material set break the array rule until they bind one material's textures a group, and the
-test names them in a list that only shrinks. Where naga isn't installed there are no web layouts
-and the test checks nothing.
+bindings, images bound with their sampler or acceleration structures either. Where naga isn't
+installed there are no web layouts and the test checks nothing.
 
 `lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
 bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
@@ -5725,6 +5723,34 @@ one `texture2DArray` at set 2, binding 0 on the web, rather than entries of the 
 and the drawn bake's two probe atlases sit at set 2, bindings 2 and 3, which the includer names
 with `BAKED_PROBE_SET`, `BAKED_PROBE_BINDING` and `BAKED_PROBE_SAMPLER` before `soft_light.glsl`.
 
+On the desktop the shaders that draw with a material read its textures from the material set, one
+bindless array of every material's textures. On the web, group 1 holds one material's textures
+instead, so a draw binds the group of the material it draws, and draws with different materials,
+decals included, can't share one call. `material_textures.glsl` declares them, a `texture2D` for
+each slot named for it (`baseColorTexture`, `normalTexture` and on to the four `shaderTexture`s,
+bindings 2 to 14), the four shader texture arrays at 15 to 18, and `MATERIAL_TEXTURE(m, slot)`
+reads `textures[m.slot]` on the desktop and the slot's own texture on the web. The slots share
+three samplers, at 19 to 21, as 13 of their own would leave a stage almost none: `materialSampler`
+repeats, as every slot but the mask and occlusion does on the desktop, and the arrays read with it
+too; `maskSampler` clamps, as a mask is an atlas of islands; and `occlusionSampler` is the
+material's own, clamping for occlusion on the second UV set and repeating otherwise. The desktop
+picks clamp per texture rather than per slot, so a texture used both as a mask and as a colour
+clamps everywhere there and repeats as a colour on the web. The material table stays at binding 1.
+A material's 17 textures plus a pass's own go past 16, so `decal.frag`, `gbuffer.frag`,
+`mirror.frag`, `probe_capture.frag`, `reflection_capture.frag`, `shadow.frag` and
+`transparent.frag` take the raised 32 as the lighting pass does.
+
+The bake's lightmap pages sit in the material set on the desktop too. On the web they are layers
+of two `texture2DArray`s at set 2, one per page format, as every page is `LightmapLayout.PageSize`
+a side: `lightmapHalfPages` at binding 0 holds the half-float pages (irradiance and the four sky
+and sun transfers), `lightmapBytePages` at binding 1 the byte pages (direction, tint and shadow
+mask), and `lightmapSampler` at binding 2 reads both. `mirror.frag` and `reflection_capture.frag`
+take the drawn bake's probe atlases at set 2, bindings 16 and 17, with `bakedProbeSampler` at 18.
+The three passes that read one texture of the set each bind it alone on the web: `finish.frag`
+its paper as `paperTexture`, `grass_ground.frag` its density map as `densityTexture`, and
+`overlay.frag` the image a draw shows as `imageTexture`, so the web's overlay breaks a batch where
+its image changes.
+
 
 In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
 `-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
@@ -5733,7 +5759,7 @@ shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and
 `probe_capture.vert` draws all six faces at once with multiview, where the web captures with
-`probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet. `WebShaderUnoptimized` lists the
+`probe_capture_face.vert`. Every other shader converts. `WebShaderUnoptimized` lists the
 ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
 makes it, which naga rejects.
 

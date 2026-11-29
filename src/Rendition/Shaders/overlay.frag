@@ -6,7 +6,15 @@
 // the screen wants them linear. Gradients mix in sRGB, as CSS does.
 
 layout(set = 0, binding = 0) uniform sampler2D atlas;
+// The renderer's textures, for images. The web has no arrays of bindings, so there it binds the one image the draw
+// shows, and a draw shows no more than one.
+#ifdef SUPER_WEB
+layout(set = 1, binding = 0) uniform sampler2D imageTexture;
+#define IMAGE_TEXTURE(index) imageTexture
+#else
 layout(set = 1, binding = 0) uniform sampler2D textures[];
+#define IMAGE_TEXTURE(index) textures[index]
+#endif
 
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 color;
@@ -175,8 +183,8 @@ void main()
     {
         // Textures repeat, so stop short of the edge or filtering pulls in the opposite side.
         int index = nonuniformEXT(textureIndex - 1);
-        vec2 edge = 0.5 / vec2(textureSize(textures[index], 0));
-        vec4 image = texture(textures[index], clamp(uv, edge, 1.0 - edge));
+        vec2 edge = 0.5 / vec2(textureSize(IMAGE_TEXTURE(index), 0));
+        vec4 image = texture(IMAGE_TEXTURE(index), clamp(uv, edge, 1.0 - edge));
         float alpha = base.a * image.a;
         fill = vec4(image.rgb * toLinear(base.rgb) * alpha, alpha);
     }
