@@ -4,6 +4,7 @@
 #include "brdf.glsl"
 #include "sampling.glsl"
 #include "screen_trace.glsl"
+#include "numbers.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
 layout(set = 1, binding = 1) uniform sampler2D normalRoughnessAoTexture;
@@ -131,7 +132,7 @@ void gatherBounce(
     vec3 radiance = texture(historyTexture, historyUv).rgb;
     // Last frame's light, where a pixel that isn't a number would be bounced onto its neighbours, and from them onto
     // theirs, frame after frame. So one that isn't a number counts as none.
-    radiance = any(isnan(radiance)) ? vec3(0.0) : min(radiance, vec3(BOUNCE_MAX_RADIANCE));
+    radiance = hasNaN(radiance) ? vec3(0.0) : min(radiance, vec3(BOUNCE_MAX_RADIANCE));
     light += radiance * (float(bitCount(bits)) / 32.0 * facing * fade);
 }
 

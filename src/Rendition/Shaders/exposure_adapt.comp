@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #define EXPOSURE_METERING
 #include "exposure.glsl"
+#include "numbers.glsl"
 
 // Reads the histogram, empties it for the next frame and moves the exposure towards the mean
 // brightness of the 40th to 95th percentile, held to the limits, by at most the rise or fall it is
@@ -49,7 +50,7 @@ void main() {
 
     float target = clamp(sum / weight, metering.darkest, metering.brightest);
     float current = exposure.adaptedEv;
-    if (metering.snap != 0 || isnan(current) || isinf(current)) {
+    if (metering.snap != 0 || !isFinite(current)) {
         exposure.adaptedEv = target;
     } else {
         exposure.adaptedEv = current + clamp(target - current, -metering.fall, metering.rise);

@@ -1347,7 +1347,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | Graphics API | Vulkan 1.3 minimum | Dynamic rendering and synchronization2 remove boilerplate; leaves Linux open |
 | Bindings | Silk.NET.Vulkan | Thin, no per-call allocations |
 | Window | Silk.NET.GLFW | Small and portable; the renderer never depends on it directly |
-| Shaders | GLSL compiled to SPIR-V by `glslc` at build time | No compiler in the shipped game; a game compiles its custom shaders the same way |
+| Shaders | GLSL compiled to SPIR-V by `glslc` at build time, and to WGSL by naga for the web | No compiler in the shipped game; a game compiles its custom shaders the same way |
 | Math | System.Numerics | SIMD-accelerated value types |
 | Model import | Cooked by `Super.Cook.Models` through the asset pipeline, using Assimp, writing our own `.rmodel` | The game loads a fast flat file and never ships an FBX or glTF parser; see [Asset pipeline](#asset-pipeline) |
 | Textures and materials | One global descriptor set indexed by material | Adding materials adds no binding work per draw |
@@ -5681,6 +5681,35 @@ the capture with that frame slot. When a later frame waits on that slot's fence,
 `FramePresenter` calls `Collect`, which turns the BGRA bytes to RGBA, opaque, and makes the
 capture ready. `Renderer.Capture` is the same request, then `WaitIdle` and `Collect`. If the
 window changed size during that frame, so nothing was drawn, it throws.
+
+### Shaders for the web
+
+The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
+compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
+samplers with `spirv-opt --split-combined-image-sampler --resolve-binding-conflicts`, as WGSL keeps
+textures and samplers apart, and turns the SPIR-V into WGSL with naga. The `.wgsl` files land in
+`obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
+because browsers refuse a derivative or an implicit-lod sample after a branch that isn't uniform, and
+Vulkan allows it.
+
+In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
+`-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
+A game built from the Super package leaves it off, as games can't run in a browser yet. Windows CI installs naga, so a
+shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
+shaders a browser never runs: the bake and the traced probes need ray queries, and
+`probe_capture.vert` draws all six faces at once with multiview, where the web captures with
+`probe_capture_face.vert`. `WebShaderNotYet` lists the ones that don't convert yet.
+
+The shared shaders are written so both targets take them:
+
+- `numbers.glsl` tests for NaN and infinity by the float's bits, since WGSL has no `isnan` or
+  `isinf`.
+- Storage buffers are never `writeonly`, as WGSL storage is read or read-write.
+- Matrices go between stages and into vertex input as four `vec4` columns, as in `decal.vert`.
+- `findLSB` takes an `int`, because naga gives `findLSB` of a `uint` a `uint`, which an `int`
+  can't be added to.
+- `cloud_noise.glsl` writes out the remainder that wraps a cell, because naga turns a signed `%`
+  into a float `floor`, which WGSL rejects for integers.
 
 ## Resource lifetime
 

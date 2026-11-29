@@ -1,5 +1,7 @@
 #version 460
 
+#include "numbers.glsl"
+
 layout(location = 0) in vec2 inUv;
 
 layout(set = 0, binding = 0) uniform sampler2D sourceTexture;
@@ -12,7 +14,7 @@ const vec3 BRIGHTEST = vec3(20.0);
 // A tap that isn't a number counts as black, or the glow would carry it over every pixel it reaches.
 vec3 tap(vec2 uv) {
     vec3 color = texture(sourceTexture, uv).rgb;
-    return any(isnan(color)) ? vec3(0.0) : color;
+    return hasNaN(color) ? vec3(0.0) : color;
 }
 
 void main() {

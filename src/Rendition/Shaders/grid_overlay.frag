@@ -1,6 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "grid_overlay.glsl"
+#include "numbers.glsl"
 
 // Lays a grid overlay onto whatever the camera sees inside its box, over the finished picture. The surface at each
 // pixel comes from the scene's depth, read at this pixel's place on the screen, so it may be smaller than the window.
@@ -38,10 +39,6 @@ const float DEPTH_FADE_START = 0.8;
 const float MAX_STRETCH = 16.0;
 
 GridOverlay overlay;
-
-bool finite(vec3 v) {
-    return !any(isnan(v)) && !any(isinf(v));
-}
 
 vec3 onGrid(vec2 uv, float depth) {
     vec4 h = overlay.fromClip * vec4(uv * 2.0 - 1.0, depth, 1.0);
@@ -114,8 +111,8 @@ vec3 seen(vec2 uv) {
 vec3 surfaceStep(vec3 point, vec2 uv, vec2 step) {
     vec3 before = point - seen(uv - step);
     vec3 after = seen(uv + step) - point;
-    bool beforeOk = finite(before) && texture(sceneDepth, uv - step).r > 0.0;
-    bool afterOk = finite(after) && texture(sceneDepth, uv + step).r > 0.0;
+    bool beforeOk = isFinite(before) && texture(sceneDepth, uv - step).r > 0.0;
+    bool afterOk = isFinite(after) && texture(sceneDepth, uv + step).r > 0.0;
     if (!afterOk || (beforeOk && dot(before, before) < dot(after, after))) {
         return beforeOk ? before : vec3(0.0);
     }
@@ -132,7 +129,7 @@ void main() {
     // The far plane is infinitely far off, so a sky pixel has no position.
     vec2 low = overlay.area.xy;
     vec2 high = low + overlay.area.zw;
-    bool sky = depth <= 0.0 || !finite(point);
+    bool sky = depth <= 0.0 || !isFinite(point);
     if (sky || any(lessThan(point.xz, low)) || any(greaterThan(point.xz, high)) || abs(point.y) > overlay.cell.z) {
         discard;
     }

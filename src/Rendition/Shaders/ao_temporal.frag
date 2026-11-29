@@ -3,6 +3,7 @@
 #include "common.glsl"
 #include "sampling.glsl"
 #include "screen_trace.glsl"
+#include "numbers.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D occlusionTexture;  // This frame's, as ao.frag traced it.
 layout(set = 1, binding = 1) uniform sampler2D bounceTexture;
@@ -41,11 +42,6 @@ const float VISIBILITY_MARGIN = 0.1;
 const float MOTION_TOLERANCE = 0.01;
 const float MOTION_PRECISION = 1.0 / 512.0;
 
-// Whether every part is a number that isn't infinite.
-bool isFinite(vec4 value) {
-    return !any(isnan(value)) && !any(isinf(value));
-}
-
 // How far along the view the surface in a pixel of the screen is, under either projection. The sky is as far as the
 // depth can say.
 float distanceAlong(ivec2 pixel, ivec2 size) {
@@ -72,7 +68,7 @@ void main() {
     if (!isFinite(traced)) {
         traced = vec4(0.5, 0.5, 1.0, 0.0);
     }
-    if (!isFinite(vec4(bounce, 0.0))) {
+    if (!isFinite(bounce)) {
         bounce = vec3(0.0);
     }
 

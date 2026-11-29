@@ -15,7 +15,7 @@ layout(std430, set = 2, binding = 1) readonly buffer GrassTiles {
     ivec4 tiles[]; // xy: the square's place, in squares; z: the finest level it keeps; w unused
 };
 
-layout(std430, set = 2, binding = 2) writeonly buffer GrassBladesOut {
+layout(std430, set = 2, binding = 2) buffer GrassBladesOut {
     GrassBlade blades[];
 };
 

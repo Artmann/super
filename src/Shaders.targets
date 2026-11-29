@@ -16,6 +16,26 @@
     <ShaderSourcesFile>$(ShaderOutputDir)$(MSBuildProjectName).sources</ShaderSourcesFile>
   </PropertyGroup>
 
+  <!--
+    The web pass: the same shaders built for the browser, as WGSL. glslc builds them for Vulkan 1.1 with SUPER_WEB
+    defined, spirv-opt splits the combined image samplers WGSL has no room for, and naga turns the SPIR-V into WGSL.
+    It runs where naga is installed (cargo install naga-cli), or with SuperWebShaders=true, and a shader that stops
+    converting fails the build. Shaders that never run in a browser are listed as DesktopOnlyShader, and the ones
+    that don't convert yet as WebShaderNotYet.
+  -->
+  <PropertyGroup>
+    <Naga Condition="'$(Naga)' == '' And Exists('$(USERPROFILE)\.cargo\bin\naga.exe')">$(USERPROFILE)\.cargo\bin\naga.exe</Naga>
+    <Naga Condition="'$(Naga)' == '' And Exists('$(HOME)/.cargo/bin/naga')">$(HOME)/.cargo/bin/naga</Naga>
+    <SuperWebShaders Condition="'$(SuperWebShaders)' == '' And '$(Naga)' != ''">true</SuperWebShaders>
+    <Naga Condition="'$(Naga)' == ''">naga</Naga>
+    <SpirvOpt Condition="'$(VULKAN_SDK)' != '' And $([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)\Bin\spirv-opt.exe</SpirvOpt>
+    <SpirvOpt Condition="'$(VULKAN_SDK)' != '' And !$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/spirv-opt</SpirvOpt>
+    <SpirvOpt Condition="'$(SpirvOpt)' == '' And Exists('/opt/homebrew/bin/spirv-opt')">/opt/homebrew/bin/spirv-opt</SpirvOpt>
+    <SpirvOpt Condition="'$(SpirvOpt)' == ''">spirv-opt</SpirvOpt>
+    <GlslcWebFlags>--target-env=vulkan1.1 -O -Werror -DSUPER_WEB</GlslcWebFlags>
+    <WebShaderOutputDir>$(ShaderOutputDir)web\</WebShaderOutputDir>
+  </PropertyGroup>
+
   <ItemGroup>
     <Shader Include="Shaders\*.vert;Shaders\*.frag;Shaders\*.comp" />
     <ShaderDependency Include="$(ShaderIncludeDir)\*.glsl" />
@@ -62,5 +82,52 @@
     <MakeDir Directories="$(ShaderOutputDir)" />
     <Exec Command="&quot;$(Glslc)&quot; $(GlslcLayoutFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(Shader.FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Shader.Filename)%(Shader.Extension).layout.spv&quot;" />
   </Target>
+
+  <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
+    <ItemGroup>
+      <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderNotYet)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CompileWebShaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="SelectWebShaders"
+          Condition="'$(SuperWebShaders)' == 'true'"
+          Inputs="@(WebShader);@(ShaderDependency)"
+          Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
+    <MakeDir Directories="$(WebShaderOutputDir)" />
+    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
+          EnvironmentVariables="RUST_LOG=error"
+          StandardErrorImportance="high" />
+  </Target>
+
+  <!--
+    Browsers check that derivatives and implicit-lod sampling happen in uniform control flow, which Vulkan doesn't, and
+    the shaders sample after branches that aren't uniform. The check is turned off at the top of every fragment shader.
+  -->
+  <Target Name="AllowWebDerivatives" AfterTargets="CompileWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
+    <AllowWebDerivatives Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')" Condition="'%(Extension)' == '.frag'" />
+  </Target>
+
+  <UsingTask TaskName="AllowWebDerivatives"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const string Directive = "diagnostic(off, derivative_uniformity);";
+        foreach (var file in Files)
+        {
+            var text = System.IO.File.ReadAllText(file.ItemSpec);
+            if (!text.StartsWith(Directive, System.StringComparison.Ordinal))
+            {
+                System.IO.File.WriteAllText(file.ItemSpec, Directive + "\n" + text);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
 </Project>
