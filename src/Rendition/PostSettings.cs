@@ -175,6 +175,9 @@ public enum Tonemapper
     /// shows true, and only the brightest light is rolled off towards white.
     /// </summary>
     Neutral,
+
+    /// <summary>Skip the tone curve and colour grade. Exposed linear colours are clipped to the display range.</summary>
+    None,
 }
 
 /// <summary>

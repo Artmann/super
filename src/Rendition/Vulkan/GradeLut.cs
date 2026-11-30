@@ -37,6 +37,7 @@ internal sealed class GradeLut : IDisposable
     private BakeKey _baked;
     private BakeKey _wanted;
     private int _slot;
+    private bool _enabled;
 
     /// <summary>
     /// The table and its bake. The tonemap reads it through <see cref="ReadGroup"/>; the bake shares the frame's group
@@ -72,6 +73,12 @@ internal sealed class GradeLut : IDisposable
     /// </summary>
     public void Take(in PostSettings post, int slot)
     {
+        _enabled = post.Tonemapper != Tonemapper.None;
+        if (!_enabled)
+        {
+            return;
+        }
+
         ViewId lut = Luts.View(post.Grade.Lut);
         var (lift, gain) = PostGrade.Tint(post);
         _wanted = new BakeKey
@@ -104,7 +111,7 @@ internal sealed class GradeLut : IDisposable
     public void Record(CommandList list, BindGroupId frameSet)
     {
         _wanted.Reloads = _shaderReloads() + 1;
-        if (BakeKey.Same(_wanted, _baked))
+        if (!_enabled || BakeKey.Same(_wanted, _baked))
         {
             return;
         }
