@@ -17,3 +17,6 @@ third_party/joltc/lib/
 
 # What tools/Super.WebExamples and browser publishes write.
 publish/
+
+# Shots for pull requests, uploaded by the before-and-after skill.
+captures/
