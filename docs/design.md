@@ -22,7 +22,7 @@ the rest is not yet.
 | Input in a browser | `DomInput` turns the page's DOM events into the game's input as `WindowInputFeed` does for a window: keys by `KeyboardEvent.code` through `DomKeys`, touch and the wheel by `PointerEvent`, the mouse buttons as the event's `buttons` bits whenever they change (`MouseButtons` works out each press and release), and the first gamepad through `DomGamepad`. The page captures the pointer after the press reaches the game, and lets the browser keep F5, F11, F12 and keys pressed with Ctrl or Cmd, though Ctrl and Cmd themselves reach the game | `code` names where a key sits, so W A S D stay put on any layout. A browser sends `pointerdown` only for the first button held and `pointerup` only for the last, so a second button comes only as a change in `buttons`. `setPointerCapture` throws for a pointer that's gone, which must not lose the press |
 | Content in a browser | The cooked content goes into the bundle's virtual file system under `content/`, so the game reads it from memory through the same paths | No fetch code, and the content arrives with the runtime in one go |
 | Trimming for the browser | The game's assembly is a `TrimmerRootAssembly`. The engine's types that content is read into by reflection (`TileLevel`, `Curve`, `Spline` and their parts) are kept by `ILLink.Descriptors.xml`, embedded in Super.dll, which `ContentTrimTests` checks. The engine's own JSON uses source-generated contexts (`Graphics.ProfileJson`, `TileLevel.LevelJson`, `DevSettings.Json`), and reflection JSON is turned on for the game's records | Rooting all of Super pulls in TraceEvent, which doesn't trim. Keeping a whole type keeps its reflection JSON calls too, which the trimmer then warns about |
-| Publishing for the browser | `-r browser-wasm` sets `SuperTarget=web` and AOT in Release, leaves out the desktop natives and shaders, and copies the WebAssembly bundle, with `index.html`, `loader.js` and `style.css`, into the publish folder after the nested publish has made it | One folder to serve, holding nothing the browser can't use |
+| Publishing for the browser | `-r browser-wasm` sets `SuperTarget=web` and AOT in Release, leaves out the desktop natives and shaders, and copies the WebAssembly bundle, with `index.html`, `style.css` and the page's scripts (`loader.js`, `gpu.js`, `audio.js` and `audio-worklet.js`), into the publish folder after the nested publish has made it | One folder to serve, holding nothing the browser can't use |
 | Structure | Game code is plain classes behind `IGame`, with no built-in scheduler | The game's author owns the logic and the order it runs in |
 | Time | `Update` runs on fixed ticks, `Draw` once per displayed frame and blends between ticks | Repeatable simulation, whatever the frame rate |
 | Drawing | Views are plain functions of state, called every frame | Nothing to keep in sync, and loading needs no special cases |
@@ -671,6 +671,11 @@ game's commands don't pile up and count as dropped. `OpenAlSpeakers.Queue` check
 gives exactly one line. If opening fails part way, `Open` deletes whatever source and
 buffers it made before closing the context and device.
 
+The pass itself is `SinkFill.Pass` (in the same file), which `PumpedOutput` shares: the block
+buffer, the log and the broken flag live there, and `DeviceOutput` only adds the thread, the
+lock and the wake event. Both are `IMixOutput` (`Pause`, `Resume`, `Dispose`), which
+`AudioDevice` holds.
+
 **Known limit.** The four buffers hold about 43 ms, and the thread wakes about every
 15.6 ms (the Windows timer tick), so there is about 27 ms of margin before the speakers
 run dry. A long pause, such as a big garbage collection, can use that up and cause an
@@ -685,6 +690,31 @@ the mixer per tick again. `Audio.Device.Resume()` hands it back. Both do nothing
 a device. Pausing is the one time the game thread waits on the audio thread, for at most
 one block; it's there for recording sound from live play. The speakers run dry while paused, and the
 first pass after `Resume` refills them and starts the source again.
+
+A browser tab has one thread for sound and everything else, so `WebGame.Start` gives `UseOutput` a
+`WebSpeakers`, an `IPumpedSink`, and that overload of `UseOutput` makes a `PumpedOutput` instead
+of a `DeviceOutput`: no thread, and the state is `Playing` as with a device, so `Manual` is false.
+`BrowserPlay.Frame` calls `Audio.Device.Pump(seconds)` after `Draw`, which hands over the
+frame's sounds; `Pump` does nothing unless the state is `Playing` and the output is pumped, so
+while paused the game loop mixes as usual. Each pump asks the sink how many frames it still
+holds (`Queued`) and runs a `SinkFill.Pass` with the 512-frame blocks, rounded up, that bring it
+to the lead. The lead is half again the slowest recent frame, between `LeastLead` (100 ms) and
+`MostLead` (300 ms); the slowest frame is forgotten at 50 ms a second of play, and a frame counts
+as 250 ms at most, so one stall doesn't hold the lead up for long. A machine whose frames come
+120 ms apart, as headless Chrome's do for Forest without AOT, plays 180 ms behind instead of
+breaking up. `WebSpeakers` gathers a pass's blocks and sends them in one `[JSImport]` call
+as a `Span<byte>` memory view, which `audio.js` copies into a `Float32Array` and posts, with its
+buffer transferred, to the `super-speakers` AudioWorklet in `audio-worklet.js`. The worklet
+plays its queue of blocks in 128-frame quanta, writes silence when it runs out, and counts an
+underrun each time it goes from playing to short. How far ahead the speakers are is worked out
+on the page, not asked of the worklet: `audio.js` keeps the context time its last frame sent
+will have played by, moved up to `currentTime` when the worklet ran dry, so `ahead()` is that
+less `currentTime`, in frames. It returns -1 until the AudioContext runs, which browsers allow
+only after a click or key (`audio.js` resumes it on the first `pointerdown` or `keydown`). The
+sink's `Playing` is false then, and each pump mixes the frame's seconds, up to 0.25, and drops
+them, as manual play does, so sounds keep time with the game. A shot (`BrowserPlay.Shot`)
+pauses the device first, so its ticks mix by hand as a desktop shot does, and the page doesn't
+make an AudioContext for one.
 
 **Recording.** `Audio.Device.StartRecording(wavPath)` makes the audio manual (pausing a device
 if there is one, which `Audio.Device.StopRecording()` resumes) and opens an `AudioRecording`, a
