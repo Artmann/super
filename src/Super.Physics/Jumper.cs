@@ -4,15 +4,26 @@ namespace Super.Physics;
 
 /// <summary>
 /// Gives a <see cref="Character"/> what a platform game's hero needs, for <see cref="PhysicsCharacters.Walk"/>: it
-/// falls, jumps, hops lower when the button is let go early, can still jump just after walking off an edge, and
-/// rides what it stands on. With the defaults a full jump rises about 1.9 metres and a hop about half a metre.
+/// falls, jumps, hops lower when the button is let go early, can still jump just after walking off an edge, jumps
+/// on landing when the button was pressed just before, and rides what it stands on. With the defaults a full jump rises about 1.9 metres and a hop about half a metre.
 /// The character also climbs its <see cref="Character.StepHeight"/>, so it reaches ledges that much higher.
 /// </summary>
 /// <param name="JumpSpeed">How fast a jump leaves the ground, in metres per second.</param>
 /// <param name="Gravity">How fast it speeds up falling, in metres per second each second.</param>
 /// <param name="Forgiveness">A jump still works this many seconds after walking off an edge.</param>
 /// <param name="ShortHop">How much of its rise is kept when the button is let go on the way up, from 0 to 1.</param>
-public record struct Jumper(float JumpSpeed = 9.5f, float Gravity = 24f, float Forgiveness = 0.12f, float ShortHop = 0.5f)
+/// <param name="Buffer">A press this many seconds before landing still jumps, as the feet touch.</param>
+/// <param name="FallScale">
+/// How many times <paramref name="Gravity"/> pulls on the way down. Above 1, a jump floats up and drops back quickly,
+/// which feels more decisive than the same arc both ways.
+/// </param>
+public record struct Jumper(
+    float JumpSpeed = 9.5f,
+    float Gravity = 24f,
+    float Forgiveness = 0.12f,
+    float ShortHop = 0.5f,
+    float Buffer = 0.1f,
+    float FallScale = 1f)
 {
     /// <summary>How fast it's rising, in metres per second, and falling when below zero. Set it for a bounce pad.</summary>
     public float Rise;
@@ -30,9 +41,12 @@ public record struct Jumper(float JumpSpeed = 9.5f, float Gravity = 24f, float F
     // It left the ground by jumping, so it can't jump again until it lands.
     private bool _jumped;
 
+    // Seconds since the button was last pressed, kept until a jump uses the press. Infinite while there's none.
+    private float _pressedAgo = float.PositiveInfinity;
+
     /// <summary>A jumper with the defaults; without this, <c>new Jumper()</c> would be all zeros.</summary>
     public Jumper()
-        : this(9.5f, 24f, 0.12f, 0.5f)
+        : this(9.5f, 24f, 0.12f, 0.5f, 0.1f, 1f)
     {
     }
 
@@ -42,11 +56,14 @@ public record struct Jumper(float JumpSpeed = 9.5f, float Gravity = 24f, float F
         bool pressed = jump && _held == false;
         bool released = !jump && _held == true;
         _held = jump;
-        Rise -= Gravity * seconds;
-        if (pressed && !_jumped && AirTime <= Forgiveness)
+        _pressedAgo = pressed ? 0f : _pressedAgo + seconds;
+        Rise -= Gravity * (Rise > 0f ? 1f : FallScale) * seconds;
+        if (_pressedAgo <= MathF.Max(Buffer, 0f) && !_jumped && AirTime <= Forgiveness)
         {
-            Rise = JumpSpeed;
+            // A press from before landing that's been let go since was a tap, so it hops.
+            Rise = jump ? JumpSpeed : JumpSpeed * ShortHop;
             _jumped = true;
+            _pressedAgo = float.PositiveInfinity;
         }
         else if (released && Rise > 0f)
         {

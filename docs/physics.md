@@ -212,7 +212,9 @@ public void Update(GameTime time)
 Pass whether the jump button is down, not whether it was just pressed: `Walk` tells a
 press from a hold itself, so holding the button doesn't jump again on landing. Letting
 go on the way up makes a lower hop, and a jump still works a moment after walking off an
-edge, which players expect without knowing it. A button that's already down the first
+edge, which players expect without knowing it. A press a moment before landing jumps as
+soon as the feet touch down, and if the button was let go again before then it's a short
+hop. A button that's already down the first
 time a jumper walks doesn't count, so the press that started the game isn't also a jump.
 The walking speed's Y is ignored.
 
@@ -222,9 +224,11 @@ The walking speed's Y is ignored.
 | `Gravity` | 24 | How fast it speeds up falling, in metres per second each second |
 | `Forgiveness` | 0.12 | A jump still works this many seconds after walking off an edge |
 | `ShortHop` | 0.5 | How much of its rise is kept when the button is let go on the way up. 1 turns the short hop off |
+| `Buffer` | 0.1 | A press this many seconds before landing still jumps. 0 turns it off |
+| `FallScale` | 1 | Gravity is this many times stronger on the way down. Above 1 makes a snappier jump |
 
 A jump rises its speed squared over twice the gravity, about 1.9 metres with the
-defaults, and the character climbs its `StepHeight` on top, so it reaches ledges a bit
+defaults (`FallScale` doesn't change the height, only how fast it comes back down), and the character climbs its `StepHeight` on top, so it reaches ledges a bit
 higher than that. The jumper's `Rise` is how fast it's going up, and `AirTime` is the seconds since it stood
 on something. Set `Rise` for a bounce pad, and set it to 0 after a teleport, or it keeps
 falling at the speed it had. `Move` is still there underneath for anything else, such as
