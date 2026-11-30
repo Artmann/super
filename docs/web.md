@@ -293,6 +293,14 @@ SwiftShader, in software, which has none of the storage formats in `texture-form
 `texture-formats-tier2` that the renderer writes, so no game can draw a frame on it. Run it with
 `--filter "Web=Smoke"`.
 
+The loading bar only moves forward: it counts the files the runtime fetches, and as the runtime
+finds more files to fetch the total grows, so a bar drawn from the count alone would jump back.
+Once everything has arrived it says "Starting" and waits for the browser to show that before it
+runs the game, because the game's `Load` runs in one go and the page can't redraw until it ends.
+Whatever `Load` does is a freeze of that length, so heavy work there shows: in the browser a
+generated mesh's lightmap unwrap or a terrain of many chunks takes several times longer than on
+the desktop.
+
 `window.superStats` on the page holds the number of times the page has called the game for a
 frame, the average time each call takes, in milliseconds, and `firstFrameMs`, how long after the
 page began loading the first frame was done.
