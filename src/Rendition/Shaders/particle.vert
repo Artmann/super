@@ -10,6 +10,10 @@ layout(location = 0) in vec4 inPositionSize; // xyz: middle; w: width in metres
 layout(location = 1) in vec4 inColor;        // rgb: linear colour; a: opacity
 layout(location = 2) in vec3 inShape;        // x: rotation in radians; y: variant; z: glow
 
+layout(location = 3) in vec4 inSpriteUv;
+layout(location = 4) in ivec3 inSprite;
+layout(location = 5) in vec3 inStretch;
+
 layout(set = 1, binding = 1) uniform sampler2DArrayShadow shadowCompareTexture;
 
 // Must match ParticlePass.CameraConstants.
@@ -26,6 +30,9 @@ layout(location = 2) out vec4 outColor;
 layout(location = 3) out vec3 outPosition;      // this point on the square, in the world
 layout(location = 4) out float outSunlight;     // how much the shadow-casting light reaches
 layout(location = 5) flat out vec3 outPuff;     // x: width; y: variant; z: glow
+
+layout(location = 6) flat out vec4 outSpriteUv;
+layout(location = 7) flat out ivec2 outSprite;
 
 const vec2 Corners[6] = vec2[](
     vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
@@ -70,6 +77,13 @@ void main() {
     float s = sin(rotation);
     vec2 turned = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
 
+    vec2 stretch = vec2(dot(inStretch, camera.right.xyz), dot(inStretch, camera.up.xyz));
+    float travel = length(stretch);
+    if (travel > 0.0) {
+        vec2 axis = stretch / travel;
+        turned = axis * turned.x * (1.0 + travel / inPositionSize.w) + vec2(-axis.y, axis.x) * turned.y;
+    }
+
     float halfWidth = inPositionSize.w * 0.5;
     vec3 position = inPositionSize.xyz + (camera.right.xyz * turned.x + camera.up.xyz * turned.y) * halfWidth;
 
@@ -78,6 +92,8 @@ void main() {
     outColor = inColor;
     outPosition = position;
     outPuff = vec3(inPositionSize.w, inShape.y, inShape.z);
+    outSpriteUv = inSpriteUv;
+    outSprite = inSprite.xy;
 
     outSunlight = 1.0;
     for (int i = 0; i < frame.lightCount; i++) {

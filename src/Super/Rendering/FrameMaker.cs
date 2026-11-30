@@ -15,6 +15,7 @@ internal sealed class FrameMaker
     private readonly Renderer _renderer;
     private readonly DressedDraws _draws;
     private readonly DecalMaterials _decals;
+    private readonly ParticleTextureBindings _particles = new();
     private readonly DirectionalLight[] _lights = new DirectionalLight[MaxLights];
 
     /// <summary>Kept, since asking for a new one each frame would be garbage.</summary>
@@ -83,7 +84,7 @@ internal sealed class FrameMaker
             },
             LightProbes = view.Indirect.LightProbeVolume,
             Baked = new BakedAreas { Space = view.Indirect.BakedSpace, Chunks = view.Indirect.PlacedBakedChunks },
-            Extras = Extras(view, off),
+            Extras = Extras(view, off, content),
             Off = off,
             LocalLights = view.Lights.DrawnLights,
         };
@@ -182,13 +183,13 @@ internal sealed class FrameMaker
     }
 
     /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass and reflection plane.</summary>
-    private FrameExtras Extras(View view, RenderEffects off) => new()
+    private FrameExtras Extras(View view, RenderEffects off, Content content) => new()
     {
         Overlay = view.Effects.Ui is { } ui ? ui.Quads : [],
         Lines = view.Debug.Draws,
         GridOverlays = view.Overlays.Drawn,
         GridCells = view.Overlays.Words,
-        Particles = view.Effects.DrawnParticles,
+        Particles = off.HasFlag(RenderEffects.Particles) ? default : _particles.Resolve(view.Effects.DrawnParticles, _items, content),
         Decals = _decals.Drawn,
         FogVolumes = off.HasFlag(RenderEffects.FogVolumes) || off.HasFlag(RenderEffects.VolumetricFog) ? default : view.Effects.DrawnFogVolumes,
         Grass = off.HasFlag(RenderEffects.Grass) ? default : _draws.Grass,
