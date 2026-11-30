@@ -98,7 +98,11 @@ internal sealed class FrameMaker
     private PostSettings WithRendererItems(in PostSettings post, Content content)
     {
         var graded = post;
-        if (post.Grade.Lut is { } named)
+        if (post.Tonemapper == Tonemapper.None)
+        {
+            graded.Grade.Lut = null;
+        }
+        else if (post.Grade.Lut is { } named)
         {
             graded.Grade.Lut = _items.Require<LutOnGpu>(named.Index, content).Handle;
         }

@@ -1335,7 +1335,7 @@ sharpening, grain, depth of field, lens flare and paint. Leave vignette, retro, 
 transitions at their defaults. Opaque interior pixels can preserve their authored bytes. Blended
 edges and overlays still combine colours.
 
-Every curve and look is baked into the grade's table, so they cost the same and `Graphics.Fastest()` leaves the choice alone.
+AgX, ACES and Neutral are baked into the grade's table, so they cost the same. `Graphics.Fastest()` leaves the tonemapper choice alone.
 
 ![The Courtyard's sunlit wall at about the same brightness through ACES on the left, which runs the sunlit bricks hotter and more orange, and AgX with the Punchy look on the right, which keeps them a deeper red](media/agx.webp)
 
