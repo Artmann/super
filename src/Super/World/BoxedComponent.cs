@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Super;
 
@@ -11,6 +12,8 @@ internal abstract class BoxedComponent
     private static readonly ConcurrentDictionary<Type, BoxedComponent> Kinds = new();
 
     /// <summary>The way to spawn with <paramref name="component"/>, which must be a struct.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2071",
+        Justification = "BoxedComponent<T> asks for a struct, and a struct always has the parameterless constructor the trimmer wants kept.")]
     public static BoxedComponent Of(object? component)
     {
         if (component is null)

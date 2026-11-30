@@ -108,7 +108,7 @@ internal static class UiElements
                 Value = meaning.Value,
                 Checked = meaning.Checked,
                 Disabled = meaning.Disabled || node.Environment.Disabled,
-                Frame = PrimitiveView.ShownArea(node),
+                Frame = node.ToScreen(PrimitiveView.ShownArea(node)),
                 Focused = node == focused,
             });
         }

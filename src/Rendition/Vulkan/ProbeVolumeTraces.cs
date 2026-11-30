@@ -20,11 +20,11 @@ internal static unsafe class ProbeVolumeTraces
             (PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.CopyBit, AccessFlags2.ShaderStorageReadBit | AccessFlags2.TransferReadBit),
             (PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit));
 
-    /// <summary>Folds one slot as the frame does, into a command buffer of its own, for the bake.</summary>
-    public static void RecordFold(this ProbeVolume volume, CommandBuffer cmd, int slot, float spacing, float environmentIntensity)
+    /// <summary>Folds the first <paramref name="count"/> slots as the frame does, into a command buffer of its own, for the bake.</summary>
+    public static void RecordFold(this ProbeVolume volume, CommandBuffer cmd, int count, float spacing, float environmentIntensity)
     {
         var list = volume.Scratch();
-        volume.RecordFold(list, slot, spacing, environmentIntensity);
+        volume.RecordFold(list, 0, count, spacing, environmentIntensity);
         ((VulkanGpu)volume.Device).Bridge.Play(list, cmd);
     }
 

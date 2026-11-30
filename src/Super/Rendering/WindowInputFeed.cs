@@ -32,8 +32,15 @@ internal sealed unsafe class WindowInputFeed
         _onCursorEnter = OnCursorEnter;
         _onScroll = (_, _, offsetY) => input.Mouse.Feed.Scrolled((float)offsetY);
         _onChar = OnChar;
-        _onFocus = (_, focused) => input.Window.FocusChanged(focused);
+        // GLFW says a window opened behind another app has focus, so the window's own answer decides.
+        _onFocus = (_, _) => PollFocus();
     }
+
+    /// <summary>
+    /// Tells the input whether the window has focus. Each frame asks, since a window that opened in the background
+    /// gets no focus event when the player clicks into it.
+    /// </summary>
+    public void PollFocus() => _input.Window.FocusChanged(_window.HasFocus);
 
     /// <summary>Hands the window's events to the input from now on.</summary>
     public void Listen()
@@ -49,7 +56,7 @@ internal sealed unsafe class WindowInputFeed
         glfw.SetWindowFocusCallback(window, _onFocus);
 
         // A window that came up behind another, or lost focus before anyone listened, starts out without it.
-        _input.Window.FocusChanged(_window.HasFocus);
+        PollFocus();
         _input.Keys.Clipboard = new WindowClipboard(_window);
 
         // GLFW has no touch, so on Windows it's read from the window's own messages. Elsewhere only scripts touch.

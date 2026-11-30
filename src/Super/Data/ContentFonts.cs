@@ -6,7 +6,7 @@ namespace Super;
 public sealed class ContentFonts
 {
     private readonly IContentFiles _files;
-    private readonly Dictionary<(string Path, string? Bold), GameFont> _fonts = [];
+    private readonly Dictionary<(string Path, string? Bold, int PixelSize), GameFont> _fonts = [];
 
     internal ContentFonts(IContentFiles files) => _files = files;
 
@@ -15,12 +15,22 @@ public sealed class ContentFonts
     /// file of its bold weight if it has one. Naming the same files again gives the same font. A
     /// name that isn't a cooked font stops here with a <see cref="ContentException"/>.
     /// </summary>
-    public GameFont Font(string path, string? bold = null)
+    public GameFont Font(string path, string? bold = null) => Get(path, bold, 0);
+
+    /// <summary>Loads a font rasterized once at its native height and drawn at whole multiples of that height.</summary>
+    public GameFont PixelFont(string path, int nativeSize, string? bold = null)
     {
-        if (!_fonts.TryGetValue((path, bold), out var font))
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nativeSize);
+        return Get(path, bold, nativeSize);
+    }
+
+    private GameFont Get(string path, string? bold, int pixelSize)
+    {
+        var key = (path, bold, pixelSize);
+        if (!_fonts.TryGetValue(key, out var font))
         {
-            font = new GameFont(path, Read(path), bold, bold is null ? null : Read(bold));
-            _fonts.Add((path, bold), font);
+            font = new GameFont(path, Read(path), bold, bold is null ? null : Read(bold)) { PixelSize = pixelSize };
+            _fonts.Add(key, font);
         }
 
         return font;

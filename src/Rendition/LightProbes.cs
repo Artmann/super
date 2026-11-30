@@ -175,10 +175,15 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
             var geometry = new SceneGeometry(draws, capture.Meshes, capture.Details, instances);
             _sun!.Record(list, capture.Shadows, frameSet, geometry);
             _updatePass.Record(list, Volume, frameSet, geometry);
+            // One fold for each run of probes of the same cascade, as the spacing is the fold's.
             var spacings = Batch.Spacings;
-            for (int i = 0; i < batch.Count; i++)
+            for (int first = 0, end = 1; first < batch.Count; end++)
             {
-                Volume.RecordFold(list, i, spacings[i], Batch.EnvironmentIntensity);
+                if (end == batch.Count || spacings[end] != spacings[first])
+                {
+                    Volume.RecordFold(list, first, end - first, spacings[first], Batch.EnvironmentIntensity);
+                    first = end;
+                }
             }
 
             Volume.RecordBlend(list, sources.Ring.Index, batch, rasterBlend);

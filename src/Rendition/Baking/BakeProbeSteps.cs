@@ -94,9 +94,9 @@ internal sealed unsafe class BakeProbeSteps
         int slots = Math.Min(volume.Faces?.Slots ?? 0, volume.Atlases.StagingSlots);
         _inGroup = Math.Min(slots, InBatch() - _row);
         _kit.Baker.Probes.RecordCopyFaces(cmd, targets.Faces, _row, _inGroup);
-        for (int slot = 0; slot < _inGroup; slot++)
+        if (_inGroup > 0)
         {
-            volume.RecordFold(cmd, slot, _kit.Area.Probes!.Value.Spacing, _kit.Area.SkyIntensity);
+            volume.RecordFold(cmd, _inGroup, _kit.Area.Probes!.Value.Spacing, _kit.Area.SkyIntensity);
         }
 
         volume.RecordStagingReadBack(cmd, targets.FoldBuffer, _inGroup);

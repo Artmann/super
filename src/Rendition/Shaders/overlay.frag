@@ -37,6 +37,7 @@ const int Ellipse = 1;
 const int Arc = 2;
 const int Segment = 3;
 const int Shadow = 4;
+const int PixelGlyph = 5;
 
 const int Linear = 1;
 const int Radial = 2;
@@ -188,6 +189,12 @@ void main()
         float alpha = base.a * image.a;
         fill = vec4(image.rgb * toLinear(base.rgb) * alpha, alpha);
     }
+    else if (kind == PixelGlyph)
+    {
+        ivec2 texel = ivec2(uv * vec2(textureSize(atlas, 0)));
+        float alpha = base.a * texelFetch(atlas, texel, 0).a;
+        fill = vec4(toLinear(base.rgb) * alpha, alpha);
+    }
     else
     {
         float alpha = kind == Box ? base.a * glyphCoverage(texture(atlas, uv).a, base.rgb) : base.a;
@@ -227,7 +234,7 @@ void main()
         }
 
         // Square boxes skip the edge, so text and sharp rectangles stay exactly as they were.
-        bool square = kind == Box && max(max(radii.x, radii.y), max(radii.z, radii.w)) <= 0.0;
+        bool square = (kind == Box || kind == PixelGlyph) && max(max(radii.x, radii.y), max(radii.z, radii.w)) <= 0.0;
         coverage = square ? 1.0 : inside(distance);
     }
 

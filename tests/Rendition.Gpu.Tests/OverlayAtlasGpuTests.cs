@@ -62,6 +62,45 @@ public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper outpu
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_pixel_glyph_captures_only_ink_and_background(int multiple)
+    {
+        int errors = gpu.ValidationErrors;
+        var atlas = Atlas(2, solid: false);
+        atlas.Mips[0][3] = 255;
+        atlas.Mips[0][15] = 255;
+        gpu.Renderer.Assets.SetOverlayAtlas(atlas);
+
+        var view = View(box: false);
+        view.Environment = default;
+        view.Background = default;
+        var background = TestSky.Capture(gpu, view, [], 1, out _wide);
+        OverlayQuad[] glyphs =
+        [
+            new OverlayQuad { Kind = OverlayKind.PixelGlyph, Position = new Vector2(64f), Size = new Vector2(2 * multiple),
+                UvMax = Vector2.One, Color = Vector4.One },
+        ];
+        view.Extras.Overlay = glyphs;
+        var capture = TestSky.Capture(gpu, view, [], 1, out _wide);
+
+        for (int y = 0; y < 2 * multiple; y++)
+        {
+            for (int x = 0; x < 2 * multiple; x++)
+            {
+                int at = ((64 + y) * _wide + 64 + x) * 4;
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    byte expected = x / multiple == y / multiple ? (byte)255 : background[at + channel];
+                    Assert.Equal(expected, capture[at + channel]);
+                }
+            }
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     [Fact]
     public void Nearest_image_pixels_are_constant_at_four_times_their_size()
     {

@@ -15,6 +15,46 @@ html, body {
   touch-action: none;
 }
 
+#fullscreen {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#fullscreen.shown,
+#fullscreen:hover,
+#fullscreen:focus-visible {
+  opacity: 1;
+}
+
+#fullscreen[hidden] {
+  display: none;
+}
+
+#play {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+#play[hidden] {
+  display: none;
+}
+
 #loading {
   position: fixed;
   inset: 0;

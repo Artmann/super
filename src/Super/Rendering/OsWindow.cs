@@ -6,6 +6,9 @@ namespace Super;
 /// <summary>The operating system's window, made with GLFW, which the renderer draws into.</summary>
 internal sealed unsafe class OsWindow : IDisposable
 {
+    /// <summary>The window's handle on Windows, and zero elsewhere.</summary>
+    private readonly nint _win32Handle;
+
     public OsWindow(WindowSetup setup)
     {
         bool hidden = setup.Hidden;
@@ -26,6 +29,8 @@ internal sealed unsafe class OsWindow : IDisposable
             throw new InvalidOperationException("Could not create a window.");
         }
 
+        _win32Handle = OperatingSystem.IsWindows() ? new GlfwNativeWindow(GlfwApi, NativeWindow).Win32?.Hwnd ?? 0 : 0;
+
         if (!hidden)
         {
             // A maximized window is already in its place, and centring it would pull it off the corner.
@@ -45,8 +50,18 @@ internal sealed unsafe class OsWindow : IDisposable
     /// <summary>Whether the player asked to close the window.</summary>
     public bool ShouldClose => GlfwApi.WindowShouldClose(NativeWindow);
 
-    /// <summary>Whether the window has the keyboard, rather than another window on the desktop.</summary>
-    public bool HasFocus => GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused);
+    /// <summary>
+    /// Whether the window has the keyboard, rather than another window on the desktop. On Windows GLFW counts a window
+    /// as focused when it's active in its own thread, which a window that opened behind another app is, so there the
+    /// window must also be the one in front. Otherwise a game started in the background would lock the cursor that the
+    /// player is using in another app.
+    /// </summary>
+    public bool HasFocus =>
+        GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
+        && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
 
     /// <summary>The window's size in pixels, which is what the renderer draws.</summary>
     public (int Width, int Height) FramebufferSize()
