@@ -259,6 +259,29 @@ An `Arc` runs clockwise from the top. Its start and sweep are fractions of a tur
 cut straight towards the middle, so arcs side by side make the slices of a wheel; keep each
 under half a turn.
 
+### Canvas
+
+Use `Canvas` to draw graphics in a view, such as a graph or the connections in a skill tree.
+Its callback reads the arranged `Size` and draws with coordinates relative to the top left
+of the canvas. It supports lines, polylines, filled rectangles and circles, images and text.
+The canvas clips to its frame and follows its inherited opacity and scale.
+
+```csharp
+new Canvas(static draw =>
+{
+    var mid = new Vector2(draw.Size.Width / 2f, draw.Size.Height / 2f);
+    draw.Line(Vector2.Zero, mid, Color.White, width: 2f);
+    draw.Circle(mid, 5f, Color.White);
+}).Frame(200f, 100f)
+```
+
+Draw commands share the interface's `OverlayQuad.MaxPerFrame` budget of 8,192 quads.
+Each segment, filled shape, image or glyph costs one quad. Pass existing points as a span
+and reuse callbacks to avoid allocations from game code. The Storybook's Canvas page has
+a line graph and a skill tree.
+
+![The Canvas page showing a line graph and skill tree](media/ui-canvas.webp)
+
 ### Art panels
 
 A game's panels are often pictures: a leather card with rivets, a stone frame round a dialog,
@@ -704,6 +727,18 @@ a screen's worth of rows made above and below what shows, so scrolling and movin
 find their rows ready. Items name their rows, so they should differ from each other. Hand it
 a new list when the items change, since a list changed in place looks the same as the last.
 Outside a scroll view it makes every row.
+
+### Pan and zoom
+
+Wrap a diagram, map or tree in `PanZoom` and give the viewport a frame. The middle mouse
+button pans and the wheel zooms around the pointer. Keep the `PanZoomState` to read or
+set the pan and zoom from game code. The state bounds the zoom and measures pan from the
+viewport's top-left corner. Children are laid out at their natural size and clipped to the
+viewport after the transform.
+
+```csharp
+new PanZoom(graph.Frame(1200f, 800f), state).Frame(500f, 300f)
+```
 
 ## Containers
 
@@ -1435,3 +1470,11 @@ scroll views around it, and isn't hidden behind walls. The minimap frame doesn't
 with the player. A dialogue box types a line in one style, with no bold or coloured words inside
 it and no pauses at full stops, and the scrim behind a popup dims without blurring; use a
 `Backdrop` for that.
+
+
+For pixel fonts, load the same cooked font file with `content.Fonts.PixelFont(path, nativeSize)`
+and apply it with `.Font(font)`. The engine rasterizes the face at its native height with binary
+coverage, then places and samples glyphs on the pixel grid. The requested font size multiplied
+by `UiScale` snaps to the nearest positive integer multiple of the native height, with ties
+rounding up. A 16-pixel font requested at 24 device pixels therefore uses 32 pixels. Use whole
+multiples for any additional visual `.Scale()` applied around the text.

@@ -66,10 +66,12 @@ internal sealed class UiDrawNesting
     /// Scales everything until the matching <see cref="PopScale"/> by <paramref name="factor"/> about
     /// <paramref name="centre"/>, as it's drawn. The layout and the mouse don't see it.
     /// </summary>
-    public void PushScale(Vector2 centre, float factor)
+    public void PushScale(Vector2 centre, float factor) => PushTransform(centre, factor, Vector2.Zero);
+
+    internal void PushTransform(Vector2 centre, float factor, Vector2 offset)
     {
         _scales.Add((Zoom, Shift));
-        Shift += Zoom * centre * (1f - factor);
+        Shift += Zoom * (centre * (1f - factor) + offset);
         Zoom *= factor;
     }
 

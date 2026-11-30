@@ -2,6 +2,7 @@
 // game's Main with the query string as its arguments, and once Game.Run calls start, feeds it frames and the page's
 // input. See docs/web.md.
 import { dotnet } from './_framework/dotnet.js';
+import * as audio from './audio.js';
 import * as gpu from './gpu.js';
 
 const canvas = document.getElementById('game');
@@ -16,6 +17,14 @@ const useTimer = query.get('frames') === 'timer';
 const shot = query.get('shot');
 const pageOptions = new Set(shot === null ? ['frames', 'size'] : ['frames', 'size', 'shot', 'ticks']);
 
+// ?listen=/path&seconds=8 plays for 8 seconds, then posts what the sound did to /path as JSON: window.superAudio
+// halfway through and at the end, so a test can tell the sound kept up once the game had loaded.
+const listen = query.get('listen');
+if (listen !== null) {
+  pageOptions.add('listen');
+  pageOptions.add('seconds');
+}
+
 // ?size=640x360 holds the canvas at that many of its own pixels instead of filling the page, as --size does a window.
 const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
 if (size) {
@@ -24,8 +33,9 @@ if (size) {
   canvas.style.height = `${Number(size[2]) / scale}px`;
 }
 
-// For measuring from the console or a test: frames run, and the average time .NET spent in each.
-const stats = { frames: 0, frameMs: 0 };
+// For measuring from the console or a test: frames run, the average time .NET spent in each, and how long after the
+// page began loading the first frame was done.
+const stats = { frames: 0, frameMs: 0, firstFrameMs: null };
 window.superStats = stats;
 
 let failed = false;
@@ -38,9 +48,32 @@ function fail(error) {
   loading.classList.add('failed');
 
   // Whoever waits for the shot gets the reason instead of waiting on.
-  if (shot !== null) {
-    fetch(shot, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
+  const waiting = shot ?? listen;
+  if (waiting !== null) {
+    fetch(waiting, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
   }
+}
+
+// Posts the sound's numbers halfway through the listen and at its end.
+function listenFor(path, seconds) {
+  let halfway = null;
+  setTimeout(() => {
+    halfway = { ...window.superAudio };
+  }, (seconds * 1000) / 2);
+  setTimeout(() => {
+    if (failed) {
+      return;
+    }
+
+    const body = JSON.stringify({
+      halfway,
+      end: { ...window.superAudio },
+      frames: stats.frames,
+      frameMs: stats.frameMs,
+      firstFrameMs: stats.firstFrameMs,
+    });
+    fetch(path, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).catch(fail);
+  }, seconds * 1000);
 }
 
 // ?seed=3&log-input becomes --seed 3 --log-input.
@@ -72,13 +105,34 @@ function browserKeeps(event) {
   return chord || event.code === 'F5' || event.code === 'F11' || event.code === 'F12';
 }
 
+// A page in another page's frame, as on itch.io, gets no keys until the player clicks into it, and no sound until then
+// either. Until that click the game plays on behind a cover that says so; the click that lifts it doesn't reach the
+// game. A page of its own takes the keys at once. Focusing the canvas from a frame would scroll the page around it.
+function coverUntilClicked() {
+  if (window.self === window.top || document.hasFocus()) {
+    canvas.focus();
+    return;
+  }
+
+  const play = document.getElementById('play');
+  play.textContent = window.matchMedia('(pointer: coarse)').matches ? 'Tap to play' : 'Click to play';
+  play.hidden = false;
+  play.addEventListener('click', () => {
+    play.hidden = true;
+    canvas.focus({ preventScroll: true });
+  });
+  window.addEventListener('focus', () => {
+    play.hidden = true;
+  }, { once: true });
+}
+
 function start(exports) {
   const web = exports.Super.WebExports;
   const dom = exports.Super.DomExports;
   const pad = exports.Super.GamepadExports;
 
   loading.classList.add('done');
-  canvas.focus();
+  coverUntilClicked();
 
   const resize = () => {
     const scale = window.devicePixelRatio || 1;
@@ -94,10 +148,25 @@ function start(exports) {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  // Positions in the canvas's own pixels, which are the game's.
-  const position = event => {
+  // Positions in the canvas's own pixels, which are the game's. While the pointer is locked it stays put, so the
+  // mouse's position goes on from where it was by how far the mouse moved, as a window's does with its cursor captured.
+  const touchAt = event => {
     const scale = window.devicePixelRatio || 1;
     return [event.offsetX * scale, event.offsetY * scale];
+  };
+  let mouseX = 0;
+  let mouseY = 0;
+  const mouseAt = event => {
+    const scale = window.devicePixelRatio || 1;
+    if (document.pointerLockElement === canvas) {
+      mouseX += event.movementX * scale;
+      mouseY += event.movementY * scale;
+    } else {
+      mouseX = event.offsetX * scale;
+      mouseY = event.offsetY * scale;
+    }
+
+    return [mouseX, mouseY];
   };
 
   window.addEventListener('keydown', event => {
@@ -106,6 +175,7 @@ function start(exports) {
     }
 
     event.preventDefault();
+    lockPointer();
     dom.KeyDown(event.code, event.repeat);
     if (event.key.length === 1) {
       dom.Typed(event.key);
@@ -131,10 +201,11 @@ function start(exports) {
 
   canvas.addEventListener('pointerdown', event => {
     canvas.focus();
+    lockPointer();
     if (event.pointerType === 'touch') {
-      dom.TouchDown(event.pointerId, ...position(event));
+      dom.TouchDown(event.pointerId, ...touchAt(event));
     } else {
-      dom.MouseMoved(...position(event));
+      dom.MouseMoved(...mouseAt(event));
       buttonsChanged(event);
     }
 
@@ -148,9 +219,9 @@ function start(exports) {
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType === 'touch') {
-      dom.TouchMoved(event.pointerId, ...position(event));
+      dom.TouchMoved(event.pointerId, ...touchAt(event));
     } else {
-      dom.MouseMoved(...position(event));
+      dom.MouseMoved(...mouseAt(event));
       buttonsChanged(event);
     }
   });
@@ -191,6 +262,25 @@ function start(exports) {
     }
   });
 
+  // The full screen button shows for two seconds whenever the mouse moves over the page. It stays away while the game
+  // has the mouse locked, once the page is full screen, and where the page may not go full screen, such as in a frame
+  // that doesn't allow it. Escape leaves full screen, as the browser says.
+  const fullscreen = document.getElementById('fullscreen');
+  let fade = 0;
+  const offerFullscreen = () => {
+    fullscreen.hidden = !document.fullscreenEnabled || document.fullscreenElement !== null || document.pointerLockElement === canvas;
+    fullscreen.classList.add('shown');
+    clearTimeout(fade);
+    fade = setTimeout(() => fullscreen.classList.remove('shown'), 2000);
+  };
+  fullscreen.addEventListener('click', () => {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    canvas.focus();
+  });
+  window.addEventListener('pointermove', offerFullscreen);
+  document.addEventListener('fullscreenchange', offerFullscreen);
+  document.addEventListener('pointerlockchange', offerFullscreen);
+
   let padName = null;
   const pollGamepad = () => {
     const gamepad = navigator.getGamepads?.().find(candidate => candidate && candidate.connected) ?? null;
@@ -225,23 +315,7 @@ function start(exports) {
     return;
   }
 
-  const frame = time => {
-    if (failed) {
-      return;
-    }
-
-    try {
-      const before = performance.now();
-      pollGamepad();
-      web.Frame(time);
-      const spent = performance.now() - before;
-      stats.frames++;
-      stats.frameMs += (spent - stats.frameMs) / Math.min(stats.frames, 60);
-    } catch (error) {
-      fail(error);
-      return;
-    }
-
+  const next = () => {
     if (useTimer) {
       setTimeout(() => frame(performance.now()), 16);
     } else {
@@ -249,10 +323,42 @@ function start(exports) {
     }
   };
 
+  const frame = time => {
+    if (failed) {
+      return;
+    }
+
+    // The GPU is still drawing two frames, so this one waits for the next tick; the game's clock catches up then.
+    if (gpu.behind()) {
+      next();
+      return;
+    }
+
+    try {
+      const before = performance.now();
+      pollGamepad();
+      web.Frame(time);
+      gpu.frameSent();
+      const spent = performance.now() - before;
+      stats.frames++;
+      stats.firstFrameMs ??= performance.now();
+      stats.frameMs += (spent - stats.frameMs) / Math.min(stats.frames, 60);
+    } catch (error) {
+      fail(error);
+      return;
+    }
+
+    next();
+  };
+
   if (useTimer) {
     setTimeout(() => frame(performance.now()), 0);
   } else {
     requestAnimationFrame(frame);
+  }
+
+  if (listen !== null) {
+    listenFor(listen, Number(query.get('seconds') ?? 8));
   }
 }
 
@@ -276,6 +382,83 @@ function takeShot(web, path, ticks) {
 
     fetch(path, { method: 'POST', body: png, headers: { 'Content-Type': 'image/png' } }).catch(fail);
   }, 'image/png');
+}
+
+// The game's user data, kept in localStorage under keys such as super/skylark/Records.json. A browser can refuse
+// localStorage, in a private window or a full one, and then the game keeps what it saves only until the page closes.
+let storageRefused = false;
+
+function refuseStorage(error) {
+  if (!storageRefused) {
+    storageRefused = true;
+    console.warn(`The browser won't keep this game's user data, so it lasts only until the page closes: ${error?.message ?? error}`);
+  }
+}
+
+const storage = {
+  // Every kept file of one game, as name, text, name, text.
+  kept: prefix => {
+    const pairs = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key.startsWith(prefix)) {
+          pairs.push(key.slice(prefix.length), localStorage.getItem(key));
+        }
+      }
+    } catch (error) {
+      refuseStorage(error);
+    }
+
+    return pairs;
+  },
+  keep: (key, text) => {
+    try {
+      localStorage.setItem(key, text);
+    } catch (error) {
+      refuseStorage(error);
+    }
+  },
+  forget: key => {
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      refuseStorage(error);
+    }
+  },
+};
+
+// The cursor as the game asks: 0 the arrow, 1 hidden, 2 hidden and locked for looking around. A browser locks the
+// pointer only just after the player clicks or presses a key, so a lock that's refused is asked for again with the
+// next click, as is one the player let go of with Escape.
+let wantsLock = false;
+
+function lockPointer() {
+  if (!wantsLock || document.pointerLockElement === canvas || !canvas.requestPointerLock) {
+    return;
+  }
+
+  // Unadjusted movement is the mouse itself, without the system's acceleration, as raw motion is on the desktop.
+  // A browser without it refuses the option, and gets asked again without it.
+  try {
+    canvas.requestPointerLock({ unadjustedMovement: true })?.catch?.(error => {
+      if (error?.name === 'NotSupportedError') {
+        canvas.requestPointerLock()?.catch?.(() => {});
+      }
+    });
+  } catch {
+    // Refused at once; the next click asks again.
+  }
+}
+
+function cursor(mode) {
+  wantsLock = mode === 2;
+  canvas.style.cursor = mode === 0 ? '' : 'none';
+  if (wantsLock) {
+    lockPointer();
+  } else if (document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
 }
 
 // What the renderer needs from WebGPU beyond the core: filtering float textures, rendering into rg11b10ufloat, the
@@ -313,6 +496,11 @@ try {
   const { device, info } = await requestDevice();
   gpu.init(device, info, canvas);
 
+  // A shot mixes by hand and drops the sound, so it needs no speakers. They load while the runtime does.
+  if (shot === null) {
+    audio.init();
+  }
+
   const runtime = await dotnet
     .withModuleConfig({
       onDownloadResourceProgress: (loaded, total) => {
@@ -323,11 +511,14 @@ try {
     .create();
 
   runtime.setModuleImports('gpu', gpu.imports);
+  runtime.setModuleImports('audio', audio.imports);
   runtime.setModuleImports('super', {
     // Game.Run calls this once the game is built; the exports are ready by then.
     start: () => {
       runtime.getAssemblyExports('Super').then(start).catch(fail);
     },
+    ...storage,
+    cursor,
   });
 
   message.textContent = 'Starting';

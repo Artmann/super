@@ -38,7 +38,7 @@
 
   <!--
     A browser build: dotnet publish -c Release -r browser-wasm. The content is cooked for the web, the page
-    (index.html, loader.js, gpu.js and style.css) goes beside _framework, and the cooked files go into the runtime's
+    (index.html, loader.js, gpu.js, audio.js, audio-worklet.js and style.css) goes beside _framework, and the cooked files go into the runtime's
     in-memory file system at /content, where CookedFolder.BesideProgram() looks, with the WGSL shaders at
     /shaders/web, where the renderer looks. A Release publish is
     compiled ahead of time; set RunAOTCompilation to false in the game's project for a quicker build that
@@ -54,9 +54,19 @@
     <ValidateExecutableReferencesMatchSelfContained Condition="'$(ValidateExecutableReferencesMatchSelfContained)' == ''">false</ValidateExecutableReferencesMatchSelfContained>
     <!-- A trimmed build turns reflection off in System.Text.Json; catalogs and saves read the game's records with it. -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(JsonSerializerIsReflectionEnabledByDefault)' == ''">true</JsonSerializerIsReflectionEnabledByDefault>
+    <!--
+      Less to download. Without ICU's culture data, about a megabyte, numbers and dates format the same in every
+      language, as they would on a desktop set to English; a game that formats for the player's language sets this to
+      false. The symbol map only names native frames in a crash's stack, and is left out.
+    -->
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <WasmEmitSymbolMap Condition="'$(WasmEmitSymbolMap)' == ''">false</WasmEmitSymbolMap>
     <!-- The page from this repository, or the copy the package carries beside this file. -->
     <SuperWebFolder Condition="'$(SuperWebFolder)' == '' and Exists('$(MSBuildThisFileDirectory)web\index.html')">$(MSBuildThisFileDirectory)web\</SuperWebFolder>
     <SuperWebFolder Condition="'$(SuperWebFolder)' == ''">$(MSBuildThisFileDirectory)..\Super\Web\</SuperWebFolder>
+    <!-- Jolt built for the browser: the copy the package carries, or the one third_party\joltc\build.ps1 makes. -->
+    <SuperJoltWebFolder Condition="'$(SuperJoltWebFolder)' == '' and Exists('$(MSBuildThisFileDirectory)web\jolt\joltc.a')">$(MSBuildThisFileDirectory)web\jolt\</SuperJoltWebFolder>
+    <SuperJoltWebFolder Condition="'$(SuperJoltWebFolder)' == ''">$(MSBuildThisFileDirectory)..\..\third_party\joltc\lib\</SuperJoltWebFolder>
   </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <!--
@@ -65,7 +75,7 @@
       src\Super\ILLink.Descriptors.xml inside Super.dll.
     -->
     <TrimmerRootAssembly Include="$(AssemblyName)" />
-    <WasmExtraFilesToDeploy Include="$(SuperWebFolder)index.html;$(SuperWebFolder)loader.js;$(SuperWebFolder)gpu.js;$(SuperWebFolder)style.css" TargetPath="%(Filename)%(Extension)" />
+    <WasmExtraFilesToDeploy Include="$(SuperWebFolder)index.html;$(SuperWebFolder)loader.js;$(SuperWebFolder)gpu.js;$(SuperWebFolder)audio.js;$(SuperWebFolder)audio-worklet.js;$(SuperWebFolder)style.css" TargetPath="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--
@@ -81,6 +91,42 @@
                                         or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('shaders\'))
                                         or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    Physics in the browser. JoltPhysicsSharp calls Jolt through joltc, a native library, which a browser build links
+    into the runtime's own WebAssembly as static libraries. A game that references JoltPhysicsSharp, through
+    Super.Physics, gets them as NativeFileReferences, which also turns on WasmBuildNative, so the runtime is linked again
+    with them. A game without physics links nothing and builds as quickly as before. This runs before the runtime reads
+    its NativeFileReferences, in the publish and in the nested one that makes the bundle.
+  -->
+  <Target Name="_SuperJoltForTheWeb" BeforeTargets="_SetWasmBuildNativeDefaults" DependsOnTargets="ResolveReferences" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <ItemGroup>
+      <_SuperJoltReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'JoltPhysicsSharp'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SuperUsesJolt Condition="'@(_SuperJoltReference)' != ''">true</_SuperUsesJolt>
+    </PropertyGroup>
+    <Error Condition="'$(_SuperUsesJolt)' == 'true' and (!Exists('$(SuperJoltWebFolder)joltc.a') or !Exists('$(SuperJoltWebFolder)libJolt.a'))"
+           Text="$(MSBuildProjectName) uses physics, and a browser build needs Jolt built for WebAssembly in '$(SuperJoltWebFolder)'. Build it with third_party/joltc/build.ps1, or set SuperJoltWebFolder to a folder holding joltc.a and libJolt.a." />
+    <ItemGroup Condition="'$(_SuperUsesJolt)' == 'true'">
+      <!-- The runtime names a P/Invoke's library after the file, so joltc.a answers JoltPhysicsSharp's "joltc". -->
+      <NativeFileReference Include="$(SuperJoltWebFolder)joltc.a;$(SuperJoltWebFolder)libJolt.a" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    JoltPhysicsSharp declares JPH_ContactListener_SetProcs twice, once returning nothing and once a pointer, and the C
+    the runtime generates for its P/Invokes then has two prototypes that conflict, which emcc refuses. joltc's own header
+    says it returns nothing, so the pointer one goes.
+  -->
+  <Target Name="_SuperJoltPInvokeTable" AfterTargets="_GenerateManagedToNative" Condition="'$(_SuperUsesJolt)' == 'true' and Exists('$(_WasmPInvokeTablePath)')">
+    <PropertyGroup>
+      <_SuperPInvokeTable>$([System.IO.File]::ReadAllText('$(_WasmPInvokeTablePath)'))</_SuperPInvokeTable>
+      <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('void * JPH_ContactListener_SetProcs (void *);', ''))</_SuperPInvokeTable>
+    </PropertyGroup>
+    <!-- Escaped, so the C's semicolons don't split it into lines. -->
+    <WriteLinesToFile File="$(_WasmPInvokeTablePath)" Lines="$([MSBuild]::Escape($(_SuperPInvokeTable)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
   <!--

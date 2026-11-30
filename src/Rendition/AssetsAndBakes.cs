@@ -31,9 +31,10 @@ internal static class AssetsAndBakes
             : null;
         var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy, layered);
         var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake, drawsChunks: layered is null);
-        // Baking traces rays through Vulkan; on another device bakes are only read.
+        // Baking traces rays through Vulkan; on another device bakes are only read. A browser build knows it has no
+        // Vulkan, so its trimmer drops the bakers.
         BakeJobs? bakeJobs = null;
-        if (stores.Vulkan is { } vulkan)
+        if (!OperatingSystem.IsBrowser() && stores.Vulkan is { } vulkan)
         {
             bakeJobs = new BakeJobs(vulkan.Context, new PreparedBakers((vulkan.Context, vulkan.Gpu), sky.Map, () => new Baker(vulkan.Context, stores)),
                 stores.Meshes, resources, areaInputs);

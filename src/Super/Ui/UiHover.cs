@@ -67,9 +67,13 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
     public bool RefreshBar(UiNode? heldBar, UiNode? hit, Vector2 position, bool leftHeld)
     {
         var lit = heldBar;
-        if (lit is null && !leftHeld && hit?.View is ScrollView bar && bar.BarOf(hit).Contains(position.X, position.Y))
+        if (lit is null && !leftHeld && hit?.View is ScrollView bar)
         {
-            lit = hit;
+            var local = hit.ToLayout(position);
+            if (bar.BarOf(hit).Contains(local.X, local.Y))
+            {
+                lit = hit;
+            }
         }
 
         if (lit == _litBar)

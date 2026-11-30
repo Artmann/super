@@ -133,7 +133,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         int bit = 1 << (int)button;
         var hit = input.Mouse.Locked ? null : Hit();
         // A key binder listening takes the button, wherever it's pressed, and the game sees none of it.
-        if (Focus.Pointed(hit, _position.X, button))
+        if (Focus.Pointed(hit, (hit?.ToLayout(_position) ?? _position).X, button))
         {
             _uiHeld |= bit;
             return;
@@ -155,7 +155,10 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
             _callbacks.Add(() => menu.Open(at));
         }
 
-        _gestures.Press(hit, button, _position);
+        if (!_gestures.GrabPanZoom(button, hit, _position))
+        {
+            _gestures.Press(hit, button, _position);
+        }
     }
 
     private void Up(MouseButton button)
@@ -169,6 +172,11 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         }
 
         _uiHeld &= ~bit;
+        if (_gestures.ReleasePanZoom(button))
+        {
+            return;
+        }
+
         _gestures.ForgetUnmounted();
         if (_gestures.Release(Hit(), button) is { } callback)
         {
@@ -185,7 +193,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
             return;
         }
 
-        if (UiScrolling.Wheel(tree, hit, notches))
+        if (UiPanZoom.Wheel(hit, _position, notches) || UiScrolling.Wheel(tree, hit, notches))
         {
             _hover.HideTip();
         }

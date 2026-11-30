@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Super;
@@ -23,7 +24,7 @@ public sealed class Systems(IServiceProvider services)
     /// game's services, such as <see cref="World"/> or <see cref="Input"/>, without being registered itself. When it is
     /// registered, that same one is added, so other classes can ask for it too.
     /// </summary>
-    public Systems Add<T>()
+    public Systems Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>()
         where T : class, ISystem
     {
         foreach (var system in _systems)

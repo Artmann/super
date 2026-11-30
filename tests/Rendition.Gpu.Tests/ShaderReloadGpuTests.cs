@@ -105,6 +105,58 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
     }
 
     [Fact]
+    public void Every_srgb_level_from_an_emissive_surface_reaches_the_capture_unchanged()
+    {
+        string compiled = Compile("exact", "exact_colour.frag", """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "surface.glsl"
+
+            void main() {
+                Surface surface = materialSurface();
+                ivec2 cell = ivec2(gl_FragCoord.xy) & ivec2(15);
+                float srgb = float(cell.x + 16 * cell.y) / 255.0;
+                float linear = srgb <= 0.04045 ? srgb / 12.92 : pow((srgb + 0.055) / 1.055, 2.4);
+                surface.emissive = vec3(linear);
+                writeSurface(surface);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(compiled), "exact_colour.frag");
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = shader },
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+        var quad = new DrawItem
+        {
+            Mesh = assets.CreateMesh(vertices, indices),
+            IndexCount = (uint)indices.Length,
+            Material = material,
+            Transform = Matrix4x4.CreateScale(2f),
+        };
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Emissive | RenderEffects.Materials);
+        view.Picture = new PictureSettings { Post = new PostSettings { Tonemapper = Tonemapper.None } };
+
+        var pixels = gpu.Renderer.Capture(view, [quad], out int width, out int height);
+        int x0 = width / 32 * 16;
+        int y0 = height / 32 * 16;
+        for (int value = 0; value < 256; value++)
+        {
+            int pixel = ((y0 + value / 16) * width + x0 + value % 16) * 4;
+            Assert.Equal((value, value, value), ((int)pixels[pixel], pixels[pixel + 1], pixels[pixel + 2]));
+        }
+
+        Assert.Equal(0, gpu.Renderer.FrameParts.FrameStages.PostStage.Grade.Bakes);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_custom_transparent_shader_blends_its_colour_and_reads_material_inputs()
     {
         const string name = "preview.transparent.frag";

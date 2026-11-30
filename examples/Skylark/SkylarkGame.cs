@@ -12,7 +12,9 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
 
     public UiView? Ui => screen.Current switch
     {
-        Screen.Title => new Banner("Skylark", "Press Space to start"),
+        Screen.Title => saved.Get<Records>().BestSeconds > 0f
+            ? new Banner("Skylark", $"Best {Clock.Show(saved.Get<Records>().BestSeconds)}. Press Space to start")
+            : new Banner("Skylark", "Press Space to start"),
         Screen.Won => new Banner(
             $"You made it in {Clock.Show(journey.Seconds)}",
             $"Best {Clock.Show(saved.Get<Records>().BestSeconds)}. Press R to play again"),

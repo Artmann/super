@@ -56,6 +56,8 @@ internal sealed class BrowserPlay
             _frames.Show(_host, (float)_played);
         }
 
+        // After Draw, which hands over the sounds this frame started.
+        _host.Audio.Device.Pump((float)elapsed);
         Frames++;
     }
 
@@ -71,6 +73,9 @@ internal sealed class BrowserPlay
         }
 
         _host.Content.Store.Loading.Streaming = false;
+
+        // The ticks mix their own sound and drop it, as a desktop shot does, which opens no speakers.
+        _host.Audio.Device.Pause();
         _frames.PlayForShot(_host, ticks);
     }
 

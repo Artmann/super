@@ -186,6 +186,9 @@ marked as planned. The examples are the best place to see it running:
 | [Outpost](examples/Outpost) | A small tower defense made from built-in shapes, built step by step in [the guide](docs/guides/tower-defense.md) |
 | [Skylark](examples/Skylark) | A small 3D platformer with physics, lifts and a follow camera, built step by step in [the guide](docs/guides/platformer.md) |
 
+To play them all in the browser, `dotnet run -c Release --project tools/Super.WebExamples`
+publishes each one and opens a gallery of them; see [Every example in one page](docs/web.md#every-example-in-one-page).
+
 ## License
 
 The code is under the [MIT license](LICENSE). Some assets have their own terms, listed

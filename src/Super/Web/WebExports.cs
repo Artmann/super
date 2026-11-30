@@ -4,15 +4,17 @@ using System.Runtime.Versioning;
 namespace Super;
 
 /// <summary>
-/// The page's way into the game, and the game's one call out to the page. The page's <c>loader.js</c> calls these with
-/// each animation frame and when the tab hides, shows or resizes; DOM events go through <see cref="DomExports"/> and the
-/// gamepad through <see cref="GamepadExports"/>. These three are the only files in Super that talk to JavaScript; the
-/// renderer talks to WebGPU through its own, in <c>Rendition.Gpu.Web</c>.
+/// The page's way into the game, and the game's calls out to the page to start and to set the cursor. The page's
+/// <c>loader.js</c> calls these with each animation frame and when the tab hides, shows or resizes; DOM events go through
+/// <see cref="DomExports"/> and the gamepad through <see cref="GamepadExports"/>, sound goes out through
+/// <see cref="WebSpeakers"/>, and user data through <see cref="WebStorage"/>. These five are the only files in Super
+/// that talk to JavaScript; the renderer talks to WebGPU through its own, in <c>Rendition.Gpu.Web</c>.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal static partial class WebExports
 {
     private static BrowserPlay? _play;
+    private static DomInput? _input;
 
     private static BrowserPlay Play => _play ?? throw new InvalidOperationException("The game hasn't started yet.");
 
@@ -20,6 +22,7 @@ internal static partial class WebExports
     public static void Begin(BrowserPlay play, DomInput input, DomGamepad gamepad)
     {
         _play = play;
+        _input = input;
         DomExports.Use(input);
         GamepadExports.Use(gamepad);
         Start();
@@ -28,8 +31,20 @@ internal static partial class WebExports
     [JSImport("start", "super")]
     private static partial void Start();
 
+    /// <summary>Shows the arrow (0), hides it (1), or hides and locks it (2).</summary>
+    [JSImport("cursor", "super")]
+    private static partial void Cursor(int mode);
+
+    /// <summary>Plays a frame, then tells the page when the game asked for another cursor in it.</summary>
     [JSExport]
-    internal static void Frame(double milliseconds) => Play.Frame(milliseconds);
+    internal static void Frame(double milliseconds)
+    {
+        Play.Frame(milliseconds);
+        if (_input?.CursorChange() is { } cursor)
+        {
+            Cursor(cursor);
+        }
+    }
 
     [JSExport]
     internal static void Hidden() => Play.Hidden();

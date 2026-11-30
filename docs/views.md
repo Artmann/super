@@ -412,6 +412,29 @@ public static ParticleEmitter Billows(this ParticleEmitter emitter, float opacit
 Build emitters and effects once, in `static readonly` fields, and drawing them
 allocates nothing.
 
+### Textured particles
+
+Give an emitter a `ParticleSprite` with `.Sprite(...)` to draw a texture instead of a soft puff.
+A flipbook divides the texture into equal cells, left to right and top to bottom. Use a fixed
+frame rate to loop the cells or zero to play across each particle's lifetime. Sprites use the
+texture's sampler at mip zero and keep sampling inside the selected cell. Rotation still
+comes from the emitter's appearance. `StretchSeconds` adds length along the particle's
+screen-projected velocity.
+
+```csharp
+var sparks = new ParticleEmitter(24, 0.6f)
+    .Sprite(new ParticleSprite(content.Texture("effects/sparks.png"))
+    {
+        Flipbook = new ParticleFlipbook(4, 2, FramesPerSecond: 18f),
+        Unlit = true,
+        Additive = true,
+        StretchSeconds = 0.08f,
+    });
+```
+
+The sprite can take scene lighting and alpha blending, or be unlit or additive. Vulkan renders
+the texture. Browser particles use the procedural puff shape.
+
 ### Particles that loop
 
 A torch's flames or a chimney's smoke play for as long as the thing is there. Give its

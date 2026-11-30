@@ -13,11 +13,17 @@ internal sealed class UiGestures(UiTree tree, Input input)
     /// <summary>Far enough that a sloppy click stays a click.</summary>
     private const float DragThreshold = 4f;
 
+    private readonly UiPanZoom _panZoom = new();
     private LeftHold? _hold;
     private PointerDrag? _drag;
     private Action? _slide;
 
     /// <summary>What a moving drag shows under the cursor.</summary>
+    public bool GrabPanZoom(MouseButton button, UiNode hit, Vector2 position) =>
+        button == MouseButton.Middle && _panZoom.Grab(hit, position);
+
+    public bool ReleasePanZoom(MouseButton button) => button == MouseButton.Middle && _panZoom.Release();
+
     public UiView? Preview => (_drag as MovingDrag)?.Floating;
 
     /// <summary>The scroll view whose thumb the left button holds.</summary>
@@ -35,11 +41,12 @@ internal sealed class UiGestures(UiTree tree, Input input)
             return;
         }
 
-        if (button == MouseButton.Left && hit.View is ScrollView view && view.BarOf(hit) is var bar && bar.Contains(position.X, position.Y))
+        var local = hit.ToLayout(position);
+        if (button == MouseButton.Left && hit.View is ScrollView view && view.BarOf(hit) is var bar && bar.Contains(local.X, local.Y))
         {
-            var thumb = new ThumbHold(hit, bar.Grab(position));
+            var thumb = new ThumbHold(hit, bar.Grab(local));
             _hold = thumb;
-            UiScrolling.ScrollTo(tree, hit, bar.OffsetFor(position, thumb.Grab));
+            UiScrolling.ScrollTo(tree, hit, bar.OffsetFor(local, thumb.Grab));
             return;
         }
 
@@ -62,9 +69,14 @@ internal sealed class UiGestures(UiTree tree, Input input)
     /// <summary>The cursor moved here: a held thumb follows it, and a drag starts once it's far enough. Returns whether that scrolled.</summary>
     public bool Follow(Vector2 position)
     {
+        if (_panZoom.Follow(position))
+        {
+            return true;
+        }
+
         if (_hold is ThumbHold { Bar: { View: ScrollView view } thumb } held)
         {
-            return UiScrolling.ScrollTo(tree, thumb, view.BarOf(thumb).OffsetFor(position, held.Grab));
+            return UiScrolling.ScrollTo(tree, thumb, view.BarOf(thumb).OffsetFor(thumb.ToLayout(position), held.Grab));
         }
 
         if (_hold is SlideHold { Slider: var slider })
@@ -162,7 +174,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     {
         if (slider.View is SlideModifier view)
         {
-            float fraction = view.Fraction(slider, position.X);
+            float fraction = view.Fraction(slider, slider.ToLayout(position).X);
             _slide = () => view.Slide(fraction);
         }
     }
