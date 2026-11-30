@@ -3,7 +3,7 @@
 // by the sun: the lighting pass, the particles and the volumetric fog. See "Clouds" in
 // docs/design.md.
 
-layout(set = 0, binding = 14) uniform sampler3D cloudShadowTexture;
+layout(set = 0, binding = FRAME_SAMPLED(14, 26)) uniform sampler3D cloudShadowTexture;
 
 // How much of light's sunlight the clouds let through to a point: 1 for every light but the one that casts their
 // shadow. The map holds the ground's, at height 0, so a point above it looks up where the light comes from. Towards

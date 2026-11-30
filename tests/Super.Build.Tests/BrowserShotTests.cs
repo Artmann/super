@@ -32,6 +32,9 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     [Fact]
     public Task Hamlet_in_the_browser_looks_like_the_desktop() => Compare("Hamlet", leastPsnr: 35);
 
+    [Fact]
+    public Task Courtyard_in_the_browser_looks_like_the_desktop() => Compare("Courtyard", leastPsnr: 36);
+
     private async Task Compare(string example, double leastPsnr)
     {
         string work = Path.Combine(Path.GetTempPath(), "super-browser-shot", example);

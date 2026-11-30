@@ -57,7 +57,8 @@ internal sealed class ImageGroup(GpuDevice gpu, SamplerId sampler) : IDisposable
         Id = gpu.CreateBindGroup(layout, Binds(images, buffers));
     }
 
-    private Bind[] Binds(ReadOnlySpan<GroupImage> images, ReadOnlySpan<(string Name, BufferId Buffer)> buffers)
+    /// <summary>The binds <c>Make</c> makes the group from, for a caller that adds its own.</summary>
+    public Bind[] Binds(ReadOnlySpan<GroupImage> images, ReadOnlySpan<(string Name, BufferId Buffer)> buffers = default)
     {
         var binds = new Bind[images.Length + buffers.Length];
         for (int i = 0; i < buffers.Length; i++)

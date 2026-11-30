@@ -11,7 +11,9 @@ namespace Rendition.Passes;
 /// Each decal is one instance of a cube drawn round its box. Its fragment shader finds the surface already drawn at
 /// each pixel from depth, keeps the pixels inside the box, and blends the material's colour into the base colour
 /// target and its normal and roughness into the normal target. The normal target is read from a copy taken before the
-/// pass, as it is also written. The layer moves the targets in and back out to rest ready to sample.
+/// pass, as it is also written. The layer moves the targets in and back out to rest ready to sample. On a backend
+/// without the bindless table, such as the browser's, group 1 holds one material's textures, so the decals are drawn in
+/// runs of one material each, in their order.
 /// </summary>
 internal sealed unsafe class DecalPass : IDisposable
 {
@@ -20,12 +22,14 @@ internal sealed unsafe class DecalPass : IDisposable
     private readonly PipelineId _pipeline;
     private readonly FrameBuffers _buffers;
     private readonly ImageGroup _targets;
+    private readonly MaterialGroups? _materials;
     private readonly GpuDecal[] _packed = new GpuDecal[DecalBatch.MaxDecals];
 
     public DecalPass(GpuDevice device, GroupLayoutId frameSetLayout, ResourceTable resources, int framesInFlight)
     {
         _gpu = device;
         _resources = resources;
+        _materials = resources.Bindless is null ? new MaterialGroups(device, resources) : null;
         _buffers = new FrameBuffers(device, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
         _targets = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 
@@ -103,12 +107,40 @@ internal sealed unsafe class DecalPass : IDisposable
         list.SetVertexBuffer(0, _buffers[frameIndex], 0);
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.
-        list.Draw(36, Count, 0, 0);
+        if (_materials is null)
+        {
+            list.Draw(36, Count, 0, 0);
+        }
+        else
+        {
+            DrawRuns(list, _materials);
+        }
+
         list.EndPass();
+    }
+
+    // Each run of decals with one material, with that material's group, so later decals still blend over earlier ones.
+    private void DrawRuns(CommandList list, MaterialGroups materials)
+    {
+        int start = 0;
+        while (start < Count)
+        {
+            uint material = _packed[start].Material;
+            int end = start + 1;
+            while (end < Count && _packed[end].Material == material)
+            {
+                end++;
+            }
+
+            list.SetBindGroup(1, materials.For(_pipeline, new MaterialHandle((int)material)));
+            list.Draw(36, end - start, 0, start);
+            start = end;
+        }
     }
 
     public void Dispose()
     {
+        _materials?.Dispose();
         _targets.Dispose();
         _buffers.Dispose();
         _gpu.Destroy(_pipeline);

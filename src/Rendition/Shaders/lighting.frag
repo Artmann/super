@@ -84,7 +84,7 @@ layout(set = 1, binding = 17) uniform samplerCube backgroundTexture;
 
 // The clouds' half-size picture from cloud_resolve.comp: their light in rgb, and how much of what lies past them
 // shows in a. A texel that shows no cloud while they're off.
-layout(set = 0, binding = 15) uniform sampler3D cloudPictureTexture;
+layout(set = 0, binding = FRAME_SAMPLED(15, 28)) uniform sampler3D cloudPictureTexture;
 
 // The clouds laid over what lies along the pixel's ray: the sky, at no distance, or a surface this far off. They
 // were marched without the scene's depth, so they cover only what lies past where the ray enters their layer.

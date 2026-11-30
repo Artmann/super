@@ -64,22 +64,67 @@ internal static class BakePages
     /// Each of the bake's draws' rectangles, on the material table slots of its page's irradiance, direction and mask,
     /// which <paramref name="pages"/> holds three to a lightmap page.
     /// </summary>
-    public static Dictionary<ulong, GpuLightmapRect> Rects(LightBakeFile bake, List<TextureHandle> pages)
+    public static Dictionary<ulong, GpuLightmapRect> Rects(LightBakeFile bake, List<TextureHandle> pages) =>
+        RectsOn(bake, page => (pages[page * 3].Index, pages[page * 3 + 1].Index, pages[page * 3 + 2].Index));
+
+    /// <summary>
+    /// Each of the bake's draws' rectangles, on layers of the two arrays a device with no material table holds the pages
+    /// in: page p's irradiance is layer p of the half-float array, and its direction layer p of the byte array, which holds
+    /// the mask pages after the direction pages, so its mask is layer count + p, or -1 when it has none.
+    /// </summary>
+    public static Dictionary<ulong, GpuLightmapRect> LayerRects(LightBakeFile bake)
+    {
+        int count = bake.Irradiance!.Count;
+        return RectsOn(bake, page => (page, page, page < bake.Mask.Count ? count + page : -1));
+    }
+
+    // Each draw's rectangle, with the irradiance, direction and mask that slots gives for its page.
+    private static Dictionary<ulong, GpuLightmapRect> RectsOn(LightBakeFile bake, Func<int, (int Irradiance, int Direction, int Mask)> slots)
     {
         Dictionary<ulong, GpuLightmapRect> rects = [];
         foreach (var (bakeId, rect) in bake.Draws)
         {
+            var (irradiance, direction, mask) = slots(rect.Page);
             rects[bakeId] = new GpuLightmapRect
             {
                 ScaleOffset = new Vector4(rect.Scale, rect.Offset.X, rect.Offset.Y),
-                Irradiance = pages[rect.Page * 3].Index,
-                Direction = pages[rect.Page * 3 + 1].Index,
-                Mask = pages[rect.Page * 3 + 2].Index,
+                Irradiance = irradiance,
+                Direction = direction,
+                Mask = mask,
                 Page = rect.Page,
             };
         }
 
         return rects;
+    }
+
+    /// <summary>
+    /// Throws when a space's bake, which <see cref="CheckSpace"/> passed, can't be held as <see cref="LayerRects"/>
+    /// says: every page must be the same size, the irradiance pages all one format and the direction and mask pages
+    /// all one format.
+    /// </summary>
+    public static void CheckLayers(LightBakeFile bake)
+    {
+        var irradiance = bake.Irradiance!;
+        var bytes = bake.Direction!.Concat(bake.Mask).ToList();
+        var first = irradiance[0];
+        foreach (var page in irradiance.Concat(bytes))
+        {
+            if (page.Width != first.Width || page.Height != first.Height)
+            {
+                throw new InvalidDataException(
+                    $"The bake has a {page.Width}x{page.Height} page among {first.Width}x{first.Height} ones, but here every page must be the same size.");
+            }
+        }
+
+        foreach (var pages in (IReadOnlyList<LightBakePage>[])[irradiance, bytes])
+        {
+            if (pages.Any(page => page.Format != pages[0].Format))
+            {
+                throw new InvalidDataException(
+                    $"The bake mixes {string.Join(" and ", pages.Select(page => page.Format).Distinct())} pages, but here they must be one format.");
+            }
+        }
     }
 
     // Throws when a page's pixels aren't as many bytes as its size and format need.

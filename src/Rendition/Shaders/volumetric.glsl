@@ -67,7 +67,7 @@ vec2 volumetricScreenUv(vec3 position) {
 }
 
 #ifndef VOLUMETRIC_WRITER
-layout(set = 0, binding = 8) uniform sampler3D volumetricFogTexture;
+layout(set = 0, binding = FRAME_SAMPLED(8, 24)) uniform sampler3D volumetricFogTexture;
 
 // The fog's light in front of a view depth on the ray through uv in rgb, and the share of
 // what's behind that gets through in a, from the integrated volume. Texel i holds the sum

@@ -25,8 +25,12 @@ internal static class AssetsAndBakes
         var readableBakes = new ReadableBakes();
         var chunkPool = new ChunkBakePool(stores.Gpu, resources, ChunkBakePool.ChunkUploadBudget, readableBakes.ChunkUnreadable);
         var areaInputs = new AreaInputs(stores.Meshes.PartBounds, () => sky.Hash);
-        var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy);
-        var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake);
+        // A device with no material table holds the lightmap pages as layers of arrays, which it binds by name.
+        var layered = resources.Baked is { } baked
+            ? new SpaceBake.LayeredPages(layers => textures.CreateArray(layers), textures.DestroyArray, baked)
+            : null;
+        var spaceBake = new SpaceBake(readableBakes, data => textures.Create(data, TextureEdges.Clamp), textures.Destroy, layered);
+        var frameBakes = new FrameBakes(readableBakes, chunkPool, retired, areaInputs, spaceBake, drawsChunks: layered is null);
         // Baking traces rays through Vulkan; on another device bakes are only read.
         BakeJobs? bakeJobs = null;
         if (stores.Vulkan is { } vulkan)

@@ -1,3 +1,12 @@
+// The binding of one of set 0's images read through a sampler. On the web, spirv-opt splits each into an image and a
+// sampler, which take two numbers, and numbers each shader on its own, so a split could give a sampler the number a
+// buffer has in the pipeline's other stage. There they sit at 20 and up, two apart, past every buffer.
+#ifdef SUPER_WEB
+#define FRAME_SAMPLED(desktop, web) web
+#else
+#define FRAME_SAMPLED(desktop, web) desktop
+#endif
+
 struct Light {
     vec4 direction; // xyz: unit vector pointing towards the light; w: 1 if it casts the shadow
     vec4 radiance;  // rgb: colour multiplied by intensity; w: shadow mask channel, or -1 for none
