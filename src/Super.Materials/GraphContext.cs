@@ -1,9 +1,19 @@
 namespace Super.Materials;
 
-/// <summary>Where cooked images that a graph reads (such as a texture loaded by name) come from.</summary>
+/// <summary>
+/// Where cooked images that a graph reads (such as a texture loaded by name) come from, and the named colours of the
+/// content's <c>palette.json</c>.
+/// </summary>
 public interface IImageSource
 {
     DecodedImage Read(string path);
+
+    /// <summary>
+    /// The colour the content's <c>palette.json</c> calls <paramref name="name"/>, in sRGB from 0 to 1, as written. A name
+    /// it lacks throws, naming the file.
+    /// </summary>
+    (float R, float G, float B) PaletteColor(string name) =>
+        throw new InvalidOperationException("This graph was run without a palette.");
 }
 
 /// <summary>An image read from disk: <paramref name="Rgba"/> is four floats per pixel, row 0 first.</summary>

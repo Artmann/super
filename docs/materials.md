@@ -346,6 +346,20 @@ the file, 0..1, with no conversion from sRGB, just as `Rgb.Of("#8c4632")` is. Th
 `Image` is called, even if the graph never uses the result, and a change to it cooks the graph again.
 A file that isn't there stops the cook with the line of the call.
 
+## Palette colours
+
+`Palette("grass")` gives a colour of the content's [palette](content.md#palette), the
+`palette.json` at the root of the content, as an `Rgb`. Like `Rgb.Of("#9DBF4E")` it is the
+hex value as written, so a graph and a model's sidecar that name the same colour agree:
+
+```csharp
+var color = Palette("stone").Blend(Palette("moss"), mask: Noise.Perlin(scale: 4));
+```
+
+A name the palette lacks stops the cook with the line of the call and the names it has, and
+so does content with no `palette.json`. The palette is read like an image the graph reads, so
+editing it cooks the graph again, and the models that use the graph.
+
 ## Mistakes
 
 A graph that doesn't compile fails the cook with the compiler's message and the line it

@@ -2850,6 +2850,34 @@ with a `Puddles` entity, and makes it damp for a band above. See [Puddles](#pudd
 `{ "sway": 0.08 }` for a share of the lean, for something stiffer. A share below 0 stops the
 cook. See [Wind](#wind).
 
+### Palette colours in material rules
+
+A colour in a material rule can name a colour of the content's
+[palette](content.md#palette) instead of giving its numbers:
+
+```json
+// props/cottage.gltf.cook.json
+{
+  "materials": [
+    { "match": "roof", "color": "thatch" },
+    { "match": "lamp", "emissiveColor": "flame", "wear": { "color": "brass", "amount": 0.5 } }
+  ]
+}
+```
+
+`color`, `emissiveColor`, `toon.rim`, `wear.color` and `dirt.color` take names, in a sidecar,
+a `parts` entry or a folder's `cook.json`. Each name means what its hex value would mean
+written as numbers there: `color`, `emissiveColor` and `toon.rim` are light, so the hex is
+made linear, and `wear.color` and `dirt.color` are sRGB, as written. A name the palette
+lacks, or content with no `palette.json`, stops the cook:
+
+```text
+props/cottage.gltf: material rule "roof": "color" names "thach": palette.json has no colour called "thach". It has: grass, thatch, brass, flame.
+props/cottage.gltf: material rule "roof": "color" names "thatch", but the content has no palette.json at its root.
+```
+
+Editing `palette.json` cooks again the models that name one of its colours, and only those.
+
 ### A material graph on a model
 
 A rule's `graph` gives the materials it matches a [material graph](materials.md), so a

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 
 namespace Super;
 
@@ -62,6 +63,12 @@ public readonly record struct Color(float R, float G, float B, float A = 1f)
         G + (other.G - G) * amount,
         B + (other.B - B) * amount,
         A + (other.A - A) * amount);
+
+    /// <summary>
+    /// Red, green and blue as light, which is what a light, a material's tint or the haze takes: each sRGB channel
+    /// decoded, so mid grey 0.5 is about 0.21. Alpha is left out.
+    /// </summary>
+    public Vector3 Linear => new(TransitionSums.ToLinear(R), TransitionSums.ToLinear(G), TransitionSums.ToLinear(B));
 
     /// <summary>Red, green and blue from 0 to 255, as in CSS.</summary>
     public static Color Rgb(int red, int green, int blue, float alpha = 1f) =>

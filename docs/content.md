@@ -212,6 +212,33 @@ and shown from RGBA pixels, since an image's mips weigh each pixel by its alpha,
 compression saves space on disk but not memory. `ReadPixels` then gives the decoded pixels,
 close to the source's but not the same.
 
+## Palette
+
+A game names its colours once, in `palette.json` at the root of its content: an object of
+names and sRGB hex values.
+
+```json
+// assets/palette.json
+{ "grass": "#9DBF4E", "haze": "#B8C4E0", "bark": "#6B4A35" }
+```
+
+Code reads it from `content.Palette`, read once and then the same `NamedColors` each time.
+`Srgb(name)` gives a `Color` as written and `Linear(name)` gives a `Vector3` of light, for a
+shader or a light:
+
+```csharp
+NamedColors palette = content.Palette;
+Color grass = palette.Srgb("grass");
+Vector3 haze = palette.Linear("haze");
+```
+
+A name the palette lacks throws a `KeyNotFoundException` that lists the names it has, and
+`TryGet(name, out Color color)` asks without throwing. Content without a `palette.json`
+stops with a `ContentException`. The same names work in a model's
+[material rules](rendering.md#palette-colours-in-material-rules) and in a
+[material graph](materials.md#palette-colours), so one file sets the colours a game is
+cooked and drawn with.
+
 ## Fonts
 
 Fonts for the interface are named through `content.Fonts`, with the file of their bold weight
