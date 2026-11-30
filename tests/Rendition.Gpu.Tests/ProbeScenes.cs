@@ -75,6 +75,23 @@ internal static class ProbeScenes
     }
 
     /// <summary>
+    /// <paramref name="scene"/> with <paramref name="count"/> white squares 5 cm across lying on its floor, in rows of
+    /// 40, for a scene of many draws.
+    /// </summary>
+    public static ProbeScene Pebbles(ProbeScene scene, int count)
+    {
+        var floor = scene.Draws[0];
+        var pebbles = new DrawItem[count];
+        for (int i = 0; i < count; i++)
+        {
+            var at = new Vector3(-3f + (i % 40) * 0.15f, -0.04f, -3f + (i / 40) * 0.15f);
+            pebbles[i] = Face(floor.Mesh, floor.Material, at, Vector3.UnitY, -Vector3.UnitZ, 0.05f, 0.05f);
+        }
+
+        return scene with { Draws = [.. scene.Draws, .. pebbles] };
+    }
+
+    /// <summary>
     /// <see cref="RedWall"/> with its point light, and a blue glass pane as big as the wall at x = 0.9, between the wall
     /// and the probes at x = 0.5, facing them. Probes leave glass out, so they should read as if it weren't there.
     /// </summary>

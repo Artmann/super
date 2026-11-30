@@ -51,6 +51,15 @@ public sealed class LiveProbeTests(GpuFixture shared)
         Assert.True(Vector3.Distance(once, faces) < 0.02f * once.Length(), $"In one pass {once}, a face a pass {faces}.");
     }
 
+    // Hamlet in the browser ran out of room for copies: each face wrote the scene's copies again.
+    [Fact]
+    public void Drawn_a_face_a_pass_a_scene_of_many_draws_fits_in_the_copies_it_made_room_for()
+    {
+        var (sample, _) = Settled(false, gpu => ProbeScenes.Pebbles(ProbeScenes.RedWall(gpu, lightIsSpot: false), 1500), new Vector3(0.7f, 0.3f, 0f), Vector3.UnitX, multiview: false);
+
+        Assert.True(sample.X > 0.01f, $"The probe read {sample}.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

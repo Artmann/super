@@ -121,10 +121,18 @@ internal static class ItemReads
     }
 
     /// <summary>Reads a surface shader's SPIR-V by name, from the <c>shaders</c> folder beside the program.</summary>
-    internal static byte[] LoadShader(string name)
+    internal static byte[] LoadShader(string name) => LoadShader(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+
+    /// <summary>
+    /// Reads a surface shader's SPIR-V by name from <paramref name="folder"/>'s <c>shaders</c>. The browser has only
+    /// the web build, in <c>shaders/web</c>, whose layout is SPIR-V too; its GPU layer finds the WGSL by the name.
+    /// </summary>
+    internal static byte[] LoadShader(string name, string folder, bool web)
     {
         // Shaders.targets keeps the source extension, so Shaders/terrain.frag becomes shaders/terrain.frag.spv.
-        string path = Path.Combine(AppContext.BaseDirectory, "shaders", name + ".frag.spv");
+        string path = web
+            ? Path.Combine(folder, "shaders", "web", name + ".frag.layout.spv")
+            : Path.Combine(folder, "shaders", name + ".frag.spv");
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(

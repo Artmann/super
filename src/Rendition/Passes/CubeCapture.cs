@@ -42,6 +42,9 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
 {
     private readonly List<DrawBatch> _batches = [];
 
+    // Where each batch's copies went in the instance buffer, so every face draws the ones the first wrote.
+    private readonly List<int> _written = [];
+
     /// <summary>
     /// Adds the index of each draw a capture from <paramref name="position"/> sees to <paramref name="kept"/>: those that
     /// <see cref="ProbeCapturePass.Captures"/> and come within <paramref name="reach"/> of it. Returns how many triangles
@@ -79,6 +82,7 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
     public void Record(in SceneTarget target, in CubeViews views, in CubeShot shot, in SceneGeometry scene, Span<int> kept)
     {
         SceneDraws.Batch(scene.Draws, kept, keepOrder: false, _batches);
+        _written.Clear();
         var shaded = new ScenePipelines(pipelines, resources);
         var commands = target.Commands;
         for (int face = 0; face < views.Colors.Length; face++)
@@ -94,12 +98,18 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
             commands.SetBindGroup(2, shot.Lights);
             var probe = new ProbeCapturePass.ProbeConstants { Probe = new Vector4(shot.Position, face) };
             commands.SetConstants(sizeof(SceneDraws.DrawConstants), new ReadOnlySpan<byte>(&probe, sizeof(ProbeCapturePass.ProbeConstants)));
-            foreach (var batch in _batches)
+            for (int i = 0; i < _batches.Count; i++)
             {
                 // No wind: a probe sees things at rest.
+                var batch = _batches[i];
                 var constants = SceneDraws.Constants(scene.Draws[kept[batch.First]], 0);
                 var copies = new SceneCopies(scene.Draws, kept.Slice(batch.First, batch.Count), scene.Meshes, scene.Instances);
-                SceneDraws.Draw(target, shaded, copies, constants, ref bound);
+                // The first face writes each batch's copies, and the faces after it draw the same ones.
+                int writtenAt = SceneDraws.Draw(target, shaded, copies, constants, ref bound, face == 0 ? -1 : _written[i]);
+                if (face == 0)
+                {
+                    _written.Add(writtenAt);
+                }
             }
 
             commands.EndPass();

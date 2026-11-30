@@ -2860,7 +2860,9 @@ lantern, can't keep the coarse cascades empty. Under a budget of 4 that quarter 
 is kept; the shipped budgets are 8 or more. A dirty probe keeps its old light in use until it is redone, so a change
 fades in over the frames it takes to reach every probe rather than flashing. Without
 `GpuAbilities.HalfFloatPairs`, a format compute can read and write two half floats in, the probes are off.
-Without multiview they still update, a face a pass.
+Without multiview they still update, a face a pass. The first face writes each batch's copies
+into the instance buffer and the other five draw those same copies, so a capture takes the room
+the frame counted for it once, not six times.
 
 `ProbeCascades` is the layout of the live probes round the camera. The renderer moves its own
 copy to the camera each frame and passes the origins to the shaders. It keeps four cascades at

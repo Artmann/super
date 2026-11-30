@@ -5,7 +5,7 @@ build for the desktop and for the browser; you only pick the browser as the runt
 publish. The browser target is still being built: a game runs and draws there, but some of
 what the desktop draws is missing (see [What doesn't work yet](#what-doesnt-work-yet)).
 
-![Shapes in plain clay, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-shapes.webp)
+![Hamlet with its materials and baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-hamlet.webp)
 
 ## Publishing
 
@@ -99,7 +99,8 @@ The page keeps a few names for itself, which never reach the game:
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
 `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
-`BrowserShotTests` uses it to check that Shapes looks the same in Chrome as on the desktop.
+`BrowserShotTests` uses it to check that Shapes and Hamlet, with their materials, textures and
+surface shaders, look the same in Chrome as on the desktop.
 
 `window.superStats` on the page holds the number of times the page has called the game for a
 frame and the average time each call takes, in milliseconds.
@@ -126,8 +127,6 @@ the folder's size.
 
 These are planned for the browser and come in later stages:
 
-- Material textures. Surfaces draw with their colours and constants, but the browser binds no
-  material's textures yet, so a textured surface shows its colour without its texture.
 - Ray tracing. WebGPU can't trace rays, so the browser draws as `--no-trace` does on the
   desktop: shadows come from shadow maps and the light probes see only what they capture.
 - Baking light. A bake runs on the desktop.

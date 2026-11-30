@@ -10,8 +10,7 @@ namespace Super.Build.Tests;
 /// <summary>
 /// Publishes a game for the browser, plays it in a headless Chrome and compares its picture with the desktop's. The
 /// browser draws through WebGPU and the desktop through Vulkan, from the same shaders, so the two should differ only by
-/// rounding and by the effects the browser doesn't have yet. Both draw plain clay, as the browser binds no material's
-/// textures yet.
+/// rounding and by the effects the browser doesn't have yet.
 /// </summary>
 [Trait("Needs", "Browser")]
 [Trait("Needs", "GPU")]
@@ -23,25 +22,26 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     private const int Seed = 7;
     private const int Ticks = 60;
 
-    /// <summary>
-    /// How close the browser's picture must come to the desktop's, as the peak signal-to-noise ratio of their colors in
-    /// decibels. Identical pictures are infinite; Shapes measured 51.7, and a black canvas against it is about 8.
-    /// </summary>
-    private const double LeastPsnr = 40;
-
     private static readonly TimeSpan ShotTimeout = TimeSpan.FromMinutes(5);
 
+    // How close the browser's picture must come to the desktop's, as the peak signal-to-noise ratio of their colors in
+    // decibels. Identical pictures are infinite, and a black canvas against Shapes is about 8.
     [Fact]
-    public async Task Shapes_in_the_browser_looks_like_the_desktop()
+    public Task Shapes_in_the_browser_looks_like_the_desktop() => Compare("Shapes", leastPsnr: 40);
+
+    [Fact]
+    public Task Hamlet_in_the_browser_looks_like_the_desktop() => Compare("Hamlet", leastPsnr: 35);
+
+    private async Task Compare(string example, double leastPsnr)
     {
-        string work = Path.Combine(Path.GetTempPath(), "super-browser-shot");
+        string work = Path.Combine(Path.GetTempPath(), "super-browser-shot", example);
         if (Directory.Exists(work))
         {
             Directory.Delete(work, recursive: true);
         }
 
         Directory.CreateDirectory(work);
-        string project = Path.Combine(RepositoryRoot(), "examples", "Shapes", "Shapes.csproj");
+        string project = Path.Combine(RepositoryRoot(), "examples", example, $"{example}.csproj");
         string web = Path.Combine(work, "web");
         string desktopShot = Path.Combine(work, "desktop.png");
         string browserShot = Path.Combine(work, "browser.png");
@@ -50,7 +50,6 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         await Run("dotnet", [
             "run", "--project", project, "-c", "Release", "--",
             "--screenshot", desktopShot, "--seed", $"{Seed}", "--ticks", $"{Ticks}", "--size", $"{Width}x{Height}", "--no-trace",
-            "--no-materials",
         ]);
 
         byte[] png = await BrowserShot(web, Path.Combine(work, "chrome"));
@@ -65,7 +64,7 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
 
         double psnr = ColorPsnr(desktop.Data, browser.Data);
         output.WriteLine($"PSNR: {psnr:F2} dB");
-        Assert.True(psnr >= LeastPsnr, $"The browser's picture is {psnr:F2} dB from the desktop's, below {LeastPsnr}. See {work}.");
+        Assert.True(psnr >= leastPsnr, $"The browser's picture is {psnr:F2} dB from the desktop's, below {leastPsnr}. See {work}.");
     }
 
     /// <summary>The peak signal-to-noise ratio of two RGBA pictures' red, green and blue, in decibels.</summary>
@@ -97,7 +96,7 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         listener.Prefixes.Add($"http://localhost:{port}/");
         listener.Start();
 
-        string page = $"http://localhost:{port}/index.html?seed={Seed}&ticks={Ticks}&size={Width}x{Height}&no-materials&shot=/shot";
+        string page = $"http://localhost:{port}/index.html?seed={Seed}&ticks={Ticks}&size={Width}x{Height}&shot=/shot";
         var chrome = Process.Start(new ProcessStartInfo(Chrome(), [
             "--headless=new", "--no-first-run", "--no-default-browser-check", $"--user-data-dir={profile}",
             // The canvas holds the size the page is given; the window only has to have room for it.
