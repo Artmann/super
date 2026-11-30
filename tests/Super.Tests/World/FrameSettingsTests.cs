@@ -108,7 +108,7 @@ public class FrameSettingsTests
 
         Describe();
 
-        Assert.Equal(1.5f, _view.Effects.Post.Exposure);
+        Assert.Equal(1.5f, _view.Effects.Look.Post.Exposure);
     }
 
     [Fact]

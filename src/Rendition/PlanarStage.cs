@@ -102,14 +102,14 @@ internal sealed class PlanarStage : IDisposable
     {
         if (_mirror is not var (mirror, height))
         {
-            uniforms->MirrorBlock = default;
+            uniforms->SurfaceBlock.Mirror = default;
             return;
         }
 
         // Pixels per unit of tangent, or under an orthographic camera per metre, which z's -1 marks.
         float pixels = MathF.Abs(view.Projection.M22) * _targets.Extent.Height / 2f;
         float above = view.Projection.M34 == 0f ? -1f : view.CameraPosition.Y - height;
-        uniforms->MirrorBlock = new FrameMirrorBlock
+        uniforms->SurfaceBlock.Mirror = new FrameMirrorBlock
         {
             MirrorViewProjection = mirror.ViewProjection,
             MirrorPlane = new(height, 1f, above, pixels),

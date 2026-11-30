@@ -14,10 +14,16 @@ internal sealed class TextureAssets(
     FinishStage finish)
 {
     /// <summary>See <see cref="RendererAssets.CreateTexture"/>.</summary>
-    public TextureHandle Create(TextureData data, TextureEdges edges)
+    public TextureHandle Create(TextureData data, TextureEdges edges, bool storage = false)
     {
         // A full table destroys the texture, which drops its writes, so they never ride a frame.
-        var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(data, 1));
+        var description = GpuTexture.DescriptionOf(data, 1);
+        if (storage)
+        {
+            description = description with { Usage = description.Usage | TextureUsage.Storage | TextureUsage.Sampled };
+        }
+
+        var texture = new GpuTexture(stores.Gpu, description);
         texture.Write([data]);
         return stores.Resources.AddTexture(texture, edges);
     }
@@ -47,6 +53,23 @@ internal sealed class TextureAssets(
         var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(first, layers.Length), new ViewDescription(Array: true));
         texture.Write(layers);
         return stores.Resources.AddTextureArray(texture);
+    }
+
+    public void WriteRows(TextureHandle texture, int firstRow, int rows, ReadOnlySpan<byte> bytes)
+    {
+        var textures = stores.Resources.Textures;
+        if (stores.Resources.Defaults.Holds(texture) || !textures.IsLive(texture.Index))
+        {
+            throw new ArgumentException("The texture does not exist or belongs to the renderer.", nameof(texture));
+        }
+
+        var image = textures.TextureAt(texture.Index);
+        if (image.MipCount != 1)
+        {
+            throw new ArgumentException("A writable texture must have one mip level.", nameof(texture));
+        }
+
+        image.WriteRows(firstRow, rows, bytes);
     }
 
     /// <summary>See <see cref="RendererAssets.DestroyTexture"/>.</summary>
@@ -117,4 +140,23 @@ internal sealed class TextureAssets(
 
         return false;
     }
+}
+
+/// <summary>Updates a texture that a renderer already owns.</summary>
+public static class RendererTextureWrites
+{
+    /// <summary>Creates an uncompressed RGBA8 texture which compute shaders can write.</summary>
+    public static TextureHandle CreateComputeTexture(this RendererAssets assets, TextureData data)
+    {
+        if (data.Kind != TextureKind.Linear || data.Format != TextureFormat.Rgba8 || data.Mips.Length != 1)
+        {
+            throw new ArgumentException("Compute textures use one mip of linear RGBA8 pixels.", nameof(data));
+        }
+
+        return assets.Textures.Create(data, TextureEdges.Clamp, storage: true);
+    }
+
+    /// <summary>Queues an update to complete rows of a single-mip texture before the next frame draws.</summary>
+    public static void WriteTextureRows(this RendererAssets assets, TextureHandle texture, int firstRow, int rows, ReadOnlySpan<byte> bytes) =>
+        assets.Textures.WriteRows(texture, firstRow, rows, bytes);
 }

@@ -77,7 +77,7 @@ internal struct FrameUniforms
     public FrameSunBlock SunBlock;
     public FrameScreenBlock ScreenBlock;
     public FrameCloudBlock CloudBlock;
-    public FrameMirrorBlock MirrorBlock;
+    public FrameSurfaceBlock SurfaceBlock;
 }
 
 /// <summary>One point or spot light as the shaders read it. Must match LocalLight in Shaders/light_data.glsl.</summary>

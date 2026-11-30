@@ -171,7 +171,7 @@ public class ThinLensTests
         var error = Record.Exception(() => view.Effects.Finish(new PostSettings { Lens = new LensSettings { FocusDistance = 0f, Aperture = 0f } }));
 
         Assert.Null(error);
-        Assert.Equal(0f, view.Effects.Post.Lens.FocusDistance);
+        Assert.Equal(0f, view.Effects.Look.Post.Lens.FocusDistance);
     }
 
     [Theory]

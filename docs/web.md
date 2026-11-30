@@ -330,6 +330,8 @@ instead of 130 ms. What is left is the renderer's own C# under the WebAssembly i
 
 ## What doesn't work yet
 
+Game-defined compute dispatches are available on Vulkan. The browser skips them.
+
 These are planned for the browser and come in later stages:
 
 - Ray tracing. WebGPU can't trace rays, so the browser draws as `--no-trace` does on the
