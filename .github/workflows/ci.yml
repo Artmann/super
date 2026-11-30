@@ -138,10 +138,10 @@ jobs:
           path: third_party/joltc/lib
           if-no-files-found: error
 
-  # Publishes Shapes for the browser and plays it in headless Chrome, which the runner has. With no GPU there, Chrome
-  # draws WebGPU through Direct3D's software renderer, so this checks that a game publishes, loads and draws, and that
-  # a page in a frame asks for a click, but not how close the picture comes to the desktop's: BrowserShotTests' other
-  # tests need a GPU for that.
+  # Publishes Shapes for the browser and opens it in headless Chrome, which the runner has. With no GPU there, Chrome's
+  # only WebGPU is SwiftShader, in software, which lacks the storage formats the renderer writes, so this checks that a
+  # game publishes and that its page starts and says what's missing. Drawing, the click-to-play cover and how close
+  # the picture comes to the desktop's are BrowserShotTests' other tests, which need a GPU.
   web:
     name: Shapes in the browser
     runs-on: windows-latest
