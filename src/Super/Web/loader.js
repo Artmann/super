@@ -492,8 +492,38 @@ async function requestDevice() {
   return { device, info: adapter.info };
 }
 
+// How many files the runtime will fetch before it starts, from the boot config it reads too. The runtime counts a file
+// only once it starts fetching it, a few at a time, so its own total grows as the bar fills and the bar would jump
+// back. Zero when the config can't be read, and then the bar goes by the runtime's total.
+async function filesToFetch() {
+  try {
+    const { config } = await import('./_framework/dotnet.boot.js');
+    const kinds = ['wasmNative', 'coreAssembly', 'assembly', 'vfs'];
+    return kinds.reduce((sum, kind) => sum + (config.resources?.[kind]?.length ?? 0), 0);
+  } catch {
+    return 0;
+  }
+}
+
+// The bar only moves forward, so a total that grows past the one expected holds it still rather than pulling it back.
+let shown = 0;
+
+function showProgress(fraction) {
+  shown = Math.max(shown, Math.min(1, fraction));
+  fill.style.width = `${100 * shown}%`;
+}
+
+// Waits until the browser has painted the page as it is now, so what it says shows before a long stretch of work. A tab
+// in the background paints nothing and gets no frames, so it waits there a moment at most.
+function painted() {
+  return new Promise(resolve => {
+    requestAnimationFrame(() => setTimeout(resolve, 0));
+    setTimeout(resolve, 100);
+  });
+}
+
 try {
-  const { device, info } = await requestDevice();
+  const [{ device, info }, expected] = await Promise.all([requestDevice(), filesToFetch()]);
   gpu.init(device, info, canvas);
 
   // A shot mixes by hand and drops the sound, so it needs no speakers. They load while the runtime does.
@@ -504,7 +534,7 @@ try {
   const runtime = await dotnet
     .withModuleConfig({
       onDownloadResourceProgress: (loaded, total) => {
-        fill.style.width = `${total > 0 ? (100 * loaded) / total : 0}%`;
+        showProgress(loaded / Math.max(total, expected, 1));
       },
     })
     .withApplicationArguments(...gameArguments())
@@ -521,7 +551,11 @@ try {
     cursor,
   });
 
+  // The game's Main builds the game in one go, which holds the page until it's done, so the full bar and the word
+  // show first.
+  showProgress(1);
   message.textContent = 'Starting';
+  await painted();
   await runtime.runMain();
 } catch (error) {
   fail(error);
