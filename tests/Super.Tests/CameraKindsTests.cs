@@ -39,6 +39,10 @@ public class CameraKindsTests
         Camera.Orthographic(new Vector3(3f, 6f, 9f), Vector3.Zero, 12f),
         Camera.Orthographic(new Vector3(3f, 6f, 9f), Vector3.Zero, 12f) with { Shift = new Vector2(-0.5f, 0.3f) },
         Camera.Orthographic(new Vector3(0f, 30f, 0f), Vector3.Zero, 20f),
+        Camera.Orthographic(new Vector3(0f, 30f, 0f), Vector3.Zero, 20f) with
+        {
+            Shift = new Vector2(0.2f, -0.1f), Shear = new Vector2(0.4f, -0.5f),
+        },
     ];
 
     [Theory]
@@ -51,6 +55,33 @@ public class CameraKindsTests
             AssertNear(pixel, Project(camera, ray.Origin + ray.Direction * 7f));
             AssertNear(pixel, Project(camera, ray.Origin + ray.Direction * 25f));
         }
+    }
+
+    [Fact]
+    public void Shear_keeps_the_target_centered_and_moves_deeper_points()
+    {
+        var camera = Camera.Orthographic(new Vector3(0f, 0f, 10f), Vector3.Zero, 4f) with
+        {
+            Shear = new Vector2(0.5f, 0.25f),
+        };
+        AssertNear(Screen / 2f, Project(camera, Vector3.Zero));
+        AssertNear(new Vector2(820f, 270f), Project(camera, new Vector3(0f, 0f, -2f)));
+        var ray = camera.Ray(new Vector2(820f, 270f), Screen);
+        float distance = (-2f - ray.Origin.Z) / ray.Direction.Z;
+        AssertNear(new Vector3(0f, 0f, -2f), ray.Origin + ray.Direction * distance);
+    }
+
+    [Fact]
+    public void Culling_keeps_visible_points_at_the_sheared_screen_edges()
+    {
+        var camera = Camera.Orthographic(new Vector3(0f, 0f, 10f), Vector3.Zero, 4f) with { Shear = new Vector2(0.75f, 0.25f) };
+        var matrix = Matrix4x4.CreateLookAt(camera.Position, camera.Target, camera.Up) * camera.Matrix(Screen.X / Screen.Y);
+        var frustum = new DetailView(matrix, camera.Eye, 0f, 180f, 0f, far: true);
+
+        Assert.True(frustum.CanSee(new Vector4(-8f, -2.5f, -10f, 0.01f)));
+        Assert.True(frustum.CanSee(new Vector4(-4.05f, -2.5f, -10f, 0.01f)));
+        Assert.True(frustum.CanSee(new Vector4(-10.95f, -2.5f, -10f, 0.01f)));
+        Assert.False(frustum.CanSee(new Vector4(-3.9f, -2.5f, -10f, 0.01f)));
     }
 
     [Fact]
