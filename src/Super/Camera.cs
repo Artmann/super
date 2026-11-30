@@ -39,6 +39,12 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     /// </summary>
     public float WideAs { get; init; }
 
+    /// <summary>
+    /// How far an orthographic image moves right and up for each world unit beyond the target.
+    /// The target stays at the same pixel. Perspective cameras ignore this setting.
+    /// </summary>
+    public Vector2 Shear { get; init; }
+
     public bool IsOrthographic => Size > 0f;
 
     /// <summary>A camera with no perspective, showing this many world units from bottom to top.</summary>
@@ -72,9 +78,14 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
         float across = (pixel.X / screen.X * 2f - 1f - Shift.X) * height * (screen.X / screen.Y);
         float above = (1f - pixel.Y / screen.Y * 2f - Shift.Y) * height;
         var sideways = right * across + up * above;
-        return IsOrthographic
-            ? new Ray(Position + sideways, forward)
-            : new Ray(Position, Vector3.Normalize(forward + sideways));
+        if (!IsOrthographic)
+        {
+            return new Ray(Position, Vector3.Normalize(forward + sideways));
+        }
+
+        var slope = right * Shear.X + up * Shear.Y;
+        return new Ray(Position + sideways + slope * Vector3.Distance(Position, Target),
+            Vector3.Normalize(forward - slope));
     }
 
     /// <summary>
@@ -106,11 +117,13 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
         {
             Shift = Vector2.Lerp(from.Shift, to.Shift, amount),
             WideAs = float.Lerp(from.WideAs, to.WideAs, amount),
+            Shear = Vector2.Lerp(from.Shear, to.Shear, amount),
         };
 
         if (from.IsOrthographic != to.IsOrthographic)
         {
-            return moved with { Size = amount < 0.5f ? from.Size : to.Size };
+            var near = amount < 0.5f ? from : to;
+            return moved with { Size = near.Size, Shear = near.Shear };
         }
 
         return moved with { Size = float.Lerp(from.Size, to.Size, amount) };
@@ -120,9 +133,18 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     internal Matrix4x4 Matrix(float aspect)
     {
         var shown = Fitted(aspect);
-        return IsOrthographic
-            ? Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, OrthographicReach, Shift)
-            : Projection.PerspectiveInfiniteReversedZ(shown.FieldOfView, aspect, NearPlane, Shift);
+        if (!IsOrthographic)
+        {
+            return Projection.PerspectiveInfiniteReversedZ(shown.FieldOfView, aspect, NearPlane, Shift);
+        }
+
+        var projection = Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, OrthographicReach, Shift);
+        float depth = Vector3.Distance(Position, Target);
+        projection.M31 = -Shear.X * projection.M11;
+        projection.M32 = -Shear.Y * projection.M22;
+        projection.M41 += projection.M31 * depth;
+        projection.M42 += projection.M32 * depth;
+        return projection;
     }
 
     /// <summary>
@@ -146,9 +168,26 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     /// Where shading looks from. An orthographic view has no eye, so this one sits so far
     /// behind that its rays are as good as parallel, and no shader has to know the difference.
     /// </summary>
-    internal Vector3 Eye => IsOrthographic
-        ? Position - Forward * (MathF.Max(Size, 1f) * EyeScreensBack)
-        : Position;
+    internal Vector3 Eye
+    {
+        get
+        {
+            if (!IsOrthographic)
+            {
+                return Position;
+            }
+
+            float back = MathF.Max(Size, 1f) * EyeScreensBack;
+            if (Shear == Vector2.Zero)
+            {
+                return Position - Forward * back;
+            }
+
+            var centered = this with { Shift = Vector2.Zero };
+            var ray = centered.Ray(new Vector2(0.5f, 0.5f), Vector2.One);
+            return ray.Origin - ray.Direction * back;
+        }
+    }
 
     /// <summary>How far shadows should reach. An orthographic view shows everything at once, so it can't be less than the view.</summary>
     internal float ShadowRadius(float asked, float aspect) => MathF.Max(asked, Fitted(aspect).Size * MathF.Max(aspect, 1f));
