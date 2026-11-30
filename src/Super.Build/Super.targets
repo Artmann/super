@@ -54,6 +54,13 @@
     <ValidateExecutableReferencesMatchSelfContained Condition="'$(ValidateExecutableReferencesMatchSelfContained)' == ''">false</ValidateExecutableReferencesMatchSelfContained>
     <!-- A trimmed build turns reflection off in System.Text.Json; catalogs and saves read the game's records with it. -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(JsonSerializerIsReflectionEnabledByDefault)' == ''">true</JsonSerializerIsReflectionEnabledByDefault>
+    <!--
+      Less to download. Without ICU's culture data, about a megabyte, numbers and dates format the same in every
+      language, as they would on a desktop set to English; a game that formats for the player's language sets this to
+      false. The symbol map only names native frames in a crash's stack, and is left out.
+    -->
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <WasmEmitSymbolMap Condition="'$(WasmEmitSymbolMap)' == ''">false</WasmEmitSymbolMap>
     <!-- The page from this repository, or the copy the package carries beside this file. -->
     <SuperWebFolder Condition="'$(SuperWebFolder)' == '' and Exists('$(MSBuildThisFileDirectory)web\index.html')">$(MSBuildThisFileDirectory)web\</SuperWebFolder>
     <SuperWebFolder Condition="'$(SuperWebFolder)' == ''">$(MSBuildThisFileDirectory)..\Super\Web\</SuperWebFolder>
