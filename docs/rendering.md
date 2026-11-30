@@ -3582,6 +3582,25 @@ slot, the renderer reuses its GPU texture and uploads only the touched rows afte
 between frames. Multiple writes between frames upload the current image together. Writable
 textures use clamped edges and one mip level.
 
+On Vulkan, a game can queue compute work before the scene draws. Create a
+`ShaderFrameTexture(width, height, computeWritable: true)` and bind it with
+`WritableTexture`. Call `view.Effects.ShaderInputs.Dispatch("ripple.comp", slot, groups, parameters)`
+in `Draw`. The shader lives in the game's `Shaders` directory and includes `game_compute.glsl`.
+It receives a linear RGBA8 `image2D outputImage` and a `vec4 computeParameters.value`.
+Use `imageSize` to guard extra invocations when the image size is not a multiple of the
+local workgroup size.
+
+Up to 16 dispatches run in the order supplied, with image barriers between dispatches
+and before surface sampling. They are timed together as Game compute in `--profile`.
+Storage arrays, storage buffers and readback are outside this API. Game logic should
+work without the result, since headless runs and browsers skip these dispatches.
+
+Run `dotnet run -c Release --project examples/ComputeGrid` to edit a 32×32 grid. Left click
+toggles a wall and right click places the light. Each frame the compute shader updates the
+light map, then the surface shader samples it.
+
+![Light from a source on the left passes through one opening in the grid wall](media/compute-grid.webp)
+
 A cooked normal map read with `shaderTexture` or `shaderLayer` holds only red and green;
 its blue is 0, because it's stored as BC5. Turn a texel into a tangent-space normal with
 `normalFrom(texel)`, which rebuilds the third axis, rather than `texel.xyz * 2.0 - 1.0`,

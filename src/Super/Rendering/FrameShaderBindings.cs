@@ -6,6 +6,7 @@ namespace Super;
 internal sealed class FrameShaderBindings(RendererAssets assets)
 {
     private readonly TextureHandle?[] _shaderTextures = new TextureHandle?[FrameShaderInputs.MaxTextures];
+    private readonly FrameComputeDispatch[] _compute = new FrameComputeDispatch[FrameComputeDispatch.MaxPerFrame];
     private readonly WritableSlot[] _writable = new WritableSlot[FrameShaderInputs.MaxTextures];
 
     public FrameShaderInputs Resolve(ViewShaderInputs inputs, UploadedItems items, Content content)
@@ -26,7 +27,30 @@ internal sealed class FrameShaderBindings(RendererAssets assets)
                 : items.TextureFor(input.Texture, content);
         }
 
-        return new FrameShaderInputs(inputs.Values, _shaderTextures);
+        return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs));
+    }
+
+    private ReadOnlySpan<FrameComputeDispatch> Dispatches(ViewShaderInputs inputs)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            return [];
+        }
+
+        var compute = inputs.Compute;
+        for (int i = 0; i < compute.Length; i++)
+        {
+            var command = compute[i];
+            var target = _writable[command.Slot];
+            if (target.Source is not { ComputeWritable: true })
+            {
+                throw new InvalidOperationException($"Compute shader {command.Shader} needs a compute-writable texture in slot {command.Slot}.");
+            }
+
+            _compute[i] = new FrameComputeDispatch(command.Shader, target.Handle, command.Groups, command.Parameters);
+        }
+
+        return _compute.AsSpan(0, compute.Length);
     }
 
     private TextureHandle Prepare(ShaderFrameTexture texture, ref WritableSlot slot)
@@ -34,7 +58,10 @@ internal sealed class FrameShaderBindings(RendererAssets assets)
         if (slot.Source is null)
         {
             var data = new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Mips = [texture.Pixels] };
-            slot = new WritableSlot(texture, assets.CreateTexture(data, TextureEdges.Clamp), texture.Version);
+            var handle = texture.ComputeWritable && !OperatingSystem.IsBrowser()
+                ? assets.CreateComputeTexture(data)
+                : assets.CreateTexture(data, TextureEdges.Clamp);
+            slot = new WritableSlot(texture, handle, texture.Version);
         }
         else if (slot.Version != texture.Version)
         {
