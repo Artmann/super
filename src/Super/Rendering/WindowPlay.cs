@@ -45,7 +45,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
                 // The window's own focus, so a script playing still saves power in the background.
                 bool focused = window.HasFocus;
-                PlayFrame(host, clock, realTime, host.Graphics.Screen.Draws(focused), display);
+                PlayFrame(host, clock, realTime, focused, display);
 
                 int limit = host.Graphics.Screen.FrameLimit(focused, host.Time.TicksPerSecond);
                 if (limit > 0)
@@ -82,13 +82,16 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         ApplyAutoBake(host);
     }
 
-    private void PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, bool draws, GameDisplay display)
+    private void PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, bool focused, GameDisplay display)
     {
         window.PollEvents();
         if (host.Script is null)
         {
             _gamepad.Poll(host.Input);
         }
+
+        _feed?.PollFocus();
+        bool draws = host.Graphics.Screen.Draws(focused);
 
         double now = realTime.Elapsed.TotalSeconds;
         double step = host.Capture.IsRecording ? 1.0 / host.Capture.FramesPerSecond : now - _last;
@@ -105,7 +108,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
         unsafe
         {
-            cursor.Apply(window.GlfwApi, window.NativeWindow, host.Input, host.Ui.Scale);
+            cursor.Apply(window.GlfwApi, window.NativeWindow, host.Input, host.Ui.Scale, focused);
         }
 
         // Nothing goes to the GPU, so streaming and bakes wait for the window to come back.

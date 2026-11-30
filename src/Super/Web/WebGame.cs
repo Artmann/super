@@ -12,8 +12,8 @@ namespace Super;
 internal static class WebGame
 {
     /// <summary>
-    /// Where <see cref="UserData"/> keeps its files in the browser. It is in the page's memory, so it lasts until the page
-    /// reloads.
+    /// Where <see cref="UserData"/> keeps its files in the browser. It is in the page's memory, and
+    /// <see cref="KeptUserData"/> copies it to the page's storage and back.
     /// </summary>
     internal const string UserDataFolder = "/user-data";
 
@@ -66,13 +66,17 @@ internal static class WebGame
         }
 
         int seed = Game.ChooseSeed(arguments, options);
-        Game.CheckedId(options);
+        string gameId = Game.CheckedId(options);
         Game.ApplyGraphicsArguments(options.Graphics, arguments, gpu: null);
 
         // The page owns the game from here until it closes, so nothing disposes it.
         var host = new GameHost<TGame>(
-            seed, options.TicksPerSecond, services, arguments.UserDataFolder ?? UserDataFolder, Random.Shared.Next(), options.Graphics);
+            seed, options.TicksPerSecond, KeepUserData(arguments, gameId, services), arguments.UserDataFolder ?? UserDataFolder,
+            Random.Shared.Next(), options.Graphics);
         Game.Prepare(host, arguments, options);
+
+        // The page's speakers, which the frames fill. They play once the player clicks or presses a key.
+        host.Audio.Device.UseOutput(new WebSpeakers(), Console.Error);
         var input = new DomInput(host.Input, host.Stats) { Log = arguments.LogInput ? Console.Out : null };
         // The canvas gets its real size from the page as the frames start; the renderer follows it.
         var scene = new SceneRenderer(new RendererOptions
@@ -85,5 +89,25 @@ internal static class WebGame
             Upscaler = options.Graphics.Screen.Upscaler,
         });
         WebExports.Begin(new BrowserPlay(host, scene), input, new DomGamepad(host.Input));
+    }
+
+    /// <summary>
+    /// The game's services, after user data that lasts in the page's storage, so the game can still swap it. A folder
+    /// given with <c>?user-data</c> is only in memory, for a run that mustn't touch the player's own.
+    /// </summary>
+    [SupportedOSPlatform("browser")]
+    private static Action<IServiceCollection>? KeepUserData(GameArguments arguments, string gameId, Action<IServiceCollection>? services)
+    {
+        if (arguments.UserDataFolder is not null)
+        {
+            return services;
+        }
+
+        var kept = KeptUserData.Open(UserDataFolder, gameId, new WebStorage());
+        return collection =>
+        {
+            collection.AddSingleton(kept);
+            services?.Invoke(collection);
+        };
     }
 }

@@ -70,7 +70,14 @@
     <None Include="build\Super.targets" Pack="true" PackagePath="build/" />
     <None Include="..\..\src\Super.Build\Super.targets" Pack="true" PackagePath="buildTransitive/Super.Cook.targets" />
     <!-- The page a browser build deploys, in web\ beside Super.Cook.targets, where it looks first. -->
-    <None Include="..\..\src\Super\Web\index.html;..\..\src\Super\Web\loader.js;..\..\src\Super\Web\style.css" Pack="true" PackagePath="buildTransitive/web/" />
+    <None Include="..\..\src\Super\Web\*.html;..\..\src\Super\Web\*.js;..\..\src\Super\Web\*.css" Pack="true" PackagePath="buildTransitive/web/" />
+    <!--
+      Jolt built for the browser, in web\jolt\, when third_party\joltc\build.ps1 has made it. A release builds it first and
+      packs with SuperRequireWebJolt, so a release without it fails here.
+    -->
+    <None Include="..\..\third_party\joltc\lib\joltc.a;..\..\third_party\joltc\lib\libJolt.a" Condition="Exists('..\..\third_party\joltc\lib\joltc.a')" Pack="true" PackagePath="buildTransitive/web/jolt/" />
+    <None Include="..\..\third_party\joltc\lib\joltc-LICENSE.txt" Condition="Exists('..\..\third_party\joltc\lib\joltc.a')" Pack="true" PackagePath="licenses/joltc.txt" />
+    <None Include="..\..\third_party\joltc\lib\jolt-LICENSE.txt" Condition="Exists('..\..\third_party\joltc\lib\joltc.a')" Pack="true" PackagePath="licenses/jolt.txt" />
     <None Include="..\..\src\Shaders.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="..\..\src\Rendition\Shaders\*.glsl" Pack="true" PackagePath="buildTransitive/Rendition/Shaders/" />
   </ItemGroup>
@@ -92,6 +99,7 @@
   <!-- What the build made: read when packing, after the build, since none of it is there before. -->
   <Target Name="_SuperPackageFiles" DependsOnTargets="ResolveReferences">
     <Error Condition="'$(Configuration)' != 'Release'" Text="Pack Super in Release: dotnet pack -c Release." />
+    <Error Condition="'$(SuperRequireWebJolt)' == 'true' and !Exists('..\..\third_party\joltc\lib\joltc.a')" Text="Jolt for the browser isn't built, so a game with physics couldn't publish for the web from this package. Build it with third_party/joltc/build.ps1." />
 
     <PropertyGroup>
       <_SuperCookToolFolder>@(_SuperCookTool->'%(RootDir)%(Directory)')</_SuperCookToolFolder>

@@ -199,7 +199,7 @@ internal static class PostGrade
 
     /// <summary>
     /// Which curve the grade's bake uses, as <c>frame.curve</c>: x is 0 for AgX, 1 for ACES and 2 for Khronos PBR
-    /// Neutral; y and z are the AgX look's power and saturation, applied to the curve's display values; w is how much
+    /// Neutral and 3 for no curve; y and z are the AgX look's power and saturation, applied to the curve's display values; w is how much
     /// of the artist's table shows, 0 to 1. Blender's Punchy look is a power of 1.35 and a saturation of 1.4; the base
     /// look is 1 and 1.
     /// </summary>
@@ -209,6 +209,7 @@ internal static class PostGrade
         {
             Tonemapper.Aces => 1f,
             Tonemapper.Neutral => 2f,
+            Tonemapper.None => 3f,
             _ => 0f,
         };
         float blend = post.Grade.Lut is null ? 0f : Math.Clamp(post.Grade.LutBlend, 0f, 1f);

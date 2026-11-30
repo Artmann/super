@@ -1322,7 +1322,20 @@ world.Spawn(new Finish(new PostSettings { AgxLook = AgxLook.Base }));         //
 world.Spawn(new Finish(new PostSettings { Tonemapper = Tonemapper.Neutral }));  // base colours kept true
 ```
 
-Every curve and look is baked into the grade's table, so they cost the same and `Graphics.Fastest()` leaves the choice alone.
+Use `Tonemapper.None` to send exposed linear colour directly to the display range. This skips the
+tone curve and the entire colour grade, including any artist LUT. Values above 1 clip. Set
+`Graphics.Picture.Dither = false` to turn off the final quantization noise, including in debug
+views. Film grain and retro dithering have separate controls.
+
+For exact sRGB output from a scene surface, write the sRGB colour converted to linear RGB as
+emissive over a black base. Leave emissive enabled and use zero exposure with auto exposure off.
+Use `Tonemapper.None` and `Dither = false`, and turn off bloom, specular, environment light,
+reflections, baked lighting, fog and haze. Keep render scale at 1 and turn off anti-aliasing,
+sharpening, grain, depth of field, lens flare and paint. Leave vignette, retro, screen effects and
+transitions at their defaults. Opaque interior pixels can preserve their authored bytes. Blended
+edges and overlays still combine colours.
+
+AgX, ACES and Neutral are baked into the grade's table, so they cost the same. `Graphics.Fastest()` leaves the tonemapper choice alone.
 
 ![The Courtyard's sunlit wall at about the same brightness through ACES on the left, which runs the sunlit bricks hotter and more orange, and AgX with the Punchy look on the right, which keeps them a deeper red](media/agx.webp)
 

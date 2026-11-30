@@ -9,4 +9,7 @@
     <ProjectReference Include="..\..\src\Super.Physics\Super.Physics.csproj" />
   </ItemGroup>
 
+  <!-- Skylark has no content, but the targets also publish the game's page for the browser. -->
+  <Import Project="..\..\src\Super.Build\Super.targets" />
+
 </Project>

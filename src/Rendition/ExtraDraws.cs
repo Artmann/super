@@ -148,6 +148,9 @@ public enum OverlayKind
     /// <see cref="OverlayQuad.Thickness"/>. It isn't drawn inside the box, so it doesn't show through one that's see-through.
     /// </summary>
     Shadow,
+
+    /// <summary>A nearest-sampled character from the atlas with binary coverage.</summary>
+    PixelGlyph,
 }
 
 /// <summary>How a box or an ellipse goes from <see cref="OverlayQuad.Color"/> to <see cref="OverlayQuad.Color2"/>.</summary>

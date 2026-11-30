@@ -36,6 +36,7 @@ internal static class GraphicsSwitches
         (graphics => graphics.Lighting.Emissive, RenderEffects.Emissive),
         (graphics => graphics.Picture.Vignette, RenderEffects.Vignette),
         (graphics => graphics.Picture.Grain, RenderEffects.Grain),
+        (graphics => graphics.Picture.Dither, RenderEffects.Dither),
         (graphics => graphics.Picture.Sharpening, RenderEffects.Sharpening),
         (graphics => graphics.Picture.ColorGrading, RenderEffects.ColorGrading),
         (graphics => graphics.Picture.ColorLut, RenderEffects.ColorLut),

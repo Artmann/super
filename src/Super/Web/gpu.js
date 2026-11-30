@@ -101,6 +101,18 @@ export const imports = {
   takeCapture,
 };
 
+// Frames handed to the GPU that it hasn't finished yet. The page plays no frame while two wait, so on a GPU slower than
+// the display the queue can't grow without end. A growing queue starves the browser's own drawing, which is shared
+// with every tab, and the whole browser freezes.
+let framesWaiting = 0;
+
+export function frameSent() {
+  framesWaiting++;
+  device.queue.onSubmittedWorkDone().then(() => framesWaiting--, () => framesWaiting--);
+}
+
+export const behind = () => framesWaiting >= 2;
+
 function createTexture(id, width, height, depth, mips, format, usage, dimension) {
   const texture = device.createTexture({
     label: `texture ${id}`,

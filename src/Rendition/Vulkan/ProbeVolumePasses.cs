@@ -22,7 +22,7 @@ internal sealed class ProbeVolumePasses : IDisposable
     /// <summary>Must match the Fold block in Shaders/probe_fold.comp.</summary>
     private struct FoldConstants
     {
-        public int Slot;
+        public int FirstSlot;
         public float MaxDistance;
         public float EnvironmentIntensity;
     }
@@ -95,11 +95,15 @@ internal sealed class ProbeVolumePasses : IDisposable
         return _commands;
     }
 
-    /// <summary>Folds the six faces of one slot into the same staging slot, with distances stopping at <paramref name="maxDistance"/>.</summary>
-    public void RecordFold(CommandList list, int slot, float maxDistance, float environmentIntensity)
+    /// <summary>
+    /// Folds the six faces of each of <paramref name="count"/> slots from <paramref name="firstSlot"/> into the same
+    /// staging slots, with distances stopping at <paramref name="maxDistance"/>. One dispatch folds them all side by
+    /// side; a dispatch a slot would run one after another, as each writes the staging buffer.
+    /// </summary>
+    public void RecordFold(CommandList list, int firstSlot, int count, float maxDistance, float environmentIntensity)
     {
-        var constants = new FoldConstants { Slot = slot, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity };
-        Dispatch(list, (_passes!.Value.Fold, _groups.Fold), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), 1);
+        var constants = new FoldConstants { FirstSlot = firstSlot, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity };
+        Dispatch(list, (_passes!.Value.Fold, _groups.Fold), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), count);
     }
 
     /// <summary>Makes uncaptured the cells of a slab of one layer, <paramref name="total"/> cells in the layer's box.</summary>
