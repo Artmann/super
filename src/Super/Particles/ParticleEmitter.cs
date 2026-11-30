@@ -121,19 +121,38 @@ public sealed class ParticleEmitter
                 continue;
             }
 
-            var (start, outward) = settings.Shape.Start(new ParticleDice(particle, ShapeSalt));
-            var position = _stages.PositionAt(particle, t, placement.Stretched(start), outward, placement);
-            var look = _stages.AppearanceAt(particle, t, t / life, core.Roll(2) * MathF.Tau);
-            into.Add(new Particle
-            {
-                Position = position,
-                Size = look.Size,
-                Color = new Vector4(look.Color, look.Opacity),
-                Rotation = look.Rotation,
-                Variant = core.Roll(3) * 64f,
-                Glow = look.Glow,
-            });
+            into.Add(At((particle, core, t, life), placement));
         }
+    }
+
+    private Particle At((uint Particle, ParticleDice Core, float Age, float Life) sample, in ParticlePlacement placement)
+    {
+        var (particle, core, t, life) = sample;
+        var (start, outward) = Settings.Shape.Start(new ParticleDice(particle, ShapeSalt));
+        var source = placement.Stretched(start);
+        var position = _stages.PositionAt(particle, t, source, outward, placement);
+        var look = _stages.AppearanceAt(particle, t, t / life, core.Roll(2) * MathF.Tau);
+        var draw = new Particle
+        {
+            Position = position,
+            Size = look.Size,
+            Color = new Vector4(look.Color, look.Opacity),
+            Rotation = look.Rotation,
+            Variant = core.Roll(3) * 64f,
+            Glow = look.Glow,
+        };
+        if (Settings.Sprite is { } sprite)
+        {
+            ParticleSprites.Put(ref draw, sprite, t, life);
+            if (sprite.StretchSeconds > 0f)
+            {
+                const float step = 0.01f;
+                var next = _stages.PositionAt(particle, t + step, source, outward, placement);
+                draw.Stretch = (next - position) * (sprite.StretchSeconds / step);
+            }
+        }
+
+        return draw;
     }
 
     /// <summary>The same nodes with other settings, such as another shape.</summary>
@@ -157,4 +176,6 @@ internal readonly record struct ParticleSettings
     public required BirthNode Birth { get; init; }
 
     public required ShapeNode Shape { get; init; }
+
+    public ParticleSprite? Sprite { get; init; }
 }

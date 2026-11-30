@@ -25,7 +25,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 grade;              // x: exposure; y: contrast; z: saturation; w: vignette
     vec4 finish;             // x: sharpening; y: grain; zw: this frame's anti-aliasing shift
     vec4 lift;               // rgb: colour added to the darks; a: how much of the bloom is mixed in
-    vec4 gain;               // rgb: what each channel is multiplied by
+    vec4 gain;               // rgb: what each channel is multiplied by; a: 1 to disable final dither
     vec4 hazeOrigin;         // xyz: the point the haze is measured from; w: 1 to measure across the ground only
     vec4 hazeColor;          // rgb: what things fade into; a: 1 to fade into it rather than the background
     vec4 waterAbsorption;    // rgb: light lost per metre; a: 1 when the view is underwater
@@ -46,7 +46,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 sunDisc;            // rgb: how bright the sun's disc is, 0 for none; a: the cosine of its angular radius
     vec4 fog;                // x: density at the fog's height, 0 for none; y: that height; z: falloff per metre; w: sun scatter
     mat4 colorMatrix;        // The white balance, channel mixer and hue shift on linear colour, used as mat3 by the grade's bake.
-    vec4 curve;              // x: 0 for AgX, 1 for ACES, 2 for PBR Neutral; y, z: the AgX look's power and saturation; w: how much of the artist's table shows
+    vec4 curve;              // x: 0 for AgX, 1 for ACES, 2 for PBR Neutral, 3 for none; y, z: the AgX look's power and saturation; w: how much of the artist's table shows
     vec4 look;               // x: split toning's balance, -1 to 1; y: 1 when any of the five tones below is set
     vec4 splitShadows;       // rgb: split toning's colour for the shade
     vec4 splitHighlights;    // rgb: split toning's colour for the light

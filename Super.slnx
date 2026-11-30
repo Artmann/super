@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Super.Cook.Tool/Super.Cook.Tool.csproj" />
+    <Project Path="tools/Super.WebExamples/Super.WebExamples.csproj" />
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Bricks/Bricks.csproj" />
@@ -61,6 +62,7 @@
     <Project Path="tests/Super.Materials.Tests/Super.Materials.Tests.csproj" />
     <Project Path="tests/Super.Random.Tests/Super.Random.Tests.csproj" />
     <Project Path="tests/Super.Tests/Super.Tests.csproj" />
+    <Project Path="tests/Super.WebExamples.Tests/Super.WebExamples.Tests.csproj" />
     <Project Path="tests/Terrain.Tests/Terrain.Tests.csproj" />
   </Folder>
 </Solution>

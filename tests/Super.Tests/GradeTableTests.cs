@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Rendition;
 using Rendition.Passes;
+using Super.Testing;
 
 namespace Super.Tests;
 
@@ -244,6 +245,48 @@ public class GradeTableTests
         Assert.Equal(1f, view.Effects.Look.Post.Grade.LutBlend);
         Assert.Equal(-1f, view.Effects.Look.Post.Grade.SplitBalance);
         Assert.Equal(400f, view.Effects.Look.Post.Grade.HueShift);
+    }
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    public void Disabling_tonemapping_renders_after_the_artist_table_is_unloaded()
+    {
+        const string name = "identity.cube";
+        var content = new Content(new MemoryContent
+        {
+            [name] = """
+                LUT_3D_SIZE 2
+                0 0 0
+                1 0 0
+                0 1 0
+                1 1 0
+                0 0 1
+                1 0 1
+                0 1 1
+                1 1 1
+                """,
+        });
+        var lut = content.Lut(name);
+        var post = new PostSettings { Grade = new ColorGrade { Lut = lut, LutBlend = 1f } };
+        var view = new View();
+        view.Camera(Vector3.UnitZ, Vector3.Zero);
+        view.Effects.Finish(post);
+        using var window = OperatingSystem.IsMacOS() ? null : new OsWindow(new WindowSetup("Colour grade test", 64, 64) { Hidden = true });
+        using var scene = new SceneRenderer(new RendererOptions
+        {
+            Surface = window is null ? RendererSurface.Headless : RendererSurface.Window(window.Handle),
+            Width = 64,
+            Height = 64,
+            EnableValidation = true,
+            DisableRayTracing = true,
+        });
+
+        scene.Render(view, content, 64, 64, time: 0f);
+        content.Unload(lut);
+        view.Effects.Finish(post with { Tonemapper = Tonemapper.None });
+        var pixels = scene.Capture(view, content, 64, 64, 0f, out int width, out int height);
+        Assert.Equal(width * height * 4, pixels.Length);
+        Assert.Equal(0, scene.Renderer.ValidationErrors);
     }
 
     [Fact]

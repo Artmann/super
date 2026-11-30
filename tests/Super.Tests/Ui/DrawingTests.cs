@@ -99,6 +99,30 @@ public class DrawingTests
     }
 
     [Fact]
+    public void Canvas_draws_local_commands_inside_its_scaled_frame()
+    {
+        var view = new Canvas(draw =>
+        {
+            Assert.Equal(new UiSize(100f, 80f), draw.Size);
+            draw.Line(new Vector2(-5f, 10f), new Vector2(20f, 10f), Red, 4f);
+            draw.Rectangle(new UiRect(120f, 0f, 10f, 10f), Red);
+            draw.Text("Node", new UiRect(12f, 20f, 56f, 20f));
+        }).Frame(100f, 80f).Opacity(0.5f).Scale(0.5f);
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+        var quads = tree.Quads.ToArray();
+
+        var line = Assert.Single(quads, quad => quad.Kind == OverlayKind.Segment);
+        Assert.Equal(2f, line.Thickness);
+        Assert.Equal(0.5f, line.Color.W);
+        Assert.Equal(new Vector4(375f, 280f, 50f, 40f), line.Clip);
+        Assert.DoesNotContain(quads, quad => quad.Kind == OverlayKind.Box && quad.Color.X == 1f && quad.Color.Y == 0f);
+        var text = Assert.Single(tree.ShownText);
+        Assert.Equal("Node", text.Text);
+        Assert.Equal(381f, text.Frame.X);
+    }
+
+    [Fact]
     public void Nothing_outside_a_clip_is_added()
     {
         var content = new VStack(Spacing: 0f)

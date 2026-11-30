@@ -127,7 +127,9 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         var post = PostGrade.Without(view.Picture.Post, off);
         uniforms->GradeBlock.Grade= new Vector4(MathF.Pow(2f, post.Exposure), 1f + post.Contrast, 1f + post.Saturation, post.Vignette);
         uniforms->GradeBlock.Finish = new Vector4(post.Sharpen, post.Grain, shift.X, shift.Y);
-        (uniforms->GradeBlock.Lift, uniforms->GradeBlock.Gain) = PostGrade.Tint(post);
+        var (lift, gain) = PostGrade.Tint(post);
+        uniforms->GradeBlock.Lift = lift;
+        uniforms->GradeBlock.Gain = gain with { W = off.HasFlag(RenderEffects.Dither) ? 1f : 0f };
         uniforms->ToneBlock = PostGrade.Tone(post);
         // A paper whose texture is gone, or never was, reads as none rather than a slot the table no longer fills.
         int canvas = post.Screen.Canvas is { } paper && parts.SceneStores.Resources.Textures.IsLive(paper.Index) ? paper.Index : -1;

@@ -24,6 +24,9 @@ public sealed class GameFont
     /// <summary>The name of the bold weight's cooked file, or null when bold text is drawn in the regular weight.</summary>
     public string? BoldPath { get; }
 
+    /// <summary>The native pixel height of a pixel font. Zero uses smooth text at the requested size.</summary>
+    public int PixelSize { get; internal init; }
+
     internal StbTrueType.stbtt_fontinfo Regular { get; }
 
     internal StbTrueType.stbtt_fontinfo Bold { get; }

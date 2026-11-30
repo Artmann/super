@@ -13,12 +13,25 @@ internal sealed unsafe class WindowCursor
     private float _scale;
     private Cursor* _cursor;
 
-    /// <summary>Makes the window's cursor what <paramref name="input"/> asks for, at the interface's scale.</summary>
-    public void Apply(Glfw glfw, WindowHandle* window, Input input, float scale)
+    /// <summary>
+    /// Makes the window's cursor what <paramref name="input"/> asks for, at the interface's scale. It locks only while
+    /// the window is <paramref name="focused"/>.
+    /// </summary>
+    public void Apply(Glfw glfw, WindowHandle* window, Input input, float scale, bool focused)
     {
-        ApplyMode(glfw, window, input);
+        ApplyMode(glfw, window, ModeFor(input.Mouse, focused));
         ApplyLook(glfw, window, input.Mouse.Cursor, scale);
     }
+
+    /// <summary>
+    /// The cursor's mode: locked while the game captures the mouse, hidden while the game draws its own, and the
+    /// system's otherwise. A window in the background never locks, since that would hold the cursor the player is
+    /// using in another app, so a captured mouse waits with the system's cursor until they come back to the game.
+    /// </summary>
+    internal static CursorModeValue ModeFor(MouseInput mouse, bool focused) =>
+        mouse.Locked ? (focused ? CursorModeValue.CursorDisabled : CursorModeValue.CursorNormal)
+        : mouse.HideCursor ? CursorModeValue.CursorHidden
+        : CursorModeValue.CursorNormal;
 
     /// <summary>Gives the window the system's arrow back and frees the game's picture.</summary>
     public void Release(Glfw glfw, WindowHandle* window)
@@ -26,15 +39,9 @@ internal sealed unsafe class WindowCursor
         ApplyLook(glfw, window, null, 1f);
     }
 
-    /// <summary>
-    /// Hides and locks the cursor while the game captures the mouse, hides it while the game draws its own,
-    /// and gives it back when it stops.
-    /// </summary>
-    private void ApplyMode(Glfw glfw, WindowHandle* window, Input input)
+    /// <summary>Gives the window's cursor <paramref name="mode"/> when it changes.</summary>
+    private void ApplyMode(Glfw glfw, WindowHandle* window, CursorModeValue mode)
     {
-        var mode = input.Mouse.Locked ? CursorModeValue.CursorDisabled
-            : input.Mouse.HideCursor ? CursorModeValue.CursorHidden
-            : CursorModeValue.CursorNormal;
         if (mode == _mode)
         {
             return;

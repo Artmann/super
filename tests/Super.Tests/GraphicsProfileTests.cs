@@ -64,6 +64,7 @@ public class GraphicsProfileTests
             DepthOfField = false,
             Vignette = false,
             Grain = false,
+            Dither = false,
             Sharpening = false,
             ColorGrading = false,
             ColorLut = false,
@@ -99,7 +100,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(71, Settings().Length);
+        Assert.Equal(72, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

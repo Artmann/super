@@ -1,5 +1,6 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_nonuniform_qualifier : require
 #include "common.glsl"
 #include "brdf.glsl"
 #include "sampling.glsl"
@@ -14,6 +15,13 @@ layout(location = 2) in vec4 inColor;
 layout(location = 3) in vec3 inPosition;
 layout(location = 4) in float inSunlight;
 layout(location = 5) flat in vec3 inPuff; // x: width; y: variant; z: glow
+
+layout(location = 6) flat in vec4 inSpriteUv;
+layout(location = 7) flat in ivec2 inSprite;
+
+#ifndef SUPER_WEB
+layout(set = 2, binding = 0) uniform sampler2D particleTextures[];
+#endif
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
 layout(set = 1, binding = 2) uniform samplerCube irradianceTexture;
@@ -54,10 +62,19 @@ float valueNoise(vec2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-void main() {
-    float r2 = dot(inCorner, inCorner);
+vec4 particleSprite(float r2) {
+#ifndef SUPER_WEB
+    if (inSprite.x > 0) {
+        int image = nonuniformEXT(inSprite.x - 1);
+        vec2 texel = 0.5 / vec2(textureSize(particleTextures[image], 0));
+        vec2 local = vec2(inCorner.x, -inCorner.y) * 0.5 + 0.5;
+        vec2 inset = min(texel, inSpriteUv.zw * 0.5);
+        vec2 uv = inSpriteUv.xy + clamp(local * inSpriteUv.zw, inset, inSpriteUv.zw - inset);
+        return textureLod(particleTextures[image], uv, 0.0);
+    }
+#endif
     if (r2 >= 1.0) {
-        discard;
+        return vec4(0.0);
     }
 
     // A soft ball with a lumpy edge: noise eats into it more towards the outside.
@@ -65,6 +82,16 @@ void main() {
     float lumps = valueNoise(inCorner * 1.7 + seed) * 0.65 + valueNoise(inCorner * 3.9 - seed) * 0.35;
     float falloff = 1.0 - r2;
     float shape = clamp(falloff * falloff * (0.45 + 1.1 * lumps) - 0.05 * r2, 0.0, 1.0);
+
+    return vec4(vec3(1.0), shape);
+}
+
+void main() {
+    float r2 = dot(inCorner, inCorner);
+    vec4 sprite = particleSprite(r2);
+    if (sprite.a == 0.0) {
+        discard;
+    }
 
     // Melt into the surface behind instead of cutting through it, and thin out as the
     // camera comes close enough to be inside the puff.
@@ -79,7 +106,7 @@ void main() {
         soft *= clamp((sceneDistance - along) / (0.5 * width), 0.0, 1.0);
     }
 
-    float alpha = inColor.a * shape * soft;
+    float alpha = inColor.a * sprite.a * soft;
     if (alpha < 1.0 / 512.0) {
         discard;
     }
@@ -109,7 +136,8 @@ void main() {
     }
 
     // A glowing puff, such as a flame, gives off light of its own colour.
-    vec3 color = inColor.rgb * (light + inPuff.z);
+    bool unlit = (inSprite.y & 1) != 0;
+    vec3 color = sprite.rgb * inColor.rgb * ((unlit ? vec3(1.0) : light) + inPuff.z);
     vec3 away = inPosition - frame.cameraPosition.xyz;
     if (isUnderwater()) {
         // The shafts of light are left out: they'd be added once per puff.
@@ -141,5 +169,5 @@ void main() {
     }
 
     // Premultiplied, as the blend expects.
-    outColor = vec4(color * alpha, alpha);
+    outColor = vec4(color * alpha, (inSprite.y & 2) != 0 ? 0.0 : alpha);
 }

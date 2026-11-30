@@ -34,6 +34,9 @@ public sealed class GraphicsPicture
     /// </summary>
     public bool Grain { get; set; } = true;
 
+    /// <summary>Final quantization dither, independent of film grain and retro dithering.</summary>
+    public bool Dither { get; set; } = true;
+
     /// <summary>
     /// The sharpening set with <see cref="PostSettings.Sharpen"/>, which wins back the detail anti-aliasing softens. Off,
     /// the finish pass skips it. <see cref="Graphics.Fastest"/> turns it off.
@@ -107,6 +110,7 @@ public sealed class GraphicsPicture
         DepthOfField = other.DepthOfField;
         Vignette = other.Vignette;
         Grain = other.Grain;
+        Dither = other.Dither;
         Sharpening = other.Sharpening;
         ColorGrading = other.ColorGrading;
         ColorLut = other.ColorLut;

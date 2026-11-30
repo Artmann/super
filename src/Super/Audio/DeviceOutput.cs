@@ -18,6 +18,72 @@ internal interface IAudioSink : IDisposable
     void KeepPlaying();
 }
 
+/// <summary>What plays the mix: an audio thread, or the game's frames. <see cref="AudioDevice"/> holds one.</summary>
+internal interface IMixOutput : IDisposable
+{
+    /// <summary>Stops touching the mixer until <see cref="Resume"/>, so the game loop may mix by hand.</summary>
+    void Pause();
+
+    /// <summary>Takes the mixer back and refills the speakers.</summary>
+    void Resume();
+}
+
+/// <summary>
+/// One pass of filling the speakers: a block rendered for each one they have room for, then they're kept playing. A
+/// failure stops the sound for good with one line in the log, and from then on each pass throws the game's commands away.
+/// </summary>
+internal sealed class SinkFill
+{
+    private readonly AudioMixing _mixing;
+    private readonly IAudioSink _sink;
+    private readonly AudioThreadLog _log;
+    private readonly float[] _block = new float[DeviceOutput.BlockFrames * 2];
+
+    public SinkFill(AudioMixing mixing, IAudioSink sink, TextWriter log)
+    {
+        ArgumentNullException.ThrowIfNull(mixing);
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(log);
+        _mixing = mixing;
+        _sink = sink;
+        _log = new AudioThreadLog(log, mixing.Failures);
+    }
+
+    /// <summary>True once a pass failed: the sound has stopped.</summary>
+    public bool Broken { get; private set; }
+
+    /// <summary>Refills every block that finished playing, so a pass that came late catches up at once.</summary>
+    public void Pass()
+    {
+        if (Broken)
+        {
+            // The game keeps sending; taking its commands keeps the queue from filling up and dropping.
+            _mixing.Discard();
+            return;
+        }
+
+        try
+        {
+            int free = _sink.Free();
+            for (int i = 0; i < free; i++)
+            {
+                _mixing.Render(_block);
+                _sink.Queue(_block);
+            }
+
+            _sink.KeepPlaying();
+            _log.NewFailures();
+        }
+        catch (Exception problem)
+        {
+            // Nothing may escape a background thread, or the game would crash. The mixer may be half way through a
+            // change, so it isn't touched again: the game carries on in silence, and its commands are thrown away.
+            Broken = true;
+            _log.Line($"Sound stopped: {problem.Message}");
+        }
+    }
+}
+
 /// <summary>
 /// Plays the mix through a sound device. A background thread keeps <see cref="Blocks"/> blocks of
 /// <see cref="BlockFrames"/> frames queued: each pass it renders one block through <see cref="AudioMixing.Render"/> for
@@ -28,7 +94,7 @@ internal interface IAudioSink : IDisposable
 /// thread has finished its block and won't touch the mixer again until <see cref="Resume"/>; the lock also makes
 /// what either side wrote to the mixer visible to the other.
 /// </remarks>
-internal sealed class DeviceOutput : IDisposable
+internal sealed class DeviceOutput : IMixOutput
 {
     public const int BlockFrames = 512;
     public const int Blocks = 4;
@@ -37,10 +103,8 @@ internal sealed class DeviceOutput : IDisposable
     // which still leaves most of the queue in hand.
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(2);
 
-    private readonly AudioMixing _mixing;
     private readonly IAudioSink _sink;
-    private readonly AudioThreadLog _log;
-    private readonly float[] _block = new float[BlockFrames * 2];
+    private readonly SinkFill _fill;
     private readonly Lock _gate = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly Thread _thread;
@@ -49,19 +113,12 @@ internal sealed class DeviceOutput : IDisposable
     private bool _paused;
     private bool _closing;
 
-    // Audio thread only.
-    private bool _broken;
-
     /// <summary>Starts the audio thread, which plays <paramref name="mixing"/>'s mix into <paramref name="sink"/>.</summary>
     /// <param name="log">Where the audio thread writes a line when a sound fails, or when it has to stop.</param>
     public DeviceOutput(AudioMixing mixing, IAudioSink sink, TextWriter log)
     {
-        ArgumentNullException.ThrowIfNull(mixing);
-        ArgumentNullException.ThrowIfNull(sink);
-        ArgumentNullException.ThrowIfNull(log);
-        _mixing = mixing;
+        _fill = new SinkFill(mixing, sink, log);
         _sink = sink;
-        _log = new AudioThreadLog(log, mixing.Failures);
         _thread = new Thread(Run)
         {
             Name = "Super audio",
@@ -160,43 +217,11 @@ internal sealed class DeviceOutput : IDisposable
 
                 if (!_paused)
                 {
-                    if (_broken)
-                    {
-                        // The game keeps sending; taking its commands keeps the queue from filling up and dropping.
-                        _mixing.Discard();
-                    }
-                    else
-                    {
-                        Fill();
-                    }
+                    _fill.Pass();
                 }
             }
 
             _wake.WaitOne(Poll);
-        }
-    }
-
-    /// <summary>Refills every block that finished playing, so a thread that fell behind catches up in one pass.</summary>
-    private void Fill()
-    {
-        try
-        {
-            int free = _sink.Free();
-            for (int i = 0; i < free; i++)
-            {
-                _mixing.Render(_block);
-                _sink.Queue(_block);
-            }
-
-            _sink.KeepPlaying();
-            _log.NewFailures();
-        }
-        catch (Exception problem)
-        {
-            // Nothing may escape a background thread, or the game would crash. The mixer may be half way through a
-            // change, so it isn't touched again: the game carries on in silence, and its commands are thrown away.
-            _broken = true;
-            _log.Line($"Sound stopped: {problem.Message}");
         }
     }
 }
