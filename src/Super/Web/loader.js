@@ -33,8 +33,9 @@ if (size) {
   canvas.style.height = `${Number(size[2]) / scale}px`;
 }
 
-// For measuring from the console or a test: frames run, and the average time .NET spent in each.
-const stats = { frames: 0, frameMs: 0 };
+// For measuring from the console or a test: frames run, the average time .NET spent in each, and how long after the
+// page began loading the first frame was done.
+const stats = { frames: 0, frameMs: 0, firstFrameMs: null };
 window.superStats = stats;
 
 let failed = false;
@@ -64,7 +65,13 @@ function listenFor(path, seconds) {
       return;
     }
 
-    const body = JSON.stringify({ halfway, end: { ...window.superAudio }, frames: stats.frames, frameMs: stats.frameMs });
+    const body = JSON.stringify({
+      halfway,
+      end: { ...window.superAudio },
+      frames: stats.frames,
+      frameMs: stats.frameMs,
+      firstFrameMs: stats.firstFrameMs,
+    });
     fetch(path, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).catch(fail);
   }, seconds * 1000);
 }
@@ -98,13 +105,34 @@ function browserKeeps(event) {
   return chord || event.code === 'F5' || event.code === 'F11' || event.code === 'F12';
 }
 
+// A page in another page's frame, as on itch.io, gets no keys until the player clicks into it, and no sound until then
+// either. Until that click the game plays on behind a cover that says so; the click that lifts it doesn't reach the
+// game. A page of its own takes the keys at once. Focusing the canvas from a frame would scroll the page around it.
+function coverUntilClicked() {
+  if (window.self === window.top || document.hasFocus()) {
+    canvas.focus();
+    return;
+  }
+
+  const play = document.getElementById('play');
+  play.textContent = window.matchMedia('(pointer: coarse)').matches ? 'Tap to play' : 'Click to play';
+  play.hidden = false;
+  play.addEventListener('click', () => {
+    play.hidden = true;
+    canvas.focus({ preventScroll: true });
+  });
+  window.addEventListener('focus', () => {
+    play.hidden = true;
+  }, { once: true });
+}
+
 function start(exports) {
   const web = exports.Super.WebExports;
   const dom = exports.Super.DomExports;
   const pad = exports.Super.GamepadExports;
 
   loading.classList.add('done');
-  canvas.focus();
+  coverUntilClicked();
 
   const resize = () => {
     const scale = window.devicePixelRatio || 1;
@@ -298,6 +326,7 @@ function start(exports) {
       web.Frame(time);
       const spent = performance.now() - before;
       stats.frames++;
+      stats.firstFrameMs ??= performance.now();
       stats.frameMs += (spent - stats.frameMs) / Math.min(stats.frames, 60);
     } catch (error) {
       fail(error);

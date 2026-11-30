@@ -40,6 +40,21 @@ html, body {
   display: none;
 }
 
+#play {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+#play[hidden] {
+  display: none;
+}
+
 #loading {
   position: fixed;
   inset: 0;
