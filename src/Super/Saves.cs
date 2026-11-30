@@ -43,6 +43,7 @@ public sealed class Saves
                 using (var stream = File.Create(unfinished))
                 {
                     JsonSerializer.Serialize(stream, value, Json);
+                    stream.Flush(flushToDisk: true); // Without this a power cut after the move can leave an empty save.
                 }
 
                 File.Move(unfinished, path, overwrite: true);
