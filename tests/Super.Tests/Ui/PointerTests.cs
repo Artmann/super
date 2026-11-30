@@ -249,6 +249,26 @@ public sealed class PointerTests
     }
 
     [Fact]
+    public void Tab_passes_a_pressable_that_isnt_focusable_to_the_game()
+    {
+        static UiView Cell(PointerGame game, bool focusable) =>
+            Corner(new Pressable(look => new Rectangle().Fill(look.Hovered ? Color.White : Solid).Frame(60f, 60f), () => game.Log.Add("click")) { Focusable = focusable });
+
+        using var focusing = Run(game => Cell(game, focusable: true));
+        focusing.Game.Watch = input => input.Pressed(Key.Tab);
+        PointerGame.Press(focusing, Key.Tab);
+        Assert.Equal(0, focusing.Game.Reads);
+
+        using var run = Run(game => Cell(game, focusable: false));
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+        PointerGame.Press(run, Key.Tab);
+        Assert.Equal(1, run.Game.Reads);
+
+        Click(run, new Vector2(30f, 30f));
+        Assert.Equal(["click"], run.Game.Log);
+    }
+
+    [Fact]
     public void The_view_in_front_wins()
     {
         using var run = Run(game => Corner(new ZStack
