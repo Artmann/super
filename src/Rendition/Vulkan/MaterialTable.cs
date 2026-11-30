@@ -25,19 +25,9 @@ internal sealed unsafe class MaterialTable
 {
     public const int MaxMaterials = 1024;
 
-    /// <summary>
-    /// Texture slots a material can name: base colour, normal, surface, emissive, height,
-    /// detail colour, detail normal, mask, occlusion and toon ramp, then the four shader textures.
-    /// </summary>
-    public const int TexturesPerMaterial = OwnTextures + ShaderTextures.Length;
-
-    /// <summary>How many of a material's texture slots come before its shader textures.</summary>
-    private const int OwnTextures = 10;
-
     private readonly (GpuDevice Gpu, BufferId Buffer) _target;
     private readonly MaterialDefaults _defaults;
     private readonly MaterialFacts[] _facts = new MaterialFacts[MaxMaterials];
-    private readonly int[] _textures = new int[MaxMaterials * TexturesPerMaterial];
     private readonly Stack<int> _free = [];
     private readonly bool[] _live = new bool[MaxMaterials];
     private int _count;
@@ -113,9 +103,8 @@ internal sealed unsafe class MaterialTable
     /// <summary>Lets a material slot be reused. Call once no frame in flight reads it.</summary>
     public void Release(int slot) => _free.Push(slot);
 
-    /// <summary>The texture slots a material names, or -1 where it uses a built-in one.</summary>
-    public ReadOnlySpan<int> TexturesOf(MaterialHandle material) =>
-        _textures.AsSpan(material.Index * TexturesPerMaterial, TexturesPerMaterial);
+    /// <summary>The texture slots each material names.</summary>
+    public MaterialSlots Slots { get; } = new();
 
     /// <summary>
     /// Changes a material in place. The new values land before the next frame runs; a frame already on the GPU keeps
@@ -146,20 +135,6 @@ internal sealed unsafe class MaterialTable
             material.Subsurface.IsOn,
             HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags));
 
-        var owned = _textures.AsSpan(index * TexturesPerMaterial, TexturesPerMaterial);
-        owned[0] = material.Textures.BaseColor?.Index ?? -1;
-        owned[1] = material.Textures.Normal?.Index ?? -1;
-        owned[2] = material.Textures.Surface?.Index ?? -1;
-        owned[3] = material.Textures.Emissive?.Index ?? -1;
-        owned[4] = material.Height.Texture?.Index ?? -1;
-        owned[5] = material.Detail.Color?.Index ?? -1;
-        owned[6] = material.Detail.Normal?.Index ?? -1;
-        owned[7] = material.Weathering.Mask?.Index ?? -1;
-        owned[8] = material.Textures.Occlusion?.Index ?? -1;
-        owned[9] = material.Toon?.Ramp?.Index ?? -1;
-        for (int i = 0; i < ShaderTextures.Length; i++)
-        {
-            owned[OwnTextures + i] = material.Custom.Textures[i]?.Index ?? -1;
-        }
+        Slots.Write(index, material);
     }
 }

@@ -5862,6 +5862,23 @@ names are the shaders' own, as the web binds by them: `probeIrradianceAtlas` and
 for the light probes, and the tonemap reads the grade's table as `gradeTable`
 (`DescriptorKit.GradeGroup`).
 
+Without the bindless table a shader can't pick a material's textures by index, so each scene
+draw binds a group of its material's own at group 1. `MaterialGroups`
+(`src/Rendition/Passes/MaterialGroups.cs`), which `SceneList` uses when `ResourceTable.Bindless`
+is null, makes one per (pipeline, material) the first time it is drawn. It starts from
+`DefaultBinds` and binds the material's slots by the web shaders' names (`baseColorTexture` to
+`occlusionTexture`, `shaderTexture0`–`3` and `shaderArray0`–`3`), with the plain textures
+`GpuMaterials` gives on Vulkan where it names none: flat for the normals, grey for the detail
+colour, white for the rest and the white array. The `Materials` buffer stays bound with them,
+indexed by the material as on the desktop. Draws are grouped by material, so a group is set once
+per run of draws. A group is kept while the material's count of writes
+(`MaterialSlots.WritesOf`) and the `BindlessSlots.Changes` of the textures and arrays stay as they
+were. When one moves the group is checked again, and made again, with the old one destroyed, only
+when the views it binds differ. A freed slot reads the slots'
+fallback, white, as its bindless descriptor does. The toon ramp isn't in the material's group:
+the lighting pass reads it, and on the web that is still the white array. The shared
+`materialSampler` repeats, so a texture made with clamped edges repeats in the browser.
+
 A pipeline with colour targets but no fragment shader, such as the G-buffer's depth-only
 pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's targets against the
 pass's attachments, and a pipeline without a fragment stage declares no targets, so the pass

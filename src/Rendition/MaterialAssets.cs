@@ -63,7 +63,7 @@ internal sealed class MaterialAssets(
                 continue;
             }
 
-            foreach (int texture in stores.Resources.Materials.TexturesOf(part.Material))
+            foreach (int texture in stores.Resources.Materials.Slots.TexturesOf(part.Material))
             {
                 textures.DestroyIfLive(texture);
             }

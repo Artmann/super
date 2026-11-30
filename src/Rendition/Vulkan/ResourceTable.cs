@@ -102,8 +102,11 @@ internal sealed class ResourceTable : IDisposable
         return made;
     }
 
-    // The defaults by name, for a backend that binds a group per pipeline. See GroupFor.
-    private Bind[] DefaultBinds()
+    /// <summary>
+    /// The defaults by name, for a backend that binds a group per pipeline. See <see cref="GroupFor"/>; a material's own
+    /// group starts from them, in <see cref="Passes.MaterialGroups"/>.
+    /// </summary>
+    internal Bind[] DefaultBinds()
     {
         var white = Textures.TextureAt(Defaults.White.Index).WholeView;
         var flat = Textures.TextureAt(Defaults.FlatNormal.Index).WholeView;

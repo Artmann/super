@@ -106,7 +106,7 @@ internal sealed class TextureAssets(
                 continue;
             }
 
-            foreach (int texture in stores.Resources.Materials.TexturesOf(draw.Material))
+            foreach (int texture in stores.Resources.Materials.Slots.TexturesOf(draw.Material))
             {
                 if (texture == slot)
                 {

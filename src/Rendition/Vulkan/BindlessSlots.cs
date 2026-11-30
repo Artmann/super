@@ -30,6 +30,12 @@ internal sealed class BindlessSlots : IDisposable
     /// <summary>How many textures the binding holds.</summary>
     public int Capacity { get; }
 
+    /// <summary>
+    /// Counts each time a slot is taken or freed, so a bind group made from the slots can tell whether it may still
+    /// be right.
+    /// </summary>
+    public int Changes { get; private set; }
+
     /// <summary>The slot whose texture a freed slot shows until it's taken again.</summary>
     public int Fallback { get; set; }
 
@@ -66,6 +72,7 @@ internal sealed class BindlessSlots : IDisposable
         // The slot's descriptor is written once, so its sampler is the texture's for life. A
         // material can't change it, which would change it for every other material using it.
         _write?.Invoke(slot, texture, clampEdges);
+        Changes++;
         return slot;
     }
 
@@ -103,6 +110,7 @@ internal sealed class BindlessSlots : IDisposable
         _dying[slot] = false;
         _write?.Invoke(slot, _textures[Fallback]!, false);
         _free.Push(slot);
+        Changes++;
     }
 
 
