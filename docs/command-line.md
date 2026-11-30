@@ -542,3 +542,15 @@ dotnet run --project MyColony -- --headless --seed 42 --ticks 20000 --json
 ```
 
 Until then, run headless through [a test](testing.md).
+
+
+## Changing the window in play
+
+Inject `GameDisplay` into the game's constructor. Call `SetMode(WindowMode.BorderlessFullscreen)`
+to cover the current monitor at its existing video mode, or `SetMode(WindowMode.Windowed)` to
+restore the previous window. Pass a `WindowSize` with windowed mode to choose a new size.
+The engine applies the last request between game ticks and rendering. `Size` and `Monitor`
+report the applied window and monitor in operating-system units, which can differ from
+framebuffer pixels on high-DPI displays.
+
+The ColorCube example toggles fullscreen with F8 and switches to a 960 by 540 window with F9.

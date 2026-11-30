@@ -64,7 +64,8 @@ python -m http.server 8000
 Then open `http://localhost:8000`. The page shows how much has arrived while it loads, and an
 error, if there is one, in place of the game.
 
-The canvas fills the page and follows its size. Keys, the mouse, touch, the wheel and the first
+The canvas fills the page and follows its size. Desktop `GameDisplay` requests are ignored in a
+browser. The player's browser controls the page's size and fullscreen mode. Keys, the mouse, touch, the wheel and the first
 gamepad reach the game's [input](input.md). The page keeps the keys the browser needs for
 itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held. Ctrl and Cmd on their own still
 reach the game. A hidden tab stops getting frames, and
