@@ -132,7 +132,9 @@
   <!--
     The runtime makes the page's bundle in bin\...\AppBundle from the files publish wrote. Once it has, those files are
     taken out of the publish folder and the bundle put there instead, so the folder holds just what a server serves.
-    Only the files this publish wrote are deleted; anything else in the folder stays. The bundle is made by a nested
+    Only the files this publish wrote are deleted, and not those the bundle puts back; anything else in the folder
+    stays. The bundle's files are hard links where the drive allows, so its hundreds of megabytes of content aren't
+    written twice, and a file already there with the same size and time is left alone. The bundle is made by a nested
     publish (WasmTriggerPublishApp), whose WasmAppDir this project never sees, so the folder is named here the way the
     runtime names it.
   -->
@@ -142,11 +144,13 @@
       <_SuperBundleFolder Condition="'$(_SuperBundleFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutputPath)', 'AppBundle'))</_SuperBundleFolder>
     </PropertyGroup>
     <Error Condition="!Exists('$(_SuperBundleFolder)_framework')" Text="The browser bundle wasn't made at '$(_SuperBundleFolder)', so it can't be copied to $(PublishDir)." />
-    <Delete Files="@(ResolvedFileToPublish->'$(PublishDir)%(RelativePath)')" />
     <ItemGroup>
       <_SuperBundleFile Include="$(_SuperBundleFolder)**" Exclude="$(_SuperBundleFolder).stamp" />
+      <_SuperBundleCopy Include="@(_SuperBundleFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_SuperPublishWrote Include="@(ResolvedFileToPublish->'$(PublishDir)%(RelativePath)')" Exclude="@(_SuperBundleCopy)" />
     </ItemGroup>
-    <Copy SourceFiles="@(_SuperBundleFile)" DestinationFiles="@(_SuperBundleFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Delete Files="@(_SuperPublishWrote)" />
+    <Copy SourceFiles="@(_SuperBundleFile)" DestinationFiles="@(_SuperBundleCopy)" SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
     <Message Importance="High" Text="$(MSBuildProjectName) -> $(PublishDir) (serve this folder; see docs/web.md)" />
   </Target>
 

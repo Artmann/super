@@ -17,6 +17,54 @@ public class PublisherTests
     }
 
     [Fact]
+    public void Traversal_restores_every_project_as_one_graph()
+    {
+        var project = XDocument.Parse(Publisher.Traversal([@"C:\Code\examples\Cove\Cove.csproj", @"C:\Code\R&D\Anvil.csproj"]));
+
+        Assert.Equal(@"C:\Code\examples\Cove\Cove.csproj;C:\Code\R&D\Anvil.csproj",
+            project.Descendants("RestoreGraphProjectInput").Single().Value);
+        Assert.Equal(@"$(MSBuildToolsPath)\NuGet.targets", (string?)project.Descendants("Import").Single().Attribute("Project"));
+        Assert.DoesNotContain(project.Descendants("Target"), target => (string?)target.Attribute("Name") == "Restore");
+    }
+
+    [Fact]
+    public void Mirror_links_new_and_changed_files_and_deletes_the_ones_gone()
+    {
+        using var folder = new TempFolder();
+        var bundle = Path.Combine(folder.Path, "bundle");
+        var page = Path.Combine(folder.Path, "page");
+        folder.Write(@"bundle\.stamp", "");
+        folder.Write(@"bundle\index.html", "<p>new</p>");
+        folder.Write(@"bundle\_framework\Cove.wasm", "wasm");
+        folder.Write(@"page\index.html", "<p>old</p>");
+        folder.Write(@"page\_framework\Gone.wasm", "gone");
+
+        Publisher.Mirror(bundle, page);
+
+        var files = Directory.GetFiles(page, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(page, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["_framework/Cove.wasm", "index.html"], files);
+        Assert.Equal("<p>new</p>", File.ReadAllText(Path.Combine(page, "index.html")));
+        Assert.Equal("wasm", File.ReadAllText(Path.Combine(page, "_framework", "Cove.wasm")));
+    }
+
+    [Fact]
+    public void Mirror_leaves_a_file_with_the_same_size_and_time_alone()
+    {
+        using var folder = new TempFolder();
+        var bundle = Path.Combine(folder.Path, "bundle");
+        var page = Path.Combine(folder.Path, "page");
+        var source = folder.Write(@"bundle\content\rock", "rock");
+        var target = folder.Write(@"page\content\rock", "ROCK");
+        File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source));
+
+        Publisher.Mirror(bundle, page);
+
+        Assert.Equal("ROCK", File.ReadAllText(target));
+    }
+
+    [Fact]
     public void WhatWentWrong_keeps_the_lines_about_the_example_and_every_error()
     {
         var cove = new Example("Cove", @"C:\Code\examples\Cove\Cove.csproj", "");
