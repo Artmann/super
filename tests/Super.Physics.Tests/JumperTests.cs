@@ -165,6 +165,108 @@ public class JumperTests
     }
 
     [Fact]
+    public void A_press_just_before_landing_jumps_on_landing()
+    {
+        using var physics = new Physics(_world);
+        var jumper = new Jumper(JumpSpeed: 6f, Gravity: 12f, Buffer: 0.1f);
+        var hero = Hero(physics, jumper);
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+
+        // A few ticks short of the ground, well inside the tenth of a second.
+        FallUntil(physics, hero, 0.15f);
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Assert.True(_world.Get<Jumper>(hero).Rise < 0f, "It jumped again in the air.");
+        bool jumped = false;
+        for (int i = 0; i < 6 && !jumped; i++)
+        {
+            Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+            jumped = _world.Get<Jumper>(hero).Rise > 5f;
+        }
+
+        Assert.True(jumped, "The press just before landing was lost.");
+    }
+
+    [Fact]
+    public void A_press_long_before_landing_is_forgotten()
+    {
+        using var physics = new Physics(_world);
+        var hero = Hero(physics, new Jumper(JumpSpeed: 6f, Gravity: 12f, Buffer: 0.1f));
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 30);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+
+        // Pressed at the top, half a second before landing, and let go.
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+        FallUntil(physics, hero, 0f);
+
+        for (int i = 0; i < 30; i++)
+        {
+            Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+            Assert.False(_world.Get<Jumper>(hero).Rise > 0f, "A press long before landing still jumped.");
+        }
+    }
+
+    [Fact]
+    public void A_buffered_tap_already_let_go_makes_a_short_hop()
+    {
+        using var physics = new Physics(_world);
+        var hero = Hero(physics, new Jumper(JumpSpeed: 6f, Gravity: 12f, Buffer: 0.1f, ShortHop: 0.5f));
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+
+        // Tapped just before the feet touch, and let go again before they do.
+        FallUntil(physics, hero, 0.1f);
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        float rise = 0f;
+        for (int i = 0; i < 6 && rise <= 0f; i++)
+        {
+            Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+            rise = _world.Get<Jumper>(hero).Rise;
+        }
+
+        // Half the 6 m/s, less a tick of gravity.
+        Assert.Equal(2.8f, rise, 0.25f);
+    }
+
+    /// <summary>Walks without jumping until the hero is falling and its feet are this low, or it has landed.</summary>
+    private void FallUntil(Physics physics, Entity hero, float height)
+    {
+        for (int i = 0; i < 240; i++)
+        {
+            var jumper = _world.Get<Jumper>(hero);
+            if (jumper.Rise < 0f && _world.Get<Transform>(hero).Position.Y <= height)
+                return;
+            if (jumper.AirTime == 0f && i > 0)
+                return;
+            Walk(physics, hero, Vector3.Zero, jump: false, ticks: 1);
+        }
+    }
+
+    [Fact]
+    public void A_heavier_fall_lands_sooner_from_the_same_height()
+    {
+        using var physics = new Physics(_world);
+        var hero = Hero(physics, new Jumper(JumpSpeed: 6f, Gravity: 12f, FallScale: 2f));
+
+        int ticks = 0;
+        bool left = false;
+        float peak = 0f;
+        for (; ticks < 120; ticks++)
+        {
+            Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+            peak = MathF.Max(peak, _world.Get<Transform>(hero).Position.Y);
+            left |= _world.Get<Jumper>(hero).AirTime > 0f;
+            if (left && _world.Get<Jumper>(hero).AirTime == 0f)
+                break;
+        }
+
+        // It rises as before, 1.5 m in half a second, but falls back in 0.35 s, not 0.5 s.
+        Assert.Equal(1.5f, peak, 0.1f);
+        Assert.InRange(ticks / 60f, 0.8f, 0.9f);
+    }
+
+    [Fact]
     public void A_jumper_rides_the_platform_it_stands_on()
     {
         using var physics = new Physics(_world);
