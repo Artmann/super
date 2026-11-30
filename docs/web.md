@@ -102,6 +102,8 @@ The page keeps a few names for itself, which never reach the game:
 `BrowserShotTests` uses it to check that Shapes, Hamlet and Courtyard, with their materials,
 textures, surface shaders, decals and baked light, look the same in Chrome as on the desktop.
 
+![Courtyard with its baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-courtyard.webp)
+
 `window.superStats` on the page holds the number of times the page has called the game for a
 frame and the average time each call takes, in milliseconds.
 
