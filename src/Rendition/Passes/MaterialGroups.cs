@@ -25,6 +25,10 @@ internal sealed class MaterialGroups(GpuDevice gpu, ResourceTable table) : Mater
 
     private readonly Dictionary<(PipelineId Pipeline, int Material), Made> _made = [];
 
+    // The views a material names now, filled again on each check, so a texture arriving anywhere costs no allocation
+    // for the materials it doesn't touch. Copied only when a group is made.
+    private readonly ViewId[] _views = new ViewId[TextureNames.Length + ArrayNames.Length];
+
     public override BindGroupId For(PipelineId pipeline, MaterialHandle material)
     {
         var stamp = new Stamp(table.Materials.Slots.WritesOf(material), table.Textures.Changes, table.TextureArrays.Changes);
@@ -34,8 +38,8 @@ internal sealed class MaterialGroups(GpuDevice gpu, ResourceTable table) : Mater
             return made.Group;
         }
 
-        var views = ViewsOf(material);
-        if (made is not null && views.AsSpan().SequenceEqual(made.Views))
+        FillViews(material);
+        if (made is not null && _views.AsSpan().SequenceEqual(made.Views))
         {
             // Something else changed: this material's group still holds what it names.
             made.Stamp = stamp;
@@ -47,6 +51,7 @@ internal sealed class MaterialGroups(GpuDevice gpu, ResourceTable table) : Mater
             gpu.Destroy(made.Group);
         }
 
+        var views = _views.ToArray();
         var group = gpu.CreateBindGroup(pipeline, 1, BindsOf(views));
         _made[(pipeline, material.Index)] = new Made(group, stamp, views);
         return group;
@@ -62,23 +67,20 @@ internal sealed class MaterialGroups(GpuDevice gpu, ResourceTable table) : Mater
         _made.Clear();
     }
 
-    // The view each named slot binds, texture slots then arrays, in the order of TextureNames and ArrayNames.
-    private ViewId[] ViewsOf(MaterialHandle material)
+    // Fills _views with the view each named slot binds, texture slots then arrays, in the order of TextureNames and ArrayNames.
+    private void FillViews(MaterialHandle material)
     {
         var textures = table.Materials.Slots.TexturesOf(material);
         var arrays = table.Materials.Slots.ArraysOf(material);
-        var views = new ViewId[TextureNames.Length + ArrayNames.Length];
         for (int i = 0; i < textures.Length; i++)
         {
-            views[i] = ViewAt(table.Textures, textures[i] >= 0 ? textures[i] : DefaultFor(i));
+            _views[i] = ViewAt(table.Textures, textures[i] >= 0 ? textures[i] : DefaultFor(i));
         }
 
         for (int i = 0; i < arrays.Length; i++)
         {
-            views[TextureNames.Length + i] = ViewAt(table.TextureArrays, arrays[i] >= 0 ? arrays[i] : table.Defaults.WhiteArray.Index);
+            _views[TextureNames.Length + i] = ViewAt(table.TextureArrays, arrays[i] >= 0 ? arrays[i] : table.Defaults.WhiteArray.Index);
         }
-
-        return views;
     }
 
     // The plain texture a slot reads where the material names none, as GpuMaterials gives it on Vulkan.
