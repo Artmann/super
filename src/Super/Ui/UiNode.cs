@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Super.Ui;
 
 /// <summary>
@@ -141,9 +143,10 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
             return this;
         }
 
+        var point = primitive is PanZoomViewport viewport ? viewport.Inverse(Frame, new Vector2(x, y)) : new Vector2(x, y);
         for (int i = Children.Count - 1; i >= 0; i--)
         {
-            if (primitive.Shows(this, i) && Children[i]?.Hit(x, y) is { } hit)
+            if (primitive.Shows(this, i) && Children[i]?.Hit(point.X, point.Y) is { } hit)
             {
                 return hit;
             }

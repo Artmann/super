@@ -705,6 +705,18 @@ find their rows ready. Items name their rows, so they should differ from each ot
 a new list when the items change, since a list changed in place looks the same as the last.
 Outside a scroll view it makes every row.
 
+### Pan and zoom
+
+Wrap a diagram, map or tree in `PanZoom` and give the viewport a frame. The middle mouse
+button pans and the wheel zooms around the pointer. Keep the `PanZoomState` to read or
+set the pan and zoom from game code. The state bounds the zoom and measures pan from the
+viewport's top-left corner. Children are laid out at their natural size and clipped to the
+viewport after the transform.
+
+```csharp
+new PanZoom(graph.Frame(1200f, 800f), state).Frame(500f, 300f)
+```
+
 ## Containers
 
 Containers hold other views and give them a shape a game screen often needs. You fill each
