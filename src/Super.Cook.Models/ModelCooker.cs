@@ -39,9 +39,10 @@ public sealed class ModelCooker : ICooker
     // whole. 20: every model has a second UV set fit for a lightmap, its own when it's usable and an unwrapped one when
     // it isn't. 21: a rig's vertices are in its rest pose. 22: skeletons keep the bounds of what each joint moves.
     // 23: materials take an occlusion texture, the glTF file's or a rule's, on either UV set. 24: a rule's toon and
-    // outline. 25: clips carry their events. The
+    // outline. 25: clips carry their events. 26: events carry their sounds. 27: a vertex whose normal or tangent has no
+    // direction gets one along the surface. The
     // graphs' own version is folded in, so a change to Super.Materials cooks every model again, since one may use a graph.
-    public int Version { get; } = unchecked(MaterialGraphs.Version * 31 + 26);
+    public int Version { get; } = unchecked(MaterialGraphs.Version * 31 + 27);
 
     public IReadOnlyList<string> Extensions { get; } = [".glb", ".gltf", ".fbx", ".obj"];
 

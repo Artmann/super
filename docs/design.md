@@ -1119,7 +1119,9 @@ triangles with no area can have. A tangent that isn't a number, has no length, o
 the normal becomes any direction at right angles to the normal, with a handedness of +1. That
 covers the flat frame of a mesh without UVs too, whose fixed +X lies along the normal of a face
 that looks along x, but only a tangent Assimp made counts towards the warning `ModelReader`
-gives for the mesh.
+gives for the mesh. The repair changes the cooked bytes of such a model, so the model cooker's
+version went to 27; until it did, a cook cache kept handing out the old bytes, and a bake made
+from them had other draw ids than a fresh cook, such as the browser build's.
 
 At draw time a `MeshMask` is a bitset over the model's parts, made for one `ModelRef`.
 `View.Model` checks the mask's model, and `MeshMaskParts.AddShown` copies only the shown parts
