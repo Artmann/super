@@ -399,16 +399,21 @@ internal static unsafe class SceneDraws
 
     /// <summary>
     /// Draws <paramref name="copies"/>, which all look like the first, as one instanced
-    /// draw with <paramref name="constants"/>. <paramref name="bound"/> is what the target's list has set so far.
+    /// draw with <paramref name="constants"/>. <paramref name="bound"/> is what the target's list has set so far. The
+    /// copies' own data is written to the instance buffer unless <paramref name="writtenAt"/> says where an earlier
+    /// draw of the same copies wrote it. Returns where it is.
     /// </summary>
-    public static void Draw(
-        in SceneTarget target, in ScenePipelines pipelines, in SceneCopies copies, DrawConstants constants, ref Bound bound)
+    public static int Draw(
+        in SceneTarget target, in ScenePipelines pipelines, in SceneCopies copies, DrawConstants constants, ref Bound bound,
+        int writtenAt = -1)
     {
         ref readonly var draw = ref copies.Draws[copies.Indices[0]];
         var to = new Recorder(target, copies.Meshes) { Bound = bound };
         var pipeline = PipelineFor(draw, pipelines.Shaded, pipelines.Resources, pipelines.Solids);
-        to.Issue(pipeline, draw, copies.Indices.Length, AddCopies(copies.Draws, copies.Indices, copies.Instances), constants);
+        int first = writtenAt >= 0 ? writtenAt : AddCopies(copies.Draws, copies.Indices, copies.Instances);
+        to.Issue(pipeline, draw, copies.Indices.Length, first, constants);
         bound = to.Bound;
+        return first;
     }
 
     // Records instanced draws into a command list, setting a pipeline, a mesh or a material group only when it changes.
