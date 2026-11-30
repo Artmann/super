@@ -1,3 +1,5 @@
+using System.Numerics;
+using Super;
 using Super.Ui;
 using static StorybookExample.Layout;
 
@@ -72,6 +74,33 @@ internal static class Elements
                 new Text("Inventory").TextStyle(TextStyle.Headline),
                 new Divider(),
                 new Label("Sort", IconName.Menu)).Frame(height: 24f)));
+
+    public static UiView CanvasStory() => Page(
+        new Specimen("Line graph", "A series of values drawn in canvas coordinates.", new Canvas(DrawGraph).Frame(320f, 112f)),
+        new Specimen("Skill tree", "Lines connect the root skill to its two branches.", new Canvas(DrawTree).Frame(320f, 112f)));
+
+    private static void DrawGraph(CanvasDrawing draw)
+    {
+        var ink = Color.Hex("#5EEAD4");
+        draw.Rectangle(new UiRect(0f, 0f, draw.Size.Width, draw.Size.Height), Color.Hex("#182235"));
+        draw.Line(new Vector2(20f, 92f), new Vector2(300f, 92f), Color.Hex("#60748E"));
+        draw.Polyline([new(20f, 80f), new(76f, 69f), new(132f, 76f), new(188f, 43f), new(244f, 52f), new(300f, 22f)], ink, 3f);
+    }
+
+    private static void DrawTree(CanvasDrawing draw)
+    {
+        var connection = Color.Hex("#93C5FD");
+        var root = new Vector2(160f, 26f);
+        var left = new Vector2(80f, 73f);
+        var right = new Vector2(240f, 73f);
+        draw.Line(root, left, connection, 2f);
+        draw.Line(root, right, connection, 2f);
+        draw.Circle(root, 12f, connection);
+        draw.Circle(left, 9f, connection);
+        draw.Circle(right, 9f, connection);
+        draw.Text("Scout", new UiRect(62f, 86f, 80f, 20f));
+        draw.Text("Guard", new UiRect(222f, 86f, 80f, 20f));
+    }
 
     public static UiView KeyHints() => Page(
         new Specimen(

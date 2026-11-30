@@ -259,6 +259,29 @@ An `Arc` runs clockwise from the top. Its start and sweep are fractions of a tur
 cut straight towards the middle, so arcs side by side make the slices of a wheel; keep each
 under half a turn.
 
+### Canvas
+
+Use `Canvas` to draw graphics in a view, such as a graph or the connections in a skill tree.
+Its callback reads the arranged `Size` and draws with coordinates relative to the top left
+of the canvas. It supports lines, polylines, filled rectangles and circles, images and text.
+The canvas clips to its frame and follows its inherited opacity and scale.
+
+```csharp
+new Canvas(static draw =>
+{
+    var mid = new Vector2(draw.Size.Width / 2f, draw.Size.Height / 2f);
+    draw.Line(Vector2.Zero, mid, Color.White, width: 2f);
+    draw.Circle(mid, 5f, Color.White);
+}).Frame(200f, 100f)
+```
+
+Draw commands share the interface's `OverlayQuad.MaxPerFrame` budget of 8,192 quads.
+Each segment, filled shape, image or glyph costs one quad. Pass existing points as a span
+and reuse callbacks to avoid allocations from game code. The Storybook's Canvas page has
+a line graph and a skill tree.
+
+![The Canvas page showing a line graph and skill tree](media/ui-canvas.webp)
+
 ### Art panels
 
 A game's panels are often pictures: a leather card with rivets, a stone frame round a dialog,

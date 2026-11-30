@@ -70,6 +70,7 @@ public static class Stories
         new("Elements", "Badges", "Short tags for counts, statuses and rarities.", Elements.Badges),
         new("Elements", "Labels", "Text with an icon before it.", Elements.Labels),
         new("Elements", "Dividers", "A line across a stack, either way.", Elements.Dividers),
+        new("Elements", "Canvas", "Line graphs and custom diagrams.", Elements.CanvasStory),
         new("Elements", "Key hints", "Keycaps for prompts and shortcuts.", Elements.KeyHints),
         new("Controls", "Buttons", "Six styles, icons, control sizes, and turned off alone or in a group.", Controls.Buttons),
         new("Controls", "Toggles", "Switches and checkboxes for settings that are on or off.", Controls.Toggles),
