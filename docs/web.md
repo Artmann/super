@@ -320,6 +320,14 @@ it's a little larger: Courtyard's is 3.4 MB in the browser and 3.2 MB on the des
 takes about three minutes. A real server compresses the files, so players download less than
 the folder's size.
 
+The page plays no frame while the GPU still has two frames to draw, and the game's clock catches up
+on the next one. Without that, a GPU slower than the display builds a queue of frames that only
+grows, and as the browser draws every tab through the same GPU, the whole browser froze while
+Tiles ran. With the light probes folded in one dispatch instead of one per probe, Tiles' GPU work
+fell from about 18 ms to about 2.5 ms a frame, and a frame shows about 17 ms after it is sent
+instead of 130 ms. What is left is the renderer's own C# under the WebAssembly interpreter, about
+16 ms a frame without AOT, which an AOT build should shorten.
+
 ## What doesn't work yet
 
 These are planned for the browser and come in later stages:
