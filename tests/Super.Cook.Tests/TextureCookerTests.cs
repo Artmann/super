@@ -84,6 +84,21 @@ public sealed class TextureCookerTests
     }
 
     [Fact]
+    public void A_nearest_texture_keeps_its_original_pixels_and_one_mip()
+    {
+        var cooked = CookPng("""{ "filter": "nearest" }""");
+        var gpu = cooked.ToTextureData();
+        Assert.Equal(TextureFilter.Nearest, gpu.Filter);
+        Assert.Equal(TextureFormat.Rgba8, gpu.Format);
+        Assert.Equal(TwoPixels, Assert.Single(gpu.Mips));
+
+        using var stream = new MemoryStream(gpu.ToBytes());
+        var roundTrip = TextureData.Read(stream, "nearest.rtex");
+        Assert.Equal(TextureFilter.Nearest, roundTrip.Filter);
+        Assert.Equal(TwoPixels, Assert.Single(roundTrip.Mips));
+    }
+
+    [Fact]
     public void A_png_cooks_to_bc7_with_every_mip()
     {
         var texture = CookPng(null);

@@ -4,7 +4,11 @@ using Rendition;
 namespace Super;
 
 /// <summary>A picture made by code, as RGBA bytes row by row. It must be square.</summary>
-public sealed record GeneratedTexture(int Size, byte[] Pixels);
+public sealed record GeneratedTexture(int Size, byte[] Pixels)
+{
+    /// <summary>Use nearest sampling to preserve the authored pixels without generating mips.</summary>
+    public TextureFilter Filter { get; init; }
+}
 
 /// <summary>
 /// Cel shading for a <see cref="Surface.Toon"/>: the light from the sun and lamps falls into <paramref name="Steps"/> flat

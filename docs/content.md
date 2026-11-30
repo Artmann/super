@@ -330,6 +330,13 @@ as for pixel art:
 BC7 fits each 4 by 4 block of pixels to one line of colours, so a block where two colours
 cross, such as a sharp coloured edge in a small icon, comes out a little off.
 
+A desktop pixel-art texture can set `"filter": "nearest"` in its texture rule or sidecar.
+The cook keeps the original RGBA8 pixels in one mip, including when compression defaults
+to on. The Vulkan sampler uses nearest filtering for materials, shader textures, arrays
+and interface images. All layers of an array must share a filter. Set `GeneratedTexture.Filter`
+or pass `TextureFilter.Nearest` to `UiImages.Image` for pixels made in code. The browser still
+uses its linear material and image samplers.
+
 Turn `compressTextures` off for UI images and pixel art. An [image](#images) is decoded
 back to RGBA when it loads, so compressing it saves no memory, only disk, and costs its
 edges. The cook can't tell which textures are only shown as images, since that's decided

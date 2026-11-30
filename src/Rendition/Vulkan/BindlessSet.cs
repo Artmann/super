@@ -19,6 +19,7 @@ internal sealed unsafe class BindlessSet : IDisposable
     // Trilinear, anisotropic samplers: one that repeats past the edges, and one that clamps to them for masks, which
     // are atlases of islands: at the texture's edge an island must not pick up the far side.
     private readonly (Sampler Repeat, Sampler Clamp) _samplers;
+    private readonly (Sampler Repeat, Sampler Clamp) _nearest;
     private readonly DescriptorPool _pool;
 
     public readonly DescriptorSetLayout Layout;
@@ -33,6 +34,7 @@ internal sealed unsafe class BindlessSet : IDisposable
         context.Api.GetPhysicalDeviceProperties2(context.PhysicalDevice, &properties2);
         MaxTextures = ResourceTable.TexturesFor(properties11.MaxPerSetDescriptors);
         _samplers = CreateSamplers(context, properties2.Properties.Limits.MaxSamplerAnisotropy);
+        _nearest = CreateSamplers(context, 0f);
         Layout = CreateLayout(context, MaxTextures);
         _pool = context.CreateDescriptorPool(
             DescriptorPoolCreateFlags.UpdateAfterBindBit,
@@ -52,8 +54,9 @@ internal sealed unsafe class BindlessSet : IDisposable
     /// <summary>Points slot <paramref name="slot"/> of a texture binding at a texture's image, repeating or clamped.</summary>
     public void WriteTexture(uint binding, int slot, GpuTexture texture, bool clampEdges)
     {
+        var samplers = texture.Filter == TextureFilter.Nearest ? _nearest : _samplers;
         var imageInfo = new DescriptorImageInfo(
-            clampEdges ? _samplers.Clamp : _samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView), ImageLayout.ShaderReadOnlyOptimal);
+            clampEdges ? samplers.Clamp : samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView), ImageLayout.ShaderReadOnlyOptimal);
         var write = Descriptors.ImageWrite(Set, binding, DescriptorType.CombinedImageSampler, &imageInfo);
         write.DstArrayElement = (uint)slot;
         _device.Context.Api.UpdateDescriptorSets(_device.Context.Device, 1, &write, 0, null);
@@ -74,23 +77,26 @@ internal sealed unsafe class BindlessSet : IDisposable
         context.Api.DestroyDescriptorSetLayout(context.Device, Layout, null);
         context.Api.DestroySampler(context.Device, _samplers.Repeat, null);
         context.Api.DestroySampler(context.Device, _samplers.Clamp, null);
+        context.Api.DestroySampler(context.Device, _nearest.Repeat, null);
+        context.Api.DestroySampler(context.Device, _nearest.Clamp, null);
     }
 
     // Trilinear, anisotropic samplers: one that repeats past the edges, and one that clamps to them.
     private static (Sampler Repeat, Sampler Clamp) CreateSamplers(VulkanContext context, float maxAnisotropy)
     {
+        bool nearest = maxAnisotropy == 0f;
         var samplerInfo = new SamplerCreateInfo
         {
             SType = StructureType.SamplerCreateInfo,
-            MagFilter = Filter.Linear,
-            MinFilter = Filter.Linear,
-            MipmapMode = SamplerMipmapMode.Linear,
+            MagFilter = nearest ? Filter.Nearest : Filter.Linear,
+            MinFilter = nearest ? Filter.Nearest : Filter.Linear,
+            MipmapMode = nearest ? SamplerMipmapMode.Nearest : SamplerMipmapMode.Linear,
             AddressModeU = SamplerAddressMode.Repeat,
             AddressModeV = SamplerAddressMode.Repeat,
             AddressModeW = SamplerAddressMode.Repeat,
-            AnisotropyEnable = true,
-            MaxAnisotropy = Math.Min(16f, maxAnisotropy),
-            MaxLod = Vk.LodClampNone,
+            AnisotropyEnable = !nearest,
+            MaxAnisotropy = nearest ? 1f : Math.Min(16f, maxAnisotropy),
+            MaxLod = nearest ? 0f : Vk.LodClampNone,
         };
         context.Api.CreateSampler(context.Device, &samplerInfo, null, out var repeat).Check();
         samplerInfo.AddressModeU = SamplerAddressMode.ClampToEdge;

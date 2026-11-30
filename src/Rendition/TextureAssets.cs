@@ -23,7 +23,7 @@ internal sealed class TextureAssets(
             description = description with { Usage = description.Usage | TextureUsage.Storage | TextureUsage.Sampled };
         }
 
-        var texture = new GpuTexture(stores.Gpu, description);
+        var texture = new GpuTexture(stores.Gpu, description) { Filter = data.Filter };
         texture.Write([data]);
         return stores.Resources.AddTexture(texture, edges);
     }
@@ -41,16 +41,16 @@ internal sealed class TextureAssets(
         {
             var layer = layers[i];
             if (layer.Width != first.Width || layer.Height != first.Height || layer.Kind != first.Kind || layer.Format != first.Format
-                || layer.Mips.Length != first.Mips.Length)
+                || layer.Mips.Length != first.Mips.Length || layer.Filter != first.Filter)
             {
                 throw new ArgumentException(
-                    $"Layer {i} is {layer.Width}x{layer.Height} {layer.Kind} {layer.Format} with {layer.Mips.Length} mips, " +
-                    $"but layer 0 is {first.Width}x{first.Height} {first.Kind} {first.Format} with {first.Mips.Length} mips.",
+                    $"Layer {i} is {layer.Width}x{layer.Height} {layer.Kind} {layer.Format} with {layer.Mips.Length} mips and {layer.Filter} filtering, " +
+                    $"but layer 0 is {first.Width}x{first.Height} {first.Kind} {first.Format} with {first.Mips.Length} mips and {first.Filter} filtering.",
                     nameof(layers));
             }
         }
 
-        var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(first, layers.Length), new ViewDescription(Array: true));
+        var texture = new GpuTexture(stores.Gpu, GpuTexture.DescriptionOf(first, layers.Length), new ViewDescription(Array: true)) { Filter = first.Filter };
         texture.Write(layers);
         return stores.Resources.AddTextureArray(texture);
     }
