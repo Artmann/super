@@ -64,6 +64,42 @@ public sealed class TextFieldTests
     private static GameClipboard Clipboard(HeadlessRun<PointerGame> run) => run.Service<Input>().Keys.Clipboard;
 
     [Fact]
+    public void Multiline_paste_preserves_line_breaks_and_enter_inserts_one()
+    {
+        string text = "";
+        using var run = PointerGame.Show(_ => new TextField("Notes", text, value => text = value) { Lines = 3 }.Id("notes").Frame(140f));
+        Focus(run, "notes");
+        Clipboard(run).Text = "First\r\nSecond\nThird";
+        Command(run, Key.V);
+        Press(run, Key.Enter);
+        Type(run, "Fourth");
+
+        Assert.Equal("First\nSecond\nThird\nFourth", text);
+        Command(run, Key.A);
+        Command(run, Key.C);
+        Assert.Equal(text, Clipboard(run).Text);
+    }
+
+    [Fact]
+    public void Shift_up_extends_the_selection_across_visually_wrapped_rows()
+    {
+        string text = "";
+        using var run = PointerGame.Show(_ => new TextField("Notes", text, value => text = value) { Lines = 3 }.Id("notes").Frame(90f));
+        Focus(run, "notes");
+        Type(run, "AAAAA BBBBB CCCCC");
+        Press(run, Key.Home);
+        run.Input.Hold(Key.LeftShift);
+        run.Input.Press(Key.Up);
+        run.Input.Release(Key.LeftShift);
+        run.Ticks(2);
+        Command(run, Key.C);
+        Assert.Equal("BBBBB ", Clipboard(run).Text);
+        Press(run, Key.Delete);
+
+        Assert.Equal("AAAAA CCCCC", text);
+    }
+
+    [Fact]
     public void A_field_describes_itself_by_its_prompt_and_text()
     {
         var form = new Form { Name = "Ada" };
