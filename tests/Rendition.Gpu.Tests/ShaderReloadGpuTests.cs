@@ -156,6 +156,133 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void Shared_surface_inputs_change_between_frames_and_return_to_their_defaults()
+    {
+        string compiled = Compile("frame-inputs", "frame_inputs.frag", """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "surface.glsl"
+
+            void main() {
+                Surface surface = materialSurface();
+                surface.emissive = shaderFrameValue(7).rgb + 0.3 * shaderFrameTexture(2, vec2(0.5)).rgb;
+                writeSurface(surface);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(compiled), "frame_inputs.frag");
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = shader },
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+        var draw = assets.CreateDrawItem(vertices, indices, material);
+        var blue = assets.CreateTexture(TextureData.FromPixels(1, 1, TextureKind.Linear, [0, 0, 255, 255]));
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.Emissive);
+        var values = new Vector4[FrameShaderInputs.MaxValues];
+        values[7] = new Vector4(0.45f, 0f, 0f, 0f);
+        TextureHandle?[] textures = [null, null, blue];
+        view.Extras.ShaderInputs = new FrameShaderInputs(values, textures);
+
+        var pixels = TestSky.Capture(gpu, view, [draw], 3, out int width);
+        var powered = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.True(powered.X > powered.Y + 50f && powered.Z > powered.Y + 50f);
+
+        assets.WriteTextureRows(blue, 0, 1, [0, 255, 0, 255]);
+        pixels = TestSky.Capture(gpu, view, [draw], 2, out width);
+        var updated = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.True(updated.Y > updated.Z + 50f);
+
+        view.Extras.ShaderInputs = default;
+        pixels = TestSky.Capture(gpu, view, [draw], 3, out width);
+        var reset = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.InRange(MathF.Abs(reset.X - reset.Y), 0f, 2f);
+        Assert.InRange(MathF.Abs(reset.Z - reset.Y), 0f, 2f);
+        Assert.True(reset.Y > powered.Y + 50f);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Two_game_dispatches_write_in_order_before_the_surface_samples_the_output()
+    {
+        const string kernel = "ordered_frame_compute_test.comp";
+        string compiled = Compile("compute", kernel, """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "game_compute.glsl"
+            layout(local_size_x = 1, local_size_y = 1) in;
+
+            void main() {
+                ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+                vec3 old = imageLoad(outputImage, cell).rgb * computeParameters.value.a;
+                imageStore(outputImage, cell, vec4(old + computeParameters.value.rgb, 1.0));
+            }
+            """);
+        string shaderPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".spv");
+        string layoutPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".layout.spv");
+        File.Copy(compiled, shaderPath);
+        File.Copy(compiled, layoutPath);
+        try
+        {
+            CaptureDispatchedColour(kernel);
+        }
+        finally
+        {
+            File.Delete(shaderPath);
+            File.Delete(layoutPath);
+        }
+    }
+
+    private void CaptureDispatchedColour(string kernel)
+    {
+        const string name = "sample_compute_test.frag";
+        string compiled = Compile("surface", name, """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "surface.glsl"
+
+            void main() {
+                Surface surface = materialSurface();
+                surface.emissive = shaderFrameTexture(0, inUv).rgb;
+                writeSurface(surface);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(compiled), name);
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = shader },
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+        var draw = assets.CreateDrawItem(vertices, indices, material);
+        var target = assets.CreateComputeTexture(new TextureData { Width = 4, Height = 4, Kind = TextureKind.Linear, Mips = [new byte[64]] });
+        TextureHandle?[] textures = [target];
+        FrameComputeDispatch[] commands =
+        [
+            new(kernel, target, new ComputeGroups(4, 4), new Vector4(0.5f, 0f, 0f, 0f)),
+            new(kernel, target, new ComputeGroups(4, 4), new Vector4(0f, 0.5f, 0f, 1f)),
+        ];
+        var view = gpu.View(DebugView.None);
+        view.Off = RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.Emissive);
+        view.Extras.ShaderInputs = new FrameShaderInputs([], textures, commands);
+
+        var bytes = gpu.Renderer.Capture(view, [draw], out int width, out int height);
+        var color = TestPixels.Mean(bytes, width, width / 2, height / 2, 2);
+
+        Assert.True(color.X > color.Z + 90f && color.Y > color.Z + 90f);
+        Assert.InRange(MathF.Abs(color.X - color.Y), 0f, 3f);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
     private static (int R, int G, int B) Middle(GpuFixture gpu, params DrawItem[] draws)
     {
         byte[] pixels = gpu.Renderer.Capture(gpu.View(DebugView.None), draws, out int width, out int height);
@@ -192,7 +319,8 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Directory.CreateDirectory(output);
         string source = Path.Combine(sources, name);
         File.WriteAllText(source, text);
-        File.WriteAllLines(Path.Combine(output, "Test.sources"), [real[0], real[1], real[2], sources]);
+        string flags = name.EndsWith(".comp", StringComparison.Ordinal) ? real[1] + " -O0" : real[1];
+        File.WriteAllLines(Path.Combine(output, "Test.sources"), [real[0], flags, real[2], sources]);
 
         var log = new List<string>();
         using var watch = ShaderWatch.Open(output, log.Add)!;

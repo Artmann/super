@@ -133,7 +133,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         int bit = 1 << (int)button;
         var hit = input.Mouse.Locked ? null : Hit();
         // A key binder listening takes the button, wherever it's pressed, and the game sees none of it.
-        if (Focus.Pointed(hit, (hit?.ToLayout(_position) ?? _position).X, button))
+        if (Focus.Pointed(hit, hit?.ToLayout(_position) ?? _position, button))
         {
             _uiHeld |= bit;
             return;

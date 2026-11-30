@@ -124,7 +124,7 @@ internal sealed class GlyphAtlas
         return StbTrueType.CreateFont(data, 0) ?? throw new InvalidOperationException($"{name} could not be read.");
     }
 
-    private (UiFontFace Face, float Units) FontLayout(in TextLook style)
+    internal (UiFontFace Face, float Units) FontLayout(in TextLook style)
     {
         int nativeSize = style.Font?.PixelSize ?? 0;
         float requested = style.Size * Scale;

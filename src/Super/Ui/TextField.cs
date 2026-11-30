@@ -10,8 +10,11 @@ namespace Super.Ui;
 /// </summary>
 public sealed record TextField(string Prompt, string Text, Action<string>? OnChange = null, bool Disabled = false) : UiView
 {
-    /// <summary>What Enter does, with the text as it is.</summary>
+    /// <summary>What Enter does in a single-line field, with the text as it is.</summary>
     public Action<string>? OnSubmit { get; init; }
+
+    /// <summary>How many rows to show. Two or more allows editing multiple lines.</summary>
+    public int Lines { get; init; } = 1;
 
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
@@ -25,11 +28,14 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             var metrics = environment.Metrics;
             bool off = Disabled || environment.Disabled;
             var focused = UseState(false);
-            var input = new UiTextInput(UseState(default(TextFieldMemory)), Text, OnChange, OnSubmit, Secure);
+            var input = new UiTextInput(UseState(default(TextFieldMemory)), this);
             var edit = input.Edit;
             string shown = Secure ? new string('•', edit.Text.Length) : edit.Text;
-            var box = new TextInputView(shown, Prompt, edit.Caret, edit.Anchor, focused.Value && !off)
-                .FontSize(metrics.FontSize)
+            bool active = focused.Value && !off;
+            PrimitiveView inner = input.Multiline
+                ? new MultilineInputView(shown, Prompt, Lines, edit, active)
+                : new TextInputView(shown, Prompt, edit.Caret, edit.Anchor, active);
+            var box = inner.FontSize(metrics.FontSize)
                 .Padding(MathF.Round(metrics.Padding * 0.75f), 0f)
                 .Frame(maxWidth: UiExtensions.Infinity, minHeight: metrics.Height, alignment: Alignment.Leading)
                 .Background(theme.Colors.Background)
@@ -64,11 +70,12 @@ internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, i
 /// A text field's editing, as focus drives it. Edits build on each other within a tick, before the game has
 /// passed any of them back, and each reaches the game on the next tick.
 /// </summary>
-internal sealed class UiTextInput(State<TextFieldMemory> memory, string text, Action<string>? change, Action<string>? submit, bool secure)
+internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField settings)
 {
     private readonly int _born = memory.Value.Sent;
 
-    public bool Secure => secure;
+    public bool Secure => settings.Secure;
+    public bool Multiline => !Secure && settings.Lines > 1;
 
     /// <summary>
     /// The text as the player last left it: an edit still on its way to the game, or one the game was handed after
@@ -80,7 +87,13 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, string text, Ac
         {
             var held = memory.Value;
             bool draft = held.Draft is not null && (!held.Delivered || held.Sent > _born);
-            return new UiTextEdit(text, held.Caret, held.Anchor).On(draft ? held.Draft! : text);
+            string text = draft ? held.Draft! : settings.Text;
+            if (Multiline && text.Contains('\r'))
+            {
+                text = text.ReplaceLineEndings("\n");
+            }
+
+            return new UiTextEdit(text, held.Caret, held.Anchor).On(text);
         }
     }
 
@@ -95,7 +108,7 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, string text, Ac
         }
 
         memory.Value = held with { Draft = next.Text, Delivered = false, Caret = next.Caret, Anchor = next.Anchor };
-        if (change is { } owed)
+        if (settings.OnChange is { } owed)
         {
             string sent = next.Text;
             callbacks.Add(() =>
@@ -112,7 +125,7 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, string text, Ac
 
     public void Submit(List<Action> callbacks)
     {
-        if (submit is { } owed)
+        if (settings.OnSubmit is { } owed)
         {
             string done = Edit.Text;
             callbacks.Add(() => owed(done));

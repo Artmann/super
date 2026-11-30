@@ -290,8 +290,8 @@ public class ScreenEffectsTests
         second.Effects.Finish(new PostSettings { Screen = paper });
 
         var both = paper with { Flash = 0.8f };
-        Assert.Equal(both, first.Effects.Post.Screen);
-        Assert.Equal(both, second.Effects.Post.Screen);
+        Assert.Equal(both, first.Effects.Look.Post.Screen);
+        Assert.Equal(both, second.Effects.Look.Post.Screen);
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class ScreenEffectsTests
 
         view.Begin(0f);
 
-        Assert.Equal(default, view.Effects.Post.Screen);
+        Assert.Equal(default, view.Effects.Look.Post.Screen);
     }
 
     [Theory]
@@ -386,12 +386,12 @@ public class ScreenEffectsTests
 
         view.Begin(0f);
         WorldFrame.Describe(view, world);
-        Assert.Equal(new ScreenEffects { Desaturate = 0.5f, EdgeTint = new EdgeTint(Red, 0.6f) }, view.Effects.Post.Screen);
+        Assert.Equal(new ScreenEffects { Desaturate = 0.5f, EdgeTint = new EdgeTint(Red, 0.6f) }, view.Effects.Look.Post.Screen);
 
         world.Get<ScreenEffects>(player).Flash = 0.25f;
         view.Begin(0f);
         WorldFrame.Describe(view, world);
-        Assert.Equal(0.25f, view.Effects.Post.Screen.Flash);
+        Assert.Equal(0.25f, view.Effects.Look.Post.Screen.Flash);
     }
 
     private static T InSwedish<T>(Func<T> act)

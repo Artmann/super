@@ -15,7 +15,7 @@ internal sealed class GpuTimer : IDisposable
     /// <summary>The passes of a frame, in the order the renderer marks them.</summary>
     internal static readonly string[] FramePasses =
     [
-        "Sky", "Grass scatter", "Shadows", "Grass shadows", "Light probes", "Reflection probes", "Planar reflection",
+        "Game compute", "Sky", "Grass scatter", "Shadows", "Grass shadows", "Light probes", "Reflection probes", "Planar reflection",
         "Light clusters", "Clouds", "Volumetric fog", "G-buffer", "Grass blades", "Decals", "Ambient occlusion", "AO blur",
         "Reflections", "Lighting", "Subsurface", "Glass and particles",
         "Anti-aliasing", "Depth of field", "Bloom", "Paint", "Tonemap", "Finish", "Overlay",

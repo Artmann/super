@@ -280,9 +280,9 @@ public class PostGradeTests
 
         view.Effects.Finish(new PostSettings { Temperature = -1f, Tint = 1f, Tonemapper = Tonemapper.Aces });
 
-        Assert.Equal(-1f, view.Effects.Post.Temperature);
-        Assert.Equal(1f, view.Effects.Post.Tint);
-        Assert.Equal(Tonemapper.Aces, view.Effects.Post.Tonemapper);
+        Assert.Equal(-1f, view.Effects.Look.Post.Temperature);
+        Assert.Equal(1f, view.Effects.Look.Post.Tint);
+        Assert.Equal(Tonemapper.Aces, view.Effects.Look.Post.Tonemapper);
     }
 
     private static PostSettings Graded() => new()

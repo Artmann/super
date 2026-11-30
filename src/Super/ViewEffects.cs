@@ -31,8 +31,8 @@ public sealed class ViewEffects
     /// <summary>The fog volumes placed so far this frame, in the order they were placed.</summary>
     public ReadOnlySpan<FogVolumeDraw> DrawnFogVolumes => _fogVolumes.Items;
 
-    /// <summary>The finish, with the screen effects set with <see cref="Screen"/> laid over its own.</summary>
-    internal PostSettings Post => Look.Post;
+    /// <summary>Shared inputs for the surface shaders drawn in this frame.</summary>
+    public ViewShaderInputs ShaderInputs { get; } = new();
 
     /// <summary>The finish, the screen effects and the paint this frame asks for.</summary>
     internal ViewLook Look { get; } = new();
@@ -216,6 +216,7 @@ public sealed class ViewEffects
     /// </summary>
     internal void Clear()
     {
+        ShaderInputs.Clear();
         _particles.Clear();
         _decals.Clear();
         _fogVolumes.Clear();

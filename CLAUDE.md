@@ -61,13 +61,14 @@ show it in the PR:
   same `--seed`, `--ticks` and `--size` for every shot so they compare.
 - When the default camera doesn't show the change, aim one closer for the shot only,
   then put it back.
-- Prefer before and after side by side with a label on each, made with ffmpeg
-  (`hstack`, `drawtext` with `fontfile='C\:/Windows/Fonts/segoeui.ttf'`).
-  Crop to the part that changed.
-- Save them as `.webp` in `docs/media/` (`-c:v libwebp`), about 1200 pixels wide, and use
-  them in the docs too.
-- Link them in the PR by commit, so they still show after the branch is deleted:
-  `https://github.com/Artmann/super/blob/<sha>/docs/media/<file>.webp?raw=true`.
+- Put them in the PR with the `before-and-after` skill in `.claude/skills/before-and-after`.
+  It uploads the shots with `gh pr edit --attach` and lays each before and after pair
+  side by side under a `--label`. It needs GitHub CLI 2.99 or later.
+- Crop to the part that changed, and crop the before and after shot the same way so
+  they are the same size and line up.
+- Save the shots in `captures/`, which git ignores. They live on GitHub once attached.
+- When the docs should show the change, also save it as `.webp` in `docs/media/`
+  (`-c:v libwebp`), about 1200 pixels wide, and use it there.
 - Look at every image before posting it, and check that its label is true.
 
 **When nothing on screen changes** (engine internals, tools, tests, docs), skip the

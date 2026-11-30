@@ -264,8 +264,8 @@ public class ExposureTests
 
         view.Effects.Finish(new PostSettings { AutoExposure = true, Exposure = -0.3f });
 
-        Assert.True(view.Effects.Post.AutoExposure);
-        Assert.Equal(0f, view.Effects.Post.AdaptationSpeed);
+        Assert.True(view.Effects.Look.Post.AutoExposure);
+        Assert.Equal(0f, view.Effects.Look.Post.AdaptationSpeed);
     }
 
     [Theory]
@@ -444,7 +444,7 @@ public class ExposureTests
 
         view.Effects.Finish(new PostSettings { AutoExposure = true, Metering = metering });
 
-        Assert.Equal(metering, view.Effects.Post.Metering);
+        Assert.Equal(metering, view.Effects.Look.Post.Metering);
     }
 
     [Fact]

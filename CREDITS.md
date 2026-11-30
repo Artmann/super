@@ -29,6 +29,14 @@ where to save it.
   and licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0),
   and the shader keeps that notice.
 
+## Tools
+
+- [before-and-after](https://github.com/vercel-labs/before-and-after) is the Claude Code
+  skill in `.claude/skills/before-and-after` that puts before and after shots in a pull
+  request. It is Copyright 2026 James Clements and licensed under the PolyForm Shield
+  License 1.0.0, in
+  [.claude/skills/before-and-after/LICENSE](.claude/skills/before-and-after/LICENSE).
+
 ## Fonts
 
 - [Inter](https://github.com/rsms/inter) is Copyright 2016 The Inter Project Authors and

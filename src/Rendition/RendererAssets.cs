@@ -8,13 +8,13 @@ namespace Rendition;
 public sealed class RendererAssets
 {
     private readonly MeshAssets _meshes;
-    private readonly TextureAssets _textures;
+    internal TextureAssets Textures { get; }
     private readonly MaterialAssets _materials;
 
     internal RendererAssets(MeshAssets meshes, TextureAssets textures, MaterialAssets materials)
     {
         _meshes = meshes;
-        _textures = textures;
+        Textures = textures;
         _materials = materials;
     }
 
@@ -55,7 +55,7 @@ public sealed class RendererAssets
         var textures = new TextureHandle[model.Textures.Length];
         for (int i = 0; i < textures.Length; i++)
         {
-            textures[i] = _textures.Create(model.Textures[i], model.EdgesOf(i));
+            textures[i] = Textures.Create(model.Textures[i], model.EdgesOf(i));
         }
 
         var materials = new MaterialHandle[model.Materials.Length];
@@ -99,30 +99,30 @@ public sealed class RendererAssets
     /// read past the texture's edge, for every material that uses it: an atlas such as a
     /// <see cref="MaterialWeathering.Mask"/> wants <see cref="TextureEdges.Clamp"/>.
     /// </summary>
-    public TextureHandle CreateTexture(TextureData data, TextureEdges edges = TextureEdges.Repeat) => _textures.Create(data, edges);
+    public TextureHandle CreateTexture(TextureData data, TextureEdges edges = TextureEdges.Repeat) => Textures.Create(data, edges);
 
     /// <summary>
     /// Stacks same-sized images into one texture that shaders read by layer, uploaded the
     /// same way as <see cref="CreateTexture"/>. Every layer must have the first layer's
     /// size, kind, format and mip count.
     /// </summary>
-    public TextureArrayHandle CreateTextureArray(ReadOnlySpan<TextureData> layers) => _textures.CreateArray(layers);
+    public TextureArrayHandle CreateTextureArray(ReadOnlySpan<TextureData> layers) => Textures.CreateArray(layers);
 
     /// <summary>
     /// Lets go of a texture. Its slot reads as white once it's released, for whatever takes
     /// the slot next. A material that still names it must not be drawn after this.
     /// </summary>
-    public void DestroyTexture(TextureHandle texture) => _textures.Destroy(texture);
+    public void DestroyTexture(TextureHandle texture) => Textures.Destroy(texture);
 
     /// <summary>Lets go of a texture array, with the same rules as <see cref="DestroyTexture"/>.</summary>
-    public void DestroyTextureArray(TextureArrayHandle array) => _textures.DestroyArray(array);
+    public void DestroyTextureArray(TextureArrayHandle array) => Textures.DestroyArray(array);
 
     /// <summary>
     /// Replaces the image that <see cref="FrameExtras.Overlay"/> quads read from. Only its
     /// alpha is used. It doesn't wait for the GPU: one of the same size is written over the old one on the next frame,
     /// and one of another size is made new while the old one is let go of once the frames that read it are done.
     /// </summary>
-    public void SetOverlayAtlas(TextureData data) => _textures.SetOverlayAtlas(data);
+    public void SetOverlayAtlas(TextureData data) => Textures.SetOverlayAtlas(data);
 
     /// <summary>Makes a material in one of the limited material slots, after checking what it names exists.</summary>
     public MaterialHandle CreateMaterial(in Material material) => _materials.Create(material);

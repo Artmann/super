@@ -376,7 +376,7 @@ internal struct FrameCloudBlock
 
 /// <summary>
 /// The planar reflection this frame: the mirrored camera and the plane it mirrors in. Written by
-/// <see cref="PlanarStage.Write"/>. Must match the mirror fields at the end of Frame in Shaders/common.glsl.
+/// <see cref="PlanarStage.Write"/>. Must match the mirror fields of Frame in Shaders/common.glsl.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct FrameMirrorBlock
@@ -389,4 +389,24 @@ internal struct FrameMirrorBlock
 
     /// <summary>xyz: where the mirrored camera stands; w: the mirror picture's last mip.</summary>
     public Vector4 MirrorEye;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct FrameSurfaceBlock
+{
+    public FrameMirrorBlock Mirror;
+    public ShaderFrameValues ShaderValues;
+    public ShaderFrameTextureIndices ShaderTextures;
+}
+
+[System.Runtime.CompilerServices.InlineArray(FrameShaderInputs.MaxValues)]
+internal struct ShaderFrameValues
+{
+    private Vector4 _first;
+}
+
+[System.Runtime.CompilerServices.InlineArray(FrameShaderInputs.MaxTextures)]
+internal struct ShaderFrameTextureIndices
+{
+    private int _first;
 }

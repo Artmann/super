@@ -59,6 +59,30 @@ internal sealed class UploadedItems
     public TextureHandle? TextureFor(TextureRef? texture, Content content) =>
         texture is { } named ? Require<TextureOnGpu>(named.Index, named.Generation, content).Handle : null;
 
+    /// <summary>
+    /// The finish with its colour table and its paper, which the game names by their content index, as the renderer
+    /// numbers them.
+    /// </summary>
+    public PostSettings WithPostTextures(in PostSettings post, Content content)
+    {
+        var graded = post;
+        if (post.Tonemapper == Tonemapper.None)
+        {
+            graded.Grade.Lut = null;
+        }
+        else if (post.Grade.Lut is { } named)
+        {
+            graded.Grade.Lut = Require<LutOnGpu>(named.Index, content).Handle;
+        }
+
+        if (post.Screen.Canvas is { } paper)
+        {
+            graded.Screen.Canvas = Require<TextureOnGpu>(paper.Index, content).Handle;
+        }
+
+        return graded;
+    }
+
     /// <summary>A model by its ref's index. The built-in shapes other than the cube sit below zero.</summary>
     public ModelOnGpu ModelFor(int index, Content content) =>
         index < 0 ? _shapes[-index - 1] : Require<ModelOnGpu>(index, content);
