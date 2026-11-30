@@ -34,6 +34,8 @@ public sealed class GameImage
 
     public int Height { get; }
 
+    internal TextureFilter Filter { get; init; }
+
     /// <summary>The cooked texture, header and pixels, which the window builds mips from in the background.</summary>
     internal byte[]? Cooked { get; }
 

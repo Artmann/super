@@ -40,10 +40,28 @@ internal static class ItemReads
     {
         if (item.Generated is { } generated)
         {
-            return TextureData.FromPixels(generated.Size, generated.Size, item.Kind, generated.Pixels, item.NormalMap);
+            return Generated(generated, item.Kind, item.NormalMap);
         }
 
         return CookedTexture.Read(item.Files.Read(item.Name!), item.Name!).ToTextureData();
+    }
+
+    private static TextureData Generated(GeneratedTexture texture, TextureKind kind, bool normalMap)
+    {
+        if (texture.Filter == TextureFilter.Linear)
+        {
+            return TextureData.FromPixels(texture.Size, texture.Size, kind, texture.Pixels, normalMap);
+        }
+
+        if (texture.Size < 1 || texture.Pixels.Length != (long)texture.Size * texture.Size * 4)
+        {
+            throw new ArgumentException("A generated texture needs four bytes per pixel.", nameof(texture));
+        }
+
+        return new TextureData
+        {
+            Width = texture.Size, Height = texture.Size, Kind = kind, Filter = texture.Filter, Mips = [texture.Pixels],
+        };
     }
 
     /// <summary>
@@ -60,7 +78,8 @@ internal static class ItemReads
                 Width = image.Width,
                 Height = image.Height,
                 Kind = TextureKind.Color,
-                Mips = ImageMips.Build(image.Width, image.Height, pixels),
+                Filter = image.Filter,
+                Mips = image.Filter == TextureFilter.Nearest ? [pixels] : ImageMips.Build(image.Width, image.Height, pixels),
             };
         }
 
@@ -70,7 +89,8 @@ internal static class ItemReads
             Width = cooked.Width,
             Height = cooked.Height,
             Kind = TextureKind.Color,
-            Mips = ImageMips.Build(cooked.Width, cooked.Height, cooked.DecodePixels()),
+            Filter = cooked.Filter,
+            Mips = cooked.Filter == TextureFilter.Nearest ? [cooked.DecodePixels()] : ImageMips.Build(cooked.Width, cooked.Height, cooked.DecodePixels()),
         };
     }
 
@@ -189,7 +209,7 @@ internal static class ItemReads
     /// <summary>A generated mesh, with the pixels of the texture it owns made into one.</summary>
     private static PreparedMesh PrepareMesh(GeneratedMesh mesh) => new(
         mesh,
-        mesh.OwnedTexture is { } owned ? TextureData.FromPixels(owned.Size, owned.Size, TextureKind.Color, owned.Pixels) : null);
+        mesh.OwnedTexture is { } owned ? Generated(owned, TextureKind.Color, false) : null);
 }
 
 /// <summary>A generated mesh, and the texture it owns when it has one.</summary>

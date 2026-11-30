@@ -35,6 +35,13 @@ public enum TextureFormat
     Rgba16f,
 }
 
+/// <summary>How a sampled texture reads between its texels.</summary>
+public enum TextureFilter
+{
+    Linear,
+    Nearest,
+}
+
 /// <summary>A texture with a full mip chain, largest level first, in RGBA8 unless <see cref="Format"/> says otherwise.</summary>
 public sealed class TextureData
 {
@@ -43,6 +50,11 @@ public sealed class TextureData
     public required TextureKind Kind { get; init; }
     public required byte[][] Mips { get; init; }
     public TextureFormat Format { get; init; } = TextureFormat.Rgba8;
+
+    public TextureFilter Filter { get; init; }
+
+    // Stored alongside the format, leaving every existing texture body and its byte count readable.
+    private const int NearestFlag = 1 << 8;
 
     private const uint Magic = 0x58455452; // "RTEX"
     private const int Version = 2; // 2: textures say their format.
@@ -79,7 +91,7 @@ public sealed class TextureData
         writer.Write(Width);
         writer.Write(Height);
         writer.Write((int)Kind);
-        writer.Write((int)Format);
+        writer.Write((int)Format | (Filter == TextureFilter.Nearest ? NearestFlag : 0));
         writer.Write(Mips.Length);
         foreach (byte[] mip in Mips)
         {
@@ -93,7 +105,9 @@ public sealed class TextureData
         int width = reader.ReadInt32();
         int height = reader.ReadInt32();
         var kind = (TextureKind)reader.ReadInt32();
-        var format = (TextureFormat)reader.ReadInt32();
+        int packed = reader.ReadInt32();
+        var format = (TextureFormat)(packed & ~NearestFlag);
+        var filter = (packed & NearestFlag) != 0 ? TextureFilter.Nearest : TextureFilter.Linear;
         var mips = new byte[reader.ReadInt32()][];
         for (int i = 0; i < mips.Length; i++)
         {
@@ -101,7 +115,7 @@ public sealed class TextureData
             reader.BaseStream.ReadExactly(mips[i]);
         }
 
-        return new TextureData { Width = width, Height = height, Kind = kind, Format = format, Mips = mips };
+        return new TextureData { Width = width, Height = height, Kind = kind, Format = format, Filter = filter, Mips = mips };
     }
 
     /// <summary>How many bytes a level of <paramref name="width"/> by <paramref name="height"/> pixels takes in <paramref name="format"/>.</summary>

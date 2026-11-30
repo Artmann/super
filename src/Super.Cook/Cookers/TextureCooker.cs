@@ -17,6 +17,9 @@ public sealed record TextureSettings
     /// pixels exactly, and the game builds the mips as it loads them.
     /// </summary>
     public bool CompressTextures { get; init; } = true;
+
+    /// <summary>Use nearest for pixel art, which keeps the original pixels with no mip chain.</summary>
+    public string Filter { get; init; } = "linear";
 }
 
 /// <summary>
@@ -35,7 +38,6 @@ public sealed class TextureCooker : ICooker
     public void Cook(CookInput input, CookOutput output)
     {
         var settings = input.SettingsAs<TextureSettings>();
-
         ImageResult image;
         try
         {
@@ -48,9 +50,20 @@ public sealed class TextureCooker : ICooker
         }
 
         var kind = settings.Linear || settings.NormalMap ? TextureKind.Linear : TextureKind.Color;
-        if (!settings.CompressTextures)
+        if (settings.Filter is not ("linear" or "nearest"))
         {
-            output.Add(ContentKind.Texture, new CookedTexture(image.Width, image.Height, kind, settings.NormalMap, image.Data).Write());
+            output.Error($"{input.Name} has an unknown texture filter '{settings.Filter}'. Use linear or nearest.");
+            return;
+        }
+
+        bool nearest = settings.Filter == "nearest";
+        if (nearest || !settings.CompressTextures)
+        {
+            var texture = new CookedTexture(image.Width, image.Height, kind, settings.NormalMap, image.Data)
+            {
+                Filter = nearest ? TextureFilter.Nearest : TextureFilter.Linear,
+            };
+            output.Add(ContentKind.Texture, texture.Write());
             return;
         }
 

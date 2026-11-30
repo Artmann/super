@@ -19,11 +19,13 @@ internal sealed class GpuTexture : IDisposable
     public readonly uint MipCount;
     public readonly uint Layers;
     public readonly GpuFormat Format;
+    public TextureFilter Filter { get; init; }
 
     /// <summary>A single 2D texture, filled right away. Waits for the GPU.</summary>
     public GpuTexture(GpuDevice gpu, TextureData data)
         : this(gpu, DescriptionOf(data, 1))
     {
+        Filter = data.Filter;
         Write([data]);
         gpu.Queue.Flush();
     }
@@ -32,6 +34,7 @@ internal sealed class GpuTexture : IDisposable
     public GpuTexture(GpuDevice gpu, ReadOnlySpan<TextureData> layers)
         : this(gpu, DescriptionOf(layers[0], layers.Length), new ViewDescription(Array: true))
     {
+        Filter = layers[0].Filter;
         Write(layers);
         gpu.Queue.Flush();
     }

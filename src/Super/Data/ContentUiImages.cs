@@ -1,3 +1,4 @@
+using Rendition;
 using Super.Ui;
 
 namespace Super;
@@ -42,7 +43,10 @@ public sealed class ContentUiImages
     /// four bytes each (red, green, blue, alpha), in sRGB with straight alpha, and are kept as
     /// they are, so don't change them afterwards.
     /// </summary>
-    public GameImage Image(int width, int height, byte[] pixels)
+    public GameImage Image(int width, int height, byte[] pixels) => Image(width, height, pixels, TextureFilter.Linear);
+
+    /// <summary>Names a painted image and selects how it is sampled.</summary>
+    public GameImage Image(int width, int height, byte[] pixels, TextureFilter filter)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -53,7 +57,7 @@ public sealed class ContentUiImages
         }
 
         var (index, generation) = _items.Slots.Next;
-        var image = new GameImage(width, height, pixels, index) { Generation = generation };
+        var image = new GameImage(width, height, pixels, index) { Generation = generation, Filter = filter };
         _items.AddReusable(image);
         return image;
     }

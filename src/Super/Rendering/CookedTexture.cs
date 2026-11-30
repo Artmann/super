@@ -18,6 +18,10 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
 
     // 2: the format and every level, so a texture can be cooked block-compressed with its mips.
     private const int Version = 2;
+    private const int FilterVersion = 3;
+    private const byte NearestFlag = 2;
+
+    public TextureFilter Filter { get; init; }
     private const int HeaderSize = 4 + 4 + 4 + 4 + 4 + 1 + 4 + 4;
 
     /// <summary>An uncompressed texture: its full-size RGBA8 pixels, rows from the top.</summary>
@@ -28,17 +32,17 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
 
     /// <summary>A texture the cooker built the mips of, such as a block-compressed one.</summary>
     public static CookedTexture From(TextureData texture, bool normalMap) =>
-        new(texture.Width, texture.Height, texture.Kind, normalMap, texture.Format, texture.Mips);
+        new(texture.Width, texture.Height, texture.Kind, normalMap, texture.Format, texture.Mips) { Filter = texture.Filter };
 
     public byte[] Write()
     {
         byte[] bytes = new byte[HeaderSize + Mips.Sum(mip => mip.Length)];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, Magic);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), Version);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), Filter == TextureFilter.Nearest ? FilterVersion : Version);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), Width);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), Height);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), (int)Kind);
-        bytes[20] = NormalMap ? (byte)1 : (byte)0;
+        bytes[20] = (byte)((NormalMap ? 1 : 0) | (Filter == TextureFilter.Nearest ? NearestFlag : 0));
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(21), (int)Format);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(25), Mips.Length);
         int at = HeaderSize;
@@ -65,7 +69,10 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
             at += size;
         }
 
-        return new CookedTexture(width, height, kind, bytes[20] != 0, format, mips);
+        return new CookedTexture(width, height, kind, (bytes[20] & 1) != 0, format, mips)
+        {
+            Filter = (bytes[20] & NearestFlag) != 0 ? TextureFilter.Nearest : TextureFilter.Linear,
+        };
     }
 
     public static (int Width, int Height) ReadSize(byte[] bytes, string name)
@@ -91,7 +98,7 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
     private static bool HasCurrentHeader(byte[] bytes) =>
         bytes.Length >= HeaderSize
         && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == Magic
-        && BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)) == Version;
+        && BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)) is Version or FilterVersion;
 
     // Whether the header's size, format and level count make sense and come to exactly the bytes after the header.
     // Half floats are only for a lightmap straight from the baker; a cook never writes them.
@@ -104,9 +111,9 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
     /// The texture as the renderer takes it, with its whole mip chain: an RGBA8 one's are built
     /// here, a normal map's normals brought back to unit length, and a compressed one's are read as they are.
     /// </summary>
-    public TextureData ToTextureData() => Format == TextureFormat.Rgba8
+    public TextureData ToTextureData() => Format == TextureFormat.Rgba8 && Filter == TextureFilter.Linear
         ? TextureData.FromPixels(Width, Height, Kind, Mips[0], NormalMap)
-        : new TextureData { Width = Width, Height = Height, Kind = Kind, Format = Format, Mips = Mips };
+        : new TextureData { Width = Width, Height = Height, Kind = Kind, Format = Format, Filter = Filter, Mips = Mips };
 
     /// <summary>
     /// The full-size level as RGBA8 pixels, rows from the top. A compressed texture is decoded, so its pixels

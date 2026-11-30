@@ -62,6 +62,44 @@ public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper outpu
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void Nearest_image_pixels_are_constant_at_four_times_their_size()
+    {
+        int errors = gpu.ValidationErrors;
+        var renderer = gpu.Renderer;
+        renderer.Assets.SetOverlayAtlas(Atlas(8, solid: true));
+        var texture = renderer.Assets.CreateTexture(new TextureData
+        {
+            Width = 2, Height = 1, Kind = TextureKind.Color, Filter = TextureFilter.Nearest,
+            Mips = [[255, 0, 0, 255, 0, 0, 255, 255]],
+        });
+        var view = View(box: false);
+        OverlayQuad[] image =
+        [
+            new OverlayQuad
+            {
+                Position = new Vector2(32f), Size = new Vector2(8f, 4f), UvMax = Vector2.One,
+                Color = Vector4.One, TextureIndex = OverlayQuad.For(texture),
+            },
+        ];
+        view.Extras.Overlay = image;
+        var pixels = TestSky.Capture(gpu, view, [], 1, out int width);
+
+        for (int y = 32; y < 36; y++)
+        {
+            for (int x = 32; x < 40; x++)
+            {
+                int offset = (y * width + x) * 4;
+                Assert.Equal(x < 36 ? 255 : 0, pixels[offset]);
+                Assert.Equal(0, pixels[offset + 1]);
+                Assert.Equal(x < 36 ? 0 : 255, pixels[offset + 2]);
+            }
+        }
+
+        renderer.Assets.DestroyTexture(texture);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // Every way the renderer waits for the GPU: the whole device, or a copy submitted and waited on its own.
     private int Waits() => gpu.Context.Waits.WaitIdleCount + gpu.Context.Waits.SubmitAndWaitCount;
 
