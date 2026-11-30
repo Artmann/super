@@ -112,7 +112,7 @@ public sealed class UiTree
 
         return found.Count switch
         {
-            1 => PrimitiveView.ShownArea(found[0]),
+            1 => found[0].ToScreen(PrimitiveView.ShownArea(found[0])),
             0 => throw new InvalidOperationException(ids.Count == 0
                 ? $"No view on screen has the id '{id}', and none has an id."
                 : $"No view on screen has the id '{id}'. These ids are: {string.Join(", ", ids)}."),
