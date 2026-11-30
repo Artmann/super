@@ -19,6 +19,7 @@ internal sealed class GpuTexture : IDisposable
     public readonly uint MipCount;
     public readonly uint Layers;
     public readonly GpuFormat Format;
+    public readonly bool ComputeWritable;
 
     /// <summary>A single 2D texture, filled right away. Waits for the GPU.</summary>
     public GpuTexture(GpuDevice gpu, TextureData data)
@@ -64,6 +65,7 @@ internal sealed class GpuTexture : IDisposable
         MipCount = (uint)description.Mips;
         Layers = (uint)description.Layers;
         Format = description.Format;
+        ComputeWritable = description.Usage.HasFlag(TextureUsage.Storage);
     }
 
     /// <summary>The layer's format for a texture's bytes: sRGB for colour, linear otherwise.</summary>

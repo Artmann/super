@@ -15,6 +15,7 @@ internal sealed class FrameMaker
     private readonly Renderer _renderer;
     private readonly DressedDraws _draws;
     private readonly DecalMaterials _decals;
+    private readonly FrameShaderBindings _shaderInputs;
     private readonly ParticleTextureBindings _particles = new();
     private readonly DirectionalLight[] _lights = new DirectionalLight[MaxLights];
 
@@ -29,6 +30,7 @@ internal sealed class FrameMaker
     public FrameMaker(Renderer renderer, UploadedItems items, DressedDraws draws, DecalMaterials decals)
     {
         _renderer = renderer;
+        _shaderInputs = new FrameShaderBindings(renderer.Assets);
         _draws = draws;
         _decals = decals;
         _items = items;
@@ -67,7 +69,7 @@ internal sealed class FrameMaker
             Picture = new PictureSettings
             {
                 DebugView = debugView,
-                Post = WithRendererItems(LookLayer.Finish(view.Effects.Post, look), content),
+                Post = _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content),
                 Transition = view.Effects.Transition,
                 LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
                 Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
@@ -88,32 +90,9 @@ internal sealed class FrameMaker
             Off = off,
             LocalLights = view.Lights.DrawnLights,
         };
+        frame.Extras.ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content);
         _content = content;
         return WithSky(frame, view, off);
-    }
-
-    /// <summary>
-    /// The finish with its colour table and its paper, which the game names by their content index, as the renderer
-    /// numbers them.
-    /// </summary>
-    private PostSettings WithRendererItems(in PostSettings post, Content content)
-    {
-        var graded = post;
-        if (post.Tonemapper == Tonemapper.None)
-        {
-            graded.Grade.Lut = null;
-        }
-        else if (post.Grade.Lut is { } named)
-        {
-            graded.Grade.Lut = _items.Require<LutOnGpu>(named.Index, content).Handle;
-        }
-
-        if (post.Screen.Canvas is { } paper)
-        {
-            graded.Screen.Canvas = _items.Require<TextureOnGpu>(paper.Index, content).Handle;
-        }
-
-        return graded;
     }
 
     /// <summary>

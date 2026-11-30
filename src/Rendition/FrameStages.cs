@@ -32,6 +32,7 @@ internal sealed class FrameStages
         BlendStage = new BlendStage(stores.Gpu, kit, (ring, GpuTimer, meshes), (resources, map, lights.ReflectionProbes), stores.Switches);
         OpaqueStage = new OpaqueStage(stores.Gpu, kit, ring, meshes, (resources, stores.Switches));
         Grass = new GrassStage(stores, GpuTimer);
+        GameCompute = vulkan is null ? null : new FrameComputeStage(stores);
         OpaqueStage.Pass.Grass = Grass;
         FsrPass = vulkan is null ? null : new FsrPass(vulkan, kit.FrameGroup, PostStage.Meter.Layout);
     }
@@ -75,6 +76,8 @@ internal sealed class FrameStages
     /// <summary>The grass, grown over the ground before the shadows and the G-buffer draw it.</summary>
     public GrassStage Grass { get; }
 
+    public FrameComputeStage? GameCompute { get; }
+
     /// <summary>FSR, while it draws the picture.</summary>
     public FsrPass? FsrPass { get; }
 
@@ -90,5 +93,6 @@ internal sealed class FrameStages
         OcclusionStage.Dispose();
         OpaqueStage.Dispose();
         Grass.Dispose();
+        GameCompute?.Dispose();
     }
 }

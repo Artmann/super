@@ -3578,6 +3578,39 @@ the material's height map, and `materialSurface(uv)` reads the material at any U
 `parallaxUv(slot, uv, depth)` does the same depth trick with a shader texture as the height
 map, and `blendNormals(base, detail)` lays one tangent-space normal over another.
 
+Surface shaders can also read values and textures shared by the frame. Set them in `Draw`
+with `view.Effects.ShaderInputs.Value(slot, value)` or `.Texture(slot, texture)`. Every
+surface shader reads the same slots with `shaderFrameValue(slot)` (0–7) and
+`shaderFrameTexture(slot, uv)` (0–3). They reset every frame. Unset values read as zero
+and unset textures read as white. The browser supports the values and reads white from the
+shared texture slots.
+
+Create a `ShaderFrameTexture` for pixels that change during play. Its `Write` method takes either
+the entire image or a rectangle of tightly packed RGBA8 pixels. Bind it with
+`view.Effects.ShaderInputs.WritableTexture(slot, texture)`. While the texture stays in the same
+slot, the renderer reuses its GPU texture and uploads only the touched rows after a single write
+between frames. Multiple writes between frames upload the current image together. Writable
+textures use clamped edges and one mip level.
+
+On Vulkan, a game can queue compute work before the scene draws. Create a
+`ShaderFrameTexture(width, height, computeWritable: true)` and bind it with
+`WritableTexture`. Call `view.Effects.ShaderInputs.Dispatch("ripple.comp", slot, groups, parameters)`
+in `Draw`. The shader lives in the game's `Shaders` directory and includes `game_compute.glsl`.
+It receives a linear RGBA8 `image2D outputImage` and a `vec4 computeParameters.value`.
+Use `imageSize` to guard extra invocations when the image size is not a multiple of the
+local workgroup size.
+
+Up to 16 dispatches run in the order supplied, with image barriers between dispatches
+and before surface sampling. They are timed together as Game compute in `--profile`.
+Storage arrays, storage buffers and readback are outside this API. Game logic should
+work without the result, since headless runs and browsers skip these dispatches.
+
+Run `dotnet run -c Release --project examples/ComputeGrid` to edit a 32×32 grid. Left click
+toggles a wall and right click places the light. Each frame the compute shader updates the
+light map, then the surface shader samples it.
+
+![Light from a source on the left passes through one opening in the grid wall](media/compute-grid.webp)
+
 A cooked normal map read with `shaderTexture` or `shaderLayer` holds only red and green;
 its blue is 0, because it's stored as BC5. Turn a texel into a tangent-space normal with
 `normalFrom(texel)`, which rebuilds the third axis, rather than `texel.xyz * 2.0 - 1.0`,

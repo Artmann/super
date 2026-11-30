@@ -7,13 +7,14 @@ namespace Super.Ui;
 internal static class UiTextKeys
 {
     /// <summary>The keys that do the same in a text field as anywhere: Tab, up and down move on, Enter submits, Escape lets go.</summary>
-    public static bool LeavesField(Key key) => key is Key.Tab or Key.Up or Key.Down or Key.Enter or Key.KeyPadEnter or Key.Escape;
+    public static bool LeavesField(Key key, UiTextInput text) =>
+        key is Key.Tab or Key.Escape || !text.Multiline && key is Key.Up or Key.Down or Key.Enter or Key.KeyPadEnter;
 
     /// <summary>
     /// Edits the text for this key. A text field takes every key but the modifiers and the function keys, so
     /// typing a name doesn't also walk the player around. Returns whether it took the key.
     /// </summary>
-    public static bool Press(Key key, UiTextInput text, KeyFeed keys, List<Action> callbacks)
+    public static bool Press(Key key, UiNode node, UiTextInput text, KeyFeed keys, List<Action> callbacks)
     {
         if (key is >= Key.LeftShift and <= Key.RightSuper or >= Key.F1 and <= Key.F25)
         {
@@ -22,13 +23,54 @@ internal static class UiTextKeys
 
         var edit = text.Edit;
         bool command = keys.Command;
-        var next = Moved(key, edit, command, keys.Shift) ?? Clipped(key, edit, command, text.Secure, keys.Clipboard);
+        var next = MultilineMove(key, node, edit, keys) ?? Moved(key, edit, command, keys.Shift)
+            ?? Clipped(key, edit, command, text, keys.Clipboard);
         if (next is { } changed)
         {
             text.Apply(changed, callbacks);
         }
 
         return true;
+    }
+
+    public static int IndexAt(UiNode stop, System.Numerics.Vector2 position, int fallback)
+    {
+        if (UiFocusStops.Below<TextInputView>(stop) is { View: TextInputView shown } single)
+        {
+            return shown.IndexAt(single, position.X);
+        }
+
+        return UiFocusStops.Below<MultilineInputView>(stop) is { View: MultilineInputView lines } multi
+            ? lines.IndexAt(multi, position)
+            : fallback;
+    }
+
+    private static UiTextEdit? MultilineMove(Key key, UiNode node, UiTextEdit edit, KeyFeed keys)
+    {
+        if (key is not (Key.Up or Key.Down or Key.Home or Key.End or Key.Enter or Key.KeyPadEnter)
+            || UiFocusStops.Below<MultilineInputView>(node) is not { } field)
+        {
+            return null;
+        }
+
+        if (key is Key.Enter or Key.KeyPadEnter)
+        {
+            return edit.Insert("\n");
+        }
+
+        if (keys.Command && key is Key.Home or Key.End)
+        {
+            return null;
+        }
+
+        var layout = MultilineInputView.Layout(field, edit.Text);
+        int index = key switch
+        {
+            Key.Up => layout.Move(edit.Caret, -1),
+            Key.Down => layout.Move(edit.Caret, 1),
+            _ => layout.Edge(layout.Row(edit.Caret), end: key == Key.End),
+        };
+        return edit.MoveTo(index, keys.Shift);
     }
 
     private static UiTextEdit? Moved(Key key, UiTextEdit edit, bool word, bool extend) => key switch
@@ -43,14 +85,14 @@ internal static class UiTextKeys
     };
 
     /// <summary>Select all and the clipboard. A secure field won't give its text away.</summary>
-    private static UiTextEdit? Clipped(Key key, UiTextEdit edit, bool command, bool secure, GameClipboard clipboard)
+    private static UiTextEdit? Clipped(Key key, UiTextEdit edit, bool command, UiTextInput field, GameClipboard clipboard)
     {
         if (!command)
         {
             return null;
         }
 
-        bool gives = !secure && edit.HasSelection;
+        bool gives = !field.Secure && edit.HasSelection;
         switch (key)
         {
             case Key.A:
@@ -62,13 +104,14 @@ internal static class UiTextKeys
                 clipboard.Text = edit.Selected;
                 return edit.Insert("");
             case Key.V:
-                return edit.Insert(OneLine(clipboard.Text));
+                return edit.Insert(Pasted(clipboard.Text, field.Multiline));
             default:
                 return null;
         }
     }
 
     /// <summary>A field holds one line, so pasted line breaks become spaces and other control characters go.</summary>
-    private static string OneLine(string text) =>
-        string.Concat(text.ReplaceLineEndings(" ").Where(character => !char.IsControl(character)));
+    private static string Pasted(string text, bool multiline) =>
+        multiline ? string.Concat(text.ReplaceLineEndings("\n").Where(character => character == '\n' || !char.IsControl(character)))
+            : string.Concat(text.ReplaceLineEndings(" ").Where(character => !char.IsControl(character)));
 }

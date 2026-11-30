@@ -222,6 +222,9 @@ public struct PictureSettings
 /// <summary>What a frame draws besides its draws, for <see cref="FrameView.Extras"/>.</summary>
 public ref struct FrameExtras
 {
+    /// <summary>Game-defined inputs shared by surface shaders.</summary>
+    public FrameShaderInputs ShaderInputs;
+
     /// <summary>Flat rectangles drawn last, over everything, in order. Needs <see cref="RendererAssets.SetOverlayAtlas"/>.</summary>
     public ReadOnlySpan<OverlayQuad> Overlay;
 
