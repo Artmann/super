@@ -66,7 +66,7 @@ view.Model(ground.Id, mesh, Matrix4x4.Identity);
 
 It samples the field's heights at the mesh's grid points once, when you call it, so a field
 whose function changes later needs a new collider. Its triangles are the mesh's, cut along
-the same diagonal, so a character stands on exactly the ground that's drawn, and neighbouring
+the same diagonal, so a character stands on the ground that's drawn, to within a few millimetres, and neighbouring
 chunks share their edge samples and leave no gap. Jolt stores each height in 8 bits within a
 small block, so a hit can be a few millimetres from the mesh.
 

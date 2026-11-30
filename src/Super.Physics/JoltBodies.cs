@@ -18,7 +18,7 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
     public TrackedBody Create(in WantedBody wanted)
     {
         var body = wanted.Settings;
-        BodySetup.Check(wanted.Entity, wanted.Collider, body);
+        BodySetup.Check(wanted.Entity, wanted.Collider, body, wanted.Trigger);
         using var shape = ColliderShapes.Make(wanted.Collider, wanted.Scale);
         using var settings = new BodyCreationSettings(
             shape, wanted.Position, wanted.Rotation, BodySetup.Motion(body.Kind), JoltSystem.Layer(wanted.Collider.Layers, wanted.Mask))
@@ -80,7 +80,7 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
         var collider = wanted.Collider;
         if (tracked.Collider != collider || tracked.Scale != wanted.Scale)
         {
-            BodySetup.Check(wanted.Entity, collider, wanted.Settings);
+            BodySetup.Check(wanted.Entity, collider, wanted.Settings, wanted.Trigger);
             using var shape = ColliderShapes.Make(collider, wanted.Scale);
             bodies.SetShape(in tracked.Body, shape, false, Activation.DontActivate);
 

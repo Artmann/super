@@ -72,7 +72,7 @@ public readonly record struct Collider
     /// <summary>
     /// The ground of one terrain chunk, for an entity at <see cref="Transform.Identity"/>, as the chunk's mesh is. It
     /// takes the same arguments as <see cref="Super.Terrain.Heightfield.Chunk"/> and samples the field's heights at the
-    /// same grid points, once, now, so it matches that mesh triangle for triangle and meets its neighbours exactly. It
+    /// same grid points, once, now, so it matches that mesh triangle for triangle and meets its neighbours, and a character stands on it to within a few millimetres of the drawn ground. It
     /// can only be static: give the entity <see cref="Body.Static"/>.
     /// </summary>
     public static Collider Heightfield(Super.Terrain.Heightfield field, int chunkX, int chunkZ, int quads, uint layers = DefaultLayer)
