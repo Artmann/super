@@ -7,16 +7,17 @@ public sealed class LightBakeFileTests
 {
     private static readonly BakeInputs Inputs = new(0x1111111111111111UL, 0x2222222222222222UL, 0x3333333333333333UL, 0x4444444444444444UL);
 
-    // The layout, worked by hand: a 41 byte header, then the draw count and the draws at 28 bytes each, a flags byte, then the
-    // irradiance count, then the first irradiance page whose header is width, height, format, raw length and
-    // compressed length at 4, 4, 1, 4 and 4 bytes.
+    // The layout, worked by hand: a 41 byte header, the packing byte, then the draw count and the draws at 28 bytes each, a
+    // flags byte, then the irradiance count, then the first irradiance page whose header is width, height, format, raw
+    // length and compressed length at 4, 4, 1, 4 and 4 bytes.
     private const int HeaderSize = 41;
+    private const int PackingOffset = HeaderSize;
     private const int DrawBytes = 28;
     private const int PageHeaderBytes = 17;
-    private const int DrawCountOffset = HeaderSize;
+    private const int DrawCountOffset = HeaderSize + 1;
 
     // Version 2 puts the present-flags byte after the draws, then the irradiance count.
-    private static int FirstPageOffset(int draws) => HeaderSize + 4 + draws * DrawBytes + 1 + 4;
+    private static int FirstPageOffset(int draws) => DrawCountOffset + 4 + draws * DrawBytes + 1 + 4;
 
     private static byte[] Patched(byte[] bytes, int offset, int value)
     {
@@ -86,13 +87,15 @@ public sealed class LightBakeFileTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_file_reads_back_what_was_written(bool withProbes)
+    [InlineData(false, LightBakePacking.Brotli)]
+    [InlineData(true, LightBakePacking.Brotli)]
+    [InlineData(false, LightBakePacking.Deflate)]
+    [InlineData(true, LightBakePacking.Deflate)]
+    public void A_file_reads_back_what_was_written(bool withProbes, LightBakePacking packing)
     {
         var written = Build(withProbes) with { Quality = withProbes ? BakeQuality.Final : BakeQuality.Preview };
 
-        var read = LightBakeFile.Read(written.ToBytes());
+        var read = LightBakeFile.Read(written.ToBytes(packing));
 
         Assert.Equal(written.Inputs, read.Inputs);
         Assert.Equal(written.Quality, read.Quality);
@@ -296,14 +299,71 @@ public sealed class LightBakeFileTests
     }
 
     [Fact]
-    public void Version_three_throws_with_the_version()
+    public void Version_four_throws_with_the_version()
     {
         var bytes = Build(false).ToBytes();
-        bytes[4] = 3;
+        bytes[4] = 4;
 
-        var expected = "The .lightbake version is wrong: found 3, but this reads versions 1 and 2.";
+        var expected = "The .lightbake version is wrong: found 4, but this reads versions 1 to 3.";
         Assert.Equal(expected, Assert.Throws<InvalidDataException>(() => LightBakeFile.Read(bytes)).Message);
         Assert.Equal(expected, Assert.Throws<InvalidDataException>(() => LightBakeFile.ReadInputs(bytes)).Message);
+    }
+
+    [Theory]
+    [InlineData(LightBakePacking.Brotli, 0)]
+    [InlineData(LightBakePacking.Deflate, 1)]
+    public void The_packing_byte_follows_the_header(LightBakePacking packing, byte expected)
+    {
+        var bytes = Build(false).ToBytes(packing);
+
+        Assert.Equal(3, BitConverter.ToInt32(bytes, 4));
+        Assert.Equal(expected, bytes[PackingOffset]);
+    }
+
+    [Fact]
+    public void Deflate_pages_are_plain_deflate_streams()
+    {
+        // The browser unpacks these, so they must be what DeflateStream reads, not Brotli under another name.
+        var file = Build(false);
+        var bytes = file.ToBytes(LightBakePacking.Deflate);
+        var pageAt = FirstPageOffset(2);
+        var compressedLength = BitConverter.ToInt32(bytes, pageAt + 13);
+
+        using var deflate = new System.IO.Compression.DeflateStream(
+            new MemoryStream(bytes, pageAt + PageHeaderBytes, compressedLength), System.IO.Compression.CompressionMode.Decompress);
+        var pixels = new byte[file.Irradiance![0].Pixels.Length];
+        deflate.ReadExactly(pixels);
+
+        Assert.Equal(file.Irradiance[0].Pixels, pixels);
+    }
+
+    [Fact]
+    public void An_unknown_packing_throws_naming_it()
+    {
+        var bytes = Build(false).ToBytes();
+        bytes[PackingOffset] = 7;
+
+        var error = Assert.Throws<InvalidDataException>(() => LightBakeFile.Read(bytes));
+
+        Assert.Equal("The .lightbake packing is wrong: found 7, expected 0 (Brotli) or 1 (Deflate).", error.Message);
+    }
+
+    [Fact]
+    public void Version_two_file_reads_its_pages_as_brotli()
+    {
+        // Version 2 is version 3 without the packing byte, with its pages always Brotli.
+        var written = Build(true);
+        var three = written.ToBytes(LightBakePacking.Brotli);
+        var two = three[..PackingOffset].Concat(three[(PackingOffset + 1)..]).ToArray();
+        BitConverter.GetBytes(2).CopyTo(two, 4);
+
+        var read = LightBakeFile.Read(two);
+
+        Assert.Equal(written.Draws, read.Draws);
+        AssertPages(written.Irradiance!, read.Irradiance!);
+        AssertPages(written.Mask, read.Mask);
+        AssertPage(written.ProbeDepth, read.ProbeDepth);
+        Assert.Equal(written.Report.Time, read.Report.Time);
     }
 
     // Four pages of 2 by 1 texels for the sky's red, green and blue and the sun, then a tint of 2 by 1.

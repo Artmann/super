@@ -13,6 +13,16 @@ public enum LightBakePageFormat : byte
     Bc7 = 3,
 }
 
+/// <summary>
+/// How a .lightbake file compresses its pages' pixels. The baker writes Brotli, which packs smaller; the cooker writes
+/// Deflate for the web, since the browser's .NET has no Brotli.
+/// </summary>
+public enum LightBakePacking : byte
+{
+    Brotli = 0,
+    Deflate = 1,
+}
+
 /// <summary>One image of a bake: <paramref name="Pixels"/> are the bytes of <paramref name="Format"/>, not compressed.</summary>
 public sealed record LightBakePage(int Width, int Height, LightBakePageFormat Format, byte[] Pixels);
 
@@ -54,9 +64,12 @@ public sealed record LightBakeFile(
     IReadOnlyList<(int LightKey, int Channel)> Channels, LightBakeReport Report)
 {
     public const uint Magic = 0x4B41424C; // "LBAK"
-    public const int Version = 2;
+    public const int Version = 3;
 
-    /// <summary>The oldest version <see cref="Read"/> takes. Version 1 has no transfer and no chunk channels, and always has a plain light.</summary>
+    /// <summary>
+    /// The oldest version <see cref="Read"/> takes. Version 1 has no transfer and no chunk channels, and always has a plain
+    /// light. Versions 1 and 2 have no packing byte, and their pages are Brotli.
+    /// </summary>
     public const int OldestVersion = 1;
 
     // magic 4, version 4, four hashes 32, quality 1.
@@ -78,16 +91,20 @@ public sealed record LightBakeFile(
     /// </summary>
     public IReadOnlyList<(ulong LightHash, int Channel)> ChunkChannels { get; init; } = [];
 
-    /// <summary>The file as bytes: an uncompressed header, then the rest with each page's pixels Brotli-compressed.</summary>
-    public byte[] ToBytes()
+    /// <summary>
+    /// The file as bytes: an uncompressed header, the packing, then the rest with each page's pixels compressed as
+    /// <paramref name="packing"/> says.
+    /// </summary>
+    public byte[] ToBytes(LightBakePacking packing = LightBakePacking.Brotli)
     {
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
         {
             WriteHeader(writer);
+            writer.Write((byte)packing);
             WriteList(writer, Draws, WriteDraw);
             writer.Write(PresentFlags());
-            WriteImages(writer);
+            WriteImages(writer, packing);
             WriteList(writer, Channels, (w, c) =>
             {
                 w.Write(c.LightKey);
@@ -146,23 +163,23 @@ public sealed record LightBakeFile(
     }
 
     // The pages and the probe volume, in the order the flags name them.
-    private void WriteImages(BinaryWriter writer)
+    private void WriteImages(BinaryWriter writer, LightBakePacking packing)
     {
         if (Irradiance is not null && Direction is not null)
         {
-            WritePages(writer, Irradiance);
-            WritePages(writer, Direction);
+            WritePages(writer, Irradiance, packing);
+            WritePages(writer, Direction, packing);
         }
 
-        WritePages(writer, Mask);
+        WritePages(writer, Mask, packing);
         if (ProbeIrradiance is not null)
         {
-            WritePage(writer, ProbeIrradiance);
+            WritePage(writer, ProbeIrradiance, packing);
         }
 
         if (ProbeDepth is not null)
         {
-            WritePage(writer, ProbeDepth);
+            WritePage(writer, ProbeDepth, packing);
         }
 
         if (Probes is { } probes)
@@ -172,11 +189,11 @@ public sealed record LightBakeFile(
 
         if (Transfer is { } transfer)
         {
-            WritePage(writer, transfer.SkyRed);
-            WritePage(writer, transfer.SkyGreen);
-            WritePage(writer, transfer.SkyBlue);
-            WritePage(writer, transfer.Sun);
-            WritePage(writer, transfer.SunTint);
+            WritePage(writer, transfer.SkyRed, packing);
+            WritePage(writer, transfer.SkyGreen, packing);
+            WritePage(writer, transfer.SkyBlue, packing);
+            WritePage(writer, transfer.Sun, packing);
+            WritePage(writer, transfer.SunTint, packing);
         }
     }
 
@@ -214,16 +231,17 @@ public sealed record LightBakeFile(
     private static LightBakeFile ReadFile(BinaryReader reader, MemoryStream stream)
     {
         var (inputs, quality, version) = ReadHeader(reader);
+        var packing = version >= 3 ? ReadPacking(reader) : LightBakePacking.Brotli;
         var draws = ReadList(reader, stream, 28, "draws", ReadDraw);
-        var (present, irradiance, direction, mask) = ReadLightmapPages(reader, stream, version);
+        var (present, irradiance, direction, mask) = ReadLightmapPages(reader, stream, version, packing);
         var probeIrradiance = (present & HasProbeIrradiance) != 0
-            ? ReadPage(reader, stream, BakedProbeAtlas.IrradianceAtlasSize, "probe irradiance atlas")
+            ? ReadPage(reader, stream, packing, BakedProbeAtlas.IrradianceAtlasSize, "probe irradiance atlas")
             : null;
         var probeDepth = (present & HasProbeDepth) != 0
-            ? ReadPage(reader, stream, BakedProbeAtlas.DepthAtlasSize, "probe depth atlas")
+            ? ReadPage(reader, stream, packing, BakedProbeAtlas.DepthAtlasSize, "probe depth atlas")
             : null;
         var probes = (present & HasProbes) != 0 ? ReadProbes(reader) : (ProbeVolumeSettings?)null;
-        var transfer = (present & HasTransfer) != 0 ? ReadTransfer(reader, stream) : null;
+        var transfer = (present & HasTransfer) != 0 ? ReadTransfer(reader, stream, packing) : null;
         var channels = ReadList(reader, stream, 8, "channels", r => (r.ReadInt32(), r.ReadInt32()));
         var chunkChannels = version >= 2
             ? ReadList(reader, stream, 12, "chunk channels", r => (r.ReadUInt64(), r.ReadInt32()))
@@ -253,18 +271,18 @@ public sealed record LightBakeFile(
     // Version 1 has the flags after the mask pages and always has a plain light. Version 2 has them first, as whether
     // the irradiance and direction pages follow depends on them.
     private static (byte Present, List<LightBakePage>? Irradiance, List<LightBakePage>? Direction, List<LightBakePage> Mask)
-        ReadLightmapPages(BinaryReader reader, MemoryStream stream, int version)
+        ReadLightmapPages(BinaryReader reader, MemoryStream stream, int version, LightBakePacking packing)
     {
         byte present = version >= 2 ? reader.ReadByte() : (byte)0;
         List<LightBakePage>? irradiance = null;
         List<LightBakePage>? direction = null;
         if (version < 2 || (present & HasPlainLight) != 0)
         {
-            irradiance = ReadPages(reader, stream);
-            direction = ReadPages(reader, stream);
+            irradiance = ReadPages(reader, stream, packing);
+            direction = ReadPages(reader, stream, packing);
         }
 
-        var mask = ReadPages(reader, stream);
+        var mask = ReadPages(reader, stream, packing);
         if (version < 2)
         {
             present = reader.ReadByte();
@@ -280,13 +298,21 @@ public sealed record LightBakeFile(
         return new ProbeVolumeSettings(min, max, reader.ReadSingle());
     }
 
-    private static LightBakeTransfer ReadTransfer(BinaryReader reader, MemoryStream stream)
+    private static LightBakeTransfer ReadTransfer(BinaryReader reader, MemoryStream stream, LightBakePacking packing)
     {
-        const string what = "transfer page";
-        return new LightBakeTransfer(
-            ReadPage(reader, stream, LightmapLayout.PageSize, what), ReadPage(reader, stream, LightmapLayout.PageSize, what),
-            ReadPage(reader, stream, LightmapLayout.PageSize, what), ReadPage(reader, stream, LightmapLayout.PageSize, what),
-            ReadPage(reader, stream, LightmapLayout.PageSize, what));
+        LightBakePage Next() => ReadPage(reader, stream, packing, LightmapLayout.PageSize, "transfer page");
+        return new LightBakeTransfer(Next(), Next(), Next(), Next(), Next());
+    }
+
+    private static LightBakePacking ReadPacking(BinaryReader reader)
+    {
+        var packing = reader.ReadByte();
+        if (!Enum.IsDefined((LightBakePacking)packing))
+        {
+            throw new InvalidDataException($"The .lightbake packing is wrong: found {packing}, expected 0 (Brotli) or 1 (Deflate).");
+        }
+
+        return (LightBakePacking)packing;
     }
 
     /// <summary>Reads only the header, so a freshness check never inflates a page. Throws like <see cref="Read"/> for a wrong magic or version.</summary>
@@ -322,7 +348,7 @@ public sealed record LightBakeFile(
         if (version < OldestVersion || version > Version)
         {
             throw new InvalidDataException(
-                $"The .lightbake version is wrong: found {version}, but this reads versions {OldestVersion} and {Version}.");
+                $"The .lightbake version is wrong: found {version}, but this reads versions {OldestVersion} to {Version}.");
         }
 
         var inputs = new BakeInputs(reader.ReadUInt64(), reader.ReadUInt64(), reader.ReadUInt64(), reader.ReadUInt64());
@@ -335,13 +361,13 @@ public sealed record LightBakeFile(
         return (inputs, (BakeQuality)quality, version);
     }
 
-    private static void WritePages(BinaryWriter writer, IReadOnlyList<LightBakePage> pages)
+    private static void WritePages(BinaryWriter writer, IReadOnlyList<LightBakePage> pages, LightBakePacking packing)
     {
-        WriteList(writer, pages, WritePage);
+        WriteList(writer, pages, (w, page) => WritePage(w, page, packing));
     }
 
-    private static List<LightBakePage> ReadPages(BinaryReader reader, MemoryStream stream)
+    private static List<LightBakePage> ReadPages(BinaryReader reader, MemoryStream stream, LightBakePacking packing)
     {
-        return ReadList(reader, stream, 17, "pages", r => ReadPage(r, stream, LightmapLayout.PageSize, "lightmap page"));
+        return ReadList(reader, stream, 17, "pages", r => ReadPage(r, stream, packing, LightmapLayout.PageSize, "lightmap page"));
     }
 }
