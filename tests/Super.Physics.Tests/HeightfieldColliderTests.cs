@@ -162,6 +162,18 @@ public class HeightfieldColliderTests
     }
 
     [Fact]
+    public void A_height_field_cannot_be_a_trigger()
+    {
+        var (world, physics) = Make();
+        var ground = Ground(world, Hills, 0, 0);
+        world.Add(ground, new Trigger());
+
+        var error = Assert.Throws<InvalidOperationException>(() => physics.Step(Tick));
+
+        Assert.Equal($"A height-field collider can't be a trigger: remove the Trigger from entity {ground.Id}.", error.Message);
+    }
+
+    [Fact]
     public void A_height_field_on_a_dynamic_or_kinematic_body_is_refused()
     {
         foreach (var body in new Body?[] { null, Body.Kinematic, Body.Dynamic() })

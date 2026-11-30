@@ -6,12 +6,17 @@ namespace Super.Physics;
 internal static class BodySetup
 {
     /// <summary>Checks the entity's collider and body, saying what to fix when they can't be built.</summary>
-    public static void Check(Entity entity, Collider collider, Body body)
+    public static void Check(Entity entity, Collider collider, Body body, bool trigger = false)
     {
         ColliderShapes.Check($"Entity {entity.Id}'s Collider", collider);
         if (collider.Shape == ColliderShape.Heightfield && body.Kind != BodyKind.Static)
         {
             throw new InvalidOperationException($"A height-field collider can only be static: add Body.Static to entity {entity.Id}.");
+        }
+
+        if (collider.Shape == ColliderShape.Heightfield && trigger)
+        {
+            throw new InvalidOperationException($"A height-field collider can't be a trigger: remove the Trigger from entity {entity.Id}.");
         }
 
         CheckBody(entity, body);
