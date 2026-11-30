@@ -27,6 +27,11 @@ internal sealed class SceneStores
             return;
         }
 
+        if (OperatingSystem.IsBrowser())
+        {
+            throw NoVulkanInBrowser();
+        }
+
         var context = new VulkanContext(options);
         context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
@@ -46,6 +51,13 @@ internal sealed class SceneStores
                 AfterRecorded: used => Retired.AfterRecording.FreedOthers.Add(used)));
         }
     }
+
+    /// <summary>
+    /// Why a browser can't make a Vulkan renderer. The constructor checks for the browser where Vulkan is made, as a
+    /// browser build knows the answer at build time and its trimmer then drops Vulkan.
+    /// </summary>
+    private static PlatformNotSupportedException NoVulkanInBrowser() => new(
+        "A browser has no Vulkan. Make the renderer with RendererSurface.Canvas(), which draws through WebGPU.");
 
     /// <summary>What only Vulkan has, such as the context, for baking, tracing and FSR, or null on another backend.</summary>
     public VulkanParts? Vulkan { get; }
