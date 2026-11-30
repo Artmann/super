@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Links the published pages into the gallery, as the cooker links its store to its cache. -->
+    <Compile Include="..\..\src\Super.Cook\HardLink.cs" Link="HardLink.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="gallery.html" LogicalName="gallery.html" />
   </ItemGroup>
 
