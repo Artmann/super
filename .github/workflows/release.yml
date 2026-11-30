@@ -93,7 +93,7 @@ jobs:
       - name: Build Jolt for the browser
         shell: pwsh
         run: |
-          dotnet workload install wasm-tools
+          dotnet workload install wasm-tools --skip-manifest-update
           ./third_party/joltc/build.ps1
 
       - name: Pack
