@@ -14,3 +14,6 @@ examples/Crypt/content/textures/
 
 # Jolt built for the browser by third_party/joltc/build.ps1.
 third_party/joltc/lib/
+
+# What tools/Super.WebExamples and browser publishes write.
+publish/
