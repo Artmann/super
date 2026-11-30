@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Rendition;
 using Super.Ui;
 
@@ -141,6 +142,34 @@ internal static class ItemReads
         }
 
         return File.ReadAllBytes(path);
+    }
+
+    /// <summary>
+    /// The SHA-256, as lowercase hex, of a surface shader's desktop SPIR-V, for the bake ids of the draws that use it.
+    /// </summary>
+    internal static string ShaderHash(string name) => ShaderHash(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+
+    /// <summary>
+    /// The SHA-256 of a surface shader's desktop SPIR-V, from <paramref name="folder"/>'s <c>shaders</c>. The browser
+    /// has no desktop build, so Shaders.targets writes its hash beside the web build, in
+    /// <c>shaders/web/name.frag.spv.sha256</c>, and a bake made on the desktop has the same ids in the browser.
+    /// </summary>
+    internal static string ShaderHash(string name, string folder, bool web)
+    {
+        if (!web)
+        {
+            return Convert.ToHexStringLower(SHA256.HashData(LoadShader(name, folder, web: false)));
+        }
+
+        string path = Path.Combine(folder, "shaders", "web", name + ".frag.spv.sha256");
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException(
+                $"Could not find the hash of the shader {name}: expected {path}. The build writes it when it compiles Shaders/{name}.frag for the web.",
+                path);
+        }
+
+        return File.ReadAllText(path).Trim().ToLowerInvariant();
     }
 
     /// <summary>Reads a photographed sky's faces.</summary>
