@@ -10,6 +10,11 @@ public sealed class ViewShaderInputs
     private readonly (TextureRef? Texture, ShaderFrameTexture? Writable)[] _textures =
         new (TextureRef?, ShaderFrameTexture?)[FrameShaderInputs.MaxTextures];
 
+    private readonly List<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> _compute = [];
+
+    internal ReadOnlySpan<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> Compute =>
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_compute);
+
     internal ReadOnlySpan<Vector4> Values => _values;
     internal ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> Textures => _textures;
 
@@ -38,9 +43,24 @@ public sealed class ViewShaderInputs
         _textures[slot] = (null, texture);
     }
 
+    /// <summary>Queues a compute shader from the Shaders folder against a writable frame texture slot.</summary>
+    public void Dispatch(string shader, int slot, ComputeGroups groups, Vector4 parameters = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(shader);
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, _textures.Length);
+        if (_compute.Count == FrameComputeDispatch.MaxPerFrame)
+        {
+            throw new InvalidOperationException($"At most {FrameComputeDispatch.MaxPerFrame} compute dispatches fit in a frame.");
+        }
+
+        _compute.Add((shader, slot, groups, parameters));
+    }
+
     internal void Clear()
     {
         Array.Clear(_values);
         Array.Clear(_textures);
+        _compute.Clear();
     }
 }

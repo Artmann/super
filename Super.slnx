@@ -18,6 +18,7 @@
     <Project Path="examples/Bricks/Bricks.csproj" />
     <Project Path="examples/Cannonball/Cannonball.csproj" />
     <Project Path="examples/ColorCube/ColorCube.csproj" />
+    <Project Path="examples/ComputeGrid/ComputeGrid.csproj" />
     <Project Path="examples/Courtyard/Courtyard.csproj" />
     <Project Path="examples/Crafting/Crafting.csproj" />
     <Project Path="examples/Crypt/Crypt.csproj" />

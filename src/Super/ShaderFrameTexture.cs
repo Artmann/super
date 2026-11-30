@@ -9,10 +9,16 @@ public sealed class ShaderFrameTexture
     private int _firstRow;
     private int _rows;
 
-    public ShaderFrameTexture(int width, int height, TextureKind kind = TextureKind.Linear)
+    public ShaderFrameTexture(int width, int height, TextureKind kind = TextureKind.Linear, bool computeWritable = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (computeWritable && kind != TextureKind.Linear)
+        {
+            throw new ArgumentException("Compute textures are linear RGBA8.", nameof(kind));
+        }
+
+        ComputeWritable = computeWritable;
         Width = width;
         Height = height;
         Kind = kind;
@@ -22,6 +28,7 @@ public sealed class ShaderFrameTexture
     public int Width { get; }
     public int Height { get; }
     public TextureKind Kind { get; }
+    public bool ComputeWritable { get; }
     internal byte[] Pixels { get; }
     internal long Version { get; private set; }
 

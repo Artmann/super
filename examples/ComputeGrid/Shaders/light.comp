@@ -1,0 +1,41 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "game_compute.glsl"
+
+layout(local_size_x = 64) in;
+
+const int Side = 32;
+shared uint walls[Side * Side];
+
+bool blocked(ivec2 cell, vec2 light) {
+    vec2 offset = vec2(cell) - light;
+    int steps = int(ceil(max(abs(offset.x), abs(offset.y))));
+    for (int i = 1; i < steps; i++) {
+        ivec2 probe = ivec2(round(light + offset * (float(i) / float(steps))));
+        if (walls[probe.y * Side + probe.x] != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void main() {
+    // Read the walls before any invocation updates the image. One workgroup owns the whole grid.
+    int lane = int(gl_LocalInvocationIndex);
+    for (int i = lane; i < Side * Side; i += 64) {
+        walls[i] = uint(imageLoad(outputImage, ivec2(i % Side, i / Side)).a > 0.5);
+    }
+    barrier();
+
+    vec2 light = computeParameters.value.xy;
+    for (int i = lane; i < Side * Side; i += 64) {
+        ivec2 cell = ivec2(i % Side, i / Side);
+        float strength = 1.0 / (1.0 + 0.026 * dot(vec2(cell) - light, vec2(cell) - light));
+        vec3 floorColor = vec3(0.017, 0.029, 0.055);
+        if (!blocked(cell, light)) {
+            floorColor += vec3(0.08, 0.48, 1.0) * strength;
+        }
+        vec3 color = walls[i] == 0 ? floorColor : vec3(0.26, 0.18, 0.31);
+        imageStore(outputImage, cell, vec4(color, float(walls[i])));
+    }
+}
