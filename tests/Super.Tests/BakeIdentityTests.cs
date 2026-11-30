@@ -190,22 +190,22 @@ public class BakeIdentityTests
     [Fact]
     public void Editing_a_code_mesh_shader_changes_its_identity()
     {
-        ulong Id(byte[] spirv)
+        ulong Id(string hash)
         {
             var content = Fresh();
-            content.Store.Identities.ShaderBytes = name =>
+            content.Store.Identities.ShaderHash = name =>
             {
                 Assert.Equal("glow", name);
-                return spirv;
+                return hash;
             };
             var model = content.Mesh(Mesh(Triangle, new Surface { Shader = new SurfaceShader(content.Shader("glow")) }), isStatic: true);
             return IdOf(content, model, InChunk);
         }
 
-        ulong before = Id([1, 2, 3, 4]);
+        ulong before = Id("aa");
 
-        Assert.Equal(before, Id([1, 2, 3, 4]));
-        Assert.NotEqual(before, Id([1, 2, 3, 5]));
+        Assert.Equal(before, Id("aa"));
+        Assert.NotEqual(before, Id("ab"));
     }
 
     [Fact]
@@ -225,10 +225,10 @@ public class BakeIdentityTests
     {
         using var folder = new CookedModelFolder();
         folder.Write(texture: [1, 2, 3], shader: "glow");
-        ulong before = folder.IdentityOf(shaderBytes: [9, 9]);
+        ulong before = folder.IdentityOf(shaderHash: "99");
 
-        Assert.Equal(before, folder.IdentityOf(shaderBytes: [9, 9]));
-        Assert.NotEqual(before, folder.IdentityOf(shaderBytes: [9, 8]));
+        Assert.Equal(before, folder.IdentityOf(shaderHash: "99"));
+        Assert.NotEqual(before, folder.IdentityOf(shaderHash: "98"));
     }
 
     [Fact]
@@ -281,10 +281,10 @@ public class BakeIdentityTests
             }));
         }
 
-        public ulong IdentityOf(byte[]? shaderBytes = null)
+        public ulong IdentityOf(string? shaderHash = null)
         {
             var content = new Content(new CookedFolder(_folder));
-            content.Store.Identities.ShaderBytes = _ => shaderBytes ?? [7];
+            content.Store.Identities.ShaderHash = _ => shaderHash ?? "77";
             return content.Store.IdentityOf(content.Model("hero.glb"));
         }
 

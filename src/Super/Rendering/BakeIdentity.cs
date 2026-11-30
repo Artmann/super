@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Security.Cryptography;
 using Rendition;
 
 namespace Super;
@@ -83,7 +82,7 @@ internal static class BakeIdentity
     /// What a model is, as a stable hash: a built-in shape's name, a cooked file's hash, or everything a mesh made in
     /// code is drawn with: its vertices, indices, surface, textures and shader.
     /// </summary>
-    public static ulong Model(ModelRef model, IReadOnlyList<object> items, IContentFiles files, Func<string, byte[]> shaderBytes)
+    public static ulong Model(ModelRef model, IReadOnlyList<object> items, IContentFiles files, Func<string, string> shaderHash)
     {
         var hasher = new StableHasher();
         if (model.IsBuiltIn)
@@ -95,11 +94,11 @@ internal static class BakeIdentity
         {
             case string name:
                 hasher.Add(1).Add(files.HashOf(name));
-                AddCookedReferences(hasher, name, files, shaderBytes);
+                AddCookedReferences(hasher, name, files, shaderHash);
                 return hasher.Finish();
             case GeneratedMesh mesh:
                 hasher.Add(2);
-                AddMesh(hasher, mesh, items, shaderBytes);
+                AddMesh(hasher, mesh, items, shaderHash);
                 return hasher.Finish();
             default:
                 throw new InvalidOperationException($"Item {model.Index} is not a model, so it can't be drawn static.");
@@ -107,10 +106,10 @@ internal static class BakeIdentity
     }
 
     /// <summary>
-    /// What a cooked model names rather than holds: the contents of each surface shader (its compiled bytes) and the
+    /// What a cooked model names rather than holds: the contents of each surface shader (the hash of its compiled desktop bytes) and the
     /// hash of each texture those shaders read. The model's own file hash already covers the textures it points to by hash.
     /// </summary>
-    private static void AddCookedReferences(StableHasher hasher, string name, IContentFiles files, Func<string, byte[]> shaderBytes)
+    private static void AddCookedReferences(StableHasher hasher, string name, IContentFiles files, Func<string, string> shaderHash)
     {
         ModelData data;
         using (var stream = files.Open(name))
@@ -123,7 +122,7 @@ internal static class BakeIdentity
         hasher.Add(shaders.Length);
         foreach (var shader in shaders)
         {
-            hasher.Add(shader.Name).Add(HashBytes(shaderBytes(shader.Name)));
+            hasher.Add(shader.Name).Add(shaderHash(shader.Name));
             hasher.Add(shader.Textures.Length);
             foreach (string texture in shader.Textures)
             {
@@ -132,13 +131,11 @@ internal static class BakeIdentity
         }
     }
 
-    private static string HashBytes(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
-
-    private static void AddMesh(StableHasher hasher, GeneratedMesh mesh, IReadOnlyList<object> items, Func<string, byte[]> shaderBytes)
+    private static void AddMesh(StableHasher hasher, GeneratedMesh mesh, IReadOnlyList<object> items, Func<string, string> shaderHash)
     {
         AddGeometry(hasher, mesh);
         AddSurfaceValues(hasher, mesh.Surface, items);
-        AddShaderInputs(hasher, mesh.Surface, items, shaderBytes);
+        AddShaderInputs(hasher, mesh.Surface, items, shaderHash);
         AddLaterLooks(hasher, mesh.Surface, items);
     }
 
@@ -191,13 +188,13 @@ internal static class BakeIdentity
         hasher.Add(surface.Subsurface.Radius).Add(surface.Subsurface.Color).Add(surface.Subsurface.Transmission);
     }
 
-    // The surface shader, by its compiled bytes, and the parameters, textures and texture arrays it reads.
-    private static void AddShaderInputs(StableHasher hasher, Surface surface, IReadOnlyList<object> items, Func<string, byte[]> shaderBytes)
+    // The surface shader, by the hash of its compiled desktop bytes, and the parameters, textures and texture arrays it reads.
+    private static void AddShaderInputs(StableHasher hasher, Surface surface, IReadOnlyList<object> items, Func<string, string> shaderHash)
     {
         if (surface.Shader is { } shader)
         {
             string shaderName = ((ShaderItem)items[shader.Fragment.Index - 1]).Name;
-            hasher.Add(1).Add(shaderName).Add(HashBytes(shaderBytes(shaderName)));
+            hasher.Add(1).Add(shaderName).Add(shaderHash(shaderName));
         }
         else
         {

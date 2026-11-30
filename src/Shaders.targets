@@ -193,16 +193,38 @@
   -->
   <Target Name="IncludeWebShaders"
           BeforeTargets="AssignTargetPaths"
-          DependsOnTargets="CompileWebShaders"
+          DependsOnTargets="CompileWebShaders;HashDesktopShaders"
           Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
       <_WebShaderFile Include="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')" />
       <_WebShaderFile Include="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
+      <_WebShaderFile Include="@(_DesktopShaderHash->'$(WebShaderOutputDir)%(Filename)%(Extension).sha256')" />
       <None Include="@(_WebShaderFile)"
             Link="shaders\web\%(_WebShaderFile.Filename)%(_WebShaderFile.Extension)"
             CopyToOutputDirectory="PreserveNewest"
             Visible="false" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    A static draw's bake id holds the hash of its surface shader's desktop SPIR-V (BakeIdentity), and the browser has
+    only the web build, so each fragment shader's hash is written beside it, as web\name.frag.spv.sha256. A bake made
+    on the desktop then has the same ids in the browser.
+  -->
+  <Target Name="HashDesktopShaders"
+          DependsOnTargets="CompileShaders;SelectWebShaders"
+          Condition="'$(SuperWebShaders)' == 'true'">
+    <ItemGroup>
+      <_DesktopFragment Include="@(WebShader->'$(ShaderOutputDir)%(Filename)%(Extension).spv')" Condition="'%(Extension)' == '.frag'" />
+    </ItemGroup>
+    <GetFileHash Files="@(_DesktopFragment)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DesktopShaderHash" />
+    </GetFileHash>
+    <MakeDir Directories="$(WebShaderOutputDir)" />
+    <WriteLinesToFile File="$(WebShaderOutputDir)%(_DesktopShaderHash.Filename)%(_DesktopShaderHash.Extension).sha256"
+                      Lines="%(_DesktopShaderHash.FileHash)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
   </Target>
 
   <!--

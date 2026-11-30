@@ -9,15 +9,15 @@ internal sealed class ModelIdentities
     private readonly Dictionary<int, ulong> _identities = [];
     private readonly HashSet<int> _dynamicMeshes = [];
 
-    /// <summary>Reads a surface shader's SPIR-V by name, for the bake identities of models that use it. Tests swap it.</summary>
-    public Func<string, byte[]> ShaderBytes { get; set; } = ItemReads.LoadShader;
+    /// <summary>A surface shader's hash by name, for the bake identities of models that use it. Tests swap it.</summary>
+    public Func<string, string> ShaderHash { get; set; } = ItemReads.ShaderHash;
 
     /// <summary>The model's hash, worked out the first time it's asked for and kept until the model is let go.</summary>
     public ulong Of(ModelRef model, IReadOnlyList<object> items, IContentFiles files)
     {
         if (!_identities.TryGetValue(model.Index, out ulong identity))
         {
-            identity = BakeIdentity.Model(model, items, files, ShaderBytes);
+            identity = BakeIdentity.Model(model, items, files, ShaderHash);
             _identities[model.Index] = identity;
         }
 

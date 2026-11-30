@@ -6148,9 +6148,13 @@ it until the model is unloaded or the content reloads. It starts with a kind:
   generated one by its size, pixels, kind and normal-map flag), the shader's name and the
   SHA-256 of its SPIR-V, parameters, shader textures and array layers.
 
-A shader's SPIR-V comes from `ModelIdentities.ShaderBytes`, which is `ItemReads.LoadShader` (the
-`shaders` folder beside the program) unless a test swaps it, so editing a shader changes the
-ids of every static draw that uses it. A game that draws nothing static never hashes a model.
+A shader's hash comes from `ModelIdentities.ShaderHash`, which is `ItemReads.ShaderHash` unless a
+test swaps it, so editing a shader changes the ids of every static draw that uses it. On the
+desktop it hashes the SPIR-V in the `shaders` folder beside the program. The browser has only the
+web build, whose bytes differ, so `Shaders.targets` (`HashDesktopShaders`) writes each fragment
+shader's desktop hash beside it as `shaders/web/name.frag.spv.sha256`, and the browser reads that:
+a bake made on the desktop has the same ids there and is drawn rather than seen as stale. A game
+that draws nothing static never hashes a model.
 
 A mesh made in code gets its lightmap UVs once, in `Content.Mesh(mesh, isStatic: true)`, through
 `GeneratedMesh.WithLightmapUvs`, before it's added. The stored mesh is then both what the window
