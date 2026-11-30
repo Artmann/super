@@ -7,7 +7,7 @@ namespace Super;
 /// renderer the game's graphics settings as they are now, and renders the frame, or captures it for a screenshot or a
 /// video.
 /// </summary>
-internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hidden)
+internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize, SceneRenderer scene, bool hidden)
 {
     /// <summary>Anti-aliasing builds up over several frames, so a screenshot waits for it to settle.</summary>
     private const int ScreenshotSettleFrames = 48;
@@ -36,6 +36,18 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
     /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
     public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false)
     {
+        float time = PlayForShot(host, ticks);
+        host.Capture.Screenshot(path, neutralLut);
+        Show(host, time);
+        return scene.Renderer.ValidationErrors;
+    }
+
+    /// <summary>
+    /// Plays the given number of ticks and renders on until the picture has settled, so the last frame rendered is the
+    /// shot. Returns the frame's time. A browser reads the shot from its canvas; <see cref="Screenshot"/> saves it.
+    /// </summary>
+    public float PlayForShot(GameLoop host, long ticks)
+    {
         // Nobody sees any frame of this run, and the count of frames, not the time, decides what the shot shows.
         _takingShot = true;
         PlayTo(host, ticks);
@@ -48,10 +60,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
         // probe each holds a picture taken in the settled light.
         Settle(host, time, scene.Renderer.Reflections.Count);
         MeasureForStats(host, time);
-
-        host.Capture.Screenshot(path, neutralLut);
-        Show(host, time);
-        return scene.Renderer.ValidationErrors;
+        return time;
     }
 
     /// <summary>
@@ -93,7 +102,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
 
     public void PlayTo(GameLoop host, long ticks)
     {
-        var (width, height) = window.FramebufferSize();
+        var (width, height) = framebufferSize();
 
         // The last stretch is rendered as it plays, so changes during play, such as a
         // recolored material, go through the GPU under validation rather than being skipped.
@@ -117,7 +126,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
 
     private void Settle(GameLoop host, float time, int frames)
     {
-        var (width, height) = window.FramebufferSize();
+        var (width, height) = framebufferSize();
         for (int i = 0; i < frames; i++)
         {
             Render(host, width, height, time);
@@ -136,7 +145,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
             return;
         }
 
-        var (width, height) = window.FramebufferSize();
+        var (width, height) = framebufferSize();
         int frames = ExtraSettleFrames(() => scene.Renderer.ProbesSettled, () => Render(host, width, height, time), ScreenshotProbeFrames);
         if (frames == ScreenshotProbeFrames && !scene.Renderer.ProbesSettled)
         {
@@ -186,7 +195,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
     /// <summary>Runs the game's Draw with the interface laid out for the window as it is now.</summary>
     public void Draw(GameLoop host, float blend)
     {
-        (host.ScreenWidth, host.ScreenHeight) = window.FramebufferSize();
+        (host.ScreenWidth, host.ScreenHeight) = framebufferSize();
         host.Draw(blend);
     }
 
@@ -196,7 +205,7 @@ internal sealed class WindowFrames(OsWindow window, SceneRenderer scene, bool hi
     /// </summary>
     public void Show(GameLoop host, float time)
     {
-        var (width, height) = window.FramebufferSize();
+        var (width, height) = framebufferSize();
         bool measured = Stats.Begin(host.Stats);
 
         // A minimized window has no pixels to read.

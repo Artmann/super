@@ -39,7 +39,7 @@ internal sealed class GameWindow : IDisposable
             // A window someone looks at, run from source, swaps in shaders as they are saved; see WindowPlay.
             LiveShaders = !hidden && ShaderWatch.CanWatch(ShaderWatch.DefaultFolder),
         });
-        _frames = new WindowFrames(_window, _scene, hidden);
+        _frames = new WindowFrames(_window.FramebufferSize, _scene, hidden);
         _hidden = hidden;
     }
 

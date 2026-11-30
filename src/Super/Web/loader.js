@@ -9,10 +9,20 @@ const loading = document.getElementById('loading');
 const message = document.getElementById('message');
 const fill = document.getElementById('fill');
 
-// Read by the page, not the game: ?frames=timer drives frames from a timer, which a hidden tab needs.
-const pageOptions = new Set(['frames']);
+// Read by the page, not the game: ?frames=timer drives frames from a timer, which a hidden tab needs, and
+// ?shot=/path&ticks=60 plays 60 ticks, then posts the canvas as a PNG to /path instead of playing on.
 const query = new URLSearchParams(location.search);
 const useTimer = query.get('frames') === 'timer';
+const shot = query.get('shot');
+const pageOptions = new Set(shot === null ? ['frames', 'size'] : ['frames', 'size', 'shot', 'ticks']);
+
+// ?size=640x360 holds the canvas at that many of its own pixels instead of filling the page, as --size does a window.
+const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
+if (size) {
+  const scale = window.devicePixelRatio || 1;
+  canvas.style.width = `${Number(size[1]) / scale}px`;
+  canvas.style.height = `${Number(size[2]) / scale}px`;
+}
 
 // For measuring from the console or a test: frames run, and the average time .NET spent in each.
 const stats = { frames: 0, frameMs: 0 };
@@ -26,6 +36,11 @@ function fail(error) {
   message.textContent = String(error?.message ?? error);
   loading.classList.remove('done');
   loading.classList.add('failed');
+
+  // Whoever waits for the shot gets the reason instead of waiting on.
+  if (shot !== null) {
+    fetch(shot, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
+  }
 }
 
 // ?seed=3&log-input becomes --seed 3 --log-input.
@@ -205,6 +220,11 @@ function start(exports) {
     pad.Polled(true, bits, trigger(6), trigger(7));
   };
 
+  if (shot !== null) {
+    takeShot(web, shot, Number(query.get('ticks') ?? 0));
+    return;
+  }
+
   const frame = time => {
     if (failed) {
       return;
@@ -234,6 +254,28 @@ function start(exports) {
   } else {
     requestAnimationFrame(frame);
   }
+}
+
+// Plays the ticks and renders until the picture settles, then posts the canvas as a PNG. The canvas is read in the same
+// task as the frames were rendered, before the browser shows it. A failure posts its message to the path instead.
+function takeShot(web, path, ticks) {
+  try {
+    web.Shot(ticks);
+  } catch (error) {
+    fail(error);
+    return;
+  }
+
+  canvas.toBlob(png => {
+    // WebGPU says what it refused after the fact. A shot with a refusal in it shows less than it should, so it fails.
+    const refused = window.superGpuErrors ?? [];
+    if (refused.length > 0) {
+      fail(new Error(`WebGPU refused ${refused.length} calls. The first: ${refused[0]}`));
+      return;
+    }
+
+    fetch(path, { method: 'POST', body: png, headers: { 'Content-Type': 'image/png' } }).catch(fail);
+  }, 'image/png');
 }
 
 // What the renderer needs from WebGPU beyond the core: filtering float textures, rendering into rg11b10ufloat, the

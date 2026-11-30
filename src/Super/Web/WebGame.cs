@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.DependencyInjection;
+using Rendition;
 
 namespace Super;
 
@@ -73,6 +74,16 @@ internal static class WebGame
             seed, options.TicksPerSecond, services, arguments.UserDataFolder ?? UserDataFolder, Random.Shared.Next(), options.Graphics);
         Game.Prepare(host, arguments, options);
         var input = new DomInput(host.Input, host.Stats) { Log = arguments.LogInput ? Console.Out : null };
-        WebExports.Begin(new BrowserPlay(host), input, new DomGamepad(host.Input));
+        // The canvas gets its real size from the page as the frames start; the renderer follows it.
+        var scene = new SceneRenderer(new RendererOptions
+        {
+            Surface = RendererSurface.Canvas(),
+            Width = Math.Max(1, host.ScreenWidth),
+            Height = Math.Max(1, host.ScreenHeight),
+            ShadowResolution = options.Graphics.Shadowing.ShadowResolution,
+            RenderScale = options.Graphics.Screen.RenderScale,
+            Upscaler = options.Graphics.Screen.Upscaler,
+        });
+        WebExports.Begin(new BrowserPlay(host, scene), input, new DomGamepad(host.Input));
     }
 }

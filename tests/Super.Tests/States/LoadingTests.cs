@@ -241,6 +241,41 @@ public class LoadingTests
         Assert.Equal(["a", "b"], fake.Uploaded.Order());
     }
 
+    /// <summary>
+    /// A browser has one thread, so work handed to the thread pool would never run while a frame waits for it. There
+    /// the work waits unstarted and runs on the main thread when its item's turn comes, inside the upload budget.
+    /// </summary>
+    [Fact]
+    public void Work_left_for_the_main_thread_runs_as_its_items_turn_comes()
+    {
+        var content = new Content(Models()) { Store = { Loading = { Streaming = true, UploadBudget = TimeSpan.FromMilliseconds(2) } } };
+        var clock = new FakeTimeProvider();
+        var prepared = new List<string>();
+        var loader = new ContentLoader<string>(
+            "cube",
+            item =>
+            {
+                prepared.Add((string)item);
+                clock.Advance(TimeSpan.FromMilliseconds(10));
+                return item;
+            },
+            (item, _) => (string)item)
+        {
+            Clock = clock,
+            Start = ContentLoader<string>.OnMainThread,
+        };
+        int a = content.Model("a").Index;
+        int b = content.Model("b").Index;
+
+        loader.Update(content);
+        Assert.Equal(["a"], prepared);
+        Assert.Equal("a", loader.Get(a, content));
+
+        loader.Update(content);
+        Assert.Equal(["a", "b"], prepared);
+        Assert.Equal("b", loader.Get(b, content));
+    }
+
     [Fact]
     public void A_slow_item_does_not_hold_up_the_ones_after_it()
     {

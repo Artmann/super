@@ -47,8 +47,8 @@ internal sealed class ProbeVolume : IDisposable
     private readonly ProbeVolumePasses _passes;
 
     /// <summary>
-    /// Whether this GPU can update the probes. The depth atlas has two channels, which compute shaders
-    /// can only write with shaderStorageImageExtendedFormats. Without it the atlases are still bound, but nothing is
+    /// Whether this GPU can update the probes: whether a compute shader can read and write the depth atlas's two half
+    /// floats, as <see cref="GpuAbilities.HalfFloatPairs"/> says. Without it the atlases are still bound, but nothing is
     /// captured and surfaces use the sky.
     /// </summary>
     public readonly bool Supported;
@@ -60,7 +60,7 @@ internal sealed class ProbeVolume : IDisposable
     public ProbeVolume(GpuDevice device, ViewId sky)
     {
         _device = device;
-        Supported = device.Abilities.StoresHalfFloats;
+        Supported = device.Abilities.HalfFloatPairs is not null;
         _passes = new ProbeVolumePasses(device, sky, Supported);
         Atlases = Placeholder();
     }

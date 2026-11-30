@@ -2,19 +2,26 @@ namespace Super;
 
 /// <summary>
 /// Play in a browser tab, a frame at a time: the page calls <see cref="Frame"/> from each animation frame, and the game
-/// runs the ticks the time since the last one covers, then draws. There is no loop here; the browser owns the frames.
+/// runs the ticks the time since the last one covers, then draws, and renders into the page's canvas when it has a
+/// renderer. There is no loop here; the browser owns the frames.
 /// </summary>
 internal sealed class BrowserPlay
 {
     private readonly GameLoop _host;
     private readonly FixedStepClock _clock;
+    private readonly WindowFrames? _frames;
     private double _last = double.NaN;
+    private double _played;
     private bool _hidden;
 
-    public BrowserPlay(GameLoop host)
+    /// <summary>Plays <paramref name="host"/>, rendering with <paramref name="scene"/>, or only drawing without one.</summary>
+    public BrowserPlay(GameLoop host, SceneRenderer? scene = null)
     {
         _host = host;
         _clock = new FixedStepClock(host.Time.TicksPerSecond);
+
+        // The canvas's size is the one the page last gave, which the interface lays out in.
+        _frames = scene is null ? null : new WindowFrames(() => (host.ScreenWidth, host.ScreenHeight), scene, hidden: false);
 
         // A player can see a loading screen here, so loading may take real time, as in a window.
         host.Content.Store.Loading.Streaming = true;
@@ -36,9 +43,35 @@ internal sealed class BrowserPlay
 
         double elapsed = double.IsNaN(_last) ? 0 : Math.Max(0, (milliseconds - _last) / 1000);
         _last = milliseconds;
+        _played += elapsed;
+        _host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(_host.Graphics.Screen.UploadBudget);
         _host.Step(_clock, elapsed);
-        _host.Draw(_clock.Blend);
+        if (_frames is null)
+        {
+            _host.Draw(_clock.Blend);
+        }
+        else
+        {
+            _frames.Draw(_host, _clock.Blend);
+            _frames.Show(_host, (float)_played);
+        }
+
         Frames++;
+    }
+
+    /// <summary>
+    /// Plays <paramref name="ticks"/> ticks at once and renders until the picture settles, as <c>--screenshot</c> does on
+    /// the desktop, so the canvas holds the same shot. Content loads whole first, as it does for a desktop shot.
+    /// </summary>
+    public void Shot(long ticks)
+    {
+        if (_frames is null)
+        {
+            throw new InvalidOperationException("A shot needs a renderer, and this play has none.");
+        }
+
+        _host.Content.Store.Loading.Streaming = false;
+        _frames.PlayForShot(_host, ticks);
     }
 
     /// <summary>The tab went to the background. Browsers stop its frames; a page on a timer still calls, and gets nothing.</summary>
@@ -51,7 +84,7 @@ internal sealed class BrowserPlay
         _clock.Resume();
     }
 
-    /// <summary>The canvas changed size, in its own pixels, which is what the interface lays out in.</summary>
+    /// <summary>The canvas changed size, in its own pixels, which is what the interface lays out and the scene renders in.</summary>
     public void Resized(int width, int height)
     {
         _host.ScreenWidth = width;

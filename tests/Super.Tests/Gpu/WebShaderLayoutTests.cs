@@ -38,13 +38,32 @@ public class WebShaderLayoutTests
     }
 
     // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
-    // web device asks for. The lighting pass reads every image of the frame at once, and the shaders that draw with a
-    // material bind its 17 textures besides their own.
-    private static readonly HashSet<string> RaisedSampledImages =
-    [
-        "decal.frag", "gbuffer.frag", "lighting.frag", "mirror.frag", "probe_capture.frag", "reflection_capture.frag",
-        "shadow.frag", "transparent.frag",
-    ];
+    // web device asks for. The lighting pass reads every image of the frame at once. The shaders that draw with a
+    // material read fewer of its 17 textures than that, and the layout holds only those they read.
+    private static readonly HashSet<string> RaisedSampledImages = ["lighting.frag"];
+
+    /// <summary>
+    /// The split can number a binding the code never reads the same as one it does. The layout comes from after the
+    /// optimizing, which drops the unread one, so WebGPU never sees two bindings at one number.
+    /// </summary>
+    [Fact]
+    public void No_two_bindings_of_a_web_shader_share_a_number()
+    {
+        var files = WebLayouts();
+        if (files is null)
+        {
+            return;
+        }
+
+        var shared = files
+            .SelectMany(file => ShaderLayout.FromSpirv(File.ReadAllBytes(file)).Bindings
+                .GroupBy(named => (named.Binding.Group, named.Binding.Binding))
+                .Where(group => group.Count() > 1)
+                .Select(group => $"{Path.GetFileName(file)}: {string.Join(", ", group.Select(named => named.Name))} at binding {group.Key.Binding} of group {group.Key.Group}"))
+            .ToList();
+
+        Assert.True(shared.Count == 0, string.Join(Environment.NewLine, shared));
+    }
 
     [Fact]
     public void The_web_layout_splits_an_image_from_its_sampler_and_keeps_both_names()

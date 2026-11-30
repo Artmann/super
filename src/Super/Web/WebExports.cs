@@ -6,7 +6,8 @@ namespace Super;
 /// <summary>
 /// The page's way into the game, and the game's one call out to the page. The page's <c>loader.js</c> calls these with
 /// each animation frame and when the tab hides, shows or resizes; DOM events go through <see cref="DomExports"/> and the
-/// gamepad through <see cref="GamepadExports"/>. These three are the only files that talk to JavaScript.
+/// gamepad through <see cref="GamepadExports"/>. These three are the only files in Super that talk to JavaScript; the
+/// renderer talks to WebGPU through its own, in <c>Rendition.Gpu.Web</c>.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal static partial class WebExports
@@ -38,4 +39,8 @@ internal static partial class WebExports
 
     [JSExport]
     internal static void Resized(int width, int height) => Play.Resized(width, height);
+
+    /// <summary>For the page's <c>?shot=</c>: plays the ticks and leaves the settled picture in the canvas.</summary>
+    [JSExport]
+    internal static void Shot(int ticks) => Play.Shot(ticks);
 }

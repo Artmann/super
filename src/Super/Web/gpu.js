@@ -462,9 +462,20 @@ function overridesFor(shader, values) {
   return constants;
 }
 
+// The fragment stage of a pipeline that draws depth alone into a pass with colour targets. Vulkan lets such a pipeline
+// have no fragment shader; WebGPU only matches it to the pass when it names the targets, which needs a fragment stage.
+// Its targets write nothing, so it needs no outputs either.
+let silentFragment = null;
+
 function renderPipeline(pipeline, layout) {
   const description = pipeline.description;
-  const [vertex, fragment] = pipeline.stages;
+  const [vertex, shaded] = pipeline.stages;
+  let fragment = shaded;
+  if (!fragment && description.targets.length > 0) {
+    silentFragment ??= { module: device.createShaderModule({ label: 'depth only', code: '@fragment fn main() {}' }), overrides: new Set() };
+    fragment = silentFragment;
+  }
+
   const blendOf = blend => blend && {
     color: { srcFactor: blend[0], dstFactor: blend[1], operation: 'add' },
     alpha: { srcFactor: blend[2], dstFactor: blend[3], operation: 'add' },

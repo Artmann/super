@@ -337,7 +337,7 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         var pool = gpu.Context.CreateDescriptorPool(1, new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1));
         try
         {
-            var set = gpu.Context.AllocateSet(pool, device.Bridge.SetLayoutOf(kit.OneTextureGroup));
+            var set = gpu.Context.AllocateSet(pool, device.Bridge.SetLayoutOf(kit.GradeGroup));
 
             Assert.Equal(device.Bridge.Adopt(set), device.Bridge.Adopt(set));
         }
@@ -365,9 +365,10 @@ public sealed class GpuLayerGpuTests(GpuFixture gpu)
         using var source = Target();
         using var target = Target();
         Upload(source, Size, Pattern(Size));
-        using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [kit.OneTextureGroup]);
+        var layout = device.CreateGroupLayout(KitEntries.Textures(["sourceTexture"]));
+        using var pass = new FullscreenPass(device, "bloom_down.frag", [GpuFormat.Rgba8Unorm], layouts: [layout]);
         using var group = new ImageGroup(device, kit.Linear);
-        group.Make(kit.OneTextureGroup, [("sourceTexture", device.Bridge.Adopt(source.View))]);
+        group.Make(layout, [("sourceTexture", device.Bridge.Adopt(source.View))]);
         var view = device.Bridge.Adopt(target.View, target.Image, new GpuExtent(Size, Size));
         long allocated = LayerImages.AllocatedPlaying(gpu.Context, device, commands =>
             pass.Record(commands, [new ColorTarget(view, LoadOp.DontCare, default)], [group.Id], []));

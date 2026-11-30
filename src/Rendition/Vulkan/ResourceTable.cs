@@ -82,8 +82,9 @@ internal sealed class ResourceTable : IDisposable
     /// <summary>
     /// The group a pipeline binds the table through at <paramref name="group"/>. On Vulkan that is the table's own
     /// set. Elsewhere it is a group made the first time a pipeline asks and kept, which binds the materials' buffer and
-    /// the plain defaults by the names the web shaders give them: white for colour, flat for normals, a white array for
-    /// the shader arrays and the toon ramp. A pipeline whose shader declares fewer of them binds only those.
+    /// the plain defaults by the names the web shaders give them: white for colour and for the drawn bake's probe
+    /// atlases, flat for normals, a white array for the shader arrays and the toon ramp. A pipeline whose shader declares
+    /// fewer of them binds only those.
     /// </summary>
     public BindGroupId GroupFor(PipelineId pipeline, int group)
     {
@@ -110,7 +111,7 @@ internal sealed class ResourceTable : IDisposable
         var binds = new List<Bind> { Bind.Buffer("Materials", _materialBuffer) };
         foreach (string name in (string[])["baseColorTexture", "surfaceTexture", "emissiveTexture", "heightTexture", "detailColorTexture",
             "maskTexture", "occlusionTexture", "shaderTexture0", "shaderTexture1", "shaderTexture2", "shaderTexture3",
-            "paperTexture", "imageTexture", "densityTexture"])
+            "paperTexture", "imageTexture", "densityTexture", "bakedIrradianceAtlas", "bakedDepthAtlas"])
         {
             binds.Add(Bind.Image(name, white, _sampler));
         }
