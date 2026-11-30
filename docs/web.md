@@ -240,9 +240,13 @@ its title shows it, and gives it a broken file and checks that it's set aside as
 `BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
 click, and checks that its ambience plays and doesn't break up once the game has loaded.
 
-Two of its tests need no desktop to compare with, so CI runs them on every pull request, on a
-Windows runner with no GPU, where Chrome draws WebGPU in software: Shapes publishes, loads and
-draws, and in a frame it shows "Click to play" until it's clicked. Run them with
+It also checks that Shapes draws in the browser, and that in a frame it shows "Click to play"
+until it's clicked.
+
+CI runs one of its tests on every pull request, on a Windows runner with no GPU: Shapes publishes,
+and its page starts and says which WebGPU features it lacks. Chrome's only WebGPU there is
+SwiftShader, in software, which has none of the storage formats in `texture-formats-tier1` and
+`texture-formats-tier2` that the renderer writes, so no game can draw a frame on it. Run it with
 `--filter "Web=Smoke"`.
 
 `window.superStats` on the page holds the number of times the page has called the game for a

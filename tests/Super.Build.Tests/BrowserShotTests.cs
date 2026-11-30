@@ -25,6 +25,10 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
 
     private static readonly TimeSpan ShotTimeout = TimeSpan.FromMinutes(5);
 
+    // Chrome gives WebGPU through SwiftShader with this, in software. A runner with no GPU has no other adapter, so the
+    // smoke test always uses it and fails the same on a desktop as in CI.
+    private static readonly string[] SoftwareWebGpu = ["--use-webgpu-adapter=swiftshader"];
+
     // How close the browser's picture must come to the desktop's, as the peak signal-to-noise ratio of their colors in
     // decibels. Identical pictures are infinite, and a black canvas against Shapes is about 8.
     [Fact]
@@ -79,12 +83,31 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Shapes publishes, loads and draws in the browser without a desktop to compare with, so CI can run it on a runner
-    /// with no GPU, where Chrome draws WebGPU in software. A canvas that stayed black, or a page that failed, has only a
-    /// colour or two.
+    /// Shapes publishes and its page starts on a runner with no GPU, and says which WebGPU features the renderer lacks
+    /// there rather than waiting on. SwiftShader, Chrome's WebGPU in software, has none of the storage formats in
+    /// <c>texture-formats-tier1</c> and <c>tier2</c> that the renderer's compute passes write, so it can't draw a frame.
     /// </summary>
     [Fact]
     [Trait("Web", "Smoke")]
+    public async Task A_browser_without_the_features_the_renderer_needs_is_told_which()
+    {
+        (string work, string project) = Fresh("Shapes");
+        string web = Path.Combine(work, "web");
+        await Publish(project, web);
+
+        (string type, byte[] body) = await BrowserPost(
+            web, Path.Combine(work, "chrome"), $"index.html?{ShotQuery(Ticks)}", "/shot", SoftwareWebGpu);
+
+        string said = Encoding.UTF8.GetString(body);
+        Assert.Equal("text/plain", type);
+        Assert.Equal("This GPU's WebGPU lacks texture-formats-tier1, texture-formats-tier2, which the game needs.", said);
+    }
+
+    /// <summary>
+    /// Shapes publishes, loads and draws in the browser without a desktop to compare with. A canvas that stayed black,
+    /// or a page that failed, has only a colour or two.
+    /// </summary>
+    [Fact]
     public async Task Shapes_draws_in_the_browser()
     {
         (string work, string project) = Fresh("Shapes");
@@ -102,7 +125,6 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     /// them to the canvas. The game plays behind the cover all the same.
     /// </summary>
     [Fact]
-    [Trait("Web", "Smoke")]
     public async Task A_game_in_a_frame_asks_for_a_click_first()
     {
         (string work, string project) = Fresh("Shapes");
