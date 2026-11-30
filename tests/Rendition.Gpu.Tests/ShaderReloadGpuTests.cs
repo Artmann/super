@@ -104,6 +104,58 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Assert.Equal(0, shared.Renderer.Assets.ReloadShaders(new HashSet<string> { "finish.frag" }));
     }
 
+    [Fact]
+    public void Shared_surface_inputs_change_between_frames_and_return_to_their_defaults()
+    {
+        string compiled = Compile("frame-inputs", "frame_inputs.frag", """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "surface.glsl"
+
+            void main() {
+                Surface surface = materialSurface();
+                surface.emissive = shaderFrameValue(7).rgb + 0.3 * shaderFrameTexture(2, vec2(0.5)).rgb;
+                writeSurface(surface);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(compiled), "frame_inputs.frag");
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = shader },
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+        var draw = assets.CreateDrawItem(vertices, indices, material);
+        var blue = assets.CreateTexture(TextureData.FromPixels(1, 1, TextureKind.Linear, [0, 0, 255, 255]));
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.Emissive);
+        var values = new Vector4[FrameShaderInputs.MaxValues];
+        values[7] = new Vector4(0.45f, 0f, 0f, 0f);
+        TextureHandle?[] textures = [null, null, blue];
+        view.Extras.ShaderInputs = new FrameShaderInputs(values, textures);
+
+        var pixels = TestSky.Capture(gpu, view, [draw], 3, out int width);
+        var powered = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.True(powered.X > powered.Y + 50f && powered.Z > powered.Y + 50f);
+
+        assets.WriteTextureRows(blue, 0, 1, [0, 255, 0, 255]);
+        pixels = TestSky.Capture(gpu, view, [draw], 2, out width);
+        var updated = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.True(updated.Y > updated.Z + 50f);
+
+        view.Extras.ShaderInputs = default;
+        pixels = TestSky.Capture(gpu, view, [draw], 3, out width);
+        var reset = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.InRange(MathF.Abs(reset.X - reset.Y), 0f, 2f);
+        Assert.InRange(MathF.Abs(reset.Z - reset.Y), 0f, 2f);
+        Assert.True(reset.Y > powered.Y + 50f);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
     private static (int R, int G, int B) Middle(GpuFixture gpu, params DrawItem[] draws)
     {
         byte[] pixels = gpu.Renderer.Capture(gpu.View(DebugView.None), draws, out int width, out int height);

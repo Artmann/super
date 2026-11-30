@@ -49,6 +49,23 @@ internal sealed class TextureAssets(
         return stores.Resources.AddTextureArray(texture);
     }
 
+    public void WriteRows(TextureHandle texture, int firstRow, int rows, ReadOnlySpan<byte> bytes)
+    {
+        var textures = stores.Resources.Textures;
+        if (stores.Resources.Defaults.Holds(texture) || !textures.IsLive(texture.Index))
+        {
+            throw new ArgumentException("The texture does not exist or belongs to the renderer.", nameof(texture));
+        }
+
+        var image = textures.TextureAt(texture.Index);
+        if (image.MipCount != 1)
+        {
+            throw new ArgumentException("A writable texture must have one mip level.", nameof(texture));
+        }
+
+        image.WriteRows(firstRow, rows, bytes);
+    }
+
     /// <summary>See <see cref="RendererAssets.DestroyTexture"/>.</summary>
     public void Destroy(TextureHandle texture)
     {
@@ -117,4 +134,12 @@ internal sealed class TextureAssets(
 
         return false;
     }
+}
+
+/// <summary>Updates a texture that a renderer already owns.</summary>
+public static class RendererTextureWrites
+{
+    /// <summary>Queues an update to complete rows of a single-mip texture before the next frame draws.</summary>
+    public static void WriteTextureRows(this RendererAssets assets, TextureHandle texture, int firstRow, int rows, ReadOnlySpan<byte> bytes) =>
+        assets.Textures.WriteRows(texture, firstRow, rows, bytes);
 }

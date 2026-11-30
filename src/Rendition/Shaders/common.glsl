@@ -107,6 +107,8 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     mat4 mirrorViewProjection; // world to the planar reflection's mirrored clip space; see MirrorView.cs
     vec4 mirrorPlane;        // x: the plane's height; y: 1 with a mirror picture; z: the camera's height above it, -1 when orthographic; w: mirror pixels per unit tangent, per metre when orthographic
     vec4 mirrorEye;          // xyz: the mirrored camera; w: the mirror picture's last mip
+    vec4 shaderFrameValues[8]; // Game-defined values shared by the surface shaders.
+    ivec4 shaderFrameTextures; // Indices in the sampled texture table.
 } frame;
 
 // Bits of frame.off. Must match RenderEffects in Types.cs.

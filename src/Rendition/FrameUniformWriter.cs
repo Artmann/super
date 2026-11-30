@@ -86,6 +86,25 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         return castsShadow;
     }
 
+    private void WriteShaderInputs(FrameUniforms* uniforms, FrameShaderInputs inputs)
+    {
+        var values = inputs.Values;
+        var textures = inputs.Textures;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(values.Length, FrameShaderInputs.MaxValues, nameof(inputs));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(textures.Length, FrameShaderInputs.MaxTextures, nameof(inputs));
+
+        uniforms->SurfaceBlock.ShaderValues = default;
+        values.CopyTo(uniforms->SurfaceBlock.ShaderValues);
+        var resources = parts.SceneStores.Resources;
+        for (int slot = 0; slot < FrameShaderInputs.MaxTextures; slot++)
+        {
+            uniforms->SurfaceBlock.ShaderTextures[slot] =
+                slot < textures.Length && textures[slot] is { } texture && resources.Textures.IsLive(texture.Index)
+                    ? texture.Index
+                    : resources.Defaults.White.Index;
+        }
+    }
+
     /// <summary>The camera's matrices, this frame's and last frame's, and which frame this is.</summary>
     private void WriteCamera(FrameUniforms* uniforms, in FrameView view, in FrameCamera camera)
     {
@@ -104,6 +123,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
     private void WriteEffects(FrameUniforms* uniforms, in FrameView view, Vector2 shift, bool historyValid)
     {
         var (off, settings) = (parts.SceneStores.Switches.Off, parts.SceneStores.Settings);
+        WriteShaderInputs(uniforms, view.Extras.ShaderInputs);
         var post = PostGrade.Without(view.Picture.Post, off);
         uniforms->GradeBlock.Grade= new Vector4(MathF.Pow(2f, post.Exposure), 1f + post.Contrast, 1f + post.Saturation, post.Vignette);
         uniforms->GradeBlock.Finish = new Vector4(post.Sharpen, post.Grain, shift.X, shift.Y);

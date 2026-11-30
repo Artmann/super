@@ -241,9 +241,9 @@ public class GradeTableTests
 
         view.Effects.Finish(new PostSettings { Grade = new() { LutBlend = 1f, SplitBalance = -1f, HueShift = 400f } });
 
-        Assert.Equal(1f, view.Effects.Post.Grade.LutBlend);
-        Assert.Equal(-1f, view.Effects.Post.Grade.SplitBalance);
-        Assert.Equal(400f, view.Effects.Post.Grade.HueShift);
+        Assert.Equal(1f, view.Effects.Look.Post.Grade.LutBlend);
+        Assert.Equal(-1f, view.Effects.Look.Post.Grade.SplitBalance);
+        Assert.Equal(400f, view.Effects.Look.Post.Grade.HueShift);
     }
 
     [Fact]

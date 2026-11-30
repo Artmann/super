@@ -410,6 +410,23 @@ Surface materialSurface() {
     return materialSurface(materialUv());
 }
 
+// A game-defined value shared by every material in this frame, 0 to 7.
+vec4 shaderFrameValue(int slot) {
+    return slot >= 0 && slot < 8 ? frame.shaderFrameValues[slot] : vec4(0.0);
+}
+
+// A game-defined texture shared by every material in this frame, 0 to 3.
+vec4 shaderFrameTexture(int slot, vec2 uv) {
+#ifdef SUPER_WEB
+    return vec4(1.0);
+#else
+    if (slot < 0 || slot >= 4) {
+        return vec4(1.0);
+    }
+    return texture(textures[nonuniformEXT(frame.shaderFrameTextures[slot])], uv, frame.mipBias);
+#endif
+}
+
 // The material's shader texture in the given slot, 0 to 3. Unset slots read white.
 vec4 shaderTexture(int slot, vec2 uv) {
 #ifdef SUPER_WEB

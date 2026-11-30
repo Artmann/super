@@ -3555,6 +3555,20 @@ the material's height map, and `materialSurface(uv)` reads the material at any U
 `parallaxUv(slot, uv, depth)` does the same depth trick with a shader texture as the height
 map, and `blendNormals(base, detail)` lays one tangent-space normal over another.
 
+Surface shaders can also read values and textures shared by the frame. Set them in `Draw`
+with `view.Effects.ShaderInputs.Value(slot, value)` or `.Texture(slot, texture)`. Every
+surface shader reads the same slots with `shaderFrameValue(slot)` (0–7) and
+`shaderFrameTexture(slot, uv)` (0–3). They reset every frame. Unset values read as zero
+and unset textures read as white. The browser supports the values and reads white from the
+shared texture slots.
+
+Create a `ShaderFrameTexture` for pixels that change during play. Its `Write` method takes either
+the entire image or a rectangle of tightly packed RGBA8 pixels. Bind it with
+`view.Effects.ShaderInputs.WritableTexture(slot, texture)`. While the texture stays in the same
+slot, the renderer reuses its GPU texture and uploads only the touched rows after a single write
+between frames. Multiple writes between frames upload the current image together. Writable
+textures use clamped edges and one mip level.
+
 A cooked normal map read with `shaderTexture` or `shaderLayer` holds only red and green;
 its blue is 0, because it's stored as BC5. Turn a texel into a tangent-space normal with
 `normalFrom(texel)`, which rebuilds the third axis, rather than `texel.xyz * 2.0 - 1.0`,

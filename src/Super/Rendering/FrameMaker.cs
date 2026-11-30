@@ -15,6 +15,7 @@ internal sealed class FrameMaker
     private readonly Renderer _renderer;
     private readonly DressedDraws _draws;
     private readonly DecalMaterials _decals;
+    private readonly FrameShaderBindings _shaderInputs;
     private readonly DirectionalLight[] _lights = new DirectionalLight[MaxLights];
 
     /// <summary>Kept, since asking for a new one each frame would be garbage.</summary>
@@ -28,6 +29,7 @@ internal sealed class FrameMaker
     public FrameMaker(Renderer renderer, UploadedItems items, DressedDraws draws, DecalMaterials decals)
     {
         _renderer = renderer;
+        _shaderInputs = new FrameShaderBindings(renderer.Assets);
         _draws = draws;
         _decals = decals;
         _items = items;
@@ -66,7 +68,7 @@ internal sealed class FrameMaker
             Picture = new PictureSettings
             {
                 DebugView = debugView,
-                Post = WithRendererItems(LookLayer.Finish(view.Effects.Post, look), content),
+                Post = WithRendererItems(LookLayer.Finish(view.Effects.Look.Post, look), content),
                 Transition = view.Effects.Transition,
                 LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
                 Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
@@ -87,6 +89,7 @@ internal sealed class FrameMaker
             Off = off,
             LocalLights = view.Lights.DrawnLights,
         };
+        frame.Extras.ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content);
         _content = content;
         return WithSky(frame, view, off);
     }
