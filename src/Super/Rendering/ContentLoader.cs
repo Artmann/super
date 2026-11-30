@@ -17,9 +17,16 @@ internal sealed class ContentLoader<TLoaded>(TLoaded first, Func<object, object>
 
     /// <summary>
     /// Starts an item's background work. A thread pool task, unless a test needs work that waits on it to
-    /// have threads of its own, so a busy pool can't hold it up.
+    /// have threads of its own, so a busy pool can't hold it up. In a browser, which has one thread, it is
+    /// <see cref="OnMainThread"/>.
     /// </summary>
-    public Func<Func<object>, Task<object>> Start { get; init; } = work => Task.Run(work);
+    public Func<Func<object>, Task<object>> Start { get; init; } = OperatingSystem.IsBrowser() ? OnMainThread : work => Task.Run(work);
+
+    /// <summary>
+    /// Leaves the work unstarted, to run on the main thread when its item uploads, and count against the frame's
+    /// upload budget. A browser can't wait for a thread: the pool's work would only run once the frame had ended.
+    /// </summary>
+    public static Task<object> OnMainThread(Func<object> work) => new(work);
 
     /// <summary>What the uploads are timed by, so a test can say how long each one takes.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
@@ -45,7 +52,7 @@ internal sealed class ContentLoader<TLoaded>(TLoaded first, Func<object, object>
             {
                 Finish(i, content);
             }
-            else if (_preparing[i]!.IsCompleted)
+            else if (_preparing[i]!.IsCompleted || _preparing[i]!.Status == TaskStatus.Created)
             {
                 Finish(i, content);
                 if (Clock.GetElapsedTime(started) >= content.Store.Loading.UploadBudget)
@@ -101,8 +108,14 @@ internal sealed class ContentLoader<TLoaded>(TLoaded first, Func<object, object>
 
     private TLoaded Finish(int index, Content content)
     {
+        var preparing = _preparing[index]!;
+        if (preparing.Status == TaskStatus.Created)
+        {
+            preparing.RunSynchronously();
+        }
+
         // Rethrows here, on the main thread, if the background work failed.
-        object prepared = _preparing[index]!.GetAwaiter().GetResult();
+        object prepared = preparing.GetAwaiter().GetResult();
         var loaded = upload(prepared, content);
         _loaded[index] = loaded;
         _preparing[index] = null;

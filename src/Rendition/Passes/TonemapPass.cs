@@ -20,7 +20,7 @@ internal sealed class TonemapPass : IDisposable
         _sources = new ImageGroup(gpu, gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
         // Group 1 is the pass's own, laid out from tonemap.frag; the rest are lent by the passes that fill them.
         _pass = new FullscreenPass(gpu, "tonemap.frag", [GpuFormat.Rgba8UnormSrgb],
-            layouts: [kit.FrameGroup, default, meterLayout, kit.OneTextureGroup]);
+            layouts: [kit.FrameGroup, default, meterLayout, kit.GradeGroup]);
     }
 
     /// <summary>

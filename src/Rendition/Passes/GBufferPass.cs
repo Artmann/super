@@ -25,10 +25,21 @@ internal sealed class GBufferPass : IDisposable
     private readonly List<PipelineVariants> _depthOnly = [];
     private readonly DepthFirst _depthFirst;
 
+    // The lightmap pages, at group 2 where there is no bindless table: there the pages are layers of two arrays, not
+    // slots of the table. No bake draws there yet, so both are the white array, which nothing reads, as only a chunk
+    // with a bake reads its pages. 0 on Vulkan, whose pipelines have no group 2.
+    private readonly BindGroupId _lightmapPages;
+
     public GBufferPass(GpuDevice device, GroupLayoutId frame, ResourceTable resources)
     {
         _resources = resources;
         _gpu = device;
+        if (resources.Bindless is null)
+        {
+            var white = resources.TextureArrays.TextureAt(resources.Defaults.WhiteArray.Index).WholeView;
+            _lightmapPages = device.CreateBindGroup(default(GroupLayoutId),
+                [Bind.Image("lightmapHalfPages", white, default), Bind.Image("lightmapBytePages", white, default)]);
+        }
 
         _list = new SceneList(device, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
@@ -104,6 +115,11 @@ internal sealed class GBufferPass : IDisposable
         var into = _list.Begin(list);
         GBufferTargets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, frameSet);
+        if (_lightmapPages.Value != 0)
+        {
+            into.Commands.SetBindGroup(2, _lightmapPages);
+        }
+
         SceneDraws.Record(
             into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
             new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });

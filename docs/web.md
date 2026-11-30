@@ -2,8 +2,10 @@
 
 A Super game can be published as a web page. The same project and the same `Game.Run` call
 build for the desktop and for the browser; you only pick the browser as the runtime when you
-publish. The browser target is still being built, so a game runs there but doesn't draw yet
-(see [What doesn't work yet](#what-doesnt-work-yet)).
+publish. The browser target is still being built: a game runs and draws there, but some of
+what the desktop draws is missing (see [What doesn't work yet](#what-doesnt-work-yet)).
+
+![Shapes in plain clay, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-shapes.webp)
 
 ## Publishing
 
@@ -70,7 +72,12 @@ The texture formats are block compressed, as on the desktop, which desktop GPUs 
 phones don't. A phone's browser can't play the game yet.
 
 A renderer draws into the page's canvas with `RendererSurface.Canvas()`, once the page has asked
-for the device as Super's `loader.js` does.
+for the device as Super's `loader.js` does. `Game.Run` makes that renderer for you and draws the
+game's views into it each frame, as a window does on the desktop.
+
+The browser has one thread, so content is read and prepared on it, between frames, within the
+same upload budget as on the desktop. A frame that starts a large model or texture can take
+longer than one that doesn't.
 
 ## Arguments in the query string
 
@@ -81,11 +88,21 @@ value becomes `--name value`, and a name alone becomes `--name`.
 `--log-input` is worth knowing here: it writes each key, mouse button and focus change the game
 gets to the browser's console, such as `input: key down A`.
 
-The page keeps one name for itself, which never reaches the game. `frames=timer` plays
-frames on a 16 ms timer instead of the browser's animation frames, for a test browser that
-doesn't animate. A hidden tab still pauses. `window.superStats` on the page holds the number of
-times the page has called the game for a frame and the average time each call takes, in
-milliseconds.
+The page keeps a few names for itself, which never reach the game:
+
+| Name | What it does |
+| --- | --- |
+| `frames=timer` | Plays frames on a 16 ms timer instead of the browser's animation frames, for a test browser that doesn't animate. A hidden tab still pauses. |
+| `size=640x360` | Holds the canvas at that many pixels instead of filling the page, as `--size` does a window. |
+| `shot=/path` | Plays the game for `ticks` ticks at once, renders until the picture settles as `--screenshot` does, then posts the canvas as a PNG to `/path` on the page's server. If the game fails, or WebGPU refused any call, it posts the reason as text instead. |
+| `ticks=60` | How many ticks a `shot` plays first. Without `shot`, `ticks` goes to the game, which leaves it out as it does every desktop-only option. |
+
+`index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
+`--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
+`BrowserShotTests` uses it to check that Shapes looks the same in Chrome as on the desktop.
+
+`window.superStats` on the page holds the number of times the page has called the game for a
+frame and the average time each call takes, in milliseconds.
 
 An option only the desktop can run, such as `--screenshot` or `--record`, prints a sentence to
 the console saying so, and the game plays anyway. The options that go with them, such as
@@ -109,7 +126,12 @@ the folder's size.
 
 These are planned for the browser and come in later stages:
 
-- Drawing. The game runs and takes input, but the canvas stays black.
+- Material textures. Surfaces draw with their colours and constants, but the browser binds no
+  material's textures yet, so a textured surface shows its colour without its texture.
+- Ray tracing. WebGPU can't trace rays, so the browser draws as `--no-trace` does on the
+  desktop: shadows come from shadow maps and the light probes see only what they capture.
+- Baking light. A bake runs on the desktop.
+- FSR. The browser smooths edges with TAA.
 - Sound.
 - Physics.
 - Saves and [user data](user-data.md) that last after the tab closes.

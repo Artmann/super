@@ -51,7 +51,7 @@ internal sealed class GradeLut : IDisposable
         _table = new CellVolume(device, (Size, Size, Size), new Vector4(0f, 0f, 0f, 1f));
 
         _read = new ImageGroup(gpu, kit.Linear);
-        _read.Make(kit.OneTextureGroup, [new GroupImage("sourceTexture", _table.Id, Use: GroupImageUse.Stored)]);
+        _read.Make(kit.GradeGroup, [new GroupImage("gradeTable", _table.Id, Use: GroupImageUse.Stored)]);
 
         _bake = new ComputePass(gpu, "grade_lut.comp", [kit.FrameGroup, default]);
         for (int slot = 0; slot < FrameRing.Count; slot++)

@@ -18,7 +18,7 @@ the rest is not yet.
 | Falling behind | The clock drops time beyond 0.25 seconds of backlog. After `FixedStepClock.Resume`, such as a browser tab coming back from the background, the next frame counts one tick at most and drops what was waiting | Trying to catch up after a stall would slow a struggling game further, and time the game wasn't shown isn't time the player played |
 | A frame's ticks | `LoopSteps.Step(host, clock, seconds)`, an extension so `GameLoop` stays under Roe's member limit, advances the clock and runs the ticks due; the window's play, recording and profiling, and the browser, all go through it | One place decides how real time becomes ticks |
 | Starting in a browser | `Game.Run` sees `OperatingSystem.IsBrowser()` and hands off to `WebGame.Start`, which builds the host with the same `Game.Prepare` as the window, hands it to `WebExports` and returns; the page then calls a `[JSExport]` per animation frame (`WebExports`), per DOM event (`DomExports`) and per gamepad poll (`GamepadExports`). Arguments only the desktop can run, such as `--screenshot` and `--bake`, and the ones that go with them, such as `--ticks` and `--seconds`, are left out before `GameArguments.Parse` (`WebGame.Arguments`), so their combination checks can't stop the page; the first prints a sentence and the game plays. The gamepad comes each frame as two calls, `Sticks` with four doubles and `Polled` with a button bitmask and the two triggers, and its name only when it changes, and `TGame` carries `[DynamicallyAccessedMembers]` down to `HostServices.Build` | The runtime stays alive after `Main` returns, so no loop is needed. JS interop has no `bool[]` or `float[]`, and arrays or strings every frame would allocate. A blank page says nothing, so a wrong query string still plays. The trimmer must keep the game's constructor |
-| Frames in a browser | `BrowserPlay` plays a frame each time the page calls `Frame`, from the animation frame's time; the first plays no ticks, `Hidden` pauses, and after `Shown` a frame plays one tick at most. `Resized` takes the canvas's size in pixels | The browser owns the frames, so there is no loop to run. A tab that comes back after minutes shouldn't run minutes of ticks at once |
+| Frames in a browser | `BrowserPlay` plays a frame each time the page calls `Frame`, from the animation frame's time; the first plays no ticks, `Hidden` pauses, and after `Shown` a frame plays one tick at most. `Resized` takes the canvas's size in pixels. It draws through the same `WindowFrames` as the window, on a renderer made on `RendererSurface.Canvas()`, and `Shot` (the page's `?shot=`) plays the ticks at once and settles as `--screenshot` does, through `WindowFrames.PlayForShot`, with streaming off so content loads whole | The browser owns the frames, so there is no loop to run. A tab that comes back after minutes shouldn't run minutes of ticks at once |
 | Input in a browser | `DomInput` turns the page's DOM events into the game's input as `WindowInputFeed` does for a window: keys by `KeyboardEvent.code` through `DomKeys`, touch and the wheel by `PointerEvent`, the mouse buttons as the event's `buttons` bits whenever they change (`MouseButtons` works out each press and release), and the first gamepad through `DomGamepad`. The page captures the pointer after the press reaches the game, and lets the browser keep F5, F11, F12 and keys pressed with Ctrl or Cmd, though Ctrl and Cmd themselves reach the game | `code` names where a key sits, so W A S D stay put on any layout. A browser sends `pointerdown` only for the first button held and `pointerup` only for the last, so a second button comes only as a change in `buttons`. `setPointerCapture` throws for a pointer that's gone, which must not lose the press |
 | Content in a browser | The cooked content goes into the bundle's virtual file system under `content/`, so the game reads it from memory through the same paths | No fetch code, and the content arrives with the runtime in one go |
 | Trimming for the browser | The game's assembly is a `TrimmerRootAssembly`. The engine's types that content is read into by reflection (`TileLevel`, `Curve`, `Spline` and their parts) are kept by `ILLink.Descriptors.xml`, embedded in Super.dll, which `ContentTrimTests` checks. The engine's own JSON uses source-generated contexts (`Graphics.ProfileJson`, `TileLevel.LevelJson`, `DevSettings.Json`), and reflection JSON is turned on for the game's records | Rooting all of Super pulls in TraceEvent, which doesn't trim. Keeping a whole type keeps its reflection JSON calls too, which the trimmer then warns about |
@@ -71,7 +71,7 @@ the rest is not yet.
 | Scenes | An internal `SceneMember(int Scene)` tag that `Scene.Spawn` puts on first, in the same spawn. `Scenes.Apply` runs in `LoopTick` after state changes: it gathers the old scene's members, then destroys each still alive, then runs the build | A tag, not a `Parent` to a scene root, so a large static scene costs nothing per frame. Gathering first because destroying moves rows. Children go through the `World.Destroy` cascade, so a world-spawned child of a scene entity goes too |
 | Scene transitions | A fade starts in `Go` with an `atCut` that only sets `_cutDue`, and `Apply` waits for it, so the swap still lands at a tick end even when the fade is stopped early or replaced. While waiting, `Go` only replaces the build. The other kinds start in `Apply`, just before the swap, so the hold takes the last frame of the old scene | A swap in the middle of the `BeforeUpdate` that runs a fade's cut would hand the game a world that changed before its Update |
 | Systems | A list of `ISystem`s, the registered one or a new one made with `ActivatorUtilities`, run in the order added. Not called by the loop | The game keeps control of when they run, so pausing, states and slow motion need nothing from `Systems`, and a game that doesn't use it pays nothing |
-| Asset loading | Prepared on background threads, then uploaded until the frame's `Screen.UploadBudget` (2 ms) is used, at least one a frame, and a drawn model is waited for. Only the interactive window streams | A loading screen stays alive, nothing pops in, and disk speed can't change what a seed does. A time budget, not one item a frame, so hundreds of small meshes made in code land in a few frames instead of seconds |
+| Asset loading | Prepared on background threads (in a browser, which has one thread, on the main thread as the item uploads, through `ContentLoader.OnMainThread`), then uploaded until the frame's `Screen.UploadBudget` (2 ms) is used, at least one a frame, and a drawn model is waited for. Only the interactive window streams | A loading screen stays alive, nothing pops in, and disk speed can't change what a seed does. A time budget, not one item a frame, so hundreds of small meshes made in code land in a few frames instead of seconds |
 | JSON content | One record per file, read into a `Catalog<T>` by `LoadAll` from the cooked data under a folder. JSON that doesn't parse fails the cook, not the load. Live reload runs only in the window and only from source: when `content.dev.json` sits beside the cooked folder, the window writes the schemas into the first root, starts `super-cook --watch` as a child process (killed with its tree when the game stops or exits, and stopped by stdin closing if the game dies), and watches `content.manifest`; a manifest written again sets `ReloadWanted`, and the next tick's `Reload` calls `Refresh` before reading the catalogs again | Every mistake is reported with its file and line at load, and a reload can't change a seeded run. See `docs/superpowers/specs/2026-11-01-json-content-design.md` |
 | Saves and levels | JSON early on, expected to be replaced | Easy to read and repair during development |
 | User data | `UserData` keeps one JSON file per class in the platform's per-user folder, named by `GameOptions.Id`. `Get` loads once and shares the copy; `Save` writes a `.tmp` file and moves it over the old one; a broken file is renamed `.broken` and defaults are used. `GameHost` uses a throwaway temp folder unless given one, and the window only passes the player's folder when it's visible | Players can read and fix the files, a crash mid-save can't lose settings, and a screenshot, recording or test can neither read nor change the player's own settings, so it repeats the same anywhere |
@@ -2629,7 +2629,7 @@ and a spacing of its own, a fixed grid that `ProbeGrid` lays out, x fastest, and
 it reaches. `ProbeVolume` owns two
 atlases of octahedral tiles (`ProbeVolumeAtlases`, with the staging slots), the faces a batch is drawn
 into (`ProbeFaces`) and the fold, blend and invalidate passes (`ProbeVolumePasses`). The irradiance atlas (RGBA16F) has an 8×8 tile per probe and the
-depth atlas (RG16F) a 16×16 one, each with a one-texel border copied from across the
+depth atlas (RG16F, RGBA16F on the web, see "Bind groups on the web") a 16×16 one, each with a one-texel border copied from across the
 octahedral map's edges, so bilinear filtering wraps round. Both stay in the `General` layout,
 written by compute and read by the lighting pass, and start black.
 
@@ -2859,7 +2859,7 @@ or the fixed grid while any are left, so a light that changes every frame, like 
 lantern, can't keep the coarse cascades empty. Under a budget of 4 that quarter is 0 and nothing
 is kept; the shipped budgets are 8 or more. A dirty probe keeps its old light in use until it is redone, so a change
 fades in over the frames it takes to reach every probe rather than flashing. Without
-`shaderStorageImageExtendedFormats`, needed to write RG16F from compute, the probes are off.
+`GpuAbilities.HalfFloatPairs`, a format compute can read and write two half floats in, the probes are off.
 Without multiview they still update, a face a pass.
 
 `ProbeCascades` is the layout of the live probes round the camera. The renderer moves its own
@@ -5080,7 +5080,7 @@ asked for; the browser can't wait, so code that reads back what it made must not
 `WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
-allow), and `StoresHalfFloats`, whether compute can write 16-bit float images. `Abilities.Info` is the GPU's name,
+allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any. `Abilities.Info` is the GPU's name,
 kind and memory. `Flush` runs every waiting write now and waits for it, and `DropWrites` drops the waiting writes of
 a texture or buffer about to go.
 
@@ -5743,9 +5743,12 @@ Vulkan allows it.
 
 The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
 `hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
-does. glslc compiles without optimizing so the split SPIR-V keeps every name, and that is kept
-beside the WGSL as `<shader>.layout.spv`, the web layout `ShaderLayout` reads. Optimizing after the
-split keeps the numbers and drops only the bindings the code never reads.
+does. glslc compiles without optimizing so the split SPIR-V keeps every name. Optimizing after the
+split keeps the numbers and the names and drops only the bindings the code never reads, and its
+output, which naga turns into WGSL, is kept beside the WGSL as `<shader>.layout.spv`, the web layout
+`ShaderLayout` reads. The layout can't come from before the optimizing: the split can number an
+unused binding the same as a used one, as `probe_capture.frag`'s unused `shadowAtlasDepth` lands on
+the binding of `shadowAtlasCompare`'s sampler, and WebGPU refuses two bindings at one number.
 
 A shader that declares samplers of its own beside combined ones trips a bug in the split: it gives
 the new variables the pointer types the shader's own samplers made, which glslang wrote further
@@ -5785,9 +5788,8 @@ too; `maskSampler` clamps, as a mask is an atlas of islands; and `occlusionSampl
 material's own, clamping for occlusion on the second UV set and repeating otherwise. The desktop
 picks clamp per texture rather than per slot, so a texture used both as a mask and as a colour
 clamps everywhere there and repeats as a colour on the web. The material table stays at binding 1.
-A material's 17 textures plus a pass's own go past 16, so `decal.frag`, `gbuffer.frag`,
-`mirror.frag`, `probe_capture.frag`, `reflection_capture.frag`, `shadow.frag` and
-`transparent.frag` take the raised 32 as the lighting pass does.
+A material's 17 textures plus a pass's own would go past 16, but no shader reads all of them, and
+the optimizing drops the ones it doesn't, so only the lighting pass takes the raised 32.
 
 The bake's lightmap pages sit in the material set on the desktop too. On the web they are layers
 of two `texture2DArray`s at set 2, one per page format, as every page is `LightmapLayout.PageSize`
@@ -5850,7 +5852,27 @@ it changes within a pass. `WebPipelines.Resolve` makes that group the first time
 numbers. A name bound as `X` fills both `X_image` and `X_sampler`, and a sampler a web shader
 shares, such as `nearestSampler` or `materialSampler`, is one the device made once by that name.
 A name the pipeline doesn't declare in that group is left out, as a group made from a
-`GroupLayoutId` serves pipelines that each read part of it.
+`GroupLayoutId` serves pipelines that each read part of it. A binding the pipeline declares that
+no bind fills throws "Nothing fills…", naming it, as WebGPU would refuse the group. So the defaults
+every scene group gets (`ResourceTable.DefaultBinds`) include white stand-ins for the drawn
+bake's probe atlases, `bakedIrradianceAtlas` and `bakedDepthAtlas`, and the G-buffer pass binds
+the lightmap pages at group 2, where `gbuffer.frag` declares them on the web. No bake draws in
+the browser yet, so both page arrays are the white array, which only a chunk with a bake reads. The lighting group's
+names are the shaders' own, as the web binds by them: `probeIrradianceAtlas` and `probeDepthAtlas`
+for the light probes, and the tonemap reads the grade's table as `gradeTable`
+(`DescriptorKit.GradeGroup`).
+
+A pipeline with colour targets but no fragment shader, such as the G-buffer's depth-only
+pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's targets against the
+pass's attachments, and a pipeline without a fragment stage declares no targets, so the pass
+would refuse it.
+
+WebGPU can't read and write `rg16float` storage in a shader, which the probe blend does with the
+depth atlas. It can with `rgba16float` under `texture-formats-tier2`, so `GpuAbilities.HalfFloatPairs`
+names the format a compute shader keeps two half floats a texel in: `Rg16Float` on Vulkan with
+`shaderStorageImageExtendedFormats`, `Rgba16Float` on the web, or none, where the probes are off.
+The depth atlas is made in that format, and `probe_blend.comp` declares it `rgba16f` under
+`SUPER_WEB`, using only the first two channels.
 
 gpu.js makes each layout from the WGSL itself. It reads each shader's `@group @binding`
 declarations, and a binding's visibility is every stage that declares it. A depth texture is

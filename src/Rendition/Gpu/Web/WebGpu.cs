@@ -15,7 +15,7 @@ internal sealed class WebGpu : GpuDevice
 
     private WebGpu()
         : base(new GpuAbilities(new GpuInfo(WebPageCalls.AdapterName(), GpuKind.Unknown, 0, false), "WebGPU can't trace rays",
-            Multiview: false, StoresHalfFloats: true, MaterialTable: false))
+            Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false))
     {
         int last = 0;
         Func<int> nextId = () => ++last;

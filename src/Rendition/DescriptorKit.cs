@@ -31,7 +31,7 @@ internal sealed class DescriptorKit : IDisposable
         // With the frame group's five, the lighting pass samples 24 textures, so the layer makes this one to be
         // updated after binding.
         LightingGroup = gpu.CreateGroupLayout(KitEntries.Textures(KitEntries.LightingTextures));
-        OneTextureGroup = gpu.CreateGroupLayout(KitEntries.Textures(["sourceTexture"]));
+        GradeGroup = gpu.CreateGroupLayout(KitEntries.Textures(["gradeTable"]));
     }
 
     /// <summary>Reads the nearest texel, clamped at the edges.</summary>
@@ -52,13 +52,13 @@ internal sealed class DescriptorKit : IDisposable
     /// <summary>The lighting pass's 19 textures, which can be updated while bound.</summary>
     public GroupLayoutId LightingGroup { get; }
 
-    /// <summary>One fragment texture, <c>sourceTexture</c>, at binding 0.</summary>
-    public GroupLayoutId OneTextureGroup { get; }
+    /// <summary>The grade's table, <c>gradeTable</c>, at binding 0, which the tonemap reads.</summary>
+    public GroupLayoutId GradeGroup { get; }
 
     /// <summary>Destroys the group layouts, before the device goes; the samplers are the device's.</summary>
     public void Dispose()
     {
-        _gpu.Destroy(OneTextureGroup);
+        _gpu.Destroy(GradeGroup);
         _gpu.Destroy(LightingGroup);
         _gpu.Destroy(FrameGroup);
     }
@@ -70,12 +70,12 @@ internal static class KitEntries
     private const ShaderStages EveryStage = ShaderStages.Vertex | ShaderStages.Fragment | ShaderStages.Compute;
 
     // The lighting pass's textures, one to a binding from 0, as lighting.frag and LightingStage.WriteLightingSet
-    // have them. History and the probe irradiance and depth are bound but not read by name there.
+    // have them, by the names the shaders give them, which the web binds by. History is bound but not read there.
     public static readonly string[] LightingTextures =
     [
         "baseColorMetallicTexture", "normalRoughnessAoTexture", "depthTexture", "shadowDepthTexture", "shadowCompareTexture",
         "reflectionTexture", "irradianceTexture", "emissiveClearcoatTexture", "ambientOcclusionTexture", "historyTexture",
-        "probeTexture", "probeIrradianceTexture", "probeDepthTexture", "bakedTexture", "shadowMaskTexture", "tracedTexture",
+        "probeTexture", "probeIrradianceAtlas", "probeDepthAtlas", "bakedTexture", "shadowMaskTexture", "tracedTexture",
         "bounceTexture", "backgroundTexture", "planarTexture",
     ];
 

@@ -114,15 +114,8 @@ public class WebBindingsTests
         Assert.Equal(entries.Length, entries.Select(entry => entry.Binding).Distinct().Count());
     }
 
-    // The names lighting.frag reads in group 1, as the lighting pass binds them, but for the light probes' atlases,
-    // which the web shader names for the atlas.
-    private static readonly string[] LightingNames =
-    [
-        "baseColorMetallicTexture", "normalRoughnessAoTexture", "depthTexture", "shadowDepthTexture",
-        "shadowCompareTexture", "reflectionTexture", "irradianceTexture", "emissiveClearcoatTexture",
-        "ambientOcclusionTexture", "historyTexture", "probeTexture", "probeIrradianceAtlas", "probeDepthAtlas",
-        "bakedTexture", "shadowMaskTexture", "tracedTexture", "bounceTexture", "backgroundTexture", "planarTexture",
-    ];
+    // The names the lighting pass binds in group 1.
+    private static readonly string[] LightingNames = KitEntries.LightingTextures;
 
     // Each image is view 9000 plus its place in the list, with sampler 8000 plus its place.
     private static int ViewOf(string name) => 9000 + Array.IndexOf(LightingNames, name);

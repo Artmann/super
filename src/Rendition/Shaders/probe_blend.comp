@@ -24,7 +24,13 @@ layout(std430, set = 0, binding = 2) readonly buffer BatchIds {
 };
 
 layout(rgba16f, set = 0, binding = 3) uniform image2DArray irradianceAtlas;
+// WebGPU reads and writes no two-channel half floats in one shader, so there the depth atlas has four. See
+// GpuAbilities.HalfFloatPairs.
+#ifdef SUPER_WEB
+layout(rgba16f, set = 0, binding = 4) uniform image2DArray depthAtlas;
+#else
 layout(rg16f, set = 0, binding = 4) uniform image2DArray depthAtlas;
+#endif
 
 // Must match BlendConstants in Vulkan/ProbeVolume.cs.
 #include "constants.glsl"

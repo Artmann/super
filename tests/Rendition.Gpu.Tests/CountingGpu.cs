@@ -12,7 +12,7 @@ internal sealed class CountingGpu : GpuDevice
 
     public CountingGpu()
         : base(new GpuAbilities(new GpuInfo("Counting GPU", GpuKind.Unknown, 0, false), "a counting GPU can't trace rays",
-            Multiview: false, StoresHalfFloats: true, MaterialTable: false))
+            Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false))
     {
         Queue = new CountingQueue();
     }
