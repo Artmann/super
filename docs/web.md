@@ -39,6 +39,18 @@ by reflection, which the trimmer can't follow, so your game's own assembly is ke
 the engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`. Keep the
 classes you store in `UserData` in your game's assembly.
 
+To keep the download small, a browser publish leaves out the culture data that formats numbers and
+dates in the player's language, about a megabyte. Numbers and dates format the same everywhere, as
+they would on a desktop set to English. A game that formats for the player's language turns it
+back on:
+
+```
+dotnet publish MyGame -c Release -r browser-wasm -p:InvariantGlobalization=false -o publish/web
+```
+
+A browser publish also has no native symbol map, which only names native frames in a crash's
+stack. `-p:WasmEmitSymbolMap=true` puts it back.
+
 ## Serving the folder
 
 A browser won't run the page from a `file://` address, so serve the folder over HTTP. Any
@@ -58,6 +70,40 @@ itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held. Ctrl and Cmd on
 reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
+
+## Putting it online
+
+The published folder is a static site: copy it to any host that serves files, such as itch.io,
+GitHub Pages, Netlify or a bucket behind a CDN. Nothing runs on the server.
+
+A host should send `.wasm` files as `application/wasm`, which most do, and compress what it sends.
+The folder isn't compressed, so the host's gzip or Brotli is what makes the download small: Tiles'
+12 MB folder is about 4.4 MB gzipped. A host that can't compress sends the full size.
+
+To put a game on itch.io:
+
+1. Publish it, then zip what's inside the folder, so `index.html` is at the top of the zip and not
+   in a folder of its own.
+2. Make a new project, set Kind of project to HTML, and upload the zip.
+3. Tick "This file will be played in the browser".
+4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by
+   540. The page's own button makes it full screen, so itch.io's full screen button is optional.
+   Leave "Mobile friendly" off, as phones can't play it yet, and "SharedArrayBuffer support" off,
+   as the game doesn't use it.
+
+itch.io limits how many files and how many megabytes an HTML upload can have; a Super publish is a
+few hundred files, well inside them.
+
+On a page like itch.io's, the game runs in a frame inside the site's page, and a frame gets no
+keys until the player clicks into it. So when the page is in a frame and doesn't have the focus,
+it shows "Click to play" over the game, which plays on behind it. The click that lifts the cover
+gives the game the keys and lets the browser play its sound, and doesn't reach the game itself.
+A page opened on its own takes the keys at once and shows no cover.
+
+![Tiles in a frame, dimmed under "Click to play", and the same frame after the click](media/web-click-to-play.webp)
+
+Every game on itch.io is served from the same address, so they share one `localStorage`. Super
+keeps each game's [user data](#user-data) under its own `Id`, so games don't read each other's.
 
 ## Sound
 
@@ -175,7 +221,7 @@ The page keeps a few names for itself, which never reach the game:
 | `size=640x360` | Holds the canvas at that many pixels instead of filling the page, as `--size` does a window. |
 | `shot=/path` | Plays the game for `ticks` ticks at once, renders until the picture settles as `--screenshot` does, then posts the canvas as a PNG to `/path` on the page's server. If the game fails, or WebGPU refused any call, it posts the reason as text instead. |
 | `ticks=60` | How many ticks a `shot` plays first. Without `shot`, `ticks` goes to the game, which leaves it out as it does every desktop-only option. |
-| `listen=/path` | Plays the game for `seconds` seconds, then posts `window.superAudio` as it was halfway through and at the end, with `window.superStats`' frames and frame time, to `/path` as JSON. If the game fails, it posts the reason as text instead. |
+| `listen=/path` | Plays the game for `seconds` seconds, then posts `window.superAudio` as it was halfway through and at the end, with `window.superStats`' frames, frame time and first frame, to `/path` as JSON. If the game fails, it posts the reason as text instead. |
 | `seconds=8` | How long a `listen` plays. |
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
@@ -194,8 +240,14 @@ its title shows it, and gives it a broken file and checks that it's set aside as
 `BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
 click, and checks that its ambience plays and doesn't break up once the game has loaded.
 
+Two of its tests need no desktop to compare with, so CI runs them on every pull request, on a
+Windows runner with no GPU, where Chrome draws WebGPU in software: Shapes publishes, loads and
+draws, and in a frame it shows "Click to play" until it's clicked. Run them with
+`--filter "Web=Smoke"`.
+
 `window.superStats` on the page holds the number of times the page has called the game for a
-frame and the average time each call takes, in milliseconds.
+frame, the average time each call takes, in milliseconds, and `firstFrameMs`, how long after the
+page began loading the first frame was done.
 
 An option only the desktop can run, such as `--screenshot` or `--record`, prints a sentence to
 the console saying so, and the game plays anyway. The options that go with them, such as
@@ -208,8 +260,14 @@ Measured with the Tiles example on one machine, served from the same machine:
 | | Desktop | Browser, no AOT | Browser, AOT |
 | --- | --- | --- | --- |
 | The game's update and draw, per frame | 0.04 ms | 0.45 ms | 0.31 ms |
-| Size of the folder | | 13 MB | 24 MB |
-| Until the first frame | | 6 s | 8.5 s |
+| Size of the folder | | 12 MB | 28 MB |
+| Size of the folder, gzipped | | 4.4 MB | 8.7 MB |
+| Until the first frame | | 3.7 s | 2.1 s |
+
+The first frame is timed in a headless Chrome from a fresh profile, so nothing was cached, with
+the files served from the same machine; over a real connection the download adds to it. An AOT
+build is larger to download but starts sooner, as the browser compiles its WebAssembly while it
+arrives instead of the runtime interpreting the game's code as it starts.
 
 The content arrives with the runtime: Tiles' three files, about 10 KB, took 0.1 s. A light bake
 is cooked with Deflate for the browser instead of Brotli, which .NET there can't unpack, so
