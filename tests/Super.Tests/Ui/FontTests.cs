@@ -1,3 +1,4 @@
+using Rendition;
 using Super.Testing;
 using Super.Ui;
 
@@ -45,6 +46,51 @@ public sealed class FontTests
         Assert.Same(font, content.Fonts.Font("fonts/heavy.ttf"));
         Assert.Equal("fonts/heavy.ttf", font.Path);
         Assert.Null(font.BoldPath);
+    }
+
+    [Theory]
+    [InlineData(1f, 1)]
+    [InlineData(1.4f, 1)]
+    [InlineData(1.5f, 2)]
+    [InlineData(2f, 2)]
+    public void A_pixel_font_uses_the_same_binary_glyph_at_whole_multiples(float scale, int multiple)
+    {
+        var fonts = ContentWith(("fonts/heavy.ttf", Heavy)).Fonts;
+        var font = fonts.PixelFont("fonts/heavy.ttf", 16);
+        Assert.Same(font, fonts.PixelFont("fonts/heavy.ttf", 16));
+        Assert.NotSame(font, fonts.Font("fonts/heavy.ttf"));
+        var view = new Text("A").Font(font).FontSize(16f);
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+        var native = Assert.Single(tree.Quads.ToArray());
+
+        tree.Scale = scale;
+        tree.Update(view, 800, 600);
+        var enlarged = Assert.Single(tree.Quads.ToArray());
+        Assert.Equal(OverlayKind.PixelGlyph, enlarged.Kind);
+        Assert.Equal(native.UvMin, enlarged.UvMin);
+        Assert.Equal(native.UvMax, enlarged.UvMax);
+        Assert.Equal(native.Size.X * multiple, enlarged.Size.X, 3);
+        Assert.Equal(native.Size.Y * multiple, enlarged.Size.Y, 3);
+        Assert.Equal(enlarged.Position.X, MathF.Round(enlarged.Position.X), 3);
+        Assert.Equal(enlarged.Position.Y, MathF.Round(enlarged.Position.Y), 3);
+
+        var low = enlarged.UvMin * GlyphAtlas.Size;
+        var high = enlarged.UvMax * GlyphAtlas.Size;
+        bool ink = false;
+        bool clear = false;
+        for (int y = (int)low.Y; y < (int)high.Y; y++)
+        {
+            for (int x = (int)low.X; x < (int)high.X; x++)
+            {
+                byte alpha = tree.Atlas.Pixels[(y * GlyphAtlas.Size + x) * 4 + 3];
+                Assert.True(alpha is 0 or 255);
+                ink |= alpha == 255;
+                clear |= alpha == 0;
+            }
+        }
+
+        Assert.True(ink && clear);
     }
 
     [Fact]

@@ -1435,3 +1435,11 @@ scroll views around it, and isn't hidden behind walls. The minimap frame doesn't
 with the player. A dialogue box types a line in one style, with no bold or coloured words inside
 it and no pauses at full stops, and the scrim behind a popup dims without blurring; use a
 `Backdrop` for that.
+
+
+For pixel fonts, load the same cooked font file with `content.Fonts.PixelFont(path, nativeSize)`
+and apply it with `.Font(font)`. The engine rasterizes the face at its native height with binary
+coverage, then places and samples glyphs on the pixel grid. The requested font size multiplied
+by `UiScale` snaps to the nearest positive integer multiple of the native height, with ties
+rounding up. A 16-pixel font requested at 24 device pixels therefore uses 32 pixels. Use whole
+multiples for any additional visual `.Scale()` applied around the text.
