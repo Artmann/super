@@ -99,7 +99,7 @@ The mouse is on `input.Mouse`:
 | `Delta`, `Scroll` | Movement and wheel notches this tick |
 | `Ray(camera)` | A ray into the world, for [clicking](cameras.md#clicking-on-things) |
 | `OverUi` | True while the cursor is over the [interface](interfaces.md#the-mouse) |
-| `Locked` | Set to true to hide the cursor and lock it to the window, as a first-person camera needs. While it is on, `Delta` comes from the mouse itself, without the system's pointer acceleration, where the system allows it |
+| `Locked` | Set to true to hide the cursor and lock it to the window, as a first-person camera needs. While it is on, `Delta` comes from the mouse itself, without the system's pointer acceleration, where the system allows it. The lock only holds while the window has focus: a game started behind another app, or one the player switches away from, leaves the cursor free until they come back to it |
 | `HideCursor` | Set to true to hide the system cursor over the window but leave it free, when the game draws its own pointer in the interface |
 | `Cursor` | A `CursorLook` the system draws in place of its arrow, or null for the arrow |
 
