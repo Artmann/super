@@ -77,7 +77,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
     /// mouse button, wherever it is, and this returns true so it does nothing else. Otherwise a text field takes focus
     /// and puts its caret there; anything else lets focus go, and the ring hides until a key moves it again.
     /// </summary>
-    public bool Pointed(UiNode? hit, float x, MouseButton? button = null)
+    public bool Pointed(UiNode? hit, System.Numerics.Vector2 position, MouseButton? button = null)
     {
         if (button is { } pressed && UiListening.Mouse(_trap.Root, pressed, callbacks))
         {
@@ -88,10 +88,8 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         if (stop is { View: FocusModifier { Keys: { Text: { } text, Disabled: false } } } && !stop.Environment.Disabled)
         {
             Focus(stop, false);
-            if (UiFocusStops.Below<TextInputView>(stop) is { View: TextInputView shown } field)
-            {
-                text.Apply(text.Edit.MoveTo(shown.IndexAt(field, x), input.Keys.Shift), callbacks);
-            }
+            int at = UiTextKeys.IndexAt(stop, position, text.Edit.Caret);
+            text.Apply(text.Edit.MoveTo(at, input.Keys.Shift), callbacks);
 
             return false;
         }
@@ -136,9 +134,9 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
 
     private bool Press(Key key)
     {
-        if (Current is { View: FocusModifier { Keys.Text: { } text } } && !UiTextKeys.LeavesField(key))
+        if (Current is { View: FocusModifier { Keys.Text: { } text } } node && !UiTextKeys.LeavesField(key, text))
         {
-            return UiTextKeys.Press(key, text, input.Keys, callbacks);
+            return UiTextKeys.Press(key, node, text, input.Keys, callbacks);
         }
 
         return UiNavKeys.Of(key, input.Keys.Shift) is { } nav && Command(nav);

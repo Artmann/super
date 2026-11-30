@@ -506,7 +506,7 @@ such as `Cross (PlayStation)` or `Esc (Keyboard)`. Views of your own can read
 
 ## Text fields
 
-`TextField` is one line of text to type. It's a control like the others: give it the text
+`TextField` starts as a single line of editable text. It's a control like the others: give it the text
 and store what `OnChange` hands back. The prompt shows in a muted colour while it's empty.
 `SecureField` shows a dot for each character and won't copy or cut:
 
@@ -527,11 +527,19 @@ and Escape leave it, and Enter calls `OnSubmit` first. Inside the field:
 | Left, Right, Home, End | Move the caret. With Ctrl (Command on a Mac) Left and Right go a word at a time |
 | Shift with any of those | Selects |
 | Backspace, Delete | Delete a character, the selection, or with Ctrl (Command) a word |
-| Ctrl+A, C, X, V (Command on a Mac) | Select all, copy, cut and paste. A paste becomes one line |
+| Ctrl+A, C, X, V (Command on a Mac) | Select all, copy, cut and paste. A paste into a single-line field becomes one line |
 
 `OnChange` runs once a tick at most, with the text as it ends up, however many keys came in.
 Characters below a space are dropped. A field that's `Disabled`, or inside `.Disabled()`,
 fades and can't be focused.
+
+Set `Lines` to two or more for notes or descriptions. Text wraps to the field width and
+the field scrolls to keep the caret visible. Enter inserts a newline, Up and Down move
+between visible rows, and Shift extends the selection. Pasting keeps line breaks.
+
+```csharp
+new TextField("Notes", notes, value => notes = value) { Lines = 4 }
+```
 
 ## Popups
 
@@ -1415,7 +1423,7 @@ stops repeating.
 
 Touch is read on Windows only, and only tried with scripts so far, not on a real touch screen.
 A finger can't drag and drop, there's no pinch or rotate, and a long press is for fingers only.
-Text fields are one line only. Menus have no submenus, a context menu has no key to open it from
+Menus have no submenus, a context menu has no key to open it from
 the keyboard or the gamepad, toasts have no buttons of their own. Only a `Presence` plays an exit:
 popups and toasts still go at once, a view on its way out keeps focus if it had it, and a stack
 still puts its spacing beside a `Presence` that's gone. Animations ease numbers and come in

@@ -119,7 +119,7 @@ internal sealed class GlyphAtlas
         return StbTrueType.CreateFont(data, 0) ?? throw new InvalidOperationException($"{name} could not be read.");
     }
 
-    private UiFontFace FaceFor(in TextLook style)
+    internal UiFontFace FaceFor(in TextLook style)
     {
         int size = Math.Max((int)MathF.Round(style.Size * Scale), 1);
         var key = KeyFor(style, size);
