@@ -40,16 +40,17 @@ if (options.Publish)
 
     var chosen = options.Only.Count == 0 ? examples : examples.Where(example => options.Only.Contains(example.Name)).ToList();
     var publisher = new Publisher(root, gallery, options);
-    for (int i = 0; i < chosen.Count; i++)
-    {
-        var timer = Stopwatch.StartNew();
-        Console.WriteLine($"[{i + 1}/{chosen.Count}] {chosen[i].Name}");
-        if (!await publisher.Publish(chosen[i]))
-        {
-            failed.Add(chosen[i].Name);
-        }
+    var timer = Stopwatch.StartNew();
+    Console.WriteLine($"Publishing {chosen.Count} examples for the browser");
+    var published = await publisher.Publish(chosen);
+    failed.AddRange(chosen.Except(published).Select(example => example.Name));
+    Console.WriteLine($"Published {published.Count} in {timer.Elapsed.TotalSeconds:0} s");
 
-        Console.WriteLine($"  {timer.Elapsed.TotalSeconds:0} s");
+    if (options.Pictures && published.Count > 0)
+    {
+        timer.Restart();
+        await publisher.TakePictures(published);
+        Console.WriteLine($"Pictures done in {timer.Elapsed.TotalSeconds:0} s");
     }
 }
 
