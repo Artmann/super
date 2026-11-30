@@ -69,7 +69,7 @@ internal sealed class FrameMaker
             Picture = new PictureSettings
             {
                 DebugView = debugView,
-                Post = WithRendererItems(LookLayer.Finish(view.Effects.Look.Post, look), content),
+                Post = _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content),
                 Transition = view.Effects.Transition,
                 LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
                 Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
@@ -93,30 +93,6 @@ internal sealed class FrameMaker
         frame.Extras.ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content);
         _content = content;
         return WithSky(frame, view, off);
-    }
-
-    /// <summary>
-    /// The finish with its colour table and its paper, which the game names by their content index, as the renderer
-    /// numbers them.
-    /// </summary>
-    private PostSettings WithRendererItems(in PostSettings post, Content content)
-    {
-        var graded = post;
-        if (post.Tonemapper == Tonemapper.None)
-        {
-            graded.Grade.Lut = null;
-        }
-        else if (post.Grade.Lut is { } named)
-        {
-            graded.Grade.Lut = _items.Require<LutOnGpu>(named.Index, content).Handle;
-        }
-
-        if (post.Screen.Canvas is { } paper)
-        {
-            graded.Screen.Canvas = _items.Require<TextureOnGpu>(paper.Index, content).Handle;
-        }
-
-        return graded;
     }
 
     /// <summary>
