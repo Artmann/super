@@ -23,17 +23,10 @@ public class DeviceOutputTests
         public void Draw(View view) => view.Camera(Vector3.Zero, -Vector3.UnitZ);
     }
 
-    private static byte[] Constant(double seconds)
-    {
-        var samples = new float[(int)Math.Round(seconds * Mixer.SampleRate)];
-        Array.Fill(samples, 0.5f);
-        return TestWav.Make(Mixer.SampleRate, 1, samples, asFloat: false);
-    }
-
     [Fact]
     public void FailedOpenStaysManualAndAdvances()
     {
-        using var run = HeadlessGame.Create<Silent>(1, services => services.AddContentFiles(new MemoryContent().Add("click.wav", Constant(0.2))));
+        using var run = HeadlessGame.Create<Silent>(1, services => services.AddContentFiles(new MemoryContent().Add("click.wav", SteadyWav.Make(0.2))));
         AudioService audio = run.Game.Audio;
 
         Assert.False(audio.Device.Open(TextWriter.Null, () => "forced"));
@@ -290,19 +283,6 @@ public sealed class AudioThreadTests
         }
     }
 
-    private static byte[] Constant(double seconds)
-    {
-        var samples = new float[(int)Math.Round(seconds * Mixer.SampleRate)];
-        Array.Fill(samples, 0.5f);
-        return TestWav.Make(Mixer.SampleRate, 1, samples, asFloat: false);
-    }
-
-    private static (AudioService Audio, Content Content) Make()
-    {
-        var content = new Content(new MemoryContent().Add("bang.wav", Constant(5)));
-        return (new AudioService(content, seed: 1), content);
-    }
-
     private static void Frame(AudioService audio)
     {
         audio.EndFrame(new Camera(Vector3.Zero, -Vector3.UnitZ), 1, 0);
@@ -322,7 +302,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void AFailedFinishStillGivesTheDeviceBack()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         audio.Device.UseOutput(new StandInSpeakers(), TextWriter.Null);
         try
         {
@@ -346,7 +326,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void RecordingLeavesADevicePausedBeforeItPaused()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         audio.Device.UseOutput(new StandInSpeakers(), TextWriter.Null);
         try
         {
@@ -365,7 +345,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void OnTheThreadAdvanceThrows()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         audio.Device.UseOutput(new StandInSpeakers(), TextWriter.Null);
         try
         {
@@ -382,7 +362,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void OnTheThreadPlayingThrows()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         audio.Device.UseOutput(new StandInSpeakers(), TextWriter.Null);
         try
         {
@@ -398,7 +378,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void TheThreadMixesWhatTheGameSends()
     {
-        (AudioService audio, Content content) = Make();
+        (AudioService audio, Content content) = SteadyWav.AudioWithBang();
         var speakers = new StandInSpeakers();
         audio.Device.UseOutput(speakers, TextWriter.Null);
         try
@@ -419,7 +399,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void PauseWaitsForTheBlockInHand()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         var speakers = new StandInSpeakers { Hold = TimeSpan.FromMilliseconds(100) };
         audio.Device.UseOutput(speakers, TextWriter.Null);
         try
@@ -440,7 +420,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void WhilePausedTheGameMixesAndResumeHandsItBack()
     {
-        (AudioService audio, Content content) = Make();
+        (AudioService audio, Content content) = SteadyWav.AudioWithBang();
         var speakers = new StandInSpeakers();
         audio.Device.UseOutput(speakers, TextWriter.Null);
         try
@@ -528,7 +508,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void CloseStopsTheThreadAndClosesTheSpeakers()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         var speakers = new StandInSpeakers { Hold = TimeSpan.FromMilliseconds(100) };
         audio.Device.UseOutput(speakers, TextWriter.Null);
         Assert.True(speakers.Entered.Wait(Cap), "The thread never started a block.");
@@ -547,7 +527,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void AFailingDeviceLogsOnceAndKeepsTakingCommands()
     {
-        (AudioService audio, Content content) = Make();
+        (AudioService audio, Content content) = SteadyWav.AudioWithBang();
         var log = new SharedLog();
         audio.Device.UseOutput(new FailingSpeakers(), log);
         try
@@ -582,7 +562,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void AfterRunningDryEveryBlockIsRefilledAndPlayingStartsAgain()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         var speakers = new DrySpeakers();
         audio.Device.UseOutput(speakers, TextWriter.Null);
         try
@@ -609,7 +589,7 @@ public sealed class AudioThreadTests
     [Fact]
     public void ARealDeviceMixesOrLogsWhyNot()
     {
-        (AudioService audio, _) = Make();
+        (AudioService audio, _) = SteadyWav.AudioWithBang();
         var log = new StringWriter();
         if (!audio.Device.Open(log))
         {

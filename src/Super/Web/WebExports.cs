@@ -6,8 +6,9 @@ namespace Super;
 /// <summary>
 /// The page's way into the game, and the game's one call out to the page. The page's <c>loader.js</c> calls these with
 /// each animation frame and when the tab hides, shows or resizes; DOM events go through <see cref="DomExports"/> and the
-/// gamepad through <see cref="GamepadExports"/>. These three are the only files in Super that talk to JavaScript; the
-/// renderer talks to WebGPU through its own, in <c>Rendition.Gpu.Web</c>.
+/// gamepad through <see cref="GamepadExports"/>, and sound goes out through <see cref="WebSpeakers"/>. These four are
+/// the only files in Super that talk to JavaScript; the renderer talks to WebGPU through its own, in
+/// <c>Rendition.Gpu.Web</c>.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal static partial class WebExports

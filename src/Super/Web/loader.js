@@ -2,6 +2,7 @@
 // game's Main with the query string as its arguments, and once Game.Run calls start, feeds it frames and the page's
 // input. See docs/web.md.
 import { dotnet } from './_framework/dotnet.js';
+import * as audio from './audio.js';
 import * as gpu from './gpu.js';
 
 const canvas = document.getElementById('game');
@@ -15,6 +16,14 @@ const query = new URLSearchParams(location.search);
 const useTimer = query.get('frames') === 'timer';
 const shot = query.get('shot');
 const pageOptions = new Set(shot === null ? ['frames', 'size'] : ['frames', 'size', 'shot', 'ticks']);
+
+// ?listen=/path&seconds=8 plays for 8 seconds, then posts what the sound did to /path as JSON: window.superAudio
+// halfway through and at the end, so a test can tell the sound kept up once the game had loaded.
+const listen = query.get('listen');
+if (listen !== null) {
+  pageOptions.add('listen');
+  pageOptions.add('seconds');
+}
 
 // ?size=640x360 holds the canvas at that many of its own pixels instead of filling the page, as --size does a window.
 const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
@@ -38,9 +47,26 @@ function fail(error) {
   loading.classList.add('failed');
 
   // Whoever waits for the shot gets the reason instead of waiting on.
-  if (shot !== null) {
-    fetch(shot, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
+  const waiting = shot ?? listen;
+  if (waiting !== null) {
+    fetch(waiting, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
   }
+}
+
+// Posts the sound's numbers halfway through the listen and at its end.
+function listenFor(path, seconds) {
+  let halfway = null;
+  setTimeout(() => {
+    halfway = { ...window.superAudio };
+  }, (seconds * 1000) / 2);
+  setTimeout(() => {
+    if (failed) {
+      return;
+    }
+
+    const body = JSON.stringify({ halfway, end: { ...window.superAudio }, frames: stats.frames, frameMs: stats.frameMs });
+    fetch(path, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).catch(fail);
+  }, seconds * 1000);
 }
 
 // ?seed=3&log-input becomes --seed 3 --log-input.
@@ -254,6 +280,10 @@ function start(exports) {
   } else {
     requestAnimationFrame(frame);
   }
+
+  if (listen !== null) {
+    listenFor(listen, Number(query.get('seconds') ?? 8));
+  }
 }
 
 // Plays the ticks and renders until the picture settles, then posts the canvas as a PNG. The canvas is read in the same
@@ -313,6 +343,11 @@ try {
   const { device, info } = await requestDevice();
   gpu.init(device, info, canvas);
 
+  // A shot mixes by hand and drops the sound, so it needs no speakers. They load while the runtime does.
+  if (shot === null) {
+    audio.init();
+  }
+
   const runtime = await dotnet
     .withModuleConfig({
       onDownloadResourceProgress: (loaded, total) => {
@@ -323,6 +358,7 @@ try {
     .create();
 
   runtime.setModuleImports('gpu', gpu.imports);
+  runtime.setModuleImports('audio', audio.imports);
   runtime.setModuleImports('super', {
     // Game.Run calls this once the game is built; the exports are ready by then.
     start: () => {

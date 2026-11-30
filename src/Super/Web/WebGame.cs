@@ -73,6 +73,9 @@ internal static class WebGame
         var host = new GameHost<TGame>(
             seed, options.TicksPerSecond, services, arguments.UserDataFolder ?? UserDataFolder, Random.Shared.Next(), options.Graphics);
         Game.Prepare(host, arguments, options);
+
+        // The page's speakers, which the frames fill. They play once the player clicks or presses a key.
+        host.Audio.Device.UseOutput(new WebSpeakers(), Console.Error);
         var input = new DomInput(host.Input, host.Stats) { Log = arguments.LogInput ? Console.Out : null };
         // The canvas gets its real size from the page as the frames start; the renderer follows it.
         var scene = new SceneRenderer(new RendererOptions

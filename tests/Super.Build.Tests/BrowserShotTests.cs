@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using StbImageSharp;
 using Xunit.Abstractions;
 
@@ -35,7 +36,43 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     [Fact]
     public Task Courtyard_in_the_browser_looks_like_the_desktop() => Compare("Courtyard", leastPsnr: 36);
 
-    private async Task Compare(string example, double leastPsnr)
+    /// <summary>
+    /// Forest's ambience plays from the start. Chrome is told to let a page play sound without a click, and plays it into
+    /// a stand-in when there's no sound card. Once loaded, the frames must keep the speakers fed: the second half of the
+    /// listen may break up only once or twice.
+    /// </summary>
+    [Fact]
+    public async Task Forest_in_the_browser_plays_sound()
+    {
+        const int Seconds = 12;
+        (string work, string project) = Fresh("Forest");
+        string web = Path.Combine(work, "web");
+        await Publish(project, web);
+
+        (string type, byte[] body) = await BrowserPost(
+            web, Path.Combine(work, "chrome"), $"seed={Seed}&size={Width}x{Height}&seconds={Seconds}&listen=/listen", "/listen",
+            ["--autoplay-policy=no-user-gesture-required"]);
+        string json = Encoding.UTF8.GetString(body);
+        Assert.True(type == "application/json", $"The page failed: {json}");
+        output.WriteLine(json);
+
+        using var heard = JsonDocument.Parse(json);
+        JsonElement halfway = heard.RootElement.GetProperty("halfway");
+        JsonElement end = heard.RootElement.GetProperty("end");
+        Assert.Equal("running", end.GetProperty("state").GetString());
+
+        // Played and sent are in frames at 48 kHz; the second half is six seconds, so most of 288000 frames.
+        long played = end.GetProperty("played").GetInt64() - halfway.GetProperty("played").GetInt64();
+        Assert.True(played > 48000 * Seconds / 2 * 9 / 10, $"Only {played} frames played in the second half.");
+        Assert.True(end.GetProperty("peak").GetDouble() > 0.001, $"Everything played was silent: {json}");
+        // This build isn't compiled ahead of time and headless Chrome gives it few frames, so the odd stall, such as a
+        // collection, outlasts even the longest lead. Breaking up with every few frames, as a fixed 100 ms lead did here
+        // over 40 times, fails.
+        int breaks = end.GetProperty("underruns").GetInt32() - halfway.GetProperty("underruns").GetInt32();
+        Assert.True(breaks <= 2, $"The sound broke up {breaks} times in the second half: {json}");
+    }
+
+    private static (string Work, string Project) Fresh(string example)
     {
         string work = Path.Combine(Path.GetTempPath(), "super-browser-shot", example);
         if (Directory.Exists(work))
@@ -44,18 +81,28 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         }
 
         Directory.CreateDirectory(work);
-        string project = Path.Combine(RepositoryRoot(), "examples", example, $"{example}.csproj");
+        return (work, Path.Combine(RepositoryRoot(), "examples", example, $"{example}.csproj"));
+    }
+
+    private Task Publish(string project, string web) =>
+        Run("dotnet", ["publish", project, "-c", "Release", "-r", "browser-wasm", "-p:RunAOTCompilation=false", "-o", web]);
+
+    private async Task Compare(string example, double leastPsnr)
+    {
+        (string work, string project) = Fresh(example);
         string web = Path.Combine(work, "web");
         string desktopShot = Path.Combine(work, "desktop.png");
         string browserShot = Path.Combine(work, "browser.png");
 
-        await Run("dotnet", ["publish", project, "-c", "Release", "-r", "browser-wasm", "-p:RunAOTCompilation=false", "-o", web]);
+        await Publish(project, web);
         await Run("dotnet", [
             "run", "--project", project, "-c", "Release", "--",
             "--screenshot", desktopShot, "--seed", $"{Seed}", "--ticks", $"{Ticks}", "--size", $"{Width}x{Height}", "--no-trace",
         ]);
 
-        byte[] png = await BrowserShot(web, Path.Combine(work, "chrome"));
+        (string type, byte[] png) = await BrowserPost(
+            web, Path.Combine(work, "chrome"), $"seed={Seed}&ticks={Ticks}&size={Width}x{Height}&shot=/shot", "/shot", []);
+        Assert.True(type == "image/png", $"The page failed: {Encoding.UTF8.GetString(png)}");
         await File.WriteAllBytesAsync(browserShot, png);
         output.WriteLine($"Desktop: {desktopShot}");
         output.WriteLine($"Browser: {browserShot}");
@@ -89,21 +136,21 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Serves the published folder, opens it in a headless Chrome with <c>?shot=</c>, and returns the PNG the page posts.
-    /// A page that fails posts its error instead, which fails the test with it.
+    /// Serves the published folder, opens it in a headless Chrome with <paramref name="query"/>, and returns what the page
+    /// posts to <paramref name="path"/>, with its content type. A page that fails posts its error as text instead.
     /// </summary>
-    private async Task<byte[]> BrowserShot(string folder, string profile)
+    private async Task<(string Type, byte[] Body)> BrowserPost(string folder, string profile, string query, string path, string[] flags)
     {
         int port = FreePort();
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://localhost:{port}/");
         listener.Start();
 
-        string page = $"http://localhost:{port}/index.html?seed={Seed}&ticks={Ticks}&size={Width}x{Height}&shot=/shot";
+        string page = $"http://localhost:{port}/index.html?{query}";
         var chrome = Process.Start(new ProcessStartInfo(Chrome(), [
             "--headless=new", "--no-first-run", "--no-default-browser-check", $"--user-data-dir={profile}",
             // The canvas holds the size the page is given; the window only has to have room for it.
-            $"--window-size={Width + 200},{Height + 300}", "--force-device-scale-factor=1", "--enable-unsafe-webgpu", page,
+            $"--window-size={Width + 200},{Height + 300}", "--force-device-scale-factor=1", "--enable-unsafe-webgpu", .. flags, page,
         ]) { RedirectStandardError = true, RedirectStandardOutput = true })!;
         var log = new StringBuilder();
         chrome.ErrorDataReceived += (_, line) => log.AppendLine(line.Data);
@@ -116,17 +163,12 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
             while (true)
             {
                 var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
-                if (context.Request.HttpMethod == "POST" && context.Request.Url!.AbsolutePath == "/shot")
+                if (context.Request.HttpMethod == "POST" && context.Request.Url!.AbsolutePath == path)
                 {
                     using var body = new MemoryStream();
                     await context.Request.InputStream.CopyToAsync(body);
                     context.Response.Close();
-                    if (context.Request.ContentType != "image/png")
-                    {
-                        Assert.Fail($"The page failed: {Encoding.UTF8.GetString(body.ToArray())}");
-                    }
-
-                    return body.ToArray();
+                    return (context.Request.ContentType ?? "", body.ToArray());
                 }
 
                 await Serve(context, folder);
@@ -134,7 +176,7 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         }
         catch (OperationCanceledException)
         {
-            Assert.Fail($"The page posted no shot in {ShotTimeout.TotalMinutes} minutes. Chrome said:\n{log}");
+            Assert.Fail($"The page posted nothing to {path} in {ShotTimeout.TotalMinutes} minutes. Chrome said:\n{log}");
             throw;
         }
         finally

@@ -1,13 +1,14 @@
 namespace Super;
 
 /// <summary>
-/// Who mixes: the audio thread of a <see cref="DeviceOutput"/>, or the game loop by hand. It also holds the WAV
+/// Who mixes: the audio thread of a <see cref="DeviceOutput"/>, the game's frames through a <see cref="PumpedOutput"/>,
+/// or the game loop by hand. It also holds the WAV
 /// recording, which makes the game loop mix while it runs. Game thread only.
 /// </summary>
 internal sealed class AudioDevice
 {
     private readonly AudioMixing _mixing;
-    private DeviceOutput? _output;
+    private IMixOutput? _output;
     private AudioRecording? _recording;
 
     // Who mixes. Set with _output, which a state other than None plays through. See "Lifecycle state in engine code"
@@ -58,11 +59,33 @@ internal sealed class AudioDevice
         return true;
     }
 
-    /// <summary>As <see cref="Open"/>, into a stand-in for the speakers, so tests can run the audio thread.</summary>
+    /// <summary>As <see cref="Open"/>, into other speakers: a stand-in, so tests can run the audio thread.</summary>
     public void UseOutput(IAudioSink sink, TextWriter log)
     {
         CheckNoOutput();
         Play(new DeviceOutput(_mixing, sink, log));
+    }
+
+    /// <summary>
+    /// Plays through speakers the game fills from its frames, as in a browser: no thread starts, and each frame's
+    /// <see cref="Pump"/> fills them.
+    /// </summary>
+    public void UseOutput(IPumpedSink sink, TextWriter log)
+    {
+        CheckNoOutput();
+        Play(new PumpedOutput(_mixing, sink, log));
+    }
+
+    /// <summary>
+    /// Once a frame, after a frame <paramref name="seconds"/> long: fills speakers the game feeds itself. Does nothing
+    /// for an audio thread's speakers, without speakers, or while paused, when the game loop mixes instead.
+    /// </summary>
+    public void Pump(float seconds)
+    {
+        if (_state == DeviceState.Playing && _output is PumpedOutput pumped)
+        {
+            pumped.Pump(seconds);
+        }
     }
 
     /// <summary>
@@ -172,7 +195,7 @@ internal sealed class AudioDevice
         }
     }
 
-    private void Play(DeviceOutput output)
+    private void Play(IMixOutput output)
     {
         _output = output;
         _state = DeviceState.Playing;

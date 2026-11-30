@@ -21,8 +21,8 @@ Then publish with `-r browser-wasm`:
 dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 ```
 
-The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`
-and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
+The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`,
+`gpu.js`, `audio.js`, `audio-worklet.js` and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
 code and its cooked content. The content is cooked as for the desktop, except that light bakes
 are packed with Deflate, which the browser can unpack. It goes into the bundle, so the game reads
 `content/` as it always does, from memory.
@@ -57,6 +57,24 @@ itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held. Ctrl and Cmd on
 reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
+
+## Sound
+
+The game's sound plays in the browser as it does on the desktop, through the same mixer, so a
+game needs nothing extra for it. Browsers won't play sound until the player has clicked, tapped
+or pressed a key on the page, so the game is silent until then. Sounds started before that keep
+time with the game all the same: an ambience that began while the page was silent is part way
+through when the sound comes on, as it would be on the desktop.
+
+The browser has no thread to spare for sound, so the game mixes at the end of each frame, enough
+to keep about a tenth of a second ready, and an AudioWorklet plays it. When frames come slower,
+it keeps more ready, up to three tenths of a second, so sound on a slow machine plays a little
+late instead of breaking up. A single frame that takes longer than that, such as one that loads
+a large model, can leave a short gap. A hidden tab
+gets no frames, so its sound stops until the tab comes back.
+
+`window.superAudio` on the page holds the sound's state (`running` once it plays), the frames
+played and sent at 48 kHz, how many times it broke up (`underruns`) and the loudest sample.
 
 ## Browsers that can play it
 
@@ -97,6 +115,8 @@ The page keeps a few names for itself, which never reach the game:
 | `size=640x360` | Holds the canvas at that many pixels instead of filling the page, as `--size` does a window. |
 | `shot=/path` | Plays the game for `ticks` ticks at once, renders until the picture settles as `--screenshot` does, then posts the canvas as a PNG to `/path` on the page's server. If the game fails, or WebGPU refused any call, it posts the reason as text instead. |
 | `ticks=60` | How many ticks a `shot` plays first. Without `shot`, `ticks` goes to the game, which leaves it out as it does every desktop-only option. |
+| `listen=/path` | Plays the game for `seconds` seconds, then posts `window.superAudio` as it was halfway through and at the end, with `window.superStats`' frames and frame time, to `/path` as JSON. If the game fails, it posts the reason as text instead. |
+| `seconds=8` | How long a `listen` plays. |
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
 `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
@@ -104,6 +124,9 @@ The page keeps a few names for itself, which never reach the game:
 textures, surface shaders, decals and baked light, look the same in Chrome as on the desktop.
 
 ![Courtyard with its baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-courtyard.webp)
+
+`BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
+click, and checks that its ambience plays and doesn't break up once the game has loaded.
 
 `window.superStats` on the page holds the number of times the page has called the game for a
 frame and the average time each call takes, in milliseconds.
@@ -143,7 +166,6 @@ These are planned for the browser and come in later stages:
   desktop.
 - Clamped material textures. The browser repeats every material texture, so a clamped one can
   bleed at its edges.
-- Sound.
 - Physics.
 - Saves and [user data](user-data.md) that last after the tab closes.
 
