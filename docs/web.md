@@ -71,6 +71,38 @@ reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
 
+## Every example in one page
+
+One command in the repository publishes every example for the browser, writes a gallery page that
+plays them, and serves it:
+
+```
+dotnet run -c Release --project tools/Super.WebExamples
+```
+
+Each example goes to `publish/examples/<Name>/`, and `publish/examples/index.html` shows a card for
+each: a picture taken on the desktop, the name and the line about it from the README's table of
+examples. A card opens the game in the page, with buttons to the next and the previous one and a
+link that opens it on its own. When it's done, the command serves the folder on this machine, from
+port 8000 or the first free one after it, and opens the gallery in the browser until you press
+Ctrl+C. To play them again later without publishing again, serve what's there:
+
+```
+dotnet run -c Release --project tools/Super.WebExamples -- serve
+```
+
+| Option | What it does |
+| --- | --- |
+| `--only Hamlet,Reef` | Publishes only these. The ones published before stay in the gallery |
+| `--aot` | Compiles ahead of time, for faster frames, at several minutes an example |
+| `--no-pictures` | Skips the pictures, which run each example on the desktop for a moment |
+| `--no-serve` | Stops once the gallery is written, without serving it |
+| `serve` | Serves the gallery without publishing |
+
+Without `--aot` each example takes between half a minute and a minute and a half, so all of them take
+20 to 30 minutes. An example that doesn't publish is left out of
+the gallery, and what dotnet said about it is in `publish/examples/logs/<Name>.log`.
+
 ## Putting it online
 
 The published folder is a static site: copy it to any host that serves files, such as itch.io,
