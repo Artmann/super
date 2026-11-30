@@ -40,7 +40,7 @@ public static class Game
 
         if (!RunHidden(host, window, options, arguments))
         {
-            PlayLive(host, window, gameId, arguments);
+            PlayLive(host, window, gameId, arguments, (GameDisplay)host.GetService(typeof(GameDisplay)));
         }
     }
 
@@ -251,7 +251,7 @@ public static class Game
     }
 
     /// <summary>Plays the game in the window until it closes.</summary>
-    private static void PlayLive(GameLoop host, GameWindow window, string gameId, GameArguments arguments)
+    private static void PlayLive(GameLoop host, GameWindow window, string gameId, GameArguments arguments, GameDisplay display)
     {
         // Only live play gets here, so only it plays through the speakers. Without a device it runs silently, with the
         // game loop still moving the audio on a tick at a time.
@@ -265,7 +265,7 @@ public static class Game
             window.BakeCache = new BakeCache(bakes, TimeProvider.System);
         }
 
-        window.Run(host);
+        window.Run(host, display);
     }
 
     /// <summary>

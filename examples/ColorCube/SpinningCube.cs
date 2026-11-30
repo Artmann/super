@@ -11,10 +11,13 @@ public enum Control
 
     /// <summary>Add some spin of your own, in a direction.</summary>
     Spin,
+
+    ToggleFullscreen,
+    SmallerWindow,
 }
 
 /// <summary>A spinning cube that changes to a random color at random times, and listens to the player.</summary>
-public class SpinningCube(World world, GameRandom random, Actions<Control> actions) : IGame
+public class SpinningCube(World world, GameRandom random, Actions<Control> actions, GameDisplay display) : IGame
 {
     private const float TurnsPerSecond = 0.1f;
     private const float SteerTurnsPerSecond = 0.5f;
@@ -34,6 +37,8 @@ public class SpinningCube(World world, GameRandom random, Actions<Control> actio
     {
         actions.Bind(Control.Cycle, Key.Space, GamepadButton.South, MouseButton.Left);
         actions.Bind(Control.Spin, Keys.WASD, Keys.Arrows, GamepadStick.Left);
+        actions.Bind(Control.ToggleFullscreen, Key.F8);
+        actions.Bind(Control.SmallerWindow, Key.F9);
         ChangeColor();
         world.Spawn(new Camera(new Vector3(0f, 1.5f, 3.5f), Vector3.Zero));
         world.Spawn(new Sun(new Vector3(1f, 2f, 1f), new Vector3(3f)));
@@ -42,6 +47,7 @@ public class SpinningCube(World world, GameRandom random, Actions<Control> actio
 
     public void Update(GameTime time)
     {
+        UpdateWindow();
         _angle += MathF.Tau * TurnsPerSecond * time.TickSeconds;
 
         // X steers around the upright axis and Y tips the cube over, on top of the steady spin.
@@ -61,6 +67,19 @@ public class SpinningCube(World world, GameRandom random, Actions<Control> actio
 
         world.Get<Transform>(_cube) = Spin(_angle, _steered);
         world.Get<Model>(_cube) = new Model(ModelRef.Cube, Color);
+    }
+
+    private void UpdateWindow()
+    {
+        if (actions.Pressed(Control.ToggleFullscreen))
+        {
+            display.SetMode(display.Mode == WindowMode.Windowed ? WindowMode.BorderlessFullscreen : WindowMode.Windowed);
+        }
+
+        if (actions.Pressed(Control.SmallerWindow))
+        {
+            display.SetMode(WindowMode.Windowed, new WindowSize(960, 540));
+        }
     }
 
     private static Transform Spin(float angle, Vector2 steered) =>

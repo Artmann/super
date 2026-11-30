@@ -13,6 +13,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     internal const float PlayBakeFadeSeconds = 0.5f;
 
     private readonly AutoBakeSwitch _autoBake = new();
+    private readonly WindowModes _modes = new(window);
     private readonly GamepadPoll _gamepad = new(window.GlfwApi);
 
     // Holds the window's callbacks, which GLFW only points at, for as long as the game plays.
@@ -21,11 +22,15 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     private double _played;
 
     /// <summary>The game loop: runs whatever ticks are due, then draws one frame, until the window closes.</summary>
-    public void Run(GameLoop host)
+    public void Run(GameLoop host, GameDisplay display)
     {
         var clock = new FixedStepClock(host.Time.TicksPerSecond);
         var realTime = Stopwatch.StartNew();
         Start(host);
+        if (!hidden)
+        {
+            _modes.Update(display);
+        }
 
         var limiter = new FrameLimiter(TimeProvider.System);
         IDisposable? fineSleep = null;
@@ -40,7 +45,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
                 // The window's own focus, so a script playing still saves power in the background.
                 bool focused = window.HasFocus;
-                PlayFrame(host, clock, realTime, host.Graphics.Screen.Draws(focused));
+                PlayFrame(host, clock, realTime, host.Graphics.Screen.Draws(focused), display);
 
                 int limit = host.Graphics.Screen.FrameLimit(focused, host.Time.TicksPerSecond);
                 if (limit > 0)
@@ -77,7 +82,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         ApplyAutoBake(host);
     }
 
-    private void PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, bool draws)
+    private void PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, bool draws, GameDisplay display)
     {
         window.PollEvents();
         if (host.Script is null)
@@ -93,6 +98,10 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(host.Graphics.Screen.UploadBudget);
 
         host.Step(clock, step);
+        if (!hidden)
+        {
+            _modes.Update(display);
+        }
 
         unsafe
         {

@@ -82,7 +82,7 @@ internal sealed class GameWindow : IDisposable
     public float PixelsPerPoint => _window.PixelsPerPoint;
 
     /// <summary>Plays the game live until the window closes.</summary>
-    public void Run(GameLoop host) => new WindowPlay(_window, _scene, _frames, _cursor, _hidden).Run(host);
+    public void Run(GameLoop host, GameDisplay display) => new WindowPlay(_window, _scene, _frames, _cursor, _hidden).Run(host, display);
 
     /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
     public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false) =>

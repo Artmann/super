@@ -53,6 +53,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton<Content>();
         services.AddSingleton(provider => new Audio(provider.GetRequiredService<Content>(), audioSeed ?? HeadlessAudioSeed));
         services.AddSingleton(graphics ?? new Graphics());
+        services.AddSingleton<GameDisplay>();
         services.AddSingleton<Gpu>();
         services.AddSingleton<Input>();
         services.AddSingleton(typeof(Actions<>));
