@@ -56,8 +56,8 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         await Publish(project, web);
 
         (string type, byte[] body) = await BrowserPost(
-            web, Path.Combine(work, "chrome"), $"seed={Seed}&size={Width}x{Height}&seconds={Seconds}&listen=/listen", "/listen",
-            ["--autoplay-policy=no-user-gesture-required"]);
+            web, Path.Combine(work, "chrome"), $"index.html?seed={Seed}&size={Width}x{Height}&seconds={Seconds}&listen=/listen",
+            "/listen", ["--autoplay-policy=no-user-gesture-required"]);
         string json = Encoding.UTF8.GetString(body);
         Assert.True(type == "application/json", $"The page failed: {json}");
         output.WriteLine(json);
@@ -97,30 +97,124 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     {
         (string work, string project) = Fresh(example);
         string web = Path.Combine(work, "web");
-        string desktopShot = Path.Combine(work, "desktop.png");
         string browserShot = Path.Combine(work, "browser.png");
 
         await Publish(project, web);
-        await Run("dotnet", [
-            "run", "--project", project, "-c", "Release", "--",
-            "--screenshot", desktopShot, "--seed", $"{Seed}", "--ticks", $"{ticks}", "--size", $"{Width}x{Height}", "--no-trace",
-        ]);
-
-        (string type, byte[] png) = await BrowserPost(
-            web, Path.Combine(work, "chrome"), $"seed={Seed}&ticks={ticks}&size={Width}x{Height}&shot=/shot", "/shot", []);
-        Assert.True(type == "image/png", $"The page failed: {Encoding.UTF8.GetString(png)}");
-        await File.WriteAllBytesAsync(browserShot, png);
+        string desktopShot = await DesktopShot(project, work, "desktop.png", [], ticks);
+        var browser = await BrowserShot(web, work, $"index.html?{ShotQuery(ticks)}", browserShot);
         output.WriteLine($"Desktop: {desktopShot}");
         output.WriteLine($"Browser: {browserShot}");
 
-        var desktop = ImageResult.FromMemory(await File.ReadAllBytesAsync(desktopShot), ColorComponents.RedGreenBlueAlpha);
-        var browser = ImageResult.FromMemory(png, ColorComponents.RedGreenBlueAlpha);
-        Assert.Equal((Width, Height), (desktop.Width, desktop.Height));
-        Assert.Equal((Width, Height), (browser.Width, browser.Height));
-
-        double psnr = ColorPsnr(desktop.Data, browser.Data);
+        double psnr = ColorPsnr(Picture(desktopShot).Data, browser.Data);
         output.WriteLine($"PSNR: {psnr:F2} dB");
         Assert.True(psnr >= leastPsnr, $"The browser's picture is {psnr:F2} dB from the desktop's, below {leastPsnr}. See {work}.");
+    }
+
+    /// <summary>
+    /// Skylark's title shows the best time once there is one. The page's storage is given a record before the game
+    /// loads, and the title in the browser must look like the desktop's with that record, not like the one without.
+    /// </summary>
+    [Fact]
+    public async Task A_record_kept_in_the_pages_storage_shows_on_Skylarks_title()
+    {
+        (string work, string project) = Fresh("Skylark");
+        string web = Path.Combine(work, "web");
+        string withRecord = Path.Combine(work, "with-record");
+        Directory.CreateDirectory(withRecord);
+        await File.WriteAllTextAsync(Path.Combine(withRecord, "Records.json"), Record);
+
+        await Publish(project, web);
+        string recordShot = await DesktopShot(project, work, "desktop-record.png", ["--user-data", withRecord]);
+        string emptyShot = await DesktopShot(project, work, "desktop-empty.png", ["--user-data", Path.Combine(work, "empty")]);
+
+        var browser = await BrowserShot(
+            web, work, "saves.html", Path.Combine(work, "browser.png"), Harness(Record, $"src=\"index.html?{ShotQuery(Ticks)}\""));
+
+        double toRecord = ColorPsnr(Picture(recordShot).Data, browser.Data);
+        double toEmpty = ColorPsnr(Picture(emptyShot).Data, browser.Data);
+        output.WriteLine($"PSNR to the desktop with the record: {toRecord:F2} dB, without: {toEmpty:F2} dB");
+        Assert.True(toRecord > toEmpty, $"The browser's title looks more like the one without a record. See {work}.");
+        Assert.True(toRecord >= 35, $"The browser's title is {toRecord:F2} dB from the desktop's with the record. See {work}.");
+    }
+
+    /// <summary>
+    /// A kept file the game can't read is set aside as <c>.broken</c> in the page's storage too, as it is in a desktop's
+    /// folder, so the player's next run starts clean and the broken text is still there to look at.
+    /// </summary>
+    [Fact]
+    public async Task A_broken_kept_file_is_set_aside_in_the_pages_storage()
+    {
+        (string work, string project) = Fresh("Skylark");
+        string web = Path.Combine(work, "web");
+        await Publish(project, web);
+
+        // Waits for the game to read the record, then posts every key it keeps.
+        const string Report = """
+            const watch = setInterval(() => {
+              if (localStorage.getItem('super/skylark/Records.json.broken') === null) { return; }
+              clearInterval(watch);
+              const kept = {};
+              for (let i = 0; i < localStorage.length; i++) { kept[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); }
+              fetch('/kept', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kept) });
+            }, 100);
+            """;
+        (string type, byte[] body) = await BrowserPost(
+            web, Path.Combine(work, "chrome"), "saves.html", "/kept", [],
+            Harness("{", $"src=\"index.html?seed={Seed}&size={Width}x{Height}\"", Report));
+        string json = Encoding.UTF8.GetString(body);
+        Assert.True(type == "application/json", $"The page failed: {json}");
+        output.WriteLine(json);
+
+        var kept = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
+        Assert.Equal(["super/skylark/Records.json.broken"], kept.Keys);
+        Assert.Equal("{", kept["super/skylark/Records.json.broken"]);
+    }
+
+    private const string Record = """{ "BestSeconds": 83.5 }""";
+
+    /// <summary>A page that gives the storage Skylark's record, then opens the game in a frame the size of a shot.</summary>
+    private static Dictionary<string, string> Harness(string record, string frame, string script = "") => new()
+    {
+        ["/saves.html"] = $$"""
+            <!doctype html>
+            <body style="margin:0">
+            <script>
+              localStorage.clear();
+              localStorage.setItem('super/skylark/Records.json', {{JsonSerializer.Serialize(record)}});
+              {{script}}
+            </script>
+            <iframe {{frame}} width="{{Width}}" height="{{Height}}" style="border:0;display:block"></iframe>
+            """,
+    };
+
+    private static string ShotQuery(int ticks) => $"seed={Seed}&ticks={ticks}&size={Width}x{Height}&shot=/shot";
+
+    private async Task<string> DesktopShot(string project, string work, string name, string[] extra, int ticks = Ticks)
+    {
+        string shot = Path.Combine(work, name);
+        await Run("dotnet", [
+            "run", "--project", project, "-c", "Release", "--",
+            "--screenshot", shot, "--seed", $"{Seed}", "--ticks", $"{ticks}", "--size", $"{Width}x{Height}", "--no-trace", .. extra,
+        ]);
+        return shot;
+    }
+
+    private async Task<ImageResult> BrowserShot(
+        string web, string work, string page, string file, IReadOnlyDictionary<string, string>? pages = null)
+    {
+        (string type, byte[] png) = await BrowserPost(web, Path.Combine(work, "chrome"), page, "/shot", [], pages);
+        Assert.True(type == "image/png", $"The page failed: {Encoding.UTF8.GetString(png)}");
+        await File.WriteAllBytesAsync(file, png);
+        var picture = ImageResult.FromMemory(png, ColorComponents.RedGreenBlueAlpha);
+        Assert.Equal((Width, Height), (picture.Width, picture.Height));
+        return picture;
+    }
+
+    private static ImageResult Picture(string file)
+    {
+        var picture = ImageResult.FromMemory(File.ReadAllBytes(file), ColorComponents.RedGreenBlueAlpha);
+        Assert.Equal((Width, Height), (picture.Width, picture.Height));
+        return picture;
     }
 
     /// <summary>The peak signal-to-noise ratio of two RGBA pictures' red, green and blue, in decibels.</summary>
@@ -142,17 +236,19 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Serves the published folder, opens it in a headless Chrome with <paramref name="query"/>, and returns what the page
-    /// posts to <paramref name="path"/>, with its content type. A page that fails posts its error as text instead.
+    /// Serves the published folder and <paramref name="pages"/>, opens <paramref name="start"/> in a headless Chrome, and
+    /// returns what the page posts to <paramref name="path"/>, with its content type. A page that fails posts its error as
+    /// text instead.
     /// </summary>
-    private async Task<(string Type, byte[] Body)> BrowserPost(string folder, string profile, string query, string path, string[] flags)
+    private async Task<(string Type, byte[] Body)> BrowserPost(
+        string folder, string profile, string start, string path, string[] flags, IReadOnlyDictionary<string, string>? pages = null)
     {
         int port = FreePort();
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://localhost:{port}/");
         listener.Start();
 
-        string page = $"http://localhost:{port}/index.html?{query}";
+        string page = $"http://localhost:{port}/{start}";
         var chrome = Process.Start(new ProcessStartInfo(Chrome(), [
             "--headless=new", "--no-first-run", "--no-default-browser-check", $"--user-data-dir={profile}",
             // The canvas holds the size the page is given; the window only has to have room for it.
@@ -175,6 +271,14 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
                     await context.Request.InputStream.CopyToAsync(body);
                     context.Response.Close();
                     return (context.Request.ContentType ?? "", body.ToArray());
+                }
+
+                if (pages is not null && pages.TryGetValue(context.Request.Url!.AbsolutePath, out string? html))
+                {
+                    using var response = context.Response;
+                    response.ContentType = "text/html";
+                    await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(html));
+                    continue;
                 }
 
                 await Serve(context, folder);

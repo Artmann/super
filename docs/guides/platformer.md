@@ -1409,7 +1409,9 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
 
     public UiView? Ui => screen.Current switch
     {
-        Screen.Title => new Banner("Skylark", "Press Space to start"),
+        Screen.Title => saved.Get<Records>().BestSeconds > 0f
+            ? new Banner("Skylark", $"Best {Clock.Show(saved.Get<Records>().BestSeconds)}. Press Space to start")
+            : new Banner("Skylark", "Press Space to start"),
         Screen.Won => new Banner(
             $"You made it in {Clock.Show(journey.Seconds)}",
             $"Best {Clock.Show(saved.Get<Records>().BestSeconds)}. Press R to play again"),
@@ -1527,7 +1529,8 @@ alone. Without that, the bird would walk about on a level that's fading out.
 After the last level, the time is compared with the best. `UserData` keeps small classes
 in the player's own folder, the one named by `Id` in `Program.cs`. `saved.Get<Records>()`
 loads it the first time and hands back the same object after that, and `Save<Records>()`
-writes it.
+writes it. The title shows the best time too, once there is one, so a player who comes back
+tomorrow sees the time to beat.
 
 Both scripts press `Control.Start` first now, to get past the title. Start and jump are
 both on Space, and that's safe: a jumper ignores a button that was already down the first

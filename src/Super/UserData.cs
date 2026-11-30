@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -33,6 +34,12 @@ public sealed class UserData
     public string Folder { get; }
 
     /// <summary>
+    /// Told the name of each file in <see cref="Folder"/> once it's written, or once it's set aside as broken. A browser
+    /// copies them into the page's storage here, as its folder is only in memory.
+    /// </summary>
+    internal Action<string>? Changed { get; init; }
+
+    /// <summary>
     /// The one shared copy of <typeparamref name="T"/>, read from its file the first time.
     /// With no file it starts from the class's own defaults. A broken file is kept aside as
     /// <c>.broken</c> and the defaults are used, so a bad file never stops the game.
@@ -58,6 +65,8 @@ public sealed class UserData
     /// Writes the shared copy of <typeparamref name="T"/> to its file now. The old file is
     /// only replaced once the new one is complete, so a crash part way leaves the old one.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "User data classes are the game's own, written by reflection. Super.targets keeps the game's assembly whole for the web.")]
     public void Save<T>()
         where T : class, new()
     {
@@ -81,6 +90,8 @@ public sealed class UserData
                 File.Delete(unfinished);
                 throw;
             }
+
+            Changed?.Invoke(Path.GetFileName(path));
         }
     }
 
@@ -151,6 +162,8 @@ public sealed class UserData
         return Path.Combine(Folder, type.Name + Extension);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "User data classes are the game's own, read by reflection. Super.targets keeps the game's assembly whole for the web.")]
     private T? Read<T>(string path)
         where T : class
     {
@@ -177,6 +190,8 @@ public sealed class UserData
 
         string broken = path + ".broken";
         File.Move(path, broken, overwrite: true);
+        Changed?.Invoke(Path.GetFileName(path));
+        Changed?.Invoke(Path.GetFileName(broken));
         _warnings.WriteLine($"{path} couldn't be read ({problem}). It's kept as {broken}, and {typeof(T).Name} starts from its defaults.");
         return null;
     }

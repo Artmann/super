@@ -34,9 +34,10 @@ It takes a few minutes; for a quicker build while you work, turn it off:
 dotnet publish MyGame -c Release -r browser-wasm -p:RunAOTCompilation=false -o publish/web
 ```
 
-The publish trims away code the game doesn't use. Content is read into records by
-reflection, which the trimmer can't follow, so your game's own assembly is kept whole, and the
-engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`.
+The publish trims away code the game doesn't use. Content and user data are read into classes
+by reflection, which the trimmer can't follow, so your game's own assembly is kept whole, and
+the engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`. Keep the
+classes you store in `UserData` in your game's assembly.
 
 ## Serving the folder
 
@@ -95,6 +96,46 @@ pwsh third_party/joltc/build.ps1
 
 It takes a few minutes and puts the libraries in `third_party/joltc/lib`.
 
+## User data
+
+[User data](user-data.md) lasts in the browser as it does on the desktop, so a best time saved
+today is there when the player comes back tomorrow. The game's folder is in the page's memory,
+and each file in it is copied into the page's `localStorage` as it's written. When the page loads
+again, the files are put back in the folder before the game starts. A game needs nothing extra
+for it.
+
+![Skylark's title showing a best time, read from the user data folder on the desktop and from localStorage in Chrome](media/browser-skylark-best.webp)
+
+The keys start with `super/` and the game's `Id`, such as `super/skylark/Records.json`, because
+sites such as itch.io serve many games from one address and every game there shares one
+`localStorage`. A browser keeps about 5 MB for each address, which is plenty for settings and
+records but not for large saves. A browser that refuses storage, such as one in a private window
+with storage turned off, says so once in the console, and the game plays with user data that
+lasts only until the tab closes.
+
+A file the game can't read is set aside as `.broken` in the storage too, as it is in a desktop's
+folder. To look at what a game has kept, open the browser's developer tools and find Local
+storage under Application.
+
+`?user-data=/somewhere` gives the game a folder that is only in memory, for a run that mustn't
+touch the player's own.
+
+## The mouse, full screen and gamepads
+
+When a game sets `input.Mouse.Locked`, the page locks the pointer to the canvas the next time
+the player clicks or presses a key, as browsers only lock it then. While it's locked, the mouse
+moves the game's `Mouse.Delta` without stopping at the edge of the page, and Esc lets it go; the
+next click locks it again while the game still asks. `HideCursor` hides the arrow over the
+canvas. Mouse movement is raw, without the system's acceleration, where the browser allows it.
+
+A button in the top right corner makes the page fill the screen. It shows for a couple of
+seconds when the mouse moves, and hides while the pointer is locked and once the page is full
+screen. Esc leaves full screen.
+
+The first gamepad the browser sees reaches the game as on the desktop, once a button on it has
+been pressed, which is when browsers first show a gamepad to a page. Touches reach the game's
+`input.Touches`, and a tap presses UI as a click does.
+
 ## Browsers that can play it
 
 The game draws with WebGPU, so it needs a browser that has it: a recent Chrome, Edge or
@@ -147,6 +188,9 @@ textures, surface shaders, decals and baked light, look the same in Chrome as on
 It also checks that Cannonball's stuntman, 200 ticks in, flies through the same crates in the
 browser as on the desktop, which only matches when Jolt runs there.
 
+For user data, it gives the page's storage a best time before Skylark loads and checks that
+its title shows it, and gives it a broken file and checks that it's set aside as `.broken`.
+
 `BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
 click, and checks that its ambience plays and doesn't break up once the game has loaded.
 
@@ -188,7 +232,6 @@ These are planned for the browser and come in later stages:
   desktop.
 - Clamped material textures. The browser repeats every material texture, so a clamped one can
   bleed at its edges.
-- Saves and [user data](user-data.md) that last after the tab closes.
 
 ## What never will
 
