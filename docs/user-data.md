@@ -54,6 +54,10 @@ Each class gets its own indented JSON file, named after the class, such as
 | Windows | `%APPDATA%\<id>` |
 | macOS | `~/Library/Application Support/<id>` |
 | Linux | `$XDG_CONFIG_HOME/<id>`, or `~/.config/<id>` |
+| Browser | The page's `localStorage`, under keys such as `super/<id>/Progress.json` |
+
+In the [browser](web.md#user-data) the folder is in the page's memory, and each file is
+copied into `localStorage` as it's written and put back when the page loads again.
 
 The id comes from `GameOptions.Id`:
 

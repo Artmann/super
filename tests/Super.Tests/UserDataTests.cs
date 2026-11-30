@@ -111,6 +111,42 @@ public sealed class UserDataTests : IDisposable
     }
 
     [Fact]
+    public void A_save_tells_Changed_the_file_it_wrote()
+    {
+        var changed = new List<string>();
+        var data = new UserData(_folder) { Changed = changed.Add };
+
+        data.Save<Progress>();
+
+        Assert.Equal(["Progress.json"], changed);
+    }
+
+    [Fact]
+    public void A_file_set_aside_as_broken_tells_Changed_about_both_names()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(Path.Combine(_folder, "Progress.json"), "{");
+        var changed = new List<string>();
+
+        new UserData(_folder, new StringWriter()) { Changed = changed.Add }.Get<Progress>();
+
+        Assert.Equal(["Progress.json", "Progress.json.broken"], changed.Order());
+    }
+
+    [Fact]
+    public void A_save_that_fails_tells_Changed_nothing()
+    {
+        var changed = new List<string>();
+        var data = new UserData(_folder) { Changed = changed.Add };
+        data.Get<Exploding>().Boom = true;
+
+        var error = Assert.Throws<InvalidOperationException>(data.Save<Exploding>);
+        Assert.Equal("boom", error.Message);
+
+        Assert.Empty(changed);
+    }
+
+    [Fact]
     public void A_save_that_fails_part_way_leaves_the_old_file_whole()
     {
         var data = new UserData(_folder);

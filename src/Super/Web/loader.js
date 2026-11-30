@@ -120,10 +120,25 @@ function start(exports) {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  // Positions in the canvas's own pixels, which are the game's.
-  const position = event => {
+  // Positions in the canvas's own pixels, which are the game's. While the pointer is locked it stays put, so the
+  // mouse's position goes on from where it was by how far the mouse moved, as a window's does with its cursor captured.
+  const touchAt = event => {
     const scale = window.devicePixelRatio || 1;
     return [event.offsetX * scale, event.offsetY * scale];
+  };
+  let mouseX = 0;
+  let mouseY = 0;
+  const mouseAt = event => {
+    const scale = window.devicePixelRatio || 1;
+    if (document.pointerLockElement === canvas) {
+      mouseX += event.movementX * scale;
+      mouseY += event.movementY * scale;
+    } else {
+      mouseX = event.offsetX * scale;
+      mouseY = event.offsetY * scale;
+    }
+
+    return [mouseX, mouseY];
   };
 
   window.addEventListener('keydown', event => {
@@ -132,6 +147,7 @@ function start(exports) {
     }
 
     event.preventDefault();
+    lockPointer();
     dom.KeyDown(event.code, event.repeat);
     if (event.key.length === 1) {
       dom.Typed(event.key);
@@ -157,10 +173,11 @@ function start(exports) {
 
   canvas.addEventListener('pointerdown', event => {
     canvas.focus();
+    lockPointer();
     if (event.pointerType === 'touch') {
-      dom.TouchDown(event.pointerId, ...position(event));
+      dom.TouchDown(event.pointerId, ...touchAt(event));
     } else {
-      dom.MouseMoved(...position(event));
+      dom.MouseMoved(...mouseAt(event));
       buttonsChanged(event);
     }
 
@@ -174,9 +191,9 @@ function start(exports) {
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType === 'touch') {
-      dom.TouchMoved(event.pointerId, ...position(event));
+      dom.TouchMoved(event.pointerId, ...touchAt(event));
     } else {
-      dom.MouseMoved(...position(event));
+      dom.MouseMoved(...mouseAt(event));
       buttonsChanged(event);
     }
   });
@@ -216,6 +233,25 @@ function start(exports) {
       web.Shown();
     }
   });
+
+  // The full screen button shows for two seconds whenever the mouse moves over the page. It stays away while the game
+  // has the mouse locked, once the page is full screen, and where the page may not go full screen, such as in a frame
+  // that doesn't allow it. Escape leaves full screen, as the browser says.
+  const fullscreen = document.getElementById('fullscreen');
+  let fade = 0;
+  const offerFullscreen = () => {
+    fullscreen.hidden = !document.fullscreenEnabled || document.fullscreenElement !== null || document.pointerLockElement === canvas;
+    fullscreen.classList.add('shown');
+    clearTimeout(fade);
+    fade = setTimeout(() => fullscreen.classList.remove('shown'), 2000);
+  };
+  fullscreen.addEventListener('click', () => {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    canvas.focus();
+  });
+  window.addEventListener('pointermove', offerFullscreen);
+  document.addEventListener('fullscreenchange', offerFullscreen);
+  document.addEventListener('pointerlockchange', offerFullscreen);
 
   let padName = null;
   const pollGamepad = () => {
@@ -308,6 +344,83 @@ function takeShot(web, path, ticks) {
   }, 'image/png');
 }
 
+// The game's user data, kept in localStorage under keys such as super/skylark/Records.json. A browser can refuse
+// localStorage, in a private window or a full one, and then the game keeps what it saves only until the page closes.
+let storageRefused = false;
+
+function refuseStorage(error) {
+  if (!storageRefused) {
+    storageRefused = true;
+    console.warn(`The browser won't keep this game's user data, so it lasts only until the page closes: ${error?.message ?? error}`);
+  }
+}
+
+const storage = {
+  // Every kept file of one game, as name, text, name, text.
+  kept: prefix => {
+    const pairs = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key.startsWith(prefix)) {
+          pairs.push(key.slice(prefix.length), localStorage.getItem(key));
+        }
+      }
+    } catch (error) {
+      refuseStorage(error);
+    }
+
+    return pairs;
+  },
+  keep: (key, text) => {
+    try {
+      localStorage.setItem(key, text);
+    } catch (error) {
+      refuseStorage(error);
+    }
+  },
+  forget: key => {
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      refuseStorage(error);
+    }
+  },
+};
+
+// The cursor as the game asks: 0 the arrow, 1 hidden, 2 hidden and locked for looking around. A browser locks the
+// pointer only just after the player clicks or presses a key, so a lock that's refused is asked for again with the
+// next click, as is one the player let go of with Escape.
+let wantsLock = false;
+
+function lockPointer() {
+  if (!wantsLock || document.pointerLockElement === canvas || !canvas.requestPointerLock) {
+    return;
+  }
+
+  // Unadjusted movement is the mouse itself, without the system's acceleration, as raw motion is on the desktop.
+  // A browser without it refuses the option, and gets asked again without it.
+  try {
+    canvas.requestPointerLock({ unadjustedMovement: true })?.catch?.(error => {
+      if (error?.name === 'NotSupportedError') {
+        canvas.requestPointerLock()?.catch?.(() => {});
+      }
+    });
+  } catch {
+    // Refused at once; the next click asks again.
+  }
+}
+
+function cursor(mode) {
+  wantsLock = mode === 2;
+  canvas.style.cursor = mode === 0 ? '' : 'none';
+  if (wantsLock) {
+    lockPointer();
+  } else if (document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
+}
+
 // What the renderer needs from WebGPU beyond the core: filtering float textures, rendering into rg11b10ufloat, the
 // block-compressed formats the cook writes, and the storage texture formats its compute passes use.
 const features = ['float32-filterable', 'rg11b10ufloat-renderable', 'texture-compression-bc', 'texture-formats-tier1', 'texture-formats-tier2'];
@@ -364,6 +477,8 @@ try {
     start: () => {
       runtime.getAssemblyExports('Super').then(start).catch(fail);
     },
+    ...storage,
+    cursor,
   });
 
   message.textContent = 'Starting';

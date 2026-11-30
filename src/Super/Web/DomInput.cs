@@ -16,8 +16,27 @@ internal sealed class DomInput(Input input, GameStats stats)
     private readonly bool[] _heldKeys = new bool[Input.KeyCount];
     private readonly bool[] _heldButtons = new bool[Input.MouseButtonCount];
 
+    // The cursor the page was last told to show; it starts as the arrow.
+    private int _cursor;
+
     /// <summary>When set, each event is written here as a line, for <c>--log-input</c>.</summary>
     public TextWriter? Log { get; set; }
+
+    /// <summary>
+    /// The cursor the game asks for, when that changed since the last call: 0 for the arrow, 1 hidden, and 2 hidden and
+    /// locked, from <see cref="MouseInput.Locked"/> and <see cref="MouseInput.HideCursor"/>. Null when it's the same.
+    /// </summary>
+    public int? CursorChange()
+    {
+        int cursor = input.Mouse.Locked ? 2 : input.Mouse.HideCursor ? 1 : 0;
+        if (cursor == _cursor)
+        {
+            return null;
+        }
+
+        _cursor = cursor;
+        return cursor;
+    }
 
     /// <summary>A <c>keydown</c>, with the event's <c>code</c> and whether the browser is repeating a held key.</summary>
     public void KeyDown(string code, bool repeat)
