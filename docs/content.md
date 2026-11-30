@@ -342,6 +342,10 @@ so a typo can't drop one silently. A sidecar whose source isn't there is only a 
 `No source file <name>; skipped.`, so a clone without sources kept out of git, such as
 licensed models, still builds. Neither `cook.json` nor `*.cook.json` is an asset.
 
+A setting replaces what a shallower rule gave it, except a model's `materials`, which add up
+so a folder can share its material rules; see
+[Material rules for a folder](rendering.md#material-rules-for-a-folder).
+
 Textures and [material graphs](materials.md) also take `compressTextures`, which is on by
 default, like the [model setting](rendering.md#models) of the same name. The cook builds
 every mip and block-compresses each one, so a texture takes a quarter of the memory or less

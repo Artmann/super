@@ -16,18 +16,23 @@ public sealed class CookSettings
         AllowTrailingCommas = true,
     };
 
-    private sealed record Rule(string Match, bool? Cook, IReadOnlyDictionary<string, JsonObject> Cookers);
+    /// <param name="Folder">The folder of the <c>cook.json</c> it's in, such as <c>models/</c>, or empty at the root.</param>
+    private sealed record Rule(string Match, bool? Cook, IReadOnlyDictionary<string, JsonObject> Cookers, string Folder);
 
     private readonly Dictionary<(ISourceRoot Root, string Name), IReadOnlyList<Rule>> _rules = new();
     private readonly Dictionary<(ISourceRoot Root, string Name), JsonObject> _sidecars = new();
     private readonly List<CookProblem> _problems = [];
     private readonly IReadOnlySet<string> _cookerIds;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<SettingsList>> _lists;
 
     /// <param name="roots">Every root being cooked. A <c>cook.json</c> in one root never touches another.</param>
     /// <param name="cookerIds">The rule keys allowed besides <c>match</c> and <c>cook</c>.</param>
-    public CookSettings(IReadOnlyList<ISourceRoot> roots, IReadOnlySet<string> cookerIds)
+    /// <param name="lists">For each cooker id, the settings whose lists add up rather than replace. None when missing.</param>
+    public CookSettings(IReadOnlyList<ISourceRoot> roots, IReadOnlySet<string> cookerIds,
+        IReadOnlyDictionary<string, IReadOnlyList<SettingsList>>? lists = null)
     {
         _cookerIds = cookerIds;
+        _lists = lists ?? new Dictionary<string, IReadOnlyList<SettingsList>>();
         foreach (var root in roots)
         {
             foreach (string name in root.Files().Order(StringComparer.Ordinal))
@@ -49,13 +54,17 @@ public sealed class CookSettings
 
     /// <summary>
     /// Merges the rules of every <c>cook.json</c> from the root down to the file's folder, then lays the sidecar over the top.
-    /// A later rule beats an earlier one and a deeper file beats a shallower one. Settings merge per key.
+    /// A later rule beats an earlier one and a deeper file beats a shallower one. Settings merge per key, except the
+    /// cooker's <see cref="ICooker.SettingsLists"/>, whose lists add up with the nearest first and their paths rewritten
+    /// from the file's folder.
     /// </summary>
     /// <returns>Whether to cook the file, and the settings under <paramref name="cookerId"/>.</returns>
     public (bool Cook, JsonObject Settings) For(SourceFile file, string cookerId)
     {
         bool cook = true;
         var settings = new JsonObject();
+        var lists = _lists.GetValueOrDefault(cookerId) ?? [];
+        var layers = new Dictionary<string, List<JsonArray>>();
         foreach (var rule in MatchingRules(file))
         {
             if (rule.Cook is { } on)
@@ -65,16 +74,62 @@ public sealed class CookSettings
 
             if (rule.Cookers.TryGetValue(cookerId, out var values))
             {
-                Overlay(settings, values);
+                Overlay(settings, values, lists, layers, SettingsPaths.Climb(rule.Folder, file.Name));
             }
         }
 
         if (_sidecars.TryGetValue((file.Root, file.Name + ".cook.json"), out var sidecar))
         {
-            Overlay(settings, sidecar);
+            Overlay(settings, sidecar, lists, layers, "");
+        }
+
+        foreach (var (key, added) in layers)
+        {
+            // The nearest first: the sidecar's, then the deepest cook.json's, and a later rule's before an earlier one's.
+            var all = new JsonArray();
+            for (int i = added.Count - 1; i >= 0; i--)
+            {
+                foreach (var item in added[i])
+                {
+                    all.Add(item?.DeepClone());
+                }
+            }
+
+            settings[key] = all;
         }
 
         return (cook, settings);
+    }
+
+    /// <summary>
+    /// Lays <paramref name="top"/> over <paramref name="target"/> per key. A list setting's array is kept aside in
+    /// <paramref name="layers"/>, its paths led up by <paramref name="climb"/>, to add up later. One that isn't an array
+    /// replaces what came before, and the cooker reports it.
+    /// </summary>
+    private static void Overlay(JsonObject target, JsonObject top, IReadOnlyList<SettingsList> lists,
+        Dictionary<string, List<JsonArray>> layers, string climb)
+    {
+        foreach (var (key, value) in top)
+        {
+            if (lists.FirstOrDefault(list => list.Key == key) is not { } list)
+            {
+                target[key] = value?.DeepClone();
+            }
+            else if (value is JsonArray items)
+            {
+                if (!layers.TryGetValue(key, out var added))
+                {
+                    layers[key] = added = [];
+                }
+
+                added.Add(SettingsPaths.Rebased(items, list.PathFields, climb));
+            }
+            else
+            {
+                layers.Remove(key);
+                target[key] = value?.DeepClone();
+            }
+        }
     }
 
     /// <summary>
@@ -126,7 +181,7 @@ public sealed class CookSettings
 
         foreach (var node in array)
         {
-            if (ReadRule(where, node) is { } rule)
+            if (ReadRule(where, node, name[..^"cook.json".Length]) is { } rule)
             {
                 rules.Add(rule);
             }
@@ -134,7 +189,7 @@ public sealed class CookSettings
     }
 
     /// <summary>One rule of a <c>cook.json</c>, or null when it has no <c>match</c> glob. A key that's wrong is reported and left out.</summary>
-    private Rule? ReadRule(string where, JsonNode? node)
+    private Rule? ReadRule(string where, JsonNode? node, string folder)
     {
         if (node is not JsonObject rule || rule["match"] is not JsonValue matchValue || !matchValue.TryGetValue<string>(out var match))
         {
@@ -161,7 +216,7 @@ public sealed class CookSettings
             }
         }
 
-        return new Rule(match, cook, cookers);
+        return new Rule(match, cook, cookers, folder);
     }
 
     /// <summary>A rule's <c>cook</c>, or null, reported, when it isn't true or false.</summary>
@@ -206,14 +261,6 @@ public sealed class CookSettings
     private void Report(string file, int? line, string message)
     {
         _problems.Add(new CookProblem(file, line, message, true));
-    }
-
-    private static void Overlay(JsonObject target, JsonObject top)
-    {
-        foreach (var (key, value) in top)
-        {
-            target[key] = value?.DeepClone();
-        }
     }
 
     /// <summary>Reads a settings file. One that isn't an object is reported and treated as missing.</summary>

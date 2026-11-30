@@ -18,5 +18,11 @@ public interface ICooker
     /// </summary>
     int StartRank => 0;
 
+    /// <summary>
+    /// Settings that hold lists the <c>cook.json</c> rules and the sidecar add to rather than replace, such as the model
+    /// cooker's <c>materials</c>. None by default.
+    /// </summary>
+    IReadOnlyList<SettingsList> SettingsLists => [];
+
     void Cook(CookInput input, CookOutput output);
 }

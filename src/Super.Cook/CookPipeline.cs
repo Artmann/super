@@ -170,7 +170,10 @@ public sealed class CookPipeline(IReadOnlyList<ICooker> cookers, CookOptions opt
     /// </summary>
     private List<Job> PlanJobs(IReadOnlyList<ISourceRoot> listed, List<CookProblem> problems)
     {
-        var settings = new CookSettings(listed, cookers.Select(cooker => cooker.Id).ToHashSet(StringComparer.Ordinal));
+        // Cookers may share an id, and then a rule's settings go to each, so their lists are taken together.
+        var lists = cookers.GroupBy(cooker => cooker.Id, StringComparer.Ordinal).ToDictionary(
+            group => group.Key, group => (IReadOnlyList<SettingsList>)[.. group.SelectMany(cooker => cooker.SettingsLists)], StringComparer.Ordinal);
+        var settings = new CookSettings(listed, lists.Keys.ToHashSet(StringComparer.Ordinal), lists);
         var (files, gatherProblems) = Sources.Gather(listed);
         problems.AddRange(settings.Problems);
         problems.AddRange(gatherProblems);
