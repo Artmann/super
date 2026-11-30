@@ -58,7 +58,7 @@ public record struct Jumper(
         _held = jump;
         _pressedAgo = pressed ? 0f : _pressedAgo + seconds;
         Rise -= Gravity * (Rise > 0f ? 1f : FallScale) * seconds;
-        if (_pressedAgo <= MathF.Max(Buffer, 0f) && !_jumped && AirTime <= Forgiveness)
+        if (CanJump)
         {
             // A press from before landing that's been let go since was a tap, so it hops.
             Rise = jump ? JumpSpeed : JumpSpeed * ShortHop;
@@ -72,6 +72,9 @@ public record struct Jumper(
 
         return new Vector3(walk.X, Rise, walk.Z) + _carried;
     }
+
+    // A press within the buffer, while it stands or has only just left the ground without jumping.
+    private bool CanJump => _pressedAgo <= MathF.Max(Buffer, 0f) && !_jumped && AirTime <= Forgiveness;
 
     /// <summary>Takes in where the move left it: what it really rose at, and whether it stands.</summary>
     internal void Finish(in CharacterMove move, float seconds)
