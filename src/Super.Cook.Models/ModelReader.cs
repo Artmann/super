@@ -167,7 +167,9 @@ internal static unsafe class ModelReader
             }
 
             uint baseVertex = (uint)meshes.Vertices.Count;
-            var added = meshes.AddVertices(mesh, world, materials.GraphWidths[material], out int untangled);
+            // Metre UVs are measured before a graph's width divides them, so ToMetres divides them itself.
+            bool metres = cook.RuleFor(materials.Names[material])?.MetreUvs == true;
+            var added = meshes.AddVertices(mesh, world, metres ? 0f : materials.GraphWidths[material], out int untangled);
             if (untangled > 0)
             {
                 // Left as Assimp gave them, they light as not-a-number, and the screen effects spread it.
@@ -176,6 +178,11 @@ internal static unsafe class ModelReader
 
             rig?.Skin(mesh, (int)m, added);
             meshes.AddTriangles(mesh, baseVertex);
+            if (metres)
+            {
+                meshes.ToMetres(baseVertex, materials.GraphWidths[material]);
+            }
+
             if (named)
             {
                 meshes.MeshNames.Add(MeshName(rig?.NodeOfMeshName((int)m) ?? node, mesh));

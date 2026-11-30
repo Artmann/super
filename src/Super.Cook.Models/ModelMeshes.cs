@@ -77,6 +77,30 @@ internal sealed class ModelMeshes
         });
     }
 
+    /// <summary>
+    /// Scales each UV island of the last mesh added, whose vertices start at <paramref name="baseVertex"/>, about its
+    /// centre until a metre of surface covers one unit of UV, and then divides by <paramref name="graphWidth"/> when it's
+    /// above 0. Its vertices must have been added with no graph width. An island is the triangles joined by shared
+    /// vertices, or by vertices with the same place and UV. One with no UV area is left as it is.
+    /// </summary>
+    public void ToMetres(uint baseVertex, float graphWidth)
+    {
+        var part = Parts[^1];
+        int count = Vertices.Count - (int)baseVertex;
+        var vertices = CollectionsMarshal.AsSpan(Vertices).Slice((int)baseVertex, count);
+        var triangles = CollectionsMarshal.AsSpan(Indices).Slice((int)part.FirstIndex, (int)part.IndexCount);
+        var islands = UvIslands.Find(vertices, triangles, baseVertex);
+        UvIslands.ToMetres(vertices, triangles, baseVertex, islands);
+        if (graphWidth > 0f)
+        {
+            foreach (ref var vertex in vertices)
+            {
+                var uv = GraphUv(new Vector3(vertex.Uv, 0f), graphWidth);
+                vertex.Uv = new Vector2(uv.X, uv.Y);
+            }
+        }
+    }
+
     private static unsafe Vertex ReadVertex(Mesh* mesh, uint v, in Placement placement, float graphWidth, ref int untangled)
     {
         var (normal, tangent) = ReadFrame(mesh, v, ref untangled);

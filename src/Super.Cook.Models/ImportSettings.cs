@@ -130,6 +130,15 @@ public sealed class MaterialRule
     /// <summary>The size the graph runs at, in pixels across: a power of two from 16 to 4096. The default is 1024.</summary>
     public int? GraphSize { get; set; }
 
+    /// <summary>
+    /// Turns the meshes' UVs into metres before anything reads them, for a quick unwrap such as Blender's Smart UV
+    /// Project that packs its islands at whatever scale fits. Each island, the triangles joined by shared UVs, is scaled
+    /// about its centre until a metre of surface covers one unit of UV, so a <see cref="Graph"/> or a tiling texture
+    /// is the same size on every part of the model. An island is scaled evenly, so one the unwrap stretched stays
+    /// stretched.
+    /// </summary>
+    public bool MetreUvs { get; set; }
+
     public string? BaseColor { get; set; }
 
     /// <summary>
