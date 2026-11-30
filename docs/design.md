@@ -355,6 +355,13 @@ The interface code in `src/Super/Ui` splits into small parts with one job each:
   `SetWindowLongPtrW` and reads `WM_POINTERDOWN`, `UPDATE`, `UP` and `CAPTURECHANGED` for
   pointers of the touch type, answering them so Windows doesn't turn them into mouse
   messages. Pen and mouse pass on to GLFW.
+- On Windows, GLFW checks focus with `GetActiveWindow`, which looks only at the window's own
+  thread. A window that opened behind another app is active there, so GLFW reports it focused, and
+  a disabled cursor gets a `ClipCursor` that holds the player's cursor in the game while they use
+  another app. `OsWindow.HasFocus` also asks that the window be `GetForegroundWindow`.
+  `WindowCursor.ModeFor` locks only while it has focus, and `WindowInputFeed.PollFocus` feeds
+  `input.Window` each frame from that answer, since clicking into such a window sends no focus
+  event.
 - A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes kept off the
   middle of a surrogate pair) in its `TextFieldMemory` state. `UiTextKeys` turns a key into a
   new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
