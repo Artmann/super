@@ -34,7 +34,11 @@ internal sealed class ShapeOverlaps(PhysicsSystem system, Dictionary<uint, Entit
             _self = GCHandle.Alloc(this, GCHandleType.Weak);
         }
 
-        system.NarrowPhaseQuery.CollideShape(shape, in scale, in centreOfMass, in origin, &Collected, GCHandle.ToIntPtr(_self), null!, filters.Layers, filters.Alive, null!);
+        // Jolt's Mat4 has the same layout as a Matrix4x4, so the matrix goes as it is.
+        delegate* unmanaged<IntPtr, CollideShapeResult*, float> collected = &Collected;
+        CollideShape(
+            system.NarrowPhaseQuery.Handle, shape.Handle, &scale, &centreOfMass, IntPtr.Zero, &origin, (IntPtr)collected,
+            GCHandle.ToIntPtr(_self), IntPtr.Zero, filters.Layers.Handle, filters.Alive.Handle, IntPtr.Zero);
         foreach (var body in _collided)
         {
             if (owners.TryGetValue(body, out var entity) && !hits.Contains(entity))
@@ -53,6 +57,16 @@ internal sealed class ShapeOverlaps(PhysicsSystem system, Dictionary<uint, Entit
             _self.Free();
         }
     }
+
+    /// <summary>
+    /// JoltPhysicsSharp's own declaration takes the callback as a function pointer type, which the browser's .NET
+    /// can't call native code with: it stops the game. Taking the same function's pointer as an IntPtr works on both.
+    /// </summary>
+    [DllImport("joltc", EntryPoint = "JPH_NarrowPhaseQuery_CollideShape", CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe byte CollideShape(
+        IntPtr query, IntPtr shape, Vector3* scale, Matrix4x4* centerOfMassTransform, IntPtr settings, Vector3* baseOffset,
+        IntPtr callback, IntPtr userData, IntPtr broadPhaseLayerFilter, IntPtr objectLayerFilter, IntPtr bodyFilter,
+        IntPtr shapeFilter);
 
     [UnmanagedCallersOnly]
     private static unsafe float Collected(IntPtr context, CollideShapeResult* result)
