@@ -32,6 +32,27 @@ public class ParticleTests
     private static Vector3 Rgb(Particle particle) => new(particle.Color.X, particle.Color.Y, particle.Color.Z);
 
     [Fact]
+    public void A_flipbook_frame_and_velocity_stretch_depend_only_on_age()
+    {
+        var effect = Single.Velocity(new Vector3(2f, 0f, 0f)).Sprite(new ParticleSprite(new TextureRef(3))
+        {
+            Flipbook = new ParticleFlipbook(2, 2),
+            StretchSeconds = 0.5f,
+            Unlit = true,
+            Additive = true,
+        });
+
+        var third = Assert.Single(Draw(effect, 6f));
+        var first = Assert.Single(Draw(effect, 1f));
+        Assert.Equal(new Vector4(0f, 0.5f, 0.5f, 0.5f), third.SpriteUv);
+        Assert.Equal(new Vector4(0f, 0f, 0.5f, 0.5f), first.SpriteUv);
+        Assert.Equal(third.SpriteUv, Assert.Single(Draw(effect, 6f)).SpriteUv);
+        Near(Vector3.UnitX, third.Stretch);
+        Assert.Equal(4, third.SpriteIndex);
+        Assert.Equal(3, third.SpriteFlags);
+    }
+
+    [Fact]
     public void Drag_slows_the_start_speed_while_gravity_pulls()
     {
         // With drag ln 2, speed halves every second. After one second the start speed has
@@ -500,7 +521,11 @@ public class ParticleTests
     [Fact]
     public void Particle_matches_the_vertex_layout_the_shader_reads()
     {
-        Assert.Equal(44, Marshal.SizeOf<Particle>());
+        Assert.Equal(84, Marshal.SizeOf<Particle>());
+        Assert.Equal(44, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteUv)));
+        Assert.Equal(60, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteIndex)));
+        Assert.Equal(64, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteFlags)));
+        Assert.Equal(72, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Stretch)));
         Assert.Equal(0, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Position)));
         Assert.Equal(12, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Size)));
         Assert.Equal(16, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Color)));

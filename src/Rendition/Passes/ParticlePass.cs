@@ -29,6 +29,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     private readonly PipelineId _pipeline;
     private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
+    private readonly BindlessSet? _textures;
     private readonly ParticleOrder _order = new();
 
     /// <summary>Must match the Camera block in particle.vert and particle.frag.</summary>
@@ -40,14 +41,15 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler)
+    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler, BindlessSet? textures)
     {
         _gpu = gpu;
+        _textures = textures;
         _vertices = new FrameBuffers(_gpu, framesInFlight, (long)MaxParticles * sizeof(Particle), BufferUsage.Vertex);
 
         _groupLayout = _gpu.CreateGroupLayout(
             [.. ImageNames.Select((name, binding) => new GroupEntry(name, binding, ResourceKind.ImageWithSampler, ShaderStages.Vertex | ShaderStages.Fragment))]);
-        _pipeline = CreatePipeline(_gpu, [frame, _groupLayout]);
+        _pipeline = CreatePipeline(_gpu, textures is null ? [frame, _groupLayout] : [frame, _groupLayout, textures.Group.Layout]);
         _group = new ImageGroup(_gpu, sampler);
     }
 
@@ -61,6 +63,9 @@ internal sealed unsafe class ParticlePass : IDisposable
             new(0, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Position))),
             new(1, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Color))),
             new(2, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Rotation))),
+            new(3, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteUv))),
+            new(4, VertexFormat.Sint32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteIndex))),
+            new(5, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Stretch))),
         ];
         return gpu.CreateRenderPipeline(new RenderPipelineDescription
         {
@@ -101,6 +106,12 @@ internal sealed unsafe class ParticlePass : IDisposable
         commands.SetPipeline(_pipeline);
         commands.SetBindGroup(0, frame);
         commands.SetBindGroup(1, _group.Id);
+        if (_textures is not null)
+        {
+            commands.SetBindGroup(2, _textures.Group.Group);
+        }
+
+
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<CameraConstants>(in camera)));
         commands.SetVertexBuffer(0, _vertices[frameIndex], 0);
     }
