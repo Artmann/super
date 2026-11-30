@@ -257,6 +257,9 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        // The output is read to its end. MSBuild nodes this build starts would hold it open for the 15 minutes they
+        // wait to be reused, whenever no nodes were running already.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
         await using var writer = new StreamWriter(log, append: true);
         await writer.WriteLineAsync($"> dotnet {string.Join(' ', arguments)}");

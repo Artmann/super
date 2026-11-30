@@ -129,7 +129,7 @@ jobs:
         if: steps.jolt.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          dotnet workload install wasm-tools
+          dotnet workload install wasm-tools --skip-manifest-update
           ./third_party/joltc/build.ps1
 
       - uses: actions/upload-artifact@v4
@@ -145,12 +145,24 @@ jobs:
   web:
     name: Shapes in the browser
     runs-on: windows-latest
-    timeout-minutes: 40
+    # It takes about 5 minutes, so a hang fails long before the usual 40.
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
 
+      # As in build-and-test, a .NET 10 SDK is only installed when the runner image lacks one.
+      - name: Find .NET 10 SDK
+        id: dotnet
+        shell: pwsh
+        run: |
+          $sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet --list-sdks) } else { @() }
+          $sdks
+          $found = [bool]($sdks -match '^10\.')
+          "found=$($found.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
       - uses: actions/setup-dotnet@v4
+        if: steps.dotnet.outputs.found != 'true'
         with:
           dotnet-version: 10.0.x
 
@@ -172,8 +184,10 @@ jobs:
         if: steps.naga.outputs.cache-hit != 'true'
         run: cargo install naga-cli --version 30.0.2 --locked
 
+      # The SDK carries the manifest that matches its own runtime, so the workload installs from that rather than first
+      # looking online for newer manifests.
       - name: Install the WebAssembly tools
-        run: dotnet workload install wasm-tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       - name: Test
         env:
