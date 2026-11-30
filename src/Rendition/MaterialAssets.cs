@@ -11,20 +11,20 @@ namespace Rendition;
 internal sealed class MaterialAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
-    GBufferPass shaders,
+    (GBufferPass Opaque, TransparentPass Glass) shaders,
     TextureAssets textures)
 {
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
     public MaterialHandle Create(in Material material)
     {
-        MaterialChecks.Check(material, stores.Resources, shaders.ShaderCount);
+        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.ShaderCount);
         return stores.Resources.Materials.Add(material);
     }
 
     /// <summary>See <see cref="RendererAssets.UpdateMaterial"/>.</summary>
     public void Update(MaterialHandle handle, in Material material)
     {
-        MaterialChecks.Check(material, stores.Resources, shaders.ShaderCount);
+        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.ShaderCount);
         var materials = stores.Resources.Materials;
         // A destroyed material's structures are already gone, so only a live one is checked.
         bool traced = stores.Tracing is not null && materials.IsLive(handle);
@@ -81,7 +81,9 @@ internal sealed class MaterialAssets(
             throw new ArgumentException("This is not compiled SPIR-V code.", nameof(spirv));
         }
 
-        return shaders.AddShader(spirv, name);
+        return name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal)
+            ? shaders.Glass.AddShader(spirv, name)
+            : shaders.Opaque.AddShader(spirv, name);
     }
 
     /// <summary>See <see cref="RendererAssets.ReloadShaders"/>.</summary>

@@ -67,17 +67,27 @@ internal sealed class TransparentPass : IDisposable
 
         _list = new SceneList(device, frame, resources, _environmentLayout);
 
-        // Shaded as it is drawn, blended over what is behind it, tested against depth but not writing it.
-        _pipelines.Add(_list.Make(new RenderPipelineDescription
+        _pipelines.Add(Make(_gpu.CreateShader("transparent.frag")));
+        _runs = new TransparentRuns(device, _list, new ScenePipelines(_pipelines, resources), _environment);
+    }
+
+    public int ShaderCount => _pipelines.Count;
+
+    public SurfaceShaderHandle AddShader(byte[] code, string name)
+    {
+        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name)));
+        return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true };
+    }
+
+    // Tests reversed depth without writing it and blends over the scene in sorting order.
+    private PipelineVariants Make(ShaderId fragment) => _list.Make(new RenderPipelineDescription
         {
             VertexShader = _gpu.CreateShader("gbuffer.vert"),
-            FragmentShader = _gpu.CreateShader("transparent.frag"),
+            FragmentShader = fragment,
             Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
-        }));
-        _runs = new TransparentRuns(device, _list, new ScenePipelines(_pipelines, resources), _environment);
-    }
+        });
 
     /// <summary>
     /// Points glass at the copy of the scene, read through <paramref name="sceneColor"/>'s mips, and at depth, which it
@@ -125,7 +135,8 @@ internal sealed class TransparentPass : IDisposable
         for (int i = 0; i < draws.Length; i++)
         {
             ref readonly var draw = ref draws[i];
-            if (!SceneDraws.Belongs(draw, _resources.Materials[draw.Material].Flags, ScenePass.Transparent))
+            var material = _resources.Materials[draw.Material];
+            if (!SceneDraws.Belongs(draw, material.Flags, ScenePass.Transparent))
             {
                 continue;
             }
@@ -135,37 +146,14 @@ internal sealed class TransparentPass : IDisposable
                 Array.Resize(ref _glass, count * 2);
             }
 
-            var (center, radius) = Bounds(draw, details, wind);
+            var (center, radius) = TransparentPlan.Bounds(draw, details, wind);
             var reach = new Vector3(radius);
             var rect = ScreenRect.OfBox(center - reach, center + reach, view.ViewProjection);
             float depth = TransparentPlan.Depth(center, view.Eye, view.Forward);
-            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: draw.Ghost is null);
+            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: draw.Ghost is null && material.Shader == 0);
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// The middle and radius of a draw in the world, from its part's bounds. A draw without
-    /// any is taken as its origin, and as covering the whole screen. A draw that sways in <paramref name="wind"/> grows
-    /// by as far as it can sway.
-    /// </summary>
-    internal static (Vector3 Center, float Radius) Bounds(in DrawItem draw, List<PartDetail> details, WindReach wind = default)
-    {
-        ref readonly var transform = ref draw.Transform;
-        if (draw.Detail.Index == 0)
-        {
-            return (transform.Translation, float.PositiveInfinity);
-        }
-
-        var detail = details[draw.Detail.Index];
-        float scale = MathF.Sqrt(MathF.Max(
-            new Vector3(transform.M11, transform.M12, transform.M13).LengthSquared(),
-            MathF.Max(
-                new Vector3(transform.M21, transform.M22, transform.M23).LengthSquared(),
-                new Vector3(transform.M31, transform.M32, transform.M33).LengthSquared())));
-        return (Vector3.Transform(detail.Center, transform),
-            (detail.Radius + MathF.Abs(draw.Swim.Amplitude)) * scale + wind.Pad(draw.Material));
     }
 
     public void Dispose()

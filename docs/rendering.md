@@ -3010,8 +3010,7 @@ missing-content message. When a game cooks part of a root with `Only`, its globs
 each texture a rule names as well as the model. The cook stops when a rule asks for too
 much, names a texture that isn't there or that `Only` leaves out, gives parameters or
 textures without a shader, or names a shader by a path
-rather than a file name. A transparent material can't use a surface shader yet, the same as
-with a `Surface`:
+rather than a file name. A transparent material names a shader ending in `.transparent`.
 
 ```text
 material bark: shader "water/puddles" must be the file name of a shader in the shaders folder, such as "puddles", with no /, \ or "..".
@@ -3021,7 +3020,7 @@ material bark: shaderTextures has 5 entries, but a surface shader takes at most 
 material bark: shaderTextures[0] ../textures/missing.png isn't in the source root.
 material bark: shaderTextures[0] textures/ripples.png isn't cooked, because the source root's Only leaves it out. Pick it in Only too, such as "textures/ripples.png".
 material bark: shaderParameters and shaderTextures are read by a shader, so they need one.
-material bark: transparent materials can't use a surface shader yet.
+material bark: a transparent material needs a shader named <name>.transparent, and an opaque material needs a regular surface shader.
 ```
 
 A rigged model keeps its skeleton, bone weights and clips, and `animations` adds clips
@@ -3061,6 +3060,17 @@ var window = new Surface { Color = new Vector3(0.75f, 0.85f, 0.95f), Roughness =
 var frosted = new Surface { Color = new Vector3(0.9f), Roughness = 0.45f, Opacity = 0.2f };
 var marble = new Surface { Color = new Vector3(0.95f), Roughness = 0.02f, Opacity = 0.08f, Ior = 1.5f };
 ```
+
+For a custom blended surface, create `Shaders/water.transparent.frag`, include
+`transparent_surface.glsl`, and call `writeTransparent(linearColor, opacity, unlit)`.
+Name the shader `water.transparent` in the material. Use `shaderParameter`, `shaderTexture`
+and `shaderLayer` for material inputs, and `transparentSceneDepth` or `transparentSceneGap`
+for intersections with the opaque scene. The lit option takes diffuse sky and directional
+light. For authored colours, choose unlit and configure the picture's post-processing as usual.
+
+These surfaces are sorted back to front with glass and particles. The shader writes colour
+with premultiplied alpha and tests the opaque depth buffer without writing to it. Overlapping
+triangles of a single mesh are drawn in mesh order.
 
 A cooked model's material is glass with `"transparent": true` and an `opacity`, and
 bends with `"ior": 1.5` in its [material rule](#models).

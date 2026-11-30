@@ -177,7 +177,7 @@ public class GlassTests
     {
         var draw = new DrawItem { Transform = Matrix4x4.CreateTranslation(1f, 2f, 3f) };
 
-        var (center, radius) = TransparentPass.Bounds(draw, [default]);
+        var (center, radius) = TransparentPlan.Bounds(draw, [default]);
 
         Assert.Equal(new Vector3(1f, 2f, 3f), center);
         Assert.Equal(float.PositiveInfinity, radius);
@@ -193,7 +193,7 @@ public class GlassTests
         };
         List<PartDetail> details = [default, new PartDetail(new Vector3(0f, 1f, 0f), 0.5f, [])];
 
-        var (center, radius) = TransparentPass.Bounds(draw, details);
+        var (center, radius) = TransparentPlan.Bounds(draw, details);
 
         // The centre is lifted 1 and stretched 3 high, then moved 10 along x.
         Assert.Equal(new Vector3(10f, 3f, 0f), center);
@@ -211,7 +211,7 @@ public class GlassTests
         };
         List<PartDetail> details = [default, new PartDetail(Vector3.Zero, 0.5f, [])];
 
-        var (_, radius) = TransparentPass.Bounds(draw, details, new WindReach(0.4f, material => material.Index == 3 ? 0.5f : 0f));
+        var (_, radius) = TransparentPlan.Bounds(draw, details, new WindReach(0.4f, material => material.Index == 3 ? 0.5f : 0f));
 
         // 0.5 scaled twice is 1, then 0.4 × 0.5 of lean and 0.02 of flutter.
         Assert.Equal(1.22f, radius, 1e-6f);

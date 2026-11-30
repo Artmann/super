@@ -15,7 +15,7 @@ internal sealed class BlendStage
     private readonly GpuTimer _timer;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
-    private readonly TransparentPass _transparentPass;
+    internal TransparentPass Glass { get; }
     private readonly ParticlePass _particlePass;
     private readonly ProbeDebugPass _probeDebugPass;
     private ParticlePass.CameraConstants _particleCamera;
@@ -30,7 +30,7 @@ internal sealed class BlendStage
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
         _particlePass = new ParticlePass(device, kit.FrameGroup, FrameRing.Count, kit.Mip);
-        _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
+        Glass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
     }
 
@@ -63,7 +63,7 @@ internal sealed class BlendStage
         CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
-        _transparentPass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
+        Glass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
 
         // With the probes off there are no spheres, and no atlases to read.
@@ -89,7 +89,7 @@ internal sealed class BlendStage
     /// </summary>
     public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment)
     {
-        _transparentPass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest));
+        Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest));
         _particlePass.WriteTargets(
         [
             new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),
@@ -101,11 +101,11 @@ internal sealed class BlendStage
     }
 
     /// <summary>Points glass at the reflection probes' cubes after their array grew.</summary>
-    public void WriteProbes(ViewId cubes) => _transparentPass.WriteProbes(cubes);
+    public void WriteProbes(ViewId cubes) => Glass.WriteProbes(cubes);
 
     public void Dispose()
     {
-        _transparentPass.Dispose();
+        Glass.Dispose();
         _probeDebugPass.Dispose();
         _particlePass.Dispose();
     }

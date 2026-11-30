@@ -327,7 +327,7 @@ public struct MaterialWeathering
 /// <summary>A surface shader that replaces the standard one, and the numbers and textures it reads.</summary>
 public struct CustomSurface
 {
-    /// <summary>Replaces the standard surface shader. Transparent materials can't use one yet.</summary>
+    /// <summary>Replaces the standard shader in the material's opaque or transparent pass.</summary>
     public SurfaceShaderHandle? Shader;
 
     /// <summary>Numbers for a surface shader to use however it likes, as shaderParameters[i].</summary>

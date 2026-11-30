@@ -12,7 +12,11 @@ public readonly record struct SkyImageHandle(int Index);
 
 public readonly record struct MaterialHandle(int Index);
 
-public readonly record struct SurfaceShaderHandle(int Index);
+public readonly record struct SurfaceShaderHandle(int Index)
+{
+    /// <summary>Whether the shader is drawn in the transparent pass.</summary>
+    public bool Transparent { get; init; }
+}
 
 public readonly record struct ReflectionProbeHandle(int Index);
 

@@ -104,6 +104,46 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Assert.Equal(0, shared.Renderer.Assets.ReloadShaders(new HashSet<string> { "finish.frag" }));
     }
 
+    [Fact]
+    public void A_custom_transparent_shader_blends_its_colour_and_reads_material_inputs()
+    {
+        const string name = "preview.transparent.frag";
+        var path = Compile("preview", name, """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "transparent_surface.glsl"
+
+            void main() {
+                vec4 tint = shaderParameter(0) * shaderTexture(0, inUv);
+                float opacity = tint.a * min(transparentSceneGap(), 1.0);
+                writeTransparent(tint.rgb, opacity, true);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(path), name);
+        var surface = new Material { Flags = MaterialFlags.Transparent };
+        surface.Custom.Shader = shader;
+        surface.Custom.Parameters[0] = new Vector4(0.7f, 0.5f, 0f, 0.5f);
+        surface.Custom.Textures[0] = assets.CreateTexture(TextureData.FromPixels(1, 1, TextureKind.Linear, [255, 0, 255, 255]));
+        var material = assets.CreateMaterial(surface);
+        var (vertices, indices) = TestMeshes.Quad();
+        var quad = assets.CreateDrawItem(vertices, indices, material);
+        var view = gpu.View(DebugView.None);
+        view.Off = RenderEffects.All;
+        var capture = TestSky.Capture(gpu, view, [quad], 2, out int width);
+        var half = TestPixels.Around(capture, width, 0.5f, 0.5f);
+
+        surface.Custom.Parameters[0].W = 1f;
+        assets.UpdateMaterial(material, surface);
+        capture = TestSky.Capture(gpu, view, [quad], 2, out width);
+        var full = TestPixels.Around(capture, width, 0.5f, 0.5f);
+
+        Assert.True(half.X > half.Y + 50f);
+        Assert.True(full.X > half.X + 15f);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
     private static (int R, int G, int B) Middle(GpuFixture gpu, params DrawItem[] draws)
     {
         byte[] pixels = gpu.Renderer.Capture(gpu.View(DebugView.None), draws, out int width, out int height);
