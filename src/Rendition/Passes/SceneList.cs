@@ -16,6 +16,9 @@ internal sealed class SceneList : IDisposable
     private readonly SceneTarget _target;
     private readonly List<PipelineVariants> _made = [];
 
+    // Each material's own group, where there's no bindless table to bind them all at once.
+    private readonly MaterialGroups? _materials;
+
     /// <summary>
     /// Group 0 is the frame's <paramref name="frame"/> and group 1 the materials' <paramref name="resources"/>, which
     /// every draw recorded through <see cref="Begin()"/> binds. A pass with a group of its own gives it as
@@ -29,7 +32,8 @@ internal sealed class SceneList : IDisposable
         var materials = resources.Group.Layout;
         _groups = own.Value == 0 ? [frame, materials] : [frame, materials, own];
         _constantsSize = constantsSize;
-        _target = new SceneTarget(new CommandList(), new GlobalMaterialBinding(resources));
+        _materials = resources.Bindless is null ? new MaterialGroups(gpu, resources) : null;
+        _target = new SceneTarget(new CommandList(), _materials ?? (MaterialBinding)new GlobalMaterialBinding(resources));
     }
 
     /// <summary>Empties the list and returns it, with the materials, to record draws into.</summary>
@@ -59,6 +63,7 @@ internal sealed class SceneList : IDisposable
 
     public void Dispose()
     {
+        _materials?.Dispose();
         foreach (var (culled, twoSided) in _made)
         {
             _gpu.Destroy(twoSided);
