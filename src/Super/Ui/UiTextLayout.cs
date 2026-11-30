@@ -9,19 +9,18 @@ internal sealed class UiTextLayout
     private readonly string _text;
     private readonly UiFontFace _face;
     private readonly TextLook _style;
-    private readonly float _scale;
+    private readonly float _units;
 
     public UiTextLayout(GlyphAtlas atlas, string text, in TextLook style, float width)
     {
         _text = text;
-        _face = atlas.FaceFor(style);
+        (_face, _units) = atlas.FontLayout(style);
         _style = style;
-        _scale = atlas.Scale;
-        _lines.Wrap(text, _face, style, width * _scale);
+        _lines.Wrap(text, _face, style, width * _units);
     }
 
     public int Count => _lines.Lines.Count;
-    public float LineHeight => _face.LineHeight / _scale;
+    public float LineHeight => _face.LineHeight / _units;
 
     public int Row(int index)
     {
@@ -47,7 +46,7 @@ internal sealed class UiTextLayout
             previous = _text[i];
         }
 
-        return width / _scale;
+        return width / _units;
     }
 
     public int Index(Vector2 position) => Index(RowAt(position.Y), position.X);
@@ -71,7 +70,7 @@ internal sealed class UiTextLayout
         for (int i = line.Start; i < line.End; i++)
         {
             float advance = _face.Advance(_style, previous, _text[i]);
-            if (x * _scale < width + advance * 0.5f)
+            if (x * _units < width + advance * 0.5f)
             {
                 return i;
             }

@@ -64,6 +64,21 @@ public struct Particle
     /// lit by: 0 for dust, about 1 for embers, and past 1 for flames, which then bloom.
     /// </summary>
     public float Glow;
+
+    /// <summary>UV origin and size of the current frame in the sprite texture.</summary>
+    public Vector4 SpriteUv;
+
+    /// <summary>The texture handle plus one. Zero draws the default soft puff.</summary>
+    public int SpriteIndex;
+
+    /// <summary>Bit 0 is unlit. Bit 1 is additive.</summary>
+    public int SpriteFlags;
+
+    /// <summary>Generation supplied by the engine when a content handle is still unresolved.</summary>
+    public int SpriteGeneration;
+
+    /// <summary>Additional length along the particle's velocity, as a world-space vector.</summary>
+    public Vector3 Stretch;
 }
 
 /// <summary>
@@ -148,6 +163,9 @@ public enum OverlayKind
     /// <see cref="OverlayQuad.Thickness"/>. It isn't drawn inside the box, so it doesn't show through one that's see-through.
     /// </summary>
     Shadow,
+
+    /// <summary>A nearest-sampled character from the atlas with binary coverage.</summary>
+    PixelGlyph,
 }
 
 /// <summary>How a box or an ellipse goes from <see cref="OverlayQuad.Color"/> to <see cref="OverlayQuad.Color2"/>.</summary>

@@ -58,7 +58,7 @@ internal sealed class UiTouch(UiTree tree, int ticksPerSecond)
                 (taken, var tap) = Up(touch.Id, cancelled: touch.Kind == TouchEventKind.Cancelled);
                 if (tap is not null)
                 {
-                    focus.Pointed(tap.Hit, tap.At);
+                    focus.Pointed(tap.Hit, tap.Hit?.ToLayout(tap.At) ?? tap.At);
                     if (tap.Click is { } click)
                     {
                         callbacks.Add(click);

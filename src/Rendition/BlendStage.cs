@@ -29,7 +29,7 @@ internal sealed class BlendStage
         _kit = kit;
         (_ring, _timer, _meshes) = frame;
         _switches = switches;
-        _particlePass = new ParticlePass(device, kit.FrameGroup, FrameRing.Count, kit.Mip);
+        _particlePass = new ParticlePass(device, kit.FrameGroup, FrameRing.Count, kit.Mip, sources.Resources.Bindless);
         _transparentPass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
     }

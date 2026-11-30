@@ -251,6 +251,20 @@ var flat = Camera.Orthographic(new Vector3(0, 20, 20), Vector3.Zero, size: 30f);
 Orthographic views widen their shadows to cover the screen, so shadows get softer as you
 zoom out.
 
+To make an oblique view, set `Shear` on an orthographic camera. Its two components are
+the horizontal and vertical displacement per world unit beyond the camera target. The
+target stays in place. Picking rays, screen positions and frustum culling use the slanted
+view. Camera blends between orthographic shots blend the shear as well.
+
+```csharp
+var oblique = Camera.Orthographic(new Vector3(0, 0, 15), Vector3.Zero, size: 8f)
+    with { Shear = new Vector2(0.25f, 0.5f) };
+```
+
+Directional shadow coverage still uses a target-centred radius. Increase it when the shear
+brings additional terrain into view far from the target. Planar reflections require a
+perspective camera.
+
 ## Shifted cameras
 
 `Shift` makes a camera asymmetric. It slides the picture without turning the camera, in

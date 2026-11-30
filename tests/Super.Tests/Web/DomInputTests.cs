@@ -173,6 +173,26 @@ public class DomInputTests
         Assert.Equal(new Vector2(120f, 45f), input.Mouse.Position);
     }
 
+    [Fact]
+    public void The_page_hears_of_each_cursor_change_once()
+    {
+        var (input, dom) = Create();
+
+        Assert.Null(dom.CursorChange());
+
+        input.Mouse.HideCursor = true;
+        Assert.Equal(1, dom.CursorChange());
+        Assert.Null(dom.CursorChange());
+
+        input.Mouse.Locked = true;
+        Assert.Equal(2, dom.CursorChange());
+
+        input.Mouse.Locked = false;
+        input.Mouse.HideCursor = false;
+        Assert.Equal(0, dom.CursorChange());
+        Assert.Null(dom.CursorChange());
+    }
+
     [Theory]
     [InlineData(100.0, 0, -1f)]
     [InlineData(3.0, 1, -1f)]

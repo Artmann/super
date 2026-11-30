@@ -158,7 +158,7 @@ float bayer(ivec2 cell) {
 void main() {
     vec2 size = vec2(textureSize(sourceTexture, 0));
     vec2 texel = 1.0 / size;
-    // A debug view is shown unsharpened, with no vignette or grain; only the dither below is left.
+    // A debug view is shown unsharpened, with no vignette or grain.
     bool debugView = isOff(OFF_DEBUG_VIEW);
 
     // Retro pixels: every pixel in a block shows the colour at the block's centre. The blocks are square on screen.
@@ -188,13 +188,19 @@ void main() {
     }
 
     // Noise belongs in the same steps as the screen, which aren't linear in brightness.
-    float noise = frameNoise(gl_FragCoord.xy, frame.frameNumber) - 0.5;
+    float dither = frame.gain.a > 0.5 ? 0.0 : DITHER_STRENGTH;
     float grain = debugView ? 0.0 : frame.finish.y;
-    vec3 display = max(sqrt(color) + noise * (DITHER_STRENGTH + grain), vec3(0.0));
+    float steps = debugView ? 0.0 : frame.screenRetro.y;
+    if (dither + grain == 0.0 && steps <= 0.0) {
+        outColor = vec4(color, 1.0);
+        return;
+    }
+
+    float noise = frameNoise(gl_FragCoord.xy, frame.frameNumber) - 0.5;
+    vec3 display = max(sqrt(color) + noise * (dither + grain), vec3(0.0));
 
     // Fewer shades: each channel snaps to its nearest step, or with the dither, to the step above or below in a
     // pattern whose mix of the two matches the shade between them.
-    float steps = debugView ? 0.0 : frame.screenRetro.y;
     if (steps > 0.0) {
         float threshold = mix(0.5, bayer(ivec2(cell)), frame.screenRetro.z);
         display = floor(clamp(display, 0.0, 1.0) * steps + threshold) / steps;

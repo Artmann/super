@@ -206,8 +206,9 @@ public sealed class Content
     }
 
     /// <summary>
-    /// Lets go of a colour table. The window frees it once the frames that read it are done, and a picture whose
-    /// <see cref="ColorGrade.Lut"/> still names it afterwards throws. Naming the same file again later makes a new one.
+    /// Lets go of a colour table. The window frees it once the frames that read it are done. A picture that still uses
+    /// the table afterwards throws. Pictures with <see cref="Tonemapper.None"/> skip the table. Naming the same file
+    /// again later makes a new one.
     /// </summary>
     public void Unload(ColorLut lut)
     {

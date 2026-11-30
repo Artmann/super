@@ -21,8 +21,8 @@ Then publish with `-r browser-wasm`:
 dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 ```
 
-The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`
-and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
+The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`,
+`gpu.js`, `audio.js`, `audio-worklet.js` and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
 code and its cooked content. The content is cooked as for the desktop, except that light bakes
 are packed with Deflate, which the browser can unpack. It goes into the bundle, so the game reads
 `content/` as it always does, from memory.
@@ -34,9 +34,22 @@ It takes a few minutes; for a quicker build while you work, turn it off:
 dotnet publish MyGame -c Release -r browser-wasm -p:RunAOTCompilation=false -o publish/web
 ```
 
-The publish trims away code the game doesn't use. Content is read into records by
-reflection, which the trimmer can't follow, so your game's own assembly is kept whole, and the
-engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`.
+The publish trims away code the game doesn't use. Content and user data are read into classes
+by reflection, which the trimmer can't follow, so your game's own assembly is kept whole, and
+the engine keeps the types content can hold, such as `TileLevel`, `Curve` and `Spline`. Keep the
+classes you store in `UserData` in your game's assembly.
+
+To keep the download small, a browser publish leaves out the culture data that formats numbers and
+dates in the player's language, about a megabyte. Numbers and dates format the same everywhere, as
+they would on a desktop set to English. A game that formats for the player's language turns it
+back on:
+
+```
+dotnet publish MyGame -c Release -r browser-wasm -p:InvariantGlobalization=false -o publish/web
+```
+
+A browser publish also has no native symbol map, which only names native frames in a crash's
+stack. `-p:WasmEmitSymbolMap=true` puts it back.
 
 ## Serving the folder
 
@@ -57,6 +70,158 @@ itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held. Ctrl and Cmd on
 reach the game. A hidden tab stops getting frames, and
 when it comes back the game plays on from where it was rather than catching up on the time it
 was away.
+
+## Every example in one page
+
+One command in the repository publishes every example for the browser, writes a gallery page that
+plays them, and serves it:
+
+```
+dotnet run -c Release --project tools/Super.WebExamples
+```
+
+Each example goes to `publish/examples/<Name>/`, and `publish/examples/index.html` shows a card for
+each: a picture taken on the desktop, the name and the line about it from the README's table of
+examples. A card opens the game in the page, with buttons to the next and the previous one and a
+link that opens it on its own. When it's done, the command serves the folder on this machine, from
+port 8000 or the first free one after it, and opens the gallery in the browser until you press
+Ctrl+C. To play them again later without publishing again, serve what's there:
+
+```
+dotnet run -c Release --project tools/Super.WebExamples -- serve
+```
+
+| Option | What it does |
+| --- | --- |
+| `--only Hamlet,Reef` | Publishes only these. The ones published before stay in the gallery |
+| `--aot` | Compiles ahead of time, for faster frames, at several minutes an example |
+| `--no-pictures` | Skips the pictures, which run each example on the desktop for a moment |
+| `--no-serve` | Stops once the gallery is written, without serving it |
+| `serve` | Serves the gallery without publishing |
+
+One MSBuild run publishes the examples side by side, so the engine builds once for all of them. It
+builds in `publish/browser-build`, apart from each project's `bin` and `obj`, so a desktop build
+doesn't make it build the engine again. The first run fills that folder and takes about seven
+minutes for every example. After that, a run with nothing changed takes about half a minute, and a
+run after a change to the engine about two and a half.
+
+A card's picture is taken again only when the example's published page changed since it was taken,
+a few at a time. Delete `publish/examples/pictures` to take them all again.
+
+An example that doesn't publish is left out of the gallery, and what dotnet said about it is in
+`publish/examples/logs/<Name>.log`. The whole run's output is in `publish.log` beside it, and the
+desktop build for the pictures in `desktop.log`.
+
+## Putting it online
+
+The published folder is a static site: copy it to any host that serves files, such as itch.io,
+GitHub Pages, Netlify or a bucket behind a CDN. Nothing runs on the server.
+
+A host should send `.wasm` files as `application/wasm`, which most do, and compress what it sends.
+The folder isn't compressed, so the host's gzip or Brotli is what makes the download small: Tiles'
+12 MB folder is about 4.4 MB gzipped. A host that can't compress sends the full size.
+
+To put a game on itch.io:
+
+1. Publish it, then zip what's inside the folder, so `index.html` is at the top of the zip and not
+   in a folder of its own.
+2. Make a new project, set Kind of project to HTML, and upload the zip.
+3. Tick "This file will be played in the browser".
+4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by
+   540. The page's own button makes it full screen, so itch.io's full screen button is optional.
+   Leave "Mobile friendly" off, as phones can't play it yet, and "SharedArrayBuffer support" off,
+   as the game doesn't use it.
+
+itch.io limits how many files and how many megabytes an HTML upload can have; a Super publish is a
+few hundred files, well inside them.
+
+On a page like itch.io's, the game runs in a frame inside the site's page, and a frame gets no
+keys until the player clicks into it. So when the page is in a frame and doesn't have the focus,
+it shows "Click to play" over the game, which plays on behind it. The click that lifts the cover
+gives the game the keys and lets the browser play its sound, and doesn't reach the game itself.
+A page opened on its own takes the keys at once and shows no cover.
+
+![Tiles in a frame, dimmed under "Click to play", and the same frame after the click](media/web-click-to-play.webp)
+
+Every game on itch.io is served from the same address, so they share one `localStorage`. Super
+keeps each game's [user data](#user-data) under its own `Id`, so games don't read each other's.
+
+## Sound
+
+The game's sound plays in the browser as it does on the desktop, through the same mixer, so a
+game needs nothing extra for it. Browsers won't play sound until the player has clicked, tapped
+or pressed a key on the page, so the game is silent until then. Sounds started before that keep
+time with the game all the same: an ambience that began while the page was silent is part way
+through when the sound comes on, as it would be on the desktop.
+
+The browser has no thread to spare for sound, so the game mixes at the end of each frame, enough
+to keep about a tenth of a second ready, and an AudioWorklet plays it. When frames come slower,
+it keeps more ready, up to three tenths of a second, so sound on a slow machine plays a little
+late instead of breaking up. A single frame that takes longer than that, such as one that loads
+a large model, can leave a short gap. A hidden tab
+gets no frames, so its sound stops until the tab comes back.
+
+`window.superAudio` on the page holds the sound's state (`running` once it plays), the frames
+played and sent at 48 kHz, how many times it broke up (`underruns`) and the loudest sample.
+
+## Physics
+
+[Physics](physics.md) runs in the browser as on the desktop, through the same Jolt, so a game
+needs nothing extra for it. Jolt is a native library, and the publish links it into the page's
+WebAssembly. That takes longer than a publish without it, so a game that doesn't reference
+`Super.Physics` skips it. A tick of a box falling on the ground takes about 0.16 ms in Chrome,
+and Jolt adds about half a megabyte to what a player downloads.
+
+![Cannonball 200 ticks in, the stuntman flying through the same crates on the desktop and in Chrome](media/browser-cannonball.webp)
+
+The Super package carries Jolt built for the browser. To publish a game with physics from this
+repository, build it once with the wasm-tools workload installed:
+
+```
+pwsh third_party/joltc/build.ps1
+```
+
+It takes a few minutes and puts the libraries in `third_party/joltc/lib`.
+
+## User data
+
+[User data](user-data.md) lasts in the browser as it does on the desktop, so a best time saved
+today is there when the player comes back tomorrow. The game's folder is in the page's memory,
+and each file in it is copied into the page's `localStorage` as it's written. When the page loads
+again, the files are put back in the folder before the game starts. A game needs nothing extra
+for it.
+
+![Skylark's title showing a best time, read from the user data folder on the desktop and from localStorage in Chrome](media/browser-skylark-best.webp)
+
+The keys start with `super/` and the game's `Id`, such as `super/skylark/Records.json`, because
+sites such as itch.io serve many games from one address and every game there shares one
+`localStorage`. A browser keeps about 5 MB for each address, which is plenty for settings and
+records but not for large saves. A browser that refuses storage, such as one in a private window
+with storage turned off, says so once in the console, and the game plays with user data that
+lasts only until the tab closes.
+
+A file the game can't read is set aside as `.broken` in the storage too, as it is in a desktop's
+folder. To look at what a game has kept, open the browser's developer tools and find Local
+storage under Application.
+
+`?user-data=/somewhere` gives the game a folder that is only in memory, for a run that mustn't
+touch the player's own.
+
+## The mouse, full screen and gamepads
+
+When a game sets `input.Mouse.Locked`, the page locks the pointer to the canvas the next time
+the player clicks or presses a key, as browsers only lock it then. While it's locked, the mouse
+moves the game's `Mouse.Delta` without stopping at the edge of the page, and Esc lets it go; the
+next click locks it again while the game still asks. `HideCursor` hides the arrow over the
+canvas. Mouse movement is raw, without the system's acceleration, where the browser allows it.
+
+A button in the top right corner makes the page fill the screen. It shows for a couple of
+seconds when the mouse moves, and hides while the pointer is locked and once the page is full
+screen. Esc leaves full screen.
+
+The first gamepad the browser sees reaches the game as on the desktop, once a button on it has
+been pressed, which is when browsers first show a gamepad to a page. Touches reach the game's
+`input.Touches`, and a tap presses UI as a click does.
 
 ## Browsers that can play it
 
@@ -97,6 +262,8 @@ The page keeps a few names for itself, which never reach the game:
 | `size=640x360` | Holds the canvas at that many pixels instead of filling the page, as `--size` does a window. |
 | `shot=/path` | Plays the game for `ticks` ticks at once, renders until the picture settles as `--screenshot` does, then posts the canvas as a PNG to `/path` on the page's server. If the game fails, or WebGPU refused any call, it posts the reason as text instead. |
 | `ticks=60` | How many ticks a `shot` plays first. Without `shot`, `ticks` goes to the game, which leaves it out as it does every desktop-only option. |
+| `listen=/path` | Plays the game for `seconds` seconds, then posts `window.superAudio` as it was halfway through and at the end, with `window.superStats`' frames, frame time and first frame, to `/path` as JSON. If the game fails, it posts the reason as text instead. |
+| `seconds=8` | How long a `listen` plays. |
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
 `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
@@ -105,8 +272,27 @@ textures, surface shaders, decals and baked light, look the same in Chrome as on
 
 ![Courtyard with its baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-courtyard.webp)
 
+It also checks that Cannonball's stuntman, 200 ticks in, flies through the same crates in the
+browser as on the desktop, which only matches when Jolt runs there.
+
+For user data, it gives the page's storage a best time before Skylark loads and checks that
+its title shows it, and gives it a broken file and checks that it's set aside as `.broken`.
+
+`BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
+click, and checks that its ambience plays and doesn't break up once the game has loaded.
+
+It also checks that Shapes draws in the browser, and that in a frame it shows "Click to play"
+until it's clicked.
+
+CI runs one of its tests on every pull request, on a Windows runner with no GPU: Shapes publishes,
+and its page starts and says which WebGPU features it lacks. Chrome's only WebGPU there is
+SwiftShader, in software, which has none of the storage formats in `texture-formats-tier1` and
+`texture-formats-tier2` that the renderer writes, so no game can draw a frame on it. Run it with
+`--filter "Web=Smoke"`.
+
 `window.superStats` on the page holds the number of times the page has called the game for a
-frame and the average time each call takes, in milliseconds.
+frame, the average time each call takes, in milliseconds, and `firstFrameMs`, how long after the
+page began loading the first frame was done.
 
 An option only the desktop can run, such as `--screenshot` or `--record`, prints a sentence to
 the console saying so, and the game plays anyway. The options that go with them, such as
@@ -119,14 +305,28 @@ Measured with the Tiles example on one machine, served from the same machine:
 | | Desktop | Browser, no AOT | Browser, AOT |
 | --- | --- | --- | --- |
 | The game's update and draw, per frame | 0.04 ms | 0.45 ms | 0.31 ms |
-| Size of the folder | | 13 MB | 24 MB |
-| Until the first frame | | 6 s | 8.5 s |
+| Size of the folder | | 12 MB | 28 MB |
+| Size of the folder, gzipped | | 4.4 MB | 8.7 MB |
+| Until the first frame | | 3.7 s | 2.1 s |
+
+The first frame is timed in a headless Chrome from a fresh profile, so nothing was cached, with
+the files served from the same machine; over a real connection the download adds to it. An AOT
+build is larger to download but starts sooner, as the browser compiles its WebAssembly while it
+arrives instead of the runtime interpreting the game's code as it starts.
 
 The content arrives with the runtime: Tiles' three files, about 10 KB, took 0.1 s. A light bake
 is cooked with Deflate for the browser instead of Brotli, which .NET there can't unpack, so
 it's a little larger: Courtyard's is 3.4 MB in the browser and 3.2 MB on the desktop. An AOT build
 takes about three minutes. A real server compresses the files, so players download less than
 the folder's size.
+
+The page plays no frame while the GPU still has two frames to draw, and the game's clock catches up
+on the next one. Without that, a GPU slower than the display builds a queue of frames that only
+grows, and as the browser draws every tab through the same GPU, the whole browser froze while
+Tiles ran. With the light probes folded in one dispatch instead of one per probe, Tiles' GPU work
+fell from about 18 ms to about 2.5 ms a frame, and a frame shows about 17 ms after it is sent
+instead of 130 ms. What is left is the renderer's own C# under the WebAssembly interpreter, about
+16 ms a frame without AOT, which an AOT build should shorten.
 
 ## What doesn't work yet
 
@@ -143,9 +343,6 @@ These are planned for the browser and come in later stages:
   desktop.
 - Clamped material textures. The browser repeats every material texture, so a clamped one can
   bleed at its edges.
-- Sound.
-- Physics.
-- Saves and [user data](user-data.md) that last after the tab closes.
 
 ## What never will
 

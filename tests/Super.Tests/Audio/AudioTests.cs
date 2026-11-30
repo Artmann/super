@@ -28,20 +28,13 @@ public class AudioTests
         public void Draw(View view) => view.Camera(Vector3.Zero, -Vector3.UnitZ);
     }
 
-    private static byte[] Constant(double seconds)
-    {
-        var samples = new float[(int)Math.Round(seconds * Mixer.SampleRate)];
-        Array.Fill(samples, 0.5f);
-        return TestWav.Make(Mixer.SampleRate, 1, samples, asFloat: false);
-    }
-
     private static MemoryContent Files()
     {
         return new MemoryContent()
-            .Add("click.wav", Constant(0.2))
-            .Add("bang.wav", Constant(5))
-            .Add("a.wav", Constant(4))
-            .Add("b.wav", Constant(4))
+            .Add("click.wav", SteadyWav.Make(0.2))
+            .Add("bang.wav", SteadyWav.Make(5))
+            .Add("a.wav", SteadyWav.Make(4))
+            .Add("b.wav", SteadyWav.Make(4))
             .Add("forest.ambience.json", System.Text.Encoding.UTF8.GetBytes("""{ "layers": [ { "file": "a.wav" } ] }"""));
     }
 

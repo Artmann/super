@@ -1,5 +1,7 @@
+using System.Numerics;
 using System.Reflection;
 using StbTrueTypeSharp;
+using Rendition;
 
 namespace Super.Ui;
 
@@ -37,15 +39,15 @@ internal sealed class GlyphAtlas
 
     public UiSize Measure(string text, in TextLook style, float? maxWidth)
     {
-        var face = FaceFor(style);
-        _lines.Wrap(text, face, style, maxWidth * Scale);
+        var (face, units) = FontLayout(style);
+        _lines.Wrap(text, face, style, maxWidth * units);
         float width = 0f;
         foreach (var line in _lines.Lines)
         {
             width = Math.Max(width, line.Width);
         }
 
-        return new UiSize(width / Scale, _lines.Lines.Count * face.LineHeight / Scale);
+        return new UiSize(width / units, _lines.Lines.Count * face.LineHeight / units);
     }
 
     /// <summary>
@@ -59,7 +61,8 @@ internal sealed class GlyphAtlas
             return text;
         }
 
-        _lines.Wrap(text, FaceFor(style), style, width * Scale);
+        var (face, units) = FontLayout(style);
+        _lines.Wrap(text, face, style, width * units);
         var last = _lines.Lines[^1];
         return last.Cut ? string.Concat(text.AsSpan(0, last.End), UiLineBreaker.Ellipsis.ToString()) : text;
     }
@@ -71,14 +74,16 @@ internal sealed class GlyphAtlas
     public void Draw(UiDrawList list, string text, in TextLook style, UiRect frame, int shown = int.MaxValue)
     {
         // Worked out in pixels, so characters land on whole pixels, then handed back in interface units.
-        var face = FaceFor(style);
-        _lines.Wrap(text, face, style, frame.Width * Scale);
-        float baseline = MathF.Round(frame.Y * Scale) + face.Ascent;
+        var (face, units) = FontLayout(style);
+        bool pixel = style.Font is { PixelSize: > 0 };
+        var paint = (style.Color, Kind: pixel ? OverlayKind.PixelGlyph : OverlayKind.Box);
+        _lines.Wrap(text, face, style, frame.Width * units);
+        float baseline = MathF.Round(frame.Y * units) + face.Ascent;
         float fraction = (float)style.Alignment / 2f;
         foreach (var line in _lines.Lines)
         {
-            float room = Math.Max(frame.Width * Scale - line.Width, 0f);
-            float pen = MathF.Round(frame.X * Scale + room * fraction);
+            float room = Math.Max(frame.Width * units - line.Width, 0f);
+            float pen = MathF.Round(frame.X * units + room * fraction);
             char previous = '\0';
             for (int i = line.Start; i < Math.Min(line.End, shown); i++)
             {
@@ -86,14 +91,14 @@ internal sealed class GlyphAtlas
                 var glyph = face.Glyph(character);
                 float advance = face.Advance(style, previous, character);
                 float cell = style.MonospacedDigits && char.IsAsciiDigit(character) ? (advance - glyph.Advance) / 2f : face.Kerning(previous, character);
-                AddGlyph(list, glyph, MathF.Round(pen + cell), baseline, style.Color);
+                AddGlyph(list, glyph, new Vector2(MathF.Round(pen + cell), baseline), units, paint);
                 pen += advance;
                 previous = character;
             }
 
             if (line.Cut)
             {
-                AddGlyph(list, face.Glyph(UiLineBreaker.Ellipsis), MathF.Round(pen), baseline, style.Color);
+                AddGlyph(list, face.Glyph(UiLineBreaker.Ellipsis), new Vector2(MathF.Round(pen), baseline), units, paint);
             }
 
             baseline += face.LineHeight;
@@ -101,12 +106,12 @@ internal sealed class GlyphAtlas
     }
 
     /// <summary>Draws a character with its pen at x on the baseline, both in pixels.</summary>
-    private void AddGlyph(UiDrawList list, UiGlyph glyph, float x, float baseline, Color color)
+    private static void AddGlyph(UiDrawList list, UiGlyph glyph, Vector2 pen, float units, (Color Color, OverlayKind Kind) paint)
     {
         if (glyph.Width > 0)
         {
-            var box = new UiRect(x + glyph.OffsetX, baseline + glyph.OffsetY, glyph.Width, glyph.Height);
-            list.AddQuad(new UiRect(box.X / Scale, box.Y / Scale, box.Width / Scale, box.Height / Scale), glyph.UvMin, glyph.UvMax, color);
+            var frame = new UiRect((pen.X + glyph.OffsetX) / units, (pen.Y + glyph.OffsetY) / units, glyph.Width / units, glyph.Height / units);
+            list.Add(frame, new OverlayQuad { Kind = paint.Kind, UvMin = glyph.UvMin, UvMax = glyph.UvMax, Color = list.Nesting.Fade(paint.Color) });
         }
     }
 
@@ -119,17 +124,20 @@ internal sealed class GlyphAtlas
         return StbTrueType.CreateFont(data, 0) ?? throw new InvalidOperationException($"{name} could not be read.");
     }
 
-    internal UiFontFace FaceFor(in TextLook style)
+    internal (UiFontFace Face, float Units) FontLayout(in TextLook style)
     {
-        int size = Math.Max((int)MathF.Round(style.Size * Scale), 1);
+        int nativeSize = style.Font?.PixelSize ?? 0;
+        float requested = style.Size * Scale;
+        int size = nativeSize > 0 ? nativeSize : Math.Max((int)MathF.Round(requested), 1);
+        float multiple = nativeSize > 0 ? MathF.Max(MathF.Round(requested / nativeSize, MidpointRounding.AwayFromZero), 1f) : 1f;
         var key = KeyFor(style, size);
         if (!_faces.TryGetValue(key, out var face))
         {
-            face = new UiFontFace(FontFor(key), size, _sheet);
+            face = new UiFontFace(FontFor(key), size, _sheet, pixel: nativeSize > 0);
             _faces.Add(key, face);
         }
 
-        return face;
+        return (face, Scale / multiple);
     }
 
     /// <summary>
