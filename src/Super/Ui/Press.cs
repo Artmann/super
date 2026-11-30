@@ -10,6 +10,12 @@ public readonly record struct PressState(bool Hovered, bool Pressed);
 /// </summary>
 public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick = null, bool Disabled = false) : UiView
 {
+    /// <summary>
+    /// Whether Tab and the gamepad can move focus onto it. Turn it off for a mouse-only grid, such as an inventory, so
+    /// the keys focus would take reach the game instead.
+    /// </summary>
+    public bool Focusable { get; init; } = true;
+
     public override UiView Body
     {
         get
@@ -20,7 +26,7 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
             // Squashes quickly while it's held and springs back when it's let go.
             float squash = UseAnimation(down ? Environment.Theme.Motion.PressScale : 1f, down ? 0.06f : 0.3f, down ? Easing.Out : Easing.Spring);
             var click = new ClickModifier(new ScaleModifier(Content(off ? default : look.Value), squash), OnClick, look, off);
-            return new FocusModifier(click, new FocusKeys { Disabled = off });
+            return Focusable ? new FocusModifier(click, new FocusKeys { Disabled = off }) : click;
         }
     }
 }
