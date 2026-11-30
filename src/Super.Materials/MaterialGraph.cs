@@ -20,4 +20,16 @@ public abstract class MaterialGraph
         // Read now, once, so the cook sees the file even if the graph never uses the image.
         return new Rgb(new ImageInputNode(images.Read(path)));
     }
+
+    /// <summary>
+    /// A colour of the content's <c>palette.json</c> by its name, such as <c>Palette("grass")</c>, as written there: sRGB,
+    /// like the other colours of a graph. A name the palette lacks fails the cook, naming the file.
+    /// </summary>
+    protected static Rgb Palette(string name)
+    {
+        var images = GraphContext.Current.Images
+            ?? throw new InvalidOperationException("This graph was run without a palette.");
+        var (red, green, blue) = images.PaletteColor(name);
+        return Rgb.Of(red, green, blue);
+    }
 }

@@ -321,7 +321,7 @@ public static class MaterialGraphs
     }
 
     /// <summary>The name in the source root of <paramref name="relative"/>, a path from <paramref name="sourceName"/>'s folder.</summary>
-    private static string RootName(string sourceName, string relative)
+    internal static string RootName(string sourceName, string relative)
     {
         var parts = new List<string>(sourceName.Split('/')[..^1]);
         foreach (string part in relative.Split('/'))

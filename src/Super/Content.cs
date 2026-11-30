@@ -356,6 +356,14 @@ public sealed class Content
     }
 
     /// <summary>
+    /// The named colours of <c>palette.json</c> at the root of the content, read once on first use: see
+    /// <see cref="NamedColors"/>. <c>content.Palette.Linear("grass")</c> gives one as light and <c>Srgb("grass")</c> as
+    /// written. Without the file, or with one that isn't an object of hex colours, it stops here with a
+    /// <see cref="ContentException"/> naming it.
+    /// </summary>
+    public NamedColors Palette => field ??= NamedColors.Read(Store.Files);
+
+    /// <summary>
     /// Reads every JSON file under a folder of the content folder, one record per file.
     /// Anything wrong stops here with a <see cref="ContentException"/> listing every
     /// problem. Loading the same folder again hands back the same catalog.
