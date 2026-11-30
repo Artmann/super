@@ -2756,6 +2756,12 @@ lives in `probe_fold.glsl`, which has no bindings of its own, so a traced captur
 same way. The direction each cube face texel looks in comes from `cube_faces.glsl`
 (`cubeDirection`, `cubeWorldDirection`), which the bake's probes share; see "Baking probes".
 
+The fold runs one workgroup per probe, each folding its faces into its own slot, and a frame folds
+its batch in one dispatch for each run of probes in the same cascade, as the spacing that clamps the
+distances is the cascade's. It used to dispatch once per probe, and as the GPU layer puts a barrier
+between passes that write the same buffer, the 32 folds of a High frame ran one after another: about
+16 ms in Chrome, which froze the browser (see "How fast it is" in web.md).
+
 The fold doesn't write the atlases. It writes a slot of the staging buffer
 (`ProbeVolumeAtlases.Staging`, one bordered tile pair of 4,192 bytes per slot, as many slots as the
 traced budget: about 4.3 MB at High), and `RecordBlend(list, frame, ids, alpha, snap)` then moves staging
@@ -3427,7 +3433,7 @@ a bounce through `pathFrom`. `Baked` lights, emission and the sky count in full.
 The fold is the live one. The baker keeps a `ProbeVolume` of its own at `ProbeQuality.Low`, made by
 `PreparedBakers.Prepare` (`BakeProbePass.EnsureVolume`), and
 for each group of up to `ProbeFaces.Slots` (8) probes copies their faces into the faces image, one slot each,
-calls `ProbeVolumeTraces.RecordFold` per slot, and `RecordStagingReadBack` copies the staging slots to a
+folds the group with one `ProbeVolumeTraces.RecordFold`, and `RecordStagingReadBack` copies the staging slots to a
 host buffer. So the tiles, borders, depth moments and inside marks come from `probe_fold.comp`
 itself, not a copy of it. `BakeEncoding.WriteTile` writes each probe's float32 tiles into the pages as
 `Rgba16f`: irradiance (640²) with alpha 1, and depth (1152²) widened from two channels with blue and

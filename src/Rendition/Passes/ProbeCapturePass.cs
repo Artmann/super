@@ -135,7 +135,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
-    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/>.
+    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, int, float, float)"/>.
     /// </summary>
     public void Record(CommandList list, ProbeVolume volume, BindGroupId frameSet, in SceneGeometry scene)
     {

@@ -9,7 +9,7 @@ namespace Rendition.Vulkan;
 /// direction, which lets a surface tell whether a probe is behind a wall from it. Each atlas is a
 /// 2D array of five layers: the four cascades that follow the camera, finest first, then the fixed
 /// grid in <see cref="FixedGridLayer"/>. A frame's probe update draws each probe's six faces into
-/// its slot of the <see cref="Faces"/>, <see cref="RecordFold(Gpu.CommandList, int, float, float)"/> folds them into a staging slot of the
+/// its slot of the <see cref="Faces"/>, <see cref="RecordFold(Gpu.CommandList, int, int, float, float)"/> folds them into a staging slot of the
 /// <see cref="Atlases"/>, and <see cref="RecordBlend(Gpu.CommandList, int, IReadOnlyList{ProbeId}, float, float)"/> blends a batch of slots into the atlases.
 ///
 /// Nothing real is made until <see cref="EnsureStorage"/>: until then the atlases are a one-tile
@@ -132,17 +132,19 @@ internal sealed class ProbeVolume : IDisposable
     }
 
     /// <summary>
-    /// Folds the six faces of one slot of the <see cref="Faces"/> into the same staging slot.
-    /// <paramref name="spacing"/> is the probe's cascade's: further than two spacings a probe lights
+    /// Folds the six faces of each of <paramref name="count"/> slots of the <see cref="Faces"/> from
+    /// <paramref name="firstSlot"/> into the same staging slots, side by side in one dispatch.
+    /// <paramref name="spacing"/> is the probes' cascade's: further than two spacings a probe lights
     /// nothing, so distances stop there. Where it saw nothing it sees the sky: the environment times
     /// <paramref name="environmentIntensity"/>, whether or
     /// not the view shows the environment there, so a probe in the open reads as no probe does.
     /// </summary>
-    public void RecordFold(CommandList list, int slot, float spacing, float environmentIntensity)
+    public void RecordFold(CommandList list, int firstSlot, int count, float spacing, float environmentIntensity)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
-        _passes.RecordFold(list, slot, spacing * 2f, environmentIntensity);
+        ArgumentOutOfRangeException.ThrowIfNegative(firstSlot);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstSlot + count, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
+        _passes.RecordFold(list, firstSlot, count, spacing * 2f, environmentIntensity);
     }
 
     /// <summary>

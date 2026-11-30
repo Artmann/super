@@ -315,8 +315,22 @@ function start(exports) {
     return;
   }
 
+  const next = () => {
+    if (useTimer) {
+      setTimeout(() => frame(performance.now()), 16);
+    } else {
+      requestAnimationFrame(frame);
+    }
+  };
+
   const frame = time => {
     if (failed) {
+      return;
+    }
+
+    // The GPU is still drawing two frames, so this one waits for the next tick; the game's clock catches up then.
+    if (gpu.behind()) {
+      next();
       return;
     }
 
@@ -324,6 +338,7 @@ function start(exports) {
       const before = performance.now();
       pollGamepad();
       web.Frame(time);
+      gpu.frameSent();
       const spent = performance.now() - before;
       stats.frames++;
       stats.firstFrameMs ??= performance.now();
@@ -333,11 +348,7 @@ function start(exports) {
       return;
     }
 
-    if (useTimer) {
-      setTimeout(() => frame(performance.now()), 16);
-    } else {
-      requestAnimationFrame(frame);
-    }
+    next();
   };
 
   if (useTimer) {

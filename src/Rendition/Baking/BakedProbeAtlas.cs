@@ -5,7 +5,7 @@ namespace Rendition;
 /// <summary>
 /// The layout of a bake's light probe atlases in a <c>.lightbake</c> file: one 2D page each, <see cref="Columns"/>
 /// bordered tiles across, probe i at column i % 64 and row i / 64, so the 4,096 probes a space holds fit in 64 rows.
-/// The tiles are the live probes' own, as <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, float, float)"/> writes them, but the live atlases are
+/// The tiles are the live probes' own, as <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, int, float, float)"/> writes them, but the live atlases are
 /// layered and sized by quality, so a bake keeps its own fixed layout. probes.glsl reads both.
 /// </summary>
 internal static class BakedProbeAtlas

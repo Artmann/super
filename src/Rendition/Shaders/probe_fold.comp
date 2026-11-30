@@ -5,7 +5,7 @@
 #include "probe_fold.glsl"
 #include "cube_faces.glsl"
 
-// Folds one light probe's six rasterized faces into its two tiles, in one slot of the staging
+// Folds light probes' six rasterized faces into their two tiles, one workgroup a probe, each in its own slot of the staging
 // buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
 // See "Light probes" in docs/design.md.
 
@@ -22,10 +22,11 @@ layout(std430, set = 0, binding = 1) buffer StagingTiles {
 // The sharp sky, for the directions where the probe saw nothing.
 layout(set = 0, binding = 5) uniform samplerCube sky;
 
-// Must match FoldConstants in Vulkan/ProbeVolume.cs.
+// Must match FoldConstants in Vulkan/ProbeVolumePasses.cs. Workgroup n folds slot firstSlot + n, so the probes of one
+// dispatch fold side by side.
 #include "constants.glsl"
 layout(CONSTANTS) uniform Fold {
-    int slot;
+    int firstSlot;
     float maxDistance;
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by
 } fold;
@@ -58,6 +59,7 @@ vec3 skyRadianceAlong(vec3 direction) {
 }
 
 void main() {
+    int slot = fold.firstSlot + int(gl_WorkGroupID.x);
     int local = int(gl_LocalInvocationIndex);
     if (local == 0) {
         backFaces = 0u;
@@ -69,7 +71,7 @@ void main() {
     for (int s = local; s < SAMPLES; s += 256) {
         int face = s / (FACE_SIZE * FACE_SIZE);
         int texel = s % (FACE_SIZE * FACE_SIZE);
-        vec4 seen = texelFetch(faces, ivec3(texel % FACE_SIZE, texel / FACE_SIZE, fold.slot * 6 + face), 0);
+        vec4 seen = texelFetch(faces, ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face), 0);
         if (seen.a >= SKY_MARK * 0.5) {
             float solidAngle;
             seen = vec4(skyRadianceAlong(sampleDirection(s, solidAngle)), fold.maxDistance);
@@ -97,7 +99,7 @@ void main() {
         }
 
         // Texel 0's alpha is how noisy the update is, which only a traced update measures (see probe_trace.comp).
-        tiles[fold.slot].irradiance[local] = vec4(sum / max(total, 1e-6), 0.0);
+        tiles[slot].irradiance[local] = vec4(sum / max(total, 1e-6), 0.0);
     }
 
     bool inside = probeSawInside(backFaces, uint(SAMPLES));
@@ -116,6 +118,6 @@ void main() {
             total += weight;
         }
 
-        tiles[fold.slot].depth[b] = markInside(sum / max(total, 1e-6), b, inside);
+        tiles[slot].depth[b] = markInside(sum / max(total, 1e-6), b, inside);
     }
 }
