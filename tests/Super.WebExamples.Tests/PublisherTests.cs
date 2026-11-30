@@ -33,11 +33,14 @@ public class PublisherTests
         using var folder = new TempFolder();
         var bundle = Path.Combine(folder.Path, "bundle");
         var page = Path.Combine(folder.Path, "page");
-        folder.Write(@"bundle\.stamp", "");
-        folder.Write(@"bundle\index.html", "<p>new</p>");
-        folder.Write(@"bundle\_framework\Cove.wasm", "wasm");
-        folder.Write(@"page\index.html", "<p>old</p>");
-        folder.Write(@"page\_framework\Gone.wasm", "gone");
+        folder.Write("bundle/.stamp", "");
+        folder.Write("bundle/index.html", "<p>new</p>");
+        folder.Write("bundle/_framework/Cove.wasm", "wasm");
+        var old = folder.Write("page/index.html", "<p>old</p>");
+        folder.Write("page/_framework/Gone.wasm", "gone");
+        // The old page is the same size as the new one, so only its earlier time tells them apart, as it would after
+        // a real publish.
+        File.SetLastWriteTimeUtc(old, File.GetLastWriteTimeUtc(old).AddMinutes(-1));
 
         Publisher.Mirror(bundle, page);
 
@@ -55,8 +58,8 @@ public class PublisherTests
         using var folder = new TempFolder();
         var bundle = Path.Combine(folder.Path, "bundle");
         var page = Path.Combine(folder.Path, "page");
-        var source = folder.Write(@"bundle\content\rock", "rock");
-        var target = folder.Write(@"page\content\rock", "ROCK");
+        var source = folder.Write("bundle/content/rock", "rock");
+        var target = folder.Write("page/content/rock", "ROCK");
         File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source));
 
         Publisher.Mirror(bundle, page);
