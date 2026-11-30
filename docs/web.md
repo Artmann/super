@@ -76,6 +76,25 @@ gets no frames, so its sound stops until the tab comes back.
 `window.superAudio` on the page holds the sound's state (`running` once it plays), the frames
 played and sent at 48 kHz, how many times it broke up (`underruns`) and the loudest sample.
 
+## Physics
+
+[Physics](physics.md) runs in the browser as on the desktop, through the same Jolt, so a game
+needs nothing extra for it. Jolt is a native library, and the publish links it into the page's
+WebAssembly. That takes longer than a publish without it, so a game that doesn't reference
+`Super.Physics` skips it. A tick of a box falling on the ground takes about 0.16 ms in Chrome,
+and Jolt adds about half a megabyte to what a player downloads.
+
+![Cannonball 200 ticks in, the stuntman flying through the same crates on the desktop and in Chrome](media/browser-cannonball.webp)
+
+The Super package carries Jolt built for the browser. To publish a game with physics from this
+repository, build it once with the wasm-tools workload installed:
+
+```
+pwsh third_party/joltc/build.ps1
+```
+
+It takes a few minutes and puts the libraries in `third_party/joltc/lib`.
+
 ## Browsers that can play it
 
 The game draws with WebGPU, so it needs a browser that has it: a recent Chrome, Edge or
@@ -125,6 +144,9 @@ textures, surface shaders, decals and baked light, look the same in Chrome as on
 
 ![Courtyard with its baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-courtyard.webp)
 
+It also checks that Cannonball's stuntman, 200 ticks in, flies through the same crates in the
+browser as on the desktop, which only matches when Jolt runs there.
+
 `BrowserShotTests` also plays Forest with `listen` in a Chrome told to allow sound without a
 click, and checks that its ambience plays and doesn't break up once the game has loaded.
 
@@ -166,7 +188,6 @@ These are planned for the browser and come in later stages:
   desktop.
 - Clamped material textures. The browser repeats every material texture, so a clamped one can
   bleed at its edges.
-- Physics.
 - Saves and [user data](user-data.md) that last after the tab closes.
 
 ## What never will

@@ -36,6 +36,12 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     [Fact]
     public Task Courtyard_in_the_browser_looks_like_the_desktop() => Compare("Courtyard", leastPsnr: 36);
 
+    // Cannonball's shot is mid-crash, after 200 ticks of Jolt, which links into the page's WebAssembly, so a body that
+    // falls or flies elsewhere in the browser shows here. The stuntman is from Mixamo, which the repository doesn't hold.
+    [Fact]
+    [Trait("Needs", "Assets")]
+    public Task Cannonball_in_the_browser_looks_like_the_desktop() => Compare("Cannonball", leastPsnr: 30, ticks: 200);
+
     /// <summary>
     /// Forest's ambience plays from the start. Chrome is told to let a page play sound without a click, and plays it into
     /// a stand-in when there's no sound card. Once loaded, the frames must keep the speakers fed: the second half of the
@@ -87,7 +93,7 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     private Task Publish(string project, string web) =>
         Run("dotnet", ["publish", project, "-c", "Release", "-r", "browser-wasm", "-p:RunAOTCompilation=false", "-o", web]);
 
-    private async Task Compare(string example, double leastPsnr)
+    private async Task Compare(string example, double leastPsnr, int ticks = Ticks)
     {
         (string work, string project) = Fresh(example);
         string web = Path.Combine(work, "web");
@@ -97,11 +103,11 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         await Publish(project, web);
         await Run("dotnet", [
             "run", "--project", project, "-c", "Release", "--",
-            "--screenshot", desktopShot, "--seed", $"{Seed}", "--ticks", $"{Ticks}", "--size", $"{Width}x{Height}", "--no-trace",
+            "--screenshot", desktopShot, "--seed", $"{Seed}", "--ticks", $"{ticks}", "--size", $"{Width}x{Height}", "--no-trace",
         ]);
 
         (string type, byte[] png) = await BrowserPost(
-            web, Path.Combine(work, "chrome"), $"seed={Seed}&ticks={Ticks}&size={Width}x{Height}&shot=/shot", "/shot", []);
+            web, Path.Combine(work, "chrome"), $"seed={Seed}&ticks={ticks}&size={Width}x{Height}&shot=/shot", "/shot", []);
         Assert.True(type == "image/png", $"The page failed: {Encoding.UTF8.GetString(png)}");
         await File.WriteAllBytesAsync(browserShot, png);
         output.WriteLine($"Desktop: {desktopShot}");

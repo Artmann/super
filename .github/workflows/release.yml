@@ -88,12 +88,21 @@ jobs:
           cache: true
           stripdown: true
 
+      # A game with physics links Jolt into its page when it publishes for the browser, so the package carries Jolt
+      # built for WebAssembly, with the Emscripten from the wasm-tools workload.
+      - name: Build Jolt for the browser
+        shell: pwsh
+        run: |
+          dotnet workload install wasm-tools
+          ./third_party/joltc/build.ps1
+
       - name: Pack
         run: |
           dotnet pack packaging/nuget/Super.Package.csproj \
             --configuration Release \
             --output packages \
-            "-p:Version=${TAG#*v}"
+            "-p:Version=${TAG#*v}" \
+            -p:SuperRequireWebJolt=true
 
       # Builds a small game against the package and runs its tests, so a package that can't cook content
       # or compile a shader is never published.
