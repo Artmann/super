@@ -223,7 +223,9 @@ graph or a variant, from the model's folder:
 The graph runs while the model cooks, at the rule's `graphSize` (1024 by default), and its
 colour, normal and surface textures go into the model, with its height as a parallax height
 map `Depth` deep when it sets a `Height`. The model's UVs are read in metres
-and divided by the graph's `Width`, so unwrap it at real-world scale. A `detailGraph` lays a
+and divided by the graph's `Width`, so unwrap it at real-world scale, or add `"metreUvs": true`
+to the rule and the cook rescales each island of a quick Smart UV unwrap to metres first; see
+[A material graph on a model](rendering.md#a-material-graph-on-a-model). A `detailGraph` lays a
 second, small graph over the first as fine grain, as the Courtyard's `grit.material.cs` does
 over its bricks and stone.
 

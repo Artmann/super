@@ -41,9 +41,9 @@ public sealed class ModelCooker : ICooker
     // 23: materials take an occlusion texture, the glTF file's or a rule's, on either UV set. 24: a rule's toon and
     // outline. 25: clips carry their events. 26: events carry their sounds. 27: a vertex whose normal or tangent has no
     // direction gets one along the surface. 28: triangles with no area are taken out, so every platform cooks the same
-    // bytes. The
-    // graphs' own version is folded in, so a change to Super.Materials cooks every model again, since one may use a graph.
-    public int Version { get; } = unchecked(MaterialGraphs.Version * 31 + 28);
+    // bytes. 29: a rule's metre UVs. The graphs' own version is folded in, so a change to Super.Materials cooks every
+    // model again, since one may use a graph.
+    public int Version { get; } = unchecked(MaterialGraphs.Version * 31 + 29);
 
     public IReadOnlyList<string> Extensions { get; } = [".glb", ".gltf", ".fbx", ".obj"];
 

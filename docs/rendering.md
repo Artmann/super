@@ -2928,6 +2928,23 @@ at the UV origin, so a wall unwrapped from its foot starts a row of bricks there
 division happens before `targetLength` is applied. A model cooked with `targetLength`
 changes size but keeps its UVs, so its bricks grow or shrink with it.
 
+A quick unwrap such as Blender's Smart UV Project doesn't keep that scale: it packs its
+islands into the square at whatever size fits, so the same texture lands big on one face and
+small on the next. A rule's `"metreUvs": true` puts them back at one UV unit to a metre. The
+cook finds each island, the triangles joined by shared UVs, and scales it about the middle of
+its UVs by the square root of its surface area over its UV area. Then a graph divides by its
+`Width` as usual:
+
+```json
+{ "match": "bark", "graph": "../materials/bark.material.cs", "metreUvs": true }
+```
+
+The rescale is measured on the model as it is in the file, before `targetLength`. Islands
+overlap afterwards, which a tiling texture doesn't mind, and the second UV set, which baked
+light and masks read, is left alone. Without a graph the UVs stay in metres, for a texture
+that tiles once a metre. An island that is stretched in one direction keeps its stretch, so
+unwrap curved shapes with Smart UV's angle limit low enough that islands lie flat.
+
 Errors in the graph stop the model's cook and name the material, and the graph and its
 line where there is one:
 
