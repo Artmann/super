@@ -22,7 +22,10 @@ internal sealed record ReadModel(
 /// </summary>
 internal static unsafe class ModelReader
 {
+    // FindDegenerates takes out triangles with no area before the tangents, as Assimp's tangent for one differs between
+    // platforms: not a number on a Mac, a direction on Windows. Without it the cooked bytes, and so the bakes, differ.
     private const PostProcessSteps Steps = PostProcessSteps.Triangulate
+        | PostProcessSteps.FindDegenerates
         | PostProcessSteps.JoinIdenticalVertices
         | PostProcessSteps.GenerateSmoothNormals
         | PostProcessSteps.CalculateTangentSpace
@@ -251,6 +254,8 @@ internal static unsafe class ModelReader
         // between a character and its animation files.
         var properties = assimp.CreatePropertyStore();
         assimp.SetImportPropertyInteger(properties, "IMPORT_FBX_PRESERVE_PIVOTS", 0);
+        // Take a triangle with no area out, rather than keep its corners as a line or a point.
+        assimp.SetImportPropertyInteger(properties, "PP_FD_REMOVE", 1);
         var scene = assimp.ImportFileExWithProperties(path, (uint)Steps, null, properties);
         assimp.ReleasePropertyStore(properties);
         return scene;
