@@ -5,12 +5,16 @@ namespace Rendition;
 /// <summary>
 /// The space bake whose lightmaps and probes are on the GPU, kept while it isn't drawn so turning it back on reads
 /// nothing. Its pages go in the material table, three to a lightmap page, irradiance, direction and mask, and then its
-/// probe atlases, so they live and die with the lightmaps. See "Drawing a bake" in docs/design.md.
+/// probe atlases, so they live and die with the lightmaps. Given <paramref name="layered"/>, for a device with no
+/// material table, the lightmap pages are layers of two texture arrays instead, which the layered binds show. See
+/// "Drawing a bake" in docs/design.md.
 /// </summary>
 internal sealed class SpaceBake(
-    ReadableBakes readable, Func<TextureData, TextureHandle> clampedTexture, Action<TextureHandle> destroyTexture)
+    ReadableBakes readable, Func<TextureData, TextureHandle> clampedTexture, Action<TextureHandle> destroyTexture,
+    SpaceBake.LayeredPages? layered = null)
 {
     private LoadedBake _loaded;
+    private (TextureArrayHandle Half, TextureArrayHandle Bytes)? _arrays;
 
     /// <summary>The combined inputs of the bake loaded, or 0 for none.</summary>
     public ulong Inputs => _loaded.Inputs;
@@ -77,6 +81,10 @@ internal sealed class SpaceBake(
             if (bake is not null)
             {
                 BakePages.CheckSpace(bake, file);
+                if (layered is not null)
+                {
+                    BakePages.CheckLayers(bake);
+                }
             }
             else if (readable.GivesLightmaps(store))
             {
@@ -104,23 +112,14 @@ internal sealed class SpaceBake(
         try
         {
             // CheckPages made sure a space's bake has both.
-            var irradiancePages = bake.Irradiance!;
-            var directionPages = bake.Direction!;
-            int count = irradiancePages.Count;
-            for (int page = 0; page < count; page++)
-            {
-                pages.Add(clampedTexture(BakePages.Texture(irradiancePages[page])));
-                pages.Add(clampedTexture(BakePages.Texture(directionPages[page])));
-                pages.Add(page < bake.Mask.Count ? clampedTexture(BakePages.Texture(bake.Mask[page])) : new TextureHandle(-1));
-            }
-
-            var rects = BakePages.Rects(bake, pages);
+            var rects = layered is null ? TablePages(bake, pages) : LayerPages(bake, layered);
             BakedProbes? probes = null;
             if (bake is { ProbeIrradiance: { } probeIrradiance, ProbeDepth: { } probeDepth, Probes: { } probeSettings })
             {
                 pages.Add(clampedTexture(BakePages.Texture(probeIrradiance)));
                 pages.Add(clampedTexture(BakePages.Texture(probeDepth)));
                 probes = new BakedProbes(probeSettings, pages[^2].Index, pages[^1].Index);
+                layered?.Shown.ShowAtlases(probes.Irradiance, probes.Depth);
             }
 
             return (rects, probes);
@@ -132,6 +131,39 @@ internal sealed class SpaceBake(
             ReleasePages(pages);
             throw;
         }
+    }
+
+    // Three table textures to a lightmap page, irradiance, direction and mask, or -1 for a page with no mask.
+    private Dictionary<ulong, GpuLightmapRect> TablePages(LightBakeFile bake, List<TextureHandle> pages)
+    {
+        var (irradiancePages, directionPages) = (bake.Irradiance!, bake.Direction!);
+        for (int page = 0; page < irradiancePages.Count; page++)
+        {
+            pages.Add(clampedTexture(BakePages.Texture(irradiancePages[page])));
+            pages.Add(clampedTexture(BakePages.Texture(directionPages[page])));
+            pages.Add(page < bake.Mask.Count ? clampedTexture(BakePages.Texture(bake.Mask[page])) : new TextureHandle(-1));
+        }
+
+        return BakePages.Rects(bake, pages);
+    }
+
+    // The irradiance pages as one array, the direction and then the mask pages as another, shown to the shaders.
+    private Dictionary<ulong, GpuLightmapRect> LayerPages(LightBakeFile bake, LayeredPages into)
+    {
+        var half = into.Create([.. bake.Irradiance!.Select(BakePages.Texture)]);
+        try
+        {
+            var bytes = into.Create([.. bake.Direction!.Concat(bake.Mask).Select(BakePages.Texture)]);
+            _arrays = (half, bytes);
+        }
+        catch
+        {
+            into.Destroy(half);
+            throw;
+        }
+
+        into.Shown.ShowPages(_arrays.Value.Half, _arrays.Value.Bytes);
+        return BakePages.LayerRects(bake);
     }
 
     /// <summary>Lets the loaded bake's pages go, once the frames drawing them are done.</summary>
@@ -157,7 +189,28 @@ internal sealed class SpaceBake(
         }
 
         pages.Clear();
+        if (layered is null)
+        {
+            return;
+        }
+
+        if (_arrays is var (half, bytes))
+        {
+            layered.Destroy(half);
+            layered.Destroy(bytes);
+            _arrays = null;
+        }
+
+        layered.Shown.Clear();
     }
+
+    /// <summary>
+    /// How a device with no material table holds the lightmap pages: <c>Create</c> makes a texture array of layers
+    /// and <c>Destroy</c> lets one go once the frames drawing it are done, and <c>Shown</c> shows the arrays and the
+    /// probe atlases to the shaders by name.
+    /// </summary>
+    public sealed record LayeredPages(
+        Func<TextureData[], TextureArrayHandle> Create, Action<TextureArrayHandle> Destroy, BakeBinds Shown);
 
     /// <summary>
     /// The bake whose lightmaps are uploaded, and which file, inputs and store reload it came from. Channels is each

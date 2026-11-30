@@ -26,21 +26,14 @@ internal sealed class GBufferPass : IDisposable
     private readonly DepthFirst _depthFirst;
 
     // The lightmap pages, at group 2 where there is no bindless table: there the pages are layers of two arrays, not
-    // slots of the table. No bake draws there yet, so both are the white array, which nothing reads, as only a chunk
-    // with a bake reads its pages. 0 on Vulkan, whose pipelines have no group 2.
-    private readonly BindGroupId _lightmapPages;
+    // slots of the table, which the loaded bake shows through ResourceTable.Baked. Made again when that changes. Unmade on
+    // Vulkan, whose pipelines have no group 2.
+    private (BindGroupId Group, int Version) _lightmapPages;
 
     public GBufferPass(GpuDevice device, GroupLayoutId frame, ResourceTable resources)
     {
         _resources = resources;
         _gpu = device;
-        if (resources.Bindless is null)
-        {
-            var white = resources.TextureArrays.TextureAt(resources.Defaults.WhiteArray.Index).WholeView;
-            _lightmapPages = device.CreateBindGroup(default(GroupLayoutId),
-                [Bind.Image("lightmapHalfPages", white, default), Bind.Image("lightmapBytePages", white, default)]);
-        }
-
         _list = new SceneList(device, frame, resources);
         _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
         _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
@@ -115,9 +108,14 @@ internal sealed class GBufferPass : IDisposable
         var into = _list.Begin(list);
         GBufferTargets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, frameSet);
-        if (_lightmapPages.Value != 0)
+        if (_resources.Baked is { } baked)
         {
-            into.Commands.SetBindGroup(2, _lightmapPages);
+            if (baked.Outdated(ref _lightmapPages))
+            {
+                _lightmapPages.Group = _gpu.CreateBindGroup(default(GroupLayoutId), baked.Pages());
+            }
+
+            into.Commands.SetBindGroup(2, _lightmapPages.Group);
         }
 
         SceneDraws.Record(
@@ -132,6 +130,11 @@ internal sealed class GBufferPass : IDisposable
 
     public void Dispose()
     {
+        if (_lightmapPages.Group.Value != 0)
+        {
+            _gpu.Destroy(_lightmapPages.Group);
+        }
+
         _list.Dispose();
     }
 }

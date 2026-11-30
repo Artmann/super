@@ -23,7 +23,7 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     {
         _gpu = device;
         _resources = resources;
-        _lights = new LitCaptureGroup(device, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true);
+        _lights = new LitCaptureGroup(device, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true, resources.Baked);
         _list = new SceneList(device, kit.FrameGroup, resources, _lights.Layout);
 
         var hdr = new ColorTargetState(GBuffer.HdrFormat);

@@ -5749,8 +5749,9 @@ does. glslc compiles without optimizing so the split SPIR-V keeps every name. Op
 split keeps the numbers and the names and drops only the bindings the code never reads, and its
 output, which naga turns into WGSL, is kept beside the WGSL as `<shader>.layout.spv`, the web layout
 `ShaderLayout` reads. The layout can't come from before the optimizing: the split can number an
-unused binding the same as a used one, as `probe_capture.frag`'s unused `shadowAtlasDepth` lands on
-the binding of `shadowAtlasCompare`'s sampler, and WebGPU refuses two bindings at one number.
+unused binding the same as a used one, as it did when `probe_capture.frag`'s unused `shadowAtlasDepth`
+sat right after `shadowAtlasCompare` and landed on the binding of its sampler, and WebGPU refuses
+two bindings at one number.
 
 A shader that declares samplers of its own beside combined ones trips a bug in the split: it gives
 the new variables the pointer types the shader's own samplers made, which glslang wrote further
@@ -5858,8 +5859,11 @@ A name the pipeline doesn't declare in that group is left out, as a group made f
 no bind fills throws "Nothing fills…", naming it, as WebGPU would refuse the group. So the defaults
 every scene group gets (`ResourceTable.DefaultBinds`) include white stand-ins for the drawn
 bake's probe atlases, `bakedIrradianceAtlas` and `bakedDepthAtlas`, and the G-buffer pass binds
-the lightmap pages at group 2, where `gbuffer.frag` declares them on the web. No bake draws in
-the browser yet, so both page arrays are the white array, which only a chunk with a bake reads. The lighting group's
+the lightmap pages at group 2, where `gbuffer.frag` declares them on the web. `ResourceTable.Baked`,
+a `BakeBinds` (`src/Rendition/Vulkan/BakeBinds.cs`) that only a device without the bindless table
+has, names the loaded space bake's page arrays and probe atlases, white until a bake shows its own
+(see "Drawing a bake"). Its `Version` moves on each time they change, and a group that holds them,
+the G-buffer's pages or a capture's atlases, is made again when it has. The lighting group's
 names are the shaders' own, as the web binds by them: `probeIrradianceAtlas` and `probeDepthAtlas`
 for the light probes, and the tonemap reads the grade's table as `gradeTable`
 (`DescriptorKit.GradeGroup`).
@@ -5880,6 +5884,19 @@ when the views it binds differ. A freed slot reads the slots'
 fallback, white, as its bindless descriptor does. The toon ramp isn't in the material's group:
 the lighting pass reads it, and on the web that is still the white array. The shared
 `materialSampler` repeats, so a texture made with clamped edges repeats in the browser.
+
+`DecalPass` keeps a `MaterialGroups` of its own on the web. The decals keep their order, as a
+later one blends over an earlier one, so it draws them in runs of one material each, binding that
+material's group 1 before each run and starting the run's draw at its first instance. Decals that
+alternate materials cost a draw each.
+
+Set 0 is the frame's, and the split numbers each stage on its own, so a combined sampler that the
+split turns into two bindings in one stage could land on the number of a buffer the other stage
+reads at set 0, and `WebBindings` throws when one pipeline gives two names one number. The frame's
+images read through a sampler are declared with `FRAME_SAMPLED(desktop, web)` from `common.glsl`,
+which picks their binding: the desktop's own, or on the web 20 and up, two apart, past every
+buffer: `shadowAtlasCompare` 20, `shadowAtlasDepth` 22, `volumetricFogTexture` 24,
+`cloudShadowTexture` 26 and `cloudPictureTexture` 28. A new one takes the next even number.
 
 A pipeline with colour targets but no fragment shader, such as the G-buffer's depth-only
 pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's targets against the
@@ -6396,6 +6413,20 @@ moves. Anything else thrown while the pages are made, such as a full texture tab
 out of device memory, destroys the pages made so far through the same deferred path and is
 rethrown, since it isn't the file's fault. Chunks are loaded by the pool below, which drops a
 chunk bake the full table refuses rather than throw.
+
+A device without the bindless table, as in the browser, can't read a page from a table slot, so
+`AssetsAndBakes` gives `SpaceBake` a `LayeredPages` there. The irradiance pages become the layers
+of one texture array, and the direction pages followed by the mask pages the layers of another,
+and `BakeBinds.ShowPages` shows both to the shaders as `lightmapHalfPages` and
+`lightmapBytePages`. `BakePages.LayerRects` gives each draw's rect layer numbers instead of table
+slots: page p's irradiance and direction are layer p of their arrays, its mask layer count + p.
+An array's layers are one size and one format, so `BakePages.CheckLayers` turns away a bake that
+mixes them, which then is unreadable like any other, and its area is lit live. The probe atlases
+stay textures of the table, which `ShowAtlases` names for the captures and the lighting pass.
+Unloading destroys the arrays and puts `BakeBinds` back to white. The chunk pool's pages are table
+slots, which those shaders can't read either, so there `FrameBakes` is made with `drawsChunks`
+off. Its resolver then answers every chunk as never resident, so a baked chunk stays pending
+forever and is drawn with its lights live, as a chunk whose bake hasn't arrived is.
 
 ### Chunk bakes on the GPU
 

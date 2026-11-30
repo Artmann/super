@@ -99,8 +99,8 @@ The page keeps a few names for itself, which never reach the game:
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as
 `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
-`BrowserShotTests` uses it to check that Shapes and Hamlet, with their materials, textures and
-surface shaders, look the same in Chrome as on the desktop.
+`BrowserShotTests` uses it to check that Shapes, Hamlet and Courtyard, with their materials,
+textures, surface shaders, decals and baked light, look the same in Chrome as on the desktop.
 
 `window.superStats` on the page holds the number of times the page has called the game for a
 frame and the average time each call takes, in milliseconds.
@@ -129,7 +129,9 @@ These are planned for the browser and come in later stages:
 
 - Ray tracing. WebGPU can't trace rays, so the browser draws as `--no-trace` does on the
   desktop: shadows come from shadow maps and the light probes see only what they capture.
-- Baking light. A bake runs on the desktop.
+- Baking light. A bake runs on the desktop. The browser draws a space's bake, its lightmaps and
+  its light probes, but not [chunk bakes](rendering.md#baked-lighting): a baked chunk is drawn
+  as if it had no bake, with its lights live.
 - FSR. The browser smooths edges with TAA.
 - Sound.
 - Physics.

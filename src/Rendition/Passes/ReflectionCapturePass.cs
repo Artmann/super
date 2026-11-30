@@ -50,7 +50,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
         var materials = resources.Materials;
         _sun = new ProbeSunShadow(device, material => materials[material].Flags, SunShadowResolution);
 
-        _lights = new LitCaptureGroup(device, reads.Samplers, "captureSunShadow", environment: true);
+        _lights = new LitCaptureGroup(device, reads.Samplers, "captureSunShadow", environment: true, resources.Baked);
         _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
         _faces = new CubeCapture(resources, _pipelines);
 

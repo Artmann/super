@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Rendition.Gpu;
 
 namespace Rendition.Vulkan;
@@ -17,10 +18,16 @@ internal sealed class ResourceTable : IDisposable
     private readonly GpuDevice _gpu;
     private readonly BufferId _materialBuffer;
     private readonly SamplerId _sampler;
-    private readonly Dictionary<(PipelineId Pipeline, int Group), BindGroupId> _groups = [];
+    private readonly Dictionary<(PipelineId Pipeline, int Group), (BindGroupId Group, int Version)> _groups = [];
 
     /// <summary>The Vulkan set behind the table, or null on a backend without bindless arrays.</summary>
     public BindlessSet? Bindless { get; }
+
+    /// <summary>
+    /// The loaded bake's textures by name, for a backend without <see cref="Bindless"/>, or null on Vulkan, whose shaders
+    /// read them from the table.
+    /// </summary>
+    public BakeBinds? Baked { get; }
 
     /// <summary>
     /// The table's layout and set as the GPU layer's ids, for pipelines made with it. Both are 0 without
@@ -59,6 +66,7 @@ internal sealed class ResourceTable : IDisposable
     {
         _gpu = gpu;
         Bindless = bindless;
+        Baked = bindless is null ? new BakeBinds(gpu, this) : null;
         Group = bindless?.Group ?? default;
         Textures = new BindlessSlots((int)(bindless?.MaxTextures ?? WantedTextures), "textures",
             bindless is null ? null : (slot, texture, clamp) => bindless.WriteTexture(0, slot, texture, clamp));
@@ -83,8 +91,8 @@ internal sealed class ResourceTable : IDisposable
     /// The group a pipeline binds the table through at <paramref name="group"/>. On Vulkan that is the table's own
     /// set. Elsewhere it is a group made the first time a pipeline asks and kept, which binds the materials' buffer and
     /// the plain defaults by the names the web shaders give them: white for colour and for the drawn bake's probe
-    /// atlases, flat for normals, a white array for the shader arrays and the toon ramp. A pipeline whose shader declares
-    /// fewer of them binds only those.
+    /// atlases, unless a bake is loaded, flat for normals, a white array for the shader arrays and the toon ramp. A
+    /// pipeline whose shader declares fewer of them binds only those. The group is made again once the loaded bake changes.
     /// </summary>
     public BindGroupId GroupFor(PipelineId pipeline, int group)
     {
@@ -93,13 +101,13 @@ internal sealed class ResourceTable : IDisposable
             return Group.Group;
         }
 
-        if (!_groups.TryGetValue((pipeline, group), out var made))
+        ref var made = ref CollectionsMarshal.GetValueRefOrAddDefault(_groups, (pipeline, group), out _);
+        if (Baked!.Outdated(ref made))
         {
-            made = _gpu.CreateBindGroup(pipeline, group, DefaultBinds());
-            _groups[(pipeline, group)] = made;
+            made.Group = _gpu.CreateBindGroup(pipeline, group, DefaultBinds());
         }
 
-        return made;
+        return made.Group;
     }
 
     /// <summary>
@@ -114,9 +122,14 @@ internal sealed class ResourceTable : IDisposable
         var binds = new List<Bind> { Bind.Buffer("Materials", _materialBuffer) };
         foreach (string name in (string[])["baseColorTexture", "surfaceTexture", "emissiveTexture", "heightTexture", "detailColorTexture",
             "maskTexture", "occlusionTexture", "shaderTexture0", "shaderTexture1", "shaderTexture2", "shaderTexture3",
-            "paperTexture", "imageTexture", "densityTexture", "bakedIrradianceAtlas", "bakedDepthAtlas"])
+            "paperTexture", "imageTexture", "densityTexture"])
         {
             binds.Add(Bind.Image(name, white, _sampler));
+        }
+
+        if (Baked is not null)
+        {
+            binds.AddRange(Baked.Atlases(_sampler));
         }
 
         binds.Add(Bind.Image("normalTexture", flat, _sampler));
@@ -144,7 +157,7 @@ internal sealed class ResourceTable : IDisposable
 
     public void Dispose()
     {
-        foreach (var group in _groups.Values)
+        foreach (var (group, _) in _groups.Values)
         {
             _gpu.Destroy(group);
         }

@@ -5,10 +5,12 @@ namespace Rendition;
 /// <summary>
 /// Works out each frame's baked areas and what the frame draws of them: the space's lightmaps and probes, the relit
 /// chunks and the frame's mask slots, faded in as far as they have come, and the frame's lights without those a fresh
-/// bake takes over. See "Each frame's bakes" in docs/design.md.
+/// bake takes over. See "Each frame's bakes" in docs/design.md. Without <paramref name="drawsChunks"/>, as on a device
+/// with no material table, whose shaders can't read the chunk pool's pages, every chunk is drawn unbaked.
 /// </summary>
 internal sealed class FrameBakes(
-    ReadableBakes readable, ChunkBakePool pool, RetiredResources retired, AreaInputs inputs, SpaceBake space)
+    ReadableBakes readable, ChunkBakePool pool, RetiredResources retired, AreaInputs inputs, SpaceBake space,
+    bool drawsChunks = true)
 {
     private readonly ChunkResidency _residency = new(pool, readable);
     private readonly BakedLightFilter _filter = new();
@@ -116,7 +118,8 @@ internal sealed class FrameBakes(
     private BakeFrame ResolveFrame(in FrameView view, ReadOnlySpan<DrawItem> draws)
     {
         Resolver.Store = view.Off.HasFlag(RenderEffects.BakedLighting) ? NoBakes.Instance : readable;
-        Resolver.ChunkResident = _residency.Question;
+        // A chunk bake that can't be drawn never arrives, so the chunk stays unbaked and keeps its lights live.
+        Resolver.ChunkResident = drawsChunks ? _residency.Question : NeverResident;
         _residency.ClearNamed();
         var bakes = inputs.ResolveAreas(Resolver, view, draws);
         if (bakes.SpaceFresh && !space.Load(Resolver.SpaceFile(view.Baked.Space!.Value.Name), bakes.Space!.Value))
@@ -128,6 +131,8 @@ internal sealed class FrameBakes(
 
         return bakes;
     }
+
+    private static readonly Func<string, BakeInputs, bool> NeverResident = (_, _) => false;
 
     /// <summary>
     /// Draws the fresh bakes this frame: the space's lightmaps and probes, the relit chunks and the mask slots, faded
