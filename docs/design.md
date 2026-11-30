@@ -6776,10 +6776,14 @@ says nothing while baked lighting is switched off.
 `ToBytes` writes it and `Read` reads it, all little-endian. Light keys are `int`, as
 `LocalLight.Key` is. The layout, in order:
 
-- Header, 41 bytes, never compressed: magic `0x4B41424C` ("LBAK") as a `uint`, version (2) as an
+- Header, 41 bytes, never compressed: magic `0x4B41424C` ("LBAK") as a `uint`, version (3) as an
   `int`, the four `BakeInputs` hashes (draws, lights, environment, settings) as `ulong`s, and the
   `BakeQuality` as a byte. Quality sits here and not in the hashes because a bake made at another
   quality is not stale. `ReadInputs` reads only this, so a freshness check never inflates a page.
+- The packing (version 3), a `LightBakePacking` byte that says how every page's pixels are
+  compressed: 0 Brotli, 1 Deflate. The baker writes Brotli, which packs smaller. `LightBakeCooker`
+  writes Deflate when it cooks for the web, since .NET in the browser has no Brotli and throws
+  `PlatformNotSupportedException` unpacking it. Versions 1 and 2 have no packing byte and are Brotli.
 - Draws: a count, then for each the `ulong` bake id and its `LightmapRect` (page `int`, scale x and
   y, offset x and y as `float`s).
 - A flags byte: 1 probe irradiance, 2 probe depth, 4 probe settings, 8 transfer, 16 plain light.
@@ -6804,7 +6808,7 @@ says nothing while baked lighting is switched off.
 
 A page is width, height (`int`s), its `LightBakePageFormat` (a byte: 0 `Rgba16f`, 1 `Rgba8`,
 2 `Bc6h`, 3 `Bc7`), the raw pixel length, the compressed length (`int`s), then the pixels
-Brotli-compressed. `LightBakeCooker` (`src/Super.Cook/Cookers/LightBakeCooker.cs`) rewrites pages as
+compressed as the packing says. `LightBakeCooker` (`src/Super.Cook/Cookers/LightBakeCooker.cs`) rewrites pages as
 BC6H or BC7 into the same container through the format byte: `Rgba16f` irradiance to `Bc6h`,
 `Rgba8` direction and mask to `Bc7`, with the header untouched so `ReadInputs` gives the same
 hashes. Probe atlases, transfer pages and pages with a side that isn't a multiple of 4 are kept
@@ -6816,8 +6820,9 @@ beside small values as 65504 at the Fast and Balanced qualities. The cooker's ve
 `Bc7Encoder.Version` and `Bc6hEncoder.Version`. `TextureFormat.Bc6h` maps to `BC6HUfloatBlock`.
 
 A wrong magic throws `InvalidDataException` giving the value found and the value expected. `Read`
-takes versions 1 and 2, so a space's committed version 1 bake still reads, with `Transfer` null
-and no chunk channels; any other version throws naming the version found and the two it reads.
+takes versions 1 to 3, so a space's committed version 1 or 2 bake still reads, a version 1 one
+with `Transfer` null and no chunk channels; any other version throws naming the version found and
+the ones it reads. A packing byte other than 0 or 1 throws naming it.
 `BakeInputHash.BakerVersion` stays 2, since a space's bake is made from the same inputs, so that
 bake stays fresh. Bytes that end early, or a count or length that is more than the bytes left,
 throw `InvalidDataException` too ("cut off"), so a damaged count can't ask for gigabytes.

@@ -119,7 +119,9 @@ Measured with the Tiles example on one machine, served from the same machine:
 | Size of the folder | | 13 MB | 24 MB |
 | Until the first frame | | 6 s | 8.5 s |
 
-The content arrives with the runtime: Tiles' three files, about 10 KB, took 0.1 s. An AOT build
+The content arrives with the runtime: Tiles' three files, about 10 KB, took 0.1 s. A light bake
+is cooked with Deflate for the browser instead of Brotli, which .NET there can't unpack, so
+it's a little larger: Courtyard's is 3.4 MB in the browser and 3.2 MB on the desktop. An AOT build
 takes about three minutes. A real server compresses the files, so players download less than
 the folder's size.
 

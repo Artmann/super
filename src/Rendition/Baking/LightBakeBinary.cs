@@ -4,7 +4,7 @@ namespace Rendition;
 
 /// <summary>
 /// The parts of the .lightbake format that don't need the whole file: counted lists and
-/// Brotli-compressed pages. Each read checks what it reads against the bytes left, so a damaged file throws
+/// compressed pages, packed as the file's <see cref="LightBakePacking"/> says. Each read checks what it reads against the bytes left, so a damaged file throws
 /// <see cref="InvalidDataException"/> instead of asking for gigabytes.
 /// </summary>
 internal static class LightBakeBinary
@@ -47,12 +47,12 @@ internal static class LightBakeBinary
         }
     }
 
-    public static void WritePage(BinaryWriter writer, LightBakePage page)
+    public static void WritePage(BinaryWriter writer, LightBakePage page, LightBakePacking packing)
     {
         using var compressed = new MemoryStream();
-        using (var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+        using (var packer = Packer(compressed, packing))
         {
-            brotli.Write(page.Pixels);
+            packer.Write(page.Pixels);
         }
 
         writer.Write(page.Width);
@@ -64,7 +64,7 @@ internal static class LightBakeBinary
     }
 
     // largest is the most texels a side the page may have, which what names in the message.
-    public static LightBakePage ReadPage(BinaryReader reader, MemoryStream stream, int largest, string what)
+    public static LightBakePage ReadPage(BinaryReader reader, MemoryStream stream, LightBakePacking packing, int largest, string what)
     {
         var header = new PageHeader(
             reader.ReadInt32(), reader.ReadInt32(), reader.ReadByte(), reader.ReadInt32(), reader.ReadInt32());
@@ -73,18 +73,27 @@ internal static class LightBakeBinary
         header.CheckSize(format, largest, what);
 
         var compressed = reader.ReadBytes(header.CompressedLength);
-        return new LightBakePage(header.Width, header.Height, format, Inflate(compressed, header.RawLength));
+        return new LightBakePage(header.Width, header.Height, format, Inflate(compressed, header.RawLength, packing));
     }
 
-    private static byte[] Inflate(byte[] compressed, int rawLength)
+    // Brotli packs smaller, but the browser has no Brotli, so a bake cooked for the web is packed with Deflate.
+    private static Stream Packer(Stream compressed, LightBakePacking packing) => packing == LightBakePacking.Deflate
+        ? new DeflateStream(compressed, CompressionLevel.Optimal, leaveOpen: true)
+        : new BrotliStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
+
+    private static Stream Unpacker(Stream compressed, LightBakePacking packing) => packing == LightBakePacking.Deflate
+        ? new DeflateStream(compressed, CompressionMode.Decompress)
+        : new BrotliStream(compressed, CompressionMode.Decompress);
+
+    private static byte[] Inflate(byte[] compressed, int rawLength, LightBakePacking packing)
     {
         var pixels = new byte[rawLength];
         bool extra;
         try
         {
-            using var brotli = new BrotliStream(new MemoryStream(compressed), CompressionMode.Decompress);
-            brotli.ReadExactly(pixels);
-            extra = brotli.ReadByte() >= 0;
+            using var unpacker = Unpacker(new MemoryStream(compressed), packing);
+            unpacker.ReadExactly(pixels);
+            extra = unpacker.ReadByte() >= 0;
         }
         catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException)
         {

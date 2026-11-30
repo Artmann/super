@@ -12,11 +12,13 @@ namespace Super.Cook;
 /// baker wrote it, and so does one that is already compressed, so cooking is safe to repeat. A chunk's transfer pages stay
 /// RGBA16F and RGBA8, as signed BC6H could carry them later but nothing needs it yet. A chunk with no plain light has no
 /// irradiance or direction pages to compress. The header, with the hashes the bake is checked against, is written as it was read.
+/// For the web, the pages are packed with Deflate instead of Brotli, which the browser's .NET can't unpack.
 /// </summary>
 public sealed class LightBakeCooker : ICooker
 {
-    // 1: irradiance as BC6H, direction and mask as BC7. Both encoders' versions are folded in, so a change to the bytes either writes cooks every bake again.
-    public int Version { get; } = unchecked((1 * 31 + Bc7Encoder.Version) * 31 + Bc6hEncoder.Version);
+    // 1: irradiance as BC6H, direction and mask as BC7. 2: version 3 files, with pages packed with Deflate for the web. Both
+    // encoders' versions are folded in, so a change to the bytes either writes cooks every bake again.
+    public int Version { get; } = unchecked((2 * 31 + Bc7Encoder.Version) * 31 + Bc6hEncoder.Version);
 
     public string Id => "lightbake";
 
@@ -41,11 +43,14 @@ public sealed class LightBakeCooker : ICooker
         byte[] cooked;
         using (input.Time("compress bake"))
         {
-            cooked = Compress(bake).ToBytes();
+            cooked = Compress(bake).ToBytes(Packing(input.Target));
         }
 
         output.Add(ContentKind.Data, cooked);
     }
+
+    /// <summary>Deflate for the web, whose .NET has no Brotli, and Brotli, which packs smaller, everywhere else.</summary>
+    internal static LightBakePacking Packing(string target) => target == "web" ? LightBakePacking.Deflate : LightBakePacking.Brotli;
 
     /// <summary>The bake with its pages in the formats described on <see cref="LightBakeCooker"/>.</summary>
     internal static LightBakeFile Compress(LightBakeFile bake)

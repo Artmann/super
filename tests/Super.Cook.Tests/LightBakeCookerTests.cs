@@ -65,12 +65,12 @@ public sealed class LightBakeCookerTests
             [(101, 0)], new LightBakeReport([9], 0.0625f, 64, TimeSpan.FromTicks(1234)));
     }
 
-    private static (CookResult Result, byte[]? Cooked) Cook(byte[] source)
+    private static (CookResult Result, byte[]? Cooked) Cook(byte[] source, string target = "desktop")
     {
         var root = new MemoryRoot();
         root.Add("lighting/space.lightbake", source);
         var store = new MemoryStore();
-        var result = new CookPipeline(BuiltInCookers.All, new CookOptions()).Cook([root], store);
+        var result = new CookPipeline(BuiltInCookers.All, new CookOptions(target)).Cook([root], store);
         return (result, result.Succeeded ? store.Get(store.Manifest.Assets["lighting/space.lightbake"].Hash) : null);
     }
 
@@ -266,6 +266,21 @@ public sealed class LightBakeCookerTests
         var twice = LightBakeFile.Read(cooked!);
         Assert.Equal(once.Irradiance![0].Pixels, twice.Irradiance![0].Pixels);
         Assert.Equal(once.Direction![0].Pixels, twice.Direction![0].Pixels);
+    }
+
+    [Theory]
+    [InlineData("web", 1)]
+    [InlineData("desktop", 0)]
+    public void Cooking_for_the_web_packs_pages_with_deflate(string target, byte packing)
+    {
+        // The browser's .NET has no Brotli, so the web gets Deflate (1) and the desktop keeps Brotli (0). Byte 41 is the
+        // packing, right after the header.
+        var (result, cooked) = Cook(Bake(Irradiance(Side, Side, Side)).ToBytes(), target);
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+        Assert.Equal(packing, cooked![41]);
+        var desktop = CookedBake(Bake(Irradiance(Side, Side, Side)));
+        Assert.Equal(desktop.Irradiance![0].Pixels, LightBakeFile.Read(cooked).Irradiance![0].Pixels);
     }
 
     [Fact]
