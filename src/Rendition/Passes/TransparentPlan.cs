@@ -67,6 +67,29 @@ internal readonly record struct TransparentStep(TransparentStepKind Kind, int Fi
 /// </summary>
 internal static class TransparentPlan
 {
+    /// <summary>
+    /// The middle and radius of a draw in the world, from its part's bounds. A draw without
+    /// any is taken as its origin, and as covering the whole screen. A draw that sways in <paramref name="wind"/> grows
+    /// by as far as it can sway.
+    /// </summary>
+    internal static (Vector3 Center, float Radius) Bounds(in DrawItem draw, List<PartDetail> details, WindReach wind = default)
+    {
+        ref readonly var transform = ref draw.Transform;
+        if (draw.Detail.Index == 0)
+        {
+            return (transform.Translation, float.PositiveInfinity);
+        }
+
+        var detail = details[draw.Detail.Index];
+        float scale = MathF.Sqrt(MathF.Max(
+            new Vector3(transform.M11, transform.M12, transform.M13).LengthSquared(),
+            MathF.Max(
+                new Vector3(transform.M21, transform.M22, transform.M23).LengthSquared(),
+                new Vector3(transform.M31, transform.M32, transform.M33).LengthSquared())));
+        return (Vector3.Transform(detail.Center, transform),
+            (detail.Radius + MathF.Abs(draw.Swim.Amplitude)) * scale + wind.Pad(draw.Material));
+    }
+
     public const int MaxCopies = 4;
 
     /// <summary>

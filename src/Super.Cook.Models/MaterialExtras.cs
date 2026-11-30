@@ -48,9 +48,10 @@ internal static class MaterialExtras
             Error($"shader \"{name}\" must be the file name of a shader in the shaders folder, such as \"puddles\", with no /, \\ or \"..\".");
         }
 
-        if (rule.Transparent)
+        bool glassShader = name.EndsWith(".transparent", StringComparison.Ordinal);
+        if (rule.Transparent != glassShader)
         {
-            Error("transparent materials can't use a surface shader yet.");
+            Error("a transparent material needs a shader named <name>.transparent, and an opaque material needs a regular surface shader.");
         }
 
         var vectors = ShaderVectors(rule.ShaderParameters ?? [], Error);

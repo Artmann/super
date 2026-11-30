@@ -197,7 +197,7 @@ public sealed class ModelShaderRuleTests : IDisposable
 
         var (result, _) = Cook(src);
 
-        Assert.Equal("material bark: transparent materials can't use a surface shader yet.", ErrorOf(result));
+        Assert.Equal("material bark: a transparent material needs a shader named <name>.transparent, and an opaque material needs a regular surface shader.", ErrorOf(result));
     }
 
     // Opacity is a quarter on the left half and whole on the right, so a cutoff of a half has something to cut and

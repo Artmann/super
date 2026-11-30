@@ -6,11 +6,10 @@ namespace Rendition;
 internal static class MaterialChecks
 {
     /// <summary>
-    /// Throws for a material with a value out of range, a surface shader that doesn't exist or that a transparent
-    /// material asks for, or a shader texture that doesn't exist. <paramref name="shaderCount"/> is how many surface
+    /// Throws for a material with a value out of range, a surface shader that does not exist in the material's pass, or a shader texture that doesn't exist. <paramref name="shaderCount"/> is how many surface
     /// shaders there are, the built-in one at 0 included.
     /// </summary>
-    public static void Check(in Material material, ResourceTable resources, int shaderCount)
+    public static void Check(in Material material, ResourceTable resources, int shaderCount, int transparentShaderCount = 1)
     {
         if (material.Problem() is { } problem)
         {
@@ -19,13 +18,13 @@ internal static class MaterialChecks
 
         if (material.Custom.Shader is { } shader)
         {
-            CheckShader(material, shader, shaderCount);
+            CheckShader(material, shader, shader.Transparent ? transparentShaderCount : shaderCount);
         }
 
         CheckShaderTextures(material, resources);
     }
 
-    // Throws for a surface shader that doesn't exist, or on a transparent material, which can't use one yet.
+    // Each pass has its own shader table.
     private static void CheckShader(in Material material, SurfaceShaderHandle shader, int shaderCount)
     {
         if (shader.Index <= 0 || shader.Index >= shaderCount)
@@ -33,9 +32,9 @@ internal static class MaterialChecks
             throw new ArgumentException("The material's shader does not exist.", nameof(material));
         }
 
-        if ((material.Flags & MaterialFlags.Transparent) != 0)
+        if (((material.Flags & MaterialFlags.Transparent) != 0) != shader.Transparent)
         {
-            throw new ArgumentException("Transparent materials can't use a surface shader yet.", nameof(material));
+            throw new ArgumentException("The shader must match the material's transparent or opaque pass.", nameof(material));
         }
     }
 
