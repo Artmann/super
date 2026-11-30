@@ -138,6 +138,48 @@ jobs:
           path: third_party/joltc/lib
           if-no-files-found: error
 
+  # Publishes Shapes for the browser and plays it in headless Chrome, which the runner has. With no GPU there, Chrome
+  # draws WebGPU through Direct3D's software renderer, so this checks that a game publishes, loads and draws, and that
+  # a page in a frame asks for a click, but not how close the picture comes to the desktop's: BrowserShotTests' other
+  # tests need a GPU for that.
+  web:
+    name: Shapes in the browser
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      - name: Restore naga
+        id: naga
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga.exe
+          key: naga-30.0.2-${{ runner.os }}
+
+      - name: Install naga
+        if: steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.2 --locked
+
+      - name: Install the WebAssembly tools
+        run: dotnet workload install wasm-tools
+
+      - name: Test
+        env:
+          SuperWebShaders: true
+        run: dotnet test tests/Super.Build.Tests -c Release --filter "Web=Smoke" --logger "console;verbosity=normal"
+
   build-and-test:
     # Super runs on Windows and on Apple silicon Macs. The tests need no GPU, so the Mac runner's lack of one doesn't
     # matter.
