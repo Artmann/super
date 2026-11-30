@@ -412,12 +412,16 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
 
     private async Task Run(string program, string[] arguments)
     {
-        var process = Process.Start(new ProcessStartInfo(program, arguments)
+        var start = new ProcessStartInfo(program, arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             WorkingDirectory = RepositoryRoot(),
-        })!;
+        };
+        // WaitForExitAsync also waits for the output to end. MSBuild nodes started by this build would hold the output
+        // open for the 15 minutes they wait to be reused, which a runner with no nodes running already always starts.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        var process = Process.Start(start)!;
         var said = new StringBuilder();
         process.OutputDataReceived += (_, line) => said.AppendLine(line.Data);
         process.ErrorDataReceived += (_, line) => said.AppendLine(line.Data);
