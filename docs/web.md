@@ -23,8 +23,9 @@ dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 
 The folder holds everything a web server needs and nothing else: `index.html`, `loader.js`
 and `style.css`, which are the page, and `_framework`, which holds the runtime, the game's
-code and its cooked content. The content is cooked as for the desktop and goes into the
-bundle, so the game reads `content/` as it always does, from memory.
+code and its cooked content. The content is cooked as for the desktop, except that light bakes
+are packed with Deflate, which the browser can unpack. It goes into the bundle, so the game reads
+`content/` as it always does, from memory.
 
 A Release publish compiles the game ahead of time to WebAssembly, which makes frames faster.
 It takes a few minutes; for a quicker build while you work, turn it off:
@@ -137,6 +138,11 @@ These are planned for the browser and come in later stages:
   its light probes, but not [chunk bakes](rendering.md#baked-lighting): a baked chunk is drawn
   as if it had no bake, with its lights live.
 - FSR. The browser smooths edges with TAA.
+- A [toon](rendering.md#toon-shading-and-outlines) `Ramp`. In the browser a toon surface with a
+  ramp is fully lit wherever light reaches it, without the ramp's colours. `Steps` band as on the
+  desktop.
+- Clamped material textures. The browser repeats every material texture, so a clamped one can
+  bleed at its edges.
 - Sound.
 - Physics.
 - Saves and [user data](user-data.md) that last after the tab closes.

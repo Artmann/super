@@ -127,6 +127,23 @@ public sealed class MaterialGroupsTests : IDisposable
     }
 
     [Fact]
+    public void Checking_a_group_after_another_texture_arrives_allocates_nothing()
+    {
+        var material = _table.Materials.Add(new Material { Textures = new MaterialTextures { BaseColor = Texture() } });
+        var group = _groups.For(_pipeline, material);
+        Texture();
+        _groups.For(_pipeline, material);
+        Texture();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var again = _groups.For(_pipeline, material);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(group, again);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void Disposing_destroys_the_groups_made()
     {
         var group = _groups.For(_pipeline, _table.Materials.Add(new Material()));

@@ -5859,8 +5859,8 @@ shares, such as `nearestSampler` or `materialSampler`, is one the device made on
 A name the pipeline doesn't declare in that group is left out, as a group made from a
 `GroupLayoutId` serves pipelines that each read part of it. A binding the pipeline declares that
 no bind fills throws "Nothing fills…", naming it, as WebGPU would refuse the group. So the defaults
-every scene group gets (`ResourceTable.DefaultBinds`) include white stand-ins for the drawn
-bake's probe atlases, `bakedIrradianceAtlas` and `bakedDepthAtlas`, and the G-buffer pass binds
+every scene group gets (`ResourceTable.DefaultBinds`) include the drawn bake's probe atlases,
+`bakedIrradianceAtlas` and `bakedDepthAtlas`, white until a bake is drawn, and the G-buffer pass binds
 the lightmap pages at group 2, where `gbuffer.frag` declares them on the web. `ResourceTable.Baked`,
 a `BakeBinds` (`src/Rendition/Vulkan/BakeBinds.cs`) that only a device without the bindless table
 has, names the loaded space bake's page arrays and probe atlases, white until a bake shows its own
