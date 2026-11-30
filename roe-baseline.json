@@ -5,7 +5,7 @@
       "kind": "large-type",
       "name": "Super.Cook.Models.MaterialRule",
       "file": "src/Super.Cook.Models/ImportSettings.cs",
-      "metric": 45
+      "metric": 46
     }
   ],
   "cycles": []
