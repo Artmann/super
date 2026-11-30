@@ -13,6 +13,7 @@ internal sealed class TexelOwners
 
     private readonly int size;
     private readonly int[] ownerTriangle;
+    /// <summary>Per texel, its chart plus one, so a texel no chart owns is 0, as a new array starts.</summary>
     private readonly int[] ownerChart;
 
     /// <summary>A page <paramref name="size"/> texels square.</summary>
@@ -21,7 +22,6 @@ internal sealed class TexelOwners
         this.size = size;
         ownerTriangle = new int[size * size];
         ownerChart = new int[size * size];
-        Array.Fill(ownerChart, -1);
     }
 
     /// <summary>
@@ -32,7 +32,7 @@ internal sealed class TexelOwners
     {
         Span<double> xs = stackalloc double[3];
         Span<double> ys = stackalloc double[3];
-        var texels = new List<int>();
+        var rows = new List<(int Y, int From, int To)>();
         for (int triangle = 0; triangle < set.ChartOf.Length; triangle++)
         {
             for (int i = 0; i < 3; i++)
@@ -42,10 +42,13 @@ internal sealed class TexelOwners
                 ys[i] = uv.Y * (double)size;
             }
 
-            UnwrapMath.Touched(xs, ys, size, texels);
-            if (Claim(CollectionsMarshal.AsSpan(texels), triangle, set.ChartOf[triangle]) is { } problem)
+            UnwrapMath.TouchedRows(xs, ys, size, rows);
+            foreach (var (y, from, to) in CollectionsMarshal.AsSpan(rows))
             {
-                return problem;
+                if (Claim(y * size + from, y * size + to, triangle, set.ChartOf[triangle]) is { } problem)
+                {
+                    return problem;
+                }
             }
         }
 
@@ -62,7 +65,7 @@ internal sealed class TexelOwners
         {
             for (int x = 0; x < size; x++)
             {
-                int chart = ownerChart[y * size + x];
+                int chart = ownerChart[y * size + x] - 1;
                 int near = chart < 0 ? -1 : OtherChartNear(x, y, chart);
                 if (near >= 0)
                 {
@@ -77,16 +80,17 @@ internal sealed class TexelOwners
         return null;
     }
 
-    private string? Claim(ReadOnlySpan<int> texels, int triangle, int chart)
+    /// <summary>Claims the texels from <paramref name="first"/> to <paramref name="last"/>, both included, along one row.</summary>
+    private string? Claim(int first, int last, int triangle, int chart)
     {
-        foreach (int texel in texels)
+        for (int texel = first; texel <= last; texel++)
         {
-            if (ownerChart[texel] < 0)
+            if (ownerChart[texel] == 0)
             {
-                ownerChart[texel] = chart;
+                ownerChart[texel] = chart + 1;
                 ownerTriangle[texel] = triangle;
             }
-            else if (ownerChart[texel] != chart)
+            else if (ownerChart[texel] != chart + 1)
             {
                 return string.Create(CultureInfo.InvariantCulture,
                     $"Triangles {ownerTriangle[texel]} and {triangle} overlap at texel ({texel % size}, {texel / size}).");
@@ -110,7 +114,7 @@ internal sealed class TexelOwners
                     continue;
                 }
 
-                int other = ownerChart[ny * size + nx];
+                int other = ownerChart[ny * size + nx] - 1;
                 if (other >= 0 && other != chart)
                 {
                     return ny * size + nx;

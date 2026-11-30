@@ -21,7 +21,8 @@ internal sealed class FarShareSearch
     /// </summary>
     private const double NeighbourReach = 4.0;
 
-    private readonly Vector3[] positions;
+    /// <summary>Per corner, where it is on the surface.</summary>
+    private readonly Vector3D[] positions;
     private readonly int[] chartOf;
     private readonly int size;
 
@@ -34,7 +35,12 @@ internal sealed class FarShareSearch
 
     private FarShareSearch(Vector3[] cornerPositions, Vector2[] cornerUvs, int[] chartOf, int size)
     {
-        positions = cornerPositions;
+        positions = new Vector3D[cornerPositions.Length];
+        for (int corner = 0; corner < cornerPositions.Length; corner++)
+        {
+            positions[corner] = new Vector3D(cornerPositions[corner]);
+        }
+
         this.chartOf = chartOf;
         this.size = size;
         xs = new double[cornerUvs.Length];
@@ -61,12 +67,20 @@ internal sealed class FarShareSearch
     public static List<FarShare> Find(Vector3[] cornerPositions, Vector2[] cornerUvs, int[] chartOf, bool firstOnly, int size)
     {
         var search = new FarShareSearch(cornerPositions, cornerUvs, chartOf, size);
-        var (start, inTexel) = search.TexelTriangles();
+        var shared = search.SharedTexels();
         var found = new List<FarShare>();
-        for (int texel = 0; texel < size * size; texel++)
+        var triangles = new List<int>();
+        var points = new List<Vector3D>();
+        for (int i = 0; i < shared.Length;)
         {
-            int count = start[texel + 1] - start[texel];
-            if (count >= 2 && search.FindIn(texel, inTexel.AsSpan(start[texel], count), found, firstOnly))
+            int texel = (int)(shared[i] >> 32);
+            triangles.Clear();
+            for (; i < shared.Length && (int)(shared[i] >> 32) == texel; i++)
+            {
+                triangles.Add((int)shared[i]);
+            }
+
+            if (search.FindIn(texel, CollectionsMarshal.AsSpan(triangles), points, found, firstOnly))
             {
                 break;
             }
@@ -75,11 +89,19 @@ internal sealed class FarShareSearch
         return found;
     }
 
-    /// <summary>The triangles that touch each texel, sorted by texel and within a texel by triangle.</summary>
-    private (int[] Start, int[] Triangles) TexelTriangles()
+    /// <summary>
+    /// Every texel two or more triangles touch, with each triangle that touches it, sorted by texel and within a texel
+    /// by triangle. Most texels have one triangle, which can't share with another, so the search never visits them: it
+    /// takes each triangle's runs of texels along each row, and only walks where two runs on one row overlap. Each pair
+    /// is the texel in the high 32 bits and the triangle in the low ones, so sorting the numbers sorts the pairs.
+    /// </summary>
+    private long[] SharedTexels() => SortedUnique(OverlapPairs(RowRuns()));
+
+    /// <summary>Each triangle's runs of touched texels along each row, leaving out the triangles the search leaves out.</summary>
+    private List<(int Y, int From, int To, int Triangle)> RowRuns()
     {
-        var touches = new List<(int Bucket, int Item)>();
-        var texels = new List<int>();
+        var runs = new List<(int Y, int From, int To, int Triangle)>();
+        var rows = new List<(int Y, int From, int To)>();
         for (int t = 0; t < stretch.Length; t++)
         {
             if (double.IsNaN(stretch[t]))
@@ -87,25 +109,90 @@ internal sealed class FarShareSearch
                 continue;
             }
 
-            UnwrapMath.Touched(xs.AsSpan(t * 3, 3), ys.AsSpan(t * 3, 3), size, texels);
-            foreach (int texel in CollectionsMarshal.AsSpan(texels))
+            UnwrapMath.TouchedRows(xs.AsSpan(t * 3, 3), ys.AsSpan(t * 3, 3), size, rows);
+            foreach (var (y, from, to) in CollectionsMarshal.AsSpan(rows))
             {
-                touches.Add((texel, t));
+                runs.Add((y, from, to, t));
             }
         }
 
-        return UnwrapMath.Bucket(touches, size * size);
+        return runs;
     }
 
-    /// <summary>Adds the far shares among the triangles touching one texel; whether to stop, having found the first.</summary>
-    private bool FindIn(int texel, ReadOnlySpan<int> triangles, List<FarShare> found, bool firstOnly)
+    /// <summary>For every texel two runs on one row share, the texel and each run's triangle, as texel-and-triangle numbers.</summary>
+    private List<long> OverlapPairs(List<(int Y, int From, int To, int Triangle)> runs)
+    {
+        // By row, then by where each run starts, so a run can only overlap the ones after it that start before it ends.
+        // Each is the texel it starts at in the high 32 bits and the run in the low ones, as numbers sort fastest.
+        var all = CollectionsMarshal.AsSpan(runs);
+        var order = new long[all.Length];
+        for (int i = 0; i < all.Length; i++)
+        {
+            order[i] = ((long)(all[i].Y * size + all[i].From) << 32) | (uint)i;
+        }
+
+        Array.Sort(order);
+        var shared = new List<long>();
+        for (int i = 0; i < order.Length; i++)
+        {
+            var a = all[(int)order[i]];
+            for (int j = i + 1; j < order.Length; j++)
+            {
+                var b = all[(int)order[j]];
+                if (b.Y != a.Y || b.From > a.To)
+                {
+                    break;
+                }
+
+                for (int x = b.From; x <= Math.Min(a.To, b.To); x++)
+                {
+                    long texel = (long)(a.Y * size + x) << 32;
+                    shared.Add(texel | (uint)a.Triangle);
+                    shared.Add(texel | (uint)b.Triangle);
+                }
+            }
+        }
+
+        return shared;
+    }
+
+    /// <summary>
+    /// The pairs sorted by texel, then by triangle, which is the order the search reports in, each once. A texel three
+    /// runs share comes up once for each two of them, so each of its triangles is kept once.
+    /// </summary>
+    private static long[] SortedUnique(List<long> shared)
+    {
+        var pairs = shared.ToArray();
+        Array.Sort(pairs);
+        int kept = 0;
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            if (kept == 0 || pairs[i] != pairs[kept - 1])
+            {
+                pairs[kept++] = pairs[i];
+            }
+        }
+
+        return pairs[..kept];
+    }
+
+    /// <summary>
+    /// Adds the far shares among the triangles touching one texel; whether to stop, having found the first. Fills
+    /// <paramref name="points"/> with where on the surface each triangle comes nearest the texel's middle.
+    /// </summary>
+    private bool FindIn(int texel, ReadOnlySpan<int> triangles, List<Vector3D> points, List<FarShare> found, bool firstOnly)
     {
         int x = texel % size;
         int y = texel / size;
+        points.Clear();
+        foreach (int triangle in triangles)
+        {
+            points.Add(SurfacePoint(triangle * 3, x + 0.5, y + 0.5));
+        }
+
         for (int i = 0; i < triangles.Length; i++)
         {
             int a = triangles[i];
-            var pointA = SurfacePoint(a * 3, x + 0.5, y + 0.5);
             for (int j = i + 1; j < triangles.Length; j++)
             {
                 int b = triangles[j];
@@ -114,11 +201,11 @@ internal sealed class FarShareSearch
                     continue;
                 }
 
-                var pointB = SurfacePoint(b * 3, x + 0.5, y + 0.5);
-                double distance = (pointA - pointB).Length();
-                if (distance > NeighbourReach * Math.Max(stretch[a], stretch[b]))
+                var between = points[i] - points[j];
+                double reach = NeighbourReach * Math.Max(stretch[a], stretch[b]);
+                if (Vector3D.Dot(between, between) > reach * reach)
                 {
-                    found.Add(new FarShare(a, b, x, y, distance));
+                    found.Add(new FarShare(a, b, x, y, between.Length()));
                     if (firstOnly)
                     {
                         return true;
@@ -146,9 +233,9 @@ internal sealed class FarShareSearch
             return double.NaN;
         }
 
-        var p0 = new Vector3D(positions[at]);
-        var p1 = new Vector3D(positions[at + 1]) - p0;
-        var p2 = new Vector3D(positions[at + 2]) - p0;
+        var p0 = positions[at];
+        var p1 = positions[at + 1] - p0;
+        var p2 = positions[at + 2] - p0;
 
         // The map's columns: how far the surface moves per texel along u and along v.
         var ju = new Vector3D(p1.X * e2y - p2.X * e1y, p1.Y * e2y - p2.Y * e1y, p1.Z * e2y - p2.Z * e1y) / det;
@@ -177,7 +264,7 @@ internal sealed class FarShareSearch
         double t = (e1x * qy - qx * e1y) / det;
 
         var (w0, w1, w2) = s >= 0.0 && t >= 0.0 && s + t <= 1.0 ? (1.0 - s - t, s, t) : NearestOnEdges(at, px, py);
-        return new Vector3D(positions[at]) * w0 + new Vector3D(positions[at + 1]) * w1 + new Vector3D(positions[at + 2]) * w2;
+        return positions[at] * w0 + positions[at + 1] * w1 + positions[at + 2] * w2;
     }
 
     /// <summary>

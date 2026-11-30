@@ -3153,7 +3153,15 @@ either. `Flat` and `Bend` keep the `Uv2` they're given, so a tightly bent mesh c
 chart fills 0 to 1. `GeneratedMesh.WithLightmapUvs` returns the mesh when `Problem` passes
 its set at 512, the only size it checks, as the cooker does, since the layout counts on 512;
 otherwise it unwraps at 512, then 1024 and 2048 when the charts don't fit. A set laid out
-for 1024 that fails at 512 is replaced.
+for 1024 that fails at 512 is replaced. A mesh whose `Uv2` are all one point, as when nothing
+set them, goes straight to the unwrap without the check, unless it has no area to light, since
+that can't pass and the check is about as slow as the unwrap in the browser.
+
+`FarShareSearch` only visits texels two triangles touch. It takes each triangle's run of
+touched texels along each row from `UnwrapMath.TouchedRows`, which are contiguous, sorts
+the runs by row and start as plain numbers, and walks only where runs overlap. The sort is
+on `long`s because sorting tuples with the default comparer is many times slower under the
+browser's interpreter. `TexelOwners` claims texels by the same runs.
 
 ## Lightmap layout
 
