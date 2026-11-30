@@ -108,6 +108,36 @@ jobs:
             exit 1
           }
 
+  # Builds Jolt for the browser as a release does, so a change to the build script that breaks it fails here. It takes
+  # about five minutes, so the libraries are kept between runs for as long as the script is the same.
+  web-jolt:
+    name: Jolt for the browser
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Jolt
+        id: jolt
+        uses: actions/cache@v4
+        with:
+          path: third_party/joltc/lib
+          key: web-jolt-${{ hashFiles('third_party/joltc/build.ps1') }}
+
+      - name: Build Jolt
+        if: steps.jolt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          dotnet workload install wasm-tools
+          ./third_party/joltc/build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-jolt
+          path: third_party/joltc/lib
+          if-no-files-found: error
+
   build-and-test:
     # Super runs on Windows and on Apple silicon Macs. The tests need no GPU, so the Mac runner's lack of one doesn't
     # matter.
