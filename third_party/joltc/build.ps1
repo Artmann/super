@@ -85,7 +85,9 @@ $emcmake = $IsWindows ? 'emcmake.bat' : 'emcmake'
 & $emcmake cmake -S $source -B $build -G Ninja -DCMAKE_BUILD_TYPE=Distribution `
   -DJPH_BUILD_SHARED=OFF -DUSE_WASM_SIMD=ON -DJPH_SAMPLES=OFF -DJPH_BUILD_SAMPLES=OFF -DJPH_BUILD_TESTS=OFF `
   -DDEBUG_RENDERER_IN_DISTRIBUTION=OFF -DDEBUG_RENDERER_IN_DEBUG_AND_RELEASE=OFF
-cmake --build $build
+# Only the two libraries. joltc's tests are programs, and linking a program makes Emscripten build its system
+# libraries, which fails on Windows when its cache is on another drive than the SDK, as on CI's runners.
+cmake --build $build --target joltc Jolt
 
 # The runtime names a P/Invoke's library after the file, and JoltPhysicsSharp imports "joltc", so libjoltc.a goes in
 # as joltc.a. Under its own name every call fails with EntryPointNotFoundException.
