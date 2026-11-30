@@ -78,6 +78,74 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         Assert.True(breaks <= 2, $"The sound broke up {breaks} times in the second half: {json}");
     }
 
+    /// <summary>
+    /// Shapes publishes, loads and draws in the browser without a desktop to compare with, so CI can run it on a runner
+    /// with no GPU, where Chrome draws WebGPU in software. A canvas that stayed black, or a page that failed, has only a
+    /// colour or two.
+    /// </summary>
+    [Fact]
+    [Trait("Web", "Smoke")]
+    public async Task Shapes_draws_in_the_browser()
+    {
+        (string work, string project) = Fresh("Shapes");
+        string web = Path.Combine(work, "web");
+        await Publish(project, web);
+
+        var picture = await BrowserShot(web, work, $"index.html?{ShotQuery(Ticks)}", Path.Combine(work, "browser.png"));
+        int colors = picture.Data.Chunk(4).Select(pixel => (pixel[0] << 16) | (pixel[1] << 8) | pixel[2]).Distinct().Count();
+        output.WriteLine($"Colors: {colors}");
+        Assert.True(colors > 100, $"The browser's picture has only {colors} colours. See {work}.");
+    }
+
+    /// <summary>
+    /// In another page's frame, as on itch.io, the game asks for a click before it takes the keys, and the click gives
+    /// them to the canvas. The game plays behind the cover all the same.
+    /// </summary>
+    [Fact]
+    [Trait("Web", "Smoke")]
+    public async Task A_game_in_a_frame_asks_for_a_click_first()
+    {
+        (string work, string project) = Fresh("Shapes");
+        string web = Path.Combine(work, "web");
+        await Publish(project, web);
+
+        // Waits for frames, looks at the cover, clicks it, and posts what it saw before and after.
+        const string Report = """
+            const watch = setInterval(() => {
+              const game = document.querySelector('iframe').contentWindow;
+              if (!(game.superStats?.frames > 0)) { return; }
+              clearInterval(watch);
+              const play = game.document.getElementById('play');
+              const before = { shown: !play.hidden, text: play.textContent };
+              play.click();
+              const after = { shown: !play.hidden, focused: game.document.activeElement?.id ?? null };
+              fetch('/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ before, after }) });
+            }, 100);
+            """;
+        (string type, byte[] body) = await BrowserPost(
+            web, Path.Combine(work, "chrome"), "framed.html", "/cover", [],
+            new Dictionary<string, string>
+            {
+                ["/framed.html"] = $"""
+                    <!doctype html>
+                    <body style="margin:0">
+                    <iframe src="index.html?seed={Seed}&size={Width}x{Height}&frames=timer" width="{Width}" height="{Height}"></iframe>
+                    <script>{Report}</script>
+                    """,
+            });
+        string json = Encoding.UTF8.GetString(body);
+        Assert.True(type == "application/json", $"The page failed: {json}");
+        output.WriteLine(json);
+
+        using var cover = JsonDocument.Parse(json);
+        JsonElement before = cover.RootElement.GetProperty("before");
+        JsonElement after = cover.RootElement.GetProperty("after");
+        Assert.True(before.GetProperty("shown").GetBoolean(), $"No cover before the click: {json}");
+        Assert.Equal("Click to play", before.GetProperty("text").GetString());
+        Assert.False(after.GetProperty("shown").GetBoolean(), $"The cover stayed after the click: {json}");
+        Assert.Equal("game", after.GetProperty("focused").GetString());
+    }
+
     private static (string Work, string Project) Fresh(string example)
     {
         string work = Path.Combine(Path.GetTempPath(), "super-browser-shot", example);
