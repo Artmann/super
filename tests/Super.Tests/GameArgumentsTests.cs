@@ -74,6 +74,13 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Reads_no_validate()
+    {
+        Assert.True(GameArguments.Parse(["--no-validate"]).NoValidate);
+        Assert.False(GameArguments.Parse([]).NoValidate);
+    }
+
+    [Fact]
     public void Reads_the_trace_debug_view()
     {
         Assert.Equal(Rendition.DebugView.Trace, GameArguments.Parse(["--debug-view", "trace"]).DebugView);

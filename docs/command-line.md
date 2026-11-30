@@ -33,6 +33,7 @@ dotnet run -c Release --project MyColony -- --script tooltip --ticks 40 --screen
 | `--vsync` | Plays in the window waiting for the display, so frames don't tear |
 | `--no-materials` | Draws every surface as plain grey clay, to judge the lighting. Works in the window and with `--screenshot`, `--record` and `--profile`. Same as [`Graphics.Surfaces.Materials`](rendering.md#graphics-settings) set to false |
 | `--no-trace` | Makes the GPU's device without ray queries, even if it has them, to see what a player whose GPU can't trace gets. Works in the window and with `--screenshot`, `--record` and `--profile`. Without rays the light probes are drawn a few a frame instead of traced, so the bounced light fills in and follows changes more slowly, and `--debug-view trace` can't run. Nothing is printed at start; why tracing is off is only said when something asks for it, as `--debug-view trace` does. See [ray tracing](rendering.md#ray-tracing) |
+| `--no-validate` | Runs `--screenshot` or `--record` without Vulkan's validation, which about halves how long a shot takes. The line it prints says `not validated` instead of how many validation messages there were. See [Screenshots](#screenshots) |
 | `--debug-view trace` | Shows what a ray from the camera hits in the ray tracing layer, as each surface's base colour with no lighting, and sky blue where it hits nothing, to check that rays see the scene you see. Leaves out skinned and swimming draws and ghosts, and rays pass through the holes in cut-outs. Works in the window and with `--screenshot` and `--record`. With `--profile` it runs too, so the profile times the trace view, not the lit scene. Needs a GPU that can trace, so with `--no-trace`, or on a GPU that can't, the game exits at once with `--debug-view trace needs a GPU that can trace rays, and this one can't (reason).` Any other name than `trace` or `probes` is refused. See [the debug view](rendering.md#ray-tracing) |
 | `--debug-view probes` | Draws the [light probes](rendering.md#bounced-light) of the finest box round the camera and of your own `LightProbes` box over the lit scene as small spheres (the coarser boxes aren't drawn), each shaded with the light its probe holds for every direction, so you can see where the bounce comes from. A probe not drawn yet is a grey wireframe, and one inside a wall isn't shown. Needs no tracing, so it works with `--no-trace` too. Shows no spheres while `Graphics.Lighting.LightProbes` is off. Works in the window and with `--screenshot`, `--record` and `--profile`. A game can switch a debug view on itself with `Graphics.DebugView`; this option wins over it. See [the debug view from a game](rendering.md#the-debug-view-from-a-game) |
 | `--saves folder` | Keeps [saved games](saves.md) in this folder. Without it they sit in a `saves` folder inside the user data folder, so runs without a window use a throwaway one |
@@ -63,6 +64,12 @@ can't run the probes, it doesn't wait. Then it renders one more frame for each
 the settled light. No frame of a screenshot run waits for the display, so
 it is as quick as the GPU can draw them: Gallery with `--no-trace` takes about 13 seconds in
 all. `--record` doesn't wait for the probes.
+
+A screenshot or a recording runs under Vulkan's validation and prints how many messages it gave,
+which is what to check before showing a change. Validation about doubles how long a shot takes,
+so when only the picture matters, `--no-validate` leaves it out, and the line says
+`not validated` instead of a count. On this repo's Tiles example a shot at 120 ticks took 8.4
+seconds with validation and 4.2 without, for the same picture.
 
 `dotnet run` checks every project for changes before it starts the game, which takes a few
 seconds each time. To take several shots of the same build, build once and start the program

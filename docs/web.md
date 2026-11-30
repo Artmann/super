@@ -104,10 +104,12 @@ One MSBuild run publishes the examples side by side, so the engine builds once f
 builds in `publish/browser-build`, apart from each project's `bin` and `obj`, so a desktop build
 doesn't make it build the engine again. The first run fills that folder and takes about seven
 minutes for every example. After that, a run with nothing changed takes about half a minute, and a
-run after a change to the engine about two and a half.
+run after a change to the engine about three, nearly all of it trimming each example's code. Each
+page is linked into the gallery rather than copied, and a file that didn't change is left alone.
 
 A card's picture is taken again only when the example's published page changed since it was taken,
-a few at a time. Delete `publish/examples/pictures` to take them all again.
+a few at a time. The pictures run the built game itself with `--no-validate`, since validation
+about doubles how long a shot takes. Delete `publish/examples/pictures` to take them all again.
 
 An example that doesn't publish is left out of the gallery, and what dotnet said about it is in
 `publish/examples/logs/<Name>.log`. The whole run's output is in `publish.log` beside it, and the

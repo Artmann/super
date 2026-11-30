@@ -134,8 +134,9 @@ public static class Game
         var setup = new WindowSetup(options.Title, arguments.Width ?? options.Width, arguments.Height ?? options.Height)
         {
             Hidden = hidden,
-            // Validation would swamp the timings, so a profile runs without it.
-            Validate = hidden && arguments.ProfilePath is null,
+            // Validation would swamp the timings, so a profile runs without it. It about doubles how long a shot
+            // takes, so --no-validate leaves it out where only the picture matters.
+            Validate = hidden && arguments.ProfilePath is null && !arguments.NoValidate,
             Maximized = options.Maximized,
             Borderless = options.Borderless,
             NoRayTracing = arguments.NoTrace,
@@ -193,7 +194,7 @@ public static class Game
         if (arguments.ScreenshotPath is { } path)
         {
             int problems = window.Screenshot(host, arguments.Ticks ?? 0, path, arguments.NeutralLut);
-            Console.WriteLine($"{path}: {problems} validation messages");
+            Console.WriteLine(arguments.NoValidate ? $"{path}: not validated" : $"{path}: {problems} validation messages");
             Environment.ExitCode = problems == 0 ? 0 : 1;
             return true;
         }
@@ -208,7 +209,7 @@ public static class Game
         {
             int frames = (int)Math.Round(arguments.Seconds!.Value * arguments.FramesPerSecond);
             int problems = window.Record(host, arguments.Ticks ?? 0, video, frames, arguments.FramesPerSecond);
-            Console.WriteLine($"{video}: {frames} frames, {problems} validation messages");
+            Console.WriteLine(arguments.NoValidate ? $"{video}: {frames} frames, not validated" : $"{video}: {frames} frames, {problems} validation messages");
             Environment.ExitCode = problems == 0 ? 0 : 1;
             return true;
         }
