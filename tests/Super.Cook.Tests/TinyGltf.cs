@@ -321,7 +321,7 @@ internal static class TinyGltf
 
     /// <summary>
     /// Writes one mesh named "spike" facing +z, with normals and UVs: a 1-metre right triangle, and a second whose three
-    /// corners all sit at one point, as at the tip of a lathed cone. The second has no area, so it has no tangent.
+    /// corners all sit at one point, as at the tip of a lathed cone. The second has no area, so the cook takes it out.
     /// </summary>
     public static void WriteCollapsed(string folder, string name, string materialName)
     {
