@@ -2850,6 +2850,42 @@ with a `Puddles` entity, and makes it damp for a band above. See [Puddles](#pudd
 `{ "sway": 0.08 }` for a share of the lean, for something stiffer. A share below 0 stops the
 cook. See [Wind](#wind).
 
+### Material rules for a folder
+
+The `materials` rules a model's sidecar lists can also go in a folder's `cook.json`, in a
+rule for the models below it, so every model in `props/` shares one `bark` and one `stone`
+without a sidecar of its own:
+
+```json
+// props/cook.json
+{
+  "rules": [
+    {
+      "match": "**/*.gltf",
+      "model": {
+        "materials": [
+          { "match": "bark*", "graph": "materials/bark.material.cs", "metreUvs": true },
+          { "match": "stone*", "color": "stone", "roughness": 0.9 }
+        ]
+      }
+    }
+  ]
+}
+```
+
+Unlike other settings, `materials` lists add up instead of replacing each other. The model's
+own sidecar comes first, then the deepest `cook.json`, then each shallower one up to the
+root's, and within one `cook.json` a later rule comes before an earlier one. The first rule
+whose `match` fits a material is the one it uses, so a sidecar's rule beats a folder's, and
+a deeper folder's beats a shallower one's. A `materials` that is a single object rather than
+a list replaces everything before it, as other settings do.
+
+A path in a rule is from the folder of the `cook.json` that wrote it, so the rule above
+finds `props/materials/bark.material.cs` whichever model below `props/` uses it. That holds
+for `graph`, `detailGraph`, the texture fields such as `baseColor` and `normal`,
+`shaderTextures` and `toon.ramp`. A name such as `*1`, for an image inside the model file,
+is left as it is. Editing a `cook.json` cooks again the models whose settings it changed.
+
 ### Palette colours in material rules
 
 A colour in a material rule can name a colour of the content's

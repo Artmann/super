@@ -814,7 +814,12 @@ with forward slashes and the extension, and parts are `name#part`, which is a sp
 cook time. The names of the meshes inside a model are a different thing, see Models below. Names are compared
 ordinally on every OS. A name two sources make is an error that names both, which is why
 several content roots can't yet override each other. Settings come from `cook.json` rules,
-deeper folders winning, then `<source>.cook.json`, which wins over all of them. Palette names in
+deeper folders winning, then `<source>.cook.json`, which wins over all of them. A cooker can
+name list settings (`ICooker.SettingsLists`, a `SettingsList` each) that add up instead: the
+model cooker's `materials` gathers the sidecar's rules first, then each `cook.json`'s from the
+deepest up, and the paths in a `cook.json`'s rules are rewritten to be from the source's folder
+before the cooker sees them, so the cache key, which hashes the merged settings, changes when
+any of them does. Palette names in
 a model's colours are turned into numbers by `CookPalette` before the settings are read, through
 `CookInput.Read`, so `palette.json` is a tracked read like any other. A sidecar
 with no source is a warning, not an error, so a clone without its licensed models still builds.

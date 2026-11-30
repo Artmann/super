@@ -47,6 +47,16 @@ public sealed class ModelCooker : ICooker
 
     public IReadOnlyList<string> Extensions { get; } = [".glb", ".gltf", ".fbx", ".obj"];
 
+    /// <summary>
+    /// A <c>cook.json</c> rule's materials add to the sidecar's and to those of the <c>cook.json</c> files above it, and
+    /// their paths are from the <c>cook.json</c>'s folder.
+    /// </summary>
+    public IReadOnlyList<SettingsList> SettingsLists { get; } =
+    [
+        new("materials", ["graph", "detailGraph", "baseColor", "alpha", "normal", "surface", "occlusion", "emissive", "height",
+            "detailColor", "detailNormal", "shaderTextures", "toon.ramp"]),
+    ];
+
     /// <summary>Models start before the rest, since one with graphs and masks can take longer than all the rest together.</summary>
     public int StartRank => 1;
 
