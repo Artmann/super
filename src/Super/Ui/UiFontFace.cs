@@ -13,11 +13,13 @@ internal readonly record struct UiGlyph(Vector2 UvMin, Vector2 UvMax, int Width,
 internal sealed unsafe class UiFontFace
 {
     private readonly UiGlyphSheet _sheet;
+    private readonly bool _pixel;
     private readonly Dictionary<char, UiGlyph> _glyphs = [];
 
-    public UiFontFace(StbTrueType.stbtt_fontinfo font, int pixelHeight, UiGlyphSheet sheet)
+    public UiFontFace(StbTrueType.stbtt_fontinfo font, int pixelHeight, UiGlyphSheet sheet, bool pixel)
     {
         _sheet = sheet;
+        _pixel = pixel;
         Font = font;
         Scale = StbTrueType.stbtt_ScaleForPixelHeight(font, pixelHeight);
         int ascent;
@@ -95,6 +97,14 @@ internal sealed unsafe class UiFontFace
         fixed (byte* pixels = coverage)
         {
             StbTrueType.stbtt_MakeCodepointBitmap(Font, pixels, width, height, width, Scale, Scale, character);
+        }
+
+        if (_pixel)
+        {
+            for (int i = 0; i < coverage.Length; i++)
+            {
+                coverage[i] = coverage[i] >= 128 ? byte.MaxValue : (byte)0;
+            }
         }
 
         _sheet.Write(sheetX, sheetY, width, coverage);
