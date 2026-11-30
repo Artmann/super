@@ -112,8 +112,11 @@ void main() {
     }
 
     // Everything after exposure is the same for every pixel, so it is one look-up.
-    vec3 u = gradeLutEncode(color * exposureScale);
-    color = texture(gradeTable, lutCoordinate(u, GRADE_LUT_SIZE)).rgb;
+    color *= exposureScale;
+    if (frame.curve.x < 2.5) {
+        vec3 u = gradeLutEncode(color);
+        color = texture(gradeTable, lutCoordinate(u, GRADE_LUT_SIZE)).rgb;
+    }
 
     // The target is an sRGB format, so the hardware applies gamma on write.
     outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
