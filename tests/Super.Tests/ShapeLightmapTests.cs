@@ -114,6 +114,21 @@ public class ShapeLightmapTests
     }
 
     [Fact]
+    public void A_triangle_with_no_area_keeps_its_set_when_the_check_passes_it()
+    {
+        // Every corner in one place: nothing to light, and alone it overlaps nothing, so zeros pass the check.
+        var box = Shapes.Box(Vector3.One);
+        var flat = box with
+        {
+            Vertices = [.. box.Vertices[..3].Select(v => v with { Position = Vector3.One, Uv2 = Vector2.Zero })],
+            Indices = [0, 1, 2],
+        };
+        Assert.Null(Problem(flat));
+
+        Assert.Same(flat, flat.WithLightmapUvs());
+    }
+
+    [Fact]
     public void A_set_that_only_passes_on_a_larger_page_is_replaced()
     {
         // The box's own layout shrunk to half: at 1024 it is the layout as made for 512, but at 512 its gutters are halved.

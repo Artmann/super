@@ -45,22 +45,38 @@ public sealed class Heightfield(Func<float, float, float> height, float spacing)
         return new GeneratedMesh(ChunkVertices(chunkX, chunkZ, quads, uvPerMetre), ChunkIndices(quads), surface, Simplify: false);
     }
 
-    /// <summary>The chunk's grid of vertices, row by row along z.</summary>
+    /// <summary>
+    /// The chunk's grid of vertices, row by row along z. The heights are sampled once each, on the chunk's grid and a ring
+    /// one step beyond it, and each normal comes from the four around its vertex, as <see cref="Normal"/> finds them.
+    /// </summary>
     private Vertex[] ChunkVertices(int chunkX, int chunkZ, int quads, float uvPerMetre)
     {
         int side = quads + 1;
+        int ring = side + 2;
+        var heights = new float[ring * ring];
+        for (int row = 0; row < ring; row++)
+        {
+            for (int column = 0; column < ring; column++)
+            {
+                // Every chunk computes a border vertex and its neighbours from the same grid indices, so the bits match
+                // without any stitching.
+                heights[row * ring + column] = height(GridLine(chunkX, quads, column - 1), GridLine(chunkZ, quads, row - 1));
+            }
+        }
+
         var vertices = new Vertex[side * side];
         for (int row = 0; row < side; row++)
         {
             for (int column = 0; column < side; column++)
             {
-                // Every chunk computes a border vertex from the same grid indices, so the
-                // bits match without any stitching.
-                float x = (chunkX * quads + column) * Spacing;
-                float z = (chunkZ * quads + row) * Spacing;
+                float x = GridLine(chunkX, quads, column);
+                float z = GridLine(chunkZ, quads, row);
+                int at = (row + 1) * ring + column + 1;
+                float slopeX = heights[at + 1] - heights[at - 1];
+                float slopeZ = heights[at + ring] - heights[at - ring];
                 vertices[row * side + column] = new Vertex(
-                    new Vector3(x, height(x, z), z),
-                    Normal(x, z),
+                    new Vector3(x, heights[at], z),
+                    Vector3.Normalize(new Vector3(-slopeX, 2f * Spacing, -slopeZ)),
                     new Vector4(1f, 0f, 0f, 1f),
                     new Vector2(x, z) * uvPerMetre)
                 {
@@ -71,6 +87,9 @@ public sealed class Heightfield(Func<float, float, float> height, float spacing)
 
         return vertices;
     }
+
+    /// <summary>Where grid line <paramref name="index"/> of a chunk lies, along x or z.</summary>
+    private float GridLine(int chunk, int quads, int index) => (chunk * quads + index) * Spacing;
 
     /// <summary>
     /// Two triangles for each square of the grid, cut from its first corner to its far one, the diagonal Jolt's height

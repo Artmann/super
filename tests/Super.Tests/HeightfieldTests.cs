@@ -86,6 +86,21 @@ public class HeightfieldTests
     }
 
     [Fact]
+    public void Chunk_normals_are_the_fields_normals_at_its_vertices_edges_included()
+    {
+        var field = new Heightfield(Wavy, Spacing);
+
+        var chunk = field.Chunk(1, -2, Quads, new Surface(), 0.25f);
+
+        foreach (var vertex in chunk.Vertices)
+        {
+            var expected = field.Normal(vertex.Position.X, vertex.Position.Z);
+            Assert.InRange(Vector3.Distance(vertex.Normal, expected), 0f, 1e-5f);
+            Assert.Equal(field.Height(vertex.Position.X, vertex.Position.Z), vertex.Position.Y);
+        }
+    }
+
+    [Fact]
     public void Chunk_is_not_simplified()
     {
         var field = new Heightfield(Wavy, Spacing);

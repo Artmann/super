@@ -228,7 +228,7 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
     /// </exception>
     public GeneratedMesh WithLightmapUvs()
     {
-        if (Indices.Length == 0 || Uv2Problem() is not { } problem)
+        if (Indices.Length == 0 || (!OneUv2OverArea() && Uv2Problem() is null))
         {
             return this;
         }
@@ -237,7 +237,7 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
         if (Surface.Occlusion is { OnUv2: true })
         {
             throw new InvalidOperationException(
-                $"The surface reads its occlusion texture through Uv2, so Uv2 can't be replaced to fit a lightmap. {problem} Fix the mesh's Uv2, or read the occlusion through Uv.");
+                $"The surface reads its occlusion texture through Uv2, so Uv2 can't be replaced to fit a lightmap. {Uv2Problem()} Fix the mesh's Uv2, or read the occlusion through Uv.");
         }
 
         string? failure = null;
@@ -255,6 +255,51 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
         }
 
         throw new InvalidOperationException(failure);
+    }
+
+    /// <summary>
+    /// Whether every corner has the same <see cref="Vertex.Uv2"/> while some triangle has area, which never fits a
+    /// lightmap: that triangle's chart has area on the surface and none in the set, so it gets no texels. A made mesh
+    /// leaves Uv2 at zero, and this says so without the whole of <see cref="LightmapUnwrap.Problem"/>. False for indices
+    /// that don't make whole triangles of these vertices, so the check explains them.
+    /// </summary>
+    private bool OneUv2OverArea()
+    {
+        if (Indices.Length % 3 != 0 || Indices[0] >= Vertices.Length)
+        {
+            return false;
+        }
+
+        var uv = Vertices[Indices[0]].Uv2;
+        foreach (uint index in Indices)
+        {
+            if (index >= Vertices.Length || Vertices[index].Uv2 != uv)
+            {
+                return false;
+            }
+        }
+
+        for (int corner = 0; corner < Indices.Length; corner += 3)
+        {
+            if (HasArea(Vertices[Indices[corner]].Position, Vertices[Indices[corner + 1]].Position, Vertices[Indices[corner + 2]].Position))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the triangle's cross product, worked in doubles as the unwrap's own is, isn't zero.</summary>
+    private static bool HasArea(Vector3 a, Vector3 b, Vector3 c)
+    {
+        double ux = (double)b.X - a.X;
+        double uy = (double)b.Y - a.Y;
+        double uz = (double)b.Z - a.Z;
+        double vx = (double)c.X - a.X;
+        double vy = (double)c.Y - a.Y;
+        double vz = (double)c.Z - a.Z;
+        return uy * vz - uz * vy != 0.0 || uz * vx - ux * vz != 0.0 || ux * vy - uy * vx != 0.0;
     }
 
     /// <summary>Why <see cref="Vertex.Uv2"/> doesn't fit a lightmap, as <see cref="LightmapUnwrap.Problem"/> says, or null when it does.</summary>
