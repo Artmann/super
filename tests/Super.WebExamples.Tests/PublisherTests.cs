@@ -11,9 +11,21 @@ public class PublisherTests
 
         var listed = project.Descendants("Example").Select(example => (string?)example.Attribute("Include"));
         Assert.Equal([@"C:\Code\examples\Cove\Cove.csproj", @"C:\Code\R&D\Anvil.csproj"], listed);
-        var publish = project.Descendants("Target").Single(target => (string?)target.Attribute("Name") == "Publish").Element("MSBuild")!;
+        var publish = project.Descendants("Target").Single(target => (string?)target.Attribute("Name") == "Publish")
+            .Elements("MSBuild").Single(call => (string?)call.Attribute("Targets") == "Publish");
+        Assert.Equal("@(Example)", (string?)publish.Attribute("Projects"));
         Assert.Equal("true", (string?)publish.Attribute("BuildInParallel"));
         Assert.Equal("true", (string?)publish.Attribute("ContinueOnError"));
+    }
+
+    [Fact]
+    public void Traversal_trims_every_example_together_before_publishing_them()
+    {
+        var project = XDocument.Parse(Publisher.Traversal([@"C:\Code\examples\Cove\Cove.csproj", @"C:\Code\R&D\Anvil.csproj"]));
+
+        var steps = project.Descendants("Target").Single(target => (string?)target.Attribute("Name") == "Publish")
+            .Elements("MSBuild").Select(call => (string?)call.Attribute("Targets")).ToList();
+        Assert.Equal(["SuperTrimInputs", "SuperSharedTrim", "Publish"], steps);
     }
 
     [Fact]
@@ -42,7 +54,7 @@ public class PublisherTests
         // a real publish.
         File.SetLastWriteTimeUtc(old, File.GetLastWriteTimeUtc(old).AddMinutes(-1));
 
-        Publisher.Mirror(bundle, page);
+        PageMirror.Mirror(bundle, page);
 
         var files = Directory.GetFiles(page, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(page, file).Replace('\\', '/'))
@@ -62,7 +74,7 @@ public class PublisherTests
         var target = folder.Write("page/content/rock", "ROCK");
         File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source));
 
-        Publisher.Mirror(bundle, page);
+        PageMirror.Mirror(bundle, page);
 
         Assert.Equal("ROCK", File.ReadAllText(target));
     }
@@ -83,5 +95,23 @@ public class PublisherTests
         var lines = Publisher.WhatWentWrong(output, cove).ToList();
 
         Assert.Equal([output[1], output[2], output[3]], lines);
+    }
+
+    [Fact]
+    public void ItsErrors_gives_the_errors_of_the_examples_own_project_once_without_its_path()
+    {
+        var cove = new Example("Cove", @"C:\Code\examples\Cove\Cove.csproj", "");
+        string[] output =
+        [
+            @"Super.targets(110,5): error : Cove uses physics. [C:\Code\examples\Cove\Cove.csproj]",
+            @"Super.targets(110,5): error : Anvil uses physics. [C:\Code\examples\Anvil\Anvil.csproj]",
+            @"C:\Code\src\Super\World.cs(3,1): error CS1002: ; expected [C:\Code\src\Super\Super.csproj]",
+            @"Cove.cs(9,1): warning CS0168: unused [C:\Code\examples\Cove\Cove.csproj]",
+            @"  Super.targets(110,5): error : Cove uses physics. [C:\Code\examples\Cove\Cove.csproj]  ",
+        ];
+
+        var errors = Publisher.ItsErrors(output, cove).ToList();
+
+        Assert.Equal(["Super.targets(110,5): error : Cove uses physics."], errors);
     }
 }

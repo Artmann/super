@@ -1,0 +1,139 @@
+<Project>
+  <!--
+    Trims every example of the gallery's browser build in one run of the trimmer, rather than one each. Each run
+    spends most of its time on the framework and the engine, which every example shares, and 23 of them side by side
+    took about 90 seconds of the build after a change to the engine.
+
+    The gallery's publisher imports this into every project of its build, through AfterMicrosoftNETSdkTargets, and
+    sets SuperSharedTrim to a file listing the examples' projects. The build then goes:
+
+    1. SuperSharedTrim, on one example: each example builds and says what its own trim would take (SuperTrimInputs),
+       and the trimmer runs once over all of it, keeping what any of them uses, into one folder.
+    2. Publish, on every example: its trim is that folder, so it takes its own assemblies from there.
+
+    Every example must trim with the same settings, or one trim can't stand for all of them; the build stops and
+    says which differs.
+  -->
+
+  <PropertyGroup Condition="'$(SuperSharedTrim)' != ''">
+    <IntermediateLinkDir>$([System.IO.Path]::GetDirectoryName('$(SuperSharedTrim)'))\linked\</IntermediateLinkDir>
+    <_LinkSemaphore>$(IntermediateLinkDir)Link.semaphore</_LinkSemaphore>
+  </PropertyGroup>
+
+  <!--
+    What this example's trim would take, with paths made whole so another project can use them. The main assembly's
+    entry point root is by path, so it is made whole too; a root by name, such as the game's own, stays a name.
+  -->
+  <Target Name="SuperTrimInputs"
+          DependsOnTargets="Build;PrepareForPublish;ComputeResolvedFilesToPublishList;PrepareForILLink"
+          Returns="@(_SuperTrimInput)">
+    <!-- PrepareForILLink sets most of these, so they are read after it. -->
+    <PropertyGroup>
+      <_SuperTrimSettings>TrimMode=$(TrimMode)|RemoveSymbols=$(TrimmerRemoveSymbols)|PreserveSymbolPaths=$(_TrimmerPreserveSymbolPaths)|Extra=$(_ExtraTrimmerArgs)|Warn=$(ILLinkWarningLevel)|SingleWarn=$(TrimmerSingleWarn)|Features=@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')|KeepMetadata=@(_TrimmerKeepMetadata)</_SuperTrimSettings>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SuperTrimInput Include="@(ManagedAssemblyToLink->'%(FullPath)')" SuperTrim="Assembly" />
+      <_SuperTrimInput Include="@(ReferencePath->'%(FullPath)')" SuperTrim="Reference" />
+      <_SuperTrimInput Include="@(TrimmerRootAssembly)" Condition="'%(TrimmerRootAssembly.RootMode)' != 'EntryPoint'" SuperTrim="Root" />
+      <_SuperTrimInput Include="@(IntermediateAssembly->'%(FullPath)')" SuperTrim="Root" RootMode="EntryPoint" />
+      <_SuperTrimInput Include="@(TrimmerRootDescriptor->'%(FullPath)')" SuperTrim="Descriptor" />
+      <_SuperTrimInput Include="$(MSBuildProjectFullPath)" SuperTrim="Settings" Settings="$(_SuperTrimSettings)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SuperSharedTrim" DependsOnTargets="SuperTrimInputs;_SuperGatherTrimInputs;_SuperRunSharedTrim" />
+
+  <Target Name="_SuperGatherTrimInputs">
+    <ReadLinesFromFile File="$(SuperSharedTrim)">
+      <Output TaskParameter="Lines" ItemName="_SuperTrimExample" />
+    </ReadLinesFromFile>
+    <!-- An example that doesn't build is left out, and its publish says why. -->
+    <MSBuild Projects="@(_SuperTrimExample)" Targets="SuperTrimInputs" BuildInParallel="true" ContinueOnError="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_SuperTrimAll" />
+    </MSBuild>
+
+    <ItemGroup>
+      <_SuperTrimSettingsAll Include="@(_SuperTrimAll->WithMetadataValue('SuperTrim', 'Settings'))" />
+      <_SuperTrimDiffers Include="@(_SuperTrimSettingsAll)" Condition="'%(_SuperTrimSettingsAll.Settings)' != '$(_SuperTrimSettings)'" />
+    </ItemGroup>
+    <Error Condition="'@(_SuperTrimDiffers)' != ''"
+           Text="The gallery trims every example together, which needs them all to trim alike, and %(_SuperTrimDiffers.Filename) trims with '%(_SuperTrimDiffers.Settings)' where $(MSBuildProjectName) trims with '$(_SuperTrimSettings)'." />
+
+    <ItemGroup>
+      <_SuperTrimAssemblyAll Include="@(_SuperTrimAll->WithMetadataValue('SuperTrim', 'Assembly'))" />
+      <_SuperTrimReferenceAll Include="@(_SuperTrimAll->WithMetadataValue('SuperTrim', 'Reference'))" />
+      <_SuperTrimRootAll Include="@(_SuperTrimAll->WithMetadataValue('SuperTrim', 'Root'))" />
+      <_SuperTrimDescriptorAll Include="@(_SuperTrimAll->WithMetadataValue('SuperTrim', 'Descriptor'))" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_SuperTrimAssemblyAll)">
+      <Output TaskParameter="Filtered" ItemName="_SuperTrimAssembly" />
+    </RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_SuperTrimReferenceAll)">
+      <Output TaskParameter="Filtered" ItemName="_SuperTrimReference" />
+    </RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_SuperTrimRootAll)">
+      <Output TaskParameter="Filtered" ItemName="_SuperTrimRoot" />
+    </RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_SuperTrimDescriptorAll)">
+      <Output TaskParameter="Filtered" ItemName="_SuperTrimDescriptor" />
+    </RemoveDuplicates>
+  </Target>
+
+  <!--
+    The SDK's own trim, as _RunILLink in Microsoft.NET.ILLink.targets runs it, over every example's inputs. It runs
+    again when any input changes or the list of examples does; what an earlier run left is deleted first, since an
+    assembly it kept that this run drops would otherwise be taken as trimmed.
+  -->
+  <Target Name="_SuperRunSharedTrim"
+          Inputs="$(MSBuildAllProjects);$(SuperSharedTrim);@(_SuperTrimAssembly);@(_SuperTrimDescriptor);@(_SuperTrimReference)"
+          Outputs="$(_LinkSemaphore)">
+    <PropertyGroup Condition=" '$(DOTNET_HOST_PATH)' == '' ">
+      <_DotNetHostDirectory>$(NetCoreRoot)</_DotNetHostDirectory>
+      <_DotNetHostFileName>dotnet</_DotNetHostFileName>
+      <_DotNetHostFileName Condition="$([MSBuild]::IsOSPlatform(`Windows`))">dotnet.exe</_DotNetHostFileName>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SuperTrimOld Include="$(IntermediateLinkDir)**" />
+    </ItemGroup>
+    <Delete Files="@(_SuperTrimOld)" />
+    <Message Importance="high" Text="Trimming @(_SuperTrimExample->Count()) examples together" />
+    <ILLink AssemblyPaths="@(_SuperTrimAssembly)"
+            ReferenceAssemblyPaths="@(_SuperTrimReference)"
+            RootAssemblyNames="@(_SuperTrimRoot)"
+            TrimMode="$(TrimMode)"
+            DefaultAction="$(_TrimmerDefaultAction)"
+            RemoveSymbols="$(TrimmerRemoveSymbols)"
+            PreserveSymbolPaths="$(_TrimmerPreserveSymbolPaths)"
+            FeatureSettings="@(_TrimmerFeatureSettings)"
+            CustomData="@(_TrimmerCustomData)"
+            BeforeFieldInit="$(_TrimmerBeforeFieldInit)"
+            OverrideRemoval="$(_TrimmerOverrideRemoval)"
+            UnreachableBodies="$(_TrimmerUnreachableBodies)"
+            UnusedInterfaces="$(_TrimmerUnusedInterfaces)"
+            IPConstProp="$(_TrimmerIPConstProp)"
+            Sealer="$(_TrimmerSealer)"
+            KeepMetadata="@(_TrimmerKeepMetadata)"
+            Warn="$(ILLinkWarningLevel)"
+            NoWarn="$(NoWarn)"
+            TreatWarningsAsErrors="$(ILLinkTreatWarningsAsErrors)"
+            WarningsAsErrors="$(WarningsAsErrors)"
+            WarningsNotAsErrors="$(WarningsNotAsErrors)"
+            SingleWarn="$(TrimmerSingleWarn)"
+            CustomSteps="@(_TrimmerCustomSteps)"
+            RootDescriptorFiles="@(_SuperTrimDescriptor)"
+            OutputDirectory="$(IntermediateLinkDir)"
+            ExtraArgs="$(_ExtraTrimmerArgs)"
+            ToolExe="$(_DotNetHostFileName)"
+            ToolPath="$(_DotNetHostDirectory)" />
+    <Touch Files="$(_LinkSemaphore)" AlwaysCreate="true" />
+  </Target>
+
+  <!--
+    Each example's own trim, replaced: SuperSharedTrim did it, and the SDK's ILLink target takes the example's
+    assemblies from the folder it trimmed into.
+  -->
+  <Target Name="_RunILLink" DependsOnTargets="_ComputeManagedAssemblyToLink;PrepareForILLink" Condition="'$(SuperSharedTrim)' != ''">
+    <Error Condition="!Exists('$(_LinkSemaphore)')" Text="The examples weren't trimmed together into $(IntermediateLinkDir), so $(MSBuildProjectName) has no trimmed assemblies to publish." />
+  </Target>
+
+</Project>

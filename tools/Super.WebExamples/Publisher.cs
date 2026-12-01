@@ -41,10 +41,10 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
         var log = Path.Combine(Logs, "publish.log");
         File.Delete(log);
         var finished = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        await Run(log, line => SayPublished(line, finished), "msbuild", WriteTraversal("publish", examples), "-restore",
+        await Run(log, line => SayPublished(line, finished), ["msbuild", WriteTraversal("publish", examples), "-restore",
             "-t:Publish", "-m", "-nologo", "-v:m", "-p:Configuration=Release", "-p:RuntimeIdentifier=browser-wasm",
             "-p:_CommandLineDefinedRuntimeIdentifier=true", $"-p:RunAOTCompilation={aot}", "-p:_IsPublishing=true",
-            "-p:UseArtifactsOutput=true", $"-p:ArtifactsPath={Builds}");
+            "-p:UseArtifactsOutput=true", $"-p:ArtifactsPath={Builds}", .. SharedTrim(examples)]);
 
         var output = await File.ReadAllLinesAsync(log);
         var published = new List<Example>();
@@ -56,10 +56,15 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
             {
                 await File.WriteAllLinesAsync(Log(example), WhatWentWrong(output, example));
                 Console.WriteLine($"  {example.Name} didn't publish. What dotnet said is in {Log(example)}");
+                foreach (var error in ItsErrors(output, example).Take(3))
+                {
+                    Console.WriteLine($"    {error}");
+                }
+
                 continue;
             }
 
-            Mirror(Bundle(example), Path.Combine(gallery, example.Name));
+            PageMirror.Mirror(Bundle(example), Path.Combine(gallery, example.Name));
             published.Add(example);
         }
 
@@ -68,9 +73,10 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
 
     /// <summary>
     /// Takes the cards' pictures on the desktop, for the examples whose published page changed since their picture
-    /// was taken. Says which failed; the gallery shows those without a picture.
+    /// was taken. Says which failed; the gallery shows those with the picture they had, or none. False when every
+    /// picture was current, so none was taken.
     /// </summary>
-    public async Task TakePictures(IReadOnlyList<Example> examples)
+    public async Task<bool> TakePictures(IReadOnlyList<Example> examples)
     {
         // A page that was just published is read for the first time here, which the virus scanner makes slow, so they
         // are read side by side.
@@ -80,7 +86,7 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
         if (stale.Count == 0)
         {
             Console.WriteLine("Every picture is of the page as it's published now.");
-            return;
+            return false;
         }
 
         Console.WriteLine($"Taking {stale.Count} pictures on the desktop");
@@ -93,20 +99,33 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
 
         await Parallel.ForEachAsync(stale, new ParallelOptions { MaxDegreeOfParallelism = PicturesAtOnce }, async (example, _) =>
         {
-            var picture = Picture(example);
-            File.Delete(picture);
-            // The built program is run itself, since dotnet run spends a second or two reading the project first, and
-            // without validation, which about doubles how long a shot takes and isn't what a card's picture is for.
-            if (programs.TryGetValue(Path.GetFullPath(example.Project), out var program) && await Run(Log(example), null,
-                program, "--screenshot", picture, "--size", PictureSize, "--seed", "1", "--ticks", "120", "--no-validate"))
-            {
-                PictureStamp.Write(picture, Path.Combine(gallery, example.Name));
-            }
-            else
+            if (!programs.TryGetValue(Path.GetFullPath(example.Project), out var program) || !await TakePicture(example, program))
             {
                 Console.WriteLine($"  {example.Name}'s picture failed. What dotnet said is in {Log(example)}, and {log}");
             }
         });
+        return true;
+    }
+
+    /// <summary>
+    /// Takes one card's picture by running the built program itself, since dotnet run spends a second or two reading
+    /// the project first, and without validation, which about doubles how long a shot takes and isn't what a card's
+    /// picture is for. The gallery may be served while this runs, so the old picture stays until the new one is whole.
+    /// </summary>
+    private async Task<bool> TakePicture(Example example, string program)
+    {
+        var picture = Picture(example);
+        var taking = Path.ChangeExtension(picture, ".new.png");
+        File.Delete(taking);
+        if (!await Run(Log(example), null, program, "--screenshot", taking, "--size", PictureSize, "--seed", "1",
+            "--ticks", "120", "--no-validate") || !File.Exists(taking))
+        {
+            return false;
+        }
+
+        File.Move(taking, picture, overwrite: true);
+        PictureStamp.Write(picture, Path.Combine(gallery, example.Name));
+        return true;
     }
 
     /// <summary>
@@ -135,6 +154,17 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
                 <Message Importance="high" Text="Built %(Built.MSBuildSourceProjectFile) -> %(Built.Identity)" />
               </Target>
               <Target Name="Publish">
+                <MSBuild Projects="@(Example)" Targets="SuperTrimInputs" BuildInParallel="true" ContinueOnError="true" Condition="'$(SuperSharedTrim)' != ''">
+                  <Output TaskParameter="TargetOutputs" ItemName="TrimInput" />
+                </MSBuild>
+                <ItemGroup>
+                  <Trimmable Include="@(TrimInput->WithMetadataValue('SuperTrim', 'Settings'))" />
+                </ItemGroup>
+                <PropertyGroup>
+                  <TrimmableList>@(Trimmable)</TrimmableList>
+                  <Lead>$(TrimmableList.Split(';')[0])</Lead>
+                </PropertyGroup>
+                <MSBuild Projects="$(Lead)" Targets="SuperSharedTrim" Condition="'$(Lead)' != ''" ContinueOnError="true" />
                 <MSBuild Projects="@(Example)" Targets="Publish" BuildInParallel="true" ContinueOnError="true" />
               </Target>
             </Project>
@@ -148,6 +178,43 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
     internal static IEnumerable<string> WhatWentWrong(IEnumerable<string> output, Example example) =>
         output.Where(line => line.Contains(example.Project, StringComparison.OrdinalIgnoreCase) || line.Contains(": error ", StringComparison.Ordinal))
             .Distinct();
+
+    /// <summary>
+    /// The errors MSBuild gave <paramref name="example"/>'s own project, each once and without the project's path that
+    /// ends the line, such as Super.targets saying Jolt isn't built for WebAssembly.
+    /// </summary>
+    internal static IEnumerable<string> ItsErrors(IEnumerable<string> output, Example example) =>
+        output.Where(line => line.Contains(": error ", StringComparison.Ordinal) && line.TrimEnd().EndsWith($"[{example.Project}]", StringComparison.OrdinalIgnoreCase))
+            .Select(line => line.Trim()[..^(example.Project.Length + 2)].TrimEnd())
+            .Distinct();
+
+    /// <summary>
+    /// The properties that make the build trim the examples together with SharedTrim.targets, or none when each is to
+    /// be trimmed by itself. A trim of them all keeps what any of them uses, so a page is a little bigger, about 6%
+    /// for Shapes, but it takes 11 seconds where trimming them one by one took about a minute and a half.
+    /// </summary>
+    private string[] SharedTrim(IEnumerable<Example> examples) => options.OwnTrim ? [] :
+    [
+        $"-p:AfterMicrosoftNETSdkTargets={Path.Combine(root, "tools", "Super.WebExamples", "SharedTrim.targets")}",
+        $"-p:SuperSharedTrim={WriteTrimList(examples)}",
+    ];
+
+    /// <summary>
+    /// Writes the list of examples SharedTrim.targets trims together, and returns its path. The file is only rewritten
+    /// when the list changes, since its time tells the trim whether to run again.
+    /// </summary>
+    private string WriteTrimList(IEnumerable<Example> examples)
+    {
+        var file = Path.Combine(Builds, "shared-trim", "examples.txt");
+        var lines = string.Join('\n', examples.Select(example => Path.GetFullPath(example.Project)));
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        if (!File.Exists(file) || File.ReadAllText(file) != lines)
+        {
+            File.WriteAllText(file, lines);
+        }
+
+        return file;
+    }
 
     /// <summary>Writes a traversal of the examples into the logs folder, and returns its path.</summary>
     private string WriteTraversal(string name, IEnumerable<Example> examples)
@@ -190,59 +257,6 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
         {
             programs[Path.GetFullPath(built.Groups["project"].Value)] = built.Groups["program"].Value.Trim();
         }
-    }
-
-    /// <summary>
-    /// Makes <paramref name="to"/> hold what <paramref name="from"/> holds, leaving out the runtime's <c>.stamp</c>.
-    /// Each file gets a second name rather than a copy, or a copy where the drive can't. A file whose size and time
-    /// already match is left alone, which is nearly all of them after a small change, and a file that isn't in
-    /// <paramref name="from"/> any more is deleted. Nothing writes into a published file; a new one replaces it.
-    /// </summary>
-    internal static void Mirror(string from, string to)
-    {
-        var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(from, file);
-            if (relative == ".stamp")
-            {
-                continue;
-            }
-
-            kept.Add(relative);
-            var target = Path.Combine(to, relative);
-            if (Same(file, target))
-            {
-                continue;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Delete(target);
-            if (!Super.Cook.HardLink.TryCreate(file, target))
-            {
-                File.Copy(file, target);
-            }
-        }
-
-        if (!Directory.Exists(to))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(to, "*", SearchOption.AllDirectories).ToList())
-        {
-            if (!kept.Contains(Path.GetRelativePath(to, file)))
-            {
-                File.Delete(file);
-            }
-        }
-    }
-
-    private static bool Same(string file, string target)
-    {
-        var source = new FileInfo(file);
-        var existing = new FileInfo(target);
-        return existing.Exists && existing.Length == source.Length && existing.LastWriteTimeUtc == source.LastWriteTimeUtc;
     }
 
     /// <summary>
