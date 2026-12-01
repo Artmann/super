@@ -51,7 +51,8 @@ public class ModelShaderLoadTests
 
         var texture = Assert.Single(prepared.Textures);
         Assert.Equal("textures/ripples.png", texture.Key);
-        Assert.Equal(2, texture.Value.Width);
+        // The 2x2 image, compressed, so scaled to one whole block as WebGPU needs.
+        Assert.Equal(4, texture.Value.Width);
         Assert.Equal([1, 2, 3, 4], prepared.Shaders["puddles"]);
         Assert.Equal("puddles", prepared.Model.ShaderOf(0)!.Name);
     }

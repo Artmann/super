@@ -30,8 +30,9 @@ public sealed class TextureCooker : ICooker
 {
     public string Id => "texture";
 
-    // 2: block-compressed with mips. The BC7 encoder's version is folded in, so a change to the bytes it writes cooks every texture again.
-    public int Version { get; } = unchecked(2 * 31 + Bc7Encoder.Version);
+    // 2: block-compressed with mips. 3: a compressed texture is scaled to whole 4x4 blocks, as WebGPU needs. The BC7
+    // encoder's version is folded in, so a change to the bytes it writes cooks every texture again.
+    public int Version { get; } = unchecked(3 * 31 + Bc7Encoder.Version);
 
     public IReadOnlyList<string> Extensions { get; } = [".png", ".jpg", ".jpeg", ".tga"];
 

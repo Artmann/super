@@ -361,7 +361,8 @@ public sealed class ModelCookerTests : IDisposable
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
         var model = Model(store, "a.gltf");
         var texture = Assert.Single(model.Textures);
-        Assert.Equal((2, 1), (texture.Width, texture.Height));
+        // The 2x1 image, compressed, so scaled to one whole block.
+        Assert.Equal((4, 4), (texture.Width, texture.Height));
         Assert.Equal(0, model.Materials[0].BaseColorTexture);
     }
 

@@ -26,7 +26,7 @@ public sealed class ContentUiImages
         var files = _items.Files;
         ContentNames.Require(files, name, ContentKind.Texture);
         byte[] cooked = CookedBytes.Read(files, name, "image");
-        var (width, height) = CookedTexture.ReadSize(cooked, name);
+        var (width, height) = CookedTexture.ReadSourceSize(cooked, name);
 
         // The image holds its own place, so it's built for the place it's about to take.
         var (index, generation) = _items.Slots.Next;

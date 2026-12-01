@@ -57,7 +57,7 @@ public sealed class TextureCookerTests
         Assert.True(read.NormalMap);
         Assert.Equal(TextureFormat.Rgba8, read.Format);
         Assert.Equal(TwoPixels, Assert.Single(read.Mips));
-        Assert.Equal((2, 1), CookedTexture.ReadSize(texture.Write(), "t.png"));
+        Assert.Equal((2, 1), CookedTexture.ReadSourceSize(texture.Write(), "t.png"));
     }
 
     [Fact]
@@ -101,13 +101,75 @@ public sealed class TextureCookerTests
     [Fact]
     public void A_png_cooks_to_bc7_with_every_mip()
     {
-        var texture = CookPng(null);
+        var root = new MemoryRoot();
+        root.Add("a.png", Png([.. Enumerable.Range(0, 8 * 8 * 4).Select(i => (byte)(i * 37))], 8, 8));
+        var (result, store) = Cook(root);
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+        var texture = CookedTexture.Read(store.Get(store.Manifest.Assets["a.png"].Hash), "a.png");
 
-        Assert.Equal((2, 1, TextureKind.Color, false), (texture.Width, texture.Height, texture.Kind, texture.NormalMap));
+        Assert.Equal((8, 8, TextureKind.Color, false), (texture.Width, texture.Height, texture.Kind, texture.NormalMap));
         Assert.Equal(TextureFormat.Bc7, texture.Format);
 
-        // 2 pixels across, then 1: one block each.
-        Assert.Equal([16, 16], texture.Mips.Select(mip => mip.Length));
+        // 8x8 is four blocks, then 4x4, 2x2 and 1x1 are one each.
+        Assert.Equal([64, 16, 16, 16], texture.Mips.Select(mip => mip.Length));
+    }
+
+    [Fact]
+    public void A_compressed_texture_is_scaled_to_whole_blocks()
+    {
+        // WebGPU refuses a block-compressed texture whose size isn't a multiple of 4.
+        var root = new MemoryRoot();
+        byte[] gray = [.. Enumerable.Repeat((byte)128, 10 * 7 * 4)];
+        root.Add("odd.png", Png(gray, 10, 7));
+        var (result, store) = Cook(root);
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+
+        byte[] cooked = store.Get(store.Manifest.Assets["odd.png"].Hash);
+        var texture = CookedTexture.Read(cooked, "odd.png");
+
+        // 10 is halfway between 8 and 12 and goes down; 7 is nearest 8.
+        Assert.Equal((8, 8), (texture.Width, texture.Height));
+        // An interface image is still laid out at the size it was drawn.
+        Assert.Equal((10, 7), (texture.SourceWidth, texture.SourceHeight));
+        Assert.Equal((10, 7), CookedTexture.ReadSourceSize(cooked, "odd.png"));
+    }
+
+    [Fact]
+    public void A_texture_of_whole_blocks_writes_no_source_size()
+    {
+        // Every texture that isn't scaled keeps the bytes it had before the source size was stored, so the light bakes
+        // that hash a model's shader textures stay fresh. Version 2, then the levels straight after the 29-byte header.
+        var texture = new CookedTexture(2, 1, TextureKind.Color, false, TwoPixels);
+
+        byte[] bytes = texture.Write();
+
+        Assert.Equal(2, BitConverter.ToInt32(bytes, 4));
+        Assert.Equal(29 + TwoPixels.Length, bytes.Length);
+        Assert.Equal((2, 1), CookedTexture.ReadSourceSize(bytes, "t.png"));
+    }
+
+    [Fact]
+    public void A_scaled_nearest_texture_reads_back_its_filter_and_source_size()
+    {
+        var texture = new CookedTexture(2, 1, TextureKind.Color, false, TwoPixels)
+        {
+            Filter = TextureFilter.Nearest,
+            SourceWidth = 3,
+            SourceHeight = 2,
+        };
+
+        var read = CookedTexture.Read(texture.Write(), "t.png");
+
+        Assert.Equal((2, 1, 3, 2, TextureFilter.Nearest), (read.Width, read.Height, read.SourceWidth, read.SourceHeight, read.Filter));
+        Assert.Equal(TwoPixels, Assert.Single(read.Mips));
+    }
+
+    [Fact]
+    public void An_uncompressed_texture_keeps_its_size()
+    {
+        var texture = CookPng("{ \"compressTextures\": false }");
+
+        Assert.Equal((2, 1), (texture.Width, texture.Height));
     }
 
     [Fact]

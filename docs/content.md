@@ -351,8 +351,10 @@ default, like the [model setting](rendering.md#models) of the same name. The coo
 every mip and block-compresses each one, so a texture takes a quarter of the memory or less
 and loads without building mips. A texture becomes BC7, or BC5 for a normal map. A graph's
 colour and surface become BC7, its normal BC5 and its height BC4. Each compressed texture
-is kept in the cook cache by its pixels. Set it to `false` to keep every pixel exactly, such
-as for pixel art:
+is kept in the cook cache by its pixels. A compressed texture whose width or height isn't a
+multiple of 4 is scaled to the nearest one, at least 4, so a 4098 by 4098 image cooks to
+4096 by 4096, because WebGPU refuses any other size and the [browser](web.md) wouldn't
+draw it. An interface image keeps the size it was drawn at, in layout and in `ReadPixels`. Set it to `false` to keep every pixel and the size exactly, such as for pixel art:
 
 ```json
 { "rules": [{ "match": "pixel-art/**", "texture": { "compressTextures": false } }] }

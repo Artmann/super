@@ -184,7 +184,7 @@ internal static class TextureCompression
     {
         if (input is not { StepResults.HasCache: true })
         {
-            return CookedTexture.From(Compress(texture, format), normalMap).Write();
+            return Cooked(texture, format, normalMap);
         }
 
         string key = CookedKey(texture, format, normalMap);
@@ -193,10 +193,14 @@ internal static class TextureCompression
             return kept;
         }
 
-        byte[] cooked = CookedTexture.From(Compress(texture, format), normalMap).Write();
+        byte[] cooked = Cooked(texture, format, normalMap);
         input.StepResults.KeepObject(Step, key, Convert.ToHexStringLower(SHA256.HashData(cooked)), cooked);
         return cooked;
     }
+
+    // The texture compressed and written as a cooked one that remembers its size before it was scaled to whole blocks.
+    private static byte[] Cooked(TextureData texture, TextureFormat format, bool normalMap) =>
+        (CookedTexture.From(Compress(texture, format), normalMap) with { SourceWidth = texture.Width, SourceHeight = texture.Height }).Write();
 
     /// <summary>
     /// What a step entry of <see cref="CompressCooked"/> holds, in its key: <c>cooked 1</c> is the hash of a cooked
@@ -227,8 +231,10 @@ internal static class TextureCompression
             return false;
         }
 
-        return read.Width == texture.Width && read.Height == texture.Height && read.Kind == texture.Kind
-            && read.NormalMap == normalMap && read.Format == format && read.Mips.Length == texture.Mips.Length;
+        var (width, height, levels) = BlockSize.Fitted(texture);
+        return read.Width == width && read.Height == height && read.SourceWidth == texture.Width
+            && read.SourceHeight == texture.Height && read.Kind == texture.Kind
+            && read.NormalMap == normalMap && read.Format == format && read.Mips.Length == levels;
     }
 
     /// <summary>
@@ -333,14 +339,15 @@ internal static class TextureCompression
             return null;
         }
 
-        if (read.Width != texture.Width || read.Height != texture.Height || read.Format != format || read.Mips.Length != texture.Mips.Length)
+        var (width, height, levels) = BlockSize.Fitted(texture);
+        if (read.Width != width || read.Height != height || read.Format != format || read.Mips.Length != levels)
         {
             return null;
         }
 
         for (int level = 0; level < read.Mips.Length; level++)
         {
-            if (read.Mips[level].Length != TextureData.LevelSize(format, Math.Max(texture.Width >> level, 1), Math.Max(texture.Height >> level, 1)))
+            if (read.Mips[level].Length != TextureData.LevelSize(format, Math.Max(width >> level, 1), Math.Max(height >> level, 1)))
             {
                 return null;
             }
@@ -350,7 +357,8 @@ internal static class TextureCompression
     }
 
     /// <summary>
-    /// Compresses every level of an RGBA8 texture into <paramref name="format"/>. With a <paramref name="cutoff"/> above
+    /// Compresses every level of an RGBA8 texture into <paramref name="format"/>, scaled to whole blocks first as
+    /// <see cref="BlockSize"/> says, so the result may be a little smaller or larger. With a <paramref name="cutoff"/> above
     /// 0, a BC7 texture's smaller levels keep the share of pixels whose alpha reaches it that they had before
     /// compression, as <see cref="CutoutEncoder"/> says. With a <paramref name="partner"/> too, the RGBA8
     /// surface texture whose alpha the shader multiplies this one's by, they keep the share whose product reaches it.
@@ -362,6 +370,7 @@ internal static class TextureCompression
             throw new ArgumentException($"Only an RGBA8 texture can be compressed, not a {texture.Format} one.", nameof(texture));
         }
 
+        texture = BlockSize.Fit(texture);
         byte[][] mips;
         if (format == TextureFormat.Bc7)
         {

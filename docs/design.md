@@ -4200,6 +4200,18 @@ the format through `ModelData` (which gained it in version 9) and the shared `RT
 (version 2) to `GpuTexture`, which picks the Vulkan format (sRGB for BC7 colour) and sizes
 each level by 4x4 blocks.
 
+Before it compresses, `BlockSize.Fit` scales a texture whose width or height isn't a multiple
+of 4 to the nearest one (halfway goes down, so 4098 is 4096, and nothing is under 4). Vulkan
+takes any size, but WebGPU refuses a BC texture whose first level isn't whole blocks; the
+texture then fails, the bind group holding it fails, and every frame's commands with it, so
+the Reef drew black because of the tuna's 4098-pixel eye and normal maps. Each level is
+scaled bilinearly from the level of the same number, not rebuilt from the first, so what was
+done to the levels, such as a cut-out's kept coverage, carries over. The step cache's reads
+check against the fitted size. Uncompressed textures keep their size and pixels. The scaling
+is `PixelScale.Bilinear` in `Super`, which the game also uses: an interface image is laid out
+at the cooked texture's `SourceWidth` and `SourceHeight`, and `DecodePixels` scales its
+decoded pixels back to that size, so a 6 by 3 icon stays 6 by 3 on screen and in `ReadPixels`.
+
 BC4 and BC5 go through BCnEncoder.NET at its `Fast` quality, which measured within 0.05 dB of
 `Balanced` on the Courtyard's normal and height maps. BC7 goes through the cook's own
 `Bc7Encoder`, since BCnEncoder.NET's BC7 searches every mode and ran at under half a million
@@ -4229,10 +4241,14 @@ normal map to widen by. Their versions fold in `Bc7Encoder.Version`, and their
 
 They write cooked texture (`STEX`) version 2: magic, version, width, height, kind, a
 normal-map byte, the `TextureFormat`, the number of levels, then each level largest first,
-sized by `TextureData.LevelSize`. An RGBA8 texture has exactly one level, and
+sized by `TextureData.LevelSize`. Version 3 is the same sampled nearest. A texture scaled to
+whole blocks (see `BlockSize` below) adds 2 to the version and puts the width and height of
+the image it was cooked from after the level count, as `SourceWidth` and `SourceHeight`. Only
+such a texture writes them, so every other cooked texture kept its bytes, and the light bakes
+that hash a model's shader textures stayed fresh. An RGBA8 texture has exactly one level, and
 `CookedTexture.ToTextureData` builds its mips with `FromPixels` when it loads, as before; a
-compressed one has the whole chain and is handed to the renderer as it is. `ReadSize` checks
-the version, the format, the level count and that the length is exactly what they add up to,
+compressed one has the whole chain and is handed to the renderer as it is. Reading the header
+checks the version, the format, the level count and that the length is exactly what they add up to,
 so a version 1 file, or a cut-short one, says `<name> is not a current cooked texture. Cook
 again.` The readers on the CPU decode instead: `CookedTexture.DecodePixels` runs level 0
 through BCnEncoder.NET's decoder (which `Super` now references), copies BC4's red to green

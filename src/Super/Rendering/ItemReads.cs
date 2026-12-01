@@ -86,11 +86,13 @@ internal static class ItemReads
         var cooked = CookedTexture.Read(image.Cooked!, image.Path);
         return new TextureData
         {
-            Width = cooked.Width,
-            Height = cooked.Height,
+            Width = cooked.SourceWidth,
+            Height = cooked.SourceHeight,
             Kind = TextureKind.Color,
             Filter = cooked.Filter,
-            Mips = cooked.Filter == TextureFilter.Nearest ? [cooked.DecodePixels()] : ImageMips.Build(cooked.Width, cooked.Height, cooked.DecodePixels()),
+            Mips = cooked.Filter == TextureFilter.Nearest
+                ? [cooked.DecodePixels()]
+                : ImageMips.Build(cooked.SourceWidth, cooked.SourceHeight, cooked.DecodePixels()),
         };
     }
 
