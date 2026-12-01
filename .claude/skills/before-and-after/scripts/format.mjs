@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { extname, relative, resolve } from "node:path";
+import { basename, extname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 export const MARKER_START = "<!-- before-and-after:start -->";
@@ -27,7 +27,9 @@ export function localRef(file, cwd = process.cwd()) {
   if (path === ".." || path.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`)) {
     throw new Error(`Media files must be inside the working directory: "${file}"`);
   }
-  const ref = path.startsWith(".") ? path : `./${path}`;
+  // Markdown and gh --attach both want forward slashes, also on Windows.
+  const slashed = path.replaceAll("\\", "/");
+  const ref = slashed.startsWith(".") ? slashed : `./${slashed}`;
   if (/\s/.test(ref)) throw new Error(`Media paths cannot contain whitespace: "${ref}"`);
   return ref;
 }
@@ -205,7 +207,8 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").at(-1))) {
+// basename splits on backslashes too, so this also runs on Windows, where argv[1] uses them.
+if (process.argv[1] && import.meta.url.endsWith(basename(process.argv[1]))) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
