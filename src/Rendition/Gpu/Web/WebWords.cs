@@ -17,11 +17,16 @@ internal sealed class WebWords(Func<int, int> groupsOf, Func<int, int, int, int>
     private readonly CommandWords _words = new();
     private int _pipeline;
 
+    // Whether the pass, the pipeline or a group set changed since the last draw. Most draws change none of them, and
+    // then the groups sent for the last draw still hold.
+    private bool _changed;
+
     /// <summary>The words to play: <paramref name="words"/> with their bind groups set at the draws.</summary>
     public ReadOnlySpan<int> Rewrite(ReadOnlySpan<int> words)
     {
         _words.Clear();
         _pipeline = 0;
+        _changed = true;
         Array.Clear(_set);
         Array.Clear(_sent);
         int at = 0;
@@ -41,17 +46,33 @@ internal sealed class WebWords(Func<int, int> groupsOf, Func<int, int, int, int>
         switch ((Command)step[0])
         {
             case Command.SetBindGroup:
-                _set[step[1]] = step[2];
+                if (_set[step[1]] != step[2])
+                {
+                    _set[step[1]] = step[2];
+                    _changed = true;
+                }
+
                 return;
             case Command.BeginRenderPass or Command.BeginComputePass:
                 // A pass starts with nothing set.
                 Array.Clear(_sent);
+                _changed = true;
                 break;
             case Command.SetPipeline:
-                _pipeline = step[1];
+                if (_pipeline != step[1])
+                {
+                    _pipeline = step[1];
+                    _changed = true;
+                }
+
                 break;
             case Command.Draw or Command.DrawIndexed or Command.DrawIndirect or Command.Dispatch:
-                SendGroups();
+                if (_changed)
+                {
+                    SendGroups();
+                    _changed = false;
+                }
+
                 break;
         }
 

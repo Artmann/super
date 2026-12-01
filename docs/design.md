@@ -2705,9 +2705,13 @@ counts for nothing rather than for black, and `ProbeGrid.Weight` takes the same 
 An update draws a probe's six faces at 16² with `ProbeCapturePass`, into the probe's slot of
 `ProbeVolume.Faces` (a `ProbeFaces`), through the GPU layer's `CubeCapture`. Where the device has
 multiview, one pass a probe draws all six faces at once, with view mask `0x3F` and
-`probe_capture.vert`, `gl_ViewIndex` picking the face. Without it, as in the browser, six passes
-a probe each draw one face, with `probe_capture_face.vert`, the probe constant's w picking the
-face; both vertex shaders share `probe_capture.glsl`. Each face is a 90° reversed-Z
+`probe_capture.vert`, `gl_ViewIndex` picking the face. Without it, as in the browser, every face
+of the frame's batch is drawn in one pass into `ProbeFaces.Atlas`, a texture with a row of six
+faces a slot, each face its own viewport, with `probe_capture_face.vert`, the probe constant's w
+picking the face. After the pass `ProbeFaces.CopyFromAtlas` copies each face into its layer, so
+the fold reads the same layers either way. A pass a face was 192 passes a frame at High's 32
+probes, and their beginning and ending cost the browser about 3 ms. Both vertex shaders share
+`probe_capture.glsl`. Each face is a 90° reversed-Z
 projection with no far plane and a near plane of 1 mm (`CAPTURE_NEAR`), so a probe a few
 centimetres from a wall still sees the wall rather than through it; the depth is 32-bit float,
 which keeps the same relative precision whatever the near plane. It is forward shading in one pass,
@@ -2728,7 +2732,12 @@ the moving caustics are left out, since a probe takes many frames to fill in.
 `ProbeCapturePass.Prepare` picks each probe's draws on the CPU: a draw whose bounds are more than
 16 spacings of the probe's cascade away is left out, and so are ghosts, skinned and swimming
 draws, empty draws and anything see-through, since they move on their own or would spoil the
-alpha. Wind is drawn at rest. A draw with no bounds (no `Detail`) is never culled. The instances
+alpha. Wind is drawn at rest. A draw with no bounds (no `Detail`) is never culled. Each draw is
+drawn at the simplest of its versions that strays by at most `CubeCapture.DetailError` (1)
+texel of a 16² face from the probe, divided by `MeshDetailScale` like the camera's limit, and
+`LevelPick` picks it from the distance to the draw's ball. `CubeCapture.Gather` lists every
+capturable draw and its versions once a frame, and `Keep` picks per probe. Most of a probe's
+view is far away, so most draws fall to their simplest version. The instances
 go into the frame's instance buffer, which is sized for them first. It takes the batch's probes in
 order until their draws reach `MaxTrianglesPerFrame` (8 million, counted once per probe, not per
 face; the first probe is always taken), and the renderer cuts the batch there, so the rest stay
@@ -2919,7 +2928,7 @@ lantern, can't keep the coarse cascades empty. Under a budget of 4 that quarter 
 is kept; the shipped budgets are 8 or more. A dirty probe keeps its old light in use until it is redone, so a change
 fades in over the frames it takes to reach every probe rather than flashing. Without
 `GpuAbilities.HalfFloatPairs`, a format compute can read and write two half floats in, the probes are off.
-Without multiview they still update, a face a pass. The first face writes each batch's copies
+Without multiview they still update, a face a viewport of the atlas. The first face writes each batch's copies
 into the instance buffer and the other five draw those same copies, so a capture takes the room
 the frame counted for it once, not six times.
 
@@ -5208,7 +5217,12 @@ moves wait for, and make the image ready for, compute shaders as well as fragmen
 since the exposure meter and paint's filter read the picture from compute. The
 viewport and render area are the first target's size, or the depth target's in a pass that
 draws depth alone, as a shadow map does. Bind groups are bound at the next draw,
-so they can be set before or after the pipeline, as in WebGPU. A writable depth target moves
+so they can be set before or after the pipeline, as in WebGPU. On the web `WebWords` sends a
+draw's groups only when the pass, the pipeline or a group has changed since the last draw, since
+most draws change only the constants. `WebPipelines` finds the WebGPU bind group made for a
+pipeline's group by one `long` key, as an AOT build looked up a tuple key through slow shared
+generic code. `gpu.js` keeps one constants layout per kind of pipeline and sets the constants'
+group again only when they changed. A writable depth target moves
 to `DepthAttachmentOptimal` as the pass begins (from `Undefined` unless it loads) and back to
 `ShaderReadOnlyOptimal` as it ends, waiting for and readying the depth tests as well as the
 shaders. A read-only depth target must load, moves to `DepthReadOnlyOptimal` instead, so shaders
@@ -5217,8 +5231,9 @@ caller. A pass that loads a held target begins with a barrier from
 drawn colour and depth, since no move orders it after the pass that drew there. A view of
 several layers draws them all at once with multiview: the pass's view mask has a bit for each
 of its targets' layers, and they must all have the same count. `GpuDevice.Abilities.Multiview` says
-whether the device can; without it a pass over such a view throws, so the cube captures make a
-view a layer and draw a pass a face, as WebGPU must. `RendererOptions.DisableMultiview` turns it
+whether the device can; without it a pass over such a view throws, so the reflection captures
+make a view a layer and draw a pass a face, as WebGPU must, and the light probes draw every face
+into one atlas with a viewport each and copy them into their layers. `RendererOptions.DisableMultiview` turns it
 off on Vulkan, for the tests. The list has
 no debug labels yet; they come back when a backend plays them.
 
@@ -5687,9 +5702,11 @@ they are marked whole every frame, and then filled. On Vulkan the buffer sits in
 memory and the CPU writes the mapping, and on the web the marked ranges go with
 `queue.writeBuffer`. With validation on, the CPU writes a copy of its own and only the marked
 bytes reach the mapping, as on the web, so a writer that forgets to mark what it wrote shows it on
-the desktop too. A mark that starts inside or just after one of the last four ranges marked in
-the same buffer grows that range, so `InstanceBuffer`, which marks each copy as it adds it, in
-three buffers in turn, sends three ranges rather than one per copy.
+the desktop too. Both backends keep their marks in a `MarkedRanges`: a mark that starts inside
+or just after one of the last four ranges marked in the same buffer grows that range. Before it,
+the web kept every mark, and a Reef frame sent thousands of `writeBuffer` calls, one per copy
+per buffer. `InstanceBuffer.AddCopies` and `AddPlacings` write a batch's copies in one run and
+mark each of the three buffers once for it.
 
 `CpuBuffer` holds such a buffer with its device and size: `Write` copies items in and marks them,
 and `Items` hands out a span to fill, which the caller marks with `Mark` for what it filled, such

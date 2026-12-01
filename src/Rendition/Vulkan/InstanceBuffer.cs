@@ -27,7 +27,7 @@ internal struct GpuLightmapRect
     /// <summary>
     /// The placed chunk this copy belongs to, its index in the frame's chunk buffer (set 0, binding 11), so its bake is
     /// relit by the frame's sky and suns turned into that chunk's space; or -1 for none. Set per copy by
-    /// <see cref="InstanceBuffer.Add"/>, since every copy of a chunk shares one rectangle.
+    /// <see cref="InstanceBuffer.AddCopies"/>, since every copy of a chunk shares one rectangle.
     /// </summary>
     public int Chunk;
     private int _pad0;
@@ -140,47 +140,70 @@ internal sealed unsafe class InstanceBuffer : IDisposable
     }
 
     /// <summary>
-    /// Writes the next copy's matrix and swim, where it stood last frame and its lightmap, and returns its index.
-    /// <paramref name="index"/> is the draw's place among the draws being recorded, which finds its chunk in
-    /// <see cref="Chunks"/>.
+    /// Writes the next copies' matrices and swims, where they stood last frame and their lightmaps, one for each of
+    /// <paramref name="copies"/>, which index <paramref name="draws"/>, and returns where the first went. A copy's index
+    /// also finds its chunk in <see cref="Chunks"/>. Each buffer is marked once for the whole run, so a frame of
+    /// thousands of copies marks a few ranges rather than one per copy.
     /// </summary>
-    public int Add(in DrawItem draw, int index)
+    public int AddCopies(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<int> copies)
     {
-        int at = AddPlacing(draw);
-        var previous = History is { } history ? history.Previous(draw) : PreviousInstance.None(draw);
-        _previous.Write(at * (long)sizeof(PreviousInstance), new ReadOnlySpan<PreviousInstance>(in previous));
-        var lightmap = GpuLightmapRect.None;
-        int chunk = Chunks is { } chunks ? chunks[index] : -1;
-        var rects = chunk >= 0 ? ChunkLightmaps?[chunk] : Lightmaps;
-        if (draw.BakeId != 0 && rects is not null && rects.TryGetValue(draw.BakeId, out var rect))
+        int first = AddPlacings(draws, copies);
+        var previous = _previous.Items<PreviousInstance>(first * (long)sizeof(PreviousInstance), copies.Length);
+        var lightmaps = _lightmaps.Items<GpuLightmapRect>(first * (long)sizeof(GpuLightmapRect), copies.Length);
+        for (int i = 0; i < copies.Length; i++)
         {
-            lightmap = rect;
-            lightmap.Chunk = chunk;
+            int index = copies[i];
+            ref readonly var draw = ref draws[index];
+            previous[i] = History is { } history ? history.Previous(draw) : PreviousInstance.None(draw);
+            lightmaps[i] = LightmapOf(draw, index);
         }
 
-        _lightmaps.Write(at * (long)sizeof(GpuLightmapRect), new ReadOnlySpan<GpuLightmapRect>(in lightmap));
-        return at;
+        _previous.Mark(first * (long)sizeof(PreviousInstance), copies.Length * (long)sizeof(PreviousInstance));
+        _lightmaps.Mark(first * (long)sizeof(GpuLightmapRect), copies.Length * (long)sizeof(GpuLightmapRect));
+        return first;
     }
 
     /// <summary>
-    /// Writes only the next copy's matrix and swim, and returns its index, for a pass whose shaders read nothing
-    /// else of a copy, as a shadow's don't. Where it stood last frame and its lightmap are left as they were, which
-    /// is whatever an earlier frame wrote there.
+    /// Writes only the next copies' matrices and swims, and returns where the first went, for a pass whose shaders read
+    /// nothing else of a copy, as a shadow's don't. Where they stood last frame and their lightmaps are left as they
+    /// were, which is whatever an earlier frame wrote there.
     /// </summary>
-    public int AddPlacing(in DrawItem draw)
+    public int AddPlacings(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<int> copies)
     {
-        if (Count >= Capacity)
+        if (Count + copies.Length > Capacity)
         {
             throw new InvalidOperationException($"This frame draws more than the {Capacity} copies it made room for.");
         }
 
-        var instance = new GpuInstance
+        int first = Count;
+        var models = _buffer.Items<GpuInstance>(first * (long)sizeof(GpuInstance), copies.Length);
+        for (int i = 0; i < copies.Length; i++)
         {
-            Model = draw.Transform,
-            Swim = new Vector4(draw.Swim.Amplitude, draw.Swim.BodyLength, draw.Swim.Phase, draw.Dither),
-        };
-        _buffer.Write(Count * (long)sizeof(GpuInstance), new ReadOnlySpan<GpuInstance>(in instance));
-        return Count++;
+            ref readonly var draw = ref draws[copies[i]];
+            models[i] = new GpuInstance
+            {
+                Model = draw.Transform,
+                Swim = new Vector4(draw.Swim.Amplitude, draw.Swim.BodyLength, draw.Swim.Phase, draw.Dither),
+            };
+        }
+
+        _buffer.Mark(first * (long)sizeof(GpuInstance), copies.Length * (long)sizeof(GpuInstance));
+        Count += copies.Length;
+        return first;
+    }
+
+    // The lightmap a copy reads: its chunk's when it is in a relit chunk, otherwise the space's, or none.
+    private GpuLightmapRect LightmapOf(in DrawItem draw, int index)
+    {
+        int chunk = Chunks is { } chunks ? chunks[index] : -1;
+        var rects = chunk >= 0 ? ChunkLightmaps?[chunk] : Lightmaps;
+        if (draw.BakeId == 0 || rects is null || !rects.TryGetValue(draw.BakeId, out var rect))
+        {
+            return GpuLightmapRect.None;
+        }
+
+        rect.Chunk = chunk;
+        return rect;
     }
 
     public void Dispose()
@@ -190,7 +213,7 @@ internal sealed unsafe class InstanceBuffer : IDisposable
         _lightmaps.Dispose();
     }
 
-    // Each copy's buffers, written as copies are added and each marked as it is written.
+    // Each copy's buffers, written a run of copies at a time and marked once per run.
     private static (CpuBuffer Models, CpuBuffer Previous, CpuBuffer Lightmaps) Create(GpuDevice gpu, int capacity) => (
         CpuBuffer.Create(gpu, (long)capacity * sizeof(GpuInstance), BufferUsage.Storage),
         CpuBuffer.Create(gpu, (long)capacity * sizeof(PreviousInstance), BufferUsage.Storage),

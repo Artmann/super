@@ -7,7 +7,8 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// Draws the scene round a few light probes a frame, each into the six faces of its own slot of
-/// <see cref="ProbeVolume.Faces"/>, in one multiview pass or a pass a face, through the GPU layer. Each surface is lit as
+/// <see cref="ProbeVolume.Faces"/>, in one multiview pass a probe or, without multiview, every face of the batch in one
+/// pass over <see cref="ProbeFaces.Atlas"/>, through the GPU layer. Each surface is lit as
 /// probe_light.glsl says, with the sun, the point and spot lights, the bounce the probes already
 /// hold and its own glow, and the alpha keeps its distance from the probe: negative where the probe
 /// saw the back of a one-sided surface. Everything is drawn two-sided, so a probe inside a wall can
@@ -46,7 +47,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
         _lights = new LitCaptureGroup(device, samplers, "probeSunShadow", environment: false);
         _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
-        _faces = new CubeCapture(resources, _pipelines);
+        _faces = new CubeCapture(resources, _pipelines, ProbeVolume.FaceSize);
 
         _pipelines.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
     }
@@ -101,23 +102,29 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
     /// <summary>
     /// Picks the draws each probe of this frame's batch will see, from <paramref name="positions"/>
-    /// and each probe's cascade <paramref name="spacings"/>, taking the probes in order until
+    /// and each probe's cascade <paramref name="spacings"/>, each model as simple as <paramref name="error"/> pixels of a
+    /// face allow (see <see cref="CubeCapture.Gather"/>), taking the probes in order until
     /// <paramref name="maxTriangles"/> is reached. The first probe is always taken. Returns how many
     /// probes it took, and how many instances <see cref="Record"/> will add, so the frame's instance
     /// buffer can be made big enough first.
     /// </summary>
     public (int Probes, int Instances) Prepare(
-        ReadOnlySpan<DrawItem> draws, List<PartDetail> details, ReadOnlySpan<Vector3> positions, ReadOnlySpan<float> spacings,
+        ReadOnlySpan<DrawItem> draws, List<PartDetail> details, ReadOnlySpan<Vector3> positions, ReadOnlySpan<float> spacings, float error,
         long maxTriangles = MaxTrianglesPerFrame)
     {
         _kept.Clear();
         _starts.Clear();
         _positions.Clear();
         long triangles = 0;
+        if (positions.Length > 0)
+        {
+            _faces.Gather(draws, details, error);
+        }
+
         for (int p = 0; p < positions.Length; p++)
         {
             int start = _kept.Count;
-            long probeTriangles = _faces.Keep(draws, details, positions[p], spacings[p] * ReachSpacings, _kept);
+            long probeTriangles = _faces.Keep(positions[p], spacings[p] * ReachSpacings, _kept);
             if (p > 0 && triangles + probeTriangles > maxTriangles)
             {
                 _kept.RemoveRange(start, _kept.Count - start);
@@ -145,24 +152,60 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             return;
         }
 
-        var (frame, lights) = (frameSet, _lights.Id);
+        var faces = volume.Faces!;
+        var clear = new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark);
         var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
+
+        // Without multiview every face goes into one pass over the atlas, a row a probe, and is copied to its layer after.
+        if (faces.Atlas is { } atlas)
+        {
+            BeginAtlas(list, atlas, new CubeShot(default, clear, frameSet, _lights.Id));
+        }
+
         for (int p = 0; p < probes; p++)
         {
-            int start = _starts[p];
-            int count = _starts[p + 1] - start;
-            var kept = order.AsSpan(0, count);
-            for (int i = 0; i < count; i++)
+            var kept = KeptBy(p, order);
+            var shot = new CubeShot(_positions[p], clear, frameSet, _lights.Id);
+            if (faces.Atlas is null)
             {
-                kept[i] = _kept[start + i];
+                _faces.Record(target, faces.Views(p), shot, scene, kept);
             }
+            else
+            {
+                _faces.RecordFaces(target, shot, scene, kept, p);
+            }
+        }
 
-            var shot = new CubeShot(_positions[p], new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark), frame, lights);
-            _faces.Record(target, volume.Faces!.Views(p), shot, scene, kept);
+        if (faces.Atlas is not null)
+        {
+            list.EndPass();
+            faces.CopyFromAtlas(list, probes);
         }
 
         System.Buffers.ArrayPool<int>.Shared.Return(order);
+    }
+
+    // Begins the one pass every face of the batch is drawn in, clearing the depth to the reversed-Z far plane.
+    private void BeginAtlas(CommandList list, FaceAtlas atlas, in CubeShot shot)
+    {
+        list.BeginRenderPass(
+            [new ColorTarget(atlas.ColorView, LoadOp.Clear, shot.Clear)],
+            new DepthTarget(atlas.DepthView, LoadOp.Clear, 0f, ReadOnly: false));
+        _faces.Start(list, shot);
+    }
+
+    // Copies the draws Prepare kept for probe p into the front of order, which the capture may reorder.
+    private Span<int> KeptBy(int probe, int[] order)
+    {
+        int start = _starts[probe];
+        var kept = order.AsSpan(0, _starts[probe + 1] - start);
+        for (int i = 0; i < kept.Length; i++)
+        {
+            kept[i] = _kept[start + i];
+        }
+
+        return kept;
     }
 
     public void Dispose()

@@ -14,10 +14,8 @@ internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
 {
     private readonly record struct Entry(GpuBuffer Buffer, nint Copy);
 
-    private readonly record struct Marked(int Id, long Offset, long Length);
-
     private readonly Dictionary<int, Entry> _entries = [];
-    private readonly List<Marked> _marked = [];
+    private readonly MarkedRanges _marked = new();
 
     /// <summary>Takes in a buffer the layer made in host-visible memory for <paramref name="id"/>.</summary>
     public void Add(int id, GpuBuffer buffer)
@@ -48,37 +46,20 @@ internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
             throw new ArgumentException($"{length} bytes at {offset} run past the end of a buffer of {entry.Buffer.Size}.", nameof(length));
         }
 
-        if (copied && length > 0 && !Extend(buffer.Value, offset, length))
+        if (copied)
         {
-            _marked.Add(new Marked(buffer.Value, offset, length));
+            _marked.Add(buffer.Value, offset, length);
         }
-    }
-
-    // Grows one of the last few ranges marked in the buffer when the new one starts inside it or just after it, so a
-    // writer that marks one item at a time, in a few buffers in turn, keeps a range for each rather than one per item.
-    private bool Extend(int id, long offset, long length)
-    {
-        for (int i = _marked.Count - 1; i >= Math.Max(0, _marked.Count - 4); i--)
-        {
-            var last = _marked[i];
-            if (last.Id == id && offset >= last.Offset && offset <= last.Offset + last.Length)
-            {
-                _marked[i] = last with { Length = Math.Max(last.Length, offset + length - last.Offset) };
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Copies the marked bytes into the mappings, ahead of the submit that reads them.</summary>
     public void Send()
     {
-        foreach (var marked in _marked)
+        foreach (var (id, offset, length) in _marked.Ranges)
         {
-            var entry = _entries[marked.Id];
-            new ReadOnlySpan<byte>((byte*)entry.Copy + marked.Offset, (int)marked.Length)
-                .CopyTo(new Span<byte>((byte*)entry.Buffer.Mapped + marked.Offset, (int)marked.Length));
+            var entry = _entries[id];
+            new ReadOnlySpan<byte>((byte*)entry.Copy + offset, (int)length)
+                .CopyTo(new Span<byte>((byte*)entry.Buffer.Mapped + offset, (int)length));
         }
 
         _marked.Clear();
@@ -92,7 +73,7 @@ internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
             NativeMemory.Free((void*)entry.Copy);
         }
 
-        _marked.RemoveAll(marked => marked.Id == id);
+        _marked.Remove(id);
     }
 
     public void Dispose()

@@ -138,7 +138,8 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
         float reach = 0.5f * coarsest.Spacing * new Vector3(coarsest.CountX, coarsest.CountY, coarsest.CountZ).Length();
         _sun!.Plan(inputs.ShadowSun, view.CameraPosition, reach, inputs.FrameNumber);
 
-        var (taken, captured) = _updatePass.Prepare(draws, sources.Scene.Details, Batch.Positions, Batch.Spacings, TrianglesPerFrame);
+        var (taken, captured) = _updatePass.Prepare(
+            draws, sources.Scene.Details, Batch.Positions, Batch.Spacings, inputs.DetailError, TrianglesPerFrame);
 
         // Probes past the frame's triangle budget stay as they are in the scheduler, so a later frame picks them.
         Batch.KeepFirst(taken);
@@ -227,6 +228,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
 
 /// <summary>
 /// What a frame's light probe plan takes besides the view: <see cref="RendererReflections.ProbeLightingKey"/>, the direction
-/// towards the sun that casts the frame's shadow, and the frame's number.
+/// towards the sun that casts the frame's shadow, the frame's number, and how many pixels of a probe's face a simpler
+/// model may stray by, 0 for every model whole.
 /// </summary>
-internal readonly record struct ProbePlanInputs(int LightingKey, Vector3? ShadowSun, long FrameNumber);
+internal readonly record struct ProbePlanInputs(int LightingKey, Vector3? ShadowSun, long FrameNumber, float DetailError);

@@ -52,7 +52,7 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
 
         _lights = new LitCaptureGroup(device, reads.Samplers, "captureSunShadow", environment: true, resources.Baked);
         _list = new SceneList(device, frame, resources, _lights.Layout, ProbeCapturePass.CaptureConstantsSize);
-        _faces = new CubeCapture(resources, _pipelines);
+        _faces = new CubeCapture(resources, _pipelines, ProbeCubes.FaceSize);
 
         _pipelines.Add(ProbeCapturePass.CapturePipelines(device, _list, ("reflection_capture.frag", GBuffer.HdrFormat), cull: true));
     }
@@ -80,7 +80,8 @@ internal sealed unsafe class ReflectionCapturePass : IDisposable
     {
         _planned = new PlannedCapture(probe.Position, view.Environment.Intensity);
         _kept.Clear();
-        _faces.Keep(draws, _scene.Details, probe.Position, Reach, _kept);
+        _faces.Gather(draws, _scene.Details);
+        _faces.Keep(probe.Position, Reach, _kept);
 
         var center = (probe.BoxMin + probe.BoxMax) * 0.5f;
         float radius = MathF.Max(Vector3.Distance(probe.BoxMin, probe.BoxMax) * 0.5f * SunShadowReach, 1f);

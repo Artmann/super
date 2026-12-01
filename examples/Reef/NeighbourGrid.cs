@@ -3,65 +3,99 @@ using System.Numerics;
 namespace Reef;
 
 /// <summary>
-/// A grid of cells over the reef, each listing the fish in it, so a fish finds its neighbours by looking only in its
-/// own cell and the cells round it. Its arrays are allocated once.
+/// A grid of cells over the reef that sorts the fish by cell, so a fish finds its neighbours by looking only in its own
+/// cell and the cells round it. Cells side by side along X sit next to each other in the order, so each row of cells a
+/// fish looks in is one unbroken run of fish, read straight through. Its arrays are allocated once.
 /// </summary>
 internal sealed class NeighbourGrid
 {
     /// <summary>How wide a cell is, in metres.</summary>
     public const float Cell = 5f;
 
+    /// <summary>
+    /// The most runs <see cref="RunsAround"/> gives for a reach of at most <see cref="Cell"/>. That's 3 rows of 3 layers,
+    /// 9 in all, but rounding can stretch a side to 4 cells for a fish just short of a cell's edge.
+    /// </summary>
+    public const int MostRuns = 16;
+
     private readonly float _radius;
     private readonly int _columns;
     private readonly int _layers;
-    private readonly int[] _nextInCell;
-    private readonly int[] _firstInCell;
+    private readonly int[] _cellOfFish;
+    private readonly int[] _cellStarts;
+    private readonly int[] _cursors;
+    private readonly int[] _order;
+    private int _fish;
 
     /// <summary>A grid over a reef <paramref name="radius"/> round its middle and <paramref name="height"/> high, for that many fish.</summary>
     public NeighbourGrid(float radius, float height, int fish)
     {
         _radius = radius;
-        _nextInCell = new int[fish];
         _columns = (int)(radius * 2f / Cell) + 3;
         _layers = (int)(height / Cell) + 3;
-        _firstInCell = new int[_columns * _columns * _layers];
+        _cellOfFish = new int[fish];
+        _order = new int[fish];
+        _cellStarts = new int[_columns * _columns * _layers + 1];
+        _cursors = new int[_cellStarts.Length];
     }
 
-    /// <summary>Empties every cell.</summary>
-    public void Clear() => Array.Fill(_firstInCell, -1);
+    /// <summary>
+    /// The fish in cell order, filled by <see cref="Sort"/>. Fish in the same cell keep the order they were added in, so
+    /// the order is the same every time for the same fish.
+    /// </summary>
+    public ReadOnlySpan<int> Order => _order.AsSpan(0, _fish);
 
-    /// <summary>Puts fish <paramref name="fish"/> in the cell at <paramref name="position"/>.</summary>
+    /// <summary>Empties every cell.</summary>
+    public void Clear()
+    {
+        Array.Clear(_cellStarts);
+        _fish = 0;
+    }
+
+    /// <summary>Puts fish <paramref name="fish"/> in the cell at <paramref name="position"/>. Fish are added as 0, 1, 2 and on.</summary>
     public void Add(int fish, Vector3 position)
     {
         int cell = CellOf(position);
-        _nextInCell[fish] = _firstInCell[cell];
-        _firstInCell[cell] = fish;
+        _cellOfFish[fish] = cell;
+        _cellStarts[cell + 1]++;
+        _fish = fish + 1;
     }
 
-    /// <summary>The first fish in <paramref name="cell"/>, or -1 when it's empty.</summary>
-    public int First(int cell) => _firstInCell[cell];
+    /// <summary>Puts the fish added since <see cref="Clear"/> in cell order, ready for <see cref="Order"/> and <see cref="RunsAround"/>.</summary>
+    public void Sort()
+    {
+        for (int cell = 1; cell < _cellStarts.Length; cell++)
+        {
+            _cellStarts[cell] += _cellStarts[cell - 1];
+        }
 
-    /// <summary>The fish after <paramref name="fish"/> in its cell, or -1 when it's the last.</summary>
-    public int Next(int fish) => _nextInCell[fish];
+        Array.Copy(_cellStarts, _cursors, _cellStarts.Length);
+        for (int fish = 0; fish < _fish; fish++)
+        {
+            _order[_cursors[_cellOfFish[fish]]++] = fish;
+        }
+    }
 
     /// <summary>
-    /// Fills <paramref name="cells"/> with the cell at <paramref name="position"/> and those round it, layer by layer,
-    /// row by row, and gives how many there are: up to 27.
+    /// Fills <paramref name="runs"/> with the places in <see cref="Order"/> of every fish in a cell that holds a point
+    /// within <paramref name="reach"/> of <paramref name="position"/>, one run for each row of cells, and gives how many
+    /// there are, up to <see cref="MostRuns"/> for a reach of at most <see cref="Cell"/>. A fish that sees half a cell
+    /// reads at most 4 runs, of at most 2 cells each.
     /// </summary>
-    public int CellsAround(Vector3 position, Span<int> cells)
+    public int RunsAround(Vector3 position, float reach, Span<Run> runs)
     {
         int count = 0;
-        int cellX = CellIndex(position.X + _radius);
-        int cellY = CellIndex(position.Y);
-        int cellZ = CellIndex(position.Z + _radius);
-        for (int y = Math.Max(cellY - 1, 0); y <= Math.Min(cellY + 1, _layers - 1); y++)
+        int lastY = Math.Min(CellIndex(position.Y + reach), _layers - 1);
+        int firstZ = Math.Max(CellIndex(position.Z + _radius - reach), 0);
+        int lastZ = Math.Min(CellIndex(position.Z + _radius + reach), _columns - 1);
+        int firstX = Math.Max(CellIndex(position.X + _radius - reach), 0);
+        int lastX = Math.Min(CellIndex(position.X + _radius + reach), _columns - 1);
+        for (int y = Math.Max(CellIndex(position.Y - reach), 0); y <= lastY; y++)
         {
-            for (int z = Math.Max(cellZ - 1, 0); z <= Math.Min(cellZ + 1, _columns - 1); z++)
+            for (int z = firstZ; z <= lastZ; z++)
             {
-                for (int x = Math.Max(cellX - 1, 0); x <= Math.Min(cellX + 1, _columns - 1); x++)
-                {
-                    cells[count++] = (y * _columns + z) * _columns + x;
-                }
+                int row = (y * _columns + z) * _columns;
+                runs[count++] = new Run(_cellStarts[row + firstX], _cellStarts[row + lastX + 1]);
             }
         }
 
@@ -73,4 +107,7 @@ internal sealed class NeighbourGrid
 
     // The first cell is a margin, so neighbours just outside the area are safe to reach.
     private static int CellIndex(float metres) => Math.Max((int)(metres / Cell) + 1, 0);
+
+    /// <summary>The fish from place <see cref="Start"/> in <see cref="Order"/> up to, but not including, <see cref="End"/>.</summary>
+    public readonly record struct Run(int Start, int End);
 }
