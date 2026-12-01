@@ -11,6 +11,8 @@ internal sealed record WebExamplesOptions
 
           --only A,B       Publishes only these examples. The others already published stay in the gallery.
           --aot            Compiles ahead of time: faster frames, but several minutes an example.
+          --own-trim       Trims each example by itself, as dotnet publish does, so each page is as small as it
+                           ships. Slower: by default they are trimmed together, which keeps what any of them uses.
           --no-pictures    Skips the desktop screenshot each card shows.
           --no-serve       Stops once the gallery is written, without serving it.
           serve            Serves what was published before, without publishing anything.
@@ -21,6 +23,9 @@ internal sealed record WebExamplesOptions
 
     /// <summary>Whether the publish compiles to WebAssembly ahead of time.</summary>
     public bool Aot { get; init; }
+
+    /// <summary>Whether each example is trimmed by itself rather than all of them together.</summary>
+    public bool OwnTrim { get; init; }
 
     /// <summary>Whether each example gets a desktop screenshot for its card.</summary>
     public bool Pictures { get; init; } = true;
@@ -40,21 +45,34 @@ internal sealed record WebExamplesOptions
         var options = new WebExamplesOptions();
         for (int i = 0; i < args.Count; i++)
         {
-            options = args[i] switch
+            if (args[i] == "--only")
             {
-                "--only" when i + 1 < args.Count => options with { Only = SplitNames(args[++i]) },
-                "--only" => throw new ArgumentException("--only needs the examples' names, such as --only Hamlet,Reef."),
-                "--aot" => options with { Aot = true },
-                "--no-pictures" => options with { Pictures = false },
-                "--no-serve" => options with { Serve = false },
-                "serve" => options with { Publish = false, Serve = true },
-                "-h" or "--help" => options with { Help = true },
-                var other => throw new ArgumentException($"Unknown argument '{other}'. Run with --help for the options."),
-            };
+                if (i + 1 == args.Count)
+                {
+                    throw new ArgumentException("--only needs the examples' names, such as --only Hamlet,Reef.");
+                }
+
+                options = options with { Only = SplitNames(args[++i]) };
+            }
+            else
+            {
+                options = WithFlag(options, args[i]);
+            }
         }
 
         return options;
     }
+
+    private static WebExamplesOptions WithFlag(WebExamplesOptions options, string flag) => flag switch
+    {
+        "--aot" => options with { Aot = true },
+        "--own-trim" => options with { OwnTrim = true },
+        "--no-pictures" => options with { Pictures = false },
+        "--no-serve" => options with { Serve = false },
+        "serve" => options with { Publish = false, Serve = true },
+        "-h" or "--help" => options with { Help = true },
+        _ => throw new ArgumentException($"Unknown argument '{flag}'. Run with --help for the options."),
+    };
 
     private static string[] SplitNames(string names) =>
         names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

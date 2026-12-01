@@ -9,8 +9,10 @@ internal sealed record Example(string Name, string Project, string Description);
 internal static partial class ExampleList
 {
     /// <summary>
-    /// Every folder in <c>examples</c> with a project of its own name, such as <c>examples/Reef/Reef.csproj</c>. They
-    /// come in the README's order, which goes from the simplest up, and any the README doesn't list come last.
+    /// Every folder in <c>examples</c> with a project of its own name, such as <c>examples/Reef/Reef.csproj</c>, that
+    /// imports <c>Super.targets</c>, which is what makes a page for the browser. One that doesn't, such as ComputeGrid,
+    /// would build for the browser for a minute and make no page. They come in the README's order, which goes from the
+    /// simplest up, and any the README doesn't list come last.
     /// </summary>
     public static IReadOnlyList<Example> Find(string root)
     {
@@ -19,7 +21,7 @@ internal static partial class ExampleList
         var order = described.Keys.ToList();
         return Directory.GetDirectories(Path.Combine(root, "examples"))
             .Select(folder => (Name: Path.GetFileName(folder), Project: Path.Combine(folder, Path.GetFileName(folder) + ".csproj")))
-            .Where(example => File.Exists(example.Project))
+            .Where(example => File.Exists(example.Project) && File.ReadAllText(example.Project).Contains("Super.targets", StringComparison.OrdinalIgnoreCase))
             .Select(example => new Example(example.Name, example.Project, described.GetValueOrDefault(example.Name, "")))
             .OrderBy(example => order.IndexOf(example.Name) is var at and >= 0 ? at : int.MaxValue)
             .ThenBy(example => example.Name, StringComparer.Ordinal)

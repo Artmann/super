@@ -5,10 +5,11 @@ public class WebExamplesOptionsTests
     [Fact]
     public void Parse_reads_every_option()
     {
-        var options = WebExamplesOptions.Parse(["--only", "Hamlet, Reef", "--aot", "--no-pictures", "--no-serve"]);
+        var options = WebExamplesOptions.Parse(["--only", "Hamlet, Reef", "--aot", "--own-trim", "--no-pictures", "--no-serve"]);
 
         Assert.Equal(["Hamlet", "Reef"], options.Only);
         Assert.True(options.Aot);
+        Assert.True(options.OwnTrim);
         Assert.False(options.Pictures);
         Assert.True(options.Publish);
         Assert.False(options.Serve);
@@ -21,6 +22,7 @@ public class WebExamplesOptionsTests
 
         Assert.Empty(options.Only);
         Assert.False(options.Aot);
+        Assert.False(options.OwnTrim);
         Assert.True(options.Pictures);
         Assert.True(options.Publish);
         Assert.True(options.Serve);

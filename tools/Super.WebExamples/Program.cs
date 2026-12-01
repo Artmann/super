@@ -29,6 +29,7 @@ if (root is null)
 var gallery = Path.Combine(root, "publish", "examples");
 var examples = ExampleList.Find(root);
 var failed = new List<string>();
+Func<Task>? takePictures = null;
 if (options.Publish)
 {
     var unknown = options.Only.Where(name => examples.All(example => example.Name != name)).ToList();
@@ -48,9 +49,16 @@ if (options.Publish)
 
     if (options.Pictures && published.Count > 0)
     {
-        timer.Restart();
-        await publisher.TakePictures(published);
-        Console.WriteLine($"Pictures done in {timer.Elapsed.TotalSeconds:0} s");
+        takePictures = async () =>
+        {
+            var pictureTimer = Stopwatch.StartNew();
+            if (await publisher.TakePictures(published))
+            {
+                Gallery.Write(gallery, examples);
+                var reload = options.Serve ? "; reload the gallery to see them" : "";
+                Console.WriteLine($"Pictures done in {pictureTimer.Elapsed.TotalSeconds:0} s{reload}");
+            }
+        };
     }
 }
 
@@ -66,7 +74,18 @@ if (options.Serve)
     var (app, url) = await GalleryServer.Start(gallery);
     Console.WriteLine($"Serving the gallery at {url}. Press Ctrl+C to stop.");
     Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    // The games can be played while the cards' pictures are taken, which takes a minute or more after an engine
+    // change. A card keeps its old picture until the new one is done; a reload shows the new ones.
+    if (takePictures is not null)
+    {
+        await takePictures();
+    }
+
     await app.WaitForShutdownAsync();
+}
+else if (takePictures is not null)
+{
+    await takePictures();
 }
 
 return failed.Count == 0 ? 0 : 1;

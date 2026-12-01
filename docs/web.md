@@ -81,6 +81,9 @@ plays them, and serves it:
 dotnet run -c Release --project tools/Super.WebExamples
 ```
 
+An example is one of the folders in `examples` whose project imports `Super.targets`, which is what
+makes its page. ComputeGrid doesn't, so it isn't published.
+
 Each example goes to `publish/examples/<Name>/`, and `publish/examples/index.html` shows a card for
 each: a picture taken on the desktop, the name and the line about it from the README's table of
 examples. A card opens the game in the page, with buttons to the next and the previous one and a
@@ -96,6 +99,7 @@ dotnet run -c Release --project tools/Super.WebExamples -- serve
 | --- | --- |
 | `--only Hamlet,Reef` | Publishes only these. The ones published before stay in the gallery |
 | `--aot` | Compiles ahead of time, for faster frames, at several minutes an example |
+| `--own-trim` | Trims each example by itself, as `dotnet publish` does, so each page is as small as it ships. Slower |
 | `--no-pictures` | Skips the pictures, which run each example on the desktop for a moment |
 | `--no-serve` | Stops once the gallery is written, without serving it |
 | `serve` | Serves the gallery without publishing |
@@ -104,16 +108,31 @@ One MSBuild run publishes the examples side by side, so the engine builds once f
 builds in `publish/browser-build`, apart from each project's `bin` and `obj`, so a desktop build
 doesn't make it build the engine again. The first run fills that folder and takes about seven
 minutes for every example. After that, a run with nothing changed takes about half a minute, and a
-run after a change to the engine about three, nearly all of it trimming each example's code. Each
-page is linked into the gallery rather than copied, and a file that didn't change is left alone.
+run after a change to the engine about one. A change to
+the code that unwraps lightmaps, in `src/Rendition/Lightmaps`, takes longer once, as every model is
+unwrapped again when it's cooked. Each page is linked into the gallery rather than copied, and a
+file that didn't change is left alone.
+
+The examples are trimmed together, in one run of the trimmer, which keeps the code that any of
+them uses. Trimming each one by itself spends most of its time on the framework and the engine they
+all share, about 90 seconds of an engine change against 11 for one run. Each page comes out about 6%
+bigger than it would ship, since it keeps code only the other examples use. `--own-trim` trims each
+by itself, to see a page at the size it ships. The shared trim lives in
+`tools/Super.WebExamples/SharedTrim.targets`, and it needs every example to trim with the same
+settings; the build stops and names the example that differs.
 
 A card's picture is taken again only when the example's published page changed since it was taken,
-a few at a time. The pictures run the built game itself with `--no-validate`, since validation
-about doubles how long a shot takes. Delete `publish/examples/pictures` to take them all again.
+a few at a time. That is every picture after a change to the engine, which takes a minute or more,
+so the gallery is served first and the pictures are taken while you play. A card keeps its old
+picture until the new one is done, and a reload shows the new ones. The pictures run the built
+game itself with `--no-validate`, since validation about doubles how long a shot takes. Delete
+`publish/examples/pictures` to take them all again.
 
-An example that doesn't publish is left out of the gallery, and what dotnet said about it is in
-`publish/examples/logs/<Name>.log`. The whole run's output is in `publish.log` beside it, and the
-desktop build for the pictures in `desktop.log`.
+An example that doesn't publish is left out of the gallery. The command prints its errors, and what
+dotnet said about it is in `publish/examples/logs/<Name>.log`. The whole run's output is in
+`publish.log` beside it, and the desktop build for the pictures in `desktop.log`. Cannonball and
+Skylark use physics, so they need Jolt built for WebAssembly first, with
+`third_party/joltc/build.ps1`.
 
 ## Putting it online
 

@@ -30,10 +30,10 @@ public class ExampleListTests
     {
         using var root = new TempFolder();
         root.Write("README.md", Readme);
-        root.Write("examples/Anvil/Anvil.csproj", "<Project />");
-        root.Write("examples/Cove/Cove.csproj", "<Project />");
-        root.Write("examples/Zinc/Zinc.csproj", "<Project />");
-        root.Write("examples/Bell/Bell.csproj", "<Project />");
+        root.Write("examples/Anvil/Anvil.csproj", Game);
+        root.Write("examples/Cove/Cove.csproj", Game);
+        root.Write("examples/Zinc/Zinc.csproj", Game);
+        root.Write("examples/Bell/Bell.csproj", Game);
         root.Write("examples/Shared/Flicker.cs", "");
 
         var examples = ExampleList.Find(root.Path);
@@ -43,4 +43,27 @@ public class ExampleListTests
         Assert.Equal("", examples[2].Description);
         Assert.Equal(Path.Combine(root.Path, "examples", "Cove", "Cove.csproj"), examples[0].Project);
     }
+
+    [Fact]
+    public void Find_leaves_out_projects_that_dont_import_Super_targets()
+    {
+        using var root = new TempFolder();
+        root.Write("examples/Cove/Cove.csproj", Game);
+        root.Write("examples/Grid/Grid.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <Import Project="..\..\src\Shaders.targets" />
+            </Project>
+            """);
+
+        var examples = ExampleList.Find(root.Path);
+
+        Assert.Equal(["Cove"], examples.Select(example => example.Name));
+    }
+
+    /// <summary>A game's project, which builds a page for the browser through Super.targets.</summary>
+    private const string Game = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <Import Project="..\..\src\Super.Build\Super.targets" />
+        </Project>
+        """;
 }
