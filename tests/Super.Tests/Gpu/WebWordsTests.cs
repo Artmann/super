@@ -62,6 +62,43 @@ public class WebWordsTests
     }
 
     [Fact]
+    public void Draws_that_change_nothing_resolve_no_groups_and_a_changed_group_is_sent_at_the_next_draw()
+    {
+        int resolved = 0;
+        var words = new WebWords(
+            pipeline => 0b11,
+            (pipeline, group, bindGroup) =>
+            {
+                resolved++;
+                return pipeline * 100 + group * 10 + bindGroup;
+            });
+        var list = new CommandList();
+        list.BeginRenderPass([], null);
+        list.SetBindGroup(0, new BindGroupId(5));
+        list.SetBindGroup(1, new BindGroupId(6));
+        list.SetPipeline(new PipelineId(First));
+        list.Draw(3, 1, 0, 0);
+        list.SetPipeline(new PipelineId(First));
+        list.SetBindGroup(1, new BindGroupId(6));
+        list.Draw(3, 1, 0, 0);
+        list.Draw(3, 1, 0, 0);
+        list.SetBindGroup(0, new BindGroupId(7));
+        list.Draw(3, 1, 0, 0);
+        list.EndPass();
+
+        var sent = Sent(words.Rewrite(list.Words));
+
+        // Two groups for the first draw, and two again for the last, after group 0 changed.
+        Assert.Equal(4, resolved);
+        Assert.Equal(
+            [
+                "BeginRenderPass", "SetPipeline 1", "SetBindGroup 0 105", "SetBindGroup 1 116", "Draw",
+                "SetPipeline 1", "Draw", "Draw", "SetBindGroup 0 107", "Draw", "EndPass",
+            ],
+            sent);
+    }
+
+    [Fact]
     public void A_draw_without_a_group_its_pipeline_reads_is_named()
     {
         var list = new CommandList();

@@ -12,7 +12,7 @@ internal sealed class WebBuffers(Func<int> nextId)
 {
     private readonly Dictionary<int, BufferDescription> _made = [];
     private readonly Dictionary<int, byte[]> _copies = [];
-    private readonly List<(int Buffer, long Offset, long Length)> _marked = [];
+    private readonly MarkedRanges _marked = new();
     private readonly HashSet<int> _reading = [];
 
     public BufferId Create(in BufferDescription description)
@@ -65,13 +65,13 @@ internal sealed class WebBuffers(Func<int> nextId)
         }
 
         CheckRange(Made(buffer), offset, length);
-        _marked.Add((buffer.Value, offset, length));
+        _marked.Add(buffer.Value, offset, length);
     }
 
     /// <summary>Sends the bytes marked written since the last push, as they stand now, ahead of the next submit.</summary>
     public void Push()
     {
-        foreach (var (buffer, offset, length) in _marked)
+        foreach (var (buffer, offset, length) in _marked.Ranges)
         {
             WebCalls.WriteBuffer(buffer, offset, _copies[buffer].AsSpan((int)offset, (int)length));
         }
@@ -108,7 +108,7 @@ internal sealed class WebBuffers(Func<int> nextId)
     }
 
     /// <summary>Drops the marked writes still waiting for <paramref name="buffer"/>.</summary>
-    public void Drop(BufferId buffer) => _marked.RemoveAll(mark => mark.Buffer == buffer.Value);
+    public void Drop(BufferId buffer) => _marked.Remove(buffer.Value);
 
     public void Destroy(BufferId buffer)
     {

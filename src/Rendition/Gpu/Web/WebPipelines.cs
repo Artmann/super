@@ -24,7 +24,8 @@ internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)
     private readonly Dictionary<int, WebShader> _shaders = [];
     private readonly Dictionary<int, WebPipeline> _pipelines = [];
     private readonly Dictionary<int, Bind[]> _bindGroups = [];
-    private readonly Dictionary<(int Pipeline, int Group, int BindGroup), int> _made = [];
+    // Keyed by MadeKey, one long rather than a tuple: an AOT build looks a tuple key up through slow shared generic code.
+    private readonly Dictionary<long, int> _made = [];
 
     public ShaderId CreateShader(string name)
     {
@@ -95,7 +96,8 @@ internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)
     /// <summary>The WebGPU group bind group <paramref name="bindGroup"/> is at <paramref name="group"/> of <paramref name="pipeline"/>, made the first time it is asked for.</summary>
     public int Resolve(int pipeline, int group, int bindGroup)
     {
-        if (_made.TryGetValue((pipeline, group, bindGroup), out int made))
+        long key = MadeKey(pipeline, group, bindGroup);
+        if (_made.TryGetValue(key, out int made))
         {
             return made;
         }
@@ -110,24 +112,39 @@ internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)
 
         int id = nextId();
         WebCalls.CreateBindGroup(id, pipeline, group, words);
-        _made[(pipeline, group, bindGroup)] = id;
+        _made[key] = id;
         return id;
     }
 
     public void Destroy(PipelineId pipeline)
     {
-        Forget(made => made.Pipeline == pipeline.Value);
+        Forget(key => (int)(key >> 32) == pipeline.Value);
         _pipelines.Remove(pipeline.Value);
         WebCalls.DestroyPipeline(pipeline.Value);
     }
 
     public void Destroy(BindGroupId bindGroup)
     {
-        Forget(made => made.BindGroup == bindGroup.Value);
+        Forget(key => (int)(key >> 3 & BindGroupMask) == bindGroup.Value);
         _bindGroups.Remove(bindGroup.Value);
     }
 
-    private void Forget(Func<(int Pipeline, int Group, int BindGroup), bool> which)
+    private const int Groups = 8;
+    private const long BindGroupMask = (1L << 29) - 1;
+
+    // The pipeline in the top 32 bits, then the bind group in 29 and the group in 3. Ids count up from 1, so a bind group
+    // id wouldn't reach 2^29 until half a billion things had been made.
+    private static long MadeKey(int pipeline, int group, int bindGroup)
+    {
+        if ((uint)group >= Groups || bindGroup > BindGroupMask)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bindGroup), $"Group {group} of bind group {bindGroup} doesn't fit a key.");
+        }
+
+        return (long)pipeline << 32 | (long)bindGroup << 3 | (long)group;
+    }
+
+    private void Forget(Func<long, bool> which)
     {
         foreach (var key in _made.Keys.Where(which).ToList())
         {

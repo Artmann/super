@@ -98,7 +98,8 @@ internal sealed class SceneLighting
     {
         var switches = _stores.Switches;
         return LightProbes.Plan(view, draws, switches.DrawnLocalLights(view),
-            new ProbePlanInputs(RendererReflections.ProbeLightingKey(view, EnvironmentSky.Version, switches.Off), switches.ShadowSun(view), frameNumber));
+            new ProbePlanInputs(RendererReflections.ProbeLightingKey(view, EnvironmentSky.Version, switches.Off), switches.ShadowSun(view), frameNumber,
+                switches.DetailError(CubeCapture.DetailError, _stores.Settings.MeshDetailScale)));
     }
 
     /// <summary>Frees the shadow maps, the probes, the fog, the clouds, the mirror, the capture and the sky.</summary>

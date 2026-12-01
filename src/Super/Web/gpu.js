@@ -380,9 +380,15 @@ function empty() {
   return emptyGroup;
 }
 
+// Each kind's is kept, rather than looked up by its JSON at every draw that picks a pipeline.
+const constantsLayouts = {};
 function constantsLayout(kind) {
-  const visibility = kind === 'render' ? GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT : GPUShaderStage.COMPUTE;
-  return layoutOf([{ binding: 0, visibility, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 0 } }]);
+  if (!constantsLayouts[kind]) {
+    const visibility = kind === 'render' ? GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT : GPUShaderStage.COMPUTE;
+    constantsLayouts[kind] = layoutOf([{ binding: 0, visibility, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 0 } }]);
+  }
+
+  return constantsLayouts[kind];
 }
 
 // The ring of constant blocks, in segments of ringSize bytes, each with its group for each kind of pipeline.
@@ -558,6 +564,7 @@ class Player {
 
   // A pass starts with nothing set on it. The pipeline and groups asked for carry over, as they do on Vulkan.
   reset() {
+    this.changed = true;
     this.chosen = null;
     this.bound = [null, null, null, null];
     this.constantsBound = false;
@@ -602,9 +609,20 @@ class Player {
     this.reset();
   }
 
-  // Sets the pipeline for the groups set now, those groups, and the constants, before a draw or dispatch.
+  // Sets the pipeline for the groups set now, those groups, and the constants, before a draw or dispatch. Most draws
+  // change neither the pipeline nor its groups since the last, only the constants, so they skip picking the variant.
   prepare() {
+    if (!this.changed) {
+      if (this.prepared.constants) {
+        this.bindConstants(this.prepared.kind);
+      }
+
+      return;
+    }
+
     const pipeline = pipelines.get(this.pipeline);
+    this.prepared = pipeline;
+    this.changed = false;
     const made = variant(pipeline, this.set);
     if (made !== this.chosen) {
       this.pass.setPipeline(made);
@@ -669,10 +687,18 @@ class Player {
         this.pass = null;
         return 1;
       case Command.SetPipeline:
-        this.pipeline = words[at + 1];
+        if (this.pipeline !== words[at + 1]) {
+          this.pipeline = words[at + 1];
+          this.changed = true;
+        }
+
         return 2;
       case Command.SetBindGroup:
-        this.set[words[at + 1]] = words[at + 2];
+        if (this.set[words[at + 1]] !== words[at + 2]) {
+          this.set[words[at + 1]] = words[at + 2];
+          this.changed = true;
+        }
+
         return 3;
       case Command.SetVertexBuffer:
         this.pass.setVertexBuffer(words[at + 1], buffers.get(words[at + 2]).buffer, words[at + 3]);

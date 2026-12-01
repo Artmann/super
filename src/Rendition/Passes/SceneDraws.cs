@@ -254,8 +254,8 @@ internal static unsafe class SceneDraws
         // They go in drawing order, so a batch's copies start as far into them as the batch is into the order. A
         // shadow's shaders read only where a copy stands, so that's all a shadow writes.
         int firstCopy = options.Pass == ScenePass.Shadow
-            ? AddPlacings(draws, order, geometry.Instances)
-            : AddCopies(draws, order, geometry.Instances);
+            ? geometry.Instances.AddPlacings(draws, order)
+            : geometry.Instances.AddCopies(draws, order);
 
         var ready = new ReadyBatches
         {
@@ -348,30 +348,6 @@ internal static unsafe class SceneDraws
         return (flags & MaterialFlags.TwoSided) != 0 ? variants.TwoSided : variants.Culled;
     }
 
-    // Writes each copy's own matrix and swim into the instance buffer, and returns where the first went.
-    private static int AddCopies(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<int> copies, InstanceBuffer instances)
-    {
-        int first = instances.Count;
-        foreach (int index in copies)
-        {
-            instances.Add(draws[index], index);
-        }
-
-        return first;
-    }
-
-    // Writes only where each copy stands and how it swims, and returns where the first went.
-    private static int AddPlacings(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<int> copies, InstanceBuffer instances)
-    {
-        int first = instances.Count;
-        foreach (int index in copies)
-        {
-            instances.AddPlacing(draws[index]);
-        }
-
-        return first;
-    }
-
     /// <summary>
     /// Whether a material leaves some of its pixels out, by a cutoff, a dithered fade or glass's dithered shadow, so
     /// its fragment shader has to run before a pixel's depth is known. The rest draw with the solid pipelines.
@@ -410,7 +386,7 @@ internal static unsafe class SceneDraws
         ref readonly var draw = ref copies.Draws[copies.Indices[0]];
         var to = new Recorder(target, copies.Meshes) { Bound = bound };
         var pipeline = PipelineFor(draw, pipelines.Shaded, pipelines.Resources, pipelines.Solids);
-        int first = writtenAt >= 0 ? writtenAt : AddCopies(copies.Draws, copies.Indices, copies.Instances);
+        int first = writtenAt >= 0 ? writtenAt : copies.Instances.AddCopies(copies.Draws, copies.Indices);
         to.Issue(pipeline, draw, copies.Indices.Length, first, constants);
         bound = to.Bound;
         return first;

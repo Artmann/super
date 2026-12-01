@@ -26,11 +26,12 @@ internal sealed class Boids
     private readonly SchoolTargets _targets;
     private readonly ReefBounds _bounds;
     private readonly NeighbourGrid _grid;
-    private readonly Vector3[] _positions;
-    private readonly Vector3[] _velocities;
     private readonly Vector3[] _pushes;
-    private readonly int[] _schools;
     private readonly int[] _species;
+
+    // The fish as the query gives them, then laid out in the grid's order.
+    private readonly Neighbour[] _fish;
+    private readonly Neighbour[] _near;
     private readonly Action<int> _steerBatch;
     private int _fishThisTick;
 
@@ -42,11 +43,10 @@ internal sealed class Boids
         _bounds = new ReefBounds(settings);
 
         int fish = settings.Species.Sum(species => species.Count);
-        _positions = new Vector3[fish];
-        _velocities = new Vector3[fish];
         _pushes = new Vector3[fish];
-        _schools = new int[fish];
         _species = new int[fish];
+        _fish = new Neighbour[fish];
+        _near = new Neighbour[fish];
         _grid = new NeighbourGrid(settings.Radius, settings.SurfaceHeight, fish);
         _steerBatch = SteerBatch;
     }
@@ -61,19 +61,27 @@ internal sealed class Boids
         MoveFish(seconds);
     }
 
-    /// <summary>Copies every fish into the arrays the steering reads, and into the grid, and gives how many there are.</summary>
+    /// <summary>
+    /// Copies every fish into the arrays the steering reads and into the grid, then lays them out in the grid's order so a
+    /// fish reads its neighbours side by side, and gives how many there are.
+    /// </summary>
     private int Gather()
     {
         _grid.Clear();
         int count = 0;
         foreach (var row in _world.Query<Transform, Velocity, Fish>())
         {
-            _positions[count] = row.First.Position;
-            _velocities[count] = row.Second.Value;
-            _schools[count] = row.Third.School;
+            _fish[count] = new Neighbour(row.First.Position, row.Second.Value, row.Third.School);
             _species[count] = row.Third.Species;
             _grid.Add(count, row.First.Position);
             count++;
+        }
+
+        _grid.Sort();
+        var order = _grid.Order;
+        for (int place = 0; place < order.Length; place++)
+        {
+            _near[place] = _fish[order[place]];
         }
 
         return count;
@@ -105,55 +113,63 @@ internal sealed class Boids
         }
     }
 
+    // Batches go through the fish in the grid's order, so the fish in a batch look at much the same neighbours.
     private void SteerBatch(int batch)
     {
+        var order = _grid.Order;
         int end = Math.Min((batch + 1) * FishPerBatch, _fishThisTick);
-        for (int fish = batch * FishPerBatch; fish < end; fish++)
+        for (int place = batch * FishPerBatch; place < end; place++)
         {
-            _pushes[fish] = Steer(fish, _settings.Species[_species[fish]]);
+            int fish = order[place];
+            _pushes[fish] = Steer(place, _settings.Species[_species[fish]]);
         }
     }
 
-    private Vector3 Steer(int fish, Species species)
+    private Vector3 Steer(int place, Species species)
     {
-        var position = _positions[fish];
-        var flock = Look(fish, species);
+        ref readonly var self = ref _near[place];
+        var flock = Look(place, species);
 
         var push = flock.Away * SeparationWeight;
         if (flock.Schoolmates > 0)
         {
-            push += (flock.Heading / flock.Schoolmates - _velocities[fish]) * AlignmentWeight;
-            push += (flock.Middle / flock.Schoolmates - position) * CohesionWeight;
+            push += (flock.Heading / flock.Schoolmates - self.Velocity) * AlignmentWeight;
+            push += (flock.Middle / flock.Schoolmates - self.Position) * CohesionWeight;
         }
 
-        push += _targets.Toward(_schools[fish], position) * species.MaxSpeed * TargetWeight;
-        return push + _bounds.AvoidEdges(position);
+        push += _targets.Toward(self.School, self.Position) * species.MaxSpeed * TargetWeight;
+        return push + _bounds.AvoidEdges(self.Position);
     }
 
-    /// <summary>What a fish sees of the others in its cell and the cells round it, up to <see cref="MaxNeighbours"/>.</summary>
-    private Flock Look(int fish, Species species)
+    /// <summary>
+    /// What the fish at <paramref name="place"/> in the grid's order sees of the others in the cells its sight reaches, up
+    /// to <see cref="MaxNeighbours"/>. Cells beyond its sight hold no fish it could see, so leaving them out changes
+    /// nothing but the time.
+    /// </summary>
+    private Flock Look(int place, Species species)
     {
         var flock = new Flock();
-        Span<int> cells = stackalloc int[27];
-        int count = _grid.CellsAround(_positions[fish], cells);
-        for (int i = 0; i < count; i++)
+        Span<NeighbourGrid.Run> runs = stackalloc NeighbourGrid.Run[NeighbourGrid.MostRuns];
+        int count = _grid.RunsAround(_near[place].Position, species.Sight, runs);
+        for (int i = 0; i < count && flock.Seen < MaxNeighbours; i++)
         {
-            LookInCell(fish, cells[i], species, ref flock);
+            LookInRun(place, runs[i], species, ref flock);
         }
 
         return flock;
     }
 
-    private void LookInCell(int fish, int cell, Species species, ref Flock flock)
+    private void LookInRun(int place, NeighbourGrid.Run run, Species species, ref Flock flock)
     {
-        var position = _positions[fish];
+        ref readonly var self = ref _near[place];
         float sightSquared = species.Sight * species.Sight;
         float personalSquared = species.Personal * species.Personal;
-        for (int other = _grid.First(cell); other >= 0 && flock.Seen < MaxNeighbours; other = _grid.Next(other))
+        for (int other = run.Start; other < run.End && flock.Seen < MaxNeighbours; other++)
         {
-            var offset = position - _positions[other];
+            ref readonly var near = ref _near[other];
+            var offset = self.Position - near.Position;
             float squared = offset.LengthSquared();
-            if (other == fish || squared >= sightSquared || squared == 0f)
+            if (other == place || squared >= sightSquared || squared == 0f)
             {
                 continue;
             }
@@ -164,14 +180,17 @@ internal sealed class Boids
                 flock.Away += offset / squared;
             }
 
-            if (_schools[other] == _schools[fish])
+            if (near.School == self.School)
             {
-                flock.Heading += _velocities[other];
-                flock.Middle += _positions[other];
+                flock.Heading += near.Velocity;
+                flock.Middle += near.Position;
                 flock.Schoolmates++;
             }
         }
     }
+
+    /// <summary>A fish as its neighbours see it, kept in the grid's order.</summary>
+    private readonly record struct Neighbour(Vector3 Position, Vector3 Velocity, int School);
 
     /// <summary>The sums a fish steers by: away from those too close, and towards its schoolmates' heading and middle.</summary>
     private struct Flock

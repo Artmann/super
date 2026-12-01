@@ -363,6 +363,14 @@ fell from about 18 ms to about 2.5 ms a frame, and a frame shows about 17 ms aft
 instead of 130 ms. What is left is the renderer's own C# under the WebAssembly interpreter, about
 16 ms a frame without AOT, which an AOT build should shorten.
 
+Reef, a busier scene with a few hundred fish, plays at about 45 fps in an AOT build in a
+headless Chrome on an idle machine, at the default graphics quality. Most of a frame there is
+the light probes: a frame draws 32 of them, six faces each, and on WebGPU, which has no
+multiview, all those faces are drawn into one atlas in a single pass rather than one pass a face.
+Each probe draws far-off models at their simplest version, since a face is only 16 pixels across.
+A lower `ProbeQuality` draws fewer a frame and plays faster. A game or another tab using the GPU
+or the CPU slows it down a lot, as the browser draws every tab with the same GPU.
+
 ## What doesn't work yet
 
 Game-defined compute dispatches are available on Vulkan. The browser skips them.
