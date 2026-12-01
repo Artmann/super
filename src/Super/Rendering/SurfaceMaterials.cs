@@ -28,5 +28,6 @@ internal static class SurfaceMaterials
         | (surface.Foliage is not null ? MaterialFlags.Foliage | MaterialFlags.TwoSided : 0)
         | (surface.Occlusion is { OnUv2: true } ? MaterialFlags.OcclusionOnUv2 : 0)
         | (surface.Features.HasFlag(SurfaceFeatures.Outline) ? MaterialFlags.Outline : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0);
+        | (surface.Features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0)
+        | (surface.Features.HasFlag(SurfaceFeatures.ReflectionSource) ? MaterialFlags.ReflectionSource : 0);
 }

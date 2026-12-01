@@ -47,6 +47,7 @@ const uint MATERIAL_DITHERED = 32u;
 const uint MATERIAL_PUDDLES = 64u;
 const uint MATERIAL_OCCLUSION_UV2 = 128u;
 const uint MATERIAL_OUTLINE = 256u;
+const uint MATERIAL_REFLECTION_SOURCE = 1024u;
 // Set from Material.Toon, not from MaterialFlags: ResourceTable.ToonFlag.
 const uint MATERIAL_TOON = 65536u;
 

@@ -21,6 +21,7 @@ layout(location = 2) out vec4 outEmissiveClearcoat;
 layout(location = 3) out vec2 outMotion;
 layout(location = 4) out vec4 outBaked;
 layout(location = 5) out vec4 outShadowMask;
+layout(location = 6) out float outReflectionSource;
 
 // A blade's roughness, from the smoothest to the roughest: a little sheen, never a glint.
 const vec2 GRASS_ROUGHNESS = vec2(0.5, 0.7);
@@ -64,4 +65,5 @@ void main() {
     outEmissiveClearcoat = vec4(0.0, 0.0, 0.0, foliageChannel(kind.base.a));
     outBaked = vec4(0.0);
     outShadowMask = vec4(1.0);
+    outReflectionSource = 0.0;
 }

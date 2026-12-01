@@ -3159,7 +3159,7 @@ For a custom blended surface, create `Shaders/water.transparent.frag`, include
 `transparent_surface.glsl`, and call `writeTransparent(linearColor, opacity, unlit)`.
 Name the shader `water.transparent` in the material. Use `shaderParameter`, `shaderTexture`
 and `shaderLayer` for material inputs, and `transparentSceneDepth` or `transparentSceneGap`
-for intersections with the opaque scene. The lit option takes diffuse sky and directional
+for intersections with the opaque scene. `transparentSceneColor(uv)` reads the scene-color snapshot for custom refraction or screen-space reflections. `transparentReflectionSource(uv)` reads 1 for an opaque pixel whose `SurfaceFeatures.ReflectionSource` is set, and 0 for other surfaces, including grass. Custom transparent surfaces refresh that snapshot with the same four-copy budget as glass; `draw.tint.w` is zero when no fresh copy is available. The lit option takes diffuse sky and directional
 light. For authored colours, choose unlit and configure the picture's post-processing as usual.
 
 These surfaces are sorted back to front with glass and particles. The shader writes colour
