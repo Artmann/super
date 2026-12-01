@@ -5810,6 +5810,13 @@ naga. The `.wgsl` files land in `obj/shaders/web`. Every fragment shader starts 
 because browsers refuse a derivative or an implicit-lod sample after a branch that isn't uniform, and
 Vulkan allows it.
 
+Every step of the build, desktop and web, runs through the `RunShaderCommands` task in
+`Shaders.targets` rather than `Exec`. It runs one shader's command per core at once, which took a
+full rebuild of Rendition's shaders from about 62 seconds to 14 on 16 cores. glslc writes its errors
+as `file:line: error:`, which MSBuild doesn't read as an error, so the task logs each one as an
+error at that file and line. The web pass is still two runs with `MoveSplitSamplers` between them,
+since that task needs every split shader written.
+
 The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
 `hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
 does. glslc compiles without optimizing so the split SPIR-V keeps every name. Optimizing after the
