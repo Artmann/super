@@ -67,6 +67,12 @@
     <!-- Jolt built for the browser: the copy the package carries, or the one third_party\joltc\build.ps1 makes. -->
     <SuperJoltWebFolder Condition="'$(SuperJoltWebFolder)' == '' and Exists('$(MSBuildThisFileDirectory)web\jolt\joltc.a')">$(MSBuildThisFileDirectory)web\jolt\</SuperJoltWebFolder>
     <SuperJoltWebFolder Condition="'$(SuperJoltWebFolder)' == ''">$(MSBuildThisFileDirectory)..\..\third_party\joltc\lib\</SuperJoltWebFolder>
+    <!--
+      The browser publish runs the game's project a second time, nested, with properties of its own. Kept from the
+      projects the game references, the libraries it already built are the same build both times, and aren't built
+      and asked again under new properties, which took about half a minute a game.
+    -->
+    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);_WasmInNestedPublish_UniqueProperty_XYZ;WasmBuildingForNestedPublish;DeployOnBuild;_IsPublishing;_WasmIsPublishing;ResolveAssemblyReferencesFindRelatedSatellites</_GlobalPropertiesToRemoveFromProjectReferences>
   </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <!--

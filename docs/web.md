@@ -121,6 +121,11 @@ by itself, to see a page at the size it ships. The shared trim lives in
 `tools/Super.WebExamples/SharedTrim.targets`, and it needs every example to trim with the same
 settings; the build stops and names the example that differs.
 
+A browser publish runs each game's project a second time, nested, with properties of its own.
+`src/Super.Build/Super.targets` keeps those properties from the projects the game references, so
+the engine libraries it already built count as the same build. Without that, every library was
+built and asked again under the new properties, about 40 seconds of an engine change.
+
 A card's picture is taken again only when the example's published page changed since it was taken,
 a few at a time. That is every picture after a change to the engine, which takes a minute or more,
 so the gallery is served first and the pictures are taken while you play. A card keeps its old
