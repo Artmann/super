@@ -76,7 +76,10 @@
           Inputs="@(Shader);@(ShaderDependency)"
           Outputs="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).spv')">
     <MakeDir Directories="$(ShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(Shader.FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Shader.Filename)%(Shader.Extension).spv&quot;" />
+    <ItemGroup>
+      <_ShaderCommand Include="@(Shader)" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename)%(Extension).spv&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_ShaderCommand)" />
   </Target>
 
   <Target Name="CompileShaderLayouts"
@@ -84,8 +87,104 @@
           Inputs="@(Shader);@(ShaderDependency)"
           Outputs="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).layout.spv')">
     <MakeDir Directories="$(ShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcLayoutFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(Shader.FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Shader.Filename)%(Shader.Extension).layout.spv&quot;" />
+    <ItemGroup>
+      <_ShaderLayoutCommand Include="@(Shader)" Command="&quot;$(Glslc)&quot; $(GlslcLayoutFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename)%(Extension).layout.spv&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_ShaderLayoutCommand)" />
   </Target>
+
+  <!--
+    Runs each item's Command at once, as many side by side as the machine has cores; one at a time, as Exec runs
+    them, the shaders took about a minute to build. A command that fails fails the build, and what each one wrote is
+    logged together, after it ends, so the lines of two shaders don't mix. Environment holds NAME=value pairs, split
+    by semicolons, to run the commands with.
+  -->
+  <UsingTask TaskName="RunShaderCommands"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Commands ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Environment ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var windows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+        var codes = new int[Commands.Length];
+        var outputs = new string[Commands.Length];
+        var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = System.Environment.ProcessorCount };
+        System.Threading.Tasks.Parallel.For(0, Commands.Length, options, i =>
+        {
+            var command = Commands[i].GetMetadata("Command");
+            // Elsewhere sh runs the command from a file, as Exec does, so it needs no quoting of its own.
+            string script = null;
+            if (!windows)
+            {
+                script = System.IO.Path.GetTempFileName();
+                System.IO.File.WriteAllText(script, command + "\n");
+            }
+            var start = windows
+                ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /s /c \"" + command + "\"")
+                : new System.Diagnostics.ProcessStartInfo("/bin/sh", "\"" + script + "\"");
+            start.UseShellExecute = false;
+            start.CreateNoWindow = true;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
+            foreach (var pair in (Environment ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var equals = pair.IndexOf('=');
+                start.Environment[pair.Substring(0, equals)] = pair.Substring(equals + 1);
+            }
+
+            using (var process = System.Diagnostics.Process.Start(start))
+            {
+                var error = process.StandardError.ReadToEndAsync();
+                var output = process.StandardOutput.ReadToEnd();
+                process.WaitForExit();
+                outputs[i] = output + error.Result;
+                codes[i] = process.ExitCode;
+            }
+            if (script != null)
+            {
+                System.IO.File.Delete(script);
+            }
+        });
+
+        // glslc reports file:line: error: text, which MSBuild doesn't read as an error, so it is turned into one.
+        var located = new System.Text.RegularExpressions.Regex(@"^(.+?):(\d+): (error|warning): (.*)$");
+        for (int i = 0; i < Commands.Length; i++)
+        {
+            bool explained = false;
+            foreach (var line in outputs[i].Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var match = located.Match(line);
+                if (match.Success && match.Groups[3].Value == "error")
+                {
+                    Log.LogError(null, null, null, match.Groups[1].Value, int.Parse(match.Groups[2].Value), 0, 0, 0, match.Groups[4].Value);
+                    explained = true;
+                }
+                else if (match.Success)
+                {
+                    Log.LogWarning(null, null, null, match.Groups[1].Value, int.Parse(match.Groups[2].Value), 0, 0, 0, match.Groups[4].Value);
+                }
+                else
+                {
+                    Log.LogMessage(Microsoft.Build.Framework.MessageImportance.High, "{0}", line);
+                }
+            }
+            // Without a located error, such as when naga refuses one, what the command wrote goes in the error itself.
+            if (codes[i] != 0)
+            {
+                Log.LogError("Building the shader {0} failed with exit code {1}: {2}{3}", Commands[i].ItemSpec, codes[i], Commands[i].GetMetadata("Command"), explained ? "" : "\n" + outputs[i].Trim());
+            }
+        }
+        // The task factory ends the fragment with return true, which would let the next step run on a failed shader.
+        if (Log.HasLoggedErrors)
+        {
+            return false;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
   <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
@@ -101,12 +200,13 @@
           Inputs="@(WebShader);@(ShaderDependency)"
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
-    <Exec Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(WebShader.FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot;"
-          StandardErrorImportance="high" />
+    <ItemGroup>
+      <_WebShaderSplitCommand Include="@(WebShader)" Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot;" />
+      <_WebShaderConvertCommand Include="@(WebShader)" Command="&quot;$(SpirvOpt)&quot; %(WebOptimize) &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).wgsl&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_WebShaderSplitCommand)" />
     <MoveSplitSamplers Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).split.spv')" />
-    <Exec Command="&quot;$(SpirvOpt)&quot; %(WebShader.WebOptimize) &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).split.spv&quot; -o &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).layout.spv&quot; &quot;$(WebShaderOutputDir)%(WebShader.Filename)%(WebShader.Extension).wgsl&quot;"
-          EnvironmentVariables="RUST_LOG=error"
-          StandardErrorImportance="high" />
+    <RunShaderCommands Commands="@(_WebShaderConvertCommand)" Environment="RUST_LOG=error" />
   </Target>
 
   <!--
