@@ -64,12 +64,9 @@ internal sealed class GBuffer : IDisposable
 
     /// <summary>
     /// The screen-space reflections, traced before the lighting reads them: the colour each ray found, with alpha how
-    /// far to trust it, or -1 where the surface isn't traced. At <see cref="TracedExtent"/>.
+    /// far to trust it, or -1 where the surface isn't traced.
     /// </summary>
     public readonly RenderTarget Traced;
-
-    /// <summary>The size of <see cref="Traced"/>: the scene's, or half of it each way, rounded up.</summary>
-    public readonly GpuExtent TracedExtent;
 
     /// <summary>What <see cref="Traced"/> was sized for.</summary>
     public readonly ReflectionResolution Reflections;
@@ -90,7 +87,7 @@ internal sealed class GBuffer : IDisposable
     {
         Extent = extent;
         Reflections = reflections;
-        TracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
+        var tracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
@@ -107,7 +104,7 @@ internal sealed class GBuffer : IDisposable
         Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
         ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
         Occlusion = new OcclusionTargets(device, extent, occlusion);
-        Traced = new RenderTarget(device, HdrFormat, TracedExtent, TextureUsage.RenderTarget);
+        Traced = new RenderTarget(device, HdrFormat, tracedExtent, TextureUsage.RenderTarget);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.
         uint mips = Math.Min(SceneColorMips, (uint)Math.Floor(Math.Log2(Math.Max(1u, Math.Min(extent.Width, extent.Height)))) + 1);
