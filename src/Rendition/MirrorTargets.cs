@@ -19,14 +19,14 @@ internal sealed class MirrorTargets : IDisposable
     private readonly (TextureId Color, TextureId Depth) _textures;
 
     // What halves both layers into their mips.
-    private readonly MipDraws _mips;
+    private readonly MipDraws? _mips;
 
     /// <summary>Makes both layers with their mips, and the depth, at this extent.</summary>
-    public MirrorTargets(GpuDevice gpu, GpuExtent extent)
+    public MirrorTargets(GpuDevice gpu, GpuExtent extent, bool mipmaps = true)
     {
         _gpu = gpu;
         Extent = extent;
-        Mips = Math.Min(MaxMips, (uint)Math.Log2(Math.Max(extent.Width, extent.Height)) + 1);
+        Mips = mipmaps ? Math.Min(MaxMips, (uint)Math.Log2(Math.Max(extent.Width, extent.Height)) + 1) : 1;
         var (width, height) = ((int)extent.Width, (int)extent.Height);
         _textures = (
             gpu.CreateTexture(new TextureDescription(width, height, GBuffer.HdrFormat, TextureUsage.RenderTarget)
@@ -37,7 +37,10 @@ internal sealed class MirrorTargets : IDisposable
         Id = gpu.CreateView(_textures.Color, new ViewDescription(Array: true));
         LayerViews = [Layer(0), Layer(1)];
         Depth = gpu.CreateView(_textures.Depth, default);
-        _mips = new MipDraws(gpu, new MipImage(GBuffer.HdrFormat, extent, Mips, Layers, _textures.Color));
+        if (Mips > 1)
+        {
+            _mips = new MipDraws(gpu, new MipImage(GBuffer.HdrFormat, extent, Mips, Layers, _textures.Color));
+        }
     }
 
     public GpuExtent Extent { get; }
@@ -55,14 +58,14 @@ internal sealed class MirrorTargets : IDisposable
     public ViewId Depth { get; }
 
     /// <summary>Halves both layers down their mips once drawing has ended, leaving the picture ready to sample.</summary>
-    public void Finish(CommandList list) => _mips.Record(list);
+    public void Finish(CommandList list) => _mips?.Record(list);
 
     private ViewId Layer(int layer) => _gpu.CreateView(_textures.Color, new ViewDescription(Mips: 1, BaseLayer: layer, Layers: 1));
 
     /// <summary>Destroys the picture, its depth and every view of them.</summary>
     public void Dispose()
     {
-        _mips.Dispose();
+        _mips?.Dispose();
         _gpu.Destroy(_textures.Color);
         _gpu.Destroy(_textures.Depth);
     }

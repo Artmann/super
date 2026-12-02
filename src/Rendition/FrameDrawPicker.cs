@@ -85,6 +85,21 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         return DrawSelection.Select(view, draws, _balls, into);
     }
 
+    internal int KeepReflectionSources(Span<DrawItem> draws)
+    {
+        var materials = parts.SceneStores.Resources.Materials;
+        int count = 0;
+        foreach (var draw in draws)
+        {
+            if ((materials[draw.Material].Flags & MaterialFlags.ReflectionSource) != 0)
+            {
+                draws[count++] = draw;
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>
     /// Picks what each point and spot light's shadow tile draws, after <see cref="Select"/>, and returns how many draws
     /// there are in all. While the GPU is measured, the tiles' triangles join the shadows' and the tiles drawn and kept

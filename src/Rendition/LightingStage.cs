@@ -138,7 +138,7 @@ internal sealed unsafe class LightingStage : IDisposable
             ("tracedTexture", targets.Traced.Id),
             ("bounceTexture", targets.Occlusion.BounceBlurred.Id),
             new GroupImage("backgroundTexture", environment.Background, mip),
-            new GroupImage("planarTexture", _sources.Planar.Id, mip),
+            new GroupImage("planarTexture", _sources.Planar.Picture.Layers, mip),
         ]);
     }
 

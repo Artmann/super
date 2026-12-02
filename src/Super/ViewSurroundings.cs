@@ -82,6 +82,23 @@ public sealed class ViewSurroundings
     }
 
     /// <summary>
+    /// Captures only opaque materials marked <see cref="SurfaceFeatures.ReflectionSource"/> into a planar reflection
+    /// for custom transparent shaders. The texture keeps the viewport aspect ratio and is refreshed whenever the
+    /// camera moves or zooms. Call each frame the capture is needed. This takes over from the standard mirror.
+    /// </summary>
+    public void CaptureReflectionSources(float height, int textureHeight, int refreshInterval = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(textureHeight, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(refreshInterval, 1);
+        ReflectionPlane(height);
+        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height)
+        {
+            SourceCaptureHeight = textureHeight,
+            RefreshInterval = refreshInterval,
+        };
+    }
+
+    /// <summary>
     /// Lets the wind blow along the ground towards <paramref name="direction"/>, swaying every surface whose material
     /// asks for it, and its shadow with it. <paramref name="strength"/> is how far, in metres, it leans the tip of grass
     /// 1 m tall at a gust's peak: 0.1 is a breeze, 0.35 a fresh wind and 1 a gale. Gusts roll across the ground

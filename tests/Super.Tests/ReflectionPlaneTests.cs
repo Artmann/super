@@ -17,32 +17,32 @@ public class ReflectionPlaneTests
     [Fact]
     public void A_frame_with_no_plane_and_no_puddles_mirrors_nothing()
     {
-        Assert.Null(PlanarStage.PlaneHeight(Frame(null, null), RenderEffects.None));
+        Assert.Null(PlanarStage.Plane(Frame(null, null), RenderEffects.None));
     }
 
     [Fact]
     public void Puddles_alone_mirror_at_their_level()
     {
-        Assert.Equal(-0.045f, PlanarStage.PlaneHeight(Frame(null, -0.045f), RenderEffects.None));
+        Assert.Equal(-0.045f, PlanarStage.Plane(Frame(null, -0.045f), RenderEffects.None)?.Height);
     }
 
     [Fact]
     public void The_views_own_plane_wins_over_the_puddles()
     {
-        Assert.Equal(1.5f, PlanarStage.PlaneHeight(Frame(1.5f, -0.045f), RenderEffects.None));
+        Assert.Equal(1.5f, PlanarStage.Plane(Frame(1.5f, -0.045f), RenderEffects.None)?.Height);
     }
 
     [Fact]
     public void Puddles_switched_off_set_no_plane_but_an_own_plane_stays()
     {
-        Assert.Null(PlanarStage.PlaneHeight(Frame(null, -0.045f), RenderEffects.Puddles));
-        Assert.Equal(1.5f, PlanarStage.PlaneHeight(Frame(1.5f, -0.045f), RenderEffects.Puddles));
+        Assert.Null(PlanarStage.Plane(Frame(null, -0.045f), RenderEffects.Puddles));
+        Assert.Equal(1.5f, PlanarStage.Plane(Frame(1.5f, -0.045f), RenderEffects.Puddles)?.Height);
     }
 
     [Fact]
     public void Planar_reflections_switched_off_mirror_nothing_even_with_a_plane()
     {
-        Assert.Null(PlanarStage.PlaneHeight(Frame(1.5f, -0.045f), RenderEffects.PlanarReflections));
+        Assert.Null(PlanarStage.Plane(Frame(1.5f, -0.045f), RenderEffects.PlanarReflections));
     }
 
     [Fact]

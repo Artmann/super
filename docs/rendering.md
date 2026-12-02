@@ -1214,6 +1214,20 @@ plane and shrunk to a single pixel the first frame without one, and each change 
 GPU once. [`Graphics.Lighting.PlanarReflections`](#graphics-settings) turns it off, and
 `GraphicsQuality.Low` and `Graphics.Fastest()` turn it off.
 
+Custom transparent shaders can also read a planar capture. Call
+`view.Surroundings.CaptureReflectionSources(height, textureHeight, refreshInterval)` in the frames
+that need it. This replaces the standard planar pass with a capture of opaque materials marked
+`SurfaceFeatures.ReflectionSource`. The capture keeps the viewport aspect ratio and uses nearest
+sampling at one mip level. It refreshes when the mirrored view moves and at the requested interval
+while it is still. Calling it only while the receiving surfaces are visible avoids drawing it on
+other frames. Like the standard mirror, the capture covers one horizontal plane per frame.
+
+In `transparent_surface.glsl`, project a position on the plane with `transparentPlanarUv(position)`,
+then read `transparentPlanarReflection(uv)`. The returned alpha is 1 where the mirror drew a
+surface and 0 in empty pixels, outside the capture, or when planar reflections are disabled.
+Set `SurfaceShader.CopiesSceneColor` to `false` for shaders that only need the planar capture
+or otherwise have no need to read the scene-color snapshot.
+
 ## The look of the picture
 
 ```csharp

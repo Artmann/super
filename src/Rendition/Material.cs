@@ -66,8 +66,11 @@ public enum MaterialFlags
     /// </summary>
     NoDecals = 512,
 
-    /// <summary>Writes opaque pixels to the reflection-source mask for custom transparent shaders.</summary>
+    /// <summary>Includes opaque surfaces in filtered planar captures and the screen-space reflection-source mask.</summary>
     ReflectionSource = 1024,
+
+    /// <summary>Skips scene-color copies for a transparent material whose shader does not read them.</summary>
+    NoSceneColorCopy = 2048,
 }
 
 /// <summary>

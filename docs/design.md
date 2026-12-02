@@ -6636,6 +6636,12 @@ texel is unchanged by it; a `d` behind `v`, which a gutter texel or a smooth-sha
 would otherwise divide by nearly 0, and with it the light is turned up at most twice. Alpha is 1. Target 5 gets the mask
 page, or 1. A copy without a lightmap, and a ghost, writes 0 and a mask of 1.
 
+A view may also use `CaptureReflectionSources` to run a filtered planar capture in place of the
+standard planar reflection. `PlanarStage` keeps only opted-in opaque materials in the mirrored view,
+keeps the previous texture between refreshes when the view is still, and omits the mip chain.
+Custom transparent shaders sample layer 0 at set 2 binding 7. Its alpha carries coverage and the
+filtered capture is independent of the transparent scene-color copy budget.
+
 Target 6 stores the reflection-source mask in `R8Unorm`. The pass clears it to 0. Opaque shaders
 write 1 for visible geometry that opts in through `MATERIAL_REFLECTION_SOURCE` and 0 otherwise.
 Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
