@@ -27,6 +27,7 @@ layout(location = 2) out vec4 outEmissiveClearcoat;
 layout(location = 3) out vec2 outMotion;   // see Passes/Motion.cs
 layout(location = 4) out vec4 outBaked;    // baked diffuse light over pi, alpha how much the bake lights it; see writeBaked
 layout(location = 5) out vec4 outShadowMask; // the baked shadow mask, 1 where nothing is masked
+layout(location = 6) out float outReflectionSource;
 
 // False in the pipeline for materials without holes (PipelineDescription.Solid), which then never discard, so the GPU
 // can reject a hidden pixel by depth before shading it. A shader that may discard has to be shaded first.
@@ -568,6 +569,7 @@ void writeBaked(vec3 normal) {
 // whatever the material.
 // Every surface also writes its motion: in scene pixels, from where it is now back to where it was, as Motion.Pack does.
 void writeSurface(Surface surface) {
+    outReflectionSource = 0.0;
     // A copy fading out with distance, or cross-fading into a finer version of itself, keeps only its
     // share of the pixels. Fading copies are drawn with the cut-out pipelines, so CUT_OUTS is on.
     if (CUT_OUTS && !fadeKeeps(inFade, frameNoise())) {
@@ -589,6 +591,8 @@ void writeSurface(Surface surface) {
         outShadowMask = vec4(1.0);
         return;
     }
+
+    outReflectionSource = (material.flags & MATERIAL_REFLECTION_SOURCE) != 0u ? 1.0 : 0.0;
 
     bool foliage = (material.flags & MATERIAL_FOLIAGE) != 0u;
     if (isOff(OFF_EMISSIVE)) {

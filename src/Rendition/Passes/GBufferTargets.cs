@@ -17,7 +17,7 @@ internal static class GBufferTargets
     public static void Begin(CommandList commands, GBuffer targets, bool clear)
     {
         var load = clear ? LoadOp.Clear : LoadOp.Load;
-        ReadOnlySpan<RenderTarget> colors = [targets.BaseColor, targets.Normal, targets.Emissive, targets.Motion, targets.Baked, targets.Mask];
+        ReadOnlySpan<RenderTarget> colors = [targets.BaseColor, targets.Normal, targets.Emissive, targets.Motion, targets.Baked, targets.Mask, targets.ReflectionSource];
         Span<ColorTarget> into = stackalloc ColorTarget[colors.Length];
         for (int i = 0; i < colors.Length; i++)
         {

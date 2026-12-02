@@ -65,6 +65,9 @@ public enum MaterialFlags
     /// own look. Skinned draws, which are characters, never take decals, whatever their material says.
     /// </summary>
     NoDecals = 512,
+
+    /// <summary>Writes opaque pixels to the reflection-source mask for custom transparent shaders.</summary>
+    ReflectionSource = 1024,
 }
 
 /// <summary>

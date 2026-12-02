@@ -18,6 +18,7 @@ internal sealed class GBuffer : IDisposable
     public const GpuFormat MotionFormat = GpuFormat.Rg16Float;
     public const GpuFormat BakedFormat = GpuFormat.Rgba16Float;
     public const GpuFormat MaskFormat = GpuFormat.Rgba8Unorm;
+    public const GpuFormat ReflectionSourceFormat = GpuFormat.R8Unorm;
 
     /// <summary>Mip levels of <see cref="SceneColor"/>, each half the last, for frosted glass to blur by.</summary>
     public const uint SceneColorMips = 7;
@@ -48,6 +49,9 @@ internal sealed class GBuffer : IDisposable
     /// <summary>Each pixel's baked shadow mask, one channel a Mixed light. Cleared to 1, fully lit.</summary>
     public readonly RenderTarget Mask;
 
+    /// <summary>1 where the visible opaque surface opts into custom screen-space reflections, 0 elsewhere.</summary>
+    public readonly RenderTarget ReflectionSource;
+
     public readonly RenderTarget Depth;
     public readonly RenderTarget Hdr;
 
@@ -60,12 +64,9 @@ internal sealed class GBuffer : IDisposable
 
     /// <summary>
     /// The screen-space reflections, traced before the lighting reads them: the colour each ray found, with alpha how
-    /// far to trust it, or -1 where the surface isn't traced. At <see cref="TracedExtent"/>.
+    /// far to trust it, or -1 where the surface isn't traced.
     /// </summary>
     public readonly RenderTarget Traced;
-
-    /// <summary>The size of <see cref="Traced"/>: the scene's, or half of it each way, rounded up.</summary>
-    public readonly GpuExtent TracedExtent;
 
     /// <summary>What <see cref="Traced"/> was sized for.</summary>
     public readonly ReflectionResolution Reflections;
@@ -86,7 +87,7 @@ internal sealed class GBuffer : IDisposable
     {
         Extent = extent;
         Reflections = reflections;
-        TracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
+        var tracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
@@ -95,6 +96,7 @@ internal sealed class GBuffer : IDisposable
         Motion = Color(MotionFormat, TextureUsage.RenderTarget);
         Baked = Color(BakedFormat, TextureUsage.RenderTarget);
         Mask = Color(MaskFormat, TextureUsage.RenderTarget);
+        ReflectionSource = Color(ReflectionSourceFormat, TextureUsage.RenderTarget | TextureUsage.Sampled);
         Depth = new RenderTarget(device, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
@@ -102,7 +104,7 @@ internal sealed class GBuffer : IDisposable
         Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
         ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
         Occlusion = new OcclusionTargets(device, extent, occlusion);
-        Traced = new RenderTarget(device, HdrFormat, TracedExtent, TextureUsage.RenderTarget);
+        Traced = new RenderTarget(device, HdrFormat, tracedExtent, TextureUsage.RenderTarget);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.
         uint mips = Math.Min(SceneColorMips, (uint)Math.Floor(Math.Log2(Math.Max(1u, Math.Min(extent.Width, extent.Height)))) + 1);
@@ -120,6 +122,7 @@ internal sealed class GBuffer : IDisposable
         Motion.Dispose();
         Baked.Dispose();
         Mask.Dispose();
+        ReflectionSource.Dispose();
         Depth.Dispose();
         Hdr.Dispose();
         Scatter.Dispose();

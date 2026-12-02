@@ -10,9 +10,21 @@ layout(location = 2) in vec2 inUv;
 layout(location = 3) in vec3 inPosition;
 layout(location = 10) flat in float inFade;
 layout(set = 2, binding = 1) uniform samplerCube irradianceTexture;
+layout(set = 2, binding = 2) uniform sampler2D sceneColor;
 layout(set = 2, binding = 3) uniform sampler2D sceneDepth;
+layout(set = 2, binding = 6) uniform sampler2D reflectionSourceTexture;
 layout(location = 0) out vec4 outColor;
 
+// A snapshot behind this transparent surface. The transparent pass refreshes it up
+// to four times per frame. draw.tint.w is zero after that budget is exhausted.
+vec4 transparentSceneColor(vec2 uv) {
+    return textureLod(sceneColor, uv, 0.0);
+}
+
+// Whether the opaque surface at this scene pixel may appear in a custom reflection.
+float transparentReflectionSource(vec2 uv) {
+    return texture(reflectionSourceTexture, uv).r;
+}
 // Reversed depth at this pixel. Zero represents the background.
 float transparentSceneDepth() {
     vec2 uv = gl_FragCoord.xy / vec2(textureSize(sceneDepth, 0));

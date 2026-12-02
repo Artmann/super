@@ -21,12 +21,17 @@ internal static class SurfaceMaterials
 
     /// <summary>A generated surface's material switches: glass below full opacity, foliage drawn from both sides.</summary>
     internal static MaterialFlags FlagsOf(Surface surface) =>
-        (surface.Opacity < 1f ? MaterialFlags.Transparent : 0) | (surface.Detail is { Mask: true } ? MaterialFlags.DetailMask : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.WorldVariation) ? MaterialFlags.WorldVariation : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.Dithered) ? MaterialFlags.Dithered : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.Puddles) ? MaterialFlags.Puddles : 0)
+        (surface.Opacity < 1f ? MaterialFlags.Transparent : 0)
+        | (surface.Detail is { Mask: true } ? MaterialFlags.DetailMask : 0)
         | (surface.Foliage is not null ? MaterialFlags.Foliage | MaterialFlags.TwoSided : 0)
         | (surface.Occlusion is { OnUv2: true } ? MaterialFlags.OcclusionOnUv2 : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.Outline) ? MaterialFlags.Outline : 0)
-        | (surface.Features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0);
+        | FeatureFlags(surface.Features);
+
+    private static MaterialFlags FeatureFlags(SurfaceFeatures features) =>
+        (features.HasFlag(SurfaceFeatures.WorldVariation) ? MaterialFlags.WorldVariation : 0)
+        | (features.HasFlag(SurfaceFeatures.Dithered) ? MaterialFlags.Dithered : 0)
+        | (features.HasFlag(SurfaceFeatures.Puddles) ? MaterialFlags.Puddles : 0)
+        | (features.HasFlag(SurfaceFeatures.Outline) ? MaterialFlags.Outline : 0)
+        | (features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0)
+        | (features.HasFlag(SurfaceFeatures.ReflectionSource) ? MaterialFlags.ReflectionSource : 0);
 }

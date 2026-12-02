@@ -101,6 +101,9 @@ public enum SurfaceFeatures
     /// keeps its own look. Animated characters never take decals.
     /// </summary>
     NoDecals = 16,
+
+    /// <summary>Marks opaque pixels as eligible to appear in screen-space reflections.</summary>
+    ReflectionSource = 32,
 }
 
 /// <summary>A fragment shader of the game's own for <see cref="Surface.Shader"/>, and what it reads.</summary>
