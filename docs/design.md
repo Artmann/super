@@ -6636,7 +6636,11 @@ texel is unchanged by it; a `d` behind `v`, which a gutter texel or a smooth-sha
 would otherwise divide by nearly 0, and with it the light is turned up at most twice. Alpha is 1. Target 5 gets the mask
 page, or 1. A copy without a lightmap, and a ghost, writes 0 and a mask of 1.
 
-`lighting.frag` reads target 4 at set 1 binding 13 and target 5 at binding 14. Target 6 is an `R8Unorm` reflection-source mask: `surface.glsl` writes 1 only for materials with `MATERIAL_REFLECTION_SOURCE`, while grass writes 0. Transparent custom shaders sample it at set 2 binding 6 through `transparentReflectionSource`; it stays separate from the lighting channels and defaults to 0. A pixel with
+Target 6 stores the reflection-source mask in `R8Unorm`. The pass clears it to 0. Opaque shaders
+write 1 for visible geometry that opts in through `MATERIAL_REFLECTION_SOURCE` and 0 otherwise.
+Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
+
+`lighting.frag` reads target 4 at set 1 binding 13 and target 5 at binding 14. A pixel with
 alpha above 0.5 takes `baked.rgb` times its diffuse colour in place of the soft light from the
 sky or probes, keeps its translucency, and its diffuse occlusion is the material's AO times
 `mix(1, screen AO, 0.5)` (`LIGHTMAP_OCCLUSION`), since the bake already holds the shade;

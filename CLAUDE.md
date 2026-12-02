@@ -50,8 +50,6 @@ as an author and don't add Co-Authored-By lines.
 
 ## Pull requests
 
-Open a pull request against `main` for all changes, including new features and fixes. Create a separate branch before committing. Never commit or push directly to `main`.
-
 Keep the description short: what changed and why, how it was tested, and what it
 still can't do. Don't add a "Generated with Claude Code" line.
 
