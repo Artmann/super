@@ -16,11 +16,19 @@ internal sealed record Species(
 /// <summary>How big the reef is. Tests use a smaller one.</summary>
 internal class ReefSettings
 {
-    public virtual IReadOnlyList<Species> Species { get; } =
-    [
-        new("reef/tilapia/tilapia.glb", 0.5f, 6000, 16, 1.6f, 3.2f, 0.7f, 2.5f),
-        new("reef/tuna/tuna.fbx", 1.8f, 240, 3, 4.5f, 7f, 2.5f, 5f),
-    ];
+    // The browser runs .NET through an interpreter on one thread, where every fish's steering and draw cost many
+    // times what they do on the desktop, so it gets an eighth of the fish.
+    public virtual IReadOnlyList<Species> Species { get; } = OperatingSystem.IsBrowser()
+        ?
+        [
+            new("reef/tilapia/tilapia.glb", 0.5f, 750, 6, 1.6f, 3.2f, 0.7f, 2.5f),
+            new("reef/tuna/tuna.fbx", 1.8f, 30, 1, 4.5f, 7f, 2.5f, 5f),
+        ]
+        :
+        [
+            new("reef/tilapia/tilapia.glb", 0.5f, 6000, 16, 1.6f, 3.2f, 0.7f, 2.5f),
+            new("reef/tuna/tuna.fbx", 1.8f, 240, 3, 4.5f, 7f, 2.5f, 5f),
+        ];
 
     public virtual int CoralClusters => 26;
 
