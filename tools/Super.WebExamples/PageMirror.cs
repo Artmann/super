@@ -11,16 +11,22 @@ internal static class PageMirror
     /// </summary>
     internal static void Mirror(string from, string to)
     {
-        var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(from, file);
-            if (relative == ".stamp")
-            {
-                continue;
-            }
+        var files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)
+            .Select(file => (Relative: Path.GetRelativePath(from, file), File: file))
+            .Where(file => file.Relative != ".stamp")
+            .ToDictionary(file => file.Relative, file => file.File, StringComparer.Ordinal);
+        Place(files, to, []);
+    }
 
-            kept.Add(relative);
+    /// <summary>
+    /// Makes <paramref name="to"/> hold <paramref name="files"/>, each the path inside the page and the file that goes
+    /// there, the way <see cref="Mirror"/> does. Every other file in the page is deleted, but for those at the paths in
+    /// <paramref name="written"/>, which the caller writes itself.
+    /// </summary>
+    internal static void Place(IReadOnlyDictionary<string, string> files, string to, IReadOnlyCollection<string> written)
+    {
+        foreach (var (relative, file) in files)
+        {
             var target = Path.Combine(to, relative);
             if (Same(file, target))
             {
@@ -42,7 +48,8 @@ internal static class PageMirror
 
         foreach (var file in Directory.EnumerateFiles(to, "*", SearchOption.AllDirectories).ToList())
         {
-            if (!kept.Contains(Path.GetRelativePath(to, file)))
+            var relative = Path.GetRelativePath(to, file);
+            if (!files.ContainsKey(relative) && !written.Contains(relative))
             {
                 File.Delete(file);
             }

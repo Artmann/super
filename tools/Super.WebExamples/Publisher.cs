@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Security;
 using System.Text.RegularExpressions;
 
 namespace Super.WebExamples;
@@ -41,34 +40,74 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
         var log = Path.Combine(Logs, "publish.log");
         File.Delete(log);
         var finished = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        await Run(log, line => SayPublished(line, finished), ["msbuild", WriteTraversal("publish", examples), "-restore",
+        var runtimes = new SharedRuntimes();
+        await Run(log, line => { SayPublished(line, finished); runtimes.Note(line); }, ["msbuild", WriteTraversal("publish", examples), "-restore",
             "-t:Publish", "-m", "-nologo", "-v:m", "-p:Configuration=Release", "-p:RuntimeIdentifier=browser-wasm",
             "-p:_CommandLineDefinedRuntimeIdentifier=true", $"-p:RunAOTCompilation={aot}", "-p:_IsPublishing=true",
             "-p:UseArtifactsOutput=true", $"-p:ArtifactsPath={Builds}", .. SharedTrim(examples)]);
 
+        // The bundle from an earlier run is still there when this one fails, so the line publish prints says whether
+        // it worked. An example the build didn't publish in full gets its page from one that was, when they share
+        // a runtime; hashing its content is most of that, so the pages are made side by side.
+        var full = examples.Where(example => finished.ContainsKey(example.Name)).ToList();
+        var made = examples.AsParallel().AsOrdered().Select(example => MakePage(example, examples, full, runtimes)).ToList();
+
         var output = await File.ReadAllLinesAsync(log);
         var published = new List<Example>();
-        foreach (var example in examples)
+        for (int i = 0; i < examples.Count; i++)
         {
-            // The bundle from an earlier run is still there when this one fails, so the line publish prints says
-            // whether it worked.
-            if (!finished.ContainsKey(example.Name))
+            if (made[i] is { } why)
             {
-                await File.WriteAllLinesAsync(Log(example), WhatWentWrong(output, example));
-                Console.WriteLine($"  {example.Name} didn't publish. What dotnet said is in {Log(example)}");
-                foreach (var error in ItsErrors(output, example).Take(3))
-                {
-                    Console.WriteLine($"    {error}");
-                }
-
-                continue;
+                await PublishFailures.Report(examples[i], Log(examples[i]), output, why);
             }
-
-            PageMirror.Mirror(Bundle(example), Path.Combine(gallery, example.Name));
-            published.Add(example);
+            else
+            {
+                published.Add(examples[i]);
+            }
         }
 
         return published;
+    }
+
+    /// <summary>
+    /// Puts the example's page in the gallery: its own bundle when the build published it in full, or else one made
+    /// from the bundle of an example in <paramref name="full"/> that it shares a runtime with. Null when the page is
+    /// there, and otherwise why it isn't, which is empty when the build's own errors say it.
+    /// </summary>
+    private string? MakePage(Example example, IReadOnlyList<Example> all, IReadOnlyList<Example> full, SharedRuntimes runtimes)
+    {
+        var page = Path.Combine(gallery, example.Name);
+        if (full.Contains(example))
+        {
+            PageMirror.Mirror(Bundle(example), page);
+            return null;
+        }
+
+        var built = Path.Combine(Builds, "bin", example.Name, "release_browser-wasm");
+        var assembly = Path.Combine(Builds, "shared-trim", "linked", example.Name + ".dll");
+        if (runtimes.Lead(example, full) is not { } lead)
+        {
+            return runtimes.Lead(example, all) is { } failed && failed != example
+                ? $"{example.Name} shares its runtime with {failed.Name}, which didn't publish."
+                : "";
+        }
+
+        if (!File.Exists(assembly))
+        {
+            return $"The examples were trimmed together without {example.Name}: {assembly} isn't there.";
+        }
+
+        try
+        {
+            SharedPage.Compose(new SharedPage.Source(Bundle(lead), lead.Name, example.Name, built, assembly), page);
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException)
+        {
+            return e.Message;
+        }
+
+        Console.WriteLine($"  {example.Name}");
+        return null;
     }
 
     /// <summary>
@@ -129,66 +168,6 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
     }
 
     /// <summary>
-    /// An MSBuild project that restores the projects in one go, the way a solution does, then builds or publishes them
-    /// side by side. MSBuild builds a project they share once, and the others wait for it rather than race. Restoring
-    /// them one after another took three times as long, since each walked the engine's projects again.
-    /// </summary>
-    internal static string Traversal(IReadOnlyCollection<string> projects)
-    {
-        var items = string.Join(Environment.NewLine,
-            projects.Select(project => $"    <Example Include=\"{SecurityElement.Escape(project)}\" />"));
-        var restore = SecurityElement.Escape(string.Join(';', projects));
-        return $"""
-            <Project>
-              <ItemGroup>
-            {items}
-              </ItemGroup>
-              <PropertyGroup>
-                <RestoreGraphProjectInput>{restore}</RestoreGraphProjectInput>
-              </PropertyGroup>
-              <Import Project="$(MSBuildToolsPath)\NuGet.targets" />
-              <Target Name="Build">
-                <MSBuild Projects="@(Example)" Targets="Build" BuildInParallel="true" ContinueOnError="true">
-                  <Output TaskParameter="TargetOutputs" ItemName="Built" />
-                </MSBuild>
-                <Message Importance="high" Text="Built %(Built.MSBuildSourceProjectFile) -> %(Built.Identity)" />
-              </Target>
-              <Target Name="Publish">
-                <MSBuild Projects="@(Example)" Targets="SuperTrimInputs" BuildInParallel="true" ContinueOnError="true" Condition="'$(SuperSharedTrim)' != ''">
-                  <Output TaskParameter="TargetOutputs" ItemName="TrimInput" />
-                </MSBuild>
-                <ItemGroup>
-                  <Trimmable Include="@(TrimInput->WithMetadataValue('SuperTrim', 'Settings'))" />
-                </ItemGroup>
-                <PropertyGroup>
-                  <TrimmableList>@(Trimmable)</TrimmableList>
-                  <Lead>$(TrimmableList.Split(';')[0])</Lead>
-                </PropertyGroup>
-                <MSBuild Projects="$(Lead)" Targets="SuperSharedTrim" Condition="'$(Lead)' != ''" ContinueOnError="true" />
-                <MSBuild Projects="@(Example)" Targets="Publish" BuildInParallel="true" ContinueOnError="true" />
-              </Target>
-            </Project>
-            """;
-    }
-
-    /// <summary>
-    /// The lines of a run over many examples that bear on <paramref name="example"/>: those that name its project,
-    /// and every error, since one in a project they share stops them all.
-    /// </summary>
-    internal static IEnumerable<string> WhatWentWrong(IEnumerable<string> output, Example example) =>
-        output.Where(line => line.Contains(example.Project, StringComparison.OrdinalIgnoreCase) || line.Contains(": error ", StringComparison.Ordinal))
-            .Distinct();
-
-    /// <summary>
-    /// The errors MSBuild gave <paramref name="example"/>'s own project, each once and without the project's path that
-    /// ends the line, such as Super.targets saying Jolt isn't built for WebAssembly.
-    /// </summary>
-    internal static IEnumerable<string> ItsErrors(IEnumerable<string> output, Example example) =>
-        output.Where(line => line.Contains(": error ", StringComparison.Ordinal) && line.TrimEnd().EndsWith($"[{example.Project}]", StringComparison.OrdinalIgnoreCase))
-            .Select(line => line.Trim()[..^(example.Project.Length + 2)].TrimEnd())
-            .Distinct();
-
-    /// <summary>
     /// The properties that make the build trim the examples together with SharedTrim.targets, or none when each is to
     /// be trimmed by itself. A trim of them all keeps what any of them uses, so a page is a little bigger, about 6%
     /// for Shapes, but it takes 11 seconds where trimming them one by one took about a minute and a half.
@@ -197,6 +176,8 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
     [
         $"-p:AfterMicrosoftNETSdkTargets={Path.Combine(root, "tools", "Super.WebExamples", "SharedTrim.targets")}",
         $"-p:SuperSharedTrim={WriteTrimList(examples)}",
+        // Compiled ahead of time, each example's native code is its own, so each is published in full.
+        $"-p:SuperSharedRuntime={(options.Aot ? "false" : "true")}",
     ];
 
     /// <summary>
@@ -220,7 +201,7 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
     private string WriteTraversal(string name, IEnumerable<Example> examples)
     {
         var file = Path.Combine(Logs, name + ".proj");
-        File.WriteAllText(file, Traversal(examples.Select(example => example.Project).ToList()));
+        File.WriteAllText(file, Traversal.Of(examples.Select(example => example.Project).ToList()));
         return file;
     }
 

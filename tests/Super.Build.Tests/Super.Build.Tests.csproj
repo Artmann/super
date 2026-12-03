@@ -17,6 +17,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
 
+  <!-- CookSkipTests runs the cook tool from where it builds, so it only has to be built first. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\Super.Cook.Tool\Super.Cook.Tool.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

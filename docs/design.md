@@ -908,20 +908,38 @@ everything the result depends on, its code's version included. Four steps use it
   `CookImages` records each image's path and hash, the entry lists them, and a hit reads each
   image again through `CookInput.Read`, which also tracks it for the record, and misses if a
   hash differs. That's sound because the graph compiler lets a graph read nothing else. The
-  entry holds the packed RGBA8 pixels, the height as one channel, in format 2: the header as
+  entry holds the packed RGBA8 pixels, the height as one channel, in format 3: the header as
   is, then one Brotli stream at quality 1 of planes, one per channel, each the difference
-  from the pixel before. Material pixels change slowly, so on twelve Courtyard runs that is
+  from the pixel before. The header also holds what `MaterialChecks` found in the run, the
+  dark and bright shares and the two flags, since the checks read the run's float images,
+  which the entry doesn't keep. With them `RunSourceShared`, the material cooker's way in,
+  recalls the entry as `RunPacked` does, so a material whose record misses while its run's key
+  holds, cooked for another target or with other settings, or trimmed from the cache, is
+  written again with its warnings and without running its graph. Before format 3 only models
+  recalled, and with their records gone Courtyard's materials spent 83 processor-seconds
+  running graphs whose runs were already kept. A change to the material libraries still runs
+  every graph, since `MaterialGraphs.Version` holds their builds. Material pixels change slowly, so on twelve Courtyard runs that is
   22% of the raw 818 MB, written in about 160 ms and read in about 150 ms an entry. Plain
   Brotli or Deflate on the pixels gave 30% to 43%, and higher qualities gained a point or two
   for several times the time. A body that doesn't decompress to exactly the right length is
   a miss. The same key also shares runs inside the process, with or without a cache folder
   (see below).
 - The model cooker keys an unwrap for [lightmap UVs](#lightmap-uvs) by the SHA-256 of one
-  material's positions, normals and indices, with the `Rendition` and model cooker builds
-  and the largest page it may try.
+  material's positions, normals and indices, with `LightmapUnwrap.Version`, the hash of
+  `LightmapUvs.cs` and the largest page it may try.
 - The model cooker keys a mask bake by the SHA-256 of the model's positions and second UVs and
   of the material's triangles, which part each is in, and the other triangles it traces against, with the
-  `Super.Cook.Models` build and the mask size.
+  hash of the mask baker's source and the mask size.
+
+  Neither key holds the `Super.Cook.Models` build, as both once did. `CodeId` changes with any
+  edit to the model cooker, which baked every mask again, 62 processor-seconds on the
+  Courtyard, for a change that couldn't alter one. Instead the `StepSourceVersions` target in
+  `Super.Cook.Models.csproj` hashes the files that make each result and writes the hashes into
+  the assembly, as `Rendition.csproj` does for the unwrapper, and `SourceVersions.Of` reads
+  them. The masks' files are `MaskBaker.cs`, `MaskDilation.cs` and `Bvh.cs`, which use nothing
+  else in the library, and every input of `MaskBaker.Bake` is in the key. The unwraps' file is
+  `LightmapUvs.cs`, which holds the key and the kept bytes' layout. Code that a mask or an
+  unwrap comes to depend on must be added to the target's list.
 - `TextureCompression` keys a compressed texture by the SHA-256 of every level's pixels, the
   size, the format and the encoder's version: the `Super.Cook` build, `Bc7Encoder.Version`,
   BCnEncoder.Net's version and the quality. Lookups and compressions run in parallel over the
@@ -1241,7 +1259,26 @@ path and target framework, stopped with "An item with the same key has already b
 graph build `SuperCook` restores and builds the tool with `MSBuild` tasks instead.
 `Super.Build.Tests` checks that a game's graph holds each project once. An earlier version
 restored and built it with `MSBuild` tasks inside `SuperCook`, which added about half a second
-to every build of a game with content. A game published with a runtime gets
+to every build of a game with content.
+
+Starting the tool takes about a second even when every file comes from the cache, and a build
+of all the examples starts it once for each. So `_SuperCookInputs` writes
+`super-cook.inputs` into the intermediate folder: the cook's command line, then every file in
+the content roots and every `.dll` beside the tool, each with its last-write time. It's
+written only when it differs, and it is `SuperCook`'s input, with `super-cook.done` as its
+output, so MSBuild skips the target while the list stays the same. Listing the files with
+their times, rather than giving the files themselves as inputs, also catches a deleted file
+and one replaced by an older copy, which MSBuild's own newer-than check misses. The target
+touches `super-cook.done` only after a cook that exited with 0 and printed no `SUPER`
+problem, so a warning is printed by every build. `_SuperCookInputs` deletes the mark when
+the cooked folder or `content.dev.json` is missing, when `SUPER_COOK_TIMINGS` or
+`SUPER_COOK_VERBOSE` is set, and when it's over an hour old. The last is for the cache: a
+cook sets the time on the cache files it uses and trimming deletes the least recently used,
+so a game that never cooked would let its files go. The two property names are set inside
+`_SuperCookSetup` because `IntermediateOutputPath` isn't set yet when `Super.targets` is
+read. `CookSkipTests` runs the target with the real tool.
+
+A game published with a runtime gets
 `PublishReadyToRun`, unless it sets it itself, so the shipped program doesn't compile the
 engine's code just in time as it starts.
 
@@ -3133,8 +3170,8 @@ neither does a cook whose whole model comes from the record cache.
 
 The step cache keeps each group's unwrap under the `lightmap-uv` step, keyed by the SHA-256
 of the group's vertices' positions and normals and its indices, which is all `Unwrap` reads,
-with the `Rendition` and model cooker builds, which define `Unwrap` and the kept bytes, and
-the largest page size it may try. The kept bytes are, for each of the group's new vertices,
+with `LightmapUnwrap.Version` and the hash of `LightmapUvs.cs`, the source that defines
+`Unwrap` and the kept bytes, and the largest page size it may try. The kept bytes are, for each of the group's new vertices,
 the group's old vertex it copies and its new second UVs, then the group's new indices, so a
 recall rebuilds the split vertices without unwrapping. Groups kept as they were hold on to
 their vertices in order, and the unwrapped groups' vertices follow. Every group of a cooked

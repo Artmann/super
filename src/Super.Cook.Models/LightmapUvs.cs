@@ -20,8 +20,11 @@ internal static class LightmapUvs
     /// <summary>The note's reason for a material none of whose meshes has a second UV set.</summary>
     private const string NoUv2 = "the file has none";
 
-    /// <summary>Names the code that unwraps and the kept bytes' layout, for the step cache's keys: <see cref="LightmapUnwrap.Version"/> and this cooker's code.</summary>
-    private static readonly string UnwrapVersion = LightmapUnwrap.Version + CodeId.Of(typeof(LightmapUvs).Assembly).ToString("N");
+    /// <summary>
+    /// Names the code that unwraps and the kept bytes' layout, for the step cache's keys: <see cref="LightmapUnwrap.Version"/>
+    /// and this file's source (<see cref="SourceVersions.LightmapUvs"/>). The rest of the model cooker isn't in it.
+    /// </summary>
+    private static readonly string UnwrapVersion = LightmapUnwrap.Version + SourceVersions.Of(SourceVersions.LightmapUvs);
 
     /// <summary>
     /// Settles the second UV set of every material. Unwrapping splits vertices where charts meet, so this returns the
@@ -279,7 +282,7 @@ internal static class LightmapUvs
 
     /// <summary>
     /// The step cache's key for one material's unwrap: everything <see cref="LightmapUnwrap.Unwrap"/> reads, which is the
-    /// corners' positions and normals and the indices, with the unwrapper's and this cooker's builds and the largest page it may try.
+    /// corners' positions and normals and the indices, with the unwrapper's source and this file's and the largest page it may try.
     /// </summary>
     private static string UnwrapKey(Vertex[] vertices, uint[] indices)
     {

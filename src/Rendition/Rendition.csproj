@@ -42,7 +42,7 @@
   <!--
     Writes a hash of the lightmap unwrap's source into the assembly, for LightmapUnwrap.Version. The cook keeps
     unwrapped models under it, so they are only unwrapped again when these files change. The assembly's own build
-    id would change with any edit to the renderer, and unwrapping the Courtyard takes minutes. Vertex.cs holds
+    id would change with any edit to the renderer, and every model would be unwrapped again. Vertex.cs holds
     Vertex, which the unwrap reads and writes.
   -->
   <Target Name="LightmapUnwrapVersion" BeforeTargets="GetAssemblyAttributes">

@@ -253,6 +253,83 @@ public sealed class SharedGraphRunsTests : IDisposable
     }
 
     [Fact]
+    public void A_material_whose_cooked_files_are_gone_is_written_again_from_its_kept_run_without_running_the_graph()
+    {
+        string src = RockFolder(withModel: false);
+        string cache = Temp();
+        var (_, first) = Cook(src, workers: 1, cache);
+
+        // As in a new process after the cache trimmed what was cooked: nothing cooked is kept, but the steps are.
+        StepCacheTests.ForgetCookedSources(cache);
+        SharedGraphRuns.Forget();
+        int before = SharedGraphRuns.Made;
+        var (result, second) = Cook(src, workers: 1, cache);
+
+        Assert.Equal(CookOutcome.Cooked, OutcomeOfRock(result));
+        Assert.Equal(0, SharedGraphRuns.Made - before);
+        Assert.Equal(Assets(first), Assets(second));
+        Assert.Equal([255, 255, 255, 255], Color(second, "materials/rock.material.cs"));
+    }
+
+    [Fact]
+    public void A_material_written_from_its_kept_run_cooks_again_when_an_image_the_graph_read_changed()
+    {
+        string src = RockFolder(withModel: false);
+        string cache = Temp();
+        Cook(src, workers: 1, cache);
+
+        StepCacheTests.ForgetCookedSources(cache);
+        SharedGraphRuns.Forget();
+        Cook(src, workers: 1, cache);
+        SharedGraphRuns.Forget();
+        PngFile.Write(Path.Combine(src, "materials", "rock.png"), [0, 0, 0, 255], 1, 1);
+        var (result, black) = Cook(src, workers: 1, cache);
+
+        // The cook that took the kept run read the picture through it, so the picture is one of the material's inputs.
+        Assert.Equal(CookOutcome.Cooked, OutcomeOfRock(result));
+        Assert.Equal([0, 0, 0, 255], Color(black, "materials/rock.material.cs"));
+    }
+
+    private static CookOutcome OutcomeOfRock(CookResult result) =>
+        Assert.Single(result.Report.Files, file => file.Name == "materials/rock.material.cs").Outcome;
+
+    [Fact]
+    public void A_material_written_from_its_kept_run_gets_the_warnings_the_run_gave()
+    {
+        // Nearly black, half metal and one roughness everywhere: three of the four checks, and not the bright one.
+        string src = Temp();
+        File.WriteAllText(Path.Combine(src, "cook.json"), """{ "rules": [{ "match": "*.material.*", "material": { "size": 16, "compressTextures": false } }] }""");
+        File.WriteAllText(Path.Combine(src, "soot.material.cs"), """
+            using Super.Materials;
+
+            public sealed class Soot : MaterialGraph
+            {
+                public override Material Build() => new Material
+                {
+                    Color = Rgb.Of(0.01f, 0.01f, 0.01f),
+                    Metallic = Gray.Of(0.5f),
+                    Roughness = Gray.Of(0.4f),
+                };
+            }
+            """);
+        string cache = Temp();
+        var (first, _) = Cook(src, workers: 1, cache);
+
+        StepCacheTests.ForgetCookedSources(cache);
+        SharedGraphRuns.Forget();
+        int before = SharedGraphRuns.Made;
+        var (second, _) = Cook(src, workers: 1, cache);
+
+        Assert.Equal(0, SharedGraphRuns.Made - before);
+        string[] warnings = [.. second.Problems.Select(problem => problem.Message).Order()];
+        Assert.Equal(3, warnings.Length);
+        Assert.Contains("100% of the base colour is darker than sRGB 30", warnings[0]);
+        Assert.Contains("most of the metalness is between 0.1 and 0.9", warnings[1]);
+        Assert.Contains("the roughness hardly varies", warnings[2]);
+        Assert.Equal([.. first.Problems.Select(problem => problem.Message).Order()], warnings);
+    }
+
+    [Fact]
     public void A_detail_graph_doesnt_run_ahead_when_its_main_graph_fails()
     {
         string src = Temp();

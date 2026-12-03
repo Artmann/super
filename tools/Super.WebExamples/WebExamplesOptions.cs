@@ -11,8 +11,9 @@ internal sealed record WebExamplesOptions
 
           --only A,B       Publishes only these examples. The others already published stay in the gallery.
           --aot            Compiles ahead of time: faster frames, but several minutes an example.
-          --own-trim       Trims each example by itself, as dotnet publish does, so each page is as small as it
-                           ships. Slower: by default they are trimmed together, which keeps what any of them uses.
+          --own-trim       Trims and publishes each example by itself, as dotnet publish does, so each page is as
+                           it ships. Slower: by default they are trimmed together, which keeps what any of them
+                           uses, and those that use the same assemblies share one published runtime.
           --no-pictures    Skips the desktop screenshot each card shows.
           --no-serve       Stops once the gallery is written, without serving it.
           serve            Serves what was published before, without publishing anything.
