@@ -37,7 +37,8 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
 
     /// <summary>
     /// Brings this node up to date with a view. Equal views stop here, which is what makes
-    /// redescribing the whole interface cheap. Returns whether anything changed.
+    /// redescribing the whole interface cheap. Returns whether anything changed. A node that changed,
+    /// or has a change below it, forgets the sizes it gave, and one that didn't keeps them for the next layout.
     /// </summary>
     public bool Update(UiView view, UiEnvironment style)
     {
@@ -53,9 +54,16 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
         if (!changed)
         {
             var inherited = view is PrimitiveView same ? same.Inherit(style) : style;
-            return UiChildren.UpdateInPlace(Children, inherited);
+            if (!UiChildren.UpdateInPlace(Children, inherited))
+            {
+                return false;
+            }
+
+            _sizes.Clear();
+            return true;
         }
 
+        _sizes.Clear();
         if (view is PrimitiveView primitive)
         {
             Children = UiChildren.Reconcile(this, Children, primitive.Children, primitive.Inherit(style), static (parent, child) => new UiNode(parent.Tree, parent, child));

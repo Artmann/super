@@ -18,7 +18,9 @@ public sealed class UiTree
 {
     private readonly UiDrawList _draw = new();
     private (int Width, int Height) _screen;
-    private bool _layoutWanted;
+    // Layout: the next update lays out again. Remeasure: what text measures changed under every view at once, so
+    // that layout measures it all again.
+    private (bool Layout, bool Remeasure) _wanted;
 
     public IReadOnlyList<ShownText> ShownText => _draw.ShownText;
 
@@ -59,7 +61,8 @@ public sealed class UiTree
             {
                 _draw.Scale = value;
                 Atlas.Scale = value;
-                _layoutWanted = true;
+                _wanted.Layout = true;
+                _wanted.Remeasure = true;
             }
         }
     }
@@ -75,13 +78,13 @@ public sealed class UiTree
         // What's moving runs again at the new time.
         Clock.Advance(now ?? Clock.Now + UiClock.Step);
         var root = Root;
-        bool changed = UiLayers.Mount(this, ref root, view) | (width, height) != _screen | _layoutWanted | !Focus.Landed;
+        bool changed = UiLayers.Mount(this, ref root, view) | (width, height) != _screen | _wanted.Layout | !Focus.Landed;
         Root = root;
         _screen = (width, height);
         World.Screen = new Vector2(width, height);
         if (changed)
         {
-            _layoutWanted = false;
+            _wanted.Layout = false;
             Layout();
         }
     }
@@ -163,7 +166,7 @@ public sealed class UiTree
     internal UiWorld World => field ??= new UiWorld(this, _draw);
 
     /// <summary>Asks for layout on the next update, for what changes without a new description.</summary>
-    internal void RequestLayout() => _layoutWanted = true;
+    internal void RequestLayout() => _wanted.Layout = true;
 
     /// <summary>Writes the texture of each image quad, which only the renderer knows.</summary>
     internal void BindImages(Func<GameImage, int> textureIndex) => _draw.BindImages(textureIndex);
@@ -183,7 +186,13 @@ public sealed class UiTree
             return;
         }
 
-        Root.ForgetLayout();
+        // Nodes forget their sizes as they change, so only what changed is measured again.
+        if (_wanted.Remeasure)
+        {
+            _wanted.Remeasure = false;
+            Root.ForgetLayout();
+        }
+
         float wide = _screen.Width / Scale;
         float high = _screen.Height / Scale;
         var screen = new UiRect(0f, 0f, wide, high);

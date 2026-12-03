@@ -1356,7 +1356,8 @@ layout. Each frame, the reconciler walks the new description against those nodes
   In a list that changes, use `.Id(item.Id)`, like a `key` in React, so rows keep their
   state as they move.
 - A lambda that captures a variable is a new object each run, so a record holding one
-  never equals the last. That view and its parents are laid out again every frame. For a
+  never equals the last. That view and its parents are measured again every frame, though
+  what sits inside the view keeps its sizes when it hasn't changed. For a
   screen with a few hundred views that's fine. For something always on screen in a tight
   budget, keep the delegate in a field, so it stays equal.
 
