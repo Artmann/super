@@ -22,7 +22,7 @@ internal readonly record struct GrassTile(int X, int Z, int Level)
 /// moves, and each point of it has a level. Every point is level 0 or more, every second point along both axes level 1
 /// or more, every fourth level 2 or more, and every eighth level 3. A level's blades reach out to its radius, shrinking
 /// away over the last part of it, so the grass thins by a quarter at each ring. The lattice is cut into squares, and
-/// each frame scatters the squares the camera can see. See "Grass" in docs/design.md.
+/// each frame scatters the squares the camera can see. See "Grass" in docs/design/surfaces.md.
 /// </summary>
 internal static class GrassField
 {

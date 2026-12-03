@@ -14,7 +14,7 @@ namespace Rendition.Vulkan;
 ///
 /// Nothing real is made until <see cref="EnsureStorage"/>: until then the atlases are a one-tile
 /// stand-in, so a renderer with the probes switched off holds almost nothing.
-/// See "Light probes" in docs/design.md.
+/// See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed class ProbeVolume : IDisposable
 {

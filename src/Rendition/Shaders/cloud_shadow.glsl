@@ -1,7 +1,7 @@
 // The clouds' shadow on the ground and in the air, from the map cloud_shadow.comp draws round the
 // camera each frame. Needs common.glsl. Included through water.glsl by the shaders that light
 // by the sun: the lighting pass, the particles and the volumetric fog. See "Clouds" in
-// docs/design.md.
+// docs/design/lighting.md.
 
 layout(set = 0, binding = 14) uniform sampler3D cloudShadowTexture;
 

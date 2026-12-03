@@ -6,7 +6,7 @@ namespace Super.Ui;
 /// What the mouse buttons are doing to the interface. Two gestures can overlap: the left
 /// button holding something, and a drag on any button, so a right drag can run while a
 /// left click stays held elsewhere. Each is one value. See "Lifecycle state in engine
-/// code" in docs/design.md.
+/// code" in docs/design/engine.md.
 /// </summary>
 internal sealed class UiGestures(UiTree tree, Input input)
 {

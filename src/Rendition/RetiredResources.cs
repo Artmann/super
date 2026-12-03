@@ -4,7 +4,7 @@ namespace Rendition;
 
 /// <summary>
 /// What's been destroyed while a frame might still read it. Slot i holds what was queued while frame slot i was the
-/// last one submitted; its fence says when the GPU is done with all of it. See "Resource lifetime" in docs/design.md.
+/// last one submitted; its fence says when the GPU is done with all of it. See "Resource lifetime" in docs/design/gpu-layer.md.
 /// </summary>
 internal sealed class RetiredResources(FrameRing ring, MeshStore meshes, ResourceTable resources)
 {

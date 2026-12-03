@@ -5,7 +5,7 @@ namespace Rendition.Gpu.Web;
 /// <summary>
 /// The GPU layer in the browser, over the WebGPU device <c>gpu.js</c> holds. Everything the layer makes is made there
 /// under the id given here; a frame's words go to the page in one call, with each bind group turned into the group made
-/// for the pipeline it is drawn with. See "Bind groups on the web" in docs/design.md.
+/// for the pipeline it is drawn with. See "Bind groups on the web" in docs/design/gpu-layer.md.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal sealed class WebGpu : GpuDevice

@@ -6,7 +6,7 @@ namespace Rendition;
 /// <summary>
 /// Hashes what a baked space or chunk is made from, so a frame can tell whether a saved bake still fits. Every hash is
 /// a <see cref="StableHasher"/> fed a fixed sequence, so it is the same across runs, machines, cultures and draw
-/// order. See "Is the bake fresh?" in docs/design.md.
+/// order. See "Is the bake fresh?" in docs/design/bakes.md.
 /// </summary>
 public static class BakeInputHash
 {

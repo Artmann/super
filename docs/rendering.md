@@ -2636,7 +2636,7 @@ before. Glass and particles don't record their motion.
 
 Using Rendition alone, set `DrawItem.Key` to a number that names the thing drawn, the same
 every frame, on every part of it. The motion is kept in the G-buffer, in scene pixels, for
-anything that reads it later; [design.md](design.md#motion-vectors) has the encoding.
+anything that reads it later; [Motion vectors](design/rendition.md#motion-vectors) has the encoding.
 
 ## Models
 
@@ -3101,7 +3101,7 @@ spreads over many meshes gets fewer pixels for each. The Courtyard's stone, on t
 plinth and all the loose stones, is the coarsest. Every mesh of the material is baked
 together, and the rest of the model within half a metre shades it, so the deck darkens where
 the crates stand on it. Off its islands the mask reads as clean, so a mip that reaches past
-an island's edge adds neither wear nor dirt. See [Mask bakes](design.md#mask-bakes) for how they're made.
+an island's edge adds neither wear nor dirt. See [Mask bakes](design/surfaces.md#mask-bakes) for how they're made.
 
 ### A surface shader on a model
 
@@ -3760,12 +3760,12 @@ A shader saved while the game runs is compiled and shown in the next frame. See
 [Shaders](hot-reload.md#shaders).
 
 `examples/Terrain/Shaders/terrain.frag` blends four ground layers by height, slope and a
-splat texture. More detail is in [design.md](design.md#custom-shaders).
+splat texture. More detail is in [Custom shaders](design/surfaces.md#custom-shaders).
 
 ## Using Rendition alone
 
 Rendition knows nothing of Super and can be used directly, with your own loop and
-window. Its [README](../src/Rendition/README.md) covers the API and the sample, and [design.md](design.md#rendition-design) explains the frame structure.
+window. Its [README](../src/Rendition/README.md) covers the API and the sample, and [Rendition design](design/rendition.md) explains the frame structure.
 
 Give it the window to draw into with `RendererOptions.Surface`. `RendererSurface.Window(handle)`
 takes a GLFW window made with no OpenGL context (`ClientApi.NoApi`), and the renderer makes its

@@ -10,7 +10,7 @@ namespace Rendition;
 /// The chunk bakes on the GPU, one per file however many copies of the chunk a frame names. A fresh chunk's bake is
 /// read on a worker thread, checked there, and uploaded on the render thread at most <see cref="ChunkUploadBudget"/>
 /// bytes a frame, so a frame never waits on a file. A bake no copy names in a frame is let go at the end of it. See
-/// "Chunk bakes on the GPU" in docs/design.md.
+/// "Chunk bakes on the GPU" in docs/design/bakes.md.
 /// </summary>
 internal sealed class ChunkBakePool : IDisposable
 {
@@ -30,7 +30,7 @@ internal sealed class ChunkBakePool : IDisposable
     // Counts calls to Record, which the renderer makes once a presented frame. A bake is let go when Record runs
     // without a Use since the one before, so this holds only while every frame draws one view: two views drawn in one
     // frame, each with its own Record, would let go of the first view's chunks on the second and read them again on
-    // the next frame. Super draws one view a frame, so it never does. See "Chunk bakes on the GPU" in docs/design.md.
+    // the next frame. Super draws one view a frame, so it never does. See "Chunk bakes on the GPU" in docs/design/bakes.md.
     private int _frame;
 
     /// <param name="unreadable">Told, on the render thread, of each file that couldn't be read, checked or put on the GPU: the file, what went wrong ("can't be read" or "can't go on the GPU") and why.</param>

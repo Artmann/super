@@ -18,7 +18,7 @@ internal readonly record struct WebEntry(int Binding, WebResource Kind, int Id);
 /// A web shader that reads several images with one sampler declares only <c>X_image</c>, and the sampler, such as
 /// <c>nearestSampler</c>, is one of the device's shared ones, filled by name. A name the shaders don't declare in the
 /// group is left out, as a group made for a layout names more than one pipeline reads. See "Bind groups on the web" in
-/// docs/design.md.
+/// docs/design/gpu-layer.md.
 /// </summary>
 internal sealed class WebBindings(IReadOnlyDictionary<string, SamplerId> shared)
 {

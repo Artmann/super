@@ -3,7 +3,7 @@
 // Functions for GPU Rendering", JCGT 2020) rather than with sines, and the weather field that
 // says where the clouds gather, which cloud_noise.comp bakes into the weather map that the march
 // and the sky captures both read, so the captures put the clouds where the view does.
-// See "Clouds" in docs/design.md.
+// See "Clouds" in docs/design/lighting.md.
 
 // How many metres one tile of each texture covers across the ground. Must match CloudModel.
 const float CLOUD_SHAPE_PERIOD = 6000.0;

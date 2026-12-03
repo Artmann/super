@@ -3,7 +3,7 @@
 // multiple scattering ("Oz: The Great and Volumetric", 2013) and Hillaire's energy-conserving
 // step ("Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", 2016). Needs
 // common.glsl, and the includer binds cloudShapeTexture, cloudDetailTexture and
-// cloudWeatherTexture, all repeating. See "Clouds" in docs/design.md.
+// cloudWeatherTexture, all repeating. See "Clouds" in docs/design/lighting.md.
 
 #include "cloud_noise.glsl"
 #include "cloud_layer.glsl"

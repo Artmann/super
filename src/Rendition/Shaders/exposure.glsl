@@ -1,6 +1,6 @@
 // Auto exposure's histogram and the exposure it settles on, kept on the GPU from frame to frame
 // so nothing is read back. Must match Passes/Exposure.cs and Vulkan/ExposureMeter.cs.
-// See "Auto exposure" in docs/design.md.
+// See "Post-processing" in docs/design/post-processing.md.
 
 const int EXPOSURE_BINS = 64;
 const float EXPOSURE_MIN_EV = -8.0;

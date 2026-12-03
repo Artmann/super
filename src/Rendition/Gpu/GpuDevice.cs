@@ -3,7 +3,7 @@ namespace Rendition.Gpu;
 /// <summary>
 /// The GPU as the renderer's passes see it, shaped like WebGPU so a browser backend can stand in for Vulkan.
 /// Everything it makes is an id; drawing is recorded into a <see cref="CommandList"/>. See "GPU layer" in
-/// docs/design.md.
+/// docs/design/gpu-layer.md.
 /// </summary>
 internal abstract class GpuDevice : IDisposable
 {

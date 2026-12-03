@@ -24,7 +24,7 @@ vec3 instanceSwim() {
 
 // How much of the copy is drawn, as DrawSelection set it: 0 draws it whole, a share above 0 keeps
 // pixels whose noise is below it, and one below 0 keeps the top of the noise, so a finer version
-// fading in fills just the pixels the coarser one fading out leaves. See "Fades" in docs/design.md.
+// fading in fills just the pixels the coarser one fading out leaves. See "Fades" in docs/design/rendition.md.
 float instanceFade() {
     return instances.copies[gl_InstanceIndex].swim.w;
 }

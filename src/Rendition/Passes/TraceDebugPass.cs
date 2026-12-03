@@ -7,7 +7,7 @@ namespace Rendition.Passes;
 /// <summary>
 /// The trace debug view (<see cref="DebugView.Trace"/>): trace_debug.comp sends a ray from the camera through every
 /// pixel and writes the base colour of what it hits into the lit HDR target, in place of the lighting pass. Exists only
-/// where the device can trace. See "Ray tracing" in docs/design.md.
+/// where the device can trace. See "Ray tracing" in docs/design/ray-tracing.md.
 /// </summary>
 internal sealed unsafe class TraceDebugPass : IDisposable
 {

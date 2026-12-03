@@ -8,7 +8,7 @@ namespace Rendition;
 /// each bake's surfaces write their channels into the slots their lights hold. The space's Mixed sun keeps slot 0 and
 /// its local lights keep their channels. Chunk lights take the free slots greedily, in order of
 /// <see cref="LocalLight.Key"/>, so two whose world-space ranges overlap, or two of one placed chunk, never share one. See "Shadow mask channels"
-/// in docs/design.md.
+/// in docs/design/bakes.md.
 /// </summary>
 internal static class MaskSlots
 {

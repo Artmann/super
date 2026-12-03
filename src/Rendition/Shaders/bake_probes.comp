@@ -11,7 +11,7 @@
 // live update draws, one through the centre of each quarter, and adds the radiance they bring back to a float32 sum. The
 // last pass writes the mean with the distance to the first surface in alpha, negative on a back face, as a live capture
 // writes its faces, so ProbeVolume.RecordFold folds them into tiles as it does the live probes'. A batch of probes sits
-// in a column, each probe's faces side by side in a row 16 texels high. See "Baking probes" in docs/design.md and
+// in a column, each probe's faces side by side in a row 16 texels high. See "Baking probes" in docs/design/lightmaps.md and
 // Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;

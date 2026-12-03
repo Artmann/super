@@ -3,7 +3,7 @@ using Buffer = Silk.NET.Vulkan.Buffer;
 
 namespace Rendition.Vulkan;
 
-/// <summary>A GPU buffer sub-allocated from <see cref="GpuMemory"/>. See docs/design.md.</summary>
+/// <summary>A GPU buffer sub-allocated from <see cref="GpuMemory"/>. See "GPU layer" in docs/design/gpu-layer.md.</summary>
 internal sealed unsafe class GpuBuffer : IDisposable
 {
     private readonly VulkanContext _context;

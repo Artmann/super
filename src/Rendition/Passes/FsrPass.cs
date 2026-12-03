@@ -8,7 +8,7 @@ namespace Rendition.Passes;
 /// <summary>
 /// Anti-aliases and upscales with AMD FSR 3.1 in place of TAA and the finish pass's stretch. Two small passes get
 /// FSR's inputs ready, motion with the sky's filled in and the exposure as one pixel, and then FSR rebuilds the
-/// picture at the display's size from the jittered scene and its own history. See "Upscaling" in docs/design.md.
+/// picture at the display's size from the jittered scene and its own history. See "Upscaling" in docs/design/post-processing.md.
 /// </summary>
 internal sealed unsafe class FsrPass : IDisposable
 {

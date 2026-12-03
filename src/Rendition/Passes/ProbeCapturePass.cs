@@ -14,7 +14,7 @@ namespace Rendition.Passes;
 /// saw the back of a one-sided surface. Everything is drawn two-sided, so a probe inside a wall can
 /// tell. Things too far from a probe to matter are left out on the CPU, and so is anything that
 /// moves on its own: ghosts, skinned and swimming things, and glass. Wind is drawn at rest.
-/// See "Light probes" in docs/design.md.
+/// See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed unsafe class ProbeCapturePass : IDisposable
 {

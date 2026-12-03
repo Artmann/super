@@ -1,7 +1,7 @@
 #version 460
 
 // The baker's texel setup: draws one static draw into its lightmap rectangle, with its second UV set as the position, so
-// each texel it covers gets the world position and normals of the surface there. See "Texel setup" in docs/design.md
+// each texel it covers gets the world position and normals of the surface there. See "Texel setup" in docs/design/lightmaps.md
 // and Baking/Baker.cs.
 
 layout(location = 0) in vec3 inPosition;

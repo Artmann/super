@@ -23,7 +23,7 @@
 // does for a rasterized face; then the workgroup folds its 128 samples into the probe's two tiles in the staging
 // buffer, with the same sums as probe_fold.comp. probe_blend.comp blends them into the atlases. Glass and water are
 // skipped by every ray, the shadow rays too, as the rasterized capture leaves them out. See Passes/ProbeTracePass.cs
-// and "Light probes" in docs/design.md.
+// and "Light probes" in docs/design/probes.md.
 
 const int RAYS = 128;
 

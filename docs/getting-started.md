@@ -22,7 +22,7 @@ dotnet add package Super
 Put [a first game](#a-first-game) in `Program.cs` and start it with `dotnet run -c Release`.
 The package sets up the build too, with nothing to add to the project file. A `content`
 folder beside the project is [cooked by `dotnet build`](command-line.md#in-the-build), and
-shaders in a `Shaders` folder are [compiled](rendering.md#custom-shaders). A test project
+shaders in a `Shaders` folder are [compiled](rendering.md#surface-shaders). A test project
 that references the game gets the engine, the cooked content and the shaders through it.
 
 The package runs on Windows and on Macs with Apple silicon, and it brings xUnit and the C#

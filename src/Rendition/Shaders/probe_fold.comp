@@ -7,7 +7,7 @@
 
 // Folds light probes' six rasterized faces into their two tiles, one workgroup a probe, each in its own slot of the staging
 // buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
-// See "Light probes" in docs/design.md.
+// See "Light probes" in docs/design/probes.md.
 
 layout(local_size_x = 16, local_size_y = 16) in;
 

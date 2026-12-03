@@ -149,7 +149,7 @@ internal static class BakeEncoding
     /// the filter's irradiance rgb, direction xyz and mask xyzw, with irradiance w marking the texels that hold a value.
     /// The transfer isn't smoothed, so run the filter without prepare or smoothing; <see cref="ReadTransferRun"/> takes
     /// its result. Dilated with the same <see cref="BakeFilter.DilationRings"/> rings as the light, gutters and invalid
-    /// texels take their neighbours' transfer. See "Chunk transfer" in docs/design.md.
+    /// texels take their neighbours' transfer. See "Chunk transfer" in docs/design/bakes.md.
     /// </summary>
     /// <exception cref="ArgumentException">The page was traced without its transfer.</exception>
     internal static (float[] Irradiance, float[] Direction, float[] Mask) TransferRun(TracedPage traced, int run)

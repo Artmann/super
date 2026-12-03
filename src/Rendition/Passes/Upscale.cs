@@ -4,7 +4,7 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// The parts of upscaling that need no GPU: how the camera's sub-pixel shift moves from frame to frame, and
-/// which upscaler a frame really gets. See "Upscaling" in docs/design.md.
+/// which upscaler a frame really gets. See "Upscaling" in docs/design/post-processing.md.
 /// </summary>
 internal static class Upscale
 {

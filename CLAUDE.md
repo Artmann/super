@@ -6,8 +6,17 @@
 
 Update the docs in `docs/` in the same change as the code, as you go, not at the end.
 A new option, changed behaviour or new limit goes in the user guide (such as
-`rendering.md` or `views.md`), and engine internals go in `design.md`. Before
-committing, search `docs/` for the names you touched so no old description is left.
+`rendering.md` or `views.md`), and engine internals go in the area's file in `docs/design/`
+(`docs/design.md` is only the index). Before committing, search `docs/` for the names you
+touched so no old description is left.
+
+Write docs so parallel PRs don't conflict:
+
+- Start each new sentence on its own line in Markdown. It renders the same, and an edit
+  doesn't rewrap the lines after it. Leave old paragraphs alone unless you're editing them.
+- Write "Not yet" and other gap sections as a list, one gap per item, never one paragraph.
+- Put a decision row, a section or a list item next to the ones on the same topic, not at
+  the end of the table or file, where every other PR adds too.
 
 ## Code health
 

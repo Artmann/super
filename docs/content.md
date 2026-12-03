@@ -505,7 +505,7 @@ holds `.lightbake` files under the same names as above, and the game reads one o
 cooked content has none of that name. The cache is capped at 512 MB, and the bakes read least recently
 are deleted first. Deleting the folder is always safe: those chunks are lit live until they are baked
 again. A cached file that turns out to be damaged is reported once and its area is lit live until it is
-written again. See [The bake cache](design.md#the-bake-cache).
+written again. See [The bake cache](design/bakes.md#the-bake-cache).
 
 ### Cooking a bake
 
@@ -519,7 +519,7 @@ is a page that is already compressed, so cooking a bake twice changes nothing.
 A chunk's bake also has transfer pages: its sky's light for each colour and its sun's, four numbers
 a texel, and a tint for the sun. They are kept as they were baked, in half floats and bytes. A
 chunk with no Baked or Mixed light and no glowing surface has no irradiance or direction pages at
-all, and a cooked one keeps it that way. See [The .lightbake file](design.md#the-lightbake-file).
+all, and a cooked one keeps it that way. See [The .lightbake file](design/bakes.md#the-lightbake-file).
 
 The header, with the hashes the bake is checked against, is written as it was read, so a cooked
 bake is as fresh or as stale as the one it came from. A file that isn't a light bake this version

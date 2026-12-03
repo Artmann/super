@@ -5,7 +5,7 @@ namespace Rendition;
 /// <summary>
 /// Works out, once a frame, which baked areas have a fresh bake and so which lights the bake takes over, keeping every
 /// array, list and file name it needs from one frame to the next so a steady frame allocates nothing. The renderer
-/// keeps one. See "Each frame's bakes" in docs/design.md.
+/// keeps one. See "Each frame's bakes" in docs/design/bakes.md.
 /// </summary>
 /// <remarks>
 /// The <see cref="BakeFrame"/> a call returns belongs to the resolver and is valid until the next call: the next call

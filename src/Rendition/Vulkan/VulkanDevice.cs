@@ -12,7 +12,7 @@ namespace Rendition.Vulkan;
 /// <param name="PipelineStatistics">Whether the GPU can count the shaders each pass runs, which <see cref="GpuTimer"/> does where it can.</param>
 /// <param name="ConservativeRasterization">
 /// Whether the device was made with VK_EXT_conservative_rasterization, so a pipeline can count a pixel as covered
-/// when any part of a triangle touches it. The baker's texel setup uses it; see "Texel setup" in docs/design.md.
+/// when any part of a triangle touches it. The baker's texel setup uses it; see "Texel setup" in docs/design/lightmaps.md.
 /// </param>
 /// <param name="NoTraceReason">Why the device can't trace rays, such as "no VK_KHR_ray_query", or null when it can.</param>
 internal sealed record DeviceAbilities(

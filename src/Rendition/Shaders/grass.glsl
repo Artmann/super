@@ -1,5 +1,5 @@
 // What the grass shaders share: the field's uniforms, the blades the scatter pass leaves, and the blade's shape. Must
-// match GrassUniforms and GrassBlade in GrassStage.cs. Needs common.glsl and wind.glsl. See "Grass" in docs/design.md.
+// match GrassUniforms and GrassBlade in GrassStage.cs. Needs common.glsl and wind.glsl. See "Grass" in docs/design/surfaces.md.
 
 // One look of grass, as GrassSettings gives it.
 struct GrassKind {
@@ -38,7 +38,7 @@ struct GrassBlade {
 };
 
 // How many details blades are drawn at, each from its own part of the buffer with its own indirect draw: in full
-// near the camera, then with fewer rows, then as one triangle. See "Grass" in docs/design.md.
+// near the camera, then with fewer rows, then as one triangle. See "Grass" in docs/design/surfaces.md.
 const int GRASS_DETAILS = 3;
 
 // The rows of a blade at each detail, its vertices being 3 * (2 * rows - 1).

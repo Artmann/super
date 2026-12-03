@@ -5,7 +5,7 @@
 // cascade and of the fixed grid, made from nothing but the vertex and instance numbers. The first
 // instances are the cascade's probes, one per cell of its box, and the rest the fixed grid's. A cascade
 // probe inside the fixed grid's box isn't drawn, as the grid's probes light everything there.
-// See Passes/ProbeDebugPass.cs and "Light probes" in docs/design.md.
+// See Passes/ProbeDebugPass.cs and "Light probes" in docs/design/probes.md.
 
 #include "common.glsl"
 

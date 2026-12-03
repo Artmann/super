@@ -5,7 +5,7 @@ namespace Rendition;
 /// <summary>
 /// Works out each frame's baked areas and what the frame draws of them: the space's lightmaps and probes, the relit
 /// chunks and the frame's mask slots, faded in as far as they have come, and the frame's lights without those a fresh
-/// bake takes over. See "Each frame's bakes" in docs/design.md. Without <paramref name="drawsChunks"/>, as on a device
+/// bake takes over. See "Each frame's bakes" in docs/design/bakes.md. Without <paramref name="drawsChunks"/>, as on a device
 /// with no material table, whose shaders can't read the chunk pool's pages, every chunk is drawn unbaked.
 /// </summary>
 internal sealed class FrameBakes(

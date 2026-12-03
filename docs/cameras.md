@@ -302,5 +302,6 @@ the setting. It's zero, and so off, unless you set it. Clicking stays right, bec
 
 ## Limits
 
-A camera can't roll, and asymmetric views are a shift, so head tracking and tiled
-displays can't be done yet. Underwater views are wrong under an orthographic camera.
+- A camera can't roll.
+- Asymmetric views are a shift, so head tracking and tiled displays can't be done yet.
+- Underwater views are wrong under an orthographic camera.

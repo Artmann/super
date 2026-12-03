@@ -9,7 +9,7 @@
 // other three take last frame's, found where the clouds were then and kept within the colours
 // the march found round them, so they follow the view without smearing. Without a usable last
 // frame, they take the march blended between its texels. The picture is written twice, once
-// for the lighting pass and once as the next frame's history. See "Clouds" in docs/design.md.
+// for the lighting pass and once as the next frame's history. See "Clouds" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 

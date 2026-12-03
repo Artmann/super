@@ -8,7 +8,7 @@
 // of the light that casts their shadow, frame.cloudShadow.w, the clouds let through on its way
 // down, from a few steps through the layer towards it. Light the clouds scatter forwards still
 // reaches the ground under them, so even thick cloud lets a little through. Read by
-// cloud_shadow.glsl. See "Clouds" in docs/design.md.
+// cloud_shadow.glsl. See "Clouds" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 

@@ -15,7 +15,7 @@
 // structure tensor from it, and then every pixel looks over an ellipse stretched along the edge it sits on. The ellipse
 // is cut into eight overlapping sectors; each one's mean colour is weighed by how flat it is, so the brush takes its
 // colour from the side of an edge it is on and the edge stays hard while flat parts go to strokes. A group with no
-// pixel that will be painted writes the picture as it is. See "Paint" in docs/design.md.
+// pixel that will be painted writes the picture as it is. See "Paint" in docs/design/post-processing.md.
 
 layout(local_size_x = 16, local_size_y = 16) in;
 

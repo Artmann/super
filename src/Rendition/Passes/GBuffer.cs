@@ -3,7 +3,7 @@ using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
-/// <summary>The screen-sized images the passes hand to each other. Layout is in docs/design.md.</summary>
+/// <summary>The screen-sized images the passes hand to each other. Layout is in "Frame structure" in docs/design/rendition.md.</summary>
 internal sealed class GBuffer : IDisposable
 {
     public const GpuFormat BaseColorFormat = GpuFormat.Rgba8UnormSrgb;

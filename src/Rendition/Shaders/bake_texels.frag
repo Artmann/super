@@ -1,7 +1,7 @@
 #version 460
 
 // The baker's texel setup: writes the world position, geometric normal and shading normal of the surface under a texel.
-// See bake_texels.vert and "Texel setup" in docs/design.md.
+// See bake_texels.vert and "Texel setup" in docs/design/lightmaps.md.
 
 // Centroid, so with multisampling a texel whose centre the triangle misses still gets a point on the triangle. With
 // conservative rasterization every sample counts as covered and this is the texel's centre, extended along the

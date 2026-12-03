@@ -4,7 +4,7 @@ namespace Rendition;
 
 /// <summary>
 /// Makes and reads <see cref="DrawItem.BakeId"/>s. An id is an instance's stable hash with its top bit set, so it is
-/// never zero, and its low 12 bits replaced by the part's number within the instance. See "Bake ids" in docs/design.md.
+/// never zero, and its low 12 bits replaced by the part's number within the instance. See "Bake ids" in docs/design/bakes.md.
 /// </summary>
 public static class BakeIds
 {

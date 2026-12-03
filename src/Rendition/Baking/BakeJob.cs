@@ -16,7 +16,7 @@ namespace Rendition;
 /// structure, and holds the baker's pages from its first step until it is disposed, so one job runs at a time. Dispose
 /// it only once the GPU is done with its steps. Its parts: <see cref="BakeJobKit"/> holds what every step works with,
 /// <see cref="BakePageSteps"/> and <see cref="BakeProbeSteps"/> run the pages and the probes, and
-/// <see cref="BakeCpuWork"/> runs work on the thread pool. See "Baking as a job" in docs/design.md.
+/// <see cref="BakeCpuWork"/> runs work on the thread pool. See "Baking as a job" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed class BakeJob : IDisposable
 {

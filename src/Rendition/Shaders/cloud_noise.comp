@@ -7,7 +7,7 @@
 // texture holds in r a gradient noise whose low parts the cellular noise carves into round
 // heaps, and in g, b and a cellular noise at three ever finer scales; the detail texture holds
 // finer cellular noise in r, g and b, to fray the heaps' edges; the weather map holds
-// cloudWeatherField. See "Clouds" in docs/design.md.
+// cloudWeatherField. See "Clouds" in docs/design/lighting.md.
 
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 

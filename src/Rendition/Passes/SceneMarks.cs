@@ -6,7 +6,7 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// What the finish stage draws over the finished picture where the scene is: the grid overlays, then the debug lines
-/// over them. Both read the scene's depth. See "Grid overlays" and "Debug lines" in docs/design.md.
+/// over them. Both read the scene's depth. See "Grid overlays" and "Debug lines" in docs/design/rendition.md.
 /// </summary>
 internal sealed class SceneMarks : IDisposable
 {

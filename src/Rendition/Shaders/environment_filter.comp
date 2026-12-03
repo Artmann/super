@@ -5,7 +5,7 @@
 // reading the source at the mip whose texels cover about the solid angle that sample stands
 // for, so a few dozen samples give what a thousand would from the sharp level. Rough
 // reflections take GGX samples with the viewer straight on; the soft light takes
-// cosine-weighted ones. See "Environment lighting" in docs/design.md.
+// cosine-weighted ones. See "Environment lighting" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

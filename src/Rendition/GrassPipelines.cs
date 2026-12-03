@@ -7,7 +7,7 @@ namespace Rendition;
 
 /// <summary>
 /// The grass's pipelines and the layout of the group they share: the scatter, the ground map's draw, and the blades'
-/// draws into the G-buffer and the shadow maps, all handed to the GPU layer. See "Grass" in docs/design.md.
+/// draws into the G-buffer and the shadow maps, all handed to the GPU layer. See "Grass" in docs/design/surfaces.md.
 /// </summary>
 internal sealed unsafe class GrassPipelines : IDisposable
 {

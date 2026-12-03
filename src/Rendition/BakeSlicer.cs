@@ -10,7 +10,7 @@ namespace Rendition;
 /// <summary>
 /// Steps the running background bake a slice a frame, inside the frame's command buffer, and hands it to the
 /// <see cref="BakeFinisher"/> once every step is done. A step that throws ends the bake, which
-/// <paramref name="failed"/> hears of. See "Background bakes" in docs/design.md.
+/// <paramref name="failed"/> hears of. See "Background bakes" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed class BakeSlicer(
     VulkanGpu gpu, FrameRing ring, RetiredResources retired, PreparedBakers bakers,
@@ -25,7 +25,7 @@ internal sealed class BakeSlicer(
     /// <summary>
     /// The running background bake, stepping or finishing, or null. Kept while its file is made on the thread pool, so
     /// no other bake sets up on the baker's pages before it lets them go. See "Lifecycle state in engine code" in
-    /// docs/design.md.
+    /// docs/design/engine.md.
     /// </summary>
     public RunningBake? Running { get; set; }
 

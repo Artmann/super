@@ -5,7 +5,7 @@
 // uses to tell whether a point is hidden from the probe. Both are octahedral maps with a one-texel
 // border copied from across each edge, so filtering wraps round. A fold writes its tiles to the
 // staging buffer, and probe_blend.comp blends them into the atlases.
-// Needs sampling.glsl first. See "Light probes" in docs/design.md.
+// Needs sampling.glsl first. See "Light probes" in docs/design/probes.md.
 #ifndef PROBE_FOLD_GLSL
 #define PROBE_FOLD_GLSL
 

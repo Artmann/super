@@ -1386,6 +1386,13 @@ no bold, and bold text in it is drawn in the regular weight. Italic is only buil
 characters; a character drawn once there's no room left takes its place in the line but isn't
 seen, so keep to a few fonts and sizes.
 
+For pixel fonts, load the same cooked font file with `content.Fonts.PixelFont(path, nativeSize)`
+and apply it with `.Font(font)`. The engine rasterizes the face at its native height with binary
+coverage, then places and samples glyphs on the pixel grid. The requested font size multiplied
+by `UiScale` snaps to the nearest positive integer multiple of the native height, with ties
+rounding up. A 16-pixel font requested at 24 device pixels therefore uses 32 pixels. Use whole
+multiples for any additional visual `.Scale()` applied around the text.
+
 ## Showing how the game runs
 
 Every game has a stats panel built in. Press F3 in the window to show or hide it (a game
@@ -1457,33 +1464,32 @@ stops repeating.
 
 ## Not yet
 
-Touch is read on Windows only, and only tried with scripts so far, not on a real touch screen.
-A finger can't drag and drop, there's no pinch or rotate, and a long press is for fingers only.
-Menus have no submenus, a context menu has no key to open it from
-the keyboard or the gamepad, toasts have no buttons of their own. Only a `Presence` plays an exit:
-popups and toasts still go at once, a view on its way out keeps focus if it had it, and a stack
-still puts its spacing beside a `Presence` that's gone. Animations ease numbers and come in
-fixed entrances; there are no keyframes, and `Easing.Spring` is a fixed curve rather than a
-spring that keeps its speed when its target changes. A lazy stack's rows all have one height, there's no lazy row or lazy
-grid, and when a lazy list scrolls far in one frame the new rows show a frame later.
-Going back in a navigation stack forgets the state of the page that was under it, and a tab
-view or a navigation stack under `.Hidden()` still takes the bumpers and Escape. There's no
-key on the keyboard that switches tabs from anywhere, as the bumpers do. A key binder keeps
-listening when focus moves away, and a player with only a gamepad can't stop it listening
-without binding a button. A radial menu has no inner ring of sub-choices. Button prompts know the first gamepad only, read its family from the
-name the system gives it, and have no glyphs for a Steam Deck's back buttons or a touchpad.
-A panel drawn from art has no shadow, sections, tab bars, fields and menu buttons have no art
-of their own yet, and a 9-slice stretches its edges rather than repeating them.
-A view over the world points the way with an arc, not an arrow of art, ignores the offsets and
-scroll views around it, and isn't hidden behind walls. The minimap frame doesn't turn the map
-with the player. A dialogue box types a line in one style, with no bold or coloured words inside
-it and no pauses at full stops, and the scrim behind a popup dims without blurring; use a
-`Backdrop` for that.
-
-
-For pixel fonts, load the same cooked font file with `content.Fonts.PixelFont(path, nativeSize)`
-and apply it with `.Font(font)`. The engine rasterizes the face at its native height with binary
-coverage, then places and samples glyphs on the pixel grid. The requested font size multiplied
-by `UiScale` snaps to the nearest positive integer multiple of the native height, with ties
-rounding up. A 16-pixel font requested at 24 device pixels therefore uses 32 pixels. Use whole
-multiples for any additional visual `.Scale()` applied around the text.
+- Touch is read on Windows only, and only tried with scripts so far, not on a real touch screen.
+- A finger can't drag and drop, there's no pinch or rotate, and a long press is for fingers only.
+- Menus have no submenus, and a context menu has no key to open it from the keyboard or the
+  gamepad.
+- Toasts have no buttons of their own.
+- Only a `Presence` plays an exit: popups and toasts still go at once, a view on its way out
+  keeps focus if it had it, and a stack still puts its spacing beside a `Presence` that's gone.
+- Animations ease numbers and come in fixed entrances; there are no keyframes.
+- `Easing.Spring` is a fixed curve rather than a spring that keeps its speed when its target
+  changes.
+- A lazy stack's rows all have one height, and there's no lazy row or lazy grid.
+- When a lazy list scrolls far in one frame, the new rows show a frame later.
+- Going back in a navigation stack forgets the state of the page that was under it.
+- A tab view or a navigation stack under `.Hidden()` still takes the bumpers and Escape.
+- There's no key on the keyboard that switches tabs from anywhere, as the bumpers do.
+- A key binder keeps listening when focus moves away, and a player with only a gamepad can't
+  stop it listening without binding a button.
+- A radial menu has no inner ring of sub-choices.
+- Button prompts know the first gamepad only, read its family from the name the system gives
+  it, and have no glyphs for a Steam Deck's back buttons or a touchpad.
+- A panel drawn from art has no shadow.
+- Sections, tab bars, fields and menu buttons have no art of their own yet.
+- A 9-slice stretches its edges rather than repeating them.
+- A view over the world points the way with an arc, not an arrow of art, ignores the offsets
+  and scroll views around it, and isn't hidden behind walls.
+- The minimap frame doesn't turn the map with the player.
+- A dialogue box types a line in one style, with no bold or coloured words inside it and no
+  pauses at full stops.
+- The scrim behind a popup dims without blurring; use a `Backdrop` for that.

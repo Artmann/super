@@ -7,7 +7,7 @@ namespace Rendition;
 /// <summary>
 /// What the renderer bakes by itself, and the queue that picks what is next: each frame tells the queue which areas it
 /// names whose bake is missing or stale, makes the job the queue starts, and hands finished files to
-/// <see cref="Rendition.AutoBake.Done"/>. See "Background bakes" in docs/design.md.
+/// <see cref="Rendition.AutoBake.Done"/>. See "Background bakes" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed class BackgroundBakes : IDisposable
 {

@@ -8,7 +8,7 @@ namespace Rendition;
 /// <see cref="ShadowMaskChannels.Assign"/> gave it at bake time, and the space's local lights keep their channels.
 /// Each relit chunk's Mixed lights, found in its bake by their chunk-space hash, take the slots left, and the chunk's
 /// table says which of its channels each slot is. A light only counts while it is still Mixed in its bake, so one
-/// turned Realtime never reads it. See "Shadow mask channels" in docs/design.md.
+/// turned Realtime never reads it. See "Shadow mask channels" in docs/design/bakes.md.
 /// </summary>
 internal sealed class FrameMaskSlots
 {

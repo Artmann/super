@@ -7,7 +7,7 @@ namespace Rendition.Vulkan;
 /// The acceleration structures rays are traced through. A mesh's bottom-level structure is built the first time
 /// something traces it, into whatever command buffer asks, and kept until the mesh is destroyed (<see cref="BottomLevels"/>);
 /// top-level structures are rebuilt whole for each frame from a pool (<see cref="TopLevelPool"/>), and every build
-/// shares a <see cref="StructureBuilder"/>. Exists only where the device can trace. See "Ray tracing" in docs/design.md.
+/// shares a <see cref="StructureBuilder"/>. Exists only where the device can trace. See "Ray tracing" in docs/design/ray-tracing.md.
 /// </summary>
 internal sealed unsafe class RayTracing : IDisposable
 {

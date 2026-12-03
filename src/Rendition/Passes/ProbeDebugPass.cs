@@ -8,7 +8,7 @@ namespace Rendition.Passes;
 /// probe_debug.frag shades it from the probe's own irradiance tile, through the GPU layer. It reads the atlases
 /// through the lighting pass's group, so it needs no group of its own and works on any GPU that runs the probes, traced
 /// or not. The layer moves Hdr and depth to drawing and back.
-/// See "Light probes" in docs/design.md.
+/// See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed class ProbeDebugPass : IDisposable
 {

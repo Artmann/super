@@ -11,7 +11,7 @@ namespace Rendition.Vulkan;
 /// made the first time a frame draws the fog, at the scene's size, so a game without it spends
 /// no memory on them, and freed by <see cref="Release"/> when the fog is switched off. Without
 /// them <see cref="Result"/> is a single texel that lets everything through. The inject pass also reads the frame's
-/// fog volumes from a small buffer per bind group. See "Volumetric fog" in docs/design.md.
+/// fog volumes from a small buffer per bind group. See "Volumetric fog" in docs/design/lighting.md.
 /// </summary>
 internal sealed class VolumetricFogVolume : IDisposable
 {

@@ -104,7 +104,7 @@ public sealed class Renderer : IDisposable
     /// A hash of what a baked space's light comes from besides its draws and lights: the environment's bands and panels
     /// from the last <see cref="SetEnvironment"/>, and the clear sky's turbidity and the environment intensity of the
     /// last frame drawn. It follows what they hold, so setting the same environment again gives the same hash. See
-    /// "Is the bake fresh?" in docs/design.md.
+    /// "Is the bake fresh?" in docs/design/bakes.md.
     /// </summary>
     public ulong EnvironmentHash => FrameParts.SceneLighting.EnvironmentSky.Hash;
 

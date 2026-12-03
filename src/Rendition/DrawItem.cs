@@ -106,7 +106,7 @@ public struct DrawItem
     /// <summary>
     /// Marks this draw as static scenery that a bake may cover, with an id made by <see cref="BakeIds.Of"/> that stays the
     /// same from run to run. Zero, the default, means not static. A static draw can't have <see cref="Bones"/> or
-    /// <see cref="Swim"/>. The renderer hashes it into each baked area's inputs. See "Bake ids" in docs/design.md.
+    /// <see cref="Swim"/>. The renderer hashes it into each baked area's inputs. See "Bake ids" in docs/design/bakes.md.
     /// </summary>
     public ulong BakeId;
 
@@ -119,7 +119,7 @@ public struct DrawItem
 
     // How much of this copy the frame draws, set by DrawSelection: 0 draws it whole, a share above 0 keeps that share
     // of its pixels, and one below 0 keeps the other end of the noise, so a level fading in fills the pixels the one
-    // fading out leaves. See "Fades" in docs/design.md.
+    // fading out leaves. See "Fades" in docs/design/rendition.md.
     internal float Dither;
 }
 

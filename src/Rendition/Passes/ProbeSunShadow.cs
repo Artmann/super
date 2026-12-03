@@ -12,7 +12,7 @@ namespace Rendition.Passes;
 /// frames so moved things show up, which costs one shadow draw in that frame.
 /// Like the capture, it leaves out what moves on its own, ghosts and skinned and swimming draws,
 /// and draws what sways in the wind at rest.
-/// See "Light probes" in docs/design.md.
+/// See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed class ProbeSunShadow : IDisposable
 {

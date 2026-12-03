@@ -9,7 +9,7 @@ internal sealed class LoopHalts(Input input)
     private int _codeChangesSeen = HotReload.Changes;
     private bool _codeChanged;
 
-    // What stopped the game, or null while it runs. See "Lifecycle state in engine code" in docs/design.md.
+    // What stopped the game, or null while it runs. See "Lifecycle state in engine code" in docs/design/engine.md.
     private Halt? _halt;
 
     /// <summary>

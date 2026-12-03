@@ -11,7 +11,7 @@
 // light the clouds send along its ray in rgb, with the air's haze over them, and how much of
 // what lies behind them shows in a. The marched layer comes with frame.cloudLight.w at 2; at 1 a
 // single layer a little above their base stands in for it. Cirrus lies high above either. See
-// "Clouds" in docs/design.md.
+// "Clouds" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 

@@ -1,6 +1,6 @@
 // The frame's placed chunks, which relight every copy of a chunk's bake by the frame's sky and suns, and the sky's
 // light as L1 spherical harmonics. Each vec4 of coefficients is in ShL1's order (Baking/ShL1.cs): constant, then y, z,
-// x. Filled by the renderer each frame a chunk's bake is drawn; see "Chunk transfer" in docs/design.md.
+// x. Filled by the renderer each frame a chunk's bake is drawn; see "Chunk transfer" in docs/design/bakes.md.
 
 // The most placed chunks a frame may name. Must match BakeFiles.MaxChunks.
 const int MAX_CHUNKS = 256;

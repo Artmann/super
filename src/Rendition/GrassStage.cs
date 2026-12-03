@@ -87,7 +87,7 @@ internal struct GrassConstants
 /// Grows the frame's grass. Each frame the ground under it is drawn from above into a map of its height and how thick
 /// the grass stands, a compute pass scatters blades over the squares of the lattice the camera sees, and the blades
 /// that stand are drawn into the G-buffer and the sun's nearest two cascades from one indirect draw. See "Grass" in
-/// docs/design.md.
+/// docs/design/surfaces.md.
 /// </summary>
 internal sealed unsafe class GrassStage(SceneStores stores, GpuTimer timer) : IDisposable
 {

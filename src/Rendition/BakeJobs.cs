@@ -8,7 +8,7 @@ namespace Rendition;
 /// <summary>
 /// Makes the jobs that bake a frame's baked space or one of its chunks, and runs a job to the end for a bake that
 /// waits. A job is made without waiting for the GPU: the baker comes from <see cref="PreparedBakers"/>. See "Baking
-/// as a job" in docs/design.md.
+/// as a job" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed class BakeJobs(
     VulkanContext context, PreparedBakers bakers, MeshStore meshes, ResourceTable resources, AreaInputs inputs)

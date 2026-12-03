@@ -4,7 +4,7 @@
 // itself. Each texel takes its first covered sample. The fragment shader runs once a texel and gives every sample it
 // covers the same centroid value, so any covered sample holds a point on the triangle; with the standard sample
 // positions, lower samples lie nearer the texel's centre, so the first is the triangle nearest it. See "Texel setup"
-// in docs/design.md and Baking/Baker.cs.
+// in docs/design/lightmaps.md and Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

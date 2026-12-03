@@ -29,7 +29,7 @@ internal struct FlareQuad
 
 /// <summary>
 /// Works out which lights flare this frame and the quads of their elements, on the CPU, with nothing allocated. How much
-/// of each light is seen is left to lens_flare_visibility.comp, on the GPU. See "Lens flare" in docs/design.md.
+/// of each light is seen is left to lens_flare_visibility.comp, on the GPU. See "Lens flare" in docs/design/post-processing.md.
 /// </summary>
 internal static class LensFlareFrame
 {

@@ -3,7 +3,7 @@
 // Scatters the blades of one square of the grass's lattice: each point of it that the square keeps grows a blade
 // unless the ground map says there is no grass there, it has shrunk away with distance, or the camera can't see it.
 // The blades that stand are appended for the indirect draws. Nothing is kept from frame to frame: every blade comes
-// from a hash of where its point is on the lattice, so it is the same each frame. See "Grass" in docs/design.md.
+// from a hash of where its point is on the lattice, so it is the same each frame. See "Grass" in docs/design/surfaces.md.
 #define GRASS_SCATTER
 #include "common.glsl"
 #include "wind.glsl"

@@ -10,7 +10,7 @@ namespace Rendition.Passes;
 /// Draws <see cref="FrameExtras.GridOverlays"/> over the finished picture, after the grade and before the debug lines,
 /// through the GPU layer. Each overlay is one instance of a cube round its cells, whose fragment shader finds the
 /// surface at each pixel from the scene's depth and draws the grid's lines, fill and border on it. Seen through the
-/// camera without the anti-aliasing shift, so they hold still. See "Grid overlays" in docs/design.md.
+/// camera without the anti-aliasing shift, so they hold still. See "Grid overlays" in docs/design/rendition.md.
 /// </summary>
 internal sealed unsafe class GridOverlayPass : IDisposable
 {

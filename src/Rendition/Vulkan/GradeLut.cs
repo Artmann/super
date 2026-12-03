@@ -9,7 +9,7 @@ namespace Rendition.Vulkan;
 /// The grade baked into a table: grade_lut.comp works out, for <see cref="Size"/> cubed levels of light, what the grade,
 /// the curve, the tones and the artist's table make of each, and the tonemap reads it once a pixel. It bakes only when
 /// what goes into it changes, compared on the CPU, so a still grade costs one look-up a pixel and nothing else. The
-/// artists' tables it reads are in <see cref="Luts"/>. See "The grade's table" in docs/design.md.
+/// artists' tables it reads are in <see cref="Luts"/>. See "The grade's table" in docs/design/post-processing.md.
 /// </summary>
 internal sealed class GradeLut : IDisposable
 {

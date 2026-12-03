@@ -1,5 +1,5 @@
 // What reflection probes saw, for the lit surfaces in lighting.frag and for glass in
-// transparent.frag. Needs common.glsl and light_data.glsl first. See "Reflections" in docs/design.md.
+// transparent.frag. Needs common.glsl and light_data.glsl first. See "Reflections" in docs/design/lighting.md.
 #ifndef REFLECTION_PROBES_GLSL
 #define REFLECTION_PROBES_GLSL
 

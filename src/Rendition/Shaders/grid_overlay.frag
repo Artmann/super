@@ -7,7 +7,7 @@
 // pixel comes from the scene's depth, read at this pixel's place on the screen, so it may be smaller than the window.
 // That point is found on the grid, its cell and the cell's edges are worked out the way SquareGrid and HexGrid do,
 // and the lines, the fill and the border are drawn from how far the point is from each edge. Colours arrive in
-// sRGB, as people write them, and the screen wants them linear. See "Grid overlays" in docs/design.md.
+// sRGB, as people write them, and the screen wants them linear. See "Grid overlays" in docs/design/rendition.md.
 
 layout(set = 0, binding = 0) uniform sampler2D sceneDepth;
 

@@ -16,7 +16,7 @@ public readonly record struct LightmapRect(int Page, Vector2 Scale, Vector2 Offs
 public readonly record struct LightmapChart(ulong BakeId, float Area);
 
 /// <summary>
-/// Gives every static draw a square on a lightmap page. See "Lightmap layout" in docs/design.md.
+/// Gives every static draw a square on a lightmap page. See "Lightmap layout" in docs/design/lightmaps.md.
 /// </summary>
 public sealed class LightmapLayout
 {

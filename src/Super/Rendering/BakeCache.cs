@@ -5,7 +5,7 @@ namespace Super;
 /// first. A file's last-write time is when it was last used, set from the <see cref="TimeProvider"/> on every read and
 /// write. Writes come from the thread pool and reads from the render thread, so a read never waits for another
 /// thread's file work: the lock in <see cref="HeldBakes"/> guards only a small map in memory, and the writing, moving and
-/// trimming happen outside it. See "The bake cache" in docs/design.md.
+/// trimming happen outside it. See "The bake cache" in docs/design/bakes.md.
 /// </summary>
 internal sealed class BakeCache
 {

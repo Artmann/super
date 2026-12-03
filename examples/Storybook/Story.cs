@@ -57,9 +57,23 @@ public enum StoryTheme
 /// <summary>Every story, in the order the sidebar shows them.</summary>
 public static class Stories
 {
-    public static IReadOnlyList<Story> All { get; } = [.. Basics(), .. Bigger()];
+    public static IReadOnlyList<Story> All { get; } =
+    [
+        .. FoundationPages(),
+        .. ElementPages(),
+        .. ControlPages(),
+        .. KeyboardPages(),
+        .. FingerPages(),
+        .. PopupPages(),
+        .. LayoutPages(),
+        .. ContainerPages(),
+        .. MotionPages(),
+        .. StoryPages(),
+        .. HudPages(),
+        .. ShowcasePages(),
+    ];
 
-    private static Story[] Basics() =>
+    private static Story[] FoundationPages() =>
     [
         new("Foundations", "Typography", "Text styles, weights, alignment and colours from the theme.", Foundations.Typography),
         new("Foundations", "Colours", "Every colour in the theme, which built-in controls take.", Foundations.Colours),
@@ -67,11 +81,19 @@ public static class Stories
         new("Foundations", "Shapes", "Shapes fill the space they're offered, filled or stroked.", Foundations.Shapes),
         new("Foundations", "Gradients", "Linear and radial gradients, for backgrounds and shapes.", Foundations.Gradients),
         new("Foundations", "Icons", "Line icons that take the size and colour of the text around them.", Foundations.Icons),
+    ];
+
+    private static Story[] ElementPages() =>
+    [
         new("Elements", "Badges", "Short tags for counts, statuses and rarities.", Elements.Badges),
         new("Elements", "Labels", "Text with an icon before it.", Elements.Labels),
         new("Elements", "Dividers", "A line across a stack, either way.", Elements.Dividers),
         new("Elements", "Canvas", "Line graphs and custom diagrams.", Elements.CanvasStory),
         new("Elements", "Key hints", "Keycaps for prompts and shortcuts.", Elements.KeyHints),
+    ];
+
+    private static Story[] ControlPages() =>
+    [
         new("Controls", "Buttons", "Six styles, icons, control sizes, and turned off alone or in a group.", Controls.Buttons),
         new("Controls", "Toggles", "Switches and checkboxes for settings that are on or off.", Controls.Toggles),
         new("Controls", "Sliders", "A number picked by dragging, smoothly or in steps.", Controls.Sliders),
@@ -80,33 +102,65 @@ public static class Stories
         new("Controls", "Game controls", "Arrow pickers, hold buttons, key binders and a radial menu.", GameControls.Story),
         new("Controls", "Progress", "How far along a task is, as a bar or a ring.", Controls.Progress),
         new("Controls", "Gauges", "A reading on a scale, as a ring or a bar.", Controls.Gauges),
+    ];
+
+    private static Story[] KeyboardPages() =>
+    [
         new("Keyboard and gamepad", "Text fields", "A line of text to type, plain or secure.", Typing.TextFields),
         new("Keyboard and gamepad", "Focus", "Moving between controls with the keys, the d-pad or the stick.", Typing.Focus),
         new("Keyboard and gamepad", "Prompts", "The key or button that does something, drawn for the device in use.", Prompting.Prompts),
+    ];
+
+    private static Story[] FingerPages() =>
+    [
         new("Fingers", "Touch", "Taps, long presses, and drags that scroll and fling.", Touching.Touch),
     ];
 
-    private static Story[] Bigger() =>
+    private static Story[] PopupPages() =>
     [
         new("Popups", "Menus", "Menus from a button, a picker as a menu, and a context menu.", Popping.Menus),
         new("Popups", "Dialogs", "Alerts and confirmation dialogs that need an answer.", Popping.Dialogs),
         new("Popups", "Sheets", "A form in a card over a scrim, and a popover under a button.", Popping.Sheets),
         new("Popups", "Toasts", "Short notes in the corner that leave on their own.", Popping.ToastStory),
+    ];
+
+    private static Story[] LayoutPages() =>
+    [
         new("Layout", "Layers", "Overlays, backgrounds, offsets, hiding and aspect ratios.", Arranging.Layers),
         new("Layout", "Grids", "Rows whose columns line up, and equal columns.", Arranging.Grids),
         new("Layout", "Flows", "Rows that wrap, views that fit, and which view gets its room first.", Arranging.Flows),
         new("Layout", "Lazy lists", "Long lists that only make the rows near the screen.", Arranging.LazyLists),
+    ];
+
+    private static Story[] ContainerPages() =>
+    [
         new("Containers", "Cards", "Raised panels, and labels with a value at the end of the row.", Containing.Cards),
         new("Containers", "Forms", "Sections of settings with lines between, and groups that open.", Containing.Forms),
         new("Containers", "Tabs", "Pages a bar of tabs switches between.", Containing.Tabs),
         new("Containers", "Navigation", "Pages that go deeper, with a way back.", Containing.Navigation),
         new("Containers", "Art panels", "Cards, buttons and popups drawn from images, and any image drawn as a 9-slice.", Dressing.ArtPanels),
+    ];
+
+    private static Story[] MotionPages() =>
+    [
         new("Motion", "Animation", "Controls that move, views that ease in, numbers of your own, and motion turned off.", Moving.Animation),
         new("Motion", "Game feel", "Presses that squash, springs, numbers that count, losses that trail, views that leave and pages that slide.", Feeling.GameFeel),
+    ];
+
+    private static Story[] StoryPages() =>
+    [
         new("Story", "Dialogue", "A speaker, a portrait, a line that types itself out, answers to pick and a skip.", Telling.Dialogue),
         new("Story", "Title cards", "Big titles that rise and fade, and achievements that drop in and lift away.", Telling.TitleCards),
         new("Story", "Subtitles", "The line said at a time, at the bottom on a dark backing, with who says it.", Telling.Subtitles),
+    ];
+
+    private static Story[] HudPages() =>
+    [
         new("HUD", "Compass and map", "A compass bar, a round minimap frame and numbers that rise and fade.", Wayfinding.Story),
+    ];
+
+    private static Story[] ShowcasePages() =>
+    [
         new("Showcases", "Title screen", "The game's name and \"Press any button\". The first key, pad button or click anywhere, even on this list, goes on to the menu.", Showcases.TitleScreen),
         new("Showcases", "Loading screen", "A chapter loading, tips that change and a bar that fills, then any button to go on.", Showcases.Loading),
         new("Showcases", "Settings", "A settings screen: tabs of sections, arrow pickers, key binders and a held reset.", Showcases.Settings),

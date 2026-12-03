@@ -10,7 +10,7 @@ namespace Rendition;
 /// The bake's filter and dilation on the GPU: an edge-aware à-trous filter over a traced region's irradiance and
 /// direction, then rings of dilation into the gutters and invalid texels. Owns its pipelines and set layout; the
 /// images a run reads and writes are the run's own (<see cref="FilterRun"/>), and the page's position, normal and
-/// validity are the <see cref="Baker"/>'s. See "Filtering and dilation" in docs/design.md.
+/// validity are the <see cref="Baker"/>'s. See "Filtering and dilation" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed unsafe class BakeFilter : IDisposable
 {

@@ -19,7 +19,7 @@
 // through its shadow where it has one. The point the cell is lit at moves through its depth
 // over 8 frames, and 90% of the result is last
 // frame's, found where the cell was then, so the slices blur into a smooth whole.
-// See "Volumetric fog" in docs/design.md.
+// See "Volumetric fog" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 

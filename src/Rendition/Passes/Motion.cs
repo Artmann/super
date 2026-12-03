@@ -13,7 +13,7 @@ namespace Rendition.Passes;
 /// Both ends leave out the frame's anti-aliasing shift. So the point a pixel showed last frame is at
 /// <c>uv + motion / size</c>, which <see cref="HistoryUv"/> works out. Something moving right one pixel a frame
 /// writes (-1, 0). Sky, where no draw wrote, is cleared to (0, 0) and has a depth of 0, so a reader works out the
-/// camera's motion there itself; see "Motion vectors" in docs/design.md.
+/// camera's motion there itself; see "Motion vectors" in docs/design/rendition.md.
 /// </para>
 /// This is the CPU mirror of gbuffer.vert and surface.glsl, for tests; it leaves out skinning and swimming, which the
 /// shaders do.

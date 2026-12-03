@@ -38,6 +38,6 @@ that doesn't exist yet; everything else works today.
 
 Background reading:
 
-- [design.md](design.md) records why the engine and renderer are built the way they are.
+- [design.md](design.md) records why the engine and renderer are built the way they are, one area per file in [design/](design/).
 - [The Rendition README](../src/Rendition/README.md) covers using the renderer alone.
 - `superpowers/specs` and `superpowers/plans` hold the design notes behind each feature.

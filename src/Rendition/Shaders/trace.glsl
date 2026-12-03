@@ -1,7 +1,7 @@
 // Tracing rays through the scene's acceleration structures with ray queries, and what a hit landed on. Include it
 // after common.glsl, with TRACE_GEOMETRY_SET and TRACE_GEOMETRY_BINDING saying where the geometry table is bound and
 // TRACE_RESOURCE_SET where the resource table is (textures at binding 0, materials at binding 1). See "Ray tracing" in
-// docs/design.md.
+// docs/design/ray-tracing.md.
 
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
