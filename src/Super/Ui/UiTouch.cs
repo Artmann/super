@@ -6,7 +6,7 @@ namespace Super.Ui;
 /// What a finger does to the interface. One finger at a time drives it: the first that lands on something
 /// solid. A tap clicks, a drag scrolls the scroll view under it and flings on when it lets go, a hold calls a
 /// long press, and a slider follows the finger. A finger never hovers. Each gesture is one value. See
-/// "Lifecycle state in engine code" in docs/design.md.
+/// "Lifecycle state in engine code" in docs/design/engine.md.
 /// </summary>
 internal sealed class UiTouch(UiTree tree, int ticksPerSecond)
 {

@@ -6,7 +6,7 @@ namespace Rendition.Passes;
 /// <summary>
 /// The lens flare: which lights flare and their elements' quads, worked out on the CPU by <see cref="LensFlareFrame"/>,
 /// how much of each light is seen, on the GPU by <see cref="LensFlareVisibility"/>, and the quads drawn into a half-size
-/// HDR target by <see cref="LensFlareDraw"/>, which tonemapping adds after bloom. See "Lens flare" in docs/design.md.
+/// HDR target by <see cref="LensFlareDraw"/>, which tonemapping adds after bloom. See "Lens flare" in docs/design/post-processing.md.
 /// </summary>
 internal sealed class LensFlarePass : IDisposable
 {

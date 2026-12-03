@@ -1,7 +1,7 @@
 // The page's side of the browser's GPU layer: it holds the WebGPU device and every object the C# side makes on it, by
 // the id the C# side gave it, and plays each frame's command words into one command encoder. A bind group's layout on
 // the web comes from the shaders of the pipeline it is made for and from what it binds, so pipelines are made at the
-// first draw that uses them, for the layouts of the groups set then. See "Bind groups on the web" in docs/design.md.
+// first draw that uses them, for the layouts of the groups set then. See "Bind groups on the web" in docs/design/gpu-layer.md.
 
 let device = null;
 let adapterName = 'WebGPU';

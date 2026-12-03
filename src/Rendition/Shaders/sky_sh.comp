@@ -6,7 +6,7 @@
 // One group of 256: each thread takes one cell of a 16 x 16 grid on every face, the sky's 16² mip, and reads it as
 // four bilinear taps, each the mean of a 2 x 2 block of the 64² texels, so each cell is the mean of its 4 x 4 texels.
 // Each tap is weighted by the exact solid angle of its block, so a sky of the same radiance everywhere gives C0 =
-// 4 pi Y0 L. See "Chunk transfer" in docs/design.md and SkySh in Passes/SkySh.cs.
+// 4 pi Y0 L. See "Chunk transfer" in docs/design/bakes.md and SkySh in Passes/SkySh.cs.
 
 layout(local_size_x = 256) in;
 

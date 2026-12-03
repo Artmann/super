@@ -1,5 +1,5 @@
 // The shells round the planet the clouds' layers lie between, shared by the clouds' passes and the
-// sky captures in environment.comp. See "Clouds" in docs/design.md.
+// sky captures in environment.comp. See "Clouds" in docs/design/lighting.md.
 #ifndef CLOUD_SHELL_GLSL
 #define CLOUD_SHELL_GLSL
 

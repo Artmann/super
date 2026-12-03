@@ -12,7 +12,7 @@ namespace Rendition;
 /// time a frame draws clouds and kept from then on, so a game that never draws them spends no memory on them beyond
 /// the 2 MB weather map, and one whose sky clears and clouds over again never waits for the GPU; until then the frame
 /// sets read stand-ins that let all the light through and show no cloud. While the clouds are off nothing reads the
-/// kept picture or shadow, since the frame block and the flare say they're off. See "Clouds" in docs/design.md.
+/// kept picture or shadow, since the frame block and the flare say they're off. See "Clouds" in docs/design/lighting.md.
 /// </summary>
 internal sealed class CloudStage : IDisposable
 {

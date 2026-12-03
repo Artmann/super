@@ -1,7 +1,7 @@
 // Where the clouds' layer is: two shells round the planet, at the base's height and the top's,
 // and the height above the ground of a point near the camera. Needs common.glsl. Shared by the
 // clouds' passes, which march between the shells, and the lighting pass, which puts the clouds
-// over what lies past the base. See "Clouds" in docs/design.md.
+// over what lies past the base. See "Clouds" in docs/design/lighting.md.
 
 #include "cloud_shell.glsl"
 

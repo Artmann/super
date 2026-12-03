@@ -7,7 +7,7 @@ namespace Super;
 /// Gives a static draw's parts their <see cref="DrawItem.BakeId"/>s. An instance's hash holds the model's identity,
 /// the tint and the transform, made relative to the baked chunk that owns the draw when there is one, so a chunk
 /// placed anywhere gives the same ids. Each part's id is that hash with the part's number in the model. See "Bake
-/// ids" in docs/design.md.
+/// ids" in docs/design/bakes.md.
 /// </summary>
 internal static class BakeIdentity
 {

@@ -8,7 +8,7 @@ namespace Rendition;
 /// Clip x is flipped back, so the turned-over world keeps its triangles' winding. The near plane is swapped for the
 /// mirror itself, as in Eric Lengyel's "Oblique View Frustum Depth Projection and Clipping" (2005): what lies below it
 /// is cut away, and depth is 1 on the plane and falls towards 0 far above it, reversed-Z as the camera's is.
-/// See "Planar reflections" in docs/design.md.
+/// See "Planar reflections" in docs/design/lighting.md.
 /// </summary>
 internal readonly record struct MirrorView(Matrix4x4 ViewProjection, Vector3 Eye)
 {

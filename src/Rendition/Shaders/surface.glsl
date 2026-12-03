@@ -432,7 +432,7 @@ Surface materialSurface() {
 // the chunk's own space: the sky's and suns' L1 sets are turned into that space and dotted with it, so every copy is
 // lit for the way it faces. Its pages' direction is in that space too, and is turned back to the world. A chunk with no
 // plain light has no irradiance or direction page, and its d is the transfer's own lean towards the sky that lights it.
-// See "Chunk transfer" in docs/design.md.
+// See "Chunk transfer" in docs/design/bakes.md.
 //
 // Alpha is how much of the pixel the bake lights: for a space's lightmap, how far its bake has faded in
 // (frame.bakedFade.x), which is 1 once it is all there; for a chunk's, chunkEdgeWeight, which falls to 0 at its sides,
@@ -490,7 +490,7 @@ vec3 chunkLight(int c, out vec3 towards) {
 
 // The frame's four mask slots from one bake's mask page: slot s is the page's channel table[s], or 1, the bake saying
 // nothing, where the table has -1. A light's shadow there is then its real-time one alone. With no page every slot is 1.
-// See "Shadow mask channels" in docs/design.md.
+// See "Shadow mask channels" in docs/design/bakes.md.
 vec4 frameMaskSlots(int page, ivec4 table) {
     vec4 mask = page < 0 ? vec4(1.0) : LIGHTMAP_BYTE_PAGE(page);
     vec4 slots;
@@ -505,7 +505,7 @@ vec4 frameMaskSlots(int page, ivec4 table) {
 // deeper than the chunk's edge blend (min.w) in from its four sides, its own ±x and ±z, falling to 0 at them by a
 // smoothstep of the distance to the nearest. Not the top or bottom, where a chunk's floor and roof usually sit. Two
 // chunks that touch both reach the live light at the face they share, so they meet without a step. An edge blend of 0
-// is a hard edge. See "Edge bands" in docs/design.md.
+// is a hard edge. See "Edge bands" in docs/design/bakes.md.
 float chunkEdgeWeight(int c) {
     ChunkData chunk = chunkData.chunks[c];
     float blend = chunk.min.w;
@@ -548,7 +548,7 @@ void writeBaked(vec3 normal) {
 
         // Light only reaches a surface from in front, as a space bake's way always is, but the transfer's lean is the
         // way its light escaped, not the way it came in, and can point behind. There it would turn the light off, so
-        // only the part along the surface is kept. See "Chunk transfer" in docs/design.md.
+        // only the part along the surface is kept. See "Chunk transfer" in docs/design/bakes.md.
         if (inLightmap.x < 0) {
             d -= min(dot(d, vertexNormal), 0.0) * vertexNormal;
         }

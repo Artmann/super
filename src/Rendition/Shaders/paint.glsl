@@ -1,4 +1,4 @@
-// Shared by the paint passes. Needs common.glsl first. See "Paint" in docs/design.md.
+// Shared by the paint passes. Needs common.glsl first. See "Paint" in docs/design/post-processing.md.
 
 // Must match PaintConstants in Passes/PaintPass.cs.
 #include "constants.glsl"

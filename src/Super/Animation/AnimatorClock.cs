@@ -13,7 +13,7 @@ internal struct AnimatorClock
     public float Speed;
 
     // The state a change left, while the new one blends in over it, or null once it has. See "Lifecycle state in
-    // engine code" in docs/design.md.
+    // engine code" in docs/design/engine.md.
     public StateFadeOut? FadeOut;
 
     /// <summary>

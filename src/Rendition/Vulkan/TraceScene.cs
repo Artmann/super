@@ -45,7 +45,7 @@ public readonly record struct TraceGeometry(MeshHandle Mesh, TracePart Part, Vec
 
 /// <summary>
 /// Chooses what in a frame's draws rays can hit. One is kept for the renderer's life and reuses its buffers, so a
-/// frame that collects no more than the frames before it allocates nothing. See "Ray tracing" in docs/design.md.
+/// frame that collects no more than the frames before it allocates nothing. See "Ray tracing" in docs/design/ray-tracing.md.
 /// </summary>
 internal sealed unsafe class TraceScene(Func<MaterialHandle, TraceFlags> flagsOf)
 {

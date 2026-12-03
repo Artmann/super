@@ -20,7 +20,7 @@ internal readonly unsafe struct GpuAllocation
 /// <summary>
 /// Sub-allocates all device memory from 64 MB blocks, one set of pools per memory type and
 /// kept apart for buffers and images. Anything larger than a block gets its own allocation.
-/// Host-visible blocks are mapped once for their whole life. See docs/design.md. With canTrace, every allocation
+/// Host-visible blocks are mapped once for their whole life. See "GPU layer" in docs/design/gpu-layer.md. With canTrace, every allocation
 /// allows a device address.
 /// </summary>
 internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, Device device, bool canTrace) : IDisposable

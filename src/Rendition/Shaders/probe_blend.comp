@@ -11,7 +11,7 @@
 // blend.snap above 0, a probe whose mean light changed by a big share moves further: all the way at
 // blend.snap or more, so a lamp turned on or bounce still building up fills in within a few updates,
 // while the small changes of noise still move only blend.alpha. A change no bigger than three standard errors of the
-// update's own noise, which a traced update measures, never snaps. See "Light probes" in docs/design.md.
+// update's own noise, which a traced update measures, never snaps. See "Light probes" in docs/design/probes.md.
 
 layout(local_size_x = 16, local_size_y = 16) in;
 

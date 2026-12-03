@@ -10,7 +10,7 @@ namespace Rendition;
 /// <see cref="HashCode"/> and <see cref="string.GetHashCode()"/>, which are seeded per process. Built on XxHash64 with a
 /// seed of zero, fed little-endian bytes. Floats are rounded to <see cref="Step"/> first, so values a hair apart, such
 /// as a transform read back from a file, hash the same. Nothing marks a value's type or where it ends, so callers
-/// must feed a fixed sequence of values for each thing they hash. See "Bake ids" in docs/design.md.
+/// must feed a fixed sequence of values for each thing they hash. See "Bake ids" in docs/design/bakes.md.
 /// </summary>
 public sealed class StableHasher
 {

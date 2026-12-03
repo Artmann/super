@@ -213,7 +213,7 @@ internal sealed class CommandList
 
     /// <summary>
     /// Writes the time into query <paramref name="index"/> of <paramref name="set"/> once the work before has run,
-    /// between passes. WebGPU writes it as the next pass's <c>timestampWrites</c> begin; see "GPU layer" in docs/design.md.
+    /// between passes. WebGPU writes it as the next pass's <c>timestampWrites</c> begin; see "GPU layer" in docs/design/gpu-layer.md.
     /// </summary>
     public void WriteTimestamp(QuerySetId set, int index)
     {

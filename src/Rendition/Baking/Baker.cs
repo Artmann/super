@@ -9,7 +9,7 @@ namespace Rendition;
 /// the texel is valid: covered, and not inside a wall. Owns the pages' images and its own pipelines and descriptor
 /// sets, apart from the frame's. Its parts: <see cref="TexelPages"/> holds the pages, <see cref="TexelDraw"/> and
 /// <see cref="TexelValidity"/> set them up, <see cref="BakeTracePass"/> traces paths over them and
-/// <see cref="BakeProbePass"/> traces the probes. See "Texel setup" in docs/design.md.
+/// <see cref="BakeProbePass"/> traces the probes. See "Texel setup" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed unsafe class Baker : IDisposable
 {

@@ -1,0 +1,260 @@
+# Interface design
+
+The reasons behind `Super.Ui`.
+
+## Decisions
+
+These are decided.
+
+| Area | Choice | Why |
+| --- | --- | --- |
+| Virtual tree for interfaces | Yes, with SwiftUI's layout and React's hook-style state | Interfaces are trees that mostly stay the same, so skipping unchanged parts pays. They can allocate a little, and live apart from the render path |
+| Interface code | CPU only, in `Super.Ui`. Rendition only sees textured quads | Layout and text run for real in headless tests, and Rendition stays usable alone |
+| Interface mouse | Two speeds: hover, press and scrolling follow the mouse each frame, while clicks and drops queue and run just before `Update` | Ticks are too slow to feel right under a cursor, but anything that changes game state has to land on a tick for a seed to replay |
+| Interface clipping | Per pixel in `overlay.frag`, each quad carrying a rounded clip rectangle, not scissor rectangles | One draw call, draw order kept, and rounded corners clip what's inside them |
+| Interface scale | Layout runs in units, the screen divided by `UiTree.Scale`, and `UiDrawList` multiplies each quad into pixels. `GlyphAtlas` measures and draws text at the size in pixels and hands lengths back in units, with `UiFontFace` drawing characters into the `UiGlyphSheet` image and `UiLineBreaker` wrapping lines. `UiPointer` divides the mouse by the scale | Text stays sharp instead of stretched, measuring and drawing wrap at the same words, and no view has to know about the scale |
+| Interface box | Background, border, radius, opacity and margin written side by side merge into one box. Padding and frame go by order | It reads like CSS, where these never depend on order, and `UiNode` only sees one box |
+
+## Interface internals
+
+The interface code in `src/Super/Ui` splits into small parts with one job each:
+
+- `UiTree` keeps the root node and its `UiLayers`, and runs layout when something changed.
+  `UiLayers` holds the two overlay nodes (the drag preview and the tooltip) and the popups
+  open this layout.
+- A popup is a `PopupModifier` with a `LayerView` child node, mounted like any other child
+  so its state lives with the view that opened it. While the tree is placed, the modifier
+  hands that node to `UiLayers.Open`, and once the tree is placed `UiLayers.Show` places each
+  popup on the whole screen (a popup opened inside one joins the end of the list) and draws
+  them above the tree, trapping ones first and toasts last. `UiNode.Emit` skips `LayerView`
+  children, so a popup isn't drawn twice. `LayerView` answers `PassesPointer`, so the tree's
+  own hit test passes over it; `UiLayers.Hit` tries the toasts, then the top trapping popup
+  through `LayerView.HitInside`, which tries the popup's content and then its backdrop (the
+  scrim, or the clear screen round a menu, whose click dismisses it), and only reaches the tree when nothing traps.
+  `UiPointerSearch.Up` stops at a `LayerView`, so a click inside a popup never runs a handler
+  of the view it hangs off. Toasts age in `UiLayers.Tick`, which `UiPointer` calls once a
+  tick with the tick's length, so a run replays.
+- Art panels go through `ThemePanel.On`, which puts a `PanelArt` behind the content as a
+  `.Background(Image)` when the theme has one and builds the usual box when not, so `Card`,
+  `PopupCard` and the toast card share one choice. `Button.Panel` does the same for the
+  filled styles. A sliced `Image` draws through `NineSlice.Draw`, which works out the four
+  x and y edges and their UVs in `stackalloc` spans and emits up to nine image quads, skipping
+  any with no width or height, so it allocates nothing a frame. `NineSlice.Fit` shrinks both
+  corners by the same share when they don't fit across the frame.
+- Views over the world go through `UiTree.World`, a `UiWorld` that holds the frame's camera
+  and the screen size. `LoopDraw` hands it the camera with `Look` before the interface updates.
+  Each layout counts the `AtWorldModifier`s it places in `Anchored`, and `Look` asks for
+  layout when the camera changed and that count isn't zero, so a still interface with no world
+  views never lays out again. `WorldSpots.Find` places a point with `Camera.Pixel`. A view that
+  clings goes to the edge along a line from the middle of the screen through its point. For a
+  point behind the camera, that line comes from the point's offset along the camera's right and
+  up. The modifier measures as zero and draws its arc in `EmitAfter`. The debug labels use the
+  same camera through `UiWorld.Present`.
+- `UiNode` is one place in the tree. `UiChildren` pairs a node's new child views with its
+  old children. `UiBodyHooks` holds a component's states and the states its last Body
+  read: a `State<T>` tells each reader's hooks when it changes. A scroll view's position
+  is a `UiScrollState` on its node, and `UiSizeMemo` keeps a node's last six measurements,
+  oldest out: a stack asks each child about four proposals (none, zero, infinity and its
+  share) and a wrapping text in a row is asked about two more widths as the row is placed.
+  The measurements outlast a layout. `UiNode.Update` clears them on a node that changed and on
+  every node with a change below it, so the next layout measures only those again, and a row
+  of buttons whose lambdas are new each frame doesn't measure their labels again. Only a new
+  `UiTree.Scale`, which changes how text measures everywhere, clears them all. What moves
+  without a new description, such as scrolling, focus and hover, asks for layout with
+  `RequestLayout`, which places and draws again but keeps the sizes, as none of them change one.
+- Stacks share their room by flexibility, least flexible first. `Stack.Share` also asks each
+  child its ideal size, and while the ideal sizes of the children left still fit in the room
+  left, each is offered at least its ideal. Without that floor, a row placed at the width it
+  measured would offer a wrapping text only an even share and wrap it. When children have
+  `LayoutPriority`, `AllotByPriority` serves them a priority at a time, highest first: each
+  group gets the room left after keeping back the lower groups' smallest sizes, and shares it
+  by flexibility as above. It runs for every stack on every layout, and in the browser's
+  interpreter LINQ and new arrays there cost several milliseconds a frame, so it works in a
+  `StackLine`, arrays a stack takes from a per-thread free list for one measure or place and
+  gives back after, with an insertion sort that keeps equals in order as `OrderBy` did.
+- `UiFontFace.Kerning` reads each pair of characters from the font once and keeps it: basic
+  Latin in a table, other pairs in a dictionary. stb_truetype searches the font's tables for
+  every pair, which was most of the time of measuring text. Inter's kerning is in a form stb
+  doesn't read, so with the built-in font every pair is zero.
+- `UiView.Shows(node, child)` says whether a child node takes part this frame. `IsShown`
+  walks that up the tree, and drawing, hit tests, focus stops and `UiElements.Collect` all ask
+  it, so a hidden view or a `ViewThatFits` child that wasn't picked stays mounted, keeping its
+  state, but is never drawn, clicked, focused or seen by tests. `HiddenModifier` answers no,
+  and `ViewThatFits` answers yes only for its `Chosen` child, the first whose ideal size fits
+  the proposal along its axes, or the last when none does.
+- `Grid` with `GridRow`s builds a `UiGridRows` for the width offered: each column's ideal
+  width, which columns stretch (a cell measured wider when offered infinity), then `Fit` hands
+  out the room left or shrinks the columns alike. `GridRow` measures to nothing, since only
+  the grid knows its columns. `FlowStack` breaks its children into `UiFlowLine`s with `UiFlow`.
+- `LazyVStack` keeps a `UiLazyWindow` (the first row made and how many) in its state and
+  makes only those rows, under a `UiLazyRows` that measures the whole column from the row
+  height and places each made row at its index. After placing, `UiLazyRows` finds the scroll
+  view round it and works out which rows it shows. When some aren't made, it sets the window
+  to them plus a screen either side. Setting state during layout re-runs the Body next
+  update, so rows scrolled into view far past the window appear a frame late. With no scroll
+  view round it, the window grows to every row.
+- `UiEnvironment` carries the text style (`TextLook`), the `Theme`, `Disabled` and the
+  `ControlSize` down the tree. `StyleModifier` and `EnvironmentModifier` change them for
+  everything inside. A `Tone` becomes a colour where `.Foreground(tone)` is, from the theme in
+  force there, so a `.Theme(...)` further in doesn't recolour it.
+- Views draw into a `UiDrawList`, which holds the quads, the shown text and which quads are
+  images. Its `UiDrawNesting` keeps the clips and opacities that wrap what's drawn now, and a
+  scale: `.Scale` pushes a zoom about a centre, and `Place` turns each laid-out rect into the
+  drawn one before it's clipped, so text is drawn at the scaled size and the layout never knows. The
+  shapes (`AddBox`, `AddEllipse`, `AddArc`, `AddSegment`, `AddShadow`) are extensions in
+  `UiShapeDrawing`, which build one `OverlayQuad` each and hand it to `UiDrawList.Add`.
+- `GlyphAtlas` measures and draws text. `UiFontFace` is one font at one size and draws its
+  characters into the shared `UiGlyphSheet`. Faces are kept by font, weight and size, the built-in
+  Inter's under a null `GameFont`, so a game's fonts and Inter share the sheet, and `UiLineBreaker` wraps lines and cuts them
+  at a line limit. Inter's Medium, SemiBold and Italic files are read the first time text asks
+  for them. A game's font has only regular and bold, so its weights fold onto those two.
+- Rendition's `OverlayQuad` is one shape: `Kind` picks a box (rounded, a character or an
+  image), an ellipse, an arc, a line (`Segment`) or a shadow, and `Gradient` fills it with a
+  linear or radial gradient from `Color` to `Color2` along `GradientPoints`. Each corner has
+  its own radius in `Radii`, and the clip's in `ClipRadii`. `overlay.frag` draws every kind
+  from a signed distance with one pixel of antialiasing, so the whole interface stays one
+  draw call. A shadow is a rounded box blurred through the error function, with its caster
+  cut out a pixel inside the caster's edge: cutting right at the edge left a dark seam where
+  the caster only partly covers a pixel. Text blends in linear light, which draws dark text on
+  a light ground thin, so `glyphCoverage` gives dark text the coverage sRGB blending would.
+- `UiPointer` routes mouse events between the interface and the game. `UiGestures` keeps
+  what the buttons hold and drag, `UiHover` how things under the cursor look, and
+  `UiScrolling` moves scroll views. `UiScrollBar` is where a scroll view's bar and thumb are.
+  A press on a `SlideModifier` starts a `SlideHold`. Moves only note where the cursor went,
+  and `Deliver` hands the slide over with `TakeSlide` before the clicks, once a tick with the
+  latest place, so a fast drag doesn't call `OnChange` once per mouse event.
+- The controls (`Toggle`, `Slider`, `Stepper`, `Picker`, `ProgressView`, `Gauge`) are plain
+  views made of the parts above. `MeterBar` draws a track with a filled part and an optional
+  thumb, and `MeterRing` a ring with something inside it. Each control wraps itself in a
+  `SemanticsModifier`, and `UiElements.Collect` turns those into the `UiElement`s that
+  `UiTree.Elements` lists, folding in the `Disabled` around them. An element's id is the
+  first `.Id` on it or on the views around it that hold only it. `UiIdSearch` is the walk
+  `FrameOf` uses to find a view by id.
+- Focus lives in `UiFocus`, which `UiPointer` owns. A stop is a `FocusModifier` with its
+  `FocusKeys` (what Enter does, what left and right do, and a `UiTextInput` for a text field).
+  Every control wraps itself in one, `.Focusable(...)` adds one, and `UiFocusStops` lists the
+  ones that are mounted, turned on and of some size, in layout order, skipping stops inside a
+  stop. While a popup traps, the list holds only the stops inside it. `UiFocusTrap` notes
+  which node had focus when each trapping popup opened, moves focus into the popup (onto its
+  `DefaultFocus`, which a dialog puts on its Cancel button, or else its first stop), and hands
+  focus back to that node when the popup closes, if it's still there. Escape and East go to
+  `UiFocusTrap.Back`, which first goes back in a navigation stack and otherwise runs the top
+  popup's dismiss. A `NavigationStack` with pages to go back through, and a `TabView`, wrap
+  their view in a `SignUpModifier`, which signs the way back or the tab switch up with
+  `UiLayers.CanGoBack` and `UiLayers.SwitchesTabs` while the tree is placed. Parents place
+  before their children, so the innermost one wins. `UiLayers.Clear` forgets both before
+  each layout, and `GoBack` and `SwitchTab` only hand one out when its node is mounted and,
+  while a popup traps, inside that popup. So a stack in a sheet goes back first, but a menu
+  over a stack closes first. `TabKeys.Bumpers` takes the gamepad's bumpers for the tab
+  switch at the end of `UiFocus.Pad`, so the game doesn't see them. `UiFocusMark` holds the focused node and whether its marker shows, always for a text
+  field and otherwise once a key has moved focus. `UiTree.Layout` calls `StartDraw`, which keeps
+  the last layout's marker as where a slide starts, and `FocusModifier` asks `Place` for the
+  marker while drawing: the highlight's glow and fill in `Emit`, behind the control, and the
+  edge or ring in `EmitAfter`. A new node starts a 0.14-second ease-out from the old marker
+  only when the old node is still mounted and in the same layer (the same root above it, which
+  stops at a popup's `LayerView`), and the environment isn't still. Until it lands, `Landed`
+  is false and `UiTree.Update` lays out every tick, as it does while the clock moves.
+  `UiFocusStops.Toward` picks an arrow's stop. Inside a `FocusWrapModifier`, when the nearest
+  stop that way is outside it or there's none, it searches again among the stops inside, from
+  a copy of the focused rect moved past the far edge, so the stop furthest back wins.
+  Tab walks the list. An arrow picks a stop whose middle lies that way. Stops in line, overlapping it sideways,
+  always win over the rest, so an arrow follows a row past a locked control rather than
+  stepping into the next row. Among them it scores the gap plus twice how far a stop misses
+  sideways, with a hundredth of the sideways drift to break ties.
+- Keys reach the game through `KeyFeed`. `GameLoop` turns `Routes` on, so the window's key
+  downs, ups, repeats and typed characters wait in `Events` in order. Once a tick, before
+  the clicks, `UiFocus.PumpKeys` reads them: a key it uses is taken, and the key's up is
+  taken with it, so the game sees no part of a press; everything else is applied to the
+  `ButtonSet` as it would have been without routing. Repeats only ever re-press a taken key.
+  The gamepad can't be queued that way, as it's polled, so `UiFocus` reads its buttons
+  before the tick rolls and calls `ButtonSet.Take` on the ones it uses, which hides the press
+  until the button is let go. The left stick and d-pad go through `UiPadRepeat`, which moves
+  at once, after 0.4 s and then every 0.1 s, counted in ticks so it replays exactly, and
+  `GamepadInput.LeftStickTaken` centres the stick for the game while focus is on.
+- The device in use is set by the feeds, not read from the tick, so input the interface takes
+  still counts: `KeyFeed`, `MouseFeed` (a button, the wheel, or 4 pixels of travel added up
+  while another device is in use, so a slow move counts and shaking doesn't) and `TouchFeed`
+  set `InputTick.PendingDevice` as events arrive, and `GamepadInput.Polled` sets it on a newly
+  pressed button or a stick or trigger newly past half (a trigger 0.1 past it), so a button or
+  stick held from before doesn't steal it back. `Input.Roll` copies it into the tick-gated `Input.Device`. The pad's
+  family comes from its name in `Devices.FamilyOf`. `UiPointer.Pump` hands the pending device
+  and family to `UiLayers.Root`, the `UiEnvironment` every layer starts from, so prompts switch
+  in the frame the player does. `PromptGlyphs` and `PadGlyphs` turn a `Binding` into the glyphs
+  `ButtonPrompt` draws. `ActionPrompt` copies its bindings when it's made, so a rebind makes it
+  compare unequal and draw again.
+- The game controls hang their state on modifiers that the input code looks for. A
+  `HoldButton` is a `HoldModifier` holding its progress `State<float>`. Once a tick
+  `UiPointer.BeforeRoll` hands `UiFocus.Tick` the node held down: the finger's, else the
+  mouse's (`UiGestures.Pressing`, while the press is still over the node it started on).
+  When neither holds one, `UiTakenKeys.Holding` gives the focused stop while Enter, Space or
+  South is still down after activating it, and `UiHolds.Tick` gets the result. `UiHolds`
+  counts ticks on that node, so a hold replays exactly, empties the progress when the node
+  changes, and queues the action and the `Confirm` cue on the tick it fills. A focus repeat
+  doesn't press a hold button again. A listening `KeyBinder` wraps itself in a
+  `CaptureModifier` for its device, and `.OnAnyPress` wraps its view in one with no device,
+  which takes a press from any. `UiListening.In` searches the top popup, or the tree, for one only when
+  a key, a mouse button or a pad button goes down, or the stick is held. `UiListening.Key`
+  (from `UiFocus.Take`), `UiListening.Mouse` (from `UiFocus.Pointed`, which `UiPointer.Down`
+  asks first) and `UiListening.Pad` (at the start of `UiFocus.Pad`) hand it the press before
+  anything else sees it, and swallow presses from a device it doesn't take. A `RadialMenu` is a
+  `RadialModifier` holding its aim. `UiPointer.Moved` aims it from the
+  angle to the middle of its frame through `UiRadial.Point`, and `UiFocus.Pad` asks
+  `UiRadial.Steer` next: while the focused stop holds a wheel, the stick aims it instead of
+  moving focus, and the aim stays when the stick springs back. Its slices are `Arc`s with
+  `FlatEnds`, which `overlay.frag` cuts along the lines from the middle.
+- Fingers come in through `TouchFeed`, routed the same way: with `Routes` on, downs, moves, ups
+  and cancels wait in `Events`, and `UiPointer.Pump` hands each to `UiTouch`. A finger the
+  interface doesn't take is applied to the feed's own fingers, which `TouchInput` rolls into
+  the tick's `Touch` list, keeping a lifted finger for one more tick marked `Released`.
+  `UiTouch` takes the first finger that lands on a view and keeps its gesture: a `Press`
+  until it moves 10 units, then a `Panning` of the nearest scroll view along the way it
+  mostly moved, or a `Slide` on a slider from the start. A pan's speed is smoothed each tick
+  and set to nothing after a tick at rest, so a drag that stops doesn't fling; past 20 units a
+  second the lift starts a `Fling`, which keeps a tenth of its speed per second and stops at an
+  edge. A press counts ticks towards its long press, so it replays, and the long press turns the gesture `Spent` so the
+  lift doesn't tap. GLFW has no touch, so on Windows `WindowTouch` subclasses the window with
+  `SetWindowLongPtrW` and reads `WM_POINTERDOWN`, `UPDATE`, `UP` and `CAPTURECHANGED` for
+  pointers of the touch type, answering them so Windows doesn't turn them into mouse
+  messages. Pen and mouse pass on to GLFW.
+- On Windows, GLFW checks focus with `GetActiveWindow`, which looks only at the window's own
+  thread. A window that opened behind another app is active there, so GLFW reports it focused, and
+  a disabled cursor gets a `ClipCursor` that holds the player's cursor in the game while they use
+  another app. `OsWindow.HasFocus` also asks that the window be `GetForegroundWindow`.
+  `WindowCursor.ModeFor` locks only while it has focus, and `WindowInputFeed.PollFocus` feeds
+  `input.Window` each frame from that answer, since clicking into such a window sends no focus
+  event.
+- A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes kept off the
+  middle of a surrogate pair) in its `TextFieldMemory` state. `UiTextKeys` turns a key into a
+  new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
+  Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run,
+  so tests never touch the system's clipboard.
+- Motion runs on `UiClock`, which `UiTree` owns. `LoopDraw` passes the frame's clock to
+  `UiTree.Update`, so a headless run moves on exactly with its ticks. A tree updated without a
+  time moves a 60th of a second each update, and a second update at the same time, as after
+  the pointer moves, wakes nothing. An unmounted node takes its hooks off the clock. A
+  `UseAnimation` slot is a `UiAnimation` in the component's `UiBodyHooks`: it keeps where it
+  set off from, when, the target, the seconds and the easing, and `At(now)` works out where it
+  is. A new target retargets from where it is now, so a change halfway turns round. While
+  one hasn't arrived, the hooks call `UiClock.NextFrame`, and at the start of the next update
+  `Advance` marks those components changed, so only they run again; they ask again for as long
+  as they're moving. `UseTime` asks every frame. `UiClock.Moving` (`HeadlessRun.Animating` in
+  tests) is whether anything asked. Inside `.Animations(false)`, `UiEnvironment.Still` is set:
+  animations retarget with no seconds and `UseTime` returns zero without asking for a frame, so
+  a still interface does no work between changes. `.Transition(...)` is a `TransitionView`, a
+  component that animates its own alpha and offset in from zero the first time it mounts, so
+  it takes its full room at once; popups wrap their content and scrim in one. The reconciler
+  drops a removed child at once, so an exit lives in a component that stays: `Presence` animates
+  towards 0 and only turns into an empty `NothingView` once it gets there, and a
+  `NavigationStack` keeps the page it left in a `PageSlide` and draws both pages under their own
+  ids until the slide ends, so each keeps its state while it moves.
+- Interface sounds are asked for where the thing happens: a click let go on its button
+  (`UiPointerSearch.Clicked`, which the mouse and touch share, and which asks for `Denied` on a
+  disabled one), the look changing to hover in `UiHover`, focus moving, stepping or activating
+  in `UiFocus`, and popups opening or going back in `UiFocusTrap`. Each goes to the tree's
+  `UiCues` as the sound from that node's theme. `UiCues` keeps a sound once however often it
+  was asked for, and drops an `Open` within a quarter second of a `Press`, so a button that
+  opens a sheet is heard once. `InterfaceSounds`, a draw hook, takes the queue each frame from
+  the tree the frame before drew and plays it flat on the `Interface` channel, so a sound comes
+  one frame after what made it. The built-in sounds are samples that `UiSynth` makes the first
+  time one plays, short gliding tones with a fast decay, added to the content as clips named
+  `interface/...`, so they need no files and go through the same mixer as any other sound.

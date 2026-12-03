@@ -144,7 +144,7 @@ public sealed class BakeFrame
     /// The <see cref="LocalLight.Key"/>, ascending, of each Mixed chunk light with a channel in its chunk's bake that
     /// found none of the frame's four shadow mask slots free: overlapping lights and the space's held them all. Such
     /// a light keeps its real-time shadow only. Filled by the renderer as it draws the frame, and empty for a frame
-    /// resolved without one. See "Shadow mask channels" in docs/design.md.
+    /// resolved without one. See "Shadow mask channels" in docs/design/bakes.md.
     /// </summary>
     public IReadOnlyList<int> UnslottedLights => LightUse.Unslotted;
 
@@ -178,7 +178,7 @@ public sealed class BakeFrame
 
 /// <summary>
 /// Works out, once a frame, which baked areas have a fresh bake and so which lights the bake takes over. See
-/// "Is the bake fresh?" in docs/design.md.
+/// "Is the bake fresh?" in docs/design/bakes.md.
 /// </summary>
 public static class BakeFreshness
 {

@@ -35,7 +35,7 @@ public readonly record struct GridCellWindow((int A, int B) First, int Columns, 
 /// light, as a building game shows its grid, the cell under the mouse or where a house would go. Lines run along
 /// every edge of the covered cells, the fill colours them in, soft where the covered cells end, and the border runs
 /// round their outside. Each part with no width or no opacity is left out. Surfaces that turn away from the grid's up,
-/// such as walls, take less of it, and none past 60 degrees. See "Grid overlays" in docs/design.md.
+/// such as walls, take less of it, and none past 60 degrees. See "Grid overlays" in docs/design/rendition.md.
 /// </summary>
 public struct GridOverlayDraw
 {

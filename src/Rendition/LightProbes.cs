@@ -9,7 +9,7 @@ namespace Rendition;
 /// The live light probes: their atlases, which hold nothing until the first frame with the probes on, the pass that
 /// draws a few probes' faces each frame with the sun's shadow map they use, and, where the GPU can trace, the pass that
 /// updates them with rays instead. Plans each frame's batch and records its update. See "Light probes" in
-/// docs/design.md.
+/// docs/design/probes.md.
 /// </summary>
 internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, DescriptorKit kit, LightProbes.Sources sources)
     : IDisposable

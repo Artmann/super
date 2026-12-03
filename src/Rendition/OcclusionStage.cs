@@ -7,7 +7,7 @@ namespace Rendition;
 
 /// <summary>
 /// The ambient occlusion and the light bounced from the screen: the trace, the average over the last frames and the
-/// blur, drawn through the GPU layer. See "Ambient occlusion" in docs/design.md.
+/// blur, drawn through the GPU layer. See "Post-processing" in docs/design/post-processing.md.
 /// </summary>
 internal sealed unsafe class OcclusionStage : IDisposable
 {

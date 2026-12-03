@@ -138,7 +138,7 @@ public sealed class RendererAssets
 
     /// <summary>
     /// Adds a surface shader from compiled SPIR-V. It decides how a material's surface
-    /// looks and is lit like any other. See docs/design.md for how to write one. This is
+    /// looks and is lit like any other. See "Custom shaders" in docs/design/surfaces.md for how to write one. This is
     /// slow, so call it while loading.
     /// </summary>
     /// <param name="spirv">The compiled code.</param>

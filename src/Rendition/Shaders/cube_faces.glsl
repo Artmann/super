@@ -1,5 +1,5 @@
 // The six faces of a light probe's capture cube, as probe_fold.comp reads them and the baker's bake_probes.comp writes
-// them. The same faces as reflection_probe.comp. See "Light probes" and "Baking probes" in docs/design.md.
+// them. The same faces as reflection_probe.comp. See "Light probes" and "Baking probes" in docs/design/lightmaps.md.
 
 // The direction through a point of a face, unnormalised, with uv from -1 to 1 across it, in the cube's own space.
 vec3 cubeDirection(int face, vec2 uv) {

@@ -58,7 +58,7 @@ public readonly record struct BakeSettings
 
 /// <summary>
 /// The four hashes a baked space or chunk is made from, kept beside its bake so a frame can tell whether the bake is
-/// fresh. See "Is the bake fresh?" in docs/design.md.
+/// fresh. See "Is the bake fresh?" in docs/design/bakes.md.
 /// </summary>
 /// <param name="Draws">The area's static draws, by their sorted <see cref="DrawItem.BakeId"/>s.</param>
 /// <param name="Lights">The area's Mixed and Baked lights, sorted, and for a space its sun.</param>

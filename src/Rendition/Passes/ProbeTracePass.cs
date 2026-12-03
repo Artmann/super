@@ -31,7 +31,7 @@ internal readonly ref struct TracedProbes(IReadOnlyList<ProbeId> ids, ReadOnlySp
 /// the sun and the point and spot lights, and folds them into the probe's tiles in <see cref="ProbeVolumeAtlases.Staging"/>,
 /// slot i for probe i of the batch. The caller then blends them in. It takes the place of <see cref="ProbeCapturePass"/>
 /// and the folds, and needs no sun shadow map. Glass and water are skipped by every ray, as the rasterized capture
-/// leaves them out. Exists only where the device can trace. See "Light probes" in docs/design.md.
+/// leaves them out. Exists only where the device can trace. See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed unsafe class ProbeTracePass : IDisposable
 {

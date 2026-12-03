@@ -7,7 +7,7 @@ namespace Rendition.Vulkan;
 /// Meters the lit frame for auto exposure, all on the GPU: exposure_histogram.comp counts its
 /// pixels by brightness, then exposure_adapt.comp moves the exposure it keeps in a small buffer
 /// towards the middle of them, and the tonemap reads that buffer. Nothing comes back to the CPU,
-/// which only says how far the exposure may move each frame. See "Auto exposure" in docs/design.md.
+/// which only says how far the exposure may move each frame. See "Post-processing" in docs/design/post-processing.md.
 /// </summary>
 internal sealed unsafe class ExposureMeter : IDisposable
 {

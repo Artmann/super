@@ -67,7 +67,7 @@ internal struct PaintConstants
 /// <summary>
 /// The oil-paint look. <see cref="PaintFilter"/> filters the picture at half size, and paint_composite.frag lays the
 /// result back over the full-size picture in place, as much as each pixel's paint says. Runs after bloom, which reads
-/// the picture unpainted, and before the tonemap. See "Paint" in docs/design.md.
+/// the picture unpainted, and before the tonemap. See "Paint" in docs/design/post-processing.md.
 /// </summary>
 internal sealed unsafe class PaintPass : IDisposable
 {

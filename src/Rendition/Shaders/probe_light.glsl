@@ -8,7 +8,7 @@
 //   PROBE_SUN_VISIBILITY(p, n)    the shadow-casting sun's, at point p with normal n;
 //   PROBE_LIGHT_VISIBILITY(i, p, n) local light i's: traced for every light that casts a shadow, or rasterized from
 //                                   its own shadow tile, and 1 without one.
-// See "Light probes" in docs/design.md.
+// See "Light probes" in docs/design/probes.md.
 #ifndef PROBE_LIGHT_GLSL
 #define PROBE_LIGHT_GLSL
 

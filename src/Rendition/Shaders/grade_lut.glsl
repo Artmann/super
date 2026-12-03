@@ -2,7 +2,7 @@
 // toning and the artist's table, baked by grade_lut.comp into a cube the tone-mapping pass reads
 // once a pixel. Linear light is too wide a range for a cube's few cells, so each axis is the log2
 // of the light: GRADE_LUT_FLOOR keeps black on the first cell, and the last is 2^8 times white,
-// past which the light is held. See "The grade's table" in docs/design.md.
+// past which the light is held. See "The grade's table" in docs/design/post-processing.md.
 // Must match GradeLut.Size in Vulkan/GradeLut.cs.
 const float GRADE_LUT_SIZE = 64.0;
 const float GRADE_LUT_FLOOR = 1.0 / 1024.0;

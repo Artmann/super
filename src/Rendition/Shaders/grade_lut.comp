@@ -7,7 +7,7 @@
 // Bakes the whole grade into the table the tone-mapping pass reads: each cell is the light it
 // stands for, put through what tonemap.frag once worked out for every pixel, and then through
 // the tones, split toning and the artist's table. Run only when one of them changes.
-// See "The grade's table" in docs/design.md.
+// See "The grade's table" in docs/design/post-processing.md.
 
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 

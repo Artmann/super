@@ -1,7 +1,7 @@
 // The lights the baker's path tracer samples, and how a point is lit by one before shadows. A local light dims as
 // localLightReaching in light_data.glsl has it at runtime, measured to the light's centre, and is sampled over its area:
 // a point light over its sphere, seen as the disc facing the point, and a spot over its disc across its axis. A sun is
-// sampled over its disc, a cone ShadowSettings.LightAngle across. See "The path tracer" in docs/design.md.
+// sampled over its disc, a cone ShadowSettings.LightAngle across. See "The path tracer" in docs/design/lightmaps.md.
 
 // Must match GpuBakeLight in Baking/Baker.cs.
 struct BakeLight {

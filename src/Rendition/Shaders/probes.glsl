@@ -1,7 +1,7 @@
 // Soft light from the light probes: the light bounced off everything round a point, which the sky
 // alone can't give. The probes live in two atlases with five layers each: the four cascades that
 // follow the camera, finest first, and the fixed grid in layer 4. Needs common.glsl and
-// sampling.glsl first. See "Light probes" in docs/design.md.
+// sampling.glsl first. See "Light probes" in docs/design/probes.md.
 #ifndef PROBES_GLSL
 #define PROBES_GLSL
 

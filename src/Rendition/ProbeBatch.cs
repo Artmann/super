@@ -8,7 +8,7 @@ namespace Rendition;
 /// <summary>
 /// Which light probes a frame updates: the four cascades that follow the camera and the fixed grid, the scheduler that
 /// picks the next probes, this frame's batch of them and where they are, and the cells the frame must clear from the
-/// atlases. Made anew with the atlases, so every probe starts uncaptured. See "Light probes" in docs/design.md.
+/// atlases. Made anew with the atlases, so every probe starts uncaptured. See "Light probes" in docs/design/probes.md.
 /// </summary>
 internal sealed class ProbeBatch
 {

@@ -15,7 +15,7 @@ public sealed class States<TState> : IStateMachine
     private readonly StateCallbacks<TState> _enter = new();
     private readonly StateCallbacks<TState> _exit = new();
 
-    // What the next change does, and the state it goes to. See "Lifecycle state in engine code" in docs/design.md.
+    // What the next change does, and the state it goes to. See "Lifecycle state in engine code" in docs/design/engine.md.
     private Pending _pending = Pending.Start;
     private TState _next;
 

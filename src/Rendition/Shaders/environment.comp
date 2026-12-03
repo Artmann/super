@@ -10,7 +10,7 @@
 // physical sky from its sky-view table in place of the ceiling and horizon when a turbidity is
 // set, or a photographed sky's cube in place of both, the panels, the sun's disc, and over the physical sky
 // its clouds, flat as the lower settings draw them. The rough reflections and the soft light are filtered from these
-// levels by environment_filter.comp. See "Environment lighting" and "Clouds" in docs/design.md.
+// levels by environment_filter.comp. See "Environment lighting" and "Clouds" in docs/design/lighting.md.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

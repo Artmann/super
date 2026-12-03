@@ -7,7 +7,7 @@ namespace Rendition;
 /// <summary>
 /// The placed chunks a frame relights by its own sky and suns: each fresh one whose bake is on the GPU with its transfer
 /// pages. Keeps their <see cref="GpuChunk"/> data, the suns' coefficients and the chunk each draw is relit as, and writes
-/// them into the frame's chunk buffer. See "Chunk transfer" in docs/design.md.
+/// them into the frame's chunk buffer. See "Chunk transfer" in docs/design/bakes.md.
 /// </summary>
 internal sealed unsafe class ChunkRelight(ChunkBakePool pool, ReadableBakes readable)
 {

@@ -52,7 +52,7 @@ public sealed record LightBakeTransfer(
 /// <summary>
 /// A baked space or chunk on disk: the four hashes it was made from, where each draw sits on the lightmap pages, the
 /// pages themselves and the shadow mask channels. A chunk also has its <see cref="Transfer"/>, and may have no plain light.
-/// See "The .lightbake file" in docs/design.md.
+/// See "The .lightbake file" in docs/design/bakes.md.
 /// </summary>
 /// <param name="Irradiance">The irradiance pages, or null for a chunk with no Baked or Mixed light and no glowing surface. A space always has them.</param>
 /// <param name="Direction">The direction pages, null exactly when <paramref name="Irradiance"/> is.</param>

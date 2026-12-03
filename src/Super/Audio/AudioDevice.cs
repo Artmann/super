@@ -12,7 +12,7 @@ internal sealed class AudioDevice
     private AudioRecording? _recording;
 
     // Who mixes. Set with _output, which a state other than None plays through. See "Lifecycle state in engine code"
-    // in docs/design.md.
+    // in docs/design/engine.md.
     private DeviceState _state;
 
     public AudioDevice(AudioMixing mixing)

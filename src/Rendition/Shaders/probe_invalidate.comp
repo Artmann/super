@@ -6,7 +6,7 @@
 // Forgets the probes of one cascade that the camera's move brought into its box: their slots
 // still hold the light of the cells that just left, on the far side. Clearing a tile makes the
 // probe uncaptured, so surfaces skip it until it is captured again, and the next capture is taken
-// whole. One thread per slot. See "Light probes" in docs/design.md.
+// whole. One thread per slot. See "Light probes" in docs/design/probes.md.
 
 layout(local_size_x = 64) in;
 

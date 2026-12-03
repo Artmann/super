@@ -8,7 +8,7 @@
 // B-spline of texels `stage` apart, weighted by how close they lie to it in the world for that step, how far they sit
 // off its plane, how alike their normals are and how far their luminance differs given its noise, and only from valid
 // texels drawn for the same rectangle. The variance is filtered with the squared weights, as SVGF does. The mask passes
-// through unfiltered. See "Filtering and dilation" in docs/design.md and Baking/Baker.cs.
+// through unfiltered. See "Filtering and dilation" in docs/design/lightmaps.md and Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

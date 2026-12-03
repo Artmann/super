@@ -9,7 +9,7 @@ namespace Rendition.Passes;
 /// buffer that chunks.glsl reads at set 0, binding 12: four vec4s, coefficient k's red, green and blue and its
 /// luminance, unscaled by the environment's intensity. sky_sh.comp reads the cube's 16² mip, each texel weighted by its
 /// solid angle, as a compute pass of the GPU layer. Recorded only on frames that draw a chunk's bake. See "Chunk
-/// transfer" in docs/design.md.
+/// transfer" in docs/design/bakes.md.
 /// </summary>
 internal sealed class SkySh : IDisposable
 {

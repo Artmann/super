@@ -18,7 +18,7 @@ internal readonly record struct BakeWant(string File, string Name, BakeInputs In
 /// carries on while its area isn't named, and is cancelled when its file is named with other inputs. A file, inputs and
 /// quality once finished is never started again, so a saved bake the store hasn't read yet, or one still stale, doesn't
 /// loop. Keeps its lists from frame to frame, so a frame allocates nothing once it has seen as many areas before. See
-/// "Background bakes" in docs/design.md.
+/// "Background bakes" in docs/design/lightmaps.md.
 /// </summary>
 internal sealed class BakeQueue
 {

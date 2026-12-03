@@ -148,7 +148,7 @@ public sealed class RendererBaking
     /// after their first bounce, and glowing surfaces, but no sky and no sun; it is only stored when there is such a
     /// light or surface. Its transfer holds how the sky and a sun from any direction light it, so the game can light a
     /// placed copy by its own sky and sun. A chunk has no probes. Waits for the GPU. See "Baked lighting" in
-    /// docs/rendering.md and "Chunk transfer" in docs/design.md.
+    /// docs/rendering.md and "Chunk transfer" in docs/design/bakes.md.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The frame has no chunk <paramref name="chunk"/>.</exception>
     /// <exception cref="ArgumentException">

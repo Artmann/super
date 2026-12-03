@@ -1,5 +1,5 @@
 // The clouds' own set, which cloud_shadow.comp, cloud_march.comp and cloud_resolve.comp share.
-// Must match CloudSets.cs. See "Clouds" in docs/design.md.
+// Must match CloudSets.cs. See "Clouds" in docs/design/lighting.md.
 
 layout(set = 1, binding = 0) uniform sampler3D cloudShapeTexture;
 layout(set = 1, binding = 1) uniform sampler3D cloudDetailTexture;

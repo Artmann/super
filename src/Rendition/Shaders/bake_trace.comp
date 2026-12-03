@@ -9,7 +9,7 @@
 // The baker's path tracer: one pass sends one path from every valid texel of a region of a lightmap page and adds what
 // it brings back to float32 sums. The plain light with its squared luminance, its direction and the shadow mask are
 // summed separately; the baker divides by the passes when it reads them back. A chunk's paths also sum its sky and sun
-// transfer. See "The path tracer" and "Chunk transfer" in docs/design.md and Baking/Baker.cs.
+// transfer. See "The path tracer" and "Chunk transfer" in docs/design/bakes.md and Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

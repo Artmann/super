@@ -1,7 +1,7 @@
 // How light scatters in the clouds, shared by the clouds' passes and the sky captures in
 // environment.comp, so the light the captures give off matches the clouds on screen: Wrenninge's
 // octaves of multiple scattering ("Oz: The Great and Volumetric", 2013) over a two-lobed
-// Henyey-Greenstein phase. See "Clouds" in docs/design.md.
+// Henyey-Greenstein phase. See "Clouds" in docs/design/lighting.md.
 #ifndef CLOUD_LIGHT_GLSL
 #define CLOUD_LIGHT_GLSL
 

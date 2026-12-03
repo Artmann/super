@@ -6,7 +6,7 @@ namespace Rendition;
 /// <summary>
 /// What the clouds' shaders read from the frame block, worked out on the CPU: how they're drawn, the light on them,
 /// where the camera stands in their noise as the wind carries it, and the shadow map's place round the camera. See
-/// "Clouds" in docs/design.md.
+/// "Clouds" in docs/design/lighting.md.
 /// </summary>
 internal static class CloudModel
 {

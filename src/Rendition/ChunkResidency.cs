@@ -2,7 +2,7 @@ namespace Rendition;
 
 /// <summary>
 /// Answers the resolver's question for a chunk whose bake is fresh in the store: is every page of it on the GPU? Keeps
-/// the resident chunk bakes the frame names, in the order first named. See "Chunk bakes on the GPU" in docs/design.md.
+/// the resident chunk bakes the frame names, in the order first named. See "Chunk bakes on the GPU" in docs/design/bakes.md.
 /// </summary>
 internal sealed class ChunkResidency(ChunkBakePool pool, ReadableBakes readable)
 {

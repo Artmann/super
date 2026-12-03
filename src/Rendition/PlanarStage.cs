@@ -10,7 +10,7 @@ namespace Rendition;
 /// second layer keeps how high each surface stands over the plane, so the blur is sharp where a thing touches the
 /// water. It draws the camera's solid surfaces through <see cref="MirrorPipeline"/>, lit as a reflection probe's
 /// capture lights them; grass, clouds, glass, particles, decals, fog and the screen's effects are left out. While no
-/// frame wants a mirror its <see cref="MirrorTargets"/> are a single texel. See "Planar reflections" in docs/design.md.
+/// frame wants a mirror its <see cref="MirrorTargets"/> are a single texel. See "Planar reflections" in docs/design/lighting.md.
 /// </summary>
 internal sealed class PlanarStage : IDisposable
 {

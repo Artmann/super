@@ -3,7 +3,7 @@ namespace Rendition.Gpu;
 /// <summary>
 /// What a frame draws into and shows: a window's swapchain on Vulkan, a canvas in the browser. Each frame acquires an
 /// image, draws into it, and presents it. A capture copies a frame's image and is read once that frame is done, on a
-/// later frame, as the browser can only read a buffer back that way. See "Presenting" in docs/design.md.
+/// later frame, as the browser can only read a buffer back that way. See "Presenting" in docs/design/gpu-layer.md.
 /// </summary>
 internal abstract class GpuSurface : IDisposable
 {

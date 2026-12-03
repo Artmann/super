@@ -5,7 +5,7 @@
 // light from then on, so eight rings fill gutters and invalid texels eight texels deep. A covered texel takes only
 // texels drawn for its own rectangle, so a chart never takes another's light; a texel nothing covers takes any. Every
 // texel leaves with direction w set to 1, dropping the variance the filter carried there. See
-// "Filtering and dilation" in docs/design.md and Baking/Baker.cs.
+// "Filtering and dilation" in docs/design/lightmaps.md and Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

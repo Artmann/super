@@ -1,7 +1,7 @@
 // The baker's paths, shared by bake_trace.comp (lightmap texels) and bake_probes.comp (light probes). Include it after
 // trace.glsl and bake_lights.glsl, with these declared first: the top-level structure `scene`, the `lights` buffer of
 // BakeLight, the `sky` cube, and a push constant block `trace` holding lightCount, lift and skyIntensity. Define
-// BAKE_TRANSFER, with a `chunk` in `trace`, to sum a chunk's transfer too. See "The path tracer" in docs/design.md.
+// BAKE_TRANSFER, with a `chunk` in `trace`, to sum a chunk's transfer too. See "The path tracer" in docs/design/lightmaps.md.
 
 const float PI = 3.14159265;
 const uint MAX_BOUNCES = 4u;
@@ -234,7 +234,7 @@ const float NOTHING_SEEN = 60000.0;
 // A chunk's transfer from one path, summed by pathFrom when trace.chunk is set; bake_trace.comp defines BAKE_TRANSFER
 // and declares trace.chunk. Each vec4 is the L1 spherical harmonic coefficients in ShL1's order: constant, then y, z, x.
 // The sky's are per colour. The sun's are one set by luminance, and sunTint is their colour. See "Chunk transfer" in
-// docs/design.md.
+// docs/design/bakes.md.
 vec4 skyTransfer[3];
 vec4 sunTransfer;
 vec3 sunTint;

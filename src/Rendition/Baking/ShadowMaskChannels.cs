@@ -5,7 +5,7 @@ namespace Rendition;
 /// <summary>
 /// Decides which of a space's four shadow mask channels each Mixed light writes. The sun, when Mixed, takes channel 0.
 /// Mixed point and spot lights in the space are coloured greedily, in order of <see cref="LocalLight.Key"/>, so two
-/// lights whose ranges overlap never share a channel. See "Shadow mask channels" in docs/design.md.
+/// lights whose ranges overlap never share a channel. See "Shadow mask channels" in docs/design/bakes.md.
 /// </summary>
 public static class ShadowMaskChannels
 {

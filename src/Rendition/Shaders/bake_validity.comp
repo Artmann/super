@@ -6,7 +6,7 @@
 #include "trace.glsl"
 
 // The baker's texel setup, last step: marks a texel invalid when it lies inside a wall, which shows as short rays from
-// it reaching the backs of surfaces. A texel nothing covers is invalid too. See "Texel setup" in docs/design.md and
+// it reaching the backs of surfaces. A texel nothing covers is invalid too. See "Texel setup" in docs/design/lightmaps.md and
 // Baking/Baker.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;

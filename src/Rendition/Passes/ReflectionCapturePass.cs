@@ -16,7 +16,7 @@ internal readonly record struct PlannedCapture(Vector3 Position, float Environme
 /// all recorded into the frame, so a capture never waits for the GPU. The sun's shadow comes from a map of its own round
 /// the probe's box. Like the light probes' capture it leaves out ghosts, skinned and swimming things and glass, draws
 /// what sways at rest, and runs no surface shader: each material shows its own colour and glow.
-/// See "Reflections" in docs/design.md.
+/// See "Reflections" in docs/design/lighting.md.
 /// </summary>
 internal sealed unsafe class ReflectionCapturePass : IDisposable
 {

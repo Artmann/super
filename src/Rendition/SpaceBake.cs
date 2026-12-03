@@ -7,7 +7,7 @@ namespace Rendition;
 /// nothing. Its pages go in the material table, three to a lightmap page, irradiance, direction and mask, and then its
 /// probe atlases, so they live and die with the lightmaps. Given <paramref name="layered"/>, for a device with no
 /// material table, the lightmap pages are layers of two texture arrays instead, which the layered binds show. See
-/// "Drawing a bake" in docs/design.md.
+/// "Drawing a bake" in docs/design/bakes.md.
 /// </summary>
 internal sealed class SpaceBake(
     ReadableBakes readable, Func<TextureData, TextureHandle> clampedTexture, Action<TextureHandle> destroyTexture,

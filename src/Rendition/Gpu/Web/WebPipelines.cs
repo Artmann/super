@@ -16,7 +16,7 @@ internal sealed record WebPipeline(string Name, ShaderLayout[] Stages, int Group
 /// <summary>
 /// The shaders, pipelines and bind groups of the browser's GPU layer. A bind group is kept as the binds it was made
 /// with, and becomes a WebGPU group for a pipeline the first time it is set for one, as <see cref="WebWords"/> asks.
-/// See "Bind groups on the web" in docs/design.md.
+/// See "Bind groups on the web" in docs/design/gpu-layer.md.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)

@@ -10,7 +10,7 @@ namespace Rendition.Passes;
 /// Draws <see cref="FrameExtras.Lines"/> over the finished picture, after the grade and before the overlay, through
 /// the GPU layer. Each line is one instance of six vertices, a quad as thick as asked in window pixels. line.frag
 /// reads the scene's depth itself, so a hidden part can show faintly in the same draw and the scene's depth can be any
-/// size: the render scale and the upscaler leave it smaller than the window. See "Debug lines" in docs/design.md.
+/// size: the render scale and the upscaler leave it smaller than the window. See "Debug lines" in docs/design/rendition.md.
 /// </summary>
 internal sealed unsafe class LinePass : IDisposable
 {
