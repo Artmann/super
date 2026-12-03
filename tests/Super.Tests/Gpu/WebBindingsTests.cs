@@ -6,7 +6,8 @@ namespace Super.Tests.GpuLayer;
 
 /// <summary>
 /// How the browser's GPU layer turns a bind group's names into the binding numbers of the web shaders, on the real web
-/// layouts the build copies to shaders\web. Where naga isn't installed there are none, and the tests check nothing.
+/// layouts the build copies to shaders\web. There a binding n of the GLSL is 2n, and the sampler split from it 2n + 1.
+/// Where naga isn't installed there are none, and the tests check nothing.
 /// </summary>
 public class WebBindingsTests
 {
@@ -32,8 +33,8 @@ public class WebBindingsTests
 
         var entries = Bindings.Resolve("lighting", stages, 1, LightingGroup());
 
-        Assert.Contains(new WebEntry(2, WebResource.View, ViewOf("depthTexture")), entries);
-        Assert.Contains(new WebEntry(3, WebResource.Sampler, SamplerOf("depthTexture")), entries);
+        Assert.Contains(new WebEntry(4, WebResource.View, ViewOf("depthTexture")), entries);
+        Assert.Contains(new WebEntry(5, WebResource.Sampler, SamplerOf("depthTexture")), entries);
     }
 
     [Fact]
@@ -62,9 +63,9 @@ public class WebBindingsTests
 
         var entries = Bindings.Resolve("lighting", stages, 1, LightingGroup());
 
-        Assert.Contains(new WebEntry(25, WebResource.Sampler, Nearest.Value), entries);
-        Assert.Contains(new WebEntry(26, WebResource.Sampler, Mip.Value), entries);
-        Assert.Contains(new WebEntry(27, WebResource.Sampler, Shadow.Value), entries);
+        Assert.Contains(new WebEntry(39, WebResource.Sampler, Nearest.Value), entries);
+        Assert.Contains(new WebEntry(41, WebResource.Sampler, Mip.Value), entries);
+        Assert.Contains(new WebEntry(43, WebResource.Sampler, Shadow.Value), entries);
     }
 
     [Fact]
@@ -94,7 +95,7 @@ public class WebBindingsTests
         var entries = Bindings.Resolve("lighting", stages, 0, FrameGroup());
 
         Assert.Contains(new WebEntry(0, WebResource.Buffer, BufferOf("frame")), entries);
-        Assert.Contains(new WebEntry(3, WebResource.Buffer, BufferOf("LocalLights")), entries);
+        Assert.Contains(new WebEntry(6, WebResource.Buffer, BufferOf("LocalLights")), entries);
     }
 
     [Fact]

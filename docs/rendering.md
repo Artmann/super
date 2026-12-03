@@ -632,7 +632,9 @@ full count again.
 
 Without tracing, each update draws the scene round the probe six times instead, so far fewer
 fit in a frame: 8, 16 or 32 by `ProbeQuality`, and fewer in a dense scene, since a frame draws
-at most 8 million triangles round its probes, which is about 9 probes in Courtyard. Either
+at most 8 million triangles round its probes, which is about 9 probes in Courtyard, and at most
+6,000 draws. In the browser each face is a draw of its own, so there a frame takes one or two
+probes in a scene as busy as Archer's. Either
 way there is no pause while loading: the scene starts lit by the sky and fills in over the
 first frames, nearest probes first. Drawn this way at `High`, the near probes have all been
 drawn after about a thousand frames in a light scene (nearer four thousand in Courtyard).

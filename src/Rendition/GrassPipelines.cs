@@ -69,7 +69,7 @@ internal sealed unsafe class GrassPipelines : IDisposable
         const ShaderStages compute = ShaderStages.Compute;
         return gpu.CreateGroupLayout(
         [
-            new("GrassField", 0, ResourceKind.UniformBuffer, ShaderStages.Vertex | ShaderStages.Fragment | compute),
+            new("grass", 0, ResourceKind.UniformBuffer, ShaderStages.Vertex | ShaderStages.Fragment | compute),
             new("GrassTiles", 1, ResourceKind.StorageBuffer, compute),
             new("GrassBlades", 2, ResourceKind.StorageBuffer, compute | ShaderStages.Vertex),
             new("args", 3, ResourceKind.StorageBuffer, compute),

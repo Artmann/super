@@ -101,21 +101,30 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     public const long MaxTrianglesPerFrame = 8_000_000;
 
     /// <summary>
+    /// The most instanced draws one frame makes round its probes, where a draw into all six faces at once counts once and one
+    /// into a single face, without multiview, counts for that face. Each draw costs the CPU, and the GPU a pass's
+    /// worth of state: Archer's 32 probes, drawn a face at a time in the browser, made 120,000 draws a frame.
+    /// </summary>
+    public const int MaxDrawsPerFrame = 6_000;
+
+    /// <summary>
     /// Picks the draws each probe of this frame's batch will see, from <paramref name="positions"/>
     /// and each probe's cascade <paramref name="spacings"/>, each model as simple as <paramref name="error"/> pixels of a
     /// face allow (see <see cref="CubeCapture.Gather"/>), taking the probes in order until
-    /// <paramref name="maxTriangles"/> is reached. The first probe is always taken. Returns how many
-    /// probes it took, and how many instances <see cref="Record"/> will add, so the frame's instance
+    /// <paramref name="maxTriangles"/> or <paramref name="maxDraws"/> is reached. The first probe is always taken.
+    /// Returns how many probes it took, and how many instances <see cref="Record"/> will add, so the frame's instance
     /// buffer can be made big enough first.
     /// </summary>
     public (int Probes, int Instances) Prepare(
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, ReadOnlySpan<Vector3> positions, ReadOnlySpan<float> spacings, float error,
-        long maxTriangles = MaxTrianglesPerFrame)
+        long maxTriangles = MaxTrianglesPerFrame, int maxDraws = MaxDrawsPerFrame)
     {
+        int drawsPerBatch = _gpu.Abilities.Multiview ? 1 : 6;
         _kept.Clear();
         _starts.Clear();
         _positions.Clear();
         long triangles = 0;
+        long drawCount = 0;
         if (positions.Length > 0)
         {
             _faces.Gather(draws, details, error);
@@ -125,13 +134,15 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         {
             int start = _kept.Count;
             long probeTriangles = _faces.Keep(positions[p], spacings[p] * ReachSpacings, _kept);
-            if (p > 0 && triangles + probeTriangles > maxTriangles)
+            long probeDraws = (long)_faces.Batches(CollectionsMarshal.AsSpan(_kept)[start..]) * drawsPerBatch;
+            if (p > 0 && (triangles + probeTriangles > maxTriangles || drawCount + probeDraws > maxDraws))
             {
                 _kept.RemoveRange(start, _kept.Count - start);
                 break;
             }
 
             triangles += probeTriangles;
+            drawCount += probeDraws;
             _starts.Add(start);
             _positions.Add(positions[p]);
         }
