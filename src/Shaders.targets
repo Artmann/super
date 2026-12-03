@@ -197,15 +197,16 @@
           BeforeTargets="AssignTargetPaths"
           DependsOnTargets="SelectWebShaders"
           Condition="'$(SuperWebShaders)' == 'true'"
-          Inputs="@(WebShader);@(ShaderDependency)"
+          Inputs="@(WebShader);@(ShaderDependency);$(MSBuildThisFileFullPath)"
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
     <ItemGroup>
-      <_WebShaderSplitCommand Include="@(WebShader)" Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler --resolve-binding-conflicts &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot;" />
+      <_WebShaderSplitCommand Include="@(WebShader)" Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot;" />
       <_WebShaderConvertCommand Include="@(WebShader)" Command="&quot;$(SpirvOpt)&quot; %(WebOptimize) &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).wgsl&quot;" />
     </ItemGroup>
     <RunShaderCommands Commands="@(_WebShaderSplitCommand)" />
     <MoveSplitSamplers Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).split.spv')" />
+    <NumberSplitBindings Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).split.spv')" />
     <RunShaderCommands Commands="@(_WebShaderConvertCommand)" Environment="RUST_LOG=error" />
   </Target>
 
@@ -281,6 +282,74 @@
                 System.Buffer.BlockCopy(result, 0, output, 0, output.Length);
                 System.IO.File.WriteAllBytes(file.ItemSpec, output);
             }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!--
+    The split leaves a combined sampler's image and sampler both at its binding, which WGSL can't have. Every binding n
+    becomes 2n, and a sampler's 2n + 1, so the numbers come from the GLSL's alone. spirv-opt's own
+    resolve-binding-conflicts numbers each shader by what else it declares, so two stages of one pipeline that read
+    different textures in a group could give two names one number, which WebGPU can't tell apart.
+  -->
+  <UsingTask TaskName="NumberSplitBindings"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const int OpTypeSampler = 26;
+        const int OpTypePointer = 32;
+        const int OpVariable = 59;
+        const int OpDecorate = 71;
+        const int Binding = 33;
+        const int HeaderWords = 5;
+        foreach (var file in Files)
+        {
+            var bytes = System.IO.File.ReadAllBytes(file.ItemSpec);
+            var words = new uint[bytes.Length / 4];
+            System.Buffer.BlockCopy(bytes, 0, words, 0, words.Length * 4);
+
+            // Which variables are samplers: a variable's type is a pointer, and a sampler's pointer points at OpTypeSampler.
+            var samplerTypes = new System.Collections.Generic.HashSet<uint>();
+            var samplerPointers = new System.Collections.Generic.HashSet<uint>();
+            var samplers = new System.Collections.Generic.HashSet<uint>();
+            var bindings = new System.Collections.Generic.List<int>();
+            for (int at = HeaderWords; at < words.Length; at += (int)(words[at] >> 16))
+            {
+                if ((words[at] >> 16) == 0)
+                {
+                    Log.LogError("{0} isn't valid SPIR-V: an instruction at word {1} has no length.", file.ItemSpec, at);
+                    return false;
+                }
+
+                switch ((int)(words[at] & 0xFFFF))
+                {
+                    case OpTypeSampler:
+                        samplerTypes.Add(words[at + 1]);
+                        break;
+                    case OpTypePointer when samplerTypes.Contains(words[at + 3]):
+                        samplerPointers.Add(words[at + 1]);
+                        break;
+                    case OpVariable when samplerPointers.Contains(words[at + 1]):
+                        samplers.Add(words[at + 2]);
+                        break;
+                    case OpDecorate when words[at + 2] == Binding:
+                        bindings.Add(at);
+                        break;
+                }
+            }
+
+            foreach (int at in bindings)
+            {
+                words[at + 3] = words[at + 3] * 2 + (samplers.Contains(words[at + 1]) ? 1u : 0u);
+            }
+
+            System.Buffer.BlockCopy(words, 0, bytes, 0, bytes.Length);
+            System.IO.File.WriteAllBytes(file.ItemSpec, bytes);
         }
       ]]></Code>
     </Task>

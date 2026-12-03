@@ -208,13 +208,26 @@ The interface code in `src/Super/Ui` splits into small parts with one job each:
   is a `UiScrollState` on its node, and `UiSizeMemo` keeps a node's last six measurements,
   oldest out: a stack asks each child about four proposals (none, zero, infinity and its
   share) and a wrapping text in a row is asked about two more widths as the row is placed.
+  The measurements outlast a layout. `UiNode.Update` clears them on a node that changed and on
+  every node with a change below it, so the next layout measures only those again, and a row
+  of buttons whose lambdas are new each frame doesn't measure their labels again. Only a new
+  `UiTree.Scale`, which changes how text measures everywhere, clears them all. What moves
+  without a new description, such as scrolling, focus and hover, asks for layout with
+  `RequestLayout`, which places and draws again but keeps the sizes, as none of them change one.
 - Stacks share their room by flexibility, least flexible first. `Stack.Share` also asks each
   child its ideal size, and while the ideal sizes of the children left still fit in the room
   left, each is offered at least its ideal. Without that floor, a row placed at the width it
   measured would offer a wrapping text only an even share and wrap it. When children have
   `LayoutPriority`, `AllotByPriority` serves them a priority at a time, highest first: each
   group gets the room left after keeping back the lower groups' smallest sizes, and shares it
-  by flexibility as above.
+  by flexibility as above. It runs for every stack on every layout, and in the browser's
+  interpreter LINQ and new arrays there cost several milliseconds a frame, so it works in a
+  `StackLine`, arrays a stack takes from a per-thread free list for one measure or place and
+  gives back after, with an insertion sort that keeps equals in order as `OrderBy` did.
+- `UiFontFace.Kerning` reads each pair of characters from the font once and keeps it: basic
+  Latin in a table, other pairs in a dictionary. stb_truetype searches the font's tables for
+  every pair, which was most of the time of measuring text. Inter's kerning is in a form stb
+  doesn't read, so with the built-in font every pair is zero.
 - `UiView.Shows(node, child)` says whether a child node takes part this frame. `IsShown`
   walks that up the tree, and drawing, hit tests, focus stops and `UiElements.Collect` all ask
   it, so a hidden view or a `ViewThatFits` child that wasn't picked stays mounted, keeping its
@@ -1607,9 +1620,23 @@ edges. A square checks its four corners too, so lines meeting at a corner are ca
 inside corner of the fill turns square.
 
 The surface's facing and how much of the grid one pixel covers come from the depth of the
-neighbouring pixels, not from screen derivatives. For each axis the shader takes the nearer
-of the pixel before and the one after, since at the edge of something the other is whatever
-lies behind it, and derivatives there leave a dotted rim. A surface facing more than 45
+neighbouring pixels, not from screen derivatives, which mix in what lies behind at the edge
+of something and leave a dotted rim. For each axis the shader takes the pixel before or the
+one after, whichever side's next two pixels carry the depth on in a straight line: across a
+flat surface the stored depth changes evenly on the screen, so that side is on the same
+surface. Taking the nearer neighbour instead goes wrong at a corner, such as a table's top
+meeting its edge, where the edge seemed to face up and the rim came out dotted.
+
+The scene's depth was drawn with TAA's shift of less than a pixel, a different one each
+frame, and the overlays are drawn without it so they hold still. `FrameDrawer` hands the
+frame camera's `Shift` to `GridOverlayPass.DepthShift`, and the shader reads the depth texel
+nearest the shifted place, works out where that texel's ray really is, and carries its depth
+to the pixel along the surface's slope from the neighbour chosen above. Steps to the next
+window pixel come from the same slope, so they hold at any render scale. Read straight, the
+depth put every line on a slope up to half a pixel off, a different way each frame, and the
+lines flickered. Where the overlay's edge lies on the edge of a raised thing, such as a
+table's top, the pixels along it still change from frame to frame, as which surface such a
+pixel shows moves with the shift and the depth can't say where the edge really is. A surface facing more than 45
 degrees from the grid's up fades the overlay out by 60, and the last fifth of the depth
 fades too. A pixel's footprint softens every edge by one pixel, held to at most 16 times
 the footprint on a surface facing the camera, so a surface seen almost edge on keeps its
@@ -2777,9 +2804,11 @@ capturable draw and its versions once a frame, and `Keep` picks per probe. Most 
 view is far away, so most draws fall to their simplest version. The instances
 go into the frame's instance buffer, which is sized for them first. It takes the batch's probes in
 order until their draws reach `MaxTrianglesPerFrame` (8 million, counted once per probe, not per
-face; the first probe is always taken), and the renderer cuts the batch there, so the rest stay
+face) or `MaxDrawsPerFrame` (6,000 instanced draws, as `CubeCapture.Batches` groups them,
+where a draw into one face without multiview counts six times; the first probe is always taken), and the renderer cuts the batch there, so the rest stay
 as they were in the scheduler for a later frame. Thirty-two probes round Courtyard's 830,000
-triangles lost the device without it.
+triangles lost the device without the first. Without the second, Archer's 32 probes made 120,000
+draws a frame in the browser, which spent 8.7 s of .NET time on them under the interpreter.
 
 `ProbeSunShadow` is one parallel 2048² map of the shadow-casting sun, centred on the camera and
 wide enough for the coarsest cascade, since the frame's own cascades are fitted to the view and
@@ -5874,9 +5903,12 @@ window changed size during that frame, so nothing was drawn, it throws.
 
 The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
 compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
-samplers with `spirv-opt --split-combined-image-sampler --resolve-binding-conflicts`, as WGSL keeps
-textures and samplers apart, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
-naga. The `.wgsl` files land in `obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
+samplers with `spirv-opt --split-combined-image-sampler`, as WGSL keeps textures and samplers
+apart, numbers the bindings, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
+naga. The numbering is the same in every shader, so two stages of one pipeline agree: binding n
+becomes 2n, and a sampler split from it 2n + 1. `--resolve-binding-conflicts` numbered each shader
+on its own instead, which gave `particle.vert`'s `shadowCompareTexture_image` and
+`particle.frag`'s `depthTexture_sampler` the same number in one group. The `.wgsl` files land in `obj/shaders/web`. Every fragment shader starts with `diagnostic(off, derivative_uniformity);`,
 because browsers refuse a derivative or an implicit-lod sample after a branch that isn't uniform, and
 Vulkan allows it.
 
@@ -5989,8 +6021,8 @@ C# side gives every texture, buffer, sampler, shader, pipeline and group an id, 
 the WebGPU object under it. A frame's command words go to the page in one call, `run`, which plays
 them into one command encoder. Small calls, such as making a texture, go one by one.
 
-The web shaders number their bindings per shader (see above), so a group's numbers belong to the
-pipeline it is drawn with, not to a layout. `WebGpu` therefore keeps a bind group as the binds
+A web shader's layout holds only the bindings it reads, after the optimizing drops the rest (see
+above), so a group's layout belongs to the pipeline it is drawn with, not to the group. `WebGpu` therefore keeps a bind group as the binds
 it was made with. `WebWords` rewrites the frame's words before they go: it holds each
 `SetBindGroup` back. At each draw or dispatch it sets, for each group the pipeline's shaders
 read, the WebGPU group made for that pipeline from those binds. It sends a group again only when
@@ -6034,13 +6066,11 @@ later one blends over an earlier one, so it draws them in runs of one material e
 material's group 1 before each run and starting the run's draw at its first instance. Decals that
 alternate materials cost a draw each.
 
-Set 0 is the frame's, and the split numbers each stage on its own, so a combined sampler that the
-split turns into two bindings in one stage could land on the number of a buffer the other stage
-reads at set 0, and `WebBindings` throws when one pipeline gives two names one number. The frame's
-images read through a sampler are declared with `FRAME_SAMPLED(desktop, web)` from `common.glsl`,
-which picks their binding: the desktop's own, or on the web 20 and up, two apart, past every
-buffer: `shadowAtlasCompare` 20, `shadowAtlasDepth` 22, `volumetricFogTexture` 24,
-`cloudShadowTexture` 26 and `cloudPictureTexture` 28. A new one takes the next even number.
+Since a binding's web number is twice its desktop one, and a split sampler's the odd one after,
+no two names of one pipeline share a number, and `WebBindings`, which throws when they do, finds
+each by its name. `WebShaderLayoutTests` checks that every web sampler sits at an odd number and
+everything else at an even one. A bind's name has to be the shader's: the variable's, or its
+block's when the variable has none.
 
 A pipeline with colour targets but no fragment shader, such as the G-buffer's depth-only
 pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's targets against the

@@ -65,6 +65,30 @@ public class WebShaderLayoutTests
         Assert.True(shared.Count == 0, string.Join(Environment.NewLine, shared));
     }
 
+    /// <summary>
+    /// Two stages of one pipeline share a group's numbers, so the split has to number them the same way in every
+    /// shader: binding n becomes 2n, and a sampler split from it 2n + 1. Numbered per shader, particle.vert's
+    /// shadowCompareTexture_image and particle.frag's depthTexture_sampler both came out as binding 1 of group 1.
+    /// </summary>
+    [Fact]
+    public void Every_web_sampler_has_an_odd_binding_and_everything_else_an_even_one()
+    {
+        var files = WebLayouts();
+        if (files is null)
+        {
+            return;
+        }
+
+        var odd = files
+            .SelectMany(file => ShaderLayout.FromSpirv(File.ReadAllBytes(file)).Bindings
+                .Where(named => named.Binding.Kind is not ResourceKind.Structure)
+                .Where(named => named.Binding.Binding % 2 != (named.Binding.Kind == ResourceKind.Sampler ? 1 : 0))
+                .Select(named => $"{Path.GetFileName(file)}: {named.Name} ({named.Binding.Kind}) at binding {named.Binding.Binding} of group {named.Binding.Group}"))
+            .ToList();
+
+        Assert.True(odd.Count == 0, string.Join(Environment.NewLine, odd));
+    }
+
     [Fact]
     public void The_web_layout_splits_an_image_from_its_sampler_and_keeps_both_names()
     {
@@ -81,7 +105,7 @@ public class WebShaderLayoutTests
         Assert.Equal(ResourceKind.SampledImage, image.Kind);
         Assert.Equal(ResourceKind.Sampler, sampler.Kind);
         Assert.Equal(image.Group, sampler.Group);
-        Assert.NotEqual(image.Binding, sampler.Binding);
+        Assert.Equal(image.Binding + 1, sampler.Binding);
         Assert.False(layout.TryFind("hdrTexture", out _));
     }
 

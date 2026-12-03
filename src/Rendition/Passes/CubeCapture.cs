@@ -132,6 +132,16 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
     }
 
     /// <summary>
+    /// How many instanced draws a face makes of the draws at the indices <see cref="Keep"/> gave in
+    /// <paramref name="kept"/>, which it reorders, as <see cref="Record"/> and <see cref="RecordFaces"/> batch them.
+    /// </summary>
+    public int Batches(Span<int> kept)
+    {
+        SceneDraws.Batch(CollectionsMarshal.AsSpan(_draws), kept, keepOrder: false, _batches);
+        return _batches.Count;
+    }
+
+    /// <summary>
     /// Records the passes that draw the capture's own draws at the indices <see cref="Keep"/> gave in
     /// <paramref name="kept"/>, which it reorders, into <paramref name="views"/> from <paramref name="shot"/>, clearing
     /// the depth to the far plane, with <paramref name="geometry"/>'s meshes and instances. Each is drawn at rest, in

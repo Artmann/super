@@ -88,7 +88,7 @@ internal sealed unsafe class GrassTargets : IDisposable
     // As GrassPipelines lays the group out.
     private BindGroupId MakeGroup(GroupLayoutId layout, SamplerId nearest, int slot) => _gpu.CreateBindGroup(layout,
     [
-        Bind.Buffer("GrassField", _uniforms[slot].Id),
+        Bind.Buffer("grass", _uniforms[slot].Id),
         Bind.Buffer("GrassTiles", _tiles[slot].Id),
         Bind.Buffer("GrassBlades", _blades),
         Bind.Buffer("args", Args),

@@ -1,8 +1,8 @@
 // Shadows of point and spot lights, from the shared atlas. Needs common.glsl,
 // light_data.glsl, brdf.glsl and sampling.glsl.
 
-layout(set = 0, binding = FRAME_SAMPLED(6, 20)) uniform sampler2DShadow shadowAtlasCompare;
-layout(set = 0, binding = FRAME_SAMPLED(7, 22)) uniform sampler2D shadowAtlasDepth;
+layout(set = 0, binding = 6) uniform sampler2DShadow shadowAtlasCompare;
+layout(set = 0, binding = 7) uniform sampler2D shadowAtlasDepth;
 
 // How wide a light is taken to be for the softness of its shadows, per metre of its
 // radius: 0.08 m at the default radius of 0.1 m, about a candle's flame or a lamp's bulb.
