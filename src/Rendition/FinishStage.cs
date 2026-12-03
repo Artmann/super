@@ -36,6 +36,9 @@ internal sealed unsafe class FinishStage
     /// <summary>Uploads the frame's grid overlays and debug lines, with the camera they're seen through.</summary>
     public void UploadMarks(in FrameView view) => _marks.Upload(_ring.Index, view);
 
+    /// <summary>The anti-aliasing shift the frame's scene is drawn with, which the grid overlays take out of its depth.</summary>
+    public void SetDepthShift(Vector2 shift) => _marks.SetDepthShift(shift);
+
     /// <summary>Checks and packs the frame's grid overlays, throwing before anything is recorded if one can't be drawn.</summary>
     public void PrepareGridOverlays(in FrameView view) => _marks.Prepare(view);
 

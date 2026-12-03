@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition.Gpu;
 using Rendition.Gpu.Vulkan;
 using Rendition.Vulkan;
@@ -46,6 +47,12 @@ internal sealed unsafe class GridOverlayPass : IDisposable
         }
     }
 
+    /// <summary>
+    /// The shift, in clip space, that the frame's scene and so its depth were drawn with for anti-aliasing. The
+    /// overlays are drawn without it, so they hold still, and take it back out of the depth they read.
+    /// </summary>
+    public Vector2 DepthShift { get; set; }
+
     /// <summary>How many overlays the last <see cref="Prepare"/> packed.</summary>
     public int Count { get; private set; }
 
@@ -85,11 +92,16 @@ internal sealed unsafe class GridOverlayPass : IDisposable
             return;
         }
 
-        var screen = new Vector4(extent.Width, extent.Height, 1f / extent.Width, 1f / extent.Height);
+        // The shift moves clip x and y, which run from -1 to 1 across the screen, so half of it is the part of the screen.
+        Span<Vector4> constants =
+        [
+            new Vector4(extent.Width, extent.Height, 1f / extent.Width, 1f / extent.Height),
+            new Vector4(DepthShift * 0.5f, 0f, 0f),
+        ];
         commands.BeginRenderPass([new ColorTarget(target, LoadOp.Load, default)], null);
         commands.SetPipeline(_pipeline);
         commands.SetBindGroups([_depth.Id, _bufferGroups[_drawn.Frame]]);
-        commands.SetConstants(new ReadOnlySpan<byte>(&screen, sizeof(Vector4)));
+        commands.SetConstants(MemoryMarshal.AsBytes(constants));
 
         // A cube is 36 corners, made in the vertex shader from the corner's number.
         commands.Draw(36, _drawn.Overlays, 0, 0);

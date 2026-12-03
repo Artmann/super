@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Vulkan;
 
@@ -20,6 +21,12 @@ internal sealed class SceneMarks : IDisposable
 
     /// <summary>Checks and packs the frame's grid overlays, throwing before anything is recorded if one can't be drawn.</summary>
     public void Prepare(in FrameView view) => _grids.Prepare(view);
+
+    /// <summary>
+    /// Tells the grid overlays the shift the frame's scene was drawn with for anti-aliasing, in clip space, which its
+    /// depth carries and they take back out.
+    /// </summary>
+    public void SetDepthShift(Vector2 shift) => _grids.DepthShift = shift;
 
     /// <summary>Copies the frame's grid overlays and debug lines to the frame in flight's buffers.</summary>
     public void Upload(int frameIndex, in FrameView view)
