@@ -20,4 +20,7 @@ internal sealed record WindowSetup(string Title, int Width, int Height)
 
     /// <summary>Draws without tracing rays, as on a GPU that can't, as <c>--no-trace</c> asks.</summary>
     public bool NoRayTracing { get; init; }
+
+    /// <summary>How the GPU weighs the game's work against other programs'. See <see cref="GameOptions.GpuPriority"/>.</summary>
+    public Rendition.GpuPriority GpuPriority { get; init; }
 }

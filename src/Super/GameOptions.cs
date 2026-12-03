@@ -1,3 +1,5 @@
+using Rendition;
+
 namespace Super;
 
 public sealed class GameOptions
@@ -38,6 +40,13 @@ public sealed class GameOptions
     /// <see cref="Super.Graphics"/> in a constructor to change it while the game runs.
     /// </summary>
     public Graphics Graphics { get; init; } = new();
+
+    /// <summary>
+    /// How the GPU weighs the game's work against other programs drawing at the same time. <see cref="GpuPriority.High"/>
+    /// keeps the frame rate up while another game or a video shares the GPU, where the driver allows it, and leaves
+    /// less of the GPU to them. It's set when the window opens. See "GPU priority" in docs/rendering.md.
+    /// </summary>
+    public GpuPriority GpuPriority { get; init; }
 
     /// <summary>Picks the random numbers. Left empty, each run gets a new seed and prints it.</summary>
     public int? Seed { get; init; }

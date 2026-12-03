@@ -23,6 +23,12 @@ public sealed class RendererOptions
     public bool DisableRayTracing { get; init; }
 
     /// <summary>
+    /// How the GPU weighs this game's work against other programs'. <see cref="GpuPriority.High"/> asks the driver for
+    /// a high priority queue, and falls back to a normal one where the driver has no way to raise it or refuses.
+    /// </summary>
+    public GpuPriority GpuPriority { get; init; }
+
+    /// <summary>
     /// Makes the device without multiview even where the GPU has it, so cube captures draw their six faces a pass each,
     /// as they do where the GPU or the browser has none. For tests.
     /// </summary>
@@ -110,6 +116,19 @@ public enum GpuKind
 
     /// <summary>A virtual machine's GPU, or the processor drawing in software: the slowest kind.</summary>
     Virtual,
+}
+
+/// <summary>How the GPU weighs this game's work against other programs drawing at the same time.</summary>
+public enum GpuPriority
+{
+    /// <summary>The same as every other program. The default.</summary>
+    Normal,
+
+    /// <summary>
+    /// Ahead of other programs' work, where the driver allows it, so the game keeps its frame rate while another
+    /// game or a video shares the GPU. Those programs, and the desktop, get less of it.
+    /// </summary>
+    High,
 }
 
 /// <summary>The GPU the renderer draws with.</summary>

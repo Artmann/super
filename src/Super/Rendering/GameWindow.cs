@@ -23,6 +23,12 @@ internal sealed class GameWindow : IDisposable
     public GameWindow(WindowSetup setup, Graphics graphics)
     {
         bool hidden = setup.Hidden;
+        // The queue's priority below is refused by some drivers, so on Windows the process asks the scheduler too.
+        if (setup.GpuPriority == Rendition.GpuPriority.High)
+        {
+            GpuProcessPriority.Raise();
+        }
+
         _window = new OsWindow(setup);
         var (width, height) = _window.FramebufferSize();
         _scene = new SceneRenderer(new RendererOptions
@@ -33,6 +39,7 @@ internal sealed class GameWindow : IDisposable
             EnableValidation = setup.Validate,
             DisableVsync = !graphics.Screen.Vsync && !hidden,
             DisableRayTracing = setup.NoRayTracing,
+            GpuPriority = setup.GpuPriority,
             ShadowResolution = graphics.Shadowing.ShadowResolution,
             RenderScale = graphics.Screen.RenderScale,
             Upscaler = graphics.Screen.Upscaler,
