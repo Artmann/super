@@ -14,6 +14,7 @@ layout(set = 0, binding = 0) uniform sampler2D sceneDepth;
 #include "constants.glsl"
 layout(CONSTANTS) uniform GridOverlayConstants {
     vec4 screen; // The window's size in pixels, then one over it.
+    vec4 shift;  // How far the scene's depth was shifted for anti-aliasing, as a part of the screen, in x and y.
 } constants;
 
 layout(location = 0) flat in int inOverlay;
@@ -102,43 +103,62 @@ vec4 over(vec4 top, vec4 under) {
     return top + under * (1.0 - top.a);
 }
 
-// The point on the grid that the scene's depth puts at a place on the screen.
-vec3 seen(vec2 uv) {
-    return onGrid(uv, texture(sceneDepth, uv).r);
-}
-
-// The step to the neighbour on the same surface: of the one before and the one after, the nearer. At the edge of
-// something the other one is whatever lies behind it, which would tilt the surface. A sky neighbour is infinitely far.
-vec3 surfaceStep(vec3 point, vec2 uv, vec2 step) {
-    vec3 before = point - seen(uv - step);
-    vec3 after = seen(uv + step) - point;
-    bool beforeOk = isFinite(before) && texture(sceneDepth, uv - step).r > 0.0;
-    bool afterOk = isFinite(after) && texture(sceneDepth, uv + step).r > 0.0;
-    if (!afterOk || (beforeOk && dot(before, before) < dot(after, after))) {
-        return beforeOk ? before : vec3(0.0);
+// How much the depth changes from this texel to the next along step, on this texel's surface, and whether there is
+// such a neighbour. Of the one before and the one after, the side whose next two texels carry on in a straight line
+// from this one is on this texel's surface, as the depth of a flat surface changes evenly across the screen; at the
+// edge of something, or round a corner, the other side bends. Taking the nearer neighbour instead picks the wrong
+// side at a corner, such as where a table's top meets its edge, and the surface seems to face up there, which left a
+// dotted rim. A sky neighbour has no position.
+vec2 depthSlope(vec2 at, float depth, vec2 step) {
+    float before1 = texture(sceneDepth, at - step).r;
+    float before2 = texture(sceneDepth, at - 2.0 * step).r;
+    float after1 = texture(sceneDepth, at + step).r;
+    float after2 = texture(sceneDepth, at + 2.0 * step).r;
+    bool beforeOk = before1 > 0.0;
+    bool afterOk = after1 > 0.0;
+    if (!afterOk || (beforeOk && abs(2.0 * before1 - before2 - depth) < abs(2.0 * after1 - after2 - depth))) {
+        return beforeOk ? vec2(depth - before1, 1.0) : vec2(0.0);
     }
 
-    return after;
+    return vec2(after1 - depth, 1.0);
 }
 
 void main() {
     overlay = overlays[inOverlay];
     vec2 uv = gl_FragCoord.xy * constants.screen.zw;
-    float depth = texture(sceneDepth, uv).r;
+
+    // The scene was drawn shifted by less than a texel for its anti-aliasing, a different shift each frame, and the
+    // overlay isn't, so it holds still. A depth texel holds the surface on the ray through its own place less that
+    // shift. Read straight, lines on a slope moved by up to half a pixel from frame to frame and flickered, so the
+    // depth here is carried from the nearest texel along its surface's slope.
+    vec2 texels = vec2(textureSize(sceneDepth, 0));
+    vec2 texel = 1.0 / texels;
+    vec2 at = (floor((uv + constants.shift.xy) * texels) + 0.5) * texel;
+    float depthThere = texture(sceneDepth, at).r;
+    vec2 slopeX = depthSlope(at, depthThere, vec2(texel.x, 0.0));
+    vec2 slopeY = depthSlope(at, depthThere, vec2(0.0, texel.y));
+    vec2 away = (uv - (at - constants.shift.xy)) * texels;
+    float depth = depthThere + slopeX.x * away.x + slopeY.x * away.y;
     vec3 point = onGrid(uv, depth);
 
     // The far plane is infinitely far off, so a sky pixel has no position.
     vec2 low = overlay.area.xy;
     vec2 high = low + overlay.area.zw;
-    bool sky = depth <= 0.0 || !isFinite(point);
+    bool sky = depthThere <= 0.0 || depth <= 0.0 || !isFinite(point);
     if (sky || any(lessThan(point.xz, low)) || any(greaterThan(point.xz, high)) || abs(point.y) > overlay.cell.z) {
         discard;
     }
 
-    // Which way the surface faces and how much of the grid a pixel covers, from the neighbouring pixels' depth. Not
-    // from screen derivatives, which mix in what's behind at the edge of something and leave a dotted rim there.
-    vec3 stepX = surfaceStep(point, uv, vec2(constants.screen.z, 0.0));
-    vec3 stepY = surfaceStep(point, uv, vec2(0.0, constants.screen.w));
+    // Which way the surface faces and how much of the grid a window pixel covers, from the neighbouring texels'
+    // depth. Not from screen derivatives, which mix in what's behind at the edge of something and leave a dotted rim
+    // there.
+    vec2 perPixel = constants.screen.zw * texels;
+    vec3 stepX = slopeX.y > 0.0
+        ? onGrid(uv + vec2(constants.screen.z, 0.0), depth + slopeX.x * perPixel.x) - point
+        : vec3(0.0);
+    vec3 stepY = slopeY.y > 0.0
+        ? onGrid(uv + vec2(0.0, constants.screen.w), depth + slopeY.x * perPixel.y) - point
+        : vec3(0.0);
     vec3 normal = cross(stepX, stepY);
     float facing = dot(normal, normal) > 0.0 ? abs(normal.y) * inversesqrt(dot(normal, normal)) : 1.0;
     float flatSize = distance(onGrid(uv + vec2(constants.screen.z, 0.0), depth), point);

@@ -363,7 +363,8 @@ Some things to know about how they look:
   depth to keep it off them.
 - Below render scale 1 their edges are as blocky as the scene's depth.
 - The edge of a raised thing, such as a step, can show a one-pixel staircase in the
-  lines.
+  lines, and where a border lies right on such an edge, the pixels along it shimmer
+  while anti-aliasing is on.
 
 ## Tile maps
 

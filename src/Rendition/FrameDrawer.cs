@@ -125,6 +125,7 @@ internal sealed class FrameDrawer
 
         bool timed = _presenter.Reset();
         var camera = FrameCameras.Of(view, antiAliased);
+        _parts.FrameStages.FinishStage.SetDepthShift(camera.Shift);
         int cameraCount = WriteFrameData(ref frame, view, draws, camera);
         _recorder.Record(frame, view, image, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
         _presenter.Submit();
