@@ -473,7 +473,7 @@ world.Spawn(new Shadows(40f, Cascades: 3));
 Put `Shadows` on any entity, such as one made for the level. When several entities have
 one, the newest wins, and taking it away gives the one before back. Ambient occlusion, the
 sky, the finish and outlines work the same way. Drawing by hand,
-`view.Lights.Shadows(40f, cascades: 3)` sets them for one frame.
+`view.Lights.Shadows(40f, cascades: 3)` sets them for one frame. Set `strength` (or `Strength` on the component) from 0 to 1 to control sun shadow darkness. The default is 1; 0 leaves the sun unshadowed. This includes contact shadows and the sun’s baked shadow mask.
 
 The first number is the radius of the sharpest shadow map, in metres. Each extra cascade
 covers three times the radius of the one before. The cascades are laid along what the

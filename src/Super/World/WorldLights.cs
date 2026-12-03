@@ -79,7 +79,7 @@ internal static class WorldLights
     {
         if (Newest<Shadows>(world) is { } shadows)
         {
-            view.Lights.Shadows(shadows.Radius, shadows.Cascades, shadows.SunSize, shadows.Contact);
+            view.Lights.Shadows(shadows.Radius, shadows.Cascades, shadows.SunSize, shadows.Contact, shadows.Strength);
         }
 
         if (Newest<LensFlareSettings>(world) is { } flare)

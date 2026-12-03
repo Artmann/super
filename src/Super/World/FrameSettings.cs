@@ -17,7 +17,8 @@ public readonly record struct Shadows(
     float Radius,
     int Cascades = 1,
     float SunSize = ViewLights.DefaultSunSize,
-    float Contact = ShadowSettings.DefaultContactLength);
+    float Contact = ShadowSettings.DefaultContactLength,
+    float Strength = 1f);
 
 /// <summary>
 /// How nearby surfaces darken the sky's light, as a component, for <see cref="ViewIndirect.AmbientOcclusion"/>. The

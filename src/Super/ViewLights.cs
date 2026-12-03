@@ -34,6 +34,7 @@ public sealed class ViewLights
     internal int ShadowCascades { get; private set; }
     internal float SunSize { get; private set; }
     internal float ShadowContact { get; private set; } = ShadowSettings.DefaultContactLength;
+    internal float ShadowStrength { get; private set; } = 1f;
 
     /// <summary>
     /// The lens flare set with <see cref="LensFlare"/>, with its lights followed by those named with
@@ -119,8 +120,9 @@ public sealed class ViewLights
     /// <paramref name="contact"/> is how far, in metres, each pixel looks towards the sun on screen
     /// for something touching it, which darkens the last centimetres where things meet the ground
     /// that the maps are too coarse to see. It works only inside the first map's radius; 0 turns it off.
+    /// <paramref name="strength"/> sets shadow darkness from 0 (unshadowed) to 1 (fully shadowed).
     /// </summary>
-    public void Shadows(float radius, int cascades = 1, float sunSize = DefaultSunSize, float contact = ShadowSettings.DefaultContactLength)
+    public void Shadows(float radius, int cascades = 1, float sunSize = DefaultSunSize, float contact = ShadowSettings.DefaultContactLength, float strength = 1f)
     {
         if (!(radius > 0f))
         {
@@ -144,6 +146,12 @@ public sealed class ViewLights
                 nameof(contact), contact, "The contact shadows' length must be 0 or more metres, and 0 turns them off.");
         }
 
+        if (!(strength is >= 0f and <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(strength), strength, "The shadow strength must be from 0 to 1.");
+        }
+
+        ShadowStrength = strength;
         ShadowRadius = radius;
         ShadowCascades = cascades;
         SunSize = sunSize;
@@ -160,5 +168,6 @@ public sealed class ViewLights
         ShadowCascades = 1;
         SunSize = DefaultSunSize;
         ShadowContact = ShadowSettings.DefaultContactLength;
+        ShadowStrength = 1f;
     }
 }

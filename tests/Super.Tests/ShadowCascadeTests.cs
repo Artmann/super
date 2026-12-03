@@ -208,6 +208,29 @@ public class ShadowCascadeTests
     }
 
     [Fact]
+    public void Shadow_strength_reaches_the_frame_and_resets()
+    {
+        var view = new View();
+        view.Begin(0f);
+        view.Lights.Shadows(7f, strength: 0.4f);
+        Assert.Equal(0.4f, FrameMaker.FrameShadows(view, 1f).Strength);
+        view.Begin(0f);
+        Assert.Equal(1f, FrameMaker.FrameShadows(view, 1f).Strength);
+    }
+
+    [Theory]
+    [InlineData(-0.1f)]
+    [InlineData(1.1f)]
+    [InlineData(float.NaN)]
+    public void Shadow_strength_out_of_range_is_refused(float strength)
+    {
+        var view = new View();
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Shadows(7f, strength: strength));
+        Assert.StartsWith("The shadow strength must be from 0 to 1.", error.Message);
+        Assert.Equal("strength", error.ParamName);
+    }
+
+    [Fact]
     public void Contact_length_reaches_the_frame()
     {
         var view = new View();

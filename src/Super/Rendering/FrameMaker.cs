@@ -126,6 +126,7 @@ internal sealed class FrameMaker
             Cascades = view.Lights.ShadowCascades,
             LightAngle = view.Lights.SunSize,
             ContactLength = view.Lights.ShadowContact,
+            Strength = view.Lights.ShadowStrength,
         };
     }
 
