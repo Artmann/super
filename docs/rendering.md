@@ -1784,7 +1784,8 @@ the scene from all around and shows in reflections. Drawing by hand,
 
 When no sky is set, `view.Surroundings.Background(Color.Hex("#191719").Linear)` sets
 the empty background for one frame. It accepts finite, non-negative linear RGB radiance;
-the default is the grey studio colour. A sky takes precedence over this background.
+the default is the grey studio colour. A sky takes precedence, and post-processing can change
+the displayed colour.
 
 ```csharp
 world.Spawn(new Sky(new SkySettings
