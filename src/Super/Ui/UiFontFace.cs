@@ -14,7 +14,14 @@ internal sealed unsafe class UiFontFace
 {
     private readonly UiGlyphSheet _sheet;
     private readonly bool _pixel;
+    private const char FirstBasic = ' ';
+    private const int BasicCount = '~' - FirstBasic + 1;
+
     private readonly Dictionary<char, UiGlyph> _glyphs = [];
+
+    // Kerning already read from the font, NaN where it hasn't been yet.
+    private readonly float[] _basicKerning = CreateUnreadKerning();
+    private readonly Dictionary<int, float> _otherKerning = [];
 
     public UiFontFace(StbTrueType.stbtt_fontinfo font, int pixelHeight, UiGlyphSheet sheet, bool pixel)
     {
@@ -61,8 +68,50 @@ internal sealed unsafe class UiFontFace
         return glyph;
     }
 
-    public float Kerning(char previous, char character) =>
-        previous == '\0' ? 0f : StbTrueType.stbtt_GetCodepointKernAdvance(Font, previous, character) * Scale;
+    /// <summary>
+    /// How much closer or further apart this pair of characters sits than their advances say. Reading the font's
+    /// kerning tables is slow and every layout measures its text several times, so each pair is read once:
+    /// basic Latin pairs into a table, any others into a dictionary.
+    /// </summary>
+    public float Kerning(char previous, char character)
+    {
+        if (previous == '\0')
+        {
+            return 0f;
+        }
+
+        int first = previous - FirstBasic;
+        int second = character - FirstBasic;
+        if ((uint)first < BasicCount && (uint)second < BasicCount)
+        {
+            ref float kept = ref _basicKerning[first * BasicCount + second];
+            if (float.IsNaN(kept))
+            {
+                kept = ReadKerning(previous, character);
+            }
+
+            return kept;
+        }
+
+        int key = (previous << 16) | character;
+        if (!_otherKerning.TryGetValue(key, out float kerning))
+        {
+            kerning = ReadKerning(previous, character);
+            _otherKerning.Add(key, kerning);
+        }
+
+        return kerning;
+    }
+
+    private static float[] CreateUnreadKerning()
+    {
+        var table = new float[BasicCount * BasicCount];
+        Array.Fill(table, float.NaN);
+        return table;
+    }
+
+    private float ReadKerning(char previous, char character) =>
+        StbTrueType.stbtt_GetCodepointKernAdvance(Font, previous, character) * Scale;
 
     /// <summary>How far this character moves the pen after the one before it.</summary>
     public float Advance(in TextLook style, char previous, char character)

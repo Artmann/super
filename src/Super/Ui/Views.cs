@@ -94,20 +94,24 @@ public abstract record Stack(float Spacing) : Container
     {
         float main = 0f;
         float cross = 0f;
-        var sizes = Share(node, proposal);
-        foreach (var size in sizes)
+        using var line = new StackLine(node, CrossOf(proposal));
+        Share(line, MainOf(proposal));
+        foreach (var size in line.Sizes)
         {
             main += Main(size);
             cross = Math.Max(cross, Cross(size));
         }
 
-        return ToSize(main + TotalSpacing(sizes.Length), cross);
+        return ToSize(main + TotalSpacing(line.Count), cross);
     }
 
     internal override void Place(UiNode node, UiRect frame)
     {
-        var children = VisibleChildren(node);
-        var sizes = Share(node, new Proposal(frame.Width, frame.Height));
+        var proposal = new Proposal(frame.Width, frame.Height);
+        using var line = new StackLine(node, CrossOf(proposal));
+        Share(line, MainOf(proposal));
+        var children = line.Children;
+        var sizes = line.Sizes;
         float start = IsHorizontal ? frame.X : frame.Y;
         float crossStart = IsHorizontal ? frame.Y : frame.X;
         float crossLength = IsHorizontal ? frame.Height : frame.Width;
@@ -119,8 +123,6 @@ public abstract record Stack(float Spacing) : Container
             start += Main(sizes[i]) + Spacing;
         }
     }
-
-    private static UiNode[] VisibleChildren(UiNode node) => node.Children.OfType<UiNode>().ToArray();
 
     private float Main(UiSize size) => IsHorizontal ? size.Width : size.Height;
 
@@ -135,71 +137,157 @@ public abstract record Stack(float Spacing) : Container
 
     /// <summary>
     /// Splits the space, least flexible child first. Each is offered an equal share of
-    /// what's left, so anything it doesn't use goes to the ones that can stretch.
+    /// what's left, so anything it doesn't use goes to the ones that can stretch. It runs for every stack on
+    /// every layout, so it works in the line's rented arrays rather than making new ones.
     /// </summary>
-    private UiSize[] Share(UiNode node, Proposal proposal)
+    private void Share(in StackLine line, float? main)
     {
-        var children = VisibleChildren(node);
-        var sizes = new UiSize[children.Length];
-        float? cross = CrossOf(proposal);
-        if (MainOf(proposal) is not { } offered)
+        var children = line.Children;
+        if (main is not { } offered)
         {
             for (int i = 0; i < children.Length; i++)
             {
-                sizes[i] = children[i].Measure(Propose(null, cross));
+                line.Sizes[i] = children[i].Measure(Propose(null, line.Cross));
             }
 
-            return sizes;
+            return;
         }
 
-        var line = Lengths(children, sizes, cross);
+        Lengths(line);
 
         // Spacers wait until everything else is served, holding on to only their minimum.
         // Otherwise a spacer would take half the room from text that needs it.
-        var order = Enumerable.Range(0, children.Length).OrderBy(index => line.Flexibility[index]).ToArray();
-        int[] spacers = order.Where(index => children[index].View is Spacer).ToArray();
-        int[] others = order.Where(index => children[index].View is not Spacer).ToArray();
-        float held = spacers.Sum(index => line.Smallest[index]);
+        var order = line.Order;
+        int otherCount = SpacersLast(line);
+        var others = order[..otherCount];
+        var spacers = order[otherCount..];
+        SortByFlexibility(line, others);
+        SortByFlexibility(line, spacers);
+        float held = Sum(line.Smallest, spacers);
         float available = offered - TotalSpacing(children.Length);
         float left = AllotByPriority(line, others, available - held);
         Allot(line, spacers, left + held);
-        return sizes;
+    }
+
+    /// <summary>Fills the line's order with the children that aren't spacers, then the spacers. Returns how many aren't.</summary>
+    private static int SpacersLast(in StackLine line)
+    {
+        var children = line.Children;
+        var order = line.Order;
+        int otherCount = 0;
+        for (int i = 0; i < children.Length; i++)
+        {
+            if (children[i].View is not Spacer)
+            {
+                order[otherCount++] = i;
+            }
+        }
+
+        int next = otherCount;
+        for (int i = 0; i < children.Length; i++)
+        {
+            if (children[i].View is Spacer)
+            {
+                order[next++] = i;
+            }
+        }
+
+        return otherCount;
     }
 
     /// <summary>How long each child is at its smallest and ideal, how far it stretches, and its layout priority.</summary>
-    private StackLine Lengths(UiNode[] children, UiSize[] sizes, float? cross)
+    private void Lengths(in StackLine line)
     {
-        var line = new StackLine(children, sizes, new float[children.Length], cross)
-        {
-            Smallest = new float[children.Length],
-            Flexibility = new float[children.Length],
-            Priority = new float[children.Length],
-        };
+        var children = line.Children;
         for (int i = 0; i < children.Length; i++)
         {
-            line.Smallest[i] = Main(children[i].Measure(Propose(0f, cross)));
-            line.Flexibility[i] = Main(children[i].Measure(Propose(float.PositiveInfinity, cross))) - line.Smallest[i];
-            line.Ideal[i] = Main(children[i].Measure(Propose(null, cross)));
+            line.Smallest[i] = Main(children[i].Measure(Propose(0f, line.Cross)));
+            line.Flexibility[i] = Main(children[i].Measure(Propose(float.PositiveInfinity, line.Cross))) - line.Smallest[i];
+            line.Ideal[i] = Main(children[i].Measure(Propose(null, line.Cross)));
             line.Priority[i] = LayoutPriorityModifier.Of(children[i]);
         }
+    }
 
-        return line;
+    // Sorts the children least flexible first, keeping the order they were written in among equals.
+    private static void SortByFlexibility(in StackLine line, Span<int> order)
+    {
+        var flexibility = line.Flexibility;
+        for (int i = 1; i < order.Length; i++)
+        {
+            int child = order[i];
+            int at = i - 1;
+            while (at >= 0 && flexibility[order[at]] > flexibility[child])
+            {
+                order[at + 1] = order[at];
+                at--;
+            }
+
+            order[at + 1] = child;
+        }
+    }
+
+    // The lengths of the children in order added up, in doubles as LINQ's Sum did, so layouts come out the same.
+    private static float Sum(ReadOnlySpan<float> lengths, ReadOnlySpan<int> order)
+    {
+        double sum = 0d;
+        foreach (int child in order)
+        {
+            sum += lengths[child];
+        }
+
+        return (float)sum;
     }
 
     /// <summary>
     /// Serves the highest priority first. Each is offered what's left once the lower priorities' smallest
     /// lengths are kept back for them, so they shrink first. Returns what nobody took.
     /// </summary>
-    private float AllotByPriority(StackLine line, int[] order, float remaining)
+    private float AllotByPriority(in StackLine line, ReadOnlySpan<int> order, float remaining)
     {
-        foreach (float priority in order.Select(index => line.Priority[index]).Distinct().OrderDescending())
+        var priorities = line.Priority;
+        var group = line.Group;
+        float above = float.PositiveInfinity;
+        while (true)
         {
-            int[] group = order.Where(index => line.Priority[index] == priority).ToArray();
-            float reserved = order.Where(index => line.Priority[index] < priority).Sum(index => line.Smallest[index]);
-            remaining = Allot(line, group, remaining - reserved) + reserved;
+            if (!NextPriority(priorities, order, above, out float priority))
+            {
+                return remaining;
+            }
+
+            int count = 0;
+            double reserved = 0d;
+            foreach (int child in order)
+            {
+                if (priorities[child] == priority)
+                {
+                    group[count++] = child;
+                }
+                else if (priorities[child] < priority)
+                {
+                    reserved += line.Smallest[child];
+                }
+            }
+
+            remaining = Allot(line, group[..count], remaining - (float)reserved) + (float)reserved;
+            above = priority;
+        }
+    }
+
+    /// <summary>Finds the highest priority below <paramref name="above"/>, or false when none is left.</summary>
+    private static bool NextPriority(ReadOnlySpan<float> priorities, ReadOnlySpan<int> order, float above, out float priority)
+    {
+        bool found = false;
+        priority = float.NegativeInfinity;
+        foreach (int child in order)
+        {
+            if (priorities[child] < above && (!found || priorities[child] > priority))
+            {
+                priority = priorities[child];
+                found = true;
+            }
         }
 
-        return remaining;
+        return found;
     }
 
     /// <summary>
@@ -207,10 +295,10 @@ public abstract record Stack(float Spacing) : Container
     /// still fits at its ideal length, a child is offered at least that: a stack placed at the length it
     /// asked for then lays out as it measured, rather than halving it for text that would wrap.
     /// </summary>
-    private float Allot(StackLine line, int[] order, float remaining)
+    private float Allot(in StackLine line, ReadOnlySpan<int> order, float remaining)
     {
         remaining = Math.Max(remaining, 0f);
-        float wanted = order.Sum(index => line.Ideal[index]);
+        float wanted = Sum(line.Ideal, order);
         for (int i = 0; i < order.Length; i++)
         {
             int child = order[i];
@@ -227,15 +315,98 @@ public abstract record Stack(float Spacing) : Container
         return remaining;
     }
 }
-
-/// <summary>A stack's children as it shares out its length: their sizes so far, each one's ideal length, and the cross length offered.</summary>
-internal readonly record struct StackLine(UiNode[] Children, UiSize[] Sizes, float[] Ideal, float? Cross)
+/// <summary>
+/// A stack's shown children as it shares out its length: their sizes so far, each one's smallest, stretch, ideal
+/// and priority, and the cross length offered. Its arrays are taken for one measure or place and given back after,
+/// because a stack shares out its length several times on every layout, and stacks inside it take their own meanwhile.
+/// </summary>
+internal readonly struct StackLine : IDisposable
 {
-    public float[] Smallest { get; init; } = [];
+    // Arrays given back, kept per thread, as each thread lays out its own trees.
+    [ThreadStatic]
+    private static Stack<Arrays>? s_free;
 
-    public float[] Flexibility { get; init; } = [];
+    private readonly Arrays _arrays;
 
-    public float[] Priority { get; init; } = [];
+    public StackLine(UiNode node, float? cross)
+    {
+        Cross = cross;
+        int count = 0;
+        foreach (var child in node.Children)
+        {
+            if (child is not null)
+            {
+                count++;
+            }
+        }
+
+        Count = count;
+        s_free ??= new Stack<Arrays>();
+        _arrays = s_free.TryPop(out var free) ? free : new Arrays();
+        _arrays.Fit(count);
+        int at = 0;
+        foreach (var child in node.Children)
+        {
+            if (child is not null)
+            {
+                _arrays.Children[at++] = child;
+            }
+        }
+    }
+
+    public int Count { get; }
+
+    public float? Cross { get; }
+
+    public Span<UiNode> Children => _arrays.Children.AsSpan(0, Count);
+
+    public Span<UiSize> Sizes => _arrays.Sizes.AsSpan(0, Count);
+
+    public Span<float> Smallest => _arrays.Lengths.AsSpan(0, Count);
+
+    public Span<float> Flexibility => _arrays.Lengths.AsSpan(Count, Count);
+
+    public Span<float> Ideal => _arrays.Lengths.AsSpan(Count * 2, Count);
+
+    public Span<float> Priority => _arrays.Lengths.AsSpan(Count * 3, Count);
+
+    /// <summary>The children in the order they're served.</summary>
+    public Span<int> Order => _arrays.Orders.AsSpan(0, Count);
+
+    /// <summary>Room for the children of one priority, as they're served.</summary>
+    public Span<int> Group => _arrays.Orders.AsSpan(Count, Count);
+
+    public void Dispose()
+    {
+        // Let go of the nodes, so a tree that's gone isn't kept alive by the arrays.
+        Children.Clear();
+        s_free!.Push(_arrays);
+    }
+
+    private sealed class Arrays
+    {
+        public UiNode[] Children { get; private set; } = [];
+
+        public UiSize[] Sizes { get; private set; } = [];
+
+        public float[] Lengths { get; private set; } = [];
+
+        public int[] Orders { get; private set; } = [];
+
+        public void Fit(int count)
+        {
+            if (Children.Length >= count)
+            {
+                return;
+            }
+
+            int size = Math.Max(count, Children.Length * 2);
+            Children = new UiNode[size];
+            Sizes = new UiSize[size];
+            Lengths = new float[size * 4];
+            Orders = new int[size * 2];
+        }
+    }
 }
 
 /// <summary>Stacks its children from top to bottom.</summary>
