@@ -25,7 +25,7 @@ public sealed class ViewSurroundings
     internal SkySettings? SkySettings { get; private set; }
     internal Vector3? BackgroundRadiance { get; private set; }
 
-    /// <summary>Sets the linear RGB colour shown where nothing is drawn when no sky is set.</summary>
+    /// <summary>Sets the background's linear RGB radiance for this frame, when no sky is set. Components must be finite and non-negative.</summary>
     public void Background(Vector3 radiance)
     {
         if (!(float.IsFinite(radiance.X) && float.IsFinite(radiance.Y) && float.IsFinite(radiance.Z)) ||
@@ -129,7 +129,7 @@ public sealed class ViewSurroundings
         WindSettings = new WindSettings(direction, strength, gustiness);
     }
 
-    /// <summary>Forgets the last frame's sky, water, puddles, reflection plane and wind as a frame starts.</summary>
+    /// <summary>Forgets the last frame's surroundings as a frame starts.</summary>
     internal void Clear()
     {
         WaterSettings = default;
