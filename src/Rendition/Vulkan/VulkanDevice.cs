@@ -31,6 +31,9 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
     private const string MemoryRequirements2Extension = "VK_KHR_get_memory_requirements2";
     private const string ConservativeRasterizationExtension = "VK_EXT_conservative_rasterization";
 
+    // What raises a queue's priority: the KHR extension, or the EXT one it came from on older drivers.
+    private static readonly string[] GlobalPriorityExtensions = ["VK_KHR_global_priority", "VK_EXT_global_priority"];
+
     private readonly HashSet<string> _available = ExtensionNames(api, physical);
 
     // What the GPU supports, copied out of the query's chain.
@@ -71,8 +74,12 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         }
     }
 
+    /// <summary>The extension that raises a queue's priority, the KHR one first, or null when the driver has neither.</summary>
+    internal static string? GlobalPriorityExtensionIn(IReadOnlySet<string> available) =>
+        GlobalPriorityExtensions.FirstOrDefault(available.Contains);
+
     /// <summary>Makes the device with one queue from <paramref name="queueFamily"/>, and says what it was made with.</summary>
-    public Device Create(uint queueFamily, (bool RayTracing, bool Multiview) disable, out DeviceAbilities abilities)
+    public Device Create(uint queueFamily, (bool RayTracing, bool Multiview) disable, GpuPriority priority, out DeviceAbilities abilities)
     {
         var supported = Query();
         abilities = new DeviceAbilities(
@@ -107,7 +114,26 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         var extensions = Extensions(abilities);
         var portability = new PhysicalDevicePortabilitySubsetFeaturesKHR { SType = StructureType.PhysicalDevicePortabilitySubsetFeaturesKhr, PNext = &features13 };
         bool portable = Portability.TurnOn(api, physical, _available, extensions, ref portability);
-        return Create(queueFamily, extensions, portable ? &portability : &features13, &features);
+        return Create(queueFamily, extensions, portable ? &portability : &features13, &features, priority);
+    }
+
+    // A driver may keep a raised priority for processes with the right to it, and then refuses the device. It's made
+    // again at normal priority, as it would be on a driver without the extension.
+    private Device Create(uint queueFamily, List<string> extensions, void* next, PhysicalDeviceFeatures* features,
+        GpuPriority priority)
+    {
+        if (priority == GpuPriority.High && GlobalPriorityExtensionIn(_available) is { } priorityExtension)
+        {
+            var high = Create(queueFamily, [.. extensions, priorityExtension], next, features, highPriority: true, out var device);
+            if (high is not (Result.ErrorNotPermittedKhr or Result.ErrorInitializationFailed))
+            {
+                high.Check();
+                return device;
+            }
+        }
+
+        Create(queueFamily, extensions, next, features, highPriority: false, out var normal).Check();
+        return normal;
     }
 
     // FSR picks its shaders by what the GPU supports, not by what the device turned on: 16-bit maths where
@@ -221,12 +247,19 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         return extensions;
     }
 
-    private Device Create(uint queueFamily, List<string> extensions, void* next, PhysicalDeviceFeatures* features)
+    private Result Create(uint queueFamily, List<string> extensions, void* next, PhysicalDeviceFeatures* features,
+        bool highPriority, out Device device)
     {
         float priority = 1f;
+        var global = new DeviceQueueGlobalPriorityCreateInfoKHR
+        {
+            SType = StructureType.DeviceQueueGlobalPriorityCreateInfoKhr,
+            GlobalPriority = QueueGlobalPriority.High,
+        };
         var queueInfo = new DeviceQueueCreateInfo
         {
             SType = StructureType.DeviceQueueCreateInfo,
+            PNext = highPriority ? &global : null,
             QueueFamilyIndex = queueFamily,
             QueueCount = 1,
             PQueuePriorities = &priority,
@@ -243,9 +276,9 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
             PpEnabledExtensionNames = (byte**)extensionNames,
         };
 
-        api.CreateDevice(physical, &createInfo, null, out Device device).Check();
+        var result = api.CreateDevice(physical, &createInfo, null, out device);
         SilkMarshal.Free(extensionNames);
-        return device;
+        return result;
     }
 
     private static HashSet<string> ExtensionNames(Vk api, PhysicalDevice physical)

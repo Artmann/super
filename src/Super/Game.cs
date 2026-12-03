@@ -140,6 +140,7 @@ public static class Game
             Maximized = options.Maximized,
             Borderless = options.Borderless,
             NoRayTracing = arguments.NoTrace,
+            GpuPriority = options.GpuPriority,
         };
         return new GameWindow(setup, graphics);
     }

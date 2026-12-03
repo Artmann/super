@@ -337,6 +337,28 @@ characters, swimming draws and ghosts are missing, because rays don't see them y
 
 ![The Crypt lit by candles on the left and in the trace view on the right: the pillars, walls, altar and chest in their unlit base colours, with candles and torches showing as flat white](media/trace-view-crypt.webp)
 
+### GPU priority
+
+When another game or a video draws at the same time, the GPU shares its time between them, and the
+game's frame rate can drop far below what it reaches alone. `GameOptions.GpuPriority` asks for the
+game's work to go first:
+
+```csharp
+Game.Run<MyGame>(new GameOptions { GpuPriority = GpuPriority.High });
+```
+
+It's set when the window opens and can't change while the game runs. `High` does two things:
+
+- On Windows it raises the process's priority in the GPU scheduler, which any program may do.
+- It asks the driver for a high priority queue (`VK_KHR_global_priority`, or `VK_EXT_global_priority`
+  on older drivers). Drivers may keep that for programs with special rights; NVIDIA's on Windows
+  does, and returns `VK_ERROR_NOT_PERMITTED`. The device is then made again at normal priority.
+  With validation on, the Vulkan loader reports the refused attempt as two errors.
+
+The other programs, and the desktop, get less of the GPU while the game draws, so leave it at
+`Normal`, the default, unless the game is meant to run beside other heavy programs. On an idle
+GPU it changes nothing.
+
 ## Lights
 
 A light is a component, and the [world](ecs.md) adds every light to each frame:

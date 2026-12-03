@@ -5216,6 +5216,14 @@ the far higher update-after-bind limits, so the device needs
 A hidden window asks GLFW for no Retina framebuffer, so a picture has the pixels asked for, and in
 a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`.
 
+## GPU priority
+
+When `RendererOptions.GpuPriority` is `High`, `VulkanContext` raises the process's GPU scheduling
+class on Windows with `D3DKMTSetProcessSchedulingPriorityClass`, in `GpuProcessPriority`, which
+needs no rights. `VulkanDevice` then makes its one queue at high global priority where the driver
+lists the extension. A driver may refuse that with `VK_ERROR_NOT_PERMITTED` or
+`VK_ERROR_INITIALIZATION_FAILED`, so the device is made again without it.
+
 ## GPU layer
 
 The renderer is moving onto a small GPU layer in `src/Rendition/Gpu`, shaped like WebGPU, so

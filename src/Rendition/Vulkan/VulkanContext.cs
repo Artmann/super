@@ -53,7 +53,14 @@ internal sealed unsafe class VulkanContext : IDisposable
 
         Surface = WindowSurfaces.Create(Api, Instance, options.Surface);
         (PhysicalDevice, QueueFamily) = VulkanStartup.PickPhysicalDevice(Api, Instance, SurfaceApi, Surface);
-        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), out var abilities);
+        if (options.GpuPriority == GpuPriority.High)
+        {
+            // Drivers such as NVIDIA's refuse the queue's priority below to a process without special rights, so on
+            // Windows the process asks the GPU scheduler too, which any process may.
+            GpuProcessPriority.Set(GpuProcessPriority.High);
+        }
+
+        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), options.GpuPriority, out var abilities);
         Abilities = abilities;
         Api.GetDeviceQueue(Device, QueueFamily, 0, out Queue);
 
