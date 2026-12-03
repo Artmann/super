@@ -23,8 +23,9 @@ public sealed class RendererOptions
     public bool DisableRayTracing { get; init; }
 
     /// <summary>
-    /// How the GPU weighs this game's work against other programs'. <see cref="GpuPriority.High"/> asks the driver for
-    /// a high priority queue, and falls back to a normal one where the driver has no way to raise it or refuses.
+    /// How the GPU weighs this game's work against other programs'. <see cref="GpuPriority.High"/> raises the process's
+    /// GPU scheduling class on Windows, and asks the driver for a high priority queue, falling back to a normal one
+    /// where the driver has no way to raise it or refuses.
     /// </summary>
     public GpuPriority GpuPriority { get; init; }
 

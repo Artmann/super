@@ -1,3 +1,5 @@
+using Rendition;
+
 namespace Super.Tests;
 
 [Collection(GpuProcessPriorityTests.Name)]
@@ -11,7 +13,7 @@ public class GpuProcessPriorityTests
     {
         try
         {
-            bool raised = GpuProcessPriority.Raise();
+            bool raised = GpuProcessPriority.Set(GpuProcessPriority.High);
 
             Assert.Equal(OperatingSystem.IsWindows(), raised);
             Assert.Equal(OperatingSystem.IsWindows() ? 4 : null, GpuProcessPriority.Current());

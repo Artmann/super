@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Super;
+namespace Rendition;
 
 /// <summary>
 /// The priority Windows' GPU scheduler gives the whole process's work. Unlike a Vulkan queue's global priority, which
@@ -11,9 +11,6 @@ internal static class GpuProcessPriority
     // D3DKMT_SCHEDULINGPRIORITYCLASS: idle, below normal, normal, above normal, high, realtime.
     internal const int Normal = 2;
     internal const int High = 4;
-
-    /// <summary>Raises the process's GPU priority to high on Windows. Returns whether Windows took it; elsewhere false.</summary>
-    public static bool Raise() => Set(High);
 
     /// <summary>Sets the process's GPU priority class on Windows. Returns whether Windows took it; elsewhere false.</summary>
     internal static bool Set(int priority) =>

@@ -5152,12 +5152,11 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
 
 ## GPU priority
 
-`VulkanDevice` makes the device's one queue at high global priority when `RendererOptions.GpuPriority`
-asks for it and the driver lists the extension. A driver may refuse that with
-`VK_ERROR_NOT_PERMITTED` or `VK_ERROR_INITIALIZATION_FAILED`, so the device is made again without
-it, and `DeviceAbilities.HighPriority` says which it got. On Windows `GameWindow` also raises the
-process's GPU scheduling class with `D3DKMTSetProcessSchedulingPriorityClass`, in
-`GpuProcessPriority`, since that needs no rights.
+When `RendererOptions.GpuPriority` is `High`, `VulkanContext` raises the process's GPU scheduling
+class on Windows with `D3DKMTSetProcessSchedulingPriorityClass`, in `GpuProcessPriority`, which
+needs no rights. `VulkanDevice` then makes its one queue at high global priority where the driver
+lists the extension. A driver may refuse that with `VK_ERROR_NOT_PERMITTED` or
+`VK_ERROR_INITIALIZATION_FAILED`, so the device is made again without it.
 
 ## GPU layer
 
