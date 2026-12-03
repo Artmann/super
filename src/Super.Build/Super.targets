@@ -321,8 +321,13 @@
       <_SuperCookTool Condition="'$(SuperCookPrebuilt)' != ''">$(SuperCookPrebuilt)</_SuperCookTool>
     </PropertyGroup>
     <Error Condition="'@(_SuperRoot)' != '' and '$(_SuperCookTool)' == ''" Text="super-cook wasn't built, so the content can't be cooked." />
+    <!--
+      The output folder in full and with this system's slashes. Away from Windows, OutDir can still hold backslashes
+      before bin exists, and the tool would then cook into a folder with that whole path as its name.
+    -->
     <PropertyGroup>
-      <_SuperCookCommand>dotnet &quot;$(_SuperCookTool)&quot; @(_SuperRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(OutDir)content&quot; --target $(SuperTarget) --dev-file &quot;$(OutDir)content.dev.json&quot;</_SuperCookCommand>
+      <_SuperCookOut>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))</_SuperCookOut>
+      <_SuperCookCommand>dotnet &quot;$(_SuperCookTool)&quot; @(_SuperRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(_SuperCookOut)content&quot; --target $(SuperTarget) --dev-file &quot;$(_SuperCookOut)content.dev.json&quot;</_SuperCookCommand>
     </PropertyGroup>
   </Target>
 
@@ -351,7 +356,7 @@
     </ItemGroup>
     <PropertyGroup>
       <_SuperCookDoneAt>@(_SuperCookDoneFile->'%(ModifiedTime)')</_SuperCookDoneAt>
-      <_SuperCookAgain Condition="!Exists('$(OutDir)content') or !Exists('$(OutDir)content.dev.json')">true</_SuperCookAgain>
+      <_SuperCookAgain Condition="!Exists('$(_SuperCookOut)content') or !Exists('$(_SuperCookOut)content.dev.json')">true</_SuperCookAgain>
       <_SuperCookAgain Condition="'$(SUPER_COOK_TIMINGS)' != '' or '$(SUPER_COOK_VERBOSE)' != ''">true</_SuperCookAgain>
       <_SuperCookAgain Condition="'$(_SuperCookDoneAt)' != '' and $([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('$(_SuperCookDoneAt)'))).TotalMinutes) &gt; 60">true</_SuperCookAgain>
     </PropertyGroup>
