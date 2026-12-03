@@ -13,9 +13,10 @@ internal static class GalleryServer
 {
     /// <summary>
     /// Starts serving the folder on the first free port from 8000, with <c>.wasm</c> sent as
-    /// <c>application/wasm</c> and every other file the publish makes sent too. Stop it by disposing it.
+    /// <c>application/wasm</c> and every other file the publish makes sent too. With an <paramref name="inbox"/>, it
+    /// also takes the reports pages post when checked. Stop it by disposing it.
     /// </summary>
-    public static async Task<(WebApplication App, string Url)> Start(string gallery)
+    public static async Task<(WebApplication App, string Url)> Start(string gallery, CheckInbox? inbox = null)
     {
         var url = $"http://localhost:{FreePort(8000)}/";
         var builder = WebApplication.CreateSlimBuilder();
@@ -33,6 +34,11 @@ internal static class GalleryServer
             context.Response.Headers.CacheControl = "no-cache";
             return next(context);
         });
+        if (inbox is not null)
+        {
+            app.Use(inbox.Take);
+        }
+
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
         app.UseStaticFiles(new StaticFileOptions
         {

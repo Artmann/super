@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- Serves the gallery when asked to. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Reads the checked pages' pictures. -->
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
   </ItemGroup>
 
   <ItemGroup>

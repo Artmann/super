@@ -16,7 +16,10 @@ internal sealed record WebExamplesOptions
                            uses, and those that use the same assemblies share one published runtime.
           --no-pictures    Skips the desktop screenshot each card shows.
           --no-serve       Stops once the gallery is written, without serving it.
+          --check          Plays each published example in a headless Chrome on this GPU and fails when one logs
+                           an error, doesn't start or draws nothing. Prints each one's frame times.
           serve            Serves what was published before, without publishing anything.
+          check            Checks what was published before, without publishing or serving anything.
         """;
 
     /// <summary>The examples to publish, or every one when empty.</summary>
@@ -36,6 +39,9 @@ internal sealed record WebExamplesOptions
 
     /// <summary>Whether to serve the gallery afterwards, which is false for <c>--no-serve</c>.</summary>
     public bool Serve { get; init; } = true;
+
+    /// <summary>Whether to play each example in Chrome and say which failed, which <c>--check</c> and <c>check</c> ask for.</summary>
+    public bool Check { get; init; }
 
     /// <summary>Whether the arguments asked for the usage.</summary>
     public bool Help { get; init; }
@@ -70,7 +76,9 @@ internal sealed record WebExamplesOptions
         "--own-trim" => options with { OwnTrim = true },
         "--no-pictures" => options with { Pictures = false },
         "--no-serve" => options with { Serve = false },
+        "--check" => options with { Check = true },
         "serve" => options with { Publish = false, Serve = true },
+        "check" => options with { Publish = false, Serve = false, Check = true },
         "-h" or "--help" => options with { Help = true },
         _ => throw new ArgumentException($"Unknown argument '{flag}'. Run with --help for the options."),
     };
