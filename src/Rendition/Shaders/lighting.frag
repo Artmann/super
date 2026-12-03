@@ -902,6 +902,9 @@ void main() {
             }
         }
         visibility = maskedVisibility(bakedWeight, shadowMask, frame.lights[i].radiance.w, frame.lights[i].direction.w > 0.5, visibility);
+        if (frame.lights[i].direction.w > 0.5 || (lightmapped && frame.lights[i].radiance.w >= 0.0)) {
+            visibility = mix(1.0, visibility, frame.shadowSettings.x);
+        }
         // A toon surface's bands take the shadow in with the angle, so a shadow's edge is a band's edge too.
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);

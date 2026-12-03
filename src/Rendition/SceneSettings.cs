@@ -91,6 +91,9 @@ public struct ShadowSettings
     /// </summary>
     public float ContactLength = DefaultContactLength;
 
+    /// <summary>Sun shadow darkness, from 0 (unshadowed) to 1 (fully shadowed).</summary>
+    public float Strength = 1f;
+
     public const float DefaultContactLength = 0.25f;
 
     public ShadowSettings()

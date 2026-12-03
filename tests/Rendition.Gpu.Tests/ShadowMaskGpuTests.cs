@@ -34,6 +34,36 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
     private static readonly Vector3 LampPosition = new(0f, 0f, 0.3f);
 
     [Fact]
+    public void Sun_shadow_strength_lightens_the_shadow_without_changing_the_lit_plane()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] draws = [Plane(quad), Wall(quad, x: 0.3f, isStatic: false)];
+            DirectionalLight[] suns = [new() { Direction = Vector3.Normalize(new Vector3(-1f, 0f, 1f)), Radiance = new Vector3(2f), CastsShadow = true }];
+            var view = View([], suns);
+            view.Baked = new BakedAreas();
+            view.Shadows = new ShadowSettings { Radius = 8f, Strength = 1f };
+            var full = Capture(view, draws);
+            view.Shadows = new ShadowSettings { Radius = 8f, Strength = 0.5f };
+            var half = Capture(view, draws);
+            view.Shadows = new ShadowSettings { Radius = 8f, Strength = 0f };
+            var none = Capture(view, draws);
+            float dark = Pixel(full, RightX).X;
+            float lighter = Pixel(half, RightX).X;
+            float unshadowed = Pixel(none, RightX).X;
+            Assert.True(dark + 5f < lighter && lighter + 5f < unshadowed, $"Shadow values: {dark}, {lighter}, {unshadowed}.");
+            Assert.InRange(MathF.Abs(Pixel(full, LeftX).X - Pixel(none, LeftX).X), 0f, 3f);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad);
+        }
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_mixed_light_without_a_tile_is_shadowed_by_the_mask()
     {
         int errors = gpu.ValidationErrors;

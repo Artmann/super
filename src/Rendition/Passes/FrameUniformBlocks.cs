@@ -104,6 +104,9 @@ internal struct FrameShadowBlock
 
     /// <summary>How many units of depth one unit across each cascade's map covers. Below 1 when a cascade reaches further towards the sun.</summary>
     public Vector4 ShadowDepthScales;
+
+    /// <summary>Sun shadow strength in x.</summary>
+    public Vector4 ShadowSettings;
 }
 
 /// <summary>The live light probes: the fixed grid and the cascades.</summary>
