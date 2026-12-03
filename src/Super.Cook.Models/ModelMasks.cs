@@ -242,11 +242,12 @@ internal sealed class ModelMasks
 internal static class MaskKeys
 {
     /// <summary>
-    /// Names the code that bakes masks: this library's code (<see cref="CodeId"/>), which holds <see cref="MaskBaker"/>,
-    /// and the size it bakes at.
+    /// Names the code that bakes masks: the source of <see cref="MaskBaker"/> and what it uses
+    /// (<see cref="SourceVersions.MaskBake"/>), and the size it bakes at. The rest of this library isn't in it, so
+    /// an edit elsewhere in the model cooker keeps the masks.
     /// </summary>
     private static readonly string Version = string.Join(',',
-        CodeId.Of(typeof(MaskBaker).Assembly).ToString("N"),
+        SourceVersions.Of(SourceVersions.MaskBake),
         MaskBaker.DefaultSize.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The hash of the corners and second UVs every material's mask is baked from.</summary>

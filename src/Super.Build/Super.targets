@@ -283,7 +283,16 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="SuperCook" AfterTargets="Build">
+  <!-- The content roots and the tool that cooks them. -->
+  <Target Name="_SuperCookSetup">
+    <!--
+      What the last cook was given, and the mark it leaves when it had nothing to say; see _SuperCookInputs. Set
+      here because the intermediate folder isn't known yet when this file is read.
+    -->
+    <PropertyGroup>
+      <_SuperCookInputs>$(IntermediateOutputPath)super-cook.inputs</_SuperCookInputs>
+      <_SuperCookDone>$(IntermediateOutputPath)super-cook.done</_SuperCookDone>
+    </PropertyGroup>
     <!-- Items are read here rather than when the project loads, so SuperContent can be listed after the import. -->
     <ItemGroup>
       <_SuperRoot Include="@(SuperContent)" />
@@ -312,15 +321,53 @@
       <_SuperCookTool Condition="'$(SuperCookPrebuilt)' != ''">$(SuperCookPrebuilt)</_SuperCookTool>
     </PropertyGroup>
     <Error Condition="'@(_SuperRoot)' != '' and '$(_SuperCookTool)' == ''" Text="super-cook wasn't built, so the content can't be cooked." />
+    <PropertyGroup>
+      <_SuperCookCommand>dotnet &quot;$(_SuperCookTool)&quot; @(_SuperRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(OutDir)content&quot; --target $(SuperTarget) --dev-file &quot;$(OutDir)content.dev.json&quot;</_SuperCookCommand>
+    </PropertyGroup>
+  </Target>
 
+  <!--
+    Starting the tool takes a second or so even when every file comes from its cache, which adds up over a build of
+    many games. So the build writes down what the cook is given: its command, and every file in the content roots and
+    beside the tool with the time it was last written. While that list stays the same, the last cook's output is
+    still right and SuperCook is skipped. A file that is added, deleted, or written at any other time, older or
+    newer, changes the list.
+
+    The cook runs anyway when:
+    - the last one said anything, so its warnings and errors show in every build until they are fixed;
+    - its output is gone, as after bin is deleted;
+    - it last ran over an hour ago. A cook marks the cache files it uses, and the cache deletes those unused the
+      longest, so a game that is built keeps saying which ones it needs;
+    - SUPER_COOK_TIMINGS or SUPER_COOK_VERBOSE asks what it does.
+  -->
+  <Target Name="_SuperCookInputs" DependsOnTargets="_SuperCookSetup">
+    <ItemGroup Condition="'@(_SuperRoot)' != ''">
+      <_SuperCookInput Include="%(_SuperRoot.Folder)\**" />
+      <_SuperCookInput Include="$([System.IO.Path]::GetDirectoryName('$(_SuperCookTool)'))\*.dll" />
+    </ItemGroup>
+    <WriteLinesToFile Condition="'@(_SuperRoot)' != ''" File="$(_SuperCookInputs)" Lines="$(_SuperCookCommand);@(_SuperCookInput->'%(FullPath)|%(ModifiedTime)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_SuperCookDoneFile Include="$(_SuperCookDone)" Condition="Exists('$(_SuperCookDone)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SuperCookDoneAt>@(_SuperCookDoneFile->'%(ModifiedTime)')</_SuperCookDoneAt>
+      <_SuperCookAgain Condition="!Exists('$(OutDir)content') or !Exists('$(OutDir)content.dev.json')">true</_SuperCookAgain>
+      <_SuperCookAgain Condition="'$(SUPER_COOK_TIMINGS)' != '' or '$(SUPER_COOK_VERBOSE)' != ''">true</_SuperCookAgain>
+      <_SuperCookAgain Condition="'$(_SuperCookDoneAt)' != '' and $([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('$(_SuperCookDoneAt)'))).TotalMinutes) &gt; 60">true</_SuperCookAgain>
+    </PropertyGroup>
+    <Delete Files="$(_SuperCookDone)" Condition="'$(_SuperCookAgain)' == 'true'" />
+  </Target>
+
+  <Target Name="SuperCook" AfterTargets="Build" DependsOnTargets="_SuperCookSetup;_SuperCookInputs" Inputs="$(_SuperCookInputs)" Outputs="$(_SuperCookDone)">
     <!-- Each cook error is a line MSBuild turns into a build error with file and line, so the exit code only matters when there were none. -->
-    <Exec Condition="'@(_SuperRoot)' != ''" IgnoreExitCode="true" ConsoleToMSBuild="true" StandardErrorImportance="high"
-          Command="dotnet &quot;$(_SuperCookTool)&quot; @(_SuperRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(OutDir)content&quot; --target $(SuperTarget) --dev-file &quot;$(OutDir)content.dev.json&quot;">
+    <Exec Condition="'@(_SuperRoot)' != ''" IgnoreExitCode="true" ConsoleToMSBuild="true" StandardErrorImportance="high" Command="$(_SuperCookCommand)">
       <Output TaskParameter="ExitCode" PropertyName="_SuperCookExit" />
       <Output TaskParameter="ConsoleOutput" PropertyName="_SuperCookOutput" />
     </Exec>
     <Error Condition="'@(_SuperRoot)' != '' and '$(_SuperCookExit)' != '0' and !$(_SuperCookOutput.Contains('error SUPER001'))"
            Text="super-cook stopped with exit code $(_SuperCookExit) and no cook error. Its output above says why." />
+    <Touch Files="$(_SuperCookDone)" AlwaysCreate="true"
+           Condition="'@(_SuperRoot)' != '' and '$(_SuperCookExit)' == '0' and !$(_SuperCookOutput.Contains(' SUPER'))" />
   </Target>
 
   <!-- Publishes the cooked content beside the program. content.dev.json is outside it, so it's never published. -->

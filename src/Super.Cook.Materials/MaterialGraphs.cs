@@ -96,18 +96,12 @@ public static class MaterialGraphs
     public static PackedImages? RunPacked(CookInput input, string relativePath, int size, Action<string> error)
     {
         relativePath = relativePath.Replace('\\', '/');
-        string folder = relativePath[..(relativePath.LastIndexOf('/') + 1)];
-        string? key;
-        using (input.Time("recall graph runs"))
+        if (Recall(input, relativePath, size, out string? key) is { } kept)
         {
-            key = RunKey(input, relativePath, size);
-            if (input.StepResults.HasCache && key is not null && input.StepResults.Recall(RunStep, key) is { } kept && KeptGraphRuns.Read(input, folder, kept) is { } packed)
-            {
-                return packed;
-            }
+            return kept.Packed;
         }
 
-        var run = SharedGraphRuns.GetOrMake(key, input, folder, () =>
+        var run = SharedGraphRuns.GetOrMake(key, input, FolderOf(relativePath), () =>
         {
             var reads = new List<(string Path, byte[] Hash)>();
             SharedGraphRuns.Run? made;
@@ -117,18 +111,25 @@ public static class MaterialGraphs
             }
 
             // Kept by the source that ran it. The others share the run, and the cache it was kept in, with it.
-            Keep(input, key, made, reads);
+            Keep(input, key, made);
             return made;
         });
         return run?.Packed;
     }
 
     /// <summary>
-    /// Runs the source itself, a graph or a variant, or takes the run another source made of the same file at the same size. An error in the source's own graph has its line.
+    /// Runs the source itself, a graph or a variant, or takes the run the step cache keeps, or the one another source
+    /// made of the same file at the same size. A kept run has what the material checks found in it, so a material whose
+    /// cooked files are gone, or that is cooked with other settings, is written again without running its graph. An
+    /// error in the source's own graph has its line.
     /// </summary>
     internal static SharedGraphRuns.Run? RunSourceShared(CookInput input, int size, CookOutput output)
     {
-        string? key = RunKey(input, null, size);
+        if (Recall(input, null, size, out string? key) is { } kept)
+        {
+            return kept;
+        }
+
         return SharedGraphRuns.GetOrMake(key, input, "", () =>
         {
             var reads = new List<(string Path, byte[] Hash)>();
@@ -141,18 +142,37 @@ public static class MaterialGraphs
             }
 
             // Kept as a model's run is, so a model that waited for this one, or cooks later, finds it in the step cache.
-            Keep(input, key, made, reads);
+            Keep(input, key, made);
             return made;
         });
     }
 
-    private static void Keep(CookInput input, string? key, SharedGraphRuns.Run? made, List<(string Path, byte[] Hash)> reads)
+    /// <summary>
+    /// The run of <paramref name="relativePath"/>, or of the source itself when that's null, from the step cache, or null
+    /// when it has none whose images are unchanged. <paramref name="key"/> is the run's key, or null when the graph can't
+    /// be read.
+    /// </summary>
+    private static SharedGraphRuns.Run? Recall(CookInput input, string? relativePath, int size, out string? key)
+    {
+        using (input.Time("recall graph runs"))
+        {
+            key = RunKey(input, relativePath, size);
+            return input.StepResults.HasCache && key is not null && input.StepResults.Recall(RunStep, key) is { } kept
+                ? KeptGraphRuns.Read(input, FolderOf(relativePath), kept)
+                : null;
+        }
+    }
+
+    /// <summary>The folder of a file named from the source's folder, with its slash, or nothing for the source itself.</summary>
+    private static string FolderOf(string? relativePath) => relativePath is null ? "" : relativePath[..(relativePath.LastIndexOf('/') + 1)];
+
+    private static void Keep(CookInput input, string? key, SharedGraphRuns.Run? made)
     {
         if (made is not null && key is not null && input.StepResults.HasCache)
         {
             using (input.Time("keep graph runs"))
             {
-                input.StepResults.Keep(RunStep, key, KeptGraphRuns.Write(made.Packed, reads));
+                input.StepResults.Keep(RunStep, key, KeptGraphRuns.Write(made));
             }
         }
     }
@@ -187,8 +207,7 @@ public static class MaterialGraphs
                     return null;
                 }
 
-                string folder = relativePath is null ? "" : relativePath[..(relativePath.LastIndexOf('/') + 1)];
-                graph = input.Read(folder + variant.Graph);
+                graph = input.Read(FolderOf(relativePath) + variant.Graph);
             }
 
             return string.Join('|',

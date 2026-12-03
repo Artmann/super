@@ -266,9 +266,16 @@ under a minute rather than many. Each kind of step has its own key:
 | Step | Kept by |
 |---|---|
 | `graph-run` | The graph's code, a variant's values, the size, the cook's version, and the hash of every image the graph read |
-| `lightmap-uv` | One material's positions, normals and indices in the model, the unwrapper's and the model cooker's code and the largest page it may try |
-| `mask` | The model's positions and second UVs, the material's triangles and which part each is in, the other triangles the bake traces against, the mask size and the mask baker's code |
+| `lightmap-uv` | One material's positions, normals and indices in the model, the unwrapper's source and the largest page it may try |
+| `mask` | The model's positions and second UVs, the material's triangles and which part each is in, the other triangles the bake traces against, the mask size and the mask baker's source |
 | `compressed-texture` | The hash of the pixels of every mip level, the size and format, and the encoder's version. A cut-out's mips depend on its `alphaCutoff`, so changing the cutoff misses |
+
+Masks and unwraps are named by the source files that make them, not by the whole model cooker,
+so a change elsewhere in the cooker cooks every model again but takes its masks and unwraps
+from here. A graph that is a material of its own takes its kept run too, with the warnings
+the run gave, so a material cooked for another target, such as the browser after the desktop,
+or with other settings at the same size, is written again without running its graph. A
+change to the material libraries' own code still runs every graph again.
 
 A damaged entry is a miss, never a wrong result. `--timings` shows the time spent looking
 up and keeping each, as the `recall` and `keep` phases below. A compressed texture is kept
@@ -434,6 +441,15 @@ After the build, the cooked content is in `bin/<config>/content` and `content.de
 is beside it. Cook errors are build errors with file and line. `SuperTarget` picks the
 target, `desktop` by default. `dotnet publish` copies `content` beside the program and
 leaves `content.dev.json` out, so a shipped game never thinks it's running from source.
+
+A build doesn't start the cook when nothing it reads has changed since the last one: the
+same content roots and `Only` globs, the same files in them with the same times, and the
+same tool. That saves about a second for each game in a build. A file that is added, deleted
+or replaced, even by an older one, is cooked on the next build. The cook still runs when
+the last one had a warning or an error, so they show in every build until they're fixed,
+when the cooked content is gone, when `SUPER_COOK_TIMINGS` or `SUPER_COOK_VERBOSE` is set,
+and once an hour, which keeps the game's files in the [cache](#the-cache) marked as
+used. To cook anyway, delete `obj/<config>/<framework>/super-cook.done`.
 
 The Super package holds `super-cook` already built, so a game that uses the package runs
 that one and builds no tool. The rest of this section is about a game in this repository.

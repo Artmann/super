@@ -9,4 +9,40 @@
     <InternalsVisibleTo Include="Super.Cook.Tests" />
   </ItemGroup>
 
+  <!--
+    Writes hashes of the source that bakes masks and of the source that keeps unwraps into the assembly, for
+    SourceVersions. The step cache keeps masks and unwraps under them, so they are only made again when these files
+    change. The assembly's own build id would change with any edit to the model cooker, and baking the Courtyard's
+    masks takes a minute of processor time. MaskBaker reads nothing outside its three files, and LightmapUvs.cs holds
+    the unwrap's key and the layout of its kept bytes.
+  -->
+  <Target Name="StepSourceVersions" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <_MaskBakeSource Include="MaskBaker.cs;MaskDilation.cs;Bvh.cs" />
+      <_LightmapUvsSource Include="LightmapUvs.cs" />
+    </ItemGroup>
+    <GetFileHash Files="@(_MaskBakeSource)">
+      <Output TaskParameter="Items" ItemName="_MaskBakeHashed" />
+    </GetFileHash>
+    <Hash ItemsToHash="@(_MaskBakeHashed->'%(Filename)%(Extension):%(FileHash)')">
+      <Output TaskParameter="HashResult" PropertyName="_MaskBakeVersion" />
+    </Hash>
+    <GetFileHash Files="@(_LightmapUvsSource)">
+      <Output TaskParameter="Items" ItemName="_LightmapUvsHashed" />
+    </GetFileHash>
+    <Hash ItemsToHash="@(_LightmapUvsHashed->'%(Filename)%(Extension):%(FileHash)')">
+      <Output TaskParameter="HashResult" PropertyName="_LightmapUvsVersion" />
+    </Hash>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>MaskBakeVersion</_Parameter1>
+        <_Parameter2>$(_MaskBakeVersion)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>LightmapUvsVersion</_Parameter1>
+        <_Parameter2>$(_LightmapUvsVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -156,7 +156,7 @@ public sealed class StepCacheTests : IDisposable
     }
 
     /// <summary>Forgets every cooked source but keeps the steps, so the next cook cooks the model again from the same inputs.</summary>
-    private static void ForgetCookedSources(string cache)
+    internal static void ForgetCookedSources(string cache)
     {
         foreach (string entry in Directory.GetFileSystemEntries(cache))
         {

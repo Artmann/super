@@ -99,7 +99,7 @@ dotnet run -c Release --project tools/Super.WebExamples -- serve
 | --- | --- |
 | `--only Hamlet,Reef` | Publishes only these. The ones published before stay in the gallery |
 | `--aot` | Compiles ahead of time, for faster frames, at several minutes an example |
-| `--own-trim` | Trims each example by itself, as `dotnet publish` does, so each page is as small as it ships. Slower |
+| `--own-trim` | Trims and publishes each example by itself, as `dotnet publish` does, so each page is as it ships. Slower |
 | `--no-pictures` | Skips the pictures, which run each example on the desktop for a moment |
 | `--no-serve` | Stops once the gallery is written, without serving it |
 | `serve` | Serves the gallery without publishing |
@@ -107,10 +107,11 @@ dotnet run -c Release --project tools/Super.WebExamples -- serve
 One MSBuild run publishes the examples side by side, so the engine builds once for all of them. It
 builds in `publish/browser-build`, apart from each project's `bin` and `obj`, so a desktop build
 doesn't make it build the engine again. The first run fills that folder and takes about seven
-minutes for every example. After that, a run with nothing changed takes about half a minute, and a
-run after a change to the engine about one. A change to
-the code that unwraps lightmaps, in `src/Rendition/Lightmaps`, takes longer once, as every model is
-unwrapped again when it's cooked. Each page is linked into the gallery rather than copied, and a
+minutes for every example. After that, a run with nothing changed takes about 16 seconds, and a
+run after a change to the engine or to one example's code about half a minute. A change to
+the cook's own code takes longer once, as what it affects is cooked again: a change to the model cooker
+writes the models again from the graph runs, masks and unwraps the cache keeps, and only a
+change to the code that makes those makes them again. Each page is linked into the gallery rather than copied, and a
 file that didn't change is left alone.
 
 The examples are trimmed together, in one run of the trimmer, which keeps the code that any of
@@ -120,6 +121,17 @@ bigger than it would ship, since it keeps code only the other examples use. `--o
 by itself, to see a page at the size it ships. The shared trim lives in
 `tools/Super.WebExamples/SharedTrim.targets`, and it needs every example to trim with the same
 settings; the build stops and names the example that differs.
+
+Examples that use the same assemblies also share one runtime. The trim gives them the same
+framework and engine, byte for byte, so only the first of them is published the long way, and each
+of the others gets a page made from that one's files with its own swapped in: its trimmed assembly,
+its cooked content and web shaders, and the `dotnet.boot.js` that lists them. Publishing each in
+full took about 20 seconds of every run. All the examples without physics share one runtime, and
+the ones with physics another, since they add the physics library. A page made this way holds the
+game's assembly as a plain `.dll` where a full publish wraps it as `.wasm`; the runtime loads either,
+but a host that refuses to serve `.dll` files would need the full publish. `--own-trim` and `--aot`
+publish every example in full. When the example that would be published in full doesn't build, the
+others of its runtime say so and aren't published either.
 
 A browser publish runs each game's project a second time, nested, with properties of its own.
 `src/Super.Build/Super.targets` keeps those properties from the projects the game references, so

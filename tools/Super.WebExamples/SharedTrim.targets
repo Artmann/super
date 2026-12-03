@@ -31,13 +31,26 @@
     <PropertyGroup>
       <_SuperTrimSettings>TrimMode=$(TrimMode)|RemoveSymbols=$(TrimmerRemoveSymbols)|PreserveSymbolPaths=$(_TrimmerPreserveSymbolPaths)|Extra=$(_ExtraTrimmerArgs)|Warn=$(ILLinkWarningLevel)|SingleWarn=$(TrimmerSingleWarn)|Features=@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')|KeepMetadata=@(_TrimmerKeepMetadata)</_SuperTrimSettings>
     </PropertyGroup>
+    <!--
+      Two examples that use the same assemblies get the same runtime, so the gallery publishes one of them in full
+      and makes the other's page from it. The key is of the names in the order the build lists them; an order that
+      differs only costs a publish.
+    -->
+    <ItemGroup>
+      <_SuperRuntimeAssembly Include="@(ManagedAssemblyToLink->'%(Filename)')" Exclude="$(AssemblyName)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <!-- In two steps: a property function doesn't read an item list. -->
+      <_SuperRuntimeAssemblies>@(_SuperRuntimeAssembly)</_SuperRuntimeAssemblies>
+      <_SuperRuntime>$([MSBuild]::StableStringHash('$(_SuperRuntimeAssemblies)'))</_SuperRuntime>
+    </PropertyGroup>
     <ItemGroup>
       <_SuperTrimInput Include="@(ManagedAssemblyToLink->'%(FullPath)')" SuperTrim="Assembly" />
       <_SuperTrimInput Include="@(ReferencePath->'%(FullPath)')" SuperTrim="Reference" />
       <_SuperTrimInput Include="@(TrimmerRootAssembly)" Condition="'%(TrimmerRootAssembly.RootMode)' != 'EntryPoint'" SuperTrim="Root" />
       <_SuperTrimInput Include="@(IntermediateAssembly->'%(FullPath)')" SuperTrim="Root" RootMode="EntryPoint" />
       <_SuperTrimInput Include="@(TrimmerRootDescriptor->'%(FullPath)')" SuperTrim="Descriptor" />
-      <_SuperTrimInput Include="$(MSBuildProjectFullPath)" SuperTrim="Settings" Settings="$(_SuperTrimSettings)" />
+      <_SuperTrimInput Include="$(MSBuildProjectFullPath)" SuperTrim="Settings" Settings="$(_SuperTrimSettings)" Runtime="$(_SuperRuntime)" />
     </ItemGroup>
   </Target>
 
