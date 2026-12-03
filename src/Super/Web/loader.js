@@ -25,6 +25,36 @@ if (listen !== null) {
   pageOptions.add('seconds');
 }
 
+// ?check=/path&warmup=8&seconds=8 plays for 8 seconds after the first frame, then 8 more, then posts a report to /path
+// as JSON: every error and warning the page logged, the frames played in the last 8 seconds, their times and a PNG of
+// the canvas, so a test can tell the game started, drew and kept up. The warm-up lets the browser compile the
+// pipelines, which it does as each is first drawn with, and the light probes settle. A failure posts the report at
+// once, with the failure among the errors.
+const check = query.get('check');
+const checkSeconds = Number(query.get('seconds') ?? 8);
+const checkWarmup = Number(query.get('warmup') ?? 0);
+const said = { errors: [], warnings: [] };
+if (check !== null) {
+  pageOptions.add('check');
+  pageOptions.add('seconds');
+  pageOptions.add('warmup');
+
+  // Hooked before the runtime starts, as it keeps the console's functions it finds then.
+  for (const [level, list] of [['error', said.errors], ['warn', said.warnings]]) {
+    const log = console[level].bind(console);
+    console[level] = (...parts) => {
+      if (list.length < 50) {
+        list.push(parts.map(part => String(part?.stack ?? part?.message ?? part)).join(' '));
+      }
+
+      log(...parts);
+    };
+  }
+
+  window.addEventListener('error', event => said.errors.push(`Uncaught: ${event.message}`));
+  window.addEventListener('unhandledrejection', event => said.errors.push(`Unhandled rejection: ${event.reason?.message ?? event.reason}`));
+}
+
 // ?size=640x360 holds the canvas at that many of its own pixels instead of filling the page, as --size does a window.
 const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
 if (size) {
@@ -52,6 +82,67 @@ function fail(error) {
   if (waiting !== null) {
     fetch(waiting, { method: 'POST', body: message.textContent, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
   }
+
+  if (check !== null) {
+    postCheck(null);
+  }
+}
+
+// The time between one frame and the next, and the time .NET spent in each, for the check's report, from the frames
+// after the warm-up.
+const checked = { gaps: [], spent: [], last: null, first: null, started: null, posted: false };
+
+// Notes a frame, and says whether the check has played long enough.
+function noteFrame(time, spent) {
+  checked.first ??= time;
+  if (time - checked.first < checkWarmup * 1000) {
+    return false;
+  }
+
+  if (checked.last !== null) {
+    checked.gaps.push(time - checked.last);
+  }
+
+  checked.last = time;
+  checked.started ??= time;
+  checked.spent.push(spent);
+  return time - checked.started >= checkSeconds * 1000;
+}
+
+// Posts the check's report, with the canvas as a PNG when there is one. Called straight after a frame is rendered, as a
+// WebGPU canvas reads as blank once the browser has shown it.
+function postCheck(png) {
+  if (checked.posted) {
+    return;
+  }
+
+  checked.posted = true;
+  const send = picture => {
+    const body = JSON.stringify({
+      failed,
+      errors: said.errors,
+      warnings: said.warnings,
+      gpuErrors: window.superGpuErrors ?? [],
+      frames: checked.spent.length,
+      firstFrameMs: stats.firstFrameMs,
+      gaps: checked.gaps,
+      spent: checked.spent,
+      width: canvas.width,
+      height: canvas.height,
+      picture,
+    });
+    fetch(check, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).catch(() => {});
+  };
+
+  if (png === null) {
+    send(null);
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => send(String(reader.result).split(',')[1] ?? null);
+  reader.onerror = () => send(null);
+  reader.readAsDataURL(png);
 }
 
 // Posts the sound's numbers halfway through the listen and at its end.
@@ -343,6 +434,12 @@ function start(exports) {
       stats.frames++;
       stats.firstFrameMs ??= performance.now();
       stats.frameMs += (spent - stats.frameMs) / Math.min(stats.frames, 60);
+      if (check !== null) {
+        if (noteFrame(time, spent)) {
+          canvas.toBlob(postCheck, 'image/png');
+          return;
+        }
+      }
     } catch (error) {
       fail(error);
       return;
@@ -533,6 +630,9 @@ try {
 
   const runtime = await dotnet
     .withModuleConfig({
+      // The engine writes notices to stderr, such as a light kept out of the bake while it moves. They are warnings
+      // in the console, not errors: a failure throws and reaches fail(), which logs it as an error.
+      printErr: text => console.warn(text),
       onDownloadResourceProgress: (loaded, total) => {
         showProgress(loaded / Math.max(total, expected, 1));
       },

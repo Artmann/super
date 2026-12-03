@@ -102,7 +102,30 @@ dotnet run -c Release --project tools/Super.WebExamples -- serve
 | `--own-trim` | Trims and publishes each example by itself, as `dotnet publish` does, so each page is as it ships. Slower |
 | `--no-pictures` | Skips the pictures, which run each example on the desktop for a moment |
 | `--no-serve` | Stops once the gallery is written, without serving it |
+| `--check` | Plays each example in a headless Chrome and fails the run if one doesn't render cleanly. See below |
 | `serve` | Serves the gallery without publishing |
+
+### Checking every example
+
+`--check` plays each published example, one at a time, in a headless Chrome on this machine's GPU,
+before the pictures are taken. Each plays for 8 seconds after its first frame to warm up, as the
+browser compiles each pipeline the first time it is drawn with and the light probes are still
+filling in, and is then measured for 8 more. An example fails when the page logs an error or a
+WebGPU error, fails to start, plays fewer than 16 frames in those 8 seconds, or leaves its canvas
+one color. The run prints a table of each one's frames, median fps, 95th-percentile frame time,
+median .NET time a frame and time to its first frame, and writes `check.json` and a picture of
+each canvas to `publish/examples/check`. Frame times don't fail the check yet.
+
+```
+dotnet run -c Release --project tools/Super.WebExamples -- --check --no-serve --no-pictures
+```
+
+It finds Chrome where it installs itself, or where `SUPER_CHROME` says. The page itself does
+the measuring when it's opened with `?check=/path&warmup=8&seconds=8`, and posts its report to
+`/path` on the gallery's server.
+
+The engine's notices, such as a light kept out of the bake while it moves, go to the console as
+warnings, not errors. The check lists them without failing.
 
 One MSBuild run publishes the examples side by side, so the engine builds once for all of them. It
 builds in `publish/browser-build`, apart from each project's `bin` and `obj`, so a desktop build
@@ -375,8 +398,11 @@ fell from about 18 ms to about 2.5 ms a frame, and a frame shows about 17 ms aft
 instead of 130 ms. What is left is the renderer's own C# under the WebAssembly interpreter, about
 16 ms a frame without AOT, which an AOT build should shorten.
 
-Reef, a busier scene with a few hundred fish, plays at about 45 fps in an AOT build in a
-headless Chrome on an idle machine, at the default graphics quality. Most of a frame there is
+Reef has an eighth of its fish in the browser, 780 instead of 6,240, as each fish's steering
+and draw cost many times what they do on the desktop under the interpreter. With all of them
+it played at 1 to 2 fps in the gallery, which isn't built with AOT; with an eighth it plays at
+about 15. An AOT build played it with all of them at about 45 fps in a headless Chrome on an idle
+machine, at the default graphics quality. Most of a frame there is
 the light probes: a frame draws 32 of them, six faces each, and on WebGPU, which has no
 multiview, all those faces are drawn into one atlas in a single pass rather than one pass a face.
 Each probe draws far-off models at their simplest version, since a face is only 16 pixels across.

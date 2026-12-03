@@ -30,21 +30,23 @@ var gallery = Path.Combine(root, "publish", "examples");
 var examples = ExampleList.Find(root);
 var failed = new List<string>();
 Func<Task>? takePictures = null;
+var unknown = options.Only.Where(name => examples.All(example => example.Name != name)).ToList();
+if (unknown.Count > 0)
+{
+    Console.Error.WriteLine($"No example called {string.Join(", ", unknown)}. They are: {string.Join(", ", examples.Select(e => e.Name))}.");
+    return 1;
+}
+
+var chosen = options.Only.Count == 0 ? examples : examples.Where(example => options.Only.Contains(example.Name)).ToList();
+var toCheck = chosen.Where(example => File.Exists(Path.Combine(gallery, example.Name, "index.html"))).ToList();
 if (options.Publish)
 {
-    var unknown = options.Only.Where(name => examples.All(example => example.Name != name)).ToList();
-    if (unknown.Count > 0)
-    {
-        Console.Error.WriteLine($"No example called {string.Join(", ", unknown)}. They are: {string.Join(", ", examples.Select(e => e.Name))}.");
-        return 1;
-    }
-
-    var chosen = options.Only.Count == 0 ? examples : examples.Where(example => options.Only.Contains(example.Name)).ToList();
     var publisher = new Publisher(root, gallery, options);
     var timer = Stopwatch.StartNew();
     Console.WriteLine($"Publishing {chosen.Count} examples for the browser");
     var published = await publisher.Publish(chosen);
     failed.AddRange(chosen.Except(published).Select(example => example.Name));
+    toCheck = [.. published];
     Console.WriteLine($"Published {published.Count} in {timer.Elapsed.TotalSeconds:0} s");
 
     if (options.Pictures && published.Count > 0)
@@ -67,6 +69,17 @@ Console.WriteLine($"The gallery lists {listed.Count} examples: {Path.Combine(gal
 if (failed.Count > 0)
 {
     Console.WriteLine($"These didn't publish: {string.Join(", ", failed)}. Their logs are in {Path.Combine(gallery, "logs")}");
+}
+
+if (options.Check)
+{
+    // Checked before the pictures are taken, as those run games on the GPU too and would slow the frames down.
+    var inbox = new CheckInbox();
+    var (checking, checkUrl) = await GalleryServer.Start(gallery, inbox);
+    var results = await new Checker(gallery, checkUrl, inbox).Check(toCheck);
+    failed.AddRange(results.Where(result => !result.Passed).Select(result => result.Name));
+    await checking.StopAsync();
+    await checking.DisposeAsync();
 }
 
 if (options.Serve)
