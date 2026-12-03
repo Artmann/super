@@ -145,7 +145,7 @@ internal sealed class FrameMaker
             },
             Background = new BackgroundSettings
             {
-                Radiance = new Vector3(0.15f, 0.16f, 0.18f),
+                Radiance = view.Surroundings.BackgroundRadiance ?? new Vector3(0.15f, 0.16f, 0.18f),
                 FadeStart = sky?.HazeStart ?? 0f,
                 FadeEnd = sky?.HazeEnd ?? 0f,
                 FadeOrigin = ViewSky.HazeOrigin(sky, view.Shot),

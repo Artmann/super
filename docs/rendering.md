@@ -1782,6 +1782,10 @@ from the ground up through the horizon to straight up, which shows behind everyt
 the scene from all around and shows in reflections. Drawing by hand,
 `view.Surroundings.Sky(settings)` sets it for one frame.
 
+When no sky is set, `view.Surroundings.Background(Color.Hex("#191719").Linear)` sets
+the empty background for one frame. It accepts finite, non-negative linear RGB radiance;
+the default is the grey studio colour. A sky takes precedence over this background.
+
 ```csharp
 world.Spawn(new Sky(new SkySettings
 {

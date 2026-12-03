@@ -23,6 +23,19 @@ public sealed class ViewSurroundings
     internal ReflectionPlane? ReflectionPlaneSettings { get; private set; }
     internal WindSettings? WindSettings { get; private set; }
     internal SkySettings? SkySettings { get; private set; }
+    internal Vector3? BackgroundRadiance { get; private set; }
+
+    /// <summary>Sets the linear RGB colour shown where nothing is drawn when no sky is set.</summary>
+    public void Background(Vector3 radiance)
+    {
+        if (!(float.IsFinite(radiance.X) && float.IsFinite(radiance.Y) && float.IsFinite(radiance.Z)) ||
+            radiance.X < 0f || radiance.Y < 0f || radiance.Z < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(radiance), radiance, "Background radiance must be finite and non-negative.");
+        }
+
+        BackgroundRadiance = radiance;
+    }
 
     /// <summary>
     /// Sets the sky: a gradient from the ground up through the horizon to straight up, and
@@ -124,6 +137,7 @@ public sealed class ViewSurroundings
         ReflectionPlaneSettings = null;
         WindSettings = null;
         SkySettings = null;
+        BackgroundRadiance = null;
     }
 
     // The sky's brightness, its haze and how clear a physical sky is.
