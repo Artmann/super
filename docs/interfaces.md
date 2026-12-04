@@ -1,8 +1,11 @@
 # Interfaces
 
-Worlds are flat lists, redrawn every frame. Interfaces are the opposite: they're trees,
-and most of a tree stays the same from one frame to the next. So `Super.Ui` works like
-SwiftUI. You describe the interface with small records, and Super works out what changed.
+This page is about menus, panels, buttons and heads-up displays: everything drawn flat on top of the game.
+
+Worlds are flat lists, redrawn every frame.
+Interfaces are the opposite: they're trees, and most of a tree stays the same from one frame to the next.
+So `Super.Ui` works like SwiftUI.
+You describe the interface with small records, and Super works out what changed.
 
 ```csharp
 using Super;
@@ -41,12 +44,11 @@ class MyColony(Colony colony) : IGame
 }
 ```
 
-A component is a record with a `Body`. `ColonyPanel` and `StatRow` are components, and
-you use your own exactly like the built-in ones. Super reads `Ui` every frame, so always
-describe the whole interface and let Super find the differences.
+A component is a record with a `Body`.
+`ColonyPanel` and `StatRow` are components, and you use your own exactly like the built-in ones.
+Super reads `Ui` every frame, so always describe the whole interface and let Super find the differences.
 
-Interface code runs on the CPU only. Layout and text are real in headless runs, so
-[a test can check](testing.md#checking-the-screen) what text is shown and where.
+Layout and text work in headless runs too, so [a test can check](testing.md#checking-the-screen) what text is shown and where.
 
 ## Views
 
@@ -55,7 +57,7 @@ Interface code runs on the CPU only. Layout and text are real in headless runs, 
 | `Text("Hello")` | Text. It wraps at spaces when it's offered too little width. See [Text that doesn't fit](#text-that-doesnt-fit) |
 | `VStack`, `HStack` | Children top to bottom, or left to right |
 | `ZStack` | Children on top of each other, the last one in front |
-| `Spacer()` | Pushes its neighbors apart along the stack |
+| `Spacer()` | Pushes its neighbours apart along the stack |
 | `Image(content.UiImages.Image("icon.png"), ImageFit.Contain)` | An image, stretched, fitted (`Contain`) or filling (`Cover`), with an optional tint. With `Slices` it's a 9-slice; see [Art panels](#art-panels) |
 | `ScrollView()` | Scrolls what's inside it with the wheel or a draggable bar. Give it a height, or it grows to fit |
 | `ListView<T>(items, row, selected, onSelect)` | A scrolling list of rows you can hover and pick |
@@ -120,8 +122,7 @@ Modifiers wrap a view, so their order usually matters.
 | `.Id(key)` | Names a view among its siblings, and lets a test or script [find it on screen](testing.md#finding-a-view) |
 | `.OnClick(action)` | Runs on a left click |
 | `.Tooltip(view)` | Shows a view near the cursor after a short hover |
-| `.Draggable(payload, preview)`, `.DropTarget<T>(onDrop, canDrop)` | Lets the mouse carry a value from one view to another |
-| `.Draggable(start => payload, payload => preview)` | Chooses what to carry at the press, from the button and the Shift, Control and Alt keys held (`DragStart`), or null not to drag. On a Mac, Cmd counts as Control, since Ctrl with a click means a right-click there |
+| `.Draggable(payload, preview)`, `.DropTarget<T>(onDrop, canDrop)` | Lets the mouse carry a value from one view to another. See [The mouse](#the-mouse) |
 | `.IgnoresPointer()` | Lets the mouse through, like CSS's `pointer-events: none` |
 | `.OnSlide(fraction => ..., inset)` | Follows the left button held on the view, with how far across it the cursor is, for [controls of your own](#controls-of-your-own) |
 | `.Semantics(role, label, value, isChecked)` | Says what a view of your own means, so tests [read it like a built-in control](testing.md#reading-controls) |
@@ -139,9 +140,9 @@ Five modifiers written next to each other make one box, in any order, as in CSS:
 | `.Background(c).Padding(12f)` | Padding comes after, so it stays outside the background |
 | `.Background(c).Padding(1f).CornerRadius(8f)` | Padding ends the box, so that background stays square |
 
-`Background`, `Border`, `CornerRadius`, `Opacity` and `Margin` are the five. `Padding` and
-`Frame` go by order and end the box. Gaps are the `Spacing` on a stack and the gaps on a
-`Grid`.
+`Background`, `Border`, `CornerRadius`, `Opacity` and `Margin` are the five.
+`Padding` and `Frame` go by order and end the box.
+Gaps between children are the `Spacing` on a stack and the gaps on a `Grid`.
 
 ## Colors
 
@@ -155,18 +156,17 @@ Color.Oklch(0.72f, 0.12f, 210f);    // lightness 0 to 1, chroma 0 to about 0.4, 
 Color.White with { A = 0.5f };      // change just the opacity
 ```
 
-Oklch is the best one for building a palette, because colors with the same lightness
-look equally bright. A color too vivid for a screen gets clipped.
+Oklch is the best one for building a palette, because colours with the same lightness look equally bright.
 
-`Color` is for interfaces. 3D colors and lights stay as `Vector3`, because they're
-linear and a bright light can go well past 1.
+`Color` is for interfaces.
+3D colours and lights stay as `Vector3`, because they're linear and a bright light can go well past 1.
 
 ## Themes
 
-The built-in elements take their look from a `Theme`: its colours, corners, shadows, text
-styles and control sizes. `Theme.Dark` is the default and `Theme.Light` is the other. Both
-are neutral greys, so they fit most games. Change what you need with `with` and put it on
-any view, and everything inside takes it:
+The built-in views take their look from a `Theme`: its colours, corners, shadows, text styles and control sizes.
+`Theme.Dark` is the default and `Theme.Light` is the other.
+Both are neutral greys, so they fit most games.
+Change what you need with `with` and put it on any view, and everything inside takes it:
 
 ```csharp
 var theme = Theme.Dark with
@@ -191,21 +191,16 @@ The colours are in `theme.Colors`, and the shadows in `theme.Shadows`:
 | `Border`, `Input`, `Ring` | Lines between things, the edge of a field, and the focus highlight's edge and glow |
 | `Scrim` | Laid over the game behind a dialog |
 
-Your own views can use the same colours through a `Tone`, so they change with the theme:
-`.Foreground(Tone.Muted)` is the theme's `Colors.MutedForeground`. Corners are `RadiusSmall` (4),
-`Radius` (6) and `RadiusLarge` (10).
+Your own views can use the same colours through a `Tone`, so they change with the theme: `.Foreground(Tone.Muted)` is the theme's `Colors.MutedForeground`.
+Corners are `RadiusSmall` (4), `Radius` (6) and `RadiusLarge` (10).
 
-`.Disabled()` and `.ControlSize(...)` also reach everything inside them. A control turned off
-fades and ignores the mouse, and `ControlSize.Small`, `Regular` and `Large` set how tall
-controls are, their padding and their text size, from the theme's `Small`, `Regular` and
-`Large` metrics. The theme also holds the sounds the controls make, in `Sounds`; see
-[Sounds](#sounds). `Focus` says how the focused control shows: `FocusLook.Highlight`, the
-default, or `FocusLook.Ring`; see [Focus](#focus-the-keyboard-and-the-gamepad).
+`ControlSize.Small`, `Regular` and `Large` set how tall controls are, their padding and their text size, from the theme's `Small`, `Regular` and `Large` metrics.
+The theme also holds the sounds the controls make, in `Sounds`; see [Sounds](#sounds).
+`Focus` says how the focused control shows: `FocusLook.Highlight`, the default, or `FocusLook.Ring`; see [Focus](#focus-the-keyboard-and-the-gamepad).
 
 ### Text styles
 
-`.TextStyle(...)` sets text's size and weight by what it is, as SwiftUI does, from the
-theme's `Typography`:
+`.TextStyle(...)` sets text's size and weight by what it is, as SwiftUI does, from the theme's `Typography`:
 
 | Style | Size | Weight |
 | --- | --- | --- |
@@ -224,8 +219,8 @@ Change one with `Theme.Dark with { Typography = Typography.Default with { Title 
 
 ### Gradients
 
-`.Background(...)` and a shape's `.Fill(...)` take a `Paint`, which is a colour or a
-gradient. A colour turns into a `Paint` by itself.
+`.Background(...)` and a shape's `.Fill(...)` take a `Paint`, which is a colour or a gradient.
+A colour turns into a `Paint` by itself.
 
 ```csharp
 Paint.Linear(top, bottom);                                       // top to bottom
@@ -238,15 +233,14 @@ Gradients mix in sRGB, as CSS does, and fade into a clear colour without turning
 
 ### Shadows
 
-`.Shadow(ShadowSize.Small)`, `Medium` and `Large` cast the theme's shadows. For one of your
-own, give its colour, blur and offset: `.Shadow(Color.Black with { A = 0.4f }, blur: 16f, y: 6f)`.
+`.Shadow(ShadowSize.Small)`, `Medium` and `Large` cast the theme's shadows.
+For one of your own, give its colour, blur and offset: `.Shadow(Color.Black with { A = 0.4f }, blur: 16f, y: 6f)`.
 A shadow follows the box's corners and isn't seen through a see-through background.
 
 ### Shapes
 
-Shapes fill the space they're offered, so give one a size with `.Frame(...)` or let a stack
-stretch it. A shape takes the text colour around it unless it's given `.Fill(paint)`, and
-`.Stroke(color, width)` draws its outline inside the edge:
+Shapes fill the space they're offered, so give one a size with `.Frame(...)` or let a stack stretch it.
+A shape takes the text colour around it unless it's given `.Fill(paint)`, and `.Stroke(color, width)` draws its outline inside the edge:
 
 ```csharp
 new Circle().Fill(Color.Hex("#22C55E")).Frame(width: 10f, height: 10f);
@@ -254,17 +248,16 @@ new RoundedRectangle(8f).Stroke(Color.White, 2f).Frame(width: 120f, height: 40f)
 new Arc(Start: 0f, Sweep: cooldown, Thickness: 3f).Frame(width: 32f, height: 32f);
 ```
 
-An `Arc` runs clockwise from the top. Its start and sweep are fractions of a turn, so
-`new Arc(0f, 0.25f)` is the top right quarter. Its ends are round. With `FlatEnds` they're
-cut straight towards the middle, so arcs side by side make the slices of a wheel; keep each
-under half a turn.
+An `Arc` runs clockwise from the top.
+Its start and sweep are fractions of a turn, so `new Arc(0f, 0.25f)` is the top right quarter.
+Its ends are round.
+With `FlatEnds` they're cut straight towards the middle, so arcs side by side make the slices of a wheel; keep each under half a turn.
 
 ### Canvas
 
-Use `Canvas` to draw graphics in a view, such as a graph or the connections in a skill tree.
-Its callback reads the arranged `Size` and draws with coordinates relative to the top left
-of the canvas. It supports lines, polylines, filled rectangles and circles, images and text.
-The canvas clips to its frame and follows its inherited opacity and scale.
+Use `Canvas` to draw graphics of your own in a view, such as a graph or the connections in a skill tree.
+Its callback reads the arranged `Size` and draws with coordinates from the top left of the canvas.
+It can draw lines, polylines, filled rectangles and circles, images and text, clipped to its frame.
 
 ```csharp
 new Canvas(static draw =>
@@ -275,18 +268,16 @@ new Canvas(static draw =>
 }).Frame(200f, 100f)
 ```
 
-Draw commands share the interface's `OverlayQuad.MaxPerFrame` budget of 8,192 quads.
-Each segment, filled shape, image or glyph costs one quad. Pass existing points as a span
-and reuse callbacks to avoid allocations from game code. The Storybook's Canvas page has
-a line graph and a skill tree.
+The whole interface can draw 8,192 pieces a frame, and each line segment, filled shape, image or character in a canvas is one of them.
+To avoid allocating, pass points you already have as a span and keep the callback in a field or make it `static`.
+The Storybook's Canvas page has a line graph and a skill tree.
 
 ![The Canvas page showing a line graph and skill tree](media/ui-canvas.webp)
 
 ### Art panels
 
-A game's panels are often pictures: a leather card with rivets, a stone frame round a dialog,
-a bevelled button. Give the theme those pictures in `Panels`, and cards, popups and buttons
-are drawn on them in place of their boxes:
+A game's panels are often pictures: a leather card with rivets, a stone frame round a dialog, a bevelled button.
+Give the theme those pictures in `Panels`, and cards, popups and buttons are drawn on them instead of their boxes:
 
 ```csharp
 var theme = Theme.Dark with
@@ -300,19 +291,17 @@ var theme = Theme.Dark with
 };
 ```
 
-Each picture is drawn as a 9-slice, so one small image fits a panel of any size. The second
-argument says how far in from each edge the corners reach, in the image's pixels: the corners
-keep their size, the edges stretch along, and the middle stretches both ways. `Scale` draws
-the corners bigger or smaller, for art made at another size. Corners too big for a small
-panel shrink together, and then the middle goes.
+Each picture is drawn as a 9-slice, so one small image fits a panel of any size.
+The second argument says how far in from each edge the corners reach, in the image's pixels: the corners keep their size, the edges stretch along, and the middle stretches both ways.
+`Scale` draws the corners bigger or smaller, for art made at another size.
 
-`Card` is behind every `Card`. `Popup` is behind dialogs, sheets, popovers, menus and toasts.
-`Button` is behind the filled buttons, `Default`, `Secondary` and `Destructive`; outline,
-ghost, link and menu buttons keep their look. Art is drawn in its own colours, but a
-`Tinted` picture takes the colour the box would have had, so one pale button picture makes
-the primary, secondary and destructive buttons, and they lighten and darken under the pointer
-as the boxes do. Leave a panel null to keep its box. `ThemePanels.None`, the default, keeps
-them all.
+`Card` is behind every `Card`.
+`Popup` is behind dialogs, sheets, popovers, menus and toasts.
+`Button` is behind the filled buttons, `Default`, `Secondary` and `Destructive`; outline, ghost, link and menu buttons keep their look.
+Art is drawn in its own colours, but a `Tinted` picture takes the colour the box would have had.
+So one pale button picture makes the primary, secondary and destructive buttons, and they lighten and darken under the pointer as boxes do.
+Leave a panel null to keep its box.
+`ThemePanels.None`, the default, keeps them all.
 
 Any `Image` can be drawn the same way, without a theme:
 
@@ -326,9 +315,9 @@ A sliced image fills the room it's offered instead of keeping its own shape.
 
 ## Controls
 
-The controls show the value they're given and tell you when the player changes it, as
-React's controlled inputs do. Keep the value in your game, pass it in, and store what
-`OnChange` hands back. The change runs on the next tick, just before `Update`, like a click:
+Controls show the value you give them and tell you when the player changes it, like React's controlled inputs.
+Keep the value in your game, pass it in, and store what `OnChange` hands back.
+The change runs on the next tick, just before `Update`, like a click:
 
 ```csharp
 new VStack(HorizontalAlignment.Leading, 12f)
@@ -341,9 +330,8 @@ new VStack(HorizontalAlignment.Leading, 12f)
 }
 ```
 
-A control without an `OnChange` only shows its value. Every control fades and ignores the
-pointer when it's `Disabled` or inside `.Disabled()`, and follows the `.ControlSize(...)`
-around it.
+A control without an `OnChange` only shows its value.
+Every control fades and ignores the pointer when it's `Disabled` or inside `.Disabled()`, and follows the `.ControlSize(...)` around it.
 
 | Control | Choices |
 | --- | --- |
@@ -358,8 +346,7 @@ around it.
 ![Button styles, toggles, sliders and pickers in the storybook](media/ui-controls.webp)
 
 A `Button` without a `Style` is the main action, filled with the theme's primary colour.
-It used to be a quiet grey, so give the buttons beside the main one `ButtonStyle.Secondary`
-or `Outline`:
+Give the buttons beside it `ButtonStyle.Secondary` or `Outline`:
 
 ![The Crafting example's Craft button, grey before and filled with the primary colour after](media/ui-button-default.webp)
 
@@ -374,34 +361,29 @@ new KeyBinder("Jump", actions.Jump, binding => actions.Jump = binding) { Default
 new RadialMenu("Quick items", [new RadialItem("Potion", Drink) { Icon = IconName.Circle }, new RadialItem("Torch", Light)]),
 ```
 
-The arrow picker is the console settings row: left and right step through the choices and go
-round at the ends.
+The arrow picker is the console settings row: left and right step through the choices and go round at the ends.
 
-A `HoldButton` fills a ring while the mouse, a finger, Enter, Space or South is held on it, and
-acts once it's full, playing the `Confirm` sound. Let go early and it empties. It's for actions
-that are hard to undo, such as deleting a save or skipping a cutscene, where a stray click or
-press shouldn't count.
+A `HoldButton` fills a ring while the mouse, a finger, Enter, Space or South is held on it, and acts once it's full.
+Let go early and it empties.
+Use it for actions that are hard to undo, such as deleting a save or skipping a cutscene, where a stray press shouldn't count.
 
-A `KeyBinder` is one row of a controls screen. A click, Enter or South sets it listening, and the
-next key or mouse button (or gamepad button, with `Device = InputDevice.Gamepad`) goes to
-`OnBind` on the next tick, without reaching the game or moving focus. A press from the other
-device is ignored, and Escape stops listening and changes nothing. With a `Default`, a Reset
-button shows while the binding is something else. `Clash` is yours to work out, from your other
-bindings, and shows as a warning beside it.
+A `KeyBinder` is one row of a controls screen.
+A click, Enter or South sets it listening, and the next key or mouse button (or gamepad button, with `Device = InputDevice.Gamepad`) goes to `OnBind` on the next tick, without reaching the game.
+Escape stops listening and changes nothing.
+With a `Default`, a Reset button shows while the binding is something else.
+`Clash` is for you to work out from your other bindings, and shows as a warning beside it.
 
-A `RadialMenu` is a wheel of choices with the first at the top. The mouse aims at the slice it's
-over, and the hole in the middle aims at nothing. The left stick aims along the way it's pushed
-and keeps its aim when it springs back. Left and right step round, and a click, Enter or South
-picks the slice aimed at, running its `Action` on the next tick. It takes focus as it appears,
-so show it in a popup or while a button is held, and the stick steers it at once. Set
-`TakeFocus = false` for a wheel that sits among other controls.
+A `RadialMenu` is a wheel of choices with the first at the top.
+The mouse aims at the slice it's over, and the left stick aims the way it's pushed and keeps its aim when it springs back.
+Left and right step round, and a click, Enter or South picks the slice aimed at, running its `Action` on the next tick.
+It takes focus as it appears, so show it in a popup or while a button is held.
+Set `TakeFocus = false` for a wheel that sits among other controls.
 
 ![Arrow pickers, hold buttons, key binders and a radial menu in the storybook](media/ui-game-controls.webp)
 
 ### Controls of your own
 
-`.OnSlide(...)` and `.Semantics(...)` are what the built-in controls are made with. A
-volume knob or a colour wheel can use them too:
+The built-in controls are made with `.OnSlide(...)` and `.Semantics(...)`, and a volume knob or a colour wheel of your own can use them too:
 
 ```csharp
 new Knob(level)
@@ -409,18 +391,15 @@ new Knob(level)
     .Semantics(UiRole.Slider, "Level", UiSemantics.Number(level));
 ```
 
-`OnSlide` hands over how far across the view the cursor is, from 0 to 1, once a tick for
-as long as the left button stays down. `inset` keeps that much of each end out of the
-range, for a thumb whose middle stops short of the edge.
+`OnSlide` hands over how far across the view the cursor is, from 0 to 1, once a tick for as long as the left button stays down.
+`inset` keeps that much of each end out of the range, for a thumb whose middle stops short of the edge.
 
 ## Focus, the keyboard and the gamepad
 
-Every built-in control can take focus, so a menu works without a mouse. The focused control
-is highlighted: a soft glow and a fill behind it, with a thin edge, that slides from one
-control to the next as focus moves. It only slides within one screen or one popup: a popup
-that opens takes the highlight where it is, and with `.Animations(false)` it jumps. A theme
-with `Focus = FocusLook.Ring` shows a thin ring a little outside the control instead, as a web
-page does. Here's what moves focus:
+Every built-in control can take focus, so a menu works without a mouse.
+The focused control is highlighted with a soft glow, and the highlight slides from one control to the next as focus moves.
+A theme with `Focus = FocusLook.Ring` shows a thin ring round the control instead, as a web page does.
+Here's what moves focus:
 
 | Input | What it does |
 | --- | --- |
@@ -429,22 +408,18 @@ page does. Here's what moves focus:
 | Enter, Space, the gamepad's South button | Presses the focused control |
 | Escape, the gamepad's East button | Leaves a text field |
 
-Held, the d-pad and the stick move once, then after a short wait again and again. A control
-that's turned off, hidden or gone is passed by, and when the focused one goes, focus lets go.
-A click anywhere but a text field lets go too, and the highlight stays hidden while the mouse
-is in use: the first arrow after a click only shows it again.
+A control that's turned off, hidden or gone is skipped.
+A click anywhere but a text field clears focus, and the highlight stays hidden while the mouse is in use.
 
 ![Focus on a level button, passing the locked one by, and typing into a secure field](media/ui-focus-and-text-fields.webp)
 
-Keys and buttons the interface uses are taken from the game. While a control has focus,
-`input.Pressed(Key.Enter)` stays false for the press that pressed it, and the game sees no part of
-it, not even the release. The same goes for the gamepad's buttons, and the left stick reads as
-centred while it steers. With nothing focused, every key and button goes to the game, so a game
-with no interface on screen sees all its input as before.
+Keys and buttons the interface uses are taken from the game.
+While a control has focus, `input.Pressed(Key.Enter)` stays false for the press that pressed it, and the game sees no part of it, not even the release.
+The same goes for gamepad buttons, and the left stick reads as centred while it steers.
+With nothing focused, every key and button goes to the game.
 
-`.DefaultFocus()` gives focus to the first control inside it as soon as it appears, with the
-highlight hidden. A main menu wants that, so the gamepad's South button starts the game from the
-start. With nothing focused, the arrows come back to it:
+`.DefaultFocus()` gives focus to the first control inside it as soon as it appears.
+A main menu wants that, so the gamepad's South button starts the game straight away:
 
 ```csharp
 new VStack(Spacing: 12f)
@@ -455,13 +430,12 @@ new VStack(Spacing: 12f)
 }.DefaultFocus()
 ```
 
-Without one, Tab still starts on the first control, and the arrows stay with the game until
-something has focus.
+Without one, Tab still starts on the first control, and the arrows stay with the game until something has focus.
 
-`.Focusable(...)` makes a view of your own a stop. It takes what Enter does and, for a
-control with a value, what left and right do, as -1 or 1. Leave the first out to press the
-click inside the view. A focusable view holds whatever can take focus inside it, so a
-stepper's two buttons are one stop:
+`.Focusable(...)` makes a view of your own a focus stop.
+It takes what Enter does and, for a control with a value, what left and right do, as -1 or 1.
+Leave the first out to press the click inside the view.
+A focusable view holds whatever can take focus inside it, so a stepper's two buttons are one stop:
 
 ```csharp
 new Card(chest)
@@ -471,10 +445,9 @@ new Card(chest)
 
 A focused control inside a `ScrollView` is scrolled into view.
 
-A game's menu usually comes round: down from the last row goes to the first. Put
-`.FocusWraps()` on it, and the arrows that would leave it go round to the far end instead,
-even with other controls beyond it. Tab already comes round, so it isn't changed. With
-`ButtonStyle.Menu` rows it looks like a main menu or a pause menu:
+A game's menu usually wraps round: down from the last row goes to the first.
+Put `.FocusWraps()` on it, and arrows that would leave it go round to the far end instead.
+With `ButtonStyle.Menu` rows it looks like a main menu or a pause menu:
 
 ```csharp
 new VStack(Spacing: 2f)
@@ -488,15 +461,13 @@ new VStack(Spacing: 2f)
 .Frame(width: 260f)
 ```
 
-In tests, `run.FocusMarker` is where the highlight was last drawn, or null when it's hidden,
-and `run.Animating` stays true while it slides.
+In tests, `run.FocusMarker` is where the highlight was last drawn, or null when it's hidden, and `run.Animating` stays true while it slides.
 
 ### Button prompts
 
-A hint such as "Press E to open" should show the button in the player's hand. `ActionPrompt`
-reads it from your [bindings](input.md#bindings): the first key or mouse binding while the
-player uses the keyboard and mouse, and the first gamepad binding once they pick up a pad. It
-switches as soon as they do, and after a rebind it shows the new key:
+A hint such as "Press E to open" should show the button in the player's hand.
+`ActionPrompt` reads it from your [bindings](input.md#bindings): the first key or mouse binding while the player uses the keyboard and mouse, and the first gamepad binding once they pick up a pad.
+It switches as soon as they do, and after a rebind it shows the new key:
 
 ```csharp
 new HStack(Spacing: 24f)
@@ -506,12 +477,10 @@ new HStack(Spacing: 24f)
 }
 ```
 
-A key is drawn as a keycap with the short name keyboards print, such as Esc, Shift or PgUp, and
-the arrows as arrows. A mouse button is a mouse with that button filled in. A gamepad button is
-drawn the way its pad marks it: coloured A, B, X and Y on an Xbox pad, the four shapes on a
-PlayStation one, and on a Nintendo pad B at the bottom and A on the right. A pad whose name
-gives nothing away gets plain letters. A binding of several keys, such as `Keys.WASD`, shows each
-of them. On a touch screen `ActionPrompt` shows nothing, as there's no button to point at.
+A key is drawn as a keycap with the short name keyboards print, such as Esc, Shift or PgUp.
+A mouse button is a mouse with that button filled in.
+A gamepad button is drawn the way its pad marks it: coloured A, B, X and Y on an Xbox pad, the four shapes on a PlayStation one, and on a Nintendo pad B at the bottom and A on the right.
+On a touch screen `ActionPrompt` shows nothing, as there's no button to point at.
 
 `ButtonPrompt` draws one binding, whatever the device, for a key list or a tutorial.
 `Family` draws it for a given pad instead of the one plugged in:
@@ -520,17 +489,17 @@ of them. On a touch screen `ActionPrompt` shows nothing, as there's no button to
 new ButtonPrompt(GamepadButton.South) { Family = GamepadFamily.PlayStation }
 ```
 
-Both take the text's size, so `.FontSize(24f)` makes them bigger. Each key or button reads in
-tests as a `UiRole.Prompt` element, with its name as the label and its device as the value,
-such as `Cross (PlayStation)` or `Esc (Keyboard)`. Views of your own can read
-`Environment.Device` and `Environment.Gamepad` to change with the player too.
+Both take the text's size, so `.FontSize(24f)` makes them bigger.
+In tests each key or button reads as a `UiRole.Prompt` element, with its name as the label and its device as the value, such as `Cross (PlayStation)`.
+Views of your own can read `Environment.Device` and `Environment.Gamepad` to change with the player too.
 
 ![Button prompts for each family of pad, and keys and the mouse](media/ui-prompts.webp)
 
 ## Text fields
 
-`TextField` starts as a single line of editable text. It's a control like the others: give it the text
-and store what `OnChange` hands back. The prompt shows in a muted colour while it's empty.
+`TextField` is a line of editable text.
+It's a control like the others: give it the text and store what `OnChange` hands back.
+The prompt shows in a muted colour while it's empty.
 `SecureField` shows a dot for each character and won't copy or cut:
 
 ```csharp
@@ -541,24 +510,22 @@ new SecureField("Password", login.Password, password => login.Password = passwor
 },
 ```
 
-A click or Tab focuses a field, and a click places the caret. A focused field takes every key
-except the modifiers and F1 to F25, so typing a W doesn't walk the player. Tab, Up, Down, Enter
-and Escape leave it, and Enter calls `OnSubmit` first. Inside the field:
+A click or Tab focuses a field.
+A focused field takes every key except the modifiers and the function keys, so typing a W doesn't walk the player.
+Tab, Up, Down, Enter and Escape leave it, and Enter calls `OnSubmit` first.
+Inside the field:
 
 | Keys | What they do |
 | --- | --- |
 | Left, Right, Home, End | Move the caret. With Ctrl (Command on a Mac) Left and Right go a word at a time |
 | Shift with any of those | Selects |
 | Backspace, Delete | Delete a character, the selection, or with Ctrl (Command) a word |
-| Ctrl+A, C, X, V (Command on a Mac) | Select all, copy, cut and paste. A paste into a single-line field becomes one line |
+| Ctrl+A, C, X, V (Command on a Mac) | Select all, copy, cut and paste |
 
-`OnChange` runs once a tick at most, with the text as it ends up, however many keys came in.
-Characters below a space are dropped. A field that's `Disabled`, or inside `.Disabled()`,
-fades and can't be focused.
+`OnChange` runs at most once a tick, with the text as it ends up.
 
-Set `Lines` to two or more for notes or descriptions. Text wraps to the field width and
-the field scrolls to keep the caret visible. Enter inserts a newline, Up and Down move
-between visible rows, and Shift extends the selection. Pasting keeps line breaks.
+Set `Lines` to two or more for notes or descriptions.
+Text wraps to the field's width, Enter starts a new line, and Up and Down move between rows.
 
 ```csharp
 new TextField("Notes", notes, value => notes = value) { Lines = 4 }
@@ -566,9 +533,9 @@ new TextField("Notes", notes, value => notes = value) { Lines = 4 }
 
 ## Popups
 
-Menus, popovers, sheets, alerts and confirmation dialogs open over everything else. Each is
-declared on the view it belongs to, so it reads the state round it and takes its theme. Keep
-whether it's open in your game, as with a control's value, and set it back when it closes:
+Menus, popovers, sheets, alerts and confirmation dialogs open over everything else.
+Each is declared on the view it belongs to, so it reads the state round it and takes its theme.
+Keep whether it's open in your game, as with a control's value, and set it back when it closes:
 
 ```csharp
 new Button("Delete save", () => asking = true) { Style = ButtonStyle.Destructive }
@@ -591,19 +558,17 @@ new Button("Delete save", () => asking = true) { Style = ButtonStyle.Destructive
 | `.Alert(open, onDismiss, dialog)` | A question in the middle of the screen, with its buttons in a row | Only its buttons. Escape and East press Cancel, or the only button |
 | `.ConfirmationDialog(open, onDismiss, dialog)` | A choice of actions at the bottom of the screen, one under the other, with Cancel apart | Its buttons, and a click outside, Escape and East press Cancel |
 
-A `MenuItem` has an `Icon`, a `Shortcut` shown at its trailing edge (the game still handles the
-key), and can be `Destructive`, `Disabled` or `Checked`. `MenuItem.Divider` draws a line between
-groups. A `DialogButton` is `Default`, `Cancel` or `Destructive`, and an alert with no buttons has
-an OK. Picking a row or a button runs its action and then `onDismiss`, on the tick like a click.
+A `MenuItem` has an `Icon`, a `Shortcut` shown at its trailing edge (the game still handles the key), and can be `Destructive`, `Disabled` or `Checked`.
+`MenuItem.Divider` draws a line between groups.
+A `DialogButton` is `Default`, `Cancel` or `Destructive`, and an alert with no buttons has an OK.
+Picking a row or a button runs its action and then `onDismiss`, on the next tick like a click.
 
-While a popup is open, it takes the pointer: a click outside it closes it, or does nothing for an
-alert, and never reaches what's under it. Tab, the arrows and the d-pad stay inside it. It opens
-with focus on its `.DefaultFocus()`, the checked row of a menu, or a dialog's last ordinary button
-(Cancel when the only other one is destructive), and when it closes, focus goes back to the
-control that opened it.
+While a popup is open, it takes the pointer: a click outside it closes it, or does nothing for an alert, and never reaches what's under it.
+Tab, the arrows and the d-pad stay inside it.
+When it closes, focus goes back to the control that opened it.
 
-Toasts are short notes in the bottom corner that leave on their own. Make one `Toasts`, put it on
-the root of the interface, and show a toast from anywhere in the game:
+Toasts are short notes in the bottom corner that leave on their own.
+Make one `Toasts`, put it on the root of the interface, and show a toast from anywhere in the game:
 
 ```csharp
 var toasts = new Toasts();
@@ -614,35 +579,23 @@ void Saved(int slot) => toasts.Show(new Toast("Game saved", $"Slot {slot}") { Ic
 ```
 
 Each shows for four seconds, or the seconds you pass, and a click or tap takes it away sooner.
-`MaxShown`, three by default, is how many show at once, and another one lets the oldest go.
-Toasts don't take the pointer or focus, so the game under them keeps working. Their time only runs
-while the interface updates.
+`MaxShown`, three by default, is how many show at once.
+Toasts don't take the pointer or focus, so the game under them keeps working.
 
-Tests find popups in `run.Elements` like any control: a menu's rows have `UiRole.MenuItem`, a
-dialog `UiRole.Dialog` with its message as its `Value`, and a toast `UiRole.Toast`. A `Menu` is
-`Checked` while it's open.
+Tests find popups in `run.Elements` like any control: a menu's rows have `UiRole.MenuItem`, a dialog `UiRole.Dialog` with its message as its `Value`, and a toast `UiRole.Toast`.
+A `Menu` is `Checked` while it's open.
 
 ![The storybook's menu, open under its button](media/ui-popups.webp)
 
 ## The storybook
 
-The [Storybook example](../examples/Storybook) shows every element on its own and in its
-variations, in each theme. Run it to see what's there, or with `--story badges --theme light`
-to open one page. The `buttons`, `toggles`, `sliders`, `steppers`, `pickers`, `progress`
-and `gauges` stories keep their values, so you can try each control, and `text-fields` and
-`focus` show typing and moving with the keys. The `focus` and `typing` input scripts play
-those for a shot, with `--story focus --script focus`. The `touch` story and script show taps,
-long presses and flings. The `menus`, `dialogs`, `sheets` and `toasts` stories have every popup,
-and the `menu`, `context`, `alert`, `confirm`, `sheet`, `popover` and `toasts` scripts open them.
-The `layers`, `grids`, `flows` and `lazy-lists` stories show the [layout](#layout) views, and
-`cards`, `forms`, `tabs` and `navigation` show the [containers](#containers). The `animation`
-story shows what moves, and has a switch that turns it off. `--theme textured` and the
-Textured switch use a theme drawn from [art panels](#art-panels), painted in code, which the
-`art-panels` story and its `rest` script show. The showcases, `title-screen`,
-`loading-screen`, `settings`, `inventory`, `main-menu`, `hud` and `character-creator`, are
-whole screens a game would have, built only from these elements, and each one works. The
-title screen goes on to the main menu at the first press, even a click on the storybook's own
-list, so pick it again to see it again.
+The [Storybook example](../examples/Storybook) shows every view on its own and in its variations, in each theme.
+Run it to see what's there, or open one page with `--story badges --theme light`.
+The control stories keep their values, so you can try each control.
+Some stories have an input script that plays them for a shot, such as `--story focus --script focus`.
+`--theme textured` uses a theme drawn from [art panels](#art-panels).
+
+The showcases, `title-screen`, `loading-screen`, `settings`, `inventory`, `main-menu`, `hud` and `character-creator`, are whole screens a game would have, built only from these views, and each one works.
 
 ![The storybook's shapes page in the dark theme](media/storybook.webp)
 
@@ -654,13 +607,11 @@ The settings screen uses arrow pickers, key binders on its Controls tab, and a h
 
 ![The settings showcase's Controls tab with key binders, beside its Video tab](media/showcase-settings-tabs.webp)
 
-The main menu sits on a dusk sky over hills, with menu choices in a column that wraps and the
-title dropping in:
+The main menu sits on a dusk sky over hills, with menu choices in a column that wraps and the title dropping in:
 
 ![The main menu showcase before, with filled buttons on a plain gradient, and after, on a starry dusk sky with menu-style choices](media/showcase-main-menu.webp)
 
-The heads-up display has bars whose losses trail, gold that counts up, a compass, a minimap,
-subtitles and an achievement when the chest is opened:
+The heads-up display has bars whose losses trail, gold that counts up, a compass, a minimap, subtitles and an achievement when the chest is opened:
 
 ![The heads-up display showcase before, with bars, a quest and a hotbar, and after, adding a compass, a minimap, gold and a subtitle](media/showcase-hud.webp)
 
@@ -674,28 +625,25 @@ Layout works like SwiftUI's, and does what flexbox does:
 2. The child picks its own size. The parent has to accept the answer.
 3. The parent places the child, using its alignment.
 
-Stacks share their space out starting with the least flexible child, and spacers go
-last. When there's room for every child at its ideal size, each gets at least that, so
-nothing wraps in a row that fits it. To make something grow like `flex-grow`, give it
-`.Frame(maxWidth: UiExtensions.Infinity)`. To pin something to a corner, wrap it in a
-frame that fills the screen, as `MyColony` does above. The top of the tree is centered
-otherwise.
+Stacks share their space out starting with the least flexible child, and spacers go last.
+When there's room for every child at its ideal size, each gets at least that, so nothing wraps in a row that fits.
+To make something grow like `flex-grow`, give it `.Frame(maxWidth: UiExtensions.Infinity)`.
+To pin something to a corner, wrap it in a frame that fills the screen, as `MyColony` does above.
+Otherwise the top of the tree is centred.
 
 ![Overlays, offsets, hiding, grids, flow stacks, views that fit and a lazy list in the storybook](media/ui-layout.webp)
 
-When a row is short of room, `.LayoutPriority(1f)` on one child makes the stack serve it
-first. The stack keeps back only what the others can't do without, so the name you'd rather
-not wrap gets its line and the rest wrap round it.
+When a row is short of room, `.LayoutPriority(1f)` on one child makes the stack serve it first, so the name you'd rather not wrap gets its line and the rest wrap round it.
 
-`.Hidden()` keeps a view's room, so nothing moves when it comes back. To take the room away
-too, leave the view out with `null`, which a stack skips.
+`.Hidden()` keeps a view's room, so nothing moves when it comes back.
+To take the room away too, leave the view out with `null`, which a stack skips.
 
 ### Grids
 
-A `Grid` of `GridRow`s lines its columns up, as a settings screen does with its labels. Each
-column is as wide as its widest cell. A column with a cell that stretches, such as a
-`Slider`, takes the room left over, and when there isn't enough room every column shrinks
-alike. A child that isn't a row, such as a `Divider`, spans every column.
+A `Grid` of `GridRow`s lines its columns up, as a settings screen does with its labels.
+Each column is as wide as its widest cell.
+A column with a cell that stretches, such as a `Slider`, takes the room left over.
+A child that isn't a row, such as a `Divider`, spans every column.
 
 ```csharp
 new Grid(ColumnGap: 16f, RowGap: 12f)
@@ -706,22 +654,20 @@ new Grid(ColumnGap: 16f, RowGap: 12f)
 }
 ```
 
-Give `Columns` and no rows for equal columns, filled left to right and then down, as an
-inventory is. A `null` child leaves its cell empty. A row is as tall as its tallest cell.
+Give `Columns` and no rows for equal columns, filled left to right and then down, as an inventory is.
+A `null` child leaves its cell empty.
 
 ### Flows and views that fit
 
-A `FlowStack` puts its children in a row and starts a new line when the next one doesn't
-fit, for tags, chips and keywords. Its `Alignment` sets where each line sits.
+A `FlowStack` puts its children in a row and starts a new line when the next one doesn't fit, for tags, chips and keywords.
+Its `Alignment` sets where each line sits.
 
-A `ViewThatFits` shows the first of its children that fits the room it's offered, so a label
-can shorten to a word and then to an icon as its room shrinks. `new ViewThatFits(Axis.Horizontal)`
-only checks the width. Only the child shown takes focus, and tests see only it.
+A `ViewThatFits` shows the first of its children that fits the room it's offered, so a label can shorten to a word and then to an icon as its room shrinks.
+`new ViewThatFits(Axis.Horizontal)` only checks the width.
 
 ### Lazy lists
 
-A `LazyVStack` in a `ScrollView` makes only the rows near the screen, so a leaderboard of
-10,000 players costs what a short one does:
+A `LazyVStack` in a `ScrollView` makes only the rows near the screen, so a leaderboard of 10,000 players costs what a short one does:
 
 ```csharp
 new ScrollView
@@ -730,19 +676,16 @@ new ScrollView
 }.Frame(height: 300f)
 ```
 
-Every row is `RowHeight` tall, so the stack knows its length without making them. It keeps
-a screen's worth of rows made above and below what shows, so scrolling and moving focus
-find their rows ready. Items name their rows, so they should differ from each other. Hand it
-a new list when the items change, since a list changed in place looks the same as the last.
+Every row is `RowHeight` tall, so the stack knows its length without making them.
+Items name their rows, so they should differ from each other.
+Hand it a new list when the items change, since a list changed in place looks the same as the last.
 Outside a scroll view it makes every row.
 
 ### Pan and zoom
 
-Wrap a diagram, map or tree in `PanZoom` and give the viewport a frame. The middle mouse
-button pans and the wheel zooms around the pointer. Keep the `PanZoomState` to read or
-set the pan and zoom from game code. The state bounds the zoom and measures pan from the
-viewport's top-left corner. Children are laid out at their natural size and clipped to the
-viewport after the transform.
+Wrap a diagram, map or tree in `PanZoom` and give it a frame.
+The middle mouse button pans and the wheel zooms round the pointer.
+Keep the `PanZoomState` to read or set the pan and zoom from game code.
 
 ```csharp
 new PanZoom(graph.Frame(1200f, 800f), state).Frame(500f, 300f)
@@ -750,15 +693,14 @@ new PanZoom(graph.Frame(1200f, 800f), state).Frame(500f, 300f)
 
 ## Containers
 
-Containers hold other views and give them a shape a game screen often needs. You fill each
-one with collection syntax, as you would a stack, and `null` leaves a spot empty.
+Containers hold other views and give them a shape a game screen often needs.
+You fill each one with collection syntax, as you would a stack, and `null` leaves a spot empty.
 
 ![A card, a form with a disclosure group, a tab view and a navigation stack in the storybook](media/ui-containers.webp)
 
-A `Card` is a raised panel on the theme's surface colour, for a quest, a character's stats
-or a shop item. Its views stack down the leading edge, `Spacing` apart, `Inset` from its
-edge. A `LabeledContent` puts a label at the start of a row and a value or a control at the
-end, and text given as the value is muted:
+A `Card` is a raised panel on the theme's surface colour, for a quest, a character's stats or a shop item.
+Its views stack down the leading edge, `Spacing` apart, `Inset` from its edge.
+A `LabeledContent` puts a label at the start of a row and a value or a control at the end, and text given as the value is muted:
 
 ```csharp
 new Card
@@ -771,11 +713,9 @@ new Card
 
 ### Forms
 
-A `Form` is a settings screen made of `Section`s, one under the other, filling the width it's
-offered. A section draws its rows on a rounded panel with a line between each, under an
-optional header and over an optional note. A row left out with `null` adds no line, and the
-rows after it keep their state. Put the form in a `ScrollView` when it may be taller than the
-screen.
+A `Form` is a settings screen made of `Section`s, one under the other, filling the width it's offered.
+A section draws its rows on a rounded panel with a line between each, under an optional header and over an optional note.
+Put the form in a `ScrollView` when it may be taller than the screen.
 
 ```csharp
 new Form
@@ -793,19 +733,17 @@ new Form
 }
 ```
 
-A `DisclosureGroup` is a heading with a chevron that shows or hides the views under it. Left
-alone it keeps whether it's open itself, starting closed. Give it `IsExpanded` and `OnChange`
-to keep that in the game instead: it then shows what you pass and only asks to change. Tests
-find its heading as `UiRole.Disclosure`, `Checked` while it's open.
+A `DisclosureGroup` is a heading with a chevron that shows or hides the views under it.
+Left alone it keeps track of whether it's open, starting closed.
+Give it `IsExpanded` and `OnChange` to keep that in the game instead.
+Tests find its heading as `UiRole.Disclosure`, `Checked` while it's open.
 
 ### Tab views
 
-A `TabView` shows one of its `Tab`s under a bar of tabs. Left alone it keeps the tab picked
-itself, or give it `Selection` and `OnChange` to keep it in the game. The bar is one focus
-stop, whose left and right switch tabs, and the gamepad's bumpers switch them from anywhere
-on the screen, in the innermost tab view, without the game seeing the press. Under a popup
-that traps, the bumpers only reach a tab view inside it. Tests find each tab as
-`UiRole.Tab`, `Checked` when it's shown.
+A `TabView` shows one of its `Tab`s under a bar of tabs.
+Left alone it keeps track of the picked tab, or give it `Selection` and `OnChange` to keep it in the game.
+The gamepad's bumpers switch tabs from anywhere on the screen, without the game seeing the press.
+Tests find each tab as `UiRole.Tab`, `Checked` when it's shown.
 
 ```csharp
 new TabView
@@ -817,12 +755,9 @@ new TabView
 
 ### Navigation stacks
 
-A `NavigationStack<T>` shows the page on top of a `NavigationPath<T>`, or its root when the
-path is empty, under a bar with the page's title and a button back, named after the page
-underneath. Escape and the gamepad's East button go back too, and at the root they're left to
-the game. A stack inside a sheet goes back before the sheet closes, and a menu open over a
-stack closes before the stack goes back. Keep the path in a field or a state so it lives
-across frames:
+A `NavigationStack<T>` shows the page on top of a `NavigationPath<T>`, or its root when the path is empty, under a bar with the page's title and a back button.
+Escape and the gamepad's East button go back too, and at the root they're left to the game.
+Keep the path in a field or a state so it lives across frames:
 
 ```csharp
 private readonly NavigationPath<SettingsPage> _path = new();
@@ -834,19 +769,17 @@ new NavigationStack<SettingsPage>(_path, "Settings", mainMenu, page => page swit
 })
 ```
 
-`Push` opens a page, `Back` goes back one and says whether there was one, and `BackToRoot`
-empties the path. A page's title is its `ToString`, or what `TitleOf` gives. Tests find the
-stack as `UiRole.Navigation`, with the title shown as its `Label` and the depth as its
-`Value`. A new page slides in from the side over a quarter of a second, as in
-[Game feel](#game-feel), so a test ticks past that before it checks the page under is gone.
+`Push` opens a page, `Back` goes back one and says whether there was one, and `BackToRoot` empties the path.
+A page's title is its `ToString`, or what `TitleOf` gives.
+Tests find the stack as `UiRole.Navigation`, with the title as its `Label` and the depth as its `Value`.
+A new page slides in over a quarter of a second, so a test should tick past that before checking the page underneath is gone.
 
 ### Text that doesn't fit
 
-A stack offers each piece of text the width it would like when there's room. When
-there isn't, text wraps at its spaces and gets taller, and a short label such as
-"Thatch 8" can end up split from its number, spilling out of a card with a fixed height.
-Wrapping is the default because paragraphs need it. For labels, choose what happens
-instead:
+A stack offers each piece of text the width it would like when there's room.
+When there isn't, text wraps at its spaces and gets taller, so a short label such as "Thatch 8" can end up split from its number.
+Wrapping is the default because paragraphs need it.
+For labels, choose what happens instead:
 
 | Write | What happens when it doesn't fit |
 | --- | --- |
@@ -861,14 +794,13 @@ instead:
 new HStack { new Text("Wood 16"), new Text("Stone 6"), new Text("Thatch 8") }.LineLimit(1)
 ```
 
-`run.ShownText` reports cut text as it shows, such as `"Thatc…"`, so a test sees the
-cut too. Only cut text is reported differently; text that wraps is reported whole.
+`run.ShownText` reports cut text as it shows, such as `"Thatc…"`, so a test sees the cut too.
 
 ## State
 
-Most interfaces only show game state. For anything the interface owns itself, such as
-which tab is selected, use `UseState`. Super keeps the value for as long as that view
-stays in the tree:
+Most interfaces only show game state.
+For anything the interface owns itself, such as which tab is selected, use `UseState`.
+Super keeps the value for as long as that view stays in the tree:
 
 ```csharp
 record Tabs : UiView
@@ -889,23 +821,21 @@ record Tabs : UiView
 }
 ```
 
-Reading `Value` during `Body` signs that component up for changes, and setting it runs
-only the components that read it. Call `UseState` the same number of times and in the
-same order on each run. Hand a `State<T>` to a child to let the child use it too.
+Reading `Value` during `Body` signs that component up for changes, and setting it reruns only the components that read it.
+Call `UseState` the same number of times and in the same order on each run, as with React's hooks.
+Hand a `State<T>` to a child to let the child use it too.
 
-The rule is the same as for views: if gameplay cares, it's game state, and it belongs in
-your own classes, not in `UseState`.
+The rule is the same as for views: if gameplay cares, it's game state, and it belongs in your own classes, not in `UseState`.
 
 ## Animation
 
-The built-in controls move on their own. A switch's knob slides across, a slider's thumb eases
-to where the track was pressed, menus drop from their buttons, sheets rise, and dialogs and
-their scrims fade in. What a control says it's set to changes at once, so a test or a game
-reading it never waits for the motion.
+The built-in controls move on their own.
+A switch's knob slides across, menus drop from their buttons, sheets rise, and dialogs fade in.
+The value a control reports changes at once, so a test or a game reading it never waits for the motion.
 
-`UseAnimation` eases a number of your own toward a target. Give it the target every frame, and
-it returns where the number is on its way there. Change the target and it sets off from where
-it is, so a change halfway turns round smoothly:
+`UseAnimation` eases a number of your own towards a target.
+Give it the target every frame, and it returns where the number is on its way there.
+Change the target and it sets off from where it is, so a change halfway turns round smoothly:
 
 ```csharp
 record HealthBar(float Health) : UiView
@@ -925,29 +855,24 @@ record HealthBar(float Health) : UiView
 }
 ```
 
-It takes the seconds, 0.2 by default, an `Easing`, `Easing.Out` by default, and `from:` for where a new one starts, so
-a view can move in from somewhere the first time it shows. While a number is on its way,
-only that component's `Body` runs again each frame, and it stops once the number arrives.
-`UseTime()` is the interface's time in seconds, for something that never stops, like a
-spinner; its `Body` runs every frame for as long as it reads it, even under `.Hidden()`, so
-leave a spinner out of the tree when nothing is loading.
+It takes the seconds, 0.2 by default, an `Easing`, `Easing.Out` by default, and `from:` for where it starts the first time the view shows.
+`UseTime()` is the interface's time in seconds, for something that never stops, like a spinner.
+A view that reads it is rebuilt every frame, even under `.Hidden()`, so leave a spinner out of the tree when nothing is loading.
 
-`.Transition(...)` eases a view in when it appears: `Entrance.Fade`, `Rise` or `Drop`, over
-the seconds you pass. It takes its full room from the first frame, so nothing around it
-jumps, and it takes clicks all the way in. To play it again, give the view a new `.Id(...)`.
+`.Transition(...)` eases a view in when it appears: `Entrance.Fade`, `Rise` or `Drop`, over the seconds you pass.
+It takes its full room from the first frame, so nothing around it jumps.
+To play it again, give the view a new `.Id(...)`.
 
 ```csharp
 new Text("Quest complete").Transition(Entrance.Rise, 0.4f)
 ```
 
-`.Animations(false)` turns motion off for everything inside, for a player who wants less of
-it: controls jump straight to where they're going, `UseAnimation` returns its target, and
-`UseTime()` stays at zero, so nothing runs again each frame. Read `Environment.Animates` in
-a view of your own to do the same.
+`.Animations(false)` turns motion off for everything inside, for players who want less of it.
+Controls jump straight to where they're going, `UseAnimation` returns its target, and `UseTime()` stays at zero.
+Read `Environment.Animates` in a view of your own to do the same.
 
-The interface's clock is the frame's, which moves on with each tick in a headless run. Tick
-past the motion to see where things end up, and `run.Animating` says whether anything is
-still moving:
+In a headless run, the interface's clock moves on with each tick.
+Tick past the motion to see where things end up, and `run.Animating` says whether anything is still moving:
 
 ```csharp
 run.Input.Click("music");
@@ -960,24 +885,24 @@ Assert.False(run.Animating);
 
 ### Game feel
 
-Game menus move more than an app's do, so the controls add a little motion of their own. Every
-button shrinks a little while it's held and springs back when it's let go. A `Gauge` that drops
-leaves what it lost behind as a pale piece that drains away after it, so a big hit reads as big.
-A navigation stack slides a pushed page in from the trailing side while the page under it fades
-out, and going back slides the other way. Each one has a switch on the theme's `Motion`:
+Game menus move more than an app's do, so the controls add a little motion of their own.
+Every button shrinks a little while it's held and springs back when it's let go.
+A `Gauge` that drops leaves what it lost behind as a pale piece that drains away after it, so a big hit reads as big.
+A navigation stack slides a pushed page in from the side, and going back slides the other way.
+Each one has a switch on the theme's `Motion`:
 
 ```csharp
 var calm = Theme.Dark with { Motion = Theme.Dark.Motion with { PressScale = 0.98f, SlidesPages = false } };
 ```
 
-`PressScale` is how big a held button is drawn, where 1 doesn't squash it. `TrailsLoss` and
-`SlidesPages` turn the trail and the slide on and off. `ThemeMotion.None` turns all three off,
-and `.Animations(false)` turns them off along with everything else.
+`PressScale` is how big a held button is drawn, where 1 doesn't squash it.
+`TrailsLoss` and `SlidesPages` turn the trail and the slide on and off.
+`ThemeMotion.None` turns all three off, and `.Animations(false)` turns them off along with everything else.
 
-`.Scale(factor)` draws a view bigger or smaller round its middle. Unlike `.Offset`, it only
-changes where the view is drawn: the layout and the mouse still see it at its full size. Text
-inside is drawn at the scaled size, so it stays sharp. `Easing.Spring` goes about a tenth past
-its end and settles, which suits something popping into place:
+`.Scale(factor)` draws a view bigger or smaller round its middle.
+Unlike `.Offset`, it only changes where the view is drawn: the layout and the mouse still see it at its full size.
+Text inside is drawn at the scaled size, so it stays sharp.
+`Easing.Spring` goes a little past its end and settles, which suits something popping into place:
 
 ```csharp
 record PopIn(UiView Content) : UiView
@@ -986,19 +911,18 @@ record PopIn(UiView Content) : UiView
 }
 ```
 
-`CountingText(value)` is a number that counts to a new value over `Seconds`, 0.6 by default,
-instead of jumping there, for a score, gold or experience. Its digits are all as wide, so it
-doesn't shake as it counts. `Format` says how it reads:
+`CountingText(value)` is a number that counts to a new value over `Seconds`, 0.6 by default, instead of jumping there, for a score, gold or experience.
+Its digits are all the same width, so it doesn't shake as it counts.
+`Format` says how it reads:
 
 ```csharp
 new CountingText(gold) { Format = n => $"{n:0} gold" }.FontSize(22f)
 ```
 
-`Presence(shown, content)` lets a view leave as well as arrive. It eases `content` in the way its
-`Entrance` says while `shown` is true, and when `shown` turns false it plays that backwards
-before the view goes. While it leaves, it's drawn but the mouse goes through it. Once it's gone
-it takes no room and keeps no state. Keep the `Presence` in the tree all the time and change
-`shown`; leaving it out removes the view at once, as before.
+`Presence(shown, content)` lets a view leave as well as arrive.
+It eases `content` in the way its `Entrance` says while `shown` is true, and when `shown` turns false it plays that backwards before the view goes.
+While it leaves, the mouse goes through it.
+Keep the `Presence` in the tree all the time and change `shown`; leaving it out removes the view at once.
 
 ```csharp
 new Presence(paused, pauseMenu) { Entrance = Entrance.Rise, Seconds = 0.3f }
@@ -1008,10 +932,9 @@ new Presence(paused, pauseMenu) { Entrance = Entrance.Rise, Seconds = 0.3f }
 
 ## Over the world
 
-`.AtWorld(point)` places a view over a point in the world, such as a health bar over a head or
-a name plate over a door. It uses the frame's camera, so it follows the point as the camera and
-the point move. The anchor is the part of the view that sits on the point. The default,
-`Alignment.Bottom`, puts the view on top of it.
+`.AtWorld(point)` places a view over a point in the world, such as a health bar over a head or a name plate over a door.
+It follows the point as the camera and the point move.
+The anchor is the part of the view that sits on the point; the default, `Alignment.Bottom`, puts the view above it.
 
 ```csharp
 public UiView? Ui => new ZStack
@@ -1022,18 +945,14 @@ public UiView? Ui => new ZStack
 };
 ```
 
-A view over the world takes no room where it's laid out, and its place counts from the top left
-of the screen. Put it in a full-screen layer such as the `ZStack` above, not in a scroll view
-or under an `.Offset`. With `OffScreen.Hide`, the default, it goes past the edge with its point,
-and it's left out when the point is behind the camera. `OffScreen.Edge` keeps it on screen at
-the edge nearest its point, with a short arc on its side that points the way, which suits a
-quest marker or a friend to find. While a view is over the world, the interface lays out again
-each frame the camera moves.
+A view over the world takes no room where it's laid out.
+Put it in a full-screen layer such as the `ZStack` above, not in a scroll view or under an `.Offset`.
+With `OffScreen.Hide`, the default, it goes off the edge with its point, and it's left out when the point is behind the camera.
+`OffScreen.Edge` keeps it on screen at the edge nearest its point, with a short arc pointing the way, which suits a quest marker.
 
-`FloatingText` pops in, rises and fades, for damage numbers, pickups and points. It runs once
-when it appears, so each one needs its own id. `FloatingTexts` keeps them for you: add one where
-something is hit, age them each update, and show its `View` in a full-screen layer. Inside
-`.Animations(false)` the text stays put and fully shown.
+`FloatingText` pops in, rises and fades, for damage numbers, pickups and points.
+It runs once when it appears, so each one needs its own id.
+`FloatingTexts` keeps them for you: add one where something is hit, age them each update, and show its `View` in a full-screen layer.
 
 ```csharp
 private readonly FloatingTexts _numbers = new() { Seconds = 1f };
@@ -1043,8 +962,7 @@ public void Update(GameTime time) => _numbers.Update(time.DeltaSeconds);
 public void Hit(Vector3 where, int damage) => _numbers.Add($"{damage}", where, Color.Hex("#F2C14E"));
 ```
 
-`Compass` is a strip that shows which way the player faces. It has the points of the compass,
-a tick every 15° and `CompassMark`s for what's around, and a mark past the end waits at the end.
+`Compass` is a strip that shows which way the player faces, with the points of the compass and `CompassMark`s for what's around.
 Headings and bearings are in radians clockwise from north, which is -Z, so east is +X.
 `Compass.HeadingOf(camera)` and `Compass.BearingTo(from, to)` work them out.
 
@@ -1055,26 +973,22 @@ new Compass(Compass.HeadingOf(camera))
 }
 ```
 
-`MinimapFrame` is a round frame for a map the game draws. It clips the map to a circle and adds
-a ring, north at the top, and the player in the middle facing `Heading`. `MinimapMark`s go from
--1 to 1 across and down, and a mark past the rim waits on it. Pan the map with `.Offset` to
-follow the player. Its `Size` is 160 by default. The Storybook's Compass and map story shows
-all three.
+`MinimapFrame` is a round frame for a map the game draws.
+It clips the map to a circle and adds a ring, north at the top, and the player in the middle facing `Heading`.
+`MinimapMark`s go from -1 to 1 across and down, and a mark past the rim waits on it.
+Pan the map with `.Offset` to follow the player.
+The Storybook's Compass and map story shows all three.
 
 ![Outpost before and after health bars over the enemies that have been hit, placed with AtWorld](media/ui-world-health-bars.webp)
 
 ## Telling a story
 
-A few views carry the story between the playing: someone talking, a title as a level starts,
-an achievement, the words being said, and a pause that sets the game aside.
+A few views carry the story between the playing: someone talking, a title as a level starts, an achievement, the words being said, and a pause that sets the game aside.
 
 ### Dialogue
 
-A `DialogueBox` shows who's speaking, an optional portrait beside them, and the line, which
-types itself out at `CharactersPerSecond`, 45 by default. The first press of Enter, Space, the
-gamepad's South button or a click shows the rest of the line at once, and the next press runs
-`OnNext`, where you move to the next line. The line takes its whole room from the start, so
-words don't jump to the next row as they type:
+A `DialogueBox` shows who's speaking, an optional portrait, and the line, which types itself out at `CharactersPerSecond`, 45 by default.
+The first press of Enter, Space, the gamepad's South button or a click shows the rest of the line at once, and the next press runs `OnNext`, where you move to the next line:
 
 ```csharp
 new DialogueBox("Mira", lines[at])
@@ -1085,37 +999,29 @@ new DialogueBox("Mira", lines[at])
 }
 ```
 
-Give it `Choices` and they show under the line once it's out, the first focused, so the player
-picks with the arrows or the d-pad and Enter, or a click. Each `DialogueChoice` runs its own
-action. `OnSkip` puts a hold button over the box that skips the whole conversation when held,
-so a press meant for the line doesn't skip by accident. A new line types from the start, and
-inside `.Animations(false)`, or with `CharactersPerSecond` at 0, each line shows whole.
+Give it `Choices` and they show under the line once it's out, so the player picks with the arrows or the d-pad and Enter, or a click.
+Each `DialogueChoice` runs its own action.
+`OnSkip` puts a hold button over the box that skips the whole conversation, so a press meant for the line doesn't skip by accident.
 
 ![A dialogue box with a portrait, the speaker, the line and a hold to skip button](media/ui-dialogue.webp)
 
 ### Title cards and achievements
 
-A `TitleCard` is a big title in the middle of the screen, such as a level's name or "Victory",
-with an optional `Subtitle` between two rules. It rises and fades in, and with `Seconds` set it
-fades away again once that long has passed; without it, it stays. An `Achievement` says the
-player earned something: "Achievement unlocked", or your own `Caption`, over its title and
-`Description`, with an icon or a `Picture` in a round badge. It drops in from above and lifts
-away after `Seconds`, 5 by default. A screen reader hears it as a toast. Both show at once and
-stay inside `.Animations(false)`. Take either off the interface once it's gone, and give it a
-new `.Id` to play it again.
+A `TitleCard` is a big title in the middle of the screen, such as a level's name or "Victory", with an optional `Subtitle`.
+It rises and fades in, and with `Seconds` set it fades away again after that long; without it, it stays.
 
-It's called `TitleCard`, not `Banner`, so a game that writes its own `Banner`, as
-[Outpost](../examples/Outpost) and the [guides](guides/README.md) do, keeps
-the name.
+An `Achievement` says the player earned something: "Achievement unlocked", or your own `Caption`, over its title and `Description`, with an icon or a `Picture` in a round badge.
+It drops in from above and lifts away after `Seconds`, 5 by default.
+
+Take either off the interface once it's gone, and give it a new `.Id` to play it again.
 
 ![A title card for The Old Mill, Chapter 2, and an achievement for fixing the mill wheel](media/ui-title-cards.webp)
 
 ### Subtitles
 
-`Subtitles` shows a `SubtitleLine` centred at the bottom of the screen, on a dark backing so it
-reads over anything, with the speaker's name before it in their colour. Null shows nothing. A
-`SubtitleTrack` holds a scene's lines and finds the one said at a time, the later one where two
-overlap, so start a clock with the speech and pass it `track.At(seconds)`:
+`Subtitles` shows a `SubtitleLine` centred at the bottom of the screen, on a dark backing so it reads over anything, with the speaker's name before it in their colour.
+Null shows nothing.
+A `SubtitleTrack` holds a scene's lines and finds the one being said at a time, so start a clock with the speech and pass it `track.At(seconds)`:
 
 ```csharp
 var track = new SubtitleTrack(
@@ -1127,20 +1033,17 @@ var track = new SubtitleTrack(
 new Subtitles(track.At(seconds)) { Size = 24f }
 ```
 
-A line that doesn't end after it starts is refused with a message naming it. Give players a
-setting for `Size`, 22 by default, and `Backing`, 0.6, since subtitles too small or too faint are
-no use to the players who need them.
+Give players a setting for `Size`, 22 by default, and `Backing`, 0.6, since subtitles that are too small or too faint are no use to the players who need them.
 
 ![Oswin's line as a subtitle at the bottom of a dusky screen](media/ui-subtitles.webp)
 
 ### A pause backdrop
 
-A `Backdrop` goes first in a `ZStack` under a pause menu or a conversation. It dims the game by
-`Dim`, 0.45, and blurs it by `Blur`, 0.8, fading both in over `Seconds`. The blur is the
-picture's own [`ScreenEffects.Blur`](rendering.md#screen-effects), so the interface over it stays
-sharp, and it goes when the backdrop does. A `Blur` of 0 leaves the game sharp, and the
-`Picture.ScreenEffects` [graphics switch](rendering.md#graphics-settings) turns it off. The
-[Forest](../examples/Forest) example pauses with P behind one:
+A `Backdrop` goes first in a `ZStack` under a pause menu or a conversation.
+It dims the game by `Dim`, 0.45, and blurs it by `Blur`, 0.8, fading both in over `Seconds`.
+The blur is applied to the game's picture only, so the interface over it stays sharp.
+A `Blur` of 0 leaves the game sharp, and the `Picture.ScreenEffects` [graphics switch](rendering.md#graphics-settings) turns the blur off.
+The [Forest](../examples/Forest) example pauses with P behind one:
 
 ```csharp
 new ZStack
@@ -1154,8 +1057,8 @@ new ZStack
 
 ### Press any button
 
-A title screen waits for any key, mouse button or gamepad button. `.OnAnyPress(...)` calls
-its action on the tick after one goes down, wherever the mouse is:
+A title screen waits for any key, mouse button or gamepad button.
+`.OnAnyPress(...)` calls its action on the tick after one goes down, wherever the mouse is:
 
 ```csharp
 var started = UseState(false);
@@ -1164,24 +1067,18 @@ return started.Value
     : new Text("Press any button").OnAnyPress(() => started.Value = true);
 ```
 
-The press goes nowhere else, so the menu that takes its place doesn't pick its first choice
-with the same Enter. While it shows, the interface and the game get no keys or buttons at all.
-It listens the way a [`KeyBinder`](#game-controls) does, so only one view listens at a time:
-the first in the popup on top, or else in the tree. The storybook's `title-screen` and
-`loading-screen` showcases use it.
+The press goes nowhere else, so the menu that takes its place doesn't pick its first choice with the same Enter.
+While it shows, the interface and the game get no keys or buttons at all.
+The storybook's `title-screen` and `loading-screen` showcases use it.
 
 ## Sounds
 
-The controls make small sounds, as game menus do: a tick when the pointer comes onto a button or
-focus moves, a click when something is pressed, a softer one going back, a blip when a popup
-opens by itself, a step as left and right change a slider, a stepper or a picker, and a low buzz
-for a press on something disabled. A popup that a press opens is heard as the press, so the two
-don't play on top of each other. The stock sounds are made in code, so a game has them before it
-has any audio files.
+The controls make small sounds, as game menus do: a tick when the pointer comes onto a button or focus moves, a click when something is pressed, a softer one going back, a step as a slider or picker changes, and a low buzz for a press on something disabled.
+The stock sounds are made in code, so a game has them before it has any audio files.
 
-They come from the theme's `Sounds`, one for each of `Hover`, `Focus`, `Press`, `Back`, `Open`,
-`Denied`, `Step` and `Confirm`. `UiSounds.None` is silent. Give a sound of your own with
-`UiSound.File`, and leave one null to keep that one quiet:
+They come from the theme's `Sounds`, one for each of `Hover`, `Focus`, `Press`, `Back`, `Open`, `Denied`, `Step` and `Confirm`.
+`UiSounds.None` is silent.
+Give a sound of your own with `UiSound.File`, and set one to null to keep it quiet:
 
 ```csharp
 var theme = Theme.Dark with
@@ -1194,16 +1091,14 @@ var theme = Theme.Dark with
 };
 ```
 
-They play flat on the `Interface` channel, so `Audio.Volume(Channel.Interface, 0.5f)` sets how
-loud all of them are, and a settings screen can offer that as its own slider. Each sound's pitch
-moves a few percent each time, `PitchVariation`, so one heard over and over doesn't tire. In a
-headless run they show in `run.Sounds` with names such as `interface/press`.
+They play on the `Interface` channel, so `Audio.Volume(Channel.Interface, 0.5f)` sets how loud all of them are, and a settings screen can offer that as its own slider.
+Each sound's pitch varies a little each time, by `PitchVariation`, so one heard over and over doesn't tire.
+In a headless run they show in `run.Sounds` with names such as `interface/press`.
 
 ## The mouse
 
-Clicks, drops and list picks run just before `Update`, on the tick they happened, so
-they can change game state and replay with a seed. Hover, press and scrolling follow the
-mouse every frame, however slowly the game ticks.
+Clicks, drops and list picks run just before `Update`, on the tick they happened, so they can change game state and replay with a seed.
+Hover, press and scrolling follow the mouse every frame, however slowly the game ticks.
 
 ```csharp
 new Button("Craft", () => bag.Craft(recipe), Disabled: !bag.Has(recipe));
@@ -1213,13 +1108,11 @@ new Pressable(look => Slot(stack).Background(look.Hovered ? hover : fill))
     .DropTarget<int>(from => bag.Move(from, slotNumber));
 ```
 
-`.Draggable(payload)` drags with the left button. To let other buttons drag, or carry something
-different for each, hand it a function instead. It's told how the drag began and returns what to
-carry, or null when that press shouldn't drag. It runs at the press, so it only chooses; the drop
-is where the game changes. The drag ends when that button is let go, and other buttons pressed
-meanwhile do nothing. A left press that turns into a drag is no longer a click, but a left click
-already held on something else still clicks when it's let go, even if another button dragged in
-between:
+`.Draggable(payload)` drags with the left button.
+To let other buttons drag, or carry something different for each, hand it a function instead.
+It's told how the drag began (`DragStart`: the button, and whether Shift, Control or Alt was held) and returns what to carry, or null when that press shouldn't drag.
+On a Mac, Cmd counts as Control.
+It runs at the press, so it only chooses; the drop is where the game changes:
 
 ```csharp
 new Pressable(look => Cell(stack))
@@ -1232,12 +1125,9 @@ new Pressable(look => Cell(stack))
     .DropTarget<Carry>(carry => bag.Move(carry, cell));
 ```
 
-In a tick, the order is: clicks, then `Update`, then the next `Draw`. So `Update` already
-sees what a click changed on the tick it happened, and the press the button took never
-reaches `Input`, so `Pressed(MouseButton.Left)` stays false. When a button and a key do
-the same thing, have both call one method that does all of it, such as putting the other
-tool away, rather than comparing state against last tick in `Update` to find out what a
-click did:
+In a tick, the order is: clicks, then `Update`, then the next `Draw`.
+So `Update` already sees what a click changed, and the press the button took never reaches `Input`, so `Pressed(MouseButton.Left)` stays false.
+When a button and a key do the same thing, have both call one method, rather than comparing state against last tick in `Update` to find out what a click did:
 
 ```csharp
 new Button("Harvest", () => tools.TakeOut(harvest));      // the button
@@ -1248,10 +1138,9 @@ if (actions.Pressed(Control.Harvest))                     // the key, in Update
 }
 ```
 
-A press that moves off a button and lets go there doesn't click. While the mouse is over
-the interface, `input.Mouse.OverUi` is true, so a game can leave those clicks alone. To
-have a panel let clicks through to the game, as a stats readout should, use
-`.IgnoresPointer()`.
+A press that moves off a button and lets go there doesn't click.
+While the mouse is over the interface, `input.Mouse.OverUi` is true, so a game can leave those clicks alone.
+To have a panel let clicks through to the game, as a stats readout should, use `.IgnoresPointer()`.
 
 A `ListView` compares its list by reference, so hand it a new one when the items change.
 
@@ -1259,26 +1148,21 @@ A `ListView` compares its list by reference, so hand it a new one when the items
 
 ## Touch
 
-On a touch screen, the interface works with a finger as it does with the mouse, and nothing
-needs to change to support it:
+On a touch screen, the interface works with a finger as it does with the mouse, with nothing to change:
 
 | Finger | What it does |
 | --- | --- |
-| A tap | Clicks what's under it, as a click would. A text field it lands on takes focus |
+| A tap | Clicks what's under it. A text field it lands on takes focus |
 | A drag on a `ScrollView` | Moves it with the finger, and a quick one flings it on until it slows |
 | A drag on a slider | Follows the finger |
 | Holding still for half a second | Runs `.OnLongPress(...)`, or opens a `.ContextMenu(...)` where the finger is |
 
-A finger shows what it holds as pressed while it stays on it, and lifting it off there is no tap,
-just as with a button. Once a finger has moved more than a few pixels, the drag goes to the
-nearest scroll view that runs the way it mostly moved, so a strip that scrolls sideways inside a
-list that scrolls down takes sideways drags and leaves the rest to the list. A drag never taps.
-A finger on a list that's still flinging stops it. A finger never hovers, so tooltips stay with
-the mouse.
+A drag goes to the nearest scroll view that runs the way the finger mostly moved, so a strip that scrolls sideways inside a list that scrolls down takes sideways drags and leaves the rest to the list.
+A drag never taps.
+A finger never hovers, so tooltips stay with the mouse.
 
-`.OnLongPress(...)` is for what a right click or a held button does with the mouse, such as
-pinning a quest or showing more about an item. It runs on the tick the half second is up, while
-the finger is still down, and the lift after it doesn't tap. A view that's turned off ignores it:
+`.OnLongPress(...)` is for what a right click does with the mouse, such as pinning a quest or showing more about an item.
+It runs on the tick the half second is up, while the finger is still down:
 
 ```csharp
 new QuestRow(quest)
@@ -1286,11 +1170,10 @@ new QuestRow(quest)
     .OnLongPress(() => journal.Pin(quest));
 ```
 
-The interface takes the first finger that lands on it. Fingers that land elsewhere, and a second
-finger while the first holds a control, go to the game in `input.Touches`. Each one has an `Id`
-that stays the same until it lifts, where it is, how far it moved this tick, and whether it came
-down or lifted since the last tick. A finger that lifted is in the list once more, marked
-`Released`:
+The interface takes the first finger that lands on it.
+Fingers that land elsewhere, and a second finger while the first holds a control, go to the game in `input.Touches`.
+Each one has an `Id` that stays the same until it lifts, where it is, how far it moved this tick, and whether it came down or lifted since the last tick.
+A finger that lifted is in the list once more, marked `Released`:
 
 ```csharp
 foreach (var touch in input.Touches)
@@ -1312,61 +1195,46 @@ foreach (var touch in input.Touches)
 
 ![Quests flung down the list, one picked with a tap and one pinned with a long press](media/ui-touch.webp)
 
-Touch screens are read on Windows. Scripts and tests can touch on any system, with `TouchDown`,
-`TouchMove`, `TouchUp`, `Tap` and `Swipe`, as [Testing](testing.md) shows.
+Touch screens are read on Windows.
+Scripts and tests can touch on any system, with `TouchDown`, `TouchMove`, `TouchUp`, `Tap` and `Swipe`, as [Testing](testing.md) shows.
 
 ## Scale
 
-Sizes in an interface are pixels, until you scale it. At a scale of 2, one unit covers two
-pixels, so text, padding, borders and corners are all twice as big. That's what an
-interface made for a desktop window needs to be read in a video watched on a phone:
+Sizes in an interface are pixels, until you scale it.
+At a scale of 2, one unit covers two pixels, so text, padding, borders and corners are all twice as big.
+That's what an interface made for a desktop window needs to be readable in a video watched on a phone:
 
 ```
 dotnet run -c Release --project MyColony -- --size 1080x1920 --ui-scale 2.5 --record clip.mp4 --seconds 15
 ```
 
-`--ui-scale` overrides `GameOptions.UiScale`, which is 1 unless the game sets it. The
-interface lays itself out in the screen's size divided by the scale, so a 1080 pixel wide
-screen at 2.5 is 432 units wide. Text is drawn at its size in pixels, not stretched, so it
-stays sharp. `FrameOf`, `ShownText` and everything else the interface reports are in
-units. The mouse is turned into units for you, and an `InputScript` or a test that clicks
-a view by its id aims at where it's drawn. `InputScript.MoveMouse(position)` and
-`input.Mouse.Position` stay in pixels. A headless test sets the scale with `run.UiScale`.
+`--ui-scale` overrides `GameOptions.UiScale`, which is 1 unless the game sets it.
+The interface lays itself out in the screen's size divided by the scale, so a 1080 pixel wide screen at 2.5 is 432 units wide.
+Text is drawn at its real size in pixels, not stretched, so it stays sharp.
+`FrameOf`, `ShownText` and everything else the interface reports are in units, and the mouse is turned into units for you.
+`InputScript.MoveMouse(position)` and `input.Mouse.Position` stay in pixels.
+A headless test sets the scale with `run.UiScale`.
 
-On a Mac's Retina screen a window has two pixels for each point of its size, so a game in a
-window multiplies the scale by that, and the interface looks the same size as on any other
-screen. Screenshots and videos have the pixels `--size` asks for, so they keep the scale.
-
-A scale that isn't a number above zero is refused. The characters all share one 1024 by
-1024 image, so very large text at a large scale can run out of room, and characters that
-don't fit aren't drawn.
+On a Mac's Retina screen the scale is doubled for you, so the interface looks the same size as on any other screen.
 
 ## How it stays cheap
 
-This is a virtual tree, like React's and SwiftUI's. The records are cheap descriptions
-that live for moments. Behind them sits a tree of long-lived nodes, which hold state and
-layout. Each frame, the reconciler walks the new description against those nodes:
+This is a virtual tree, like React's and SwiftUI's.
+The records are cheap descriptions that live for moments.
+Behind them sits a tree of long-lived nodes, which hold state and layout.
+Each frame, Super compares the new description with those nodes:
 
 - A record that equals the last one is skipped, with everything inside it.
-- If nothing changed, there's no layout and no drawing work. The panel in Reef only
-  redoes its work twice a second, when its numbers change.
-- A view keeps its state while it stays in the same place with the same type. A
-  different type in that place starts fresh.
+- If nothing changed, there's no layout and no drawing work.
+- A view keeps its state while it stays in the same place with the same type. A different type in that place starts fresh.
 - `show ? view : null` keeps its slot when it's null, so what follows doesn't move.
-  In a list that changes, use `.Id(item.Id)`, like a `key` in React, so rows keep their
-  state as they move.
-- A lambda that captures a variable is a new object each run, so a record holding one
-  never equals the last. That view and its parents are measured again every frame, though
-  what sits inside the view keeps its sizes when it hasn't changed. For a
-  screen with a few hundred views that's fine. For something always on screen in a tight
-  budget, keep the delegate in a field, so it stays equal.
+- In a list that changes, use `.Id(item.Id)`, like a `key` in React, so rows keep their state as they move.
+- A lambda that captures a variable is a new object each run, so a record holding one never equals the last, and that view is measured again every frame. That's fine for a screen of a few hundred views. For something always on screen in a tight budget, keep the delegate in a field.
 
 ## Fonts
 
-The default font is [Inter](https://rsms.me/inter/), built into `Super.dll`, so text
-works with no files around. A game's own font is cooked from a `.ttf` or `.otf` file and
-named through [`content.Fonts`](content.md#fonts), and `.Font(font)` puts it on text here and
-everywhere inside, as `.Bold()` does:
+The default font is [Inter](https://rsms.me/inter/), built into `Super.dll`, so text works with no files around.
+A game's own font is cooked from a `.ttf` or `.otf` file and named through [`content.Fonts`](content.md#fonts), and `.Font(font)` puts it on text here and everywhere inside, as `.Bold()` does:
 
 ```csharp
 GameFont heading = content.Fonts.Font("fonts/pirata-one.ttf");
@@ -1379,59 +1247,47 @@ new VStack(
 ).Font(body);
 ```
 
-The built-in Inter has Regular, Medium, SemiBold and Bold weights, and an italic. A font of your
-own has a regular and a bold file: `.Bold()`, `SemiBold` and the text styles that use them
-draw in the bold file, and `Medium` in the regular one. A font named without a bold file has
-no bold, and bold text in it is drawn in the regular weight. Italic is only built in. Every font and size shares one 1024-pixel sheet of
-characters; a character drawn once there's no room left takes its place in the line but isn't
-seen, so keep to a few fonts and sizes.
+The built-in Inter has Regular, Medium, SemiBold and Bold weights, and an italic.
+A font of your own has a regular and a bold file: `.Bold()`, `SemiBold` and the text styles that use them draw in the bold file, and `Medium` in the regular one.
+A font named without a bold file draws bold text in the regular weight.
+Italic is only built in.
 
-For pixel fonts, load the same cooked font file with `content.Fonts.PixelFont(path, nativeSize)`
-and apply it with `.Font(font)`. The engine rasterizes the face at its native height with binary
-coverage, then places and samples glyphs on the pixel grid. The requested font size multiplied
-by `UiScale` snaps to the nearest positive integer multiple of the native height, with ties
-rounding up. A 16-pixel font requested at 24 device pixels therefore uses 32 pixels. Use whole
-multiples for any additional visual `.Scale()` applied around the text.
+For a pixel font, load it with `content.Fonts.PixelFont(path, nativeSize)`, giving the height it was drawn at.
+It stays crisp because its size snaps to a whole multiple of that height, so a 16-pixel font asked for at 24 pixels is drawn at 32.
+
+Every font and size shares one 1024 by 1024 sheet of characters, and characters that don't fit aren't drawn.
+So keep to a few fonts and sizes, and watch out for very large text at a large scale.
 
 ## Showing how the game runs
 
-Every game has a stats panel built in. Press F3 in the window to show or hide it (a game
-can [pick another key or none](#the-stats-key)), or start
-with it on with `--stats` from [the command line](command-line.md), which works with
-`--screenshot` and `--record` too. It sits in the top right corner over the game's interface
-and never takes the mouse.
+Every game has a stats panel built in.
+Press F3 in the window to show or hide it (a game can [pick another key or none](#the-stats-key)), or start with it on with `--stats` from [the command line](command-line.md), which works with `--screenshot` and `--record` too.
+It sits in the top right corner over the game's interface and never takes the mouse.
 
 ![The Courtyard without the panel and with it](media/render-stats.webp)
 
 From the top, the panel shows:
 
 - The frame rate and how long a frame takes.
-- CPU: how long a frame kept the game's thread busy, which is the frame less the time spent
-  waiting for the GPU and the display.
-- GPU: how long a frame kept the GPU busy, with the five slowest passes under it. A GPU that
-  can't time its passes leaves these out.
+- CPU: how long a frame kept the game's thread busy, not counting time spent waiting for the GPU and the display.
+- GPU: how long a frame kept the GPU busy, with the five slowest passes under it, when the GPU can time them.
 - Draw calls: the models drawn in the newest frame, over every pass, shadows included.
-- Triangles: what the camera drew after culling and detail, and under it what the shadows
-  drew. A still light's kept shadow isn't drawn again, so it isn't counted.
-- Shadow tiles: the point and spot light shadows drawn this frame and those kept from
-  earlier ones, when the scene has any.
-- GPU memory: what the renderer uses of what it has taken from the device. It takes memory
-  in 64 MB blocks, so the second figure is the larger.
-- Heap: the size of the garbage collected heap and the bytes allocated a frame on the
-  game's thread.
+- Triangles: what the camera drew, and under it what the shadows drew.
+- Shadow tiles: the point and spot light shadows drawn this frame and those kept from earlier ones, when the scene has any.
+- GPU memory: what the renderer uses of what it has taken from the device.
+- Heap: the size of the garbage collected heap and the bytes allocated a frame on the game's thread.
 - Collections: garbage collections since the game started.
 - The frame's size and the GPU's name.
 
-The times are averages over half a second, and the counts are the newest frame's. Timing
-the GPU costs a little, so the renderer is only measured while the panel is shown.
+The times are averages over half a second, and the counts are the newest frame's.
+The renderer is only timed while the panel is shown, because timing it costs a little.
 
 ### The stats key
 
-The key is `GameStats.ToggleKey`, F3 unless the game picks another. The engine keeps that
-key, so the game never sees it, and any other key, F3 included once it isn't the toggle,
-reaches the game as usual. Set it to null to turn the key off, as a shipped game might;
-`Shown` and `--stats` still work then. Either can change while the game runs, and a game
-can show the panel from a menu of its own by setting `Shown`:
+The key is `GameStats.ToggleKey`, F3 unless the game picks another.
+The game never sees that key.
+Set it to null to turn the key off, as a shipped game might; `Shown` and `--stats` still work then.
+A game can also show the panel from a menu of its own by setting `Shown`:
 
 ```csharp
 class DebugMenu
@@ -1452,44 +1308,42 @@ class DebugMenu
 
 ### Your own panel
 
-To draw your own panel instead, ask for `GameStats` in your constructor and read `Latest`,
-which updates twice a second. It holds the frame rate, frame time, bytes allocated per frame
-on the game's thread, heap size and garbage collections, and in `Render` the renderer's
-figures above, while `Shown` is on. Work done for the interface isn't counted, so a stats
-panel doesn't report itself. Reef's panel is in
-[StatsPanel.cs](../examples/Reef/StatsPanel.cs).
+To draw your own panel instead, ask for `GameStats` in your constructor and read `Latest`, which updates twice a second.
+It holds the frame rate, frame time, bytes allocated per frame, heap size and garbage collections, and in `Render` the renderer's figures above, while `Shown` is on.
+Reef's panel is in [StatsPanel.cs](../examples/Reef/StatsPanel.cs).
 
-These numbers come from the real clock, so only show them. If they reach `Update`, a seed
-stops repeating.
+These numbers come from the real clock, so only show them.
+If they reach `Update`, a seed stops repeating.
 
 ## Not yet
 
-- Touch is read on Windows only, and only tried with scripts so far, not on a real touch screen.
-- A finger can't drag and drop, there's no pinch or rotate, and a long press is for fingers only.
-- Menus have no submenus, and a context menu has no key to open it from the keyboard or the
-  gamepad.
+- Touch is read on Windows only, and has only been tried with scripts, not on a real touch screen.
+- A finger can't drag and drop.
+- There's no pinch or rotate.
+- A long press is for fingers only.
+- Menus have no submenus.
+- A context menu has no key to open it from the keyboard or the gamepad.
 - Toasts have no buttons of their own.
-- Only a `Presence` plays an exit: popups and toasts still go at once, a view on its way out
-  keeps focus if it had it, and a stack still puts its spacing beside a `Presence` that's gone.
+- Only a `Presence` plays an exit: popups and toasts go at once.
+- A view on its way out of a `Presence` keeps focus if it had it.
+- A stack still puts its spacing beside a `Presence` that's gone.
 - Animations ease numbers and come in fixed entrances; there are no keyframes.
-- `Easing.Spring` is a fixed curve rather than a spring that keeps its speed when its target
-  changes.
+- `Easing.Spring` is a fixed curve, not a spring that keeps its speed when its target changes.
 - A lazy stack's rows all have one height, and there's no lazy row or lazy grid.
 - When a lazy list scrolls far in one frame, the new rows show a frame later.
 - Going back in a navigation stack forgets the state of the page that was under it.
 - A tab view or a navigation stack under `.Hidden()` still takes the bumpers and Escape.
-- There's no key on the keyboard that switches tabs from anywhere, as the bumpers do.
-- A key binder keeps listening when focus moves away, and a player with only a gamepad can't
-  stop it listening without binding a button.
+- There's no keyboard key that switches tabs from anywhere, as the bumpers do.
+- A key binder keeps listening when focus moves away.
+- A player with only a gamepad can't stop a key binder listening without binding a button.
 - A radial menu has no inner ring of sub-choices.
-- Button prompts know the first gamepad only, read its family from the name the system gives
-  it, and have no glyphs for a Steam Deck's back buttons or a touchpad.
+- Button prompts know the first gamepad only, and read its family from the name the system gives it.
+- Button prompts have no glyphs for a Steam Deck's back buttons or a touchpad.
 - A panel drawn from art has no shadow.
 - Sections, tab bars, fields and menu buttons have no art of their own yet.
 - A 9-slice stretches its edges rather than repeating them.
-- A view over the world points the way with an arc, not an arrow of art, ignores the offsets
-  and scroll views around it, and isn't hidden behind walls.
+- A view over the world points the way with an arc, not an arrow of art.
+- A view over the world ignores the offsets and scroll views around it, and isn't hidden behind walls.
 - The minimap frame doesn't turn the map with the player.
-- A dialogue box types a line in one style, with no bold or coloured words inside it and no
-  pauses at full stops.
+- A dialogue box types a line in one style, with no bold or coloured words inside it and no pauses at full stops.
 - The scrim behind a popup dims without blurring; use a `Backdrop` for that.

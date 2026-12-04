@@ -1,8 +1,10 @@
 # Profiling
 
-`--profile` plays to `--ticks`, then measures `--frames` frames (60 by default) and writes
-a short text report. The game needs no setup, and game and engine code appear in the same
-call stacks. Use a Release build, because Debug timings mean very little.
+A profile tells you why a game is slow: whether the CPU or the GPU is the limit, which render passes cost the most, and which functions take the time.
+
+`--profile` plays to `--ticks`, then measures `--frames` frames (60 by default) and writes a short text report.
+The game needs no setup, and game and engine code appear in the same call stacks.
+Use a Release build, because Debug timings mean very little.
 
 ```
 dotnet run -c Release --project examples/Reef -- --seed 7 --ticks 360 --profile reef.txt
@@ -36,34 +38,29 @@ Drawn after culling and detail: 5,663,912 triangles for the camera, 4,201,244 fo
   ...
 ```
 
-After that come the most common call stacks. The report is plain text, so a coding agent
-can read it and act on it directly.
+After that come the most common call stacks.
+The report is plain text, so a coding agent can read it and act on it directly.
 
 ## Reading it
 
-- **Busy times are the numbers to trust.** The frame time includes waiting for the
-  display, so it can stay near the screen's refresh rate however light the game is.
-- **The verdict line says what to fix.** "Limited by the GPU" means draw less or draw it
-  more cheaply; "limited by the CPU" means look at `Update`, `Draw` and the function
-  table.
-- **Waiting counts as time in the function table.** That's why `Renderer.Render` leads
-  it above. Look past it to the functions doing work.
-- **Native code shows up as the C# call that entered it.** The samples stop at managed
-  code, so time inside the GPU driver lands on the function that called it.
-- **A profile run differs a little from a normal one.** It's a hidden window with Vulkan
-  validation off, and it asks the GPU for timestamps and to count the shaders each pass runs.
+- Trust the busy times.
+  The frame time includes waiting for the display, so it can stay near the screen's refresh rate however light the game is.
+- The verdict line says what to fix.
+  "Limited by the GPU" means draw less or draw it more cheaply, and "limited by the CPU" means look at `Update`, `Draw` and the function table.
+- Waiting counts as time in the function table.
+  That's why `Renderer.Render` leads it above, so look past it to the functions doing work.
+- Time spent in native code, such as the GPU driver, lands on the C# function that called it.
+- A profile run differs a little from a normal one.
+  It runs in a hidden window with Vulkan validation off, and it asks the GPU for timings.
 
-The triangles for shadows are those the sun's cascades and the point and spot lights drew
-that frame. A light's shadow that stood still is kept from an earlier frame and isn't
-counted, so a still scene with many shadowed lamps can show far fewer triangles here than
-the lamps reach. The line after it says how many of the lights' shadow tiles that frame drew
-and how many it kept. A tile is drawn again when something in it moved, and every frame while
-an animated character or a plant in the wind is in it.
+The triangles for shadows are those the sun and the point and spot lights drew that frame.
+A light's shadow that stood still is kept from an earlier frame and isn't counted, so a still scene with many shadowed lamps can show far fewer triangles here than you'd expect.
+The next line says how many of the lights' shadow tiles that frame drew and how many it kept.
+A tile is drawn again when something in it moved, and every frame while an animated character or a plant in the wind is in it.
 
 ## Comparing before and after
 
-Use the same `--seed`, `--ticks` and `--size` for both runs, so they measure the same
-moment of the same game:
+Use the same `--seed`, `--ticks` and `--size` for both runs, so they measure the same moment of the same game:
 
 ```
 dotnet run -c Release --project MyColony -- --seed 42 --ticks 6000 --size 1920x1080 --profile before.txt
@@ -71,43 +68,27 @@ dotnet run -c Release --project MyColony -- --seed 42 --ticks 6000 --size 1920x1
 dotnet run -c Release --project MyColony -- --seed 42 --ticks 6000 --size 1920x1080 --profile after.txt
 ```
 
-A `.nettrace` file lands next to the report. Open it in
-[PerfView](https://github.com/microsoft/perfview) to dig further.
+A `.nettrace` file lands next to the report.
+Open it in [PerfView](https://github.com/microsoft/perfview) to dig further.
 
-For live figures while playing, press F3 for the engine's
-[stats panel](interfaces.md#showing-how-the-game-runs): frame rate, CPU and GPU time with the
-slowest passes, draw calls, triangles and GPU memory. Vsync is off unless the game or `--vsync` turns it on, so the figure is the frame
-rate the machine can reach.
-To see what an effect costs, turn it off in [`Graphics`](rendering.md#graphics-settings) and
-profile again: its pass drops to nothing in the GPU list. Light clusters, Subsurface and the particles in Glass and particles have switches too (`LocalLights`, `Subsurface` and `Particles`), though glass stays in that pass.
+For live figures while playing, press F3 for the engine's [stats panel](interfaces.md#showing-how-the-game-runs): frame rate, CPU and GPU time with the slowest passes, draw calls, triangles and GPU memory.
+Vsync is off unless the game or `--vsync` turns it on, so the figure is the frame rate the machine can reach.
 
-"Sky" in the GPU list is the time spent rebuilding the sky's lighting, about half a millisecond
-on a frame where the sky, its sun or its colours changed, and about a quarter of a millisecond on
-each of the two frames after one while the rougher reflections catch up. A sky that holds still
-costs nothing.
+## What an effect costs
 
-"Light probes" in the GPU list is the time spent updating the
-[bounced light](rendering.md#bounced-light)'s probes: traced on a GPU that can, drawn otherwise.
-Lower `Graphics.Lighting.ProbeQuality` to update fewer a frame, or turn `Graphics.Lighting.LightProbes` off.
-"Reflection probes" is the time spent photographing [reflection probes](rendering.md#reflections),
-one a frame at most, and blurring the photograph.
-"Planar reflection" is the time spent drawing the scene from under the
-[mirror plane](rendering.md#planar-reflections) at half size and halving it into mips, about
-1 ms on Courtyard at 1600x900. It's near 0 when no frame has a mirror plane. Turn
-`Graphics.Lighting.PlanarReflections` off to drop it.
+To see what an effect costs, turn it off in [`Graphics`](rendering.md#graphics-settings) and profile again: its pass drops to nothing in the GPU list.
+Most passes in the GPU list have a switch:
 
-"Clouds" is the time spent on the [clouds](rendering.md#clouds) and their shadow. The marched
-clouds cost about a tenth of a High frame, and the flat layer on Low and Medium about a
-twentieth of a Medium frame. Turn off `Graphics.Atmosphere.VolumetricClouds` to fall back to the
-flat layer, or `Clouds` to drop them.
+| Pass in the GPU list | What it is | To make it cheaper |
+| --- | --- | --- |
+| Sky | Rebuilding the sky's lighting, only on frames where the sky, its sun or its colours changed | Keep the sky still |
+| Light probes | Updating the [bounced light](rendering.md#bounced-light)'s probes | Lower `Graphics.Lighting.ProbeQuality`, or turn `Graphics.Lighting.LightProbes` off |
+| Reflection probes | Photographing [reflection probes](rendering.md#reflections), one a frame at most | Turn `Graphics.Lighting.Reflections` off |
+| Planar reflection | Drawing the scene from under the [mirror plane](rendering.md#planar-reflections), only when there is one | Turn `Graphics.Lighting.PlanarReflections` off |
+| Clouds | The [clouds](rendering.md#clouds) and their shadow | Turn `Graphics.Atmosphere.VolumetricClouds` off for the cheaper flat layer, or `Clouds` off to drop them |
+| Grass scatter, Grass shadows, Grass blades | Growing the frame's [grass](rendering.md#grass) blades, drawing their shadows and drawing them | Lower `Graphics.Drawing.GrassDetail`, or turn `Graphics.Surfaces.Grass` off |
 
-[Grass](rendering.md#grass) has three lines. "Grass scatter" is the time spent growing the
-frame's blades, "Grass shadows" drawing them into the sun's two nearest cascades, and "Grass
-blades" drawing them into the G-buffer, after its own draws and before "Decals". Lighting their
-pixels shows in "Lighting". In the Terrain example at 1920 by 1080 from low over the valley, they
-take about 0.11, 0.04 and 0.18 ms. Lower `Graphics.Drawing.GrassDetail` to draw fewer, or turn
-`Graphics.Surfaces.Grass` off. The blades draw in a pass of their own after the G-buffer's,
-so "G-buffer", "Grass blades" and "Decals" each count their own shaders.
+Point and spot lights, subsurface scattering and particles have switches too: `Graphics.Lighting.LocalLights`, `Graphics.Surfaces.Subsurface` and `Graphics.Surfaces.Particles`.
 
 ## Hitches
 
@@ -120,19 +101,13 @@ Slowest frames:
   frame   81     27.9 ms  GPU   22.2 ms  0 idle waits  0 reflection captures
 ```
 
-An idle wait is the renderer stopping until the GPU has finished everything, as it must to
-swap out something a frame in flight still reads, such as making the light probes' storage,
-baking a new sky or growing the reflection probes' array. A frame with one is a hitch the
-player feels. The GPU times arrive a frame or two late, as the GPU finishes after the CPU.
+An idle wait is the renderer stopping until the GPU has finished everything, as it must to replace something a frame in flight still reads, such as baking a new sky or growing the reflection probes' storage.
+A frame with one is a hitch the player feels.
+The GPU times arrive a frame or two late, as the GPU finishes after the CPU.
 
-Every measured frame also goes to a `.csv` file next to the report, one line each, with the
-frame's time and its parts, the GPU time, its idle waits and its reflection probe captures,
-ready for a spreadsheet or a graph. A [script](command-line.md#scripted-input) can press a key
-during the measured frames, so a profile can catch what a change costs as it happens:
+Every measured frame also goes to a `.csv` file next to the report, one line each, with the frame's time and its parts, the GPU time, its idle waits and its reflection probe captures, ready for a spreadsheet or a graph.
+A [script](command-line.md#scripted-input) can press a key during the measured frames, so a profile can catch what a change costs as it happens:
 
 ```
 dotnet run -c Release --project examples/Gallery -- --seed 1 --script dim --ticks 1065 --frames 120 --profile dim.txt
 ```
-
-The measured frames start after 120 frames of warm-up, which is 60 ticks at the Gallery's 30
-ticks a second.

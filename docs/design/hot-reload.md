@@ -4,85 +4,78 @@ How code and shaders reload while a game runs.
 
 ## Hot reload
 
-Super doesn't reload code itself. `dotnet watch` or an IDE applies the change through the
-runtime, and Super only reacts to it. See [the user guide](../hot-reload.md).
+Super doesn't reload code itself.
+`dotnet watch` or an IDE applies the change through the runtime, and Super only reacts to it.
+See [the user guide](../hot-reload.md).
 
-**Hearing about a change.** `[assembly: MetadataUpdateHandler(typeof(HotReload))]` makes
-the runtime call `HotReload.UpdateApplication` after each update, from its own thread. All
-it does is increment a counter. Each game's `LoopHalts` remembers the count it last saw, and at
-the start of a tick, after the content reload, it calls `IGame.CodeReloaded` if the count
-moved. So the game hears about the change on its own thread, between ticks, the same way
-content reload works. `ClearCache` is empty. Hot reload keeps type identity, so the ECS
-component ids keyed by `Type` stay right. System.Text.Json clears its own reflection cache,
-so a property added to a content record is read on the next reload.
+### Hearing about a change
 
-**Stopping instead of closing.** `GameHost.KeepsRunningAfterErrors` is set only by the
-window, and only when `MetadataUpdater.IsSupported` is true and nothing is being captured.
-`GameHost` builds the services (`HostServices`) and derives from `GameLoop`, which runs a tick
-through `LoopTick` and a frame through `LoopDraw`. Both then catch exceptions and tell
-`LoopHalts`, which holds what stopped the game. It keeps the first error
-only and reports it once. It also sets `Input.Readable` back to false, since Update may
-have thrown with input still open. A stopped `Tick` returns without doing anything, so
-`Time.Tick` doesn't move, until the change counter moves or `ContentLive.ReloadWanted` is set.
-Then it clears the stop and runs the tick, which delivers the reload and `CodeReloaded`
-before `Update`.
+`[assembly: MetadataUpdateHandler(typeof(Super.HotReload))]` makes the runtime call `HotReload.UpdateApplication` after each update, from its own thread.
+All it does is increment a counter.
+Each game's `LoopHalts` remembers the count it last saw, and at the start of a tick, after the content reload, it calls `IGame.CodeReloaded` if the count moved.
+So the game hears about the change on its own thread, between ticks, the same way content reload works.
 
-When `Update` stopped the game, `Draw` still runs the game's `Draw`, and only the interface
-is swapped for `StoppedPanel`. When `Draw` or `Ui` threw, `LoopHalts` holds a `DrawHalt` and later
-frames run `LoopDraw.RunStopped` instead. It begins an empty view, ends the audio frame and shows
-the panel without calling any of the game's code, so a broken Draw isn't hit every frame.
-Both paths end with `StateChanges.Open` set to true again, because a Draw that threw never
-reached the line that opens it.
+`ClearCache` is empty.
+Hot reload keeps type identity, so the ECS component ids keyed by `Type` stay right.
+System.Text.Json clears its own reflection cache, so a property added to a content record is read on the next reload.
 
-The tick that threw isn't undone. Rolling back would mean copying the whole game every
-tick, and a hot reload session is for development, where carrying on from a half-finished
-tick is good enough.
+### Stopping instead of closing
 
-**Keeping the seed across restarts.** A rude edit makes `dotnet watch` kill the process
-and start it again, setting `DOTNET_WATCH_ITERATION` to 1 for its first run and counting
-up for each restart. `RestartSeed.Pick` writes the seed to `super-restart-seed.txt` beside
-the program on the first run, and reads it back on later ones. Without the variable it
-writes nothing, so plain runs and published games are unaffected. The seed is written with
-the invariant culture: under a culture such as `sv-SE`, a negative number is written with
-U+2212 for the minus sign, which an invariant parse rejects.
+`GameHost.KeepsRunningAfterErrors` is set only by the window, and only when `MetadataUpdater.IsSupported` is true and nothing is being captured.
+`GameHost` builds the services (`HostServices`) and derives from `GameLoop`, which runs a tick through `LoopTick` and a frame through `LoopDraw`.
+Both catch exceptions and tell `LoopHalts`, which holds what stopped the game.
+It keeps the first error only and reports it once.
+It also sets `Input.Readable` back to false, since Update may have thrown with input still open.
+
+A stopped `Tick` returns without doing anything, so `Time.Tick` doesn't move, until the change counter moves or `ContentLive.ReloadWanted` is set.
+Then it clears the stop and runs the tick, which delivers the reload and `CodeReloaded` before `Update`.
+
+When `Update` stopped the game, `Draw` still runs the game's `Draw`, and only the interface is swapped for `StoppedPanel`.
+When `Draw` or `Ui` threw, `LoopHalts` holds a `DrawHalt` and later frames run `LoopDraw.RunStopped` instead.
+It begins an empty view, ends the audio frame and shows the panel without calling any of the game's code, so a broken Draw isn't hit every frame.
+Both paths end with `StateChanges.Open` set to true again, because a Draw that threw never reached the line that opens it.
+
+The tick that threw isn't undone.
+Rolling back would mean copying the whole game every tick, and a hot reload session is for development, where carrying on from a half-finished tick is good enough.
+
+### Keeping the seed across restarts
+
+A rude edit makes `dotnet watch` kill the process and start it again.
+It sets `DOTNET_WATCH_ITERATION` to 1 for its first run and counts up for each restart.
+`RestartSeed.Pick` writes the seed to `super-restart-seed.txt` beside the program on the first run, and reads it back on later ones.
+Without the variable it writes nothing, so plain runs and published games are unaffected.
+The seed is written with the invariant culture: under a culture such as `sv-SE`, a negative number is written with U+2212 for the minus sign, which an invariant parse rejects.
 
 ## Live shaders
 
-A saved shader is compiled and swapped into the running game. It doesn't go through
-`dotnet watch`, which would restart the game for a file it can't apply. There are three
-parts.
+A saved shader is compiled and swapped into the running game.
+It doesn't go through `dotnet watch`, which would restart the game for a file it can't apply.
+There are three parts.
 
-`src/Shaders.targets` writes a `<Project>.sources` file into the `shaders` output folder
-of every project that compiles shaders. It has four lines: the path to `glslc`, the flags,
-the include folder and the project's `Shaders` folder. So the running game compiles a
-shader exactly as the build did, and finds the sources without guessing where the
-repository is. The file isn't published, and a folder it names that doesn't exist is
-ignored, so a copied build or a published game watches nothing.
+`src/Shaders.targets` writes a `<Project>.sources` file into the `shaders` output folder of every project that compiles shaders.
+It has four lines: the path to `glslc`, the flags, the include folder and the project's `Shaders` folder.
+So the running game compiles a shader exactly as the build did, and finds the sources without guessing where the repository is.
+The file isn't published, and a folder it names that doesn't exist is ignored, so a copied build or a published game watches nothing.
 
-`ShaderWatch` in Rendition reads those files and watches the folders. A save starts a
-100 ms timer, since editors write a file in several steps, and then it compiles each stage
-file that was saved, plus every stage file whose includes reach a saved file. It follows
-`#include` lines itself, beside the file first and then in the include folder. `glslc`
-writes to `<name>.spv.new`, which is moved over the old file only when the compile
-succeeded, so a broken shader leaves the old one in place. All of this is on the timer's
-thread. The game's thread calls `TakeChanged` before each frame, which returns the names
-compiled since the last call, and is one lock and a count when there are none.
+`ShaderWatch` in Rendition reads those files and watches the folders.
+A save starts a 100 ms timer, since editors write a file in several steps.
+Then it compiles each stage file that was saved, plus every stage file whose includes reach a saved file.
+It follows `#include` lines itself, beside the file first and then in the include folder.
+`glslc` writes to `<name>.spv.new`, which is moved over the old file only when the compile succeeded, so a broken shader leaves the old one in place.
+All of this is on the timer's thread.
+The game's thread calls `TakeChanged` before each frame, which returns the names compiled since the last call, and is one lock and a count when there are none.
 
-Live reload compiles only the `.spv` that runs, not the `<name>.layout.spv` beside it
-that the GPU layer reads binding names from. A saved shader that adds, renames or moves a
-binding needs a build before a pass on the GPU layer can bind it.
+Live reload compiles only the `.spv` that runs, not the `<name>.layout.spv` beside it that the GPU layer reads binding names from.
+A saved shader that adds, renames or moves a binding needs a build before a pass on the GPU layer can bind it.
 
-`RendererOptions.LiveShaders` makes the renderer able to rebuild pipelines. Every pipeline
-is a `LivePipeline`, which holds the handle and converts to it, so passes bind it as they
-did. With the option on, `PipelineFactory.Create` also copies the description and keeps a
-function that builds the pipeline again, and the context lists every live pipeline.
-`Renderer.Assets.ReloadShaders` rebuilds the ones that use a named shader, waits for the device to
-be idle, and destroys the old handles. A surface shader is made from bytes, so
-`CreateSurfaceShader` takes the name of its compiled file as well, and a rebuild reads the
-file again. Without the option nothing is copied or listed, which is how screenshots,
-tests and published games run. `GameWindow` turns it on for a shown window whose shader
-folder has sources.
+`RendererOptions.LiveShaders` makes the renderer able to rebuild pipelines.
+Every pipeline is a `LivePipeline`, which holds the handle and converts to it, so passes bind it like a plain handle.
+With the option on, `PipelineFactory.Create` also copies the description and keeps a function that builds the pipeline again, and the context lists every live pipeline.
+`Renderer.Assets.ReloadShaders` rebuilds the ones that use a named shader, waits for the device to be idle, and destroys the old handles.
+A surface shader is made from bytes, so `CreateSurfaceShader` takes the name of its compiled file as well, and a rebuild reads the file again.
+Without the option nothing is copied or listed, which is how screenshots, tests and published games run.
+`GameWindow` turns it on for a shown window whose shader folder has sources.
 
-A rebuilt pipeline keeps its layout. A shader whose bindings, push constants or outputs
-changed no longer matches the layout or the C# that fills it, and the validation layers
-say so. That needs a restart.
+A rebuilt pipeline keeps its layout.
+A shader whose bindings, push constants or outputs changed no longer matches the layout or the C# that fills it, and the validation layers say so.
+That needs a restart.
