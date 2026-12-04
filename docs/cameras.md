@@ -249,7 +249,9 @@ Sun shadows still cover a circle round the target, so they can run out where the
 Planar reflections need a perspective camera.
 
 An orthographic view reaches 10,000 units past the camera, and its depth is spread evenly over that, so surfaces less than about a millimetre apart can flicker through each other.
-Set `Reach` to what the scene needs, such as `Reach = 200f`, to tell apart layers that lie closer together, such as decals stacked on a floor.
+Set `Reach` shorter to tell apart layers that lie closer together, such as decals stacked on a floor.
+It counts from the camera's position, so it must cover the distance to everything shown: a camera 40 units from its target over a scene 100 units deep needs about `Reach = 150f`.
+The overhead rigs stand 500 units back and keep the default.
 
 ## Shifted cameras
 

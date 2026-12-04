@@ -22,7 +22,7 @@ Each area's own decisions are in its file in this folder.
 | Virtual tree for the world | None, unlike React and SwiftUI | Games redraw most things each frame, so comparing trees gains little and allocates |
 | Cameras | A `Camera` is a plain value the game keeps, since picking happens in `Update` and showing in `Draw` | Input can only be read in `Update`, so the camera can't belong to `Draw` alone |
 | Camera kinds | Perspective by default, orthographic with `Size`, asymmetric with `Shift` in half screens | A shift keeps working when the window changes shape, which fixed frustum edges wouldn't |
-| Orthographic depth | Spread evenly over `Reach`, 10,000 units unless the game sets less | One fixed range wastes 32-bit depth on scenes a few hundred units deep, so layered decals flicker |
+| Orthographic depth | Spread evenly over `Reach` from the camera's position, 10,000 units unless the game sets another, more than the near plane | One fixed range wastes 32-bit depth on scenes a few hundred units deep, so layered decals flicker |
 | Tall screens | `Camera.WideAs` widens the vertical field of view or `Size` in `Camera.Fitted(aspect)`, which the projection, `Ray` and shadow radius all go through. Off by default | One place keeps drawing and clicking in step, and games made for one window shape don't change |
 | Camera boom | The game tests `BoomCamera.Arm` against its own walls and passes in the distance, by hand or with a `Super.Physics` shape cast | Super.Physics is optional, so the core can't call it, and this needs no delegate |
 | Orthographic shading | Super gives the renderer an eye far behind the camera | Shaders keep one way of finding the view direction |

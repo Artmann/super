@@ -123,6 +123,14 @@ public class CameraKindsTests
     }
 
     [Fact]
+    public void A_reach_inside_the_near_plane_is_refused()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Camera.Orthographic(Vector3.UnitZ, Vector3.Zero, 8f) with { Reach = 0.1f });
+        Assert.Contains("near plane", error.Message);
+    }
+
+    [Fact]
     public void A_shift_moves_the_target_across_the_screen()
     {
         var camera = new Camera(new Vector3(0f, 2f, 9f), Vector3.Zero) { Shift = new Vector2(0.5f, 0.5f) };

@@ -46,11 +46,19 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     public Vector2 Shear { get; init; }
 
     /// <summary>
-    /// How far past the camera an orthographic view reaches, in world units. Depth is spread
-    /// evenly over it, so a shorter reach tells apart surfaces that lie closer together.
-    /// Perspective cameras ignore it.
+    /// How far past the camera's position an orthographic view reaches, in world units, so it
+    /// must cover the distance to everything shown. Depth is spread evenly over it, so a
+    /// shorter reach tells apart surfaces that lie closer together. Perspective cameras ignore it.
     /// </summary>
-    public float Reach { get; init; } = OrthographicReach;
+    public float Reach
+    {
+        get => _reach;
+        init => _reach = value > NearPlane
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(Reach), value, "Reach must reach past the camera's near plane.");
+    }
+
+    private readonly float _reach = OrthographicReach;
 
     public bool IsOrthographic => Size > 0f;
 
