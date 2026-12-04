@@ -44,9 +44,11 @@ targets, takes the effects and the bakes, plans the probes, has `FrameUniformWri
 wait on belong to the GPU layer's `VulkanFrames`, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
 since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
-the command list `BeginFrame` hands it. What still records into a Vulkan command buffer, which for now is most
-of the passes, asks `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens: that plays what the list holds so far into the frame's command
-buffer and empties the list, so the Vulkan work lands at its place in the list. It is called only between passes.
+the command list `BeginFrame` hands it.
+A few things still record into a Vulkan command buffer, such as FSR, the ray tracing structures and the GPU work counter.
+They ask `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens.
+That plays what the list holds so far into the frame's command buffer and empties the list, so the Vulkan work lands at its place in the list.
+It is called only between passes.
 `Submit` plays what is left. The timed stages (opaque, occlusion, lighting, blend, post and finish) take the list, so
 the timer's marks go on it in order, and the sky's redraws (its tables, cube faces and filtered mips), the grass, the sun's cascades, the light shadow tiles, the light clusters, the light probes and the reflection capture (their atlas barriers and id writes go through `Native`), the planar reflection, the clouds, the volumetric fog, the G-buffer and its decals, the sky's light for relit chunks, glass, particles and the probe debug spheres, the occlusion, lighting and overlay passes, the anti-aliasing and FSR's motion and exposure inputs and every post pass (depth of field, bloom, exposure, grading, lens flare, paint, tonemap and finish) record straight onto it. A `SceneList` records into the frame's list through `Begin(list)`. `RendererAssets`, `RendererBaking`, `RendererReflections` and
 `RendererStats` are the public groups `Renderer.Assets`, `Baking`, `Reflections` and `Stats`.
@@ -88,8 +90,8 @@ LinePass      6 x lines        -> debug lines over the swapchain, faint where th
 
 Everything before `FinishPass` draws at the scene size, and the finish pass, the overlay and
 the capture draw at the window size. `RenderSettings.SceneSize` gives the scene size from the
-window and `RenderScale` (0.5 to 2). At 1 it is the window size exactly, odd sizes included,
-so a scale of 1 draws the same pixels as before render scale existed. At any other scale
+window and `RenderScale` (0.5 to 2). At 1 it is the window size exactly, odd sizes included.
+At any other scale
 both sides are rounded to the nearest even number, at least 2, so half a scene pixel never
 lands on a window pixel's edge. The G-buffer and the images inside it (HDR, AO, TAA
 history), bloom's chain, the exposure histogram, the light clusters' tiles (`frame.screen`),
@@ -111,7 +113,7 @@ When the scene and window sizes differ, the renderer sets `TransitionConstants.S
 bilinear tap. That keeps edges sharp when the scene is stretched up from 0.5. When it is
 shrunk from 2, each window pixel's centre falls between four scene pixels, and the filter
 comes out close to an average of those two by two, a little sharpened by its negative lobes.
-A wider filter would average more of the 2x scene, but two by two was enough to smooth the
+A wider filter would average more of the 2x scene, but two by two is enough to smooth the
 edges. If a scene side would be longer than the device's `maxImageDimension2D`, `SceneSize`
 shrinks both sides by the same factor so the longest side fits, rounded down to even
 numbers. `--screenshot` copies the swapchain, so it is always the window size.
@@ -136,7 +138,7 @@ pipelines from the same SPIR-V. The second pair sets the `CUT_OUTS` specializati
 compiles both discards in `materialSurface` away and lets the depth test run first.
 `SceneDraws.Draw` picks the solid pair for a material with no cut-out texture and neither the
 `Transparent` nor the `Dithered` flag, the same test that picks the shadow pass's depth-only
-pipeline. In the Courtyard this took the G-buffer pass from 3.15 to 2.89 ms at 1080p.
+pipeline.
 
 ### Debug lines
 
@@ -191,17 +193,17 @@ neighbouring pixels, not from screen derivatives, which mix in what lies behind 
 of something and leave a dotted rim. For each axis the shader takes the pixel before or the
 one after, whichever side's next two pixels carry the depth on in a straight line: across a
 flat surface the stored depth changes evenly on the screen, so that side is on the same
-surface. Taking the nearer neighbour instead goes wrong at a corner, such as a table's top
-meeting its edge, where the edge seemed to face up and the rim came out dotted.
+surface.
+Taking the nearer neighbour instead goes wrong at a corner, such as a table's top meeting its edge, where the edge would seem to face up and the rim would come out dotted.
 
 The scene's depth was drawn with TAA's shift of less than a pixel, a different one each
 frame, and the overlays are drawn without it so they hold still. `FrameDrawer` hands the
 frame camera's `Shift` to `GridOverlayPass.DepthShift`, and the shader reads the depth texel
 nearest the shifted place, works out where that texel's ray really is, and carries its depth
 to the pixel along the surface's slope from the neighbour chosen above. Steps to the next
-window pixel come from the same slope, so they hold at any render scale. Read straight, the
-depth put every line on a slope up to half a pixel off, a different way each frame, and the
-lines flickered. Where the overlay's edge lies on the edge of a raised thing, such as a
+window pixel come from the same slope, so they hold at any render scale.
+Read straight, the depth would put every line on a slope up to half a pixel off, a different way each frame, and the lines would flicker.
+Where the overlay's edge lies on the edge of a raised thing, such as a
 table's top, the pixels along it still change from frame to frame, as which surface such a
 pixel shows moves with the shift and the depth can't say where the edge really is. A surface facing more than 45
 degrees from the grid's up fades the overlay out by 60, and the last fifth of the depth
@@ -220,7 +222,7 @@ group. `SceneMarks` holds it with `LinePass` and points both at the scene's dept
 
 The G-buffer pass writes how far each pixel's surface moved on screen since last frame
 (`GBuffer.Motion`, `Passes/Motion.cs`). The vertex shader places each vertex twice: this
-frame, as it always has, and last frame, with last frame's model matrix, skin palette, swim
+frame, and last frame, with last frame's model matrix, skin palette, swim
 and wind time, seen by last frame's camera (`frame.previousViewProjection`). Both ends leave
 out the anti-aliasing shift, so a still surface under a still camera writes exactly 0.
 
@@ -241,8 +243,8 @@ one model do), the key's first draw has the same mesh as last frame (a model's p
 one mesh, so a key reused for another model doesn't borrow the old one's placing), and its
 bone count hasn't changed. Anything else, a draw with no key, one new
 this frame, the first frame, the frame after a resize or render scale change, or after
-anti-aliasing comes back on, has no history and moves with the camera alone, as before
-motion vectors existed. Last frame's placing goes in a buffer beside the instance matrices,
+anti-aliasing comes back on, has no history and moves with the camera alone.
+Last frame's placing goes in a buffer beside the instance matrices,
 set 0 binding 9, 96 bytes a copy (`PreviousInstance`), and last frame's skin matrices are
 copied into the bone buffer right after this frame's, so the buffer holds twice
 `Renderer.MaxBones`. Probe captures use no history. Glass and particles write no
@@ -281,7 +283,7 @@ times `DrawItem.Opacity` (`FadeRules.Keep(rules, draw, center)`).
 So an opacity is a fade that doesn't depend on distance.
 With smooth fades off the opacity is a cut at 0.5.
 A keep of 0 drops the draw before anything else is paid for it. With bounds, the coarsest
-version that passes is found as before, and when its error is within `CrossFade` (a quarter)
+version that passes is found as usual, and when its error is within `CrossFade` (a quarter)
 of the limit, the finer version is written too, just before it, so `selected` needs room for
 twice the draws. The coarse version's share runs from 1 at the edge of that band to 0 at the
 limit. The renderer's draw lists grow to twice the draws for this.
@@ -296,7 +298,8 @@ glass, which the soft shadow filter blurs. Glass doesn't dither: `transparent.fr
 its output by the share (`glassShown()`), the absolute value for either half of a swap, so
 glass mid-swap shows each version by its share and isn't exact.
 
-A soft edge is `GpuMaterial.SoftEdge`, at byte 276, where the padding was. `glassShown()`
+A soft edge is `GpuMaterial.SoftEdge`, at byte 276.
+`glassShown()`
 rebuilds the opaque scene's position behind the pixel from `sceneDepth`, as the refraction
 does, and scales the glass by the distance to it over the soft edge, clamped to 1. The sky
 (depth 0) is never near.
@@ -333,26 +336,24 @@ by mesh, part, material, tint and ghost, and each run of draws that match is one
 decides what shows. Glass is sorted by `TransparentPlan` and drawn one at a time. Each copy's model
 matrix and swim go into the frame's `InstanceBuffer` (set 0, binding 2, `GpuInstance`, 80 bytes,
 `instances.glsl`), and the vertex shaders read them by `gl_InstanceIndex`. The swim is the
-copy's because each fish of a shoal is at its own point in the stroke: as a push constant it
-made every fish its own draw, and the Reef's 6,240 fish cost 16 ms of CPU a frame where they
-now cost 6. The buffer grows before a frame is recorded, sized from the selected draws. The
+copy's because each fish of a shoal is at its own point in the stroke.
+As a push constant it would make every fish its own draw, which costs a shoal several times the CPU time.
+The buffer grows before a frame is recorded, sized from the selected draws. The
 push constants hold only what copies share.
 
 The draws themselves aren't sorted (`DrawOrder.Group`). Each draw's look is mixed into one
 64-bit number, which finds the look in a small open-addressed table that lives for the call,
 where the draw is compared with the look's first draw (`SameLook`) and counted. Only the
 looks are sorted, by mesh, the part's first index, the mixed number and where the look first
-came, and there are few of them: the Reef's 7,490 draws are 64 looks. Each draw then goes
-straight to its place in its look's run, in the order it came. So a mesh is bound once and
-its parts are drawn in the order the mesh holds them. The part's order matters: with the
-parts in mixed-up order the Courtyard's G-buffer took 3.6 ms where it takes 2.8, from
-overdraw. A skinned draw mixes its place in, so a crowd of one skinned model doesn't pile up
-on one slot. Sorting every draw field by field took a third of the Reef's frame, sorting one
-`UInt128` key a draw took 0.43 ms for those 7,490 draws, and grouping takes 0.09 ms.
-Coplanar surfaces can trade places in a depth tie, which moved 0.03% of the pixels in Archer
-by at most 3 of 255.
+came, and there are few of them: thousands of draws are often a few dozen looks.
+Each draw then goes straight to its place in its look's run, in the order it came.
+So a mesh is bound once and its parts are drawn in the order the mesh holds them.
+The part's order matters: in mixed-up order the parts overdraw each other, and the G-buffer gets noticeably slower.
+A skinned draw mixes its place in, so a crowd of one skinned model doesn't pile up on one slot.
+Grouping this way is much cheaper than sorting every draw.
+Coplanar surfaces can trade places in a depth tie, which changes a tiny share of pixels very slightly.
 
-A shadow pass writes only each copy's `GpuInstance` (`InstanceBuffer.AddPlacing`), since
+A shadow pass writes only each copy's `GpuInstance` (`InstanceBuffer.AddPlacings`), since
 `shadow.vert` reads neither where a copy stood last frame (binding 9) nor its lightmap
 (binding 10). Those slots keep whatever an earlier frame wrote, which nothing reads.
 
@@ -363,15 +364,12 @@ draw, its radius without the wind's sway, how much its transform stretches it, a
 of it the frame's fades keep. `DrawSelection.Select` walks the balls, so a view reads 16
 bytes for a draw it can't see and never touches the draw's 176. `DetailView.CanSee` holds
 its six planes as four `Vector256<float>` rows and tests a ball against all of them at once.
-Picking for 24 tile views over 7,490 draws took 3.25 ms when every view measured every draw
-again, and takes 1.57 ms. Hamlet's CPU was busy 3.5 ms a frame and is busy 3.0 ms, the
-Reef's 5.9 ms and 5.4 ms. A draw a view keeps is still copied whole, which is what is left
-of the cost.
+Measuring once instead of once per view roughly halves the cost of picking.
+A draw a view keeps is still copied whole, which is most of what is left of the cost.
 
-The G-buffer pass draws depth first where that pays (`DepthFirst` in `SceneDraws.cs`). The
-pass was bound by its pixels: the Courtyard is one model of 830,000 triangles with nothing
-culled, and its G-buffer took 0.8 ms at 320 by 180 and 8 ms at 4K, shading surfaces that
-later ones covered. So `SceneDraws.Record` runs two rounds inside the one render scope. The
+The G-buffer pass draws depth first where that pays (`DepthFirst` in `SceneDraws.cs`).
+Without it, a big model with nothing culled makes the pass bound by its pixels, shading surfaces that later ones cover.
+So `SceneDraws.Record` runs two rounds inside the one render scope. The
 first draws the chosen batches with a pipeline that has no fragment shader and writes no
 colour, only depth. The second draws every batch to be shaded, and the chosen ones use the
 "shown" pipelines (`PipelineDescription.DepthDrawn`): depth compare `Equal`, no depth write,
@@ -382,13 +380,11 @@ so only the surface that shows runs its fragment shader. Each batch's copies go 
 The first round costs by the triangle and saves by the pixel, so a batch is chosen only when
 its triangles are large on screen: `DrawSelection.PixelsCovered` gives the disc its bounding
 ball shows as, capped at the picture's size, and it must reach `DepthFirst.PixelsPerTriangle`,
-8 pixels for each triangle. Drawing everything depth first took the Courtyard's G-buffer from
-2.74 ms to 2.24 at 1080p but the Reef's, with 6.2 million small triangles, from 2.79 to 3.57;
-with the threshold the Courtyard takes 2.22 and the Reef 2.81. A material with holes
-(`SceneDraws.HasHoles`: a cutoff, a dithered fade) is never chosen, since only its own
-fragment shader knows its depth, and it draws as before, tested against the depth already
-there. Two surfaces in the very same plane both pass `Equal`, so the later of the two shows
-where the earlier did before. Probe and reflection captures and the shadow passes don't draw
+8 pixels for each triangle.
+Drawing everything depth first speeds up a scene of large triangles but slows down one of millions of small ones; the threshold keeps the gain and avoids the loss.
+A material with holes (`SceneDraws.HasHoles`: a cutoff, a dithered fade) is never chosen, since only its own fragment shader knows its depth.
+It draws in one round, tested against the depth already there.
+Two surfaces in the very same plane both pass `Equal`, so the later of the two shows. Probe and reflection captures and the shadow passes don't draw
 depth first. A surface shader must not discard pixels of a material without a cutoff: it
 never could in the solid pipelines' early depth test, and here it would leave a hole.
 
@@ -499,8 +495,9 @@ doesn't flicker between sizes. Sizes that don't fit are halved, and a light that
 fit at 64 gets no shadow. A point light takes six tiles, one per cube face, and a spot
 one. The tiles are laid out biggest first along a Z-order curve, which packs powers of
 two with no gaps, and tiles of one size go in the order of their lights' keys, so a light
-keeps its place from frame to frame. An unstable sort on size alone shuffled lights of one
-size between frames once there were more than 16, which redrew their kept shadows. Each tile's projection is widened by three texels so the soft filter
+keeps its place from frame to frame.
+An unstable sort on size alone would shuffle lights of one size between frames, which redraws their kept shadows.
+Each tile's projection is widened by three texels so the soft filter
 doesn't read across its edge, and its depth is reversed with the light's range at 0. The
 shadow pass draws the tiles in one render pass, a viewport each, with its own culling
 and detail choice, and the shading is the sun's blocker search and filter scaled to a
@@ -518,9 +515,9 @@ or one that sways in the wind, is drawn every frame, as those move on the GPU wi
 in the draw changing. Destroying a mesh, texture or material, or reloading shaders, bumps
 a count (`ShadowWorld`, in `SceneStores`) that forgets every tile, as a handle may come back for something else. A drawn
 tile is cleared over its own square by drawing the far plane across it (see [GPU layer](gpu-layer.md#gpu-layer)),
-and the pass loads the rest. When no tile needs drawing, the pass and its barriers are skipped. In the Crypt at
-1600 by 900, 19 of its 32 tiles are kept each frame; the other 13 see the lantern swinging
-on its chain. `--profile` prints the count as "Light shadow tiles".
+and the pass loads the rest.
+When no tile needs drawing, the pass and its barriers are skipped.
+`--profile` prints the count as "Light shadow tiles".
 
 Two frames can be in flight. Render targets are shared between frames, and
 pipeline barriers order the access; per-frame state is limited to command
@@ -582,8 +579,8 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
   mean of each cube's six face centres at its coarsest mip, which `CubeCentres` copies into a
   host-visible buffer at the end of each update, in the same command buffer, so reading them
   waits for nothing and the switch costs no lookups at all. After an update recorded in a
-  frame, they are the last finished update's. Working it out per pixel took six and
-  made the lighting pass slower with the switch off than on. `probe_trace.comp` and
+  frame, they are the last finished update's. Working it out per pixel would take six lookups
+  and make the lighting pass slower with the switch off than on. `probe_trace.comp` and
   `probe_fold.comp` still see the real sky, so the bounce keeps its colour.
 - `Emissive` (bit 22, `OFF_EMISSIVE`): `writeSurface()` zeroes `surface.emissive` after the surface
   shader has run, and after ghosts have returned with their glow. `transparent.frag` zeroes the
@@ -611,7 +608,7 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
 - `DepthFirst` (bit 29) keeps the camera's `DetailView` from `GBufferPass.Record`, so
   `SceneDraws.Record` runs its shading round alone.
 
-`Subsurface` (bit 31, `OFF_SUBSURFACE`) is the last bit the shaders can read. `RenderEffects` is a `long` now, and the
+`Subsurface` (bit 31, `OFF_SUBSURFACE`) is the last bit the shaders can read. `RenderEffects` is a `long`, and the
 renderer passes only its low 32 bits on, as `frame.off` (`ShadedEffects` in `FrameUniformWriter.cs`). Bit 30 is the debug view bit,
 so no effect uses it, and bit 31 fills the `int`: a switch the shaders must read after this needs a new uniform field,
 or a bit the shaders don't otherwise read, as `Fades` (bit 36) borrows bit 29 (see [Fades](#fades)).
@@ -646,10 +643,8 @@ the output doesn't depend on how fast the machine is. Waiting on the GPU for eac
 frame is slow, but it's only paid while capturing.
 
 `--validate` doesn't check synchronization, which is slow. To check it too, set
-`VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` for the run. A
-Courtyard screenshot reports no hazards. The last two it found were the decals loading the
-normals before their change of layout had landed, and presenting before the swapchain image's
-change to the present layout, since the frame signalled it was done after colour output only.
+`VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` for the run.
+Hazards to watch for are a pass reading an image before its change of layout has landed, such as the decals loading the normals, and presenting before the swapchain image's change to the present layout, which happens when the frame signals it is done after colour output only.
 
 On a Mac the GPU tests make no window: macOS only lets the main thread open one, and xunit makes
 fixtures on a pool thread, where GLFW waits forever. `ITestSurface` gives them `RendererSurface.Headless`
@@ -815,9 +810,9 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
 - The traced and rasterized probes agree only where a rasterized capture gets the same light. In
   the test's white room lit by one point light they read within 1% of each other, at 80 traced
   rounds and at 400, and the test allows 5%. Where a light's shadow tile is missing they part, as
-  the rasterized capture then lights through walls (above). The capture's near plane is 1 mm;
-  at 5 cm the room's outer probes, which sit 5 cm from the walls, floor and ceiling, saw through
-  them into the black sky, and the rasterized readings were 10 to 15% lower.
+  the rasterized capture then lights through walls (above). The capture's near plane is 1 mm,
+  since probes can sit a few centimetres from a wall, and a farther near plane would let them see
+  through it into the sky.
 - Volumetric fog is a froxel grid of one cell per 8×8 scene pixels by default
   (`VolumetricFogCellSize`, 4 to 32, and `VolumetricFogSlices`, 16 to 128), so light bleeds a
   cell across silhouettes, a shaft narrower than a cell blurs, and its history smears a

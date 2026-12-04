@@ -1,28 +1,20 @@
 # Shared assets
 
-The source models for the examples live here. Archer, Cannonball, Crypt, Fox and Reef list this folder as a
-content root, so their build cooks whatever is in it (see
-[Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
+The source models for the examples live here.
+Archer, Cannonball, Crypt, Fox and Reef list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
 
-Only the cook settings are in git: `cook.json`, which says what isn't cooked, and one
-`<file>.cook.json` sidecar beside each model, which sets its size, fixes its materials
-and lists its animations or parts. The models and textures themselves stay out of git,
-because of their licenses or their size, so download them and save them under the names
-below. A game names a model by its path in this folder, such as `fox/fox.glb`. A model
-that's missing only gives a warning when the examples build.
+Only the cook settings are in git: `cook.json`, which says what isn't cooked, and one `<file>.cook.json` sidecar beside each model, which sets its size, fixes its materials and lists its animations or parts.
+The models and textures themselves stay out of git, because of their licences or their size, so download them and save them under the names below.
+A game names a model by its path in this folder, such as `fox/fox.glb`.
+A missing model only gives a warning when the examples build.
 
-A `cook.json` in a subfolder is git-ignored: only `assets/cook.json` and the
-`*.cook.json` sidecars are committed. That keeps local exclusions local, such as a
-`{ "rules": [{ "match": "**", "cook": false }] }` in a folder of models you've downloaded
-but no example uses.
+A `cook.json` in a subfolder is ignored by git, so local exclusions stay local, such as a `{ "rules": [{ "match": "**", "cook": false }] }` in a folder of models you've downloaded but no example uses.
 
 See [CREDITS.md](../CREDITS.md) for who made what.
 
 ## Fox
 
-Save the Khronos
-[Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) as
-`fox/fox.glb`.
+Save the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) as `fox/fox.glb`.
 
 ## Reef
 
@@ -37,9 +29,10 @@ Download these from Sketchfab, and save each model with its textures in its own 
 
 ## Archer
 
-**Erika.** Download "Erika Archer With Bow Arrow" from [Mixamo](https://www.mixamo.com)
-as FBX with skin, and save it as `archer/erika.fbx`. Download these animations without
-skin, from the Pro Longbow Pack unless noted, into `archer/animations`:
+### Erika
+
+Download "Erika Archer With Bow Arrow" from [Mixamo](https://www.mixamo.com) as FBX with skin, and save it as `archer/erika.fbx`.
+Download these animations without skin, from the Pro Longbow Pack unless noted, into `archer/animations`:
 
 | File | Mixamo animation |
 | --- | --- |
@@ -60,9 +53,10 @@ skin, from the Pro Longbow Pack unless noted, into `archer/animations`:
 
 The animations are cooked into Erika's model, not on their own.
 
-**Plants and rocks.** Download these [Poly Haven](https://polyhaven.com/models) models as
-1k glTF, each unzipped into its own folder under `props`, such as
-`props/fern_02/fern_02.gltf`. Keep the file names Poly Haven gives them:
+### Plants and rocks
+
+Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each unzipped into its own folder under `props`, such as `props/fern_02/fern_02.gltf`.
+Keep the file names Poly Haven gives them:
 
 | Model name | Poly Haven model |
 | --- | --- |
@@ -78,36 +72,30 @@ The animations are cooked into Erika's model, not on their own.
 | `props/dandelion_01/dandelion_01_1k.gltf#a` and `#b` | dandelion_01 |
 | `props/periwinkle_plant/periwinkle_plant_1k.gltf#a` and `#b` | periwinkle_plant |
 
-Models that come in sets, like the rocks and the dandelions, are cooked in parts; the
-sidecar's `parts` pick the pieces by node.
+Models that come in sets, like the rocks and the dandelions, are cooked in parts, and the sidecar's `parts` pick the pieces by node.
 
-**Firs, the dummy and the arrow** are built by `examples/Archer/models/build.py` in
-Blender 4.3 or later, from these inputs, which aren't cooked themselves:
+### Firs, the dummy and the arrow
 
-- Poly Haven's fir_sapling_medium as 1k glTF, in `props/fir_sapling_medium`, for its
-  twigs and bark.
-- These Poly Haven textures at 1k, each unzipped into its own folder under `textures`,
-  such as `textures/hessian_230/textures/hessian_230_diff_1k.jpg`: hessian_230,
-  thatch_roof_angled and brown_planks_04.
+`examples/Archer/models/build.py` builds these in Blender 4.3 or later, from these inputs, which aren't cooked themselves:
 
-Run it from the repository root, and it writes `firs.glb`, `dummy.glb` and `arrow.glb`
-to `archer-props`, along with the PNGs they use. The next build cooks them:
+- Poly Haven's fir_sapling_medium as 1k glTF, in `props/fir_sapling_medium`, for its twigs and bark.
+- These Poly Haven textures at 1k, each unzipped into its own folder under `textures`, such as `textures/hessian_230/textures/hessian_230_diff_1k.jpg`: hessian_230, thatch_roof_angled and brown_planks_04.
+
+Run it from the repository root, and it writes `firs.glb`, `dummy.glb` and `arrow.glb` to `archer-props`, along with the PNGs they use.
+The next build cooks them:
 
 ```
 blender -b --python examples/Archer/models/build.py
 ```
 
-The three firs are parts of one file: `archer-props/firs.glb#tall`, `#broad` and
-`#young`.
+The three firs are parts of one file: `archer-props/firs.glb#tall`, `#broad` and `#young`.
 
-The ground textures are the Archer example's own; see its
-[README](../examples/Archer/README.md#getting-the-assets).
+The ground textures are the Archer example's own; see its [README](../examples/Archer/README.md#getting-the-assets).
 
 ## Cannonball
 
-Download the character Ch20 from [Mixamo](https://www.mixamo.com) as FBX with skin,
-and save it as `cannonball/stuntman.fbx`. Download these animations without skin into
-`cannonball/animations`:
+Download the character Ch20 from [Mixamo](https://www.mixamo.com) as FBX with skin, and save it as `cannonball/stuntman.fbx`.
+Download these animations without skin into `cannonball/animations`:
 
 | File | Mixamo animation |
 | --- | --- |
@@ -118,13 +106,12 @@ and save it as `cannonball/stuntman.fbx`. Download these animations without skin
 | `standup-front.fbx` | standing up, the one that starts lying face down |
 | `rallying.fbx` | rallying, cooked in place so they don't step back |
 
-The animations are cooked into the stuntman's model, not on their own. The model must be
-cooked with its mesh, because the ragdoll fits its bodies to it.
+The animations are cooked into the stuntman's model, not on their own.
+The model must be cooked with its mesh, because the ragdoll fits its bodies to it.
 
 ## Crypt
 
-Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each
-unzipped into its own folder under `props`, keeping Poly Haven's file names:
+Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each unzipped into its own folder under `props`, keeping Poly Haven's file names:
 
 | Model name | Poly Haven model |
 | --- | --- |
@@ -134,16 +121,14 @@ unzipped into its own folder under `props`, keeping Poly Haven's file names:
 | `props/Lantern_01/Lantern_01_1k.gltf` | Lantern_01 |
 | `props/brass_candleholders/brass_candleholders_1k.gltf#seven`, `#three` and `#one` | brass_candleholders |
 
-The candleholders' sidecar makes their flames glow and splits the set into its three
-holders. The lantern's makes its glass clear and lit from inside.
+The candleholders' sidecar makes their flames glow and splits the set into its three holders.
+The lantern's makes its glass clear and lit from inside.
 
-The stone textures are the Crypt example's own; see its
-[README](../examples/Crypt/README.md#getting-the-assets).
+The stone textures are the Crypt example's own; see its [README](../examples/Crypt/README.md#getting-the-assets).
 
 ## Rendition sample
 
-The sample views one cooked model at a time (see
-[src/Rendition/README.md](../src/Rendition/README.md#run)).
+The sample views one cooked model at a time (see [src/Rendition/README.md](../src/Rendition/README.md#run)).
 
 | Saved as | Model |
 | --- | --- |

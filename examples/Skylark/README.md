@@ -1,10 +1,11 @@
 # Skylark
 
-A small 3D platformer, made only from Super's built-in shapes, drawn as a cartoon. You play
-a round yellow bird on a string of islands in the sky. Hop between them, ride the lifts,
-push a crate to reach a high ledge, and find every gem to light the beacon that takes you
-to the next level. There are two levels and a best time to beat. It's the game the
-[platformer guide](../../docs/guides/platformer.md) builds, one chapter at a time.
+A small 3D platformer, made only from Super's built-in shapes and drawn as a cartoon.
+It's the game the [platformer guide](../../docs/guides/platformer.md) builds, one chapter at a time.
+
+You play a round yellow bird on a string of islands in the sky.
+Hop between them, ride the lifts, push a crate to reach a high ledge, and find every gem to light the beacon that takes you to the next level.
+There are two levels and a best time to beat.
 
 ![Skylark: a yellow bird on a crate beside a tall rock, with gems over the islands behind](../../docs/media/skylark-hero.webp)
 
@@ -13,10 +14,11 @@ dotnet run -c Release --project examples/Skylark
 dotnet test tests/Skylark.Tests -c Release
 ```
 
-Space starts the game and jumps, WASD or the arrows walk, the mouse turns the camera, and R
-starts again. A gamepad works too. `--script hop` starts a game, walks to the edge and hops
-to the next island, for screenshots; `--script gem` walks into the first gem, and
-`--script start` only starts it.
+Space starts the game and jumps, WASD or the arrows walk, the mouse turns the camera, and R starts again.
+A gamepad works too.
+
+For screenshots, `--script hop` starts a game, walks to the edge and hops to the next island.
+`--script gem` walks into the first gem, and `--script start` only starts the game.
 
 | File | What's in it |
 | --- | --- |
