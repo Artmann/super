@@ -1,9 +1,10 @@
 # Super design
 
-Super is a C# game engine used as a library, with no editor. Rendition is its
-renderer and stays a separate project. The other pages in `docs` describe the engine as a user
-would meet it. The pages in this folder record the reasons behind it, each area in its own
-file, so changes to different areas don't touch the same page.
+Super is a C# game engine used as a library, with no editor.
+Rendition is its renderer and stays a separate project.
+The other pages in `docs` describe the engine as you meet it when making a game.
+The pages in this folder record the reasons behind it, for people working on the engine.
+Each area has its own file, so changes to different areas don't touch the same page.
 
 ## Super
 

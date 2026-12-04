@@ -1,50 +1,51 @@
 # Working with coding agents
 
-Super is built so a coding agent can make a game the way it makes any other program: by
-reading and writing text, running commands and checking the results. There's no editor to
-click through and no binary scene to open. A game is C# and JSON, and every result an
-agent needs comes back as text or as a picture it can look at.
+Super is built so a coding agent can make a game the way it makes any other program: by reading and writing text, running commands and checking the results.
+There's no editor to click through and no binary scene to open.
+A game is C# and JSON, and every result an agent needs comes back as text or as a picture it can look at.
 
-To set up a new game with an agent, paste the prompt in
-[Quick Start](../README.md#quick-start) into it.
+To set up a new game with an agent, paste the prompt in [Quick Start](../README.md#quick-start) into it.
 
 ## The loop
 
 An agent working on a Super game repeats four steps.
 
-**1. Change code or content.** Game logic is plain C# classes and data is JSON records.
+### 1. Change code or content
+
+Game logic is plain C# classes, and data is JSON records.
 Both are ordinary files.
 
-**2. Test without a window.** Headless tests play the real game at full speed with no
-GPU, so they run anywhere, including CI and sandboxes:
+### 2. Test without a window
+
+Headless tests play the real game at full speed with no GPU, so they run anywhere, including CI and sandboxes:
 
 ```
 dotnet test -c Release
 ```
 
-Mark the few slow tests and [leave them out](testing.md#a-fast-run) while you work. A failing [invariant](testing.md#invariants) says which seed and tick broke the rule, and
-which options take you back there.
+Mark the few slow tests and [leave them out](testing.md#a-fast-run) while you work.
+A failing [invariant](testing.md#invariants) says which seed and tick broke the rule, and which options take you back there.
 
-**3. Look at it.** Render the exact moment as a picture or a video, through the real
-renderer:
+### 3. Look at it
+
+Render the exact moment as a picture or a video, through the real renderer:
 
 ```
 dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --screenshot shots/after.png
 dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --record shots/after.mp4 --seconds 5
 ```
 
-The same seed and ticks give the same picture, so a before and after compare like for
-like. For several shots of one build, build once and
-[start the program itself](command-line.md#screenshots), which skips the seconds `dotnet run`
-spends checking every project. To see hover states, tooltips or a drag in progress, play an
-[input script](command-line.md#scripted-input) first:
+The same seed and ticks give the same picture, so a before and after compare like for like.
+For several shots of one build, build once and [start the program itself](command-line.md#screenshots), which skips the time `dotnet run` spends checking every project.
+To see hover states, tooltips or a drag in progress, play an [input script](command-line.md#scripted-input) first:
 
 ```
 dotnet run -c Release --project MyGame -- --script tooltip --ticks 40 --screenshot shots/tooltip.png
 ```
 
-**4. Measure it.** A profile is a short text report that says whether the CPU or the GPU
-is the limit, and which functions take the time:
+### 4. Measure it
+
+A profile is a short text report that says whether the CPU or the GPU is the limit, and which functions take the time:
 
 ```
 dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --profile shots/profile.txt
@@ -64,25 +65,23 @@ dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --profile shots/p
 | Find a slowdown | `--profile`, as plain text |
 | Understand the code | No hidden scheduler and no global state. `Update` calls systems in the order written |
 
-Pictures come from the renderer's own frames, never from capturing the desktop, so an
-agent can't accidentally pick up the user's other windows.
+Pictures come from the renderer's own frames, never from capturing the desktop, so an agent can't pick up the user's other windows by accident.
 
 ## Rules that keep results trustworthy
 
-These matter more when an agent compares one run with another, so put them in your
-project's agent instructions:
+These matter most when an agent compares one run with another, so put them in your project's agent instructions:
 
-- Take time from `GameTime` and randomness from `GameRandom`. `DateTime.Now`,
-  `Stopwatch` or `System.Random` in game logic make seeds stop repeating.
-- Read input only in `Update`. `Draw` and `Ui` only describe state.
+- Take time from `GameTime` and randomness from `GameRandom`.
+  `DateTime.Now`, `Stopwatch` or `System.Random` in game logic make seeds stop repeating.
+- Read input only in `Update`.
+  `Draw` and `Ui` only describe state.
 - Test actions, not keys: `run.Input.Press(Control.Jump)` still passes when bindings change.
 - Use the same `--seed`, `--ticks` and `--size` for before and after.
 - Rebuild before trusting a result, because a stale build can pass.
 
 ## A starting AGENTS.md
 
-Copy this into `AGENTS.md` or `CLAUDE.md` at the root of your game, and adjust the
-names:
+Copy this into `AGENTS.md` or `CLAUDE.md` at the root of your game, and change the names:
 
 ````markdown
 # MyGame
@@ -102,7 +101,7 @@ A game built on Super, a C# game engine used as a library. Docs: <path to super>
 - Game state changes only in `Update`. `Draw` and `Ui` only read state.
 - Time comes from `GameTime`, randomness from `GameRandom` streams. Never the system
   clock or `System.Random`.
-- Data lives in `content/` as JSON, one record per file. Check `.schemas` in the first content root (`content/.schemas`) for
+- Data lives in `content/` as JSON, one record per file. Check `content/.schemas` for
   the fields.
 - To see the game, use `--screenshot` or `--record`. Never capture the desktop.
 - Every new behaviour gets a headless test in `MyGame.Tests`, using `HeadlessGame` and

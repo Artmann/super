@@ -1,7 +1,7 @@
 # Guides
 
-Guides walk you through building something with Super from start to finish. Where the
-other pages explain one part of Super each, a guide shows the parts working together.
+A guide walks you through building one small game with Super, from an empty project to the finished thing.
+The other pages each explain one part of Super; a guide shows the parts working together.
 
 | Guide | What you build |
 | --- | --- |
