@@ -10,7 +10,7 @@ namespace Super;
 /// </summary>
 public readonly record struct Camera(Vector3 Position, Vector3 Target, float FieldOfView = MathF.PI / 4f)
 {
-    /// <summary>How far past the camera an orthographic view reaches unless <see cref="Reach"/> says otherwise.</summary>
+    /// <summary>How far past the camera an orthographic view reaches unless it sets <see cref="Reach"/>.</summary>
     public const float OrthographicReach = 10000f;
 
     private const float NearPlane = 0.1f;
@@ -48,9 +48,9 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     /// <summary>
     /// How far past the camera an orthographic view reaches, in world units. Depth is spread
     /// evenly over it, so a shorter reach tells apart surfaces that lie closer together.
-    /// Zero, the default, uses <see cref="OrthographicReach"/>. Perspective cameras ignore it.
+    /// Perspective cameras ignore it.
     /// </summary>
-    public float Reach { get; init; }
+    public float Reach { get; init; } = OrthographicReach;
 
     public bool IsOrthographic => Size > 0f;
 
@@ -146,8 +146,7 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
             return Projection.PerspectiveInfiniteReversedZ(shown.FieldOfView, aspect, NearPlane, Shift);
         }
 
-        float reach = Reach > 0f ? Reach : OrthographicReach;
-        var projection = Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, reach, Shift);
+        var projection = Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, Reach, Shift);
         float depth = Vector3.Distance(Position, Target);
         projection.M31 = -Shear.X * projection.M11;
         projection.M32 = -Shear.Y * projection.M22;
