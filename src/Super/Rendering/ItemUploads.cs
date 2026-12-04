@@ -99,6 +99,13 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     private ModelOnGpu UploadMesh(GeneratedMesh mesh, TextureData? owned, Content content)
     {
         var surface = mesh.Surface;
+        if (mesh.Channels is null && surface.Shader is { } shader
+            && items.Require<ShaderOnGpu>(shader.Fragment.Index, content).Handle.ReadsChannels)
+        {
+            throw new InvalidOperationException(
+                "The mesh's surface shader reads channels, by including channels.glsl, but the mesh has none. Give it GeneratedMesh.Channels.");
+        }
+
         TextureHandle? ownedTexture = owned is null ? null : renderer.Assets.CreateTexture(owned);
         if (ownedTexture is not null || !_meshMaterials.TryShare(surface, out var handle))
         {
@@ -111,7 +118,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
 
         try
         {
-            var part = renderer.Assets.CreateDrawItem(mesh.Vertices, mesh.Indices, handle, mesh.Simplify);
+            var part = renderer.Assets.CreateDrawItem(mesh.Vertices, mesh.Indices, handle, mesh.Simplify, mesh.Channels);
             return new ModelOnGpu([part], handle, ownedTexture);
         }
         catch when (ownedTexture is null)

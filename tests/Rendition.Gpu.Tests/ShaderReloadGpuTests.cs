@@ -156,6 +156,69 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    [Theory]
+    [InlineData("channels.frag")]
+    [InlineData("channels.transparent.frag")]
+    public void A_surface_shader_that_includes_channels_reads_each_vertex_s_own(string name)
+    {
+        bool glass = name.EndsWith(".transparent.frag", StringComparison.Ordinal);
+        string write = glass
+            ? "writeTransparent(inChannel2.rgb, 1.0, true);"
+            : "Surface surface = materialSurface(); surface.emissive = inChannel2.rgb; writeSurface(surface);";
+        string compiled = Compile(glass ? "channels-glass" : "channels", name, $$"""
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "{{(glass ? "transparent_surface.glsl" : "surface.glsl")}}"
+            #include "channels.glsl"
+
+            void main() {
+                {{write}}
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var shader = assets.CreateSurfaceShader(File.ReadAllBytes(compiled), name);
+        Assert.True(shader.ReadsChannels);
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = shader },
+            Flags = glass ? MaterialFlags.Transparent : default,
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+
+        // The shader shows the third channel, red on every corner, and the others are green, so a channel read from the
+        // wrong place shows green.
+        var channels = new Vector4[vertices.Length * 4];
+        Array.Fill(channels, new Vector4(0f, 0.8f, 0f, 0f));
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            channels[i * 4 + 2] = new Vector4(0.8f, 0f, 0f, 0f);
+        }
+
+        var draw = assets.CreateDrawItem(vertices, indices, material, channels: channels);
+        // A mesh with no channels in the standard shader, drawn beside it in the same frame.
+        var plain = assets.CreateDrawItem(vertices, indices, assets.CreateMaterial(new Material { BaseColor = Vector4.One }));
+        plain.Transform = Matrix4x4.CreateTranslation(0f, 0f, -2f);
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.Emissive);
+
+        var pixels = TestSky.Capture(gpu, view, [plain, draw], 2, out int width);
+        var middle = TestPixels.Around(pixels, width, 0.5f, 0.5f);
+        Assert.True(middle.X > middle.Y + 100f && middle.X > middle.Z + 100f, $"The quad reads {middle}, not red.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_surface_shader_without_channels_does_not_read_them()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var shader = gpu.Renderer.Assets.CreateSurfaceShader(File.ReadAllBytes(CompileSurface("no-channels", "0.0")), SurfaceName);
+        Assert.False(shader.ReadsChannels);
+    }
+
     [Fact]
     public void Shared_surface_inputs_change_between_frames_and_return_to_their_defaults()
     {

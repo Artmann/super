@@ -35,13 +35,15 @@ public sealed class RendererAssets
     /// Uploads a mesh as one draw that the renderer can skip when it's out of view, and
     /// simplify when it's small on screen. Pass <paramref name="simplify"/> false for
     /// meshes whose every vertex matters, like terrain chunks that must meet their
-    /// neighbours exactly.
+    /// neighbours exactly. <paramref name="channels"/>, <see cref="Passes.SceneDraws.ChannelCount"/> per vertex or none,
+    /// are what a surface shader that includes channels.glsl reads.
     /// </summary>
     public DrawItem CreateDrawItem(
-        ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, MaterialHandle material, bool simplify = true)
+        ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, MaterialHandle material, bool simplify = true,
+        ReadOnlySpan<System.Numerics.Vector4> channels = default)
     {
         ModelPart[] parts = [new ModelPart { IndexCount = (uint)indices.Length }];
-        return _meshes.CreateDetailed(vertices, indices, parts, [material], simplify)[0];
+        return _meshes.CreateDetailed(vertices, indices, parts, [material], simplify, channels: channels)[0];
     }
 
     /// <summary>

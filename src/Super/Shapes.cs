@@ -281,7 +281,7 @@ public static class Shapes
             indices[i + 2] = (uint)(i + 2);
         }
 
-        return mesh with { Vertices = vertices, Indices = indices };
+        return mesh with { Vertices = vertices, Indices = indices, Channels = mesh.ChannelsAt(indices, vertices.Length) };
     }
 
     /// <summary>

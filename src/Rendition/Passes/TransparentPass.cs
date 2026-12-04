@@ -75,17 +75,19 @@ internal sealed class TransparentPass : IDisposable
 
     public SurfaceShaderHandle AddShader(byte[] code, string name)
     {
-        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name)));
-        return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true };
+        bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
+        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels));
+        return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true, ReadsChannels = channels };
     }
 
-    // Tests reversed depth without writing it and blends over the scene in sorting order.
-    private PipelineVariants Make(ShaderId fragment) => _list.Make(new RenderPipelineDescription
+    // Tests reversed depth without writing it and blends over the scene in sorting order. A shader that reads a mesh's
+    // channels gets them from gbuffer_channels.vert.
+    private PipelineVariants Make(ShaderId fragment, bool channels = false) => _list.Make(new RenderPipelineDescription
         {
-            VertexShader = _gpu.CreateShader("gbuffer.vert"),
+            VertexShader = _gpu.CreateShader(channels ? "gbuffer_channels.vert" : "gbuffer.vert"),
             FragmentShader = fragment,
             Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
-            Vertices = SceneDraws.Vertices,
+            Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
         });
 

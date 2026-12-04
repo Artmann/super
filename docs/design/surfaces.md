@@ -346,6 +346,14 @@ is a working example, shown by `--glow`.
 Each shader adds a pair of pipelines to the G-buffer pass, built while loading. Picking
 one in `Render` is an array lookup, so it allocates nothing.
 
+A shader that includes `channels.glsl` reads a generated mesh's channels at input locations 11 to 14.
+`ShaderLayout.HighestInput` finds that in the SPIR-V, and its pipelines are built with `gbuffer_channels.vert` and `SceneDraws.ChannelVertices` instead.
+That vertex shader is `gbuffer.vert` with `SURFACE_CHANNELS` defined: both include `gbuffer_vertex.glsl`, so positions match the depth-only pass to the bit.
+The channels are a second vertex buffer of 64 bytes a vertex, `Mesh.ChannelBuffer`, bound at slot 1 whenever a mesh that has one is bound.
+They stay out of `Vertex`, so meshes without them, shadows and ray tracing pay nothing.
+Only meshes drawn with such a shader need them, which `ItemUploads` checks through `SurfaceShaderHandle.ReadsChannels`.
+On the web, the four outputs bring the scene's inter-stage variables to 15 of WebGPU's default 16.
+
 ## Height and detail maps
 
 `materialSurface()` moves the UV by the height map before it reads anything, using

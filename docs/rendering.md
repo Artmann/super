@@ -3693,6 +3693,37 @@ the material's height map, and `materialSurface(uv)` reads the material at any U
 `parallaxUv(slot, uv, depth)` does the same depth trick with a shader texture as the height
 map, and `blendNormals(base, detail)` lays one tangent-space normal over another.
 
+### Channels
+
+A generated mesh can carry numbers of its own for its surface shader, such as which texture layers a face blends or how dark a corner is.
+Give it `Channels`, four `Vector4`s per vertex, channel k of vertex i at `[i * 4 + k]`:
+
+```csharp
+var mesh = new GeneratedMesh(vertices, indices, new Surface { Shader = new SurfaceShader(content.Shader("ground")) })
+{
+    Channels = channels,
+};
+```
+
+A shader that includes `channels.glsl` reads them as `inChannel0` to `inChannel3`, blended across each triangle like a UV:
+
+```glsl
+#include "surface.glsl"
+#include "channels.glsl"
+
+void main() {
+    Surface surface = materialSurface();
+    surface.baseColor = shaderLayer(0, inUv, inChannel0.x).rgb;
+    writeSurface(surface);
+}
+```
+
+Transparent shaders read them the same way.
+Including `channels.glsl` is what asks for them, so every mesh drawn with that shader must have channels, and one without throws when it's uploaded.
+Meshes with channels drawn with other shaders ignore them.
+`Shapes.Flat`, `Shapes.Bend` and `WithLightmapUvs` keep each vertex's channels, and they count towards a static mesh's bake id.
+Cooked models have no channels.
+
 Surface shaders can also read values and textures shared by the frame. Set them in `Draw`
 with `view.Effects.ShaderInputs.Value(slot, value)` or `.Texture(slot, texture)`. Every
 surface shader reads the same slots with `shaderFrameValue(slot)` (0–7) and

@@ -122,6 +122,28 @@ internal static unsafe class SceneDraws
     /// <summary>The scene's vertices as the GPU layer reads them: one buffer, with every attribute.</summary>
     public static readonly VertexLayout[] Vertices = Reading(0, 1, 2, 3, 4, 5, 6);
 
+    /// <summary>How many <see cref="Vector4"/> channels each vertex of a mesh with channels has.</summary>
+    public const int ChannelCount = 4;
+
+    /// <summary>The input location of the first channel in a surface shader; see channels.glsl.</summary>
+    public const int FirstChannel = 11;
+
+    /// <summary>
+    /// The scene's vertices for a surface shader that reads channels: every attribute, and from a second buffer the
+    /// channels at locations 7 to 10, which gbuffer_channels.vert passes on at <see cref="FirstChannel"/> to 14.
+    /// </summary>
+    public static readonly VertexLayout[] ChannelVertices =
+    [
+        Vertices[0],
+        new VertexLayout(ChannelCount * sizeof(Vector4), PerInstance: false,
+        [
+            .. Enumerable.Range(0, ChannelCount).Select(i => new VertexAttribute(7 + i, VertexFormat.Float32x4, i * sizeof(Vector4))),
+        ]),
+    ];
+
+    /// <summary>Whether a fragment shader, by its highest input location, reads a mesh's channels.</summary>
+    public static bool ReadsChannels(int highestInput) => highestInput >= FirstChannel;
+
     /// <summary>
     /// The scene's vertices with only the attributes at <paramref name="locations"/>, for a shader that reads fewer,
     /// which the validation layers would otherwise warn about.
@@ -415,6 +437,11 @@ internal static unsafe class SceneDraws
                 var mesh = meshes[draw.Mesh.Index]!;
                 commands.SetVertexBuffer(0, mesh.VertexBuffer, 0);
                 commands.SetIndexBuffer(mesh.IndexBuffer, 0);
+                if (mesh.ChannelBuffer is { } channels)
+                {
+                    commands.SetVertexBuffer(1, channels, 0);
+                }
+
                 Bound.Mesh = draw.Mesh.Index;
             }
 

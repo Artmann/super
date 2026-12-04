@@ -16,6 +16,12 @@ public readonly record struct SurfaceShaderHandle(int Index)
 {
     /// <summary>Whether the shader is drawn in the transparent pass.</summary>
     public bool Transparent { get; init; }
+
+    /// <summary>
+    /// Whether the shader reads a mesh's channels, by including channels.glsl. Every mesh drawn with it must then be
+    /// made with channels; one without is a caller mistake that isn't checked.
+    /// </summary>
+    public bool ReadsChannels { get; init; }
 }
 
 public readonly record struct ReflectionProbeHandle(int Index);

@@ -17,7 +17,8 @@ internal sealed class GBufferPass : IDisposable
     ];
 
     private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(format))];
-    private readonly ShaderId _gbufferVertex;
+    // gbuffer.vert, and gbuffer_channels.vert for surface shaders that read a mesh's channels.
+    private readonly (ShaderId Plain, ShaderId Channels) _gbufferVertex;
     private readonly ShaderId _gbufferFragment;
 
     private readonly List<PipelineVariants> _solids = [];
@@ -35,7 +36,7 @@ internal sealed class GBufferPass : IDisposable
         _resources = resources;
         _gpu = device;
         _list = new SceneList(device, frame, resources);
-        _gbufferVertex = _gpu.CreateShader("gbuffer.vert");
+        _gbufferVertex = (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert"));
         _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
 
         // Depth alone: no fragment shader, and nothing written to the colour targets.
@@ -64,28 +65,30 @@ internal sealed class GBufferPass : IDisposable
     public SurfaceShaderHandle AddShader(byte[]? code, string? name = null)
     {
         var fragment = code is null ? _gbufferFragment : _gpu.CreateShader(code, ShaderStages.Fragment, name);
-        _pipelines.Add(_list.Make(Description(fragment, Targets)));
+        bool channels = code is not null && SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
+        _pipelines.Add(_list.Make(Description(fragment, Targets, channels)));
 
         // The same shader without its cut-outs, for materials with no holes, so hidden pixels are skipped unshaded.
         ReadOnlySpan<uint> solid = [0];
-        _solids.Add(_list.Make(Description(fragment, Targets) with { Overrides = solid }));
+        _solids.Add(_list.Make(Description(fragment, Targets, channels) with { Overrides = solid }));
 
         // And once more for when their depth is drawn first, to shade only the pixels that show.
-        _shown.Add(_list.Make(Description(fragment, Targets) with
+        _shown.Add(_list.Make(Description(fragment, Targets, channels) with
         {
             Overrides = solid,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Equal, Write: false),
         }));
-        return new SurfaceShaderHandle(_pipelines.Count - 1);
+        return new SurfaceShaderHandle(_pipelines.Count - 1) { ReadsChannels = channels };
     }
 
-    // A G-buffer pipeline: the scene's vertices, reversed-Z depth, written, and the given fragment shader, or none.
-    private RenderPipelineDescription Description(ShaderId fragment, ReadOnlySpan<ColorTargetState> targets) => new()
+    // A G-buffer pipeline: the scene's vertices, with their channels for a shader that reads them, reversed-Z depth,
+    // written, and the given fragment shader, or none.
+    private RenderPipelineDescription Description(ShaderId fragment, ReadOnlySpan<ColorTargetState> targets, bool channels = false) => new()
     {
-        VertexShader = _gbufferVertex,
+        VertexShader = channels ? _gbufferVertex.Channels : _gbufferVertex.Plain,
         FragmentShader = fragment,
         Targets = targets,
-        Vertices = SceneDraws.Vertices,
+        Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
         Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
     };
 

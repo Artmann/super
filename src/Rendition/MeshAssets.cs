@@ -15,11 +15,19 @@ internal sealed class MeshAssets(
     Action<Func<BakeJob, bool>> stopBakesThat)
 {
     /// <summary>See <see cref="RendererAssets.CreateMesh"/>.</summary>
-    public MeshHandle Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    public MeshHandle Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<Vector4> channels = default)
     {
+        if (!channels.IsEmpty && channels.Length != vertices.Length * Passes.SceneDraws.ChannelCount)
+        {
+            throw new ArgumentException(
+                $"A mesh's channels must be {Passes.SceneDraws.ChannelCount} per vertex: {vertices.Length * Passes.SceneDraws.ChannelCount} for its {vertices.Length} vertices, not {channels.Length}.",
+                nameof(channels));
+        }
+
         var vertexBuffer = Upload(MemoryMarshal.AsBytes(vertices), BufferUsage.Vertex);
         var indexBuffer = Upload(MemoryMarshal.AsBytes(indices), BufferUsage.Index);
-        return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, (uint)indices.Length)
+        BufferId? channelBuffer = channels.IsEmpty ? null : Upload(MemoryMarshal.AsBytes(channels), BufferUsage.Vertex);
+        return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, (uint)indices.Length, channelBuffer)
         {
             CumulativeAreas = LightmapLayout.CumulativeAreas(vertices, indices),
         });
@@ -35,6 +43,11 @@ internal sealed class MeshAssets(
         // run into a buffer that is about to be freed.
         stores.Gpu.Queue.DropWrites(live.VertexBuffer);
         stores.Gpu.Queue.DropWrites(live.IndexBuffer);
+        if (live.ChannelBuffer is { } channels)
+        {
+            stores.Gpu.Queue.DropWrites(channels);
+        }
+
         stores.Retired.AfterLastSubmitted.FreedMeshes.Add(live);
 
         // A background bake still tracing it would read freed buffers.
@@ -51,7 +64,7 @@ internal sealed class MeshAssets(
     /// </summary>
     public DrawItem[] CreateDetailed(
         ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<ModelPart> parts,
-        ReadOnlySpan<MaterialHandle> materials, bool simplify = true, float radiusScale = 1f)
+        ReadOnlySpan<MaterialHandle> materials, bool simplify = true, float radiusScale = 1f, ReadOnlySpan<Vector4> channels = default)
     {
         var allIndices = new List<uint>(indices.ToArray());
         var draws = new DrawItem[parts.Length];
@@ -74,7 +87,7 @@ internal sealed class MeshAssets(
             };
         }
 
-        var mesh = Create(vertices, CollectionsMarshal.AsSpan(allIndices));
+        var mesh = Create(vertices, CollectionsMarshal.AsSpan(allIndices), channels);
         stores.Meshes.LiveMesh(mesh).Details = details;
         foreach (ref var draw in draws.AsSpan())
         {

@@ -160,6 +160,17 @@ public class BakeIdentityTests
     }
 
     [Fact]
+    public void A_mesh_s_channels_are_part_of_its_id()
+    {
+        var plain = Mesh(Triangle) with { Channels = new Vector4[Triangle.Length * 4] };
+        var marked = plain with { Channels = [.. plain.Channels!.Select((_, i) => i == 5 ? Vector4.One : Vector4.Zero)] };
+        var first = Fresh();
+        var second = Fresh();
+
+        Assert.NotEqual(IdOf(first, first.Mesh(plain, isStatic: true), InChunk), IdOf(second, second.Mesh(marked, isStatic: true), InChunk));
+    }
+
+    [Fact]
     public void Built_in_shape_ids_use_its_name()
     {
         // The second content has named something first, so nothing about it but the shape is the same.

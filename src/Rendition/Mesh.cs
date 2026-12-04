@@ -11,8 +11,9 @@ internal sealed class Mesh : IDisposable
 {
     private readonly GpuDevice _gpu;
 
-    public Mesh(GpuDevice gpu, BufferId vertices, BufferId indices, uint indexCount)
+    public Mesh(GpuDevice gpu, BufferId vertices, BufferId indices, uint indexCount, BufferId? channels = null)
     {
+        ChannelBuffer = channels;
         _gpu = gpu;
         VertexBuffer = vertices;
         IndexBuffer = indices;
@@ -27,6 +28,12 @@ internal sealed class Mesh : IDisposable
     /// <summary>The vertices as the GPU layer knows them.</summary>
     public BufferId VertexBuffer { get; }
 
+    /// <summary>
+    /// The vertices' channels, four <see cref="System.Numerics.Vector4"/>s each, read by surface shaders that ask for
+    /// them, or null for a mesh with none. See <see cref="Passes.SceneDraws.ChannelVertices"/>.
+    /// </summary>
+    public BufferId? ChannelBuffer { get; }
+
     /// <summary>The indices as the GPU layer knows them.</summary>
     public BufferId IndexBuffer { get; }
 
@@ -40,5 +47,9 @@ internal sealed class Mesh : IDisposable
     {
         _gpu.Destroy(VertexBuffer);
         _gpu.Destroy(IndexBuffer);
+        if (ChannelBuffer is { } channels)
+        {
+            _gpu.Destroy(channels);
+        }
     }
 }

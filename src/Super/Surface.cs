@@ -214,6 +214,39 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
         OwnedTexture = texture;
     }
 
+    /// <summary>How many <see cref="Vector4"/> channels each vertex has, when the mesh has any.</summary>
+    public const int ChannelsPerVertex = 4;
+
+    /// <summary>
+    /// Numbers of the mesh's own for a <see cref="SurfaceShader"/> that reads them, or null for none:
+    /// <see cref="ChannelsPerVertex"/> per vertex, channel k of vertex i at <c>[i * 4 + k]</c>. They're blended across
+    /// each triangle like a UV, and the shader reads them as <c>inChannel0</c> to <c>inChannel3</c> by including
+    /// <c>channels.glsl</c>. A mesh drawn with such a shader must have them; other shaders ignore them.
+    /// </summary>
+    public Vector4[]? Channels { get; init; }
+
+    /// <summary>
+    /// The channels for vertices rebuilt from this mesh's corners: <paramref name="indices"/> are the new triangles,
+    /// the same ones in the same order as <see cref="Indices"/>, so each new vertex takes the channels of the old
+    /// vertex at its corner. Null when the mesh has none.
+    /// </summary>
+    internal Vector4[]? ChannelsAt(uint[] indices, int vertexCount)
+    {
+        if (Channels is null)
+        {
+            return null;
+        }
+
+        var channels = new Vector4[vertexCount * ChannelsPerVertex];
+        for (int corner = 0; corner < indices.Length; corner++)
+        {
+            Channels.AsSpan((int)Indices[corner] * ChannelsPerVertex, ChannelsPerVertex)
+                .CopyTo(channels.AsSpan((int)indices[corner] * ChannelsPerVertex));
+        }
+
+        return channels;
+    }
+
     /// <summary>A colour texture that lives and dies with this mesh, from the old constructor.</summary>
     internal GeneratedTexture? OwnedTexture { get; init; }
 
@@ -249,7 +282,7 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
             try
             {
                 var (vertices, indices) = LightmapUnwrap.Unwrap(Vertices, Indices, size);
-                return this with { Vertices = vertices, Indices = indices };
+                return this with { Vertices = vertices, Indices = indices, Channels = ChannelsAt(indices, vertices.Length) };
             }
             catch (InvalidOperationException exception)
             {
