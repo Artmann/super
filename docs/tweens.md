@@ -1,9 +1,8 @@
 # Tweens and curves
 
-A **tween** moves one value from a start to an end over some seconds, such as a height,
-a colour or a rotation. An **easing** or a **curve** shapes how it gets there. Tweens
-are plain structs that you keep in your state and update each tick, so they play the
-same way on every run of a seed.
+A tween moves one value from a start to an end over some seconds, such as a height, a colour or a rotation.
+An easing or a curve shapes how it gets there: steady, slowing to a stop, or bouncing at the end.
+Tweens are plain structs that you keep in your state and update each tick, so they play the same way on every run of a seed.
 
 ![Three huts rising out of the ground in Rooms, one settled, one overshooting and one just appearing](media/tweens.webp)
 
@@ -17,28 +16,27 @@ crate.Position.Y = drop.Value;
 
 ## Easings
 
-`Easing` names a shape, and `Ease.Apply(easing, amount)` gives how far along a move is
-for an amount of its time from 0 to 1. Time outside 0 to 1 is held at the ends.
+`Easing` names a shape, and `Ease.Apply(easing, amount)` says how far along a move is for an amount of its time from 0 to 1.
+Time outside 0 to 1 is held at the ends.
 
 | Easing | How it moves |
 | --- | --- |
 | `Linear` | The same speed all the way |
-| `In`, `Out`, `InOut` | Cubic: starts slow, slows to a stop, or both |
+| `In`, `Out`, `InOut` | Starts slow, slows to a stop, or both |
 | `Sine…`, `Quad…`, `Quart…`, `Quint…`, `Expo…`, `Circ…` | The same idea, from gentle (`Sine`) to strong (`Expo`) |
 | `BackIn`, `BackOut`, `BackInOut` | Pulls back a little before going, or goes a little past and settles |
 | `ElasticIn`, `ElasticOut`, `ElasticInOut` | Springs and wobbles |
 | `BounceIn`, `BounceOut`, `BounceInOut` | Lands and bounces like a dropped ball |
 | `Spring` | Goes about a tenth past the end, swings back a little and settles, gentler than `ElasticOut` |
 
-Each family comes as `In`, `Out` and `InOut`, for example `QuadIn`, `QuadOut` and
-`QuadInOut`. They are the usual Penner curves. `Back` and `Elastic` go past 0 and 1 on
-the way, so a tween using them overshoots its end before it settles. `Spring` comes on its
-own, a damped spring let go at the start, and overshoots too.
+Each family comes as `In`, `Out` and `InOut`, for example `QuadIn`, `QuadOut` and `QuadInOut`.
+They are the usual Penner curves, as in most engines.
+`Back`, `Elastic` and `Spring` go past the end on the way, so a tween using them overshoots before it settles.
 
 ## Curves
 
-When no easing has the shape you want, draw one. A `Curve` is a list of keys, each a
-time and a value, joined smoothly:
+When no easing has the shape you want, draw one.
+A `Curve` is a list of keys, each a time and a value, joined smoothly:
 
 ```csharp
 var rise = new Curve(
@@ -51,8 +49,9 @@ float height = rise.Evaluate(0.7f);   // at a time
 float along = rise.Sample(0.5f);      // halfway from the first key to the last
 ```
 
-Keys must be in order of time. Before the first key and after the last, the curve holds
-their values. How a curve leaves and enters each key is its tangent:
+Keys must be in order of time.
+Before the first key and after the last, the curve holds their values.
+How a curve leaves and enters each key is its tangent:
 
 | Tangent | What it does |
 | --- | --- |
@@ -69,8 +68,8 @@ new CurveKey(0.5f, 1f, CurveTangent.Custom, In: 2f, Out: 0f)
 
 ### Curves in content
 
-A record can hold a `Curve`, so designers can shape motion in [JSON content](content.md)
-and tune it while the game runs. Write either keys or an easing:
+A record can hold a `Curve`, so designers can shape motion in [JSON content](content.md) and tune it while the game runs.
+Write either keys or an easing:
 
 ```json
 // content/motions/rise.json
@@ -96,31 +95,30 @@ and tune it while the game runs. Write either keys or an easing:
 public record Motion(string Id, float Seconds, Curve Curve);
 ```
 
-A key also takes `tangent`, `in` and `out`. A curve with keys out of order, both keys and
-an easing, or slopes on a key that isn't `custom` is reported like any other content
-mistake, with the file's path.
+A key also takes `tangent`, `in` and `out`.
+A curve with keys out of order, both keys and an easing, or slopes on a key that isn't `custom` is reported like any other content mistake, with the file's path.
 
 ## Tweens
 
-`Tween.Between(from, to, seconds, easing)` makes a tween for a `float`, `Vector2`,
-`Vector3`, `Vector4`, `Quaternion` (turned the short way with `Slerp`) or `Color`, as a
-`TweenValue<T>`. The rest is set by calls that each give a new tween:
+`Tween.Between(from, to, seconds, easing)` makes a `TweenValue<T>` for a `float`, `Vector2`, `Vector3`, `Vector4`, `Quaternion` (turned the short way) or `Color`.
+Each of these calls gives a new tween with one more setting:
 
 | Call | What it does |
 | --- | --- |
 | `.Ease(easing)` | Shapes it with an easing |
 | `.Ease(curve)` | Shapes it with a curve, read from its first key to its last. 0 is `from` and 1 is `to` |
 | `.After(seconds)` | Waits this long before it starts |
-| `.Loop(times)` | Plays again from the start. `0` means forever |
-| `.Yoyo(times)` | Goes there and back. Each way counts as one, and `0` means forever |
+| `.Loop(times)` | Plays again from the start. `0`, the default, means forever |
+| `.Yoyo(times)` | Goes there and back. Each way counts as one, and `0`, the default, means forever |
 
 ```csharp
 var pulse = Tween.Between(1f, 1.2f, 0.4f, Easing.SineInOut).Yoyo();
 var fadeIn = Tween.Between(Color.White with { A = 0f }, Color.White, 1f).After(0.5f);
 ```
 
-Each tick, call `Update(time)` to move it on by the tick's game time, so slow motion
-slows it too. `Advance(seconds)` moves it by any amount. Then read it:
+Each tick, call `Update(time)` to move it on by the tick's game time, so slow motion slows it too.
+`Advance(seconds)` moves it by any amount.
+Then read it:
 
 | Member | What it gives |
 | --- | --- |
@@ -134,8 +132,8 @@ slows it too. `Advance(seconds)` moves it by any amount. Then read it:
 | `Restart()` | Goes back to the start |
 | `At(seconds)` | The value at any time, without changing it |
 
-A tween is a struct, so store it in a field or a component and update it by `ref`; a
-copy moves on its own.
+A tween is a struct, so store it in a field or a component and update it by `ref`.
+Updating a copy leaves the original where it was.
 
 ### Sequences and groups
 
@@ -154,14 +152,14 @@ float angle = opening[0];
 float glow = opening[1];
 ```
 
-A sequence has the same members as a tween. A group gives each tween's value by index,
-and `Smooth(index, blend)`. A tween that repeats forever can only be the last step of a
-sequence, because the steps after it would never play.
+A sequence has the same members as a tween.
+A group gives each tween's value by index, and `Smooth(index, blend)`.
+A tween that repeats forever can only be the last step of a sequence, because the steps after it would never play.
 
 ## With the ECS
 
-Put the tween in a component and update it in a query. `examples/Rooms` raises a hut out
-of the ground when you press E outside, using the curve in `content/motions/rise.json`:
+Put the tween in a component and update it in a query.
+`examples/Rooms` raises a hut out of the ground when you press E outside, using the curve in `content/motions/rise.json`:
 
 ```csharp
 public struct Rising(TweenValue<float> height)
@@ -179,12 +177,11 @@ foreach (var row in world.Query<Transform, Rising>())
 }
 ```
 
-The component needs a field, not a property, so `ref` reaches the tween itself. When a
-tween is `Completed`, remove its component, even inside the loop, so finished entities
-aren't visited again. Drawing blends the transform between ticks for you.
+The component needs a field, not a property, so `ref` reaches the tween itself.
+When a tween is `Completed`, remove its component, even inside the loop, so finished entities aren't visited again.
+The world blends the transform between ticks for you when drawing.
 
 ## Tweens or `view.Animate`?
 
-A tween is part of the game's state: it replays with the seed, slows with the game and can
-end something, such as letting a building work once it's up. `view.Animate` in a
-[view](views.md#view-memory) is for looks only, and follows whatever target it's given.
+A tween is part of the game's state: it replays with the seed, slows with the game and can end something, such as letting a building work once it's up.
+`view.Animate` in a [view](views.md#view-memory) is for looks only, and follows whatever target it's given.

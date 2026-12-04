@@ -1,10 +1,11 @@
 # Outpost
 
-A small tower defense, made only from Super's built-in shapes, drawn as a cartoon. Ten waves of walkers, runners
-and brutes follow a winding road to your base. Click grass to spend gold on a tower, and the
-towers shoot whatever is furthest along the road. Every enemy that gets through costs a life;
-hold out through all ten waves to win. It's the game the
-[tower defense guide](../../docs/guides/tower-defense.md) builds, one chapter at a time.
+A small tower defense, made only from Super's built-in shapes and drawn as a cartoon.
+It's the game the [tower defense guide](../../docs/guides/tower-defense.md) builds, one chapter at a time.
+
+Ten waves of walkers, runners and brutes follow a winding road to your base.
+Click grass to spend gold on a tower, and the towers shoot whatever is furthest along the road.
+Every enemy that gets through costs a life, and you win if you hold out through all ten waves.
 
 ![Outpost in its second wave, with two towers beside the road](../../docs/media/outpost.webp)
 
@@ -13,8 +14,8 @@ dotnet run -c Release --project examples/Outpost
 dotnet test tests/Outpost.Tests -c Release
 ```
 
-Space or a click starts the game, and R plays again after you win or lose. `--script towers`
-starts a game and builds two towers, for screenshots; `--script start` only starts it.
+Space or a click starts the game, and R plays again after you win or lose.
+For screenshots, `--script towers` starts a game and builds two towers, and `--script start` only starts it.
 
 | File | What's in it |
 | --- | --- |

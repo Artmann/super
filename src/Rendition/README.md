@@ -1,62 +1,40 @@
 # Rendition
 
-A deferred, physically based renderer for .NET and Vulkan. It is the graphics
-foundation of the [Super](../../README.md) game engine, and can be used without it.
-It handles rendering in a window and nothing else.
+Rendition is a physically based renderer for .NET and Vulkan.
+It's the renderer of the [Super](../../README.md) game engine, and you can also use it on its own.
+It draws into a window, or into nothing for tests, and does nothing else: no game loop, input or sound.
+
+To use it from code, see [Using Rendition alone](../../docs/rendering.md#using-rendition-alone).
+Decisions, the G-buffer layout and known simplifications are in [docs/design.md](../../docs/design.md).
 
 Run the commands below from the repository root.
 
-## Status
+## What it does
 
-The renderer draws a textured, 192,000-triangle car and a 929,000-triangle character
-through the real deferred pipeline, with no managed allocations per frame and no Vulkan validation
-messages.
+- Deferred, physically based lighting with soft shadows from the sun, point and spot lights
+- Bounced light from light probes, traced with ray queries where the GPU can, and baked lighting
+- Reflections from the screen, reflection probes and mirror planes
+- Glass, subsurface scattering, car paint clearcoat and surfaces that give off light
+- Soft, lit particles, decals, fog, clouds, grass and water
+- Anti-aliasing, ambient occlusion, bloom, tone mapping with AgX or ACES, and colour grading
+- An overlay of flat textured quads over the finished picture, for text and interfaces
+- Culling and simpler versions of distant models, for the camera and for shadows
+- Your own surface shaders, written in GLSL and attached to a material
+- Meshes and textures made during play without waiting for the GPU
+- No managed allocations per frame
 
-What exists today:
+The public API is small:
 
-- A G-buffer pass that writes base colour, metallic, normal, roughness, AO and
-  depth, using reversed-Z depth
-- A shadow pass that renders depth from the key light, in up to four cascades for
-  wide outdoor scenes
-- A lighting pass with Cook-Torrance GGX shading, up to eight directional lights,
-  soft contact-hardening shadows, studio reflections and a fade into the background
-- A generated environment, baked by a compute shader into cube maps, that gives
-  surfaces their reflections and soft fill light
-- A forward pass that blends glass over the lit image
-- A particle pass of soft, lit puffs that fade into surfaces, passed in as
-  `FrameView.Particles`
-- Car paint clearcoat, and surfaces that give off light
-- Screen-space reflections and box-corrected reflection probes
-- Temporal anti-aliasing, ambient occlusion and bloom, each of which, like both kinds of
-  shadow and screen-space reflections, a frame can leave out with `FrameView.Off`
-- Colour grading, sharpening, vignette, film grain and dithering
-- A tonemap pass that takes HDR colour to display colour with ACES filmic
-- An overlay of flat textured quads drawn over the finished picture, for text and
-  interfaces. Fill `FrameView.Overlay` and call `Renderer.Assets.SetOverlayAtlas`
-- Two frames in flight, window resize handling, and vsync that switches on and off with
-  `Renderer.Settings.Vsync`
-- GPU timing for each render pass, switched on with `Renderer.Settings.MeasureGpu`
-- GLSL shaders compiled to SPIR-V at build time
-- Bindless textures and materials, normal mapping, cut-out and two-sided surfaces
-- The `.rmodel` format for models and their textures, cooked from FBX and glTF by
-  `Super.Cook.Models`
-- Custom surface shaders that a game can write and attach to a material, with eight
-  `vec4` parameters, four textures and four texture arrays per material
-- Creating meshes and textures during play without waiting for the GPU: uploads ride
-  the next frame, and destroying waits for the frames in flight
-- Automatic culling and simpler versions of distant models, for the camera and for
-  shadows
-- A small public API: `Renderer.Assets` with `CreateModel`, `CreateDrawItem`, `CreateMesh`,
-  `CreateTexture`, `CreateTextureArray`, `CreateMaterial`, `UpdateMaterial`,
-  `CreateSurfaceShader` and the matching `Destroy` calls, `Renderer.Baking`,
-  `Renderer.Reflections`, `Renderer.Stats`, `Render(in FrameView, ReadOnlySpan<DrawItem>)`,
-  and `Capture` and `RequestCapture` to read a frame back
-- No Vulkan types in the API: `RendererOptions.Surface` names what it draws into, a GLFW
-  window with `RendererSurface.Window(handle)` or nothing a window shows with
-  `RendererSurface.Headless`
+- `Renderer.Assets` creates and destroys models, draw items, meshes, textures, texture arrays, materials and surface shaders, with calls such as `CreateModel`, `CreateMesh`, `CreateTexture`, `CreateMaterial`, `UpdateMaterial` and `CreateSurfaceShader`.
+- `Renderer.Render(in FrameView, ReadOnlySpan<DrawItem>)` draws a frame, and `FrameView.Off` leaves effects out of it.
+- `Renderer.Baking`, `Renderer.Reflections` and `Renderer.Stats` bake lighting, take reflection pictures and report timings.
+- `Capture` and `RequestCapture` read a frame back.
+- `Renderer.Settings.Vsync` and `Renderer.Settings.MeasureGpu` switch vsync and GPU timing per pass.
+- No Vulkan types appear in the API.
+  `RendererOptions.Surface` names what it draws into: a GLFW window with `RendererSurface.Window(handle)`, or nothing a window shows with `RendererSurface.Headless`.
 
-Decisions, the G-buffer layout and known simplifications are in
-[docs/design.md](../../docs/design.md).
+Models are `.rmodel` files, cooked from FBX and glTF by `super-cook`.
+Shaders are GLSL, compiled to SPIR-V at build time.
 
 ## Layout
 
@@ -72,11 +50,11 @@ Decisions, the G-buffer layout and known simplifications are in
 
 ## Requirements
 
-- Windows and a GPU with Vulkan 1.3 support
+- Windows and a GPU with Vulkan 1.3 support, or a Mac with Apple silicon (see [On a Mac](../../docs/getting-started.md#on-a-mac))
 - .NET 10 SDK
-- Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), used to compile shaders
-  and for the validation layers. Open a new terminal after installing so
-  `VULKAN_SDK` is set.
+- The Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), to compile shaders and for the validation layers.
+  Open a new terminal after installing so `VULKAN_SDK` is set.
+  On a Mac, install `brew install shaderc vulkan-loader molten-vk vulkan-validationlayers` instead.
 
 ## Run
 
@@ -84,12 +62,12 @@ Decisions, the G-buffer layout and known simplifications are in
 dotnet run -c Release --project src/Rendition.Sample
 ```
 
-Press Esc to quit. Add `-- --validate` to turn on Vulkan validation.
+Press Esc to quit.
+Add `-- --validate` to turn on Vulkan validation.
 
-To view a model, pass a cooked `.rmodel` to the sample. Drag to orbit and scroll
-to zoom. The car's source files aren't in git, so save them in the shared assets folder
-as `assets/ford-gt/ford-gt.fbx` (see [assets/README.md](../../assets/README.md)), then
-cook it with `super-cook file`:
+To view a model, pass a cooked `.rmodel` to the sample.
+Drag to orbit and scroll to zoom.
+The car's source files aren't in git, so save them in the shared assets folder as `assets/ford-gt/ford-gt.fbx` (see [assets/README.md](../../assets/README.md)), then cook it with `super-cook file`:
 
 ```
 dotnet run --project tools/Super.Cook.Tool -- file --content assets ford-gt/ford-gt.fbx out/ford-gt.rmodel
@@ -103,8 +81,8 @@ dotnet run --project tools/Super.Cook.Tool -- file --content assets adventurer/a
 dotnet run -c Release --project src/Rendition.Sample -- --model out/adventurer.rmodel --yaw 1.5
 ```
 
-That model is [a character model](https://sketchfab.com/3d-models/592c2f0cfaf4407bab3ef40dfc095eb1)
-by Otto Rossi, under CC-BY-4.0. Credit the author if you share it or pictures of it.
+That model is [a character model](https://sketchfab.com/3d-models/592c2f0cfaf4407bab3ef40dfc095eb1) by Otto Rossi, under CC-BY-4.0.
+Credit the author if you share it or pictures of it.
 
 ## Check
 
@@ -112,18 +90,15 @@ by Otto Rossi, under CC-BY-4.0. Credit the author if you share it or pictures of
 dotnet run -c Release --project src/Rendition.Sample -- --check
 ```
 
-Renders 900 frames after a warm-up and exits non-zero if the renderer allocated
-any managed memory or produced any validation message. It also resizes the window
-during the warm-up.
+This renders 900 frames after a warm-up, resizing the window during the warm-up, and exits non-zero if the renderer allocated any managed memory or produced any validation message.
 
-To save a picture, use `--screenshot`. The camera can be placed with `--yaw`,
-`--pitch`, `--distance` and `--height`. `--probes` adds a fixed light probe volume round
-the cube, to check bounced light. The probes lag the spin, so the turning
-cube shows dark streaks with it on.
+To save a picture, use `--screenshot`.
+Place the camera with `--yaw`, `--pitch`, `--distance` and `--height`.
+`--probes` adds a fixed light probe volume round the cube, to check bounced light.
+The probes lag the spin, so the turning cube shows dark streaks with it on.
 
 ```
 dotnet run -c Release --project src/Rendition.Sample -- --screenshot shot.png --model out/ford-gt.rmodel --yaw -2.4
 ```
 
-Both run with validation on and never show a window, so they can run in the
-background while you work.
+Both run with validation on and never show a window, so they can run in the background while you work.

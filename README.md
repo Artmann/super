@@ -10,9 +10,8 @@
 
 <sub>The [Reef](examples/Reef) example: 6,240 schooling fish. Click for the full 20-second video.</sub>
 
-A modern C# game engine you use as a library, with a 3D renderer built in. Super is
-made so a coding agent can build, run, test and see a game with no editor and no
-person at the mouse.
+Super is a modern C# game engine you use as a library, with a 3D renderer built in.
+It's made so a coding agent can build, run, test and see a game with no editor and no person at the mouse.
 
 ```csharp
 using System.Numerics;
@@ -69,35 +68,36 @@ corner. Add a headless test that collects a coin, and show me a screenshot.
 
 ## Why Super
 
-**AI-first and friendly to agents.** Everything is code and plain text. There's no
-editor, no scene files and no binary project format, so an agent reads and writes the
-whole game.
+### Made for coding agents
 
-- Every game runs headless. A test plays it through the same `Update` and `Draw` code,
-  with no window and no GPU, and fails with the seed and tick that replay the problem.
-- Every game has the same command line. `--screenshot`, `--record`, `--profile` and
-  `--script` give an agent a picture, a video, a timing report or a scripted click, all
-  repeatable from a seed.
-- Content is JSON with generated schemas. Mistakes are reported with file and line, such
-  as `items/axe.json:4: chopPower must be a number`.
-- The interface is laid out for real in headless runs, so a test can check what text is
-  on screen and where.
+Everything is code and plain text.
+There's no editor, no scene files and no binary project format, so an agent can read and write the whole game.
 
-**A game engine, used as a library.** You write a normal .NET program. Super gives you
-the window, a fixed-tick game loop, input, game states, cameras, an interface toolkit,
-JSON content, seeded randomness and a world of entities that draws itself: spawn a
-camera, a sun and a model, and they are on screen. You call your own systems in the
-order you choose.
+- Every game runs headless.
+  A test plays it through the same game code, with no window and no GPU, and fails with the seed and tick that replay the problem.
+- Every game has the same command line.
+  `--screenshot`, `--record`, `--profile` and `--script` give an agent a picture, a video, a timing report or a scripted click, all repeatable from a seed.
+- Content is JSON with generated schemas.
+  Mistakes are reported with the file and line, such as `items/axe.json:4: chopPower must be a number`.
+- The interface is laid out for real in headless runs, so a test can check what text is on screen and where.
 
-**Modern C#.** .NET 10, records, primary constructors and
-`Microsoft.Extensions.DependencyInjection`. The interface is SwiftUI-style records.
-Hot paths allocate nothing, and Super keeps no global state, so many games can run in
-one test process.
+### A game engine you use as a library
 
-**A modern 3D renderer.** [Rendition](src/Rendition/README.md) is a deferred,
-physically based Vulkan renderer: cascaded soft shadows, image-based lighting,
-screen-space reflections, temporal anti-aliasing, ambient occlusion, bloom, colour
-grading and your own surface shaders. It also works on its own, without the engine.
+You write a normal .NET program.
+Super gives you the window, a fixed-tick game loop, input, game states, cameras, an interface toolkit, JSON content, seeded randomness and a world of entities that draws itself.
+Spawn a camera, a sun and a model, and they're on screen.
+You call your own code in the order you choose.
+
+### Modern C#
+
+Super uses .NET 10, records, primary constructors and `Microsoft.Extensions.DependencyInjection`.
+The interface is built from SwiftUI-style records.
+Hot paths allocate nothing, and Super keeps no global state, so many games can run in one test process.
+
+### A modern 3D renderer
+
+[Rendition](src/Rendition/README.md) is a physically based Vulkan renderer with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
+It also works on its own, without the engine.
 
 ![The Courtyard example: a brick wall with ivy, a barrel, a cart wheel and a puddle on flagstones and dirt](docs/media/courtyard.webp)
 
@@ -109,16 +109,16 @@ grading and your own surface shaders. It also works on its own, without the engi
 | --- | --- | --- |
 | `Load()` | Once, optional | Build the starting world |
 | `Update(GameTime)` | A fixed number of times per second, 30 by default | Change game state |
-| `Draw(View)` | Once per displayed frame | Describe the 3D world. It only reads state |
+| `Draw(View)` | Once per displayed frame, optional | Draw by hand what isn't an entity. It only reads state |
 | `Ui` | Once per displayed frame, optional | Describe the interface on top. It only reads state |
 
-`Update` is the game. `Draw` only looks at it, so the game runs with no screen at all,
-and the same seed always plays the same way.
+`Update` is the game.
+Drawing only looks at it, so the game runs with no screen at all, and the same seed always plays the same way.
 
 ## Try it
 
-You need Windows and a GPU with Vulkan 1.3, or a Mac with Apple silicon, and the .NET 10
-SDK. Super is one [NuGet package](https://www.nuget.org/packages/Super):
+You need Windows and a GPU with Vulkan 1.3, or a Mac with Apple silicon, and the .NET 10 SDK.
+Super is one [NuGet package](https://www.nuget.org/packages/Super):
 
 ```
 dotnet new console -n MyGame
@@ -128,9 +128,8 @@ dotnet add package Super
 
 [Getting started](docs/getting-started.md) has a first game to put in `Program.cs`.
 
-To run the examples or work on the engine, clone this repository. That also needs the
-Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), or on a Mac the shader compiler
-(`brew install shaderc`):
+To run the examples or work on the engine, clone this repository.
+That also needs the Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), or on a Mac the shader compiler (`brew install shaderc`):
 
 ```
 dotnet build Super.slnx -c Release
@@ -148,27 +147,29 @@ Start with [Getting started](docs/getting-started.md), then read what you need:
 - [JSON content](docs/content.md) and [random numbers](docs/random.md)
 - [Square and hex grids](docs/grids.md), for building, tiles and tactics maps
 - [Testing](docs/testing.md), [the command line](docs/command-line.md), [debug drawing](docs/debugging.md) and [profiling](docs/profiling.md)
-- [Drawing by hand](docs/views.md), for what only one frame shows
+- [Drawing by hand](docs/views.md), for what isn't an entity
 - [What's not here yet](docs/roadmap.md)
 
-The [docs index](docs/README.md) lists every page, and [design.md](docs/design.md)
-records why things are the way they are.
+The [docs index](docs/README.md) lists every page, and [design.md](docs/design.md) records why things are the way they are.
 
 ## Status
 
-Super is early and changes often. Everything in the docs works today unless it's
-marked as planned. The examples are the best place to see it running:
+Super is early and changes often.
+Everything in the docs works today unless it's marked as planned.
+The examples are the best place to see it running:
 
 | Example | Shows |
 | --- | --- |
 | [ColorCube](examples/ColorCube) | The game loop, input actions and seeded randomness |
 | [Plots](examples/Plots) | Square and hex grids, raised and turned, with the cell under the mouse and debug outlines, coordinates and a heat map |
 | [Tiles](examples/Tiles) | Tile maps loaded from JSON levels: a dungeon whose walls join up as they're painted, and a hex island whose coast faces the sea |
+| [ComputeGrid](examples/ComputeGrid) | A compute shader lighting a grid from a light you place, with walls you click to cast shadows |
 | [Shapes](examples/Shapes) | Every built-in shape, and shapes made in code with `Shapes` |
 | [Bricks](examples/Bricks) | A brick wall and a cobbled street whose mortar sinks in with height maps and darkens with occlusion maps, with fine grit from detail maps; P, D and O turn them off |
 | [Rooms](examples/Rooms) | Game states, a loading screen, JSON content, clicking the ground and huts that rise on a curve |
 | [Courtyard](examples/Courtyard) | Material graphs: bricks, flagstones, dirt, wood, leather and rusty metal made in code, on a courtyard modelled in Blender |
 | [Crafting](examples/Crafting) | An inventory and crafting bench driven entirely by the mouse |
+| [Storybook](examples/Storybook) | Every built-in interface element on its own page, in dark, light and textured themes |
 | [Terrain](examples/Terrain) | Endless generated hills at sunset with GPU grass and a custom surface shader, a road built along a spline with a cart driving it, and a flyover on F |
 | [Toon](examples/Toon) | A cartoon garden in flat bands of light with ink outlines, under a low sun, a lantern and fog, beside a physically based chrome ball; T and O turn them off |
 | [Reef](examples/Reef) | 6,240 schooling fish as entities, water and a stats panel |
@@ -178,7 +179,7 @@ marked as planned. The examples are the best place to see it running:
 | [Transitions](examples/Transitions) | Fades, dissolves, wipes, irises and camera blends: a showreel cutscene, then each one on a key |
 | [Crypt](examples/Crypt) | A stone hall lit only by fire: torches casting shadows, brass candelabras, a lantern's beam and 126 candles, about 150 lights in all |
 | [Hamlet](examples/Hamlet) | A village on a hill made from the seed, through a two-minute day: the sun and sky move, and at dusk lamps and windows light up, about 200 lights; R for a new village |
-| [Gallery](examples/Gallery) | Plaster rooms along a sunlit colonnade: a bust between a red wall and a blue one, a bronze whale under a skylight, a lamp room and a candlelit chapel, all under today's real-time lights |
+| [Gallery](examples/Gallery) | Plaster rooms along a sunlit colonnade: a bust between a red wall and a blue one, a bronze whale under a skylight, a lamp room and a candlelit chapel, live or baked |
 | [Wax](examples/Wax) | Skin, candle wax and jade with subsurface scattering, each beside a plain twin under a hard light |
 | [Dust](examples/Dust) | Trees falling in a clearing, throwing up soft particle dust along where they land |
 | [Cannonball](examples/Cannonball) | Ragdolls: a stuntman fired from a cannon tumbles through crates and balls, then gets up where they land; D shows the ragdoll's bodies |
@@ -186,10 +187,9 @@ marked as planned. The examples are the best place to see it running:
 | [Outpost](examples/Outpost) | A small tower defense made from built-in shapes, built step by step in [the guide](docs/guides/tower-defense.md) |
 | [Skylark](examples/Skylark) | A small 3D platformer with physics, lifts and a follow camera, built step by step in [the guide](docs/guides/platformer.md) |
 
-To play them all in the browser, `dotnet run -c Release --project tools/Super.WebExamples`
-publishes each one and opens a gallery of them; see [Every example in one page](docs/web.md#every-example-in-one-page).
+To play them all in the browser, `dotnet run -c Release --project tools/Super.WebExamples` publishes each one and opens a gallery of them; see [Every example in one page](docs/web.md#every-example-in-one-page).
 
 ## License
 
-The code is under the [MIT license](LICENSE). Some assets have their own terms, listed
-in [CREDITS.md](CREDITS.md).
+The code is under the [MIT license](LICENSE).
+Some assets have their own terms, listed in [CREDITS.md](CREDITS.md).

@@ -1,9 +1,11 @@
 # Testing
 
-Reference your game from a normal xUnit test project. The Super package has the test
-helpers, in `Super.Testing`, and the test project gets them through the game. In this
-repository, reference the `Super.Testing` project. Your game runs at full speed
-with no window and no GPU, through the same `Update`, `Draw` and `Ui` code.
+Super tests play your real game at full speed, with no window and no GPU, through the same `Update`, `Draw` and `Ui` code.
+They run anywhere, including CI, and a failure tells you the seed and tick that replay it.
+
+Reference your game from a normal xUnit test project.
+The Super package has the test helpers, in `Super.Testing`, and the test project gets them through the game.
+In this repository, reference the `Super.Testing` project.
 
 ```csharp
 using Super;
@@ -28,8 +30,8 @@ public class ColonyTests
 }
 ```
 
-`[Seeds(20)]` runs the test once for each seed from 1 to 20. Runs share a process and go
-in parallel, because Super keeps no global state, so this fits in a pull request check.
+`[Seeds(20)]` runs the test once for each seed from 1 to 20.
+Runs share a process and go in parallel, because Super keeps no global state, so this fits in a pull request check.
 
 ## What a run gives you
 
@@ -43,7 +45,7 @@ in parallel, because Super keeps no global state, so this fits in a pull request
 | `run.Invariant(name, game => ...)` | A rule checked after every tick |
 | `run.Input` | Plays keys, mouse, gamepad and actions |
 | `run.Drawn` | The models the last `Draw` described, with their keys, transforms and `Meshes` (the [mesh mask](views.md#showing-some-meshes), or null for every mesh) |
-| `run.Screen` | The [screen effects](rendering.md#screen-effects) the last frame showed, such as a hit's flash or a blur at speed: the finish's own with a `ScreenEffects` component's laid over them |
+| `run.Screen` | The [screen effects](rendering.md#screen-effects) the last frame showed, such as a hit's flash or a blur at speed |
 | `run.Sounds` | What the mixer is playing: each sound's clip, channel, gain, pan and position in the clip. See [Audio in tests](audio.md#in-tests) |
 | `run.ShownText` | Every piece of text the interface showed, with where it landed, its colour, size and weight. Text cut by a [line limit](interfaces.md#text-that-doesnt-fit) ends in "…" |
 | `run.Debug` | The [debug shapes](debugging.md#in-tests) the last frame drew, as lines and labels, with `Count(channel)` |
@@ -53,18 +55,18 @@ in parallel, because Super keeps no global state, so this fits in a pull request
 | `run.ScreenSize` | The size the interface was laid out for |
 | `run.States<T>()` | The [game states](states.md), to read or jump to |
 | `run.Scenes`, `run.World` | The [scenes](ecs.md#scenes), to see which is open or go to another, and the world with every entity in it |
-| `run.HoldLoading()`, `run.FinishLoading()` | Holds a [loading screen](states.md#loading-screens) open |
+| `run.HoldLoading()`, `run.FinishLoading()` | Holds a [loading screen](states.md#loading-screens) open, then lets it finish |
 | `run.ContentChanged()` | Acts as if a [content file](content.md#in-tests) was saved |
 | `run.CodeChanged()` | Acts as if [hot reload](hot-reload.md) changed the code, so `CodeReloaded` runs on the next tick |
 | `run.Frame(blend)` | Draws once more, between ticks |
 
 ## Fakes
 
-Swap any service in one line, as `IWeather` is swapped above. Your game asks for
-services in its constructor, so a test decides what it gets.
+Swap any service in one line, as `IWeather` is swapped above.
+Your game asks for services in its constructor, so a test decides what it gets.
 
-A test doesn't run your `Program.cs`, so it registers the services your game needs
-itself. Keep them in one extension method that both call:
+A test doesn't run your `Program.cs`, so it registers the services your game needs itself.
+Keep them in one extension method that both call:
 
 ```csharp
 public static class ColonyServices
@@ -85,8 +87,8 @@ using var run = HeadlessGame.Create<MyColony>(seed, services => services
 
 ## Invariants
 
-Invariants run every tick, so they catch a problem when it happens, not at the end of
-the run. A failure says how to get back to that moment:
+Invariants run every tick, so they catch a problem when it happens, not at the end of the run.
+A failure says how to get back to that moment:
 
 ```
 Invariant failed: nobody is inside a wall
@@ -94,8 +96,8 @@ Invariant failed: nobody is inside a wall
   replay: --seed 17 --ticks 8932 --screenshot failure.png
 ```
 
-Run your game with those options and you get a picture of the exact frame where the rule
-broke. See [the command line](command-line.md).
+Run your game with those options and you get a picture of the exact frame where the rule broke.
+See [the command line](command-line.md).
 
 ## Playing input
 
@@ -135,7 +137,8 @@ run.Ticks(2);
 Assert.Equal("Ada", run.Element("name").Value);
 ```
 
-Fingers work the same way. Give each finger a number to have two down at once:
+Fingers work the same way.
+Give each finger a number to have two down at once:
 
 ```csharp
 run.Input.Tap("quest-3");                                // down and up in one tick
@@ -151,8 +154,7 @@ run.Ticks(1);
 
 ## Checking the screen
 
-Layout and fonts are real in a headless run, so a test can check the interface the
-player would see:
+Layout and fonts are real in a headless run, so a test can check the interface the player would see:
 
 ```csharp
 run.Ticks(1);
@@ -164,15 +166,12 @@ var stone = Assert.Single(run.ShownText, shown => shown.Text == "Stone 6");
 Assert.Equal(ShortColor, stone.Color);                   // the store is short of stone
 ```
 
-Each `ShownText` has the `Color` it's drawn in, including colours it inherits from
-`.Foreground` around it, with any `.Opacity` around it folded into the alpha. `Size` is
-the font size in pixels, `Bold` its weight, and `Font` the [font](interfaces.md#fonts) it's in,
-null for the built-in one.
+Each `ShownText` has the `Color` it's drawn in, including colours it inherits from `.Foreground` around it, with any `.Opacity` around it folded into the alpha.
+`Size` is the font size in pixels, `Bold` its weight, and `Font` the [font](interfaces.md#fonts) it's in, or null for the built-in one.
 
 ### Finding a view
 
-Give a view an id with `.Id(...)` and a test finds it on screen without redoing the
-layout by hand:
+Give a view an id with `.Id(...)` and a test finds it on screen without redoing the layout by hand:
 
 ```csharp
 // In the game's Ui.
@@ -185,18 +184,15 @@ run.Input.Click("build.Cabin");                          // clicks the middle of
 ```
 
 `FrameOf` gives the area the view shows and takes clicks in, without a box's margin.
-It's the layout from the last `Draw`, and the id is looked up when the click plays, so
-the view can move after the test asks for the click. An id no view has, or one that two
-views share, throws and says which ids are on screen. Ids inside a tooltip or a drag
-preview are found too, while it shows. Hover long enough for the tooltip to appear,
-about half a second of ticks, before asking. The same `.Id` also keeps a view's
-state when its siblings move, so give each one a different id among its siblings.
+It's the layout from the last `Draw`, and the id is looked up when the click plays, so the view can move after the test asks for the click.
+An id no view has, or one that two views share, throws and says which ids are on screen.
+Ids inside a tooltip or a drag preview are found too, while it shows, so hover for about half a second of ticks before asking.
+The same `.Id` also keeps a view's state when its siblings move, so give each one a different id among its siblings.
 
 ### Reading controls
 
-Every built-in control says what it is, so a test can read the interface by meaning
-instead of by pixels. `run.Elements` lists the controls on screen, in the order they're
-laid out, and `run.Element(id)` finds the one given `.Id(id)`:
+Every built-in control says what it is, so a test can read the interface by meaning instead of by pixels.
+`run.Elements` lists the controls on screen, in the order they're laid out, and `run.Element(id)` finds the one given `.Id(id)`:
 
 ```csharp
 run.Ticks(1);
@@ -209,18 +205,15 @@ Assert.True(music.Checked);
 Assert.False(music.Disabled);
 ```
 
-Each `UiElement` has a `Role` (`Button`, `Switch`, `Checkbox`, `Slider`, `Stepper`,
-`Picker`, `Option`, `ProgressBar`, `Gauge` or `TextField`), a `Label`, a `Value`, `Checked` for a
-switch, checkbox or a picker's option, `Disabled`, `Focused` for the one focus is on, and the
-`Frame` it shows in. A text field's label is its prompt and its value the text, or dots for a
-secure field. A button
-with only an icon is named after its icon, such as "Close". A stepper's minus and plus are
-buttons of their own, and a picker lists each choice as an `Option`.
+Each `UiElement` has a `Role` (`Button`, `Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `Option`, `ProgressBar`, `Gauge` or `TextField`), a `Label`, a `Value`, `Checked` for a switch, checkbox or a picker's option, `Disabled`, `Focused` for the one focus is on, and the `Frame` it shows in.
+A text field's label is its prompt and its value the text, or dots for a secure field.
+A button with only an icon is named after its icon, such as "Close".
+A stepper's minus and plus are buttons of their own, and a picker lists each choice as an `Option`.
 
-`Element` throws when no control has the id, listing the ids there are, and when more than
-one has it. The id belongs to a control when it's on the control or on views that hold
-only it, such as its `.Frame(...)`. An id on a stack of several controls belongs to none of
-them. Your own views join the list with [`.Semantics(...)`](interfaces.md#controls-of-your-own).
+`Element` throws when no control has the id, listing the ids there are, and when more than one has it.
+The id belongs to a control when it's on the control or on views that hold only it, such as its `.Frame(...)`.
+An id on a stack of several controls belongs to none of them.
+Your own views join the list with [`.Semantics(...)`](interfaces.md#controls-of-your-own).
 
 To check the 3D world, look through `run.Drawn`:
 
@@ -232,8 +225,7 @@ For the real picture, use [`--screenshot`](command-line.md), which needs a GPU.
 
 ## A whole example
 
-The [Rooms tests](../tests/Rooms.Tests/RoomsTests.cs) walk a player through a menu, a
-loading screen and two rooms by playing input, and check states, scenes, text and the world:
+The [Rooms tests](../tests/Rooms.Tests/RoomsTests.cs) walk a player through a menu, a loading screen and two rooms by playing input, and check states, scenes, text and the world:
 
 ```csharp
 [Fact]
@@ -255,9 +247,8 @@ public void Starting_goes_through_loading_to_the_house()
 
 ## A fast run
 
-Most headless tests take a few milliseconds, and a handful take most of the time: the ones
-that cook real content, bake, or play many seeds of a big world. Mark those with a trait,
-on the test or on its whole class:
+Most headless tests take a few milliseconds, and a handful take most of the time: the ones that cook real content, bake, or play many seeds of a big world.
+Mark those with a trait, on the test or on its whole class:
 
 ```csharp
 [Fact]
@@ -272,23 +263,21 @@ dotnet test -c Release --filter "Speed!=Slow"
 dotnet test -c Release
 ```
 
-Super's own tests work this way. The fast run is 3,864 of its 4,005 tests and takes about 17
-seconds where the whole suite takes about 50. A test that takes more than about half a second
-on its own is marked slow.
+Super's own tests work this way, and mark a test slow when it takes more than about half a second on its own.
 
 ## Repeatability
 
-Runs repeat exactly on the same build and the same kind of CPU. Different CPU types can
-round decimal numbers differently, so don't compare runs across them. The guarantee
-depends on two rules:
+Runs repeat exactly on the same build and the same kind of CPU.
+Different CPU types can round decimal numbers differently, so don't compare runs across them.
+Two rules keep runs repeatable:
 
-- Take time from `GameTime` and randomness from `GameRandom`, never from the system
-  clock or `System.Random`.
-- `Draw` and `Ui` only read state. View memory is never part of the simulation.
+- Take time from `GameTime` and randomness from `GameRandom`, never from the system clock or `System.Random`.
+- `Draw` and `Ui` only read state.
+  View memory is never part of the game's state.
 
 ## Planned
 
-Run logs, for recording game events and checking them in a test, aren't built yet:
+- Run logs, for recording game events and checking them in a test, aren't built yet:
 
 ```csharp
 // Planned: not in Super yet.

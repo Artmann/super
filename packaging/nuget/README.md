@@ -1,8 +1,7 @@
 # Super
 
-A modern C# game engine you use as a library, with a 3D renderer built in. Super is
-made so a coding agent can build, run, test and see a game with no editor and no
-person at the mouse.
+A modern C# game engine you use as a library, with a 3D renderer built in.
+Super is made so a coding agent can build, run, test and see a game with no editor and no person at the mouse.
 
 ```csharp
 using System.Numerics;
@@ -31,7 +30,7 @@ class Spinner(World world) : IGame
 
 ## Start a game
 
-You need Windows and a GPU with Vulkan 1.3, or a Mac with Apple silicon, and the .NET 10 SDK.
+You need the .NET 10 SDK, and either Windows with a GPU that supports Vulkan 1.3 or a Mac with Apple silicon.
 
 ```
 dotnet new console -n MyGame
@@ -40,12 +39,11 @@ dotnet add package Super
 dotnet run -c Release
 ```
 
-Put the code above in `Program.cs`. This one package holds the engine, the Rendition
-renderer, the ECS, physics and the test helpers.
+Put the code above in `Program.cs`.
+This one package holds the engine, the Rendition renderer, the ECS, physics and the test helpers.
 
-A `content` folder beside the project is cooked by `dotnet build`, with no extra setup.
-Shaders in a `Shaders` folder are compiled too, which needs the Vulkan SDK
-(`winget install KhronosGroup.VulkanSDK`), or on a Mac `brew install shaderc`.
+`dotnet build` cooks a `content` folder beside the project, with no extra setup.
+It compiles shaders in a `Shaders` folder too, which needs the Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), or `brew install shaderc` on a Mac.
 
 Every game has the same command line, so you can see it without a person at the mouse:
 
@@ -55,9 +53,8 @@ dotnet run -c Release -- --seed 42 --ticks 600 --screenshot shot.png
 
 ## Documentation
 
-The [documentation](https://github.com/Artmann/super/blob/main/docs/README.md) starts with
-[Getting started](https://github.com/Artmann/super/blob/main/docs/getting-started.md).
+The [documentation](https://github.com/Artmann/super/blob/main/docs/README.md) starts with [Getting started](https://github.com/Artmann/super/blob/main/docs/getting-started.md).
 Super is early and changes often.
 
-Super is under the MIT license. `CREDITS.md` in this package lists the third-party
-libraries and fonts it includes.
+Super is under the MIT license.
+`CREDITS.md` in this package lists the third-party libraries and fonts it includes.

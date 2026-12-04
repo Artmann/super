@@ -1,22 +1,21 @@
 # Cameras and clicking
 
-A camera is an entity in the world, and `world.Spawn(new Camera(position, target))` is
-all a fixed camera needs. A `Camera` is a plain value: a position, a target, a field of
-view and optionally a `Size`, a `Shift` and a `WideAs`.
+This page covers placing a camera, moving it with the built-in camera helpers, and turning a mouse click into a place in the world.
+
+A camera is an entity in the world, and `world.Spawn(new Camera(position, target))` is all a fixed camera needs.
+A `Camera` is a plain value: a position, a target, a field of view and, optionally, a `Size`, a `Shift` and a `WideAs`.
 
 ## A camera entity
 
-A camera can be an entity in the [world](ecs.md), like everything else it shows. The
-world takes each frame from it, before your `Draw` runs, so a game with a camera entity
-needs no `view.Camera` at all:
+A camera is an entity in the [world](ecs.md), like everything it shows.
+The world takes each frame from it before your `Draw` runs, so you don't need to set `view.Camera` yourself:
 
 ```csharp
 var camera = world.Spawn(new Camera(new Vector3(0, 12, 12), Vector3.Zero));
 ```
 
-Write the camera in `Update` and the world blends it between ticks, the same as a moving
-entity, so it's smooth at any frame rate. A [camera helper](#camera-helpers) drives one
-by writing its `Current` each tick:
+Move the camera in `Update` and the world blends it between ticks, like any moving entity, so it's smooth at any frame rate.
+A [camera helper](#camera-helpers) drives one by writing its `Current` each tick:
 
 ```csharp
 public void Update(GameTime time)
@@ -26,24 +25,20 @@ public void Update(GameTime time)
 }
 ```
 
-A new camera shows where it is on its first frame. To cut rather than swing, such as
-between rooms, place it with `world.Teleport(camera, newCamera)`.
+To cut instead of swinging, such as between rooms, place the camera with `world.Teleport(camera, newCamera)`.
 
-When several entities have a `Camera`, the frame is taken from the newest. Take its
-`Camera` away, or destroy it, and the one before it is used again, so a close-up can
-come and go over the main camera. Give a camera a `Parent` and it rides along: its
-position and target count from the parent, so one on a car follows the car. A camera
-with its own `Transform` counts from that too.
+When several entities have a `Camera`, the newest one is used.
+Remove its `Camera` or destroy it and the one before it is used again, so a close-up can come and go over the main camera.
+Give a camera a `Parent` and it rides along: its position and target count from the parent, so a camera on a car follows the car.
 
-`world.ActiveCamera()` gives the camera the frame is taken from, as of this tick and
-placed in the world, or null when no entity has one. Pass it to `input.Mouse.Ray` to
-click with the camera the player sees. A `view.Camera` in `Draw` still wins over the
-world's, and a [cutscene](cutscenes.md) wins over both.
+`world.ActiveCamera()` gives the camera in use, or null when there is none.
+Pass it to `input.Mouse.Ray` to click with the camera the player sees.
+A `view.Camera` set in `Draw` still wins over the world's, and a [cutscene](cutscenes.md) wins over both.
 
 ## Clicking on things
 
-Input can only be read in `Update`, so that's where a click turns into a place in the
-world. Make the ray with the camera the player sees:
+Input can only be read in `Update`, so that's where a click turns into a place in the world.
+Make a ray through the cursor with the camera the player sees:
 
 ```csharp
 public void Load() => world.Spawn(new Camera(new Vector3(0, 12, 12), Vector3.Zero));
@@ -78,38 +73,33 @@ public void Update(GameTime time)
 | --- | --- |
 | `ray.Ground(height)` | The point where the ray meets a flat plane at that height, or `null` |
 | `ray.HitsBall(center, radius)` | The distance along the ray, or `null` on a miss |
-| `ray.HitsBox(min, max)` | The distance along the ray to an axis-aligned box, or `null` |
+| `ray.HitsBox(min, max)` | The distance along the ray to a box lined up with the axes, or `null` |
 | `camera.Ray(pixel, screen)` | A ray through any pixel, without `Input` |
-| `camera.Pixel(point, screen)` | The other way round: where a point in the world shows on the screen, in pixels from the top left, or `null` when it's behind the camera. A point off the sides still gets a pixel, outside the screen. Use it to pin a marker over something, as [debug labels](debugging.md) do |
+| `camera.Pixel(point, screen)` | Where a point in the world shows on screen, in pixels from the top left, or `null` when it's behind the camera. Use it to pin a marker over something |
 
-Super doesn't go through your things for you, since only your game knows what can be
-clicked, and it tests these simple shapes, not a model's triangles. With the ECS, give
-entities a `Collider` and [`Super.Physics`](physics.md) finds the nearest for you, by
-layer. `input.Mouse.OverUi`
-is true while the cursor is over the [interface](interfaces.md#the-mouse), so a game can
-leave those clicks alone.
+Super doesn't search your objects for you, since only your game knows what can be clicked.
+These calls test simple shapes, not a model's triangles.
+With the ECS, give entities a `Collider` and [`Super.Physics`](physics.md) finds the nearest one for you.
+`input.Mouse.OverUi` is true while the cursor is over the [interface](interfaces.md#the-mouse), so your game can leave those clicks alone.
 
 ## Camera helpers
 
-Six helpers cover the usual kinds of game. They all work the same way, and share it
-through the `CameraRig` base class: keep one in your game, step it once a tick in
-`Update`, and write its `Current` to a [camera entity](#a-camera-entity), which the world
-blends between ticks so it moves smoothly at any frame rate. `Current` is the camera as
-of the last tick, which is the one to pass to `input.Mouse.Ray`. Drawing by hand,
-`view.Camera(rig.At(view.Blend))` gives the same blend.
+Six helpers cover the usual kinds of game.
+They all work the same way, through the `CameraRig` base class: keep one in your game, step it once a tick in `Update`, and write its `Current` to a [camera entity](#a-camera-entity).
+`Current` is the camera as of the last tick, which is the one to pass to `input.Mouse.Ray`.
+If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth blend.
 
 | Helper | For |
 | --- | --- |
-| `OrbitCamera` | Circling a target, as in a strategy or model viewer |
+| `OrbitCamera` | Circling a target, as in a strategy game or model viewer |
 | `FollowCamera` | Trailing behind a target with some lag |
 | `BoomCamera` | Third person, on an arm that shortens when a wall is in the way |
 | `FirstPersonCamera` | Looking out from the eyes |
 | `TopDownCamera` | Looking straight down, orthographic |
 | `IsometricCamera` | The true isometric angle, orthographic, turning by quarter turns |
 
-To skip the writing, spawn the camera entity with `OnRig`. The world then copies the
-rig's `Current` to the entity's `Camera` at the end of every tick, and all the game does
-is step the rig:
+To skip writing `Current` yourself, spawn the camera entity with `OnRig`.
+The world then copies the rig's `Current` to the entity at the end of every tick, and all your game does is step the rig:
 
 ```csharp
 readonly FollowCamera follow = new();
@@ -123,16 +113,13 @@ public void Load()
 public void Update(GameTime time) => follow.Update(player.Position, time.TickSeconds);
 ```
 
-The tick after a `Jump()` the entity cuts, as with `world.Teleport`. An entity whose rig
-hasn't been updated yet shows a plain camera looking at the middle of the world, so
-update the rig once before spawning it, as above. Write `Current` yourself when you
-want to change it on the way, such as adding a shake.
+Update the rig once before spawning it, as above, or the first frame shows a plain camera looking at the middle of the world.
+Write `Current` yourself when you want to change it on the way, such as to add a shake.
 
-The first update puts a camera straight in place. If its target teleports, call
-`Jump()` so the camera doesn't slide across the map. It works the same when you set a
-rig's `Center`, `Size` or turn yourself, such as to show a building the player picked:
-the next update puts the camera there, with no blend from where it was. In a test, that
-is one tick instead of waiting for the lag to settle:
+The first update puts a camera straight in place.
+If its target teleports, call `Jump()` so the camera doesn't slide across the map.
+The same goes when you set a rig's `Center`, `Size` or turn yourself, such as to show a building the player picked.
+In a test, that makes the camera arrive in one tick instead of waiting for the lag to settle:
 
 ```csharp
 run.Game.Camera.Rig.Center = new Vector3(40, 0, -12);
@@ -161,8 +148,8 @@ public void Update(GameTime time)
 
 ### Third person
 
-`BoomCamera` sits on an arm behind the character. Super doesn't know your walls, so you
-test the arm against them and pass in how far along it you hit something:
+`BoomCamera` sits on an arm behind the character.
+Super doesn't know your walls, so you test the arm against them and pass in how far along it you hit something:
 
 ```csharp
 readonly BoomCamera boom = new() { Length = 6f, Shoulder = 0.5f };
@@ -178,16 +165,16 @@ public void Update(GameTime time)
 }
 ```
 
-The arm pulls in at once, so the camera never shows the inside of a wall, and eases back
-out once the way is clear. With several walls, pass the nearest hit. With
-[`Super.Physics`](physics.md#queries), a shape cast tests every wall at once, and a ball
-keeps the camera's near plane out of them too:
+The arm pulls in at once, so the camera never shows the inside of a wall, and eases back out once the way is clear.
+With several walls, pass the nearest hit.
+With [`Super.Physics`](physics.md#queries), a shape cast tests every wall at once, and a ball also keeps the camera's near plane out of them:
 
 ```csharp
 var blocked = physics.Queries.ShapeCast(Collider.Ball(0.3f), arm.Origin, arm.Direction, reach: boom.Length, layers: Walls);
 boom.Update(player.Position, time.TickSeconds, blockedAt: blocked?.Distance);
-``` `Walk` turns a stick
-into a direction on the ground, so forward goes where the camera faces.
+```
+
+`Walk` turns a stick into a direction on the ground, so forward goes where the camera faces.
 
 ### First person
 
@@ -204,8 +191,8 @@ public void Update(GameTime time)
 }
 ```
 
-`FirstPersonCamera` looks out from `EyeHeight` above the feet. `Walk` stays level wherever
-you look, so looking up doesn't slow you down.
+`FirstPersonCamera` looks out from `EyeHeight` above the feet.
+`Walk` stays level wherever you look, so looking up doesn't slow you down.
 
 ### Top-down and isometric
 
@@ -229,79 +216,70 @@ public void Update(GameTime time)
 }
 ```
 
-`Lag` eases the view towards a center it follows, a zoom or a turn. `Pan` moves the view
-straight away, so a camera steered with keys doesn't trail them or drift after they're
-let go. Pan or follow in a tick, not both: following sets `Center` again, so the view would jump
-by the pan and then ease back.
+`Lag` eases the view towards a followed centre, a zoom or a turn.
+`Pan` moves the view at once, so a camera steered with keys doesn't trail them.
+Pan or follow in a tick, not both: following sets `Center` again, so the view would jump by the pan and then ease back.
 
-`Turn` walks an isometric camera around by quarter turns, easing there. A top-down camera
-can't rotate. For a top-down view with perspective, use `FollowCamera` with an `Offset`
-straight up.
+`Turn` moves an isometric camera round by quarter turns.
+A top-down camera can't rotate.
+For a top-down view with perspective, use `FollowCamera` with an `Offset` straight up.
 
 ## Orthographic cameras
 
-A camera is perspective unless you say otherwise. An orthographic camera has no
-perspective, so things keep their size however far away they are. You give it how many
-world units the screen shows from bottom to top:
+A camera is perspective unless you say otherwise.
+An orthographic camera has no perspective, so things keep their size however far away they are.
+You give it how many world units the screen shows from bottom to top:
 
 ```csharp
 var flat = Camera.Orthographic(new Vector3(0, 20, 20), Vector3.Zero, size: 30f);
 ```
 
-Orthographic views widen their shadows to cover the screen, so shadows get softer as you
-zoom out.
+Shadows get softer as you zoom out, because they're spread to cover the whole screen.
 
-To make an oblique view, set `Shear` on an orthographic camera. Its two components are
-the horizontal and vertical displacement per world unit beyond the camera target. The
-target stays in place. Picking rays, screen positions and frustum culling use the slanted
-view. Camera blends between orthographic shots blend the shear as well.
+For an oblique view, set `Shear` on an orthographic camera.
+Its two parts are how far the picture slides sideways and up for each world unit beyond the target, which stays in place.
+Clicking, screen positions and culling all use the slanted view.
 
 ```csharp
 var oblique = Camera.Orthographic(new Vector3(0, 0, 15), Vector3.Zero, size: 8f)
     with { Shear = new Vector2(0.25f, 0.5f) };
 ```
 
-Directional shadow coverage still uses a target-centred radius. Increase it when the shear
-brings additional terrain into view far from the target. Planar reflections require a
-perspective camera.
+Sun shadows still cover a circle round the target, so they can run out where the shear shows ground far from it.
+Planar reflections need a perspective camera.
 
 ## Shifted cameras
 
-`Shift` makes a camera asymmetric. It slides the picture without turning the camera, in
-half screens, and works with either kind. This keeps a character in the middle of what's
-left beside a side panel:
+`Shift` slides the picture without turning the camera, in half screens, and works with either kind of camera.
+Use it to keep a character in the middle of the space left beside a side panel:
 
 ```csharp
 var beside = camera with { Shift = new Vector2(0.5f, 0f) };
 ```
 
-Clicking works the same with all of them, because `input.Mouse.Ray` asks the camera.
+Clicking still works, because `input.Mouse.Ray` asks the camera.
 
 ## Tall screens
 
-The field of view is the angle from top to bottom, so a narrower screen shows less from
-side to side. A game made for a widescreen window loses its sides when it's recorded as
-a vertical video with `--size 1080x1920`. Set `WideAs` to the shape the game was made for,
-and on a narrower screen the view grows taller instead:
+The field of view is the angle from top to bottom, so a narrower screen shows less from side to side.
+A game made for a widescreen window loses its sides when it's recorded as a vertical video with `--size 1080x1920`.
+Set `WideAs` to the shape the game was made for, and on a narrower screen the view grows taller instead:
 
 ```csharp
 var camera = new Camera(eye, target) { WideAs = 16f / 9f };
 var orbit = new OrbitCamera { WideAs = 16f / 9f };
 ```
 
-A screen held upright then shows everything a widescreen one shows from side to side,
-with more above and below.
+An upright screen then shows everything a widescreen one shows from side to side, with more above and below.
 
-![The Forest example at 1080x1920. On the left, the camera as it was made for
-widescreen, cut off at the sides. On the right, with WideAs = 16/9 and --ui-scale 2.5.](media/tall-screens.webp)
+![The Forest example at 1080x1920. On the left, the camera as it was made for widescreen, cut off at the sides. On the right, with WideAs = 16/9 and --ui-scale 2.5.](media/tall-screens.webp)
 
- On a screen as wide as `WideAs` or wider, nothing changes.
-It works with orthographic cameras too, where it grows `Size`, and every camera helper has
-the setting. It's zero, and so off, unless you set it. Clicking stays right, because
-`input.Mouse.Ray` uses the same view.
+On a screen as wide as `WideAs` or wider, nothing changes.
+It works with orthographic cameras too, where it grows `Size`, and every camera helper has the setting.
+It's off unless you set it.
 
 ## Limits
 
 - A camera can't roll.
-- Asymmetric views are a shift, so head tracking and tiled displays can't be done yet.
+- Off-centre views are only a shift, so head tracking and tiled displays aren't possible yet.
 - Underwater views are wrong under an orthographic camera.

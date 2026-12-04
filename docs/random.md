@@ -1,7 +1,7 @@
 # Random numbers
 
-`GameRandom` is the only source of randomness your game needs. It takes one seed and
-gives you named streams:
+`GameRandom` is the only source of randomness your game needs.
+It takes one seed and gives you named streams:
 
 ```csharp
 class Weather(GameRandom random)
@@ -12,9 +12,8 @@ class Weather(GameRandom random)
 }
 ```
 
-Each stream has its own sequence, so adding a dice roll to combat won't change the
-weather. To replay a game exactly, use the same seed: set `GameOptions.Seed`, pass
-`--seed` on the command line, or give one to `HeadlessGame.Create` in a test.
+Each stream has its own sequence, so adding a dice roll to combat won't change the weather.
+To replay a game exactly, use the same seed: set `GameOptions.Seed`, pass `--seed` on the command line, or give one to `HeadlessGame.Create` in a test.
 
 ## What a stream gives
 
@@ -44,9 +43,8 @@ var height = rolls.Normal(mean: 1.75f, deviation: 0.08f);
 - Take time from `GameTime`, never the system clock.
 - Give each system its own stream, named for what it does.
 
-The generator is xoshiro256\*\*, and stream names are hashed with FNV-1a, so a name gives
-the same stream on every run. Runs repeat exactly on the same build and the same kind of
-CPU; different CPU types can round decimal numbers differently.
+A stream's name always gives the same stream, on every run.
+Runs repeat exactly on the same build and the same kind of CPU, but different CPU types can round decimal numbers differently.
 
-`Super.Random` is its own package with no other dependencies, so you can use it outside
-a game. Its types are in the `Super` namespace.
+`Super.Random` is its own small library with no other dependencies, so you can use it outside a game.
+It ships inside the `Super` package, and its types are in the `Super` namespace.
