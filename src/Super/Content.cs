@@ -228,9 +228,19 @@ public sealed class Content
     /// <paramref name="isStatic"/> is set and the mesh's charts don't fit even <see cref="LightmapUnwrap.LargestSize"/>,
     /// or its <see cref="Vertex.Uv2"/> doesn't fit a lightmap but its surface reads the occlusion texture through it.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The mesh's <see cref="GeneratedMesh.Channels"/> aren't <see cref="GeneratedMesh.ChannelsPerVertex"/> per vertex.
+    /// </exception>
     public ModelRef Mesh(GeneratedMesh mesh, bool isStatic = false)
     {
         ItemChecks.RequireSurface(Store, mesh.Surface);
+        if (mesh.Channels is { } channels && channels.Length != mesh.Vertices.Length * GeneratedMesh.ChannelsPerVertex)
+        {
+            throw new ArgumentException(
+                $"A mesh's channels must be {GeneratedMesh.ChannelsPerVertex} per vertex: {mesh.Vertices.Length * GeneratedMesh.ChannelsPerVertex} for its {mesh.Vertices.Length} vertices, not {channels.Length}.",
+                nameof(mesh));
+        }
+
         if (!isStatic)
         {
             var model = Store.AddReusable(mesh);

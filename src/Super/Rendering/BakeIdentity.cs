@@ -158,6 +158,12 @@ internal static class BakeIdentity
         }
 
         hasher.Add(mesh.Simplify ? 1 : 0);
+        hasher.Add(mesh.Channels?.Length ?? -1);
+        foreach (var channel in mesh.Channels ?? [])
+        {
+            hasher.Add(channel.X).Add(channel.Y).Add(channel.Z).Add(channel.W);
+        }
+
         if (mesh.OwnedTexture is { } owned)
         {
             hasher.Add(1).Add(owned.Size).Add(owned.Pixels);

@@ -2760,6 +2760,35 @@ bump += normalFrom(shaderLayer(1, inUv, float(i))) * weights[i];
 `examples/Terrain/Shaders/terrain.frag` blends four ground layers by height, slope and a splat texture.
 More detail is in [Custom shaders](design/surfaces.md#custom-shaders).
 
+### Channels
+
+A generated mesh can carry extra numbers for its surface shader, such as which texture layers a face blends.
+Give it `Channels`: four `Vector4`s per vertex, with channel k of vertex i at `[i * 4 + k]`.
+
+```csharp
+var mesh = new GeneratedMesh(vertices, indices, new Surface { Shader = new SurfaceShader(content.Shader("ground")) })
+{
+    Channels = channels,
+};
+```
+
+A shader that includes `channels.glsl`, opaque or transparent, reads them as `inChannel0` to `inChannel3`, blended across each triangle like a UV:
+
+```glsl
+#include "surface.glsl"
+#include "channels.glsl"
+
+void main() {
+    Surface surface = materialSurface();
+    surface.baseColor = shaderLayer(0, inUv, inChannel0.x).rgb;
+    writeSurface(surface);
+}
+```
+
+Every mesh drawn with such a shader needs channels, or uploading it throws; other shaders ignore them.
+`Shapes.Flat`, `Shapes.Bend` and `WithLightmapUvs` keep them, and they count towards a static mesh's bake id.
+Cooked models have no channels.
+
 ### Values shared by the frame
 
 Every surface shader can read values and textures set for the whole frame.

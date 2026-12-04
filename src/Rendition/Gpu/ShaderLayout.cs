@@ -48,8 +48,9 @@ internal sealed class ShaderLayout
     private readonly Dictionary<string, ShaderBinding> _byName;
     private readonly Dictionary<(int Group, int Binding), BlockMember[]> _blocks;
 
-    private ShaderLayout(Dictionary<string, ShaderBinding> byName, Dictionary<(int, int), BlockMember[]> blocks, (int Size, BlockMember[] Members) constants, int colourTargets)
+    private ShaderLayout(Dictionary<string, ShaderBinding> byName, Dictionary<(int, int), BlockMember[]> blocks, (int Size, BlockMember[] Members) constants, int colourTargets, int highestInput)
     {
+        HighestInput = highestInput;
         _byName = byName;
         _blocks = blocks;
         ConstantsSize = constants.Size;
@@ -69,6 +70,12 @@ internal sealed class ShaderLayout
 
     /// <summary>How many colour targets a fragment shader writes, or 0 for any other stage.</summary>
     public int ColourTargets { get; }
+
+    /// <summary>
+    /// The highest location a fragment shader reads an input from, or -1 for one that reads none or any other stage.
+    /// A surface shader that reads from <see cref="Passes.SceneDraws.FirstChannel"/> on reads a mesh's channels.
+    /// </summary>
+    public int HighestInput { get; }
 
     public bool TryFind(string name, out ShaderBinding binding) => _byName.TryGetValue(name, out binding);
 
@@ -110,7 +117,7 @@ internal sealed class ShaderLayout
             }
         }
 
-        return new ShaderLayout(byName, blocks, constants, module.ColourTargets());
+        return new ShaderLayout(byName, blocks, constants, module.ColourTargets(), module.HighestInput());
     }
 
     // A binding goes by its variable's name, or else its block's. Optimized code keeps neither, so such a binding goes
@@ -130,6 +137,8 @@ internal sealed class ShaderLayout
 /// <summary>The parts of a SPIR-V module <see cref="ShaderLayout"/> needs: names, decorations, types and variables.</summary>
 internal sealed class SpirvModule
 {
+    public const int Input = 1;
+
     public const int Output = 3;
 
     public const int PushConstant = 9;
@@ -228,6 +237,26 @@ internal sealed class SpirvModule
         }
 
         return targets;
+    }
+
+    /// <summary>The highest location a fragment shader reads an input from, or -1 when it reads none or isn't one.</summary>
+    public int HighestInput()
+    {
+        int highest = -1;
+        if (!_isFragment)
+        {
+            return highest;
+        }
+
+        foreach (var (id, pointerType) in Variables)
+        {
+            if (Pointers[pointerType].Storage == Input && _decorations.TryGetValue((id, DecorationLocation), out int location))
+            {
+                highest = Math.Max(highest, location);
+            }
+        }
+
+        return highest;
     }
 
     private ResourceKind KindOf(int storage, int type)

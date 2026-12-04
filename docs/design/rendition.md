@@ -693,7 +693,8 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   blue, is read through the first set. An occlusion texture on a second set the cook makes
   again is left out, where it could be baked across onto the new set. glTF's occlusion
   `strength` is ignored, and the transparent pass ignores occlusion. A vertex holds two UV
-  sets and stays 64 bytes; a third set would need another vertex stream.
+  sets and stays 64 bytes; more per-vertex numbers go in a generated mesh's channels, a second
+  vertex stream that only surface shaders including `channels.glsl` read.
 - Toon shading lives in the lighting pass, so the transparent pass, reflection probes and the
   light probes' captures still shade toon materials the physically based way, and a bake's
   lightmaps hold physically based soft light. Outlines are drawn only on the outlined surface,

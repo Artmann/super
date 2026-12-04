@@ -281,7 +281,7 @@ public class WindTests
     }
 
     [Theory]
-    [InlineData("gbuffer.vert")]
+    [InlineData("gbuffer_vertex.glsl")]
     [InlineData("shadow.vert")]
     public void Both_vertex_shaders_sway_so_the_shadows_follow(string file)
     {
@@ -295,7 +295,7 @@ public class WindTests
     public void The_sway_now_is_at_this_frames_time_and_the_motion_vectors_sway_at_last_frames()
     {
         string shader = WindShader();
-        string vertex = File.ReadAllText(Path.Combine(ShaderFolder(), "gbuffer.vert"));
+        string vertex = File.ReadAllText(Path.Combine(ShaderFolder(), "gbuffer_vertex.glsl"));
 
         Assert.Contains("return windSwayAt(p, heightAboveBase, sway, frame.time);", ShaderFunction(shader, "vec3 windSway("));
         Assert.Contains("return windSwayPlacedAt(world, placed, posed, windBase, sway, frame.time);",
