@@ -40,7 +40,7 @@ public readonly record struct ModelOptions
     public DistanceFade? Fade { get; init; }
 
     /// <summary>
-    /// How much of the model shows, from 0, gone, to 1, whole, such as for a felled tree fading out. It's dithered like
+    /// How much of the model shows, from 0, gone, to 1, whole, such as for something fading in or out. It's dithered like
     /// a fade with distance, and multiplies it. Null shows it whole.
     /// </summary>
     public float? Opacity { get; init; }

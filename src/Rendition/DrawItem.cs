@@ -118,7 +118,7 @@ public struct DrawItem
     public DistanceFade? Fade;
 
     /// <summary>
-    /// How much of this draw shows, from 0, gone, to 1, whole, such as for a tree fading out as it falls. Null shows
+    /// How much of this draw shows, from 0, gone, to 1, whole, such as for something fading out as it's removed. Null shows
     /// it whole. It's dithered away like a distance <see cref="Fade"/>, and multiplies it; glass scales its opacity
     /// instead. With <see cref="RenderEffects.Fades"/> off it's a hard cut at 0.5.
     /// </summary>

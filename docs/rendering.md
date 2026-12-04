@@ -2601,12 +2601,12 @@ all, which saves its time in the picture and in the shadows. Its shadow fades wi
 distance from the camera, not from the sun. Glass fades its opacity instead. A cooked model's
 materials have no fade yet, so give its draw one.
 
-A draw can also fade by hand, whatever its distance, such as a felled tree fading out as it falls or a ghost fading in.
+A draw can also fade by hand, whatever its distance, such as something fading out as it's removed or fading in as it appears.
 Its `Opacity` says how much of it shows, from 0, gone, to 1, whole:
 
 ```csharp
-world.Get<Model>(tree) = world.Get<Model>(tree) with { Opacity = 0.4f };
-view.Model(key, tree, transform, new ModelOptions { Opacity = 0.4f });  // the same drawn by hand
+world.Get<Model>(entity) = world.Get<Model>(entity) with { Opacity = 0.4f };
+view.Model(key, model, transform, new ModelOptions { Opacity = 0.4f });  // the same drawn by hand
 ```
 
 It drops pixels in the same noise as a fade with distance, and multiplies it, so a model with both shows the product.
