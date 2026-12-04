@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Rendition;
+using Super.Testing;
 
 namespace Super.Tests;
 
@@ -83,6 +84,10 @@ public sealed class FadeTests
 
             Assert.Equal("fade distance end 1.5 must not be before its start 2.5.", DistanceFade.Problem(new DistanceFade(2.5f, 1.5f)));
             Assert.Equal("soft edge -0.5 must be 0 or more.", MaterialProblems.SoftEdge(-0.5f));
+            var view = new View();
+            view.Begin(0f);
+            var exception = Assert.Throws<ArgumentException>(() => view.Model(7, ModelRef.Cube, Matrix4x4.Identity, new ModelOptions { Opacity = 1.5f }));
+            Assert.StartsWith("Model 7's opacity 1.5 must be from 0 to 1.", exception.Message);
         }
         finally
         {
@@ -215,5 +220,77 @@ public sealed class FadeTests
         var exception = Assert.Throws<ArgumentException>(() => view.Model(7, ModelRef.Cube, Matrix4x4.Identity, new ModelOptions { Fade = new DistanceFade(60f, 50f) }));
 
         Assert.StartsWith("Model 7's fade distance end 50 must not be before its start 60.", exception.Message);
+    }
+
+    [Fact]
+    public void A_draw_at_half_opacity_keeps_half_its_pixels()
+    {
+        var drawn = Assert.Single(Select(AtOrigin() with { Opacity = 0.5f }, OneLevel(0.01f), new FadeRules(Eye, smooth: true)));
+
+        Assert.Equal(0.5f, drawn.Dither, 1e-5f);
+    }
+
+    [Fact]
+    public void An_opacity_multiplies_a_distance_fade()
+    {
+        // Halfway through the fade keeps 0.5, and an opacity of 0.4 keeps 0.4 of that.
+        var draw = AtOrigin(new DistanceFade(5f, 15f)) with { Opacity = 0.4f };
+
+        Assert.Equal(0.2f, Assert.Single(Select(draw, OneLevel(0.01f), new FadeRules(Eye, smooth: true))).Dither, 1e-5f);
+    }
+
+    [Fact]
+    public void A_draw_at_no_opacity_is_left_out()
+    {
+        Assert.Empty(Select(AtOrigin() with { Opacity = 0f }, OneLevel(0.01f), new FadeRules(Eye, smooth: true)));
+    }
+
+    [Fact]
+    public void An_opacity_counts_without_fade_rules()
+    {
+        var selected = new DrawItem[2];
+        int count = Picking.Select(View(), [AtOrigin() with { Opacity = 0.25f }], OneLevel(0.01f), selected);
+
+        Assert.Equal(0.25f, Assert.Single(selected[..count]).Dither, 1e-5f);
+    }
+
+    [Fact]
+    public void With_fades_off_an_opacity_cuts_at_half()
+    {
+        var rules = new FadeRules(Eye, smooth: false);
+
+        Assert.Empty(Select(AtOrigin() with { Opacity = 0.4f }, OneLevel(0.01f), rules));
+        Assert.Equal(0f, Assert.Single(Select(AtOrigin() with { Opacity = 0.6f }, OneLevel(0.01f), rules)).Dither);
+    }
+
+    [Fact]
+    public void A_model_drawn_with_an_opacity_carries_it_to_its_draw_items()
+    {
+        var view = new View();
+        view.Begin(0f);
+        var content = new Content(new MemoryContent());
+
+        view.Model(1, ModelRef.Cube, Matrix4x4.Identity, new ModelOptions { Opacity = 0.3f });
+        ref readonly var draw = ref view.Drawn[0];
+        var shown = new DrawItem[1];
+        DressedDraws.Dress(shown, in draw, default, [new BakeSphere(Vector3.Zero, 0.5f)],
+            new DressContext(content, new BakeIdAreas(view.Indirect.BakedSpace, view.Indirect.PlacedBakedChunks, new BakeIdScratch())));
+
+        Assert.Equal(0.3f, draw.Opacity);
+        Assert.Equal(0.3f, shown[0].Opacity);
+    }
+
+    [Theory]
+    [InlineData(1.5f, "Model 7's opacity 1.5 must be from 0 to 1.")]
+    [InlineData(-0.25f, "Model 7's opacity -0.25 must be from 0 to 1.")]
+    [InlineData(float.NaN, "Model 7's opacity NaN must be from 0 to 1.")]
+    public void A_model_drawn_with_an_opacity_outside_0_to_1_throws_and_says_why(float opacity, string message)
+    {
+        var view = new View();
+        view.Begin(0f);
+
+        var exception = Assert.Throws<ArgumentException>(() => view.Model(7, ModelRef.Cube, Matrix4x4.Identity, new ModelOptions { Opacity = opacity }));
+
+        Assert.StartsWith(message, exception.Message);
     }
 }

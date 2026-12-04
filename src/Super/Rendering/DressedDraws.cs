@@ -93,6 +93,7 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
             item.Ghost = draw.Ghost;
             item.Key = draw.Key;
             item.Fade = draw.Fade;
+            item.Opacity = draw.Opacity;
         }
 
         if (!draw.Static)

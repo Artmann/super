@@ -137,6 +137,22 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
 
         return distances.Keep(distance);
     }
+
+    /// <summary>
+    /// How much of a draw to keep, from 0 to 1: its fade by <paramref name="rules"/>, given where its middle is, times
+    /// its <see cref="DrawItem.Opacity"/>. With no rules nothing fades with distance, but the opacity still counts.
+    /// </summary>
+    public static float Keep(FadeRules? rules, in DrawItem draw, Vector3 center)
+    {
+        float keep = rules?.Keep(draw, center) ?? 1f;
+        if (draw.Opacity is not { } opacity)
+        {
+            return keep;
+        }
+
+        bool smooth = rules is not { Smooth: false };
+        return keep * (smooth ? Math.Clamp(opacity, 0f, 1f) : opacity >= 0.5f ? 1f : 0f);
+    }
 }
 
 /// <summary>Picks what a view needs from a list of draws, keeping their order.</summary>

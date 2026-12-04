@@ -117,6 +117,13 @@ public struct DrawItem
     /// </summary>
     public DistanceFade? Fade;
 
+    /// <summary>
+    /// How much of this draw shows, from 0, gone, to 1, whole, such as for a tree fading out as it falls. Null shows
+    /// it whole. It's dithered away like a distance <see cref="Fade"/>, and multiplies it; glass scales its opacity
+    /// instead. With <see cref="RenderEffects.Fades"/> off it's a hard cut at 0.5.
+    /// </summary>
+    public float? Opacity;
+
     // How much of this copy the frame draws, set by DrawSelection: 0 draws it whole, a share above 0 keeps that share
     // of its pixels, and one below 0 keeps the other end of the noise, so a level fading in fills the pixels the one
     // fading out leaves. See "Fades" in docs/design/rendition.md.

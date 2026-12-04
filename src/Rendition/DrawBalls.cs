@@ -65,7 +65,7 @@ internal sealed class DrawBalls
                 _balls[i] = new Vector4(origin, float.PositiveInfinity);
                 _radii[i] = float.PositiveInfinity;
                 _scales[i] = 0f;
-                _keeps[i] = fades?.Keep(draw, origin) ?? 1f;
+                _keeps[i] = FadeRules.Keep(fades, draw, origin);
                 continue;
             }
 
@@ -81,7 +81,7 @@ internal sealed class DrawBalls
             _casters[casters++] = ball;
             _radii[i] = radius;
             _scales[i] = scale;
-            _keeps[i] = fades?.Keep(draw, center) ?? 1f;
+            _keeps[i] = FadeRules.Keep(fades, draw, center);
         }
 
         _casterCount = casters;

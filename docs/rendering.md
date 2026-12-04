@@ -2601,6 +2601,19 @@ all, which saves its time in the picture and in the shadows. Its shadow fades wi
 distance from the camera, not from the sun. Glass fades its opacity instead. A cooked model's
 materials have no fade yet, so give its draw one.
 
+A draw can also fade by hand, whatever its distance, such as a felled tree fading out as it falls or a ghost fading in.
+Its `Opacity` says how much of it shows, from 0, gone, to 1, whole:
+
+```csharp
+world.Get<Model>(tree) = world.Get<Model>(tree) with { Opacity = 0.4f };
+view.Model(key, tree, transform, new ModelOptions { Opacity = 0.4f });  // the same drawn by hand
+```
+
+It drops pixels in the same noise as a fade with distance, and multiplies it, so a model with both shows the product.
+Its shadow fades with it, glass scales its own opacity instead, and at 0 the model isn't drawn at all.
+Null, the default, shows it whole.
+An opacity outside 0 to 1 is refused with a message saying why.
+
 Models switch to [simpler versions](#graphics-settings) with distance, and the switch fades
 too. As a model nears the distance where its next finer version takes over, both versions are
 drawn, each into the pixels the other leaves, so the coarser one gives way to the finer bit by
@@ -2617,7 +2630,7 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 
 ![The Glass example's pool where a stone runs into it: on the left with no soft edge, a hard line where the stone leaves the water; on the right with a soft edge of 0.2 m, the water fading out towards the stone](media/soft-edge-before-after.webp)
 
-[`Graphics.Drawing.Fades`](#graphics-settings) turns all three off.
+[`Graphics.Drawing.Fades`](#graphics-settings) turns all of these off; an opacity then becomes a hard cut at 0.5.
 
 ## Motion vectors
 

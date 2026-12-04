@@ -197,6 +197,7 @@ internal static class WorldFrame
                 Meshes = model.Meshes,
                 Static = IsStatic,
                 Fade = model.Fade,
+                Opacity = model.Opacity,
                 Grass = Grasses?[i],
             });
         }

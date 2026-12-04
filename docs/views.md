@@ -63,6 +63,7 @@ component on its entity instead. See [Audio](audio.md).
 | `view.Model(key, model, transform, new ModelOptions { Meshes = meshes })` | Only the meshes a `MeshMask` shows, such as a body without its helmet. See [Showing some meshes](#showing-some-meshes) |
 | `view.Model(key, model, transform, new ModelOptions { Color = color, Static = true })` | A model that never moves, whose lighting will be baked. See [Static draws](#static-draws) |
 | `view.Model(key, model, transform, new ModelOptions { Fade = new DistanceFade(50, 60) })` | A model that fades out between 50 and 60 metres from the camera, such as grass. See [Fading with distance](rendering.md#fading-with-distance) |
+| `view.Model(key, model, transform, new ModelOptions { Opacity = 0.4f })` | A model that shows 40% of its pixels, dithered, wherever it is. See [Fading with distance](rendering.md#fading-with-distance) |
 | `view.Model(key, model, transform, new Ghost(color, opacity))` | A model in one colour that glows a little, as a [preview of where something will go](rendering.md#ghosts) |
 | `view.TransformOf(entity)` | Where an entity is drawn this frame, so something drawn by hand can sit on it. The world draws its own [entities](ecs.md#drawing-entities) before `Draw` |
 
