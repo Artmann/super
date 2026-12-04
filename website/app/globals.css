@@ -67,11 +67,11 @@ pre{overflow-x:auto;margin:0}
 .lg-alt svg{width:48px;height:48px}
 .lg-alt b{display:block;font-weight:600;margin-bottom:2px}
 .lg-alt span{color:var(--dim);font-size:14.5px}
-.nav .links{display:none;gap:22px;color:var(--dim);font-size:14px}
+.nav .links{display:flex;gap:18px;color:var(--dim);font-size:14px}
 .nav .links a:hover,.nav .links a.on{color:var(--ink)}
 .nav .end{margin-left:auto;display:flex;gap:18px;align-items:center;font-size:14px;color:var(--dim)}
 .nav .end a:hover{color:var(--ink)}
-.nav .btn{height:32px;padding:0 12px;font-size:13.5px}
+.nav .gh{display:grid;place-items:center;padding:6px;margin-right:-6px;border-radius:8px}
 /* hero */
 .hero{position:relative;min-height:88svh;display:grid;overflow:hidden;padding-top:clamp(48px,8vw,110px)}
 .hero>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%}
@@ -339,7 +339,6 @@ kbd.k2{margin-left:auto;font:11px "JetBrains Mono";border:1px solid var(--line);
 /* wider screens: the base rules above are the phone layout */
 @media(min-width:600px){
   .hero{min-height:min(92svh,880px)}
-  .nav .end .gh{display:inline}
   .pillars{grid-template-columns:repeat(2,minmax(0,1fr))}
   .index{grid-template-columns:repeat(2,minmax(0,1fr))}
   .index a{grid-template-columns:150px minmax(0,1fr)}
@@ -355,7 +354,7 @@ kbd.k2{margin-left:auto;font:11px "JetBrains Mono";border:1px solid var(--line);
   .article h2 .hash,.article h3 .hash{display:inline}
 }
 @media(min-width:900px){
-  .nav .links{display:flex}
+  .nav .links{gap:22px}
   .row{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
   .row.flip>:first-child{order:2}
   .pillars{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:0;border-top:1px solid var(--line)}
