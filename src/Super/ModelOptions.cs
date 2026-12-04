@@ -40,6 +40,12 @@ public readonly record struct ModelOptions
     public DistanceFade? Fade { get; init; }
 
     /// <summary>
+    /// How much of the model shows, from 0, gone, to 1, whole, such as for something fading in or out. It's dithered like
+    /// a fade with distance, and multiplies it. Null shows it whole.
+    /// </summary>
+    public float? Opacity { get; init; }
+
+    /// <summary>
     /// Grows grass over the model's top surface, as the <see cref="Super.Grass"/> component does. Null grows none.
     /// </summary>
     public Grass? Grass { get; init; }
@@ -53,6 +59,11 @@ public readonly record struct ModelOptions
         if (Fade is { } fading && DistanceFade.Problem(fading) is { } problem)
         {
             throw new ArgumentException($"Model {key}'s {problem}", name);
+        }
+
+        if (Opacity is { } opacity && !(opacity >= 0f && opacity <= 1f))
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Model {key}'s opacity {opacity} must be from 0 to 1."), name);
         }
 
         Grass?.Check(key, name);

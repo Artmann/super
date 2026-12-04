@@ -276,7 +276,10 @@ keep complementary pixels and never both draw, or both miss, the same one. A dis
 
 Every view uses the same shares, worked out with the frame's `FadeRules` and measured
 from the camera, so a shadow fades with what casts it. A draw's keep comes from
-`DrawItem.Fade`, or else its material's (`MaterialTable.FadeOf`), at the middle of its bounds.
+`DrawItem.Fade`, or else its material's (`MaterialTable.FadeOf`), at the middle of its bounds,
+times `DrawItem.Opacity` (`FadeRules.Keep(rules, draw, center)`).
+So an opacity is a fade that doesn't depend on distance.
+With smooth fades off the opacity is a cut at 0.5.
 A keep of 0 drops the draw before anything else is paid for it. With bounds, the coarsest
 version that passes is found as before, and when its error is within `CrossFade` (a quarter)
 of the limit, the finer version is written too, just before it, so `selected` needs room for

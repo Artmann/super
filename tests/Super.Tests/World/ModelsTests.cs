@@ -57,6 +57,15 @@ public class ModelsTests
     }
 
     [Fact]
+    public void A_models_opacity_goes_with_its_draw()
+    {
+        var entity = Spawn(Transform.Identity);
+        _world.Add(entity, new Model(ModelRef.Cube, Opacity: 0.4f));
+
+        Assert.Equal(0.4f, Assert.Single(Draw(0f).ToArray()).Opacity);
+    }
+
+    [Fact]
     public void A_world_with_no_transforms_draws_nothing()
     {
         _world.Create();
