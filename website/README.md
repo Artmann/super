@@ -50,5 +50,10 @@ The list of examples, their pictures and controls is in `lib/examples.ts`.
 
 ## Deploying it
 
-Upload `out/` to any static host.
+The site deploys on Vercel with the settings in `vercel.json`.
+In the Vercel project, set the Root Directory to `website` and leave "Include files outside the root directory" on, because the build reads `../docs`.
+Vercel skips a build when a commit changes nothing in `website/` or `docs/`.
+Set `NEXT_PUBLIC_GAMES_URL` in the project's environment variables once the games are hosted.
+
+`out/` also works on any other static host.
 The games are large, so you can host them somewhere else, such as a bucket behind a CDN, and build with `NEXT_PUBLIC_GAMES_URL` set to that address.
