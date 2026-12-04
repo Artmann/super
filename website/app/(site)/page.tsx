@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HeroVideo } from "@/components/HeroVideo";
+import { CopyIcon } from "@/components/icons";
 import { agentPrompt, jsonCode, testCode, worldCode } from "@/lib/homeCode";
 import { github } from "@/lib/site";
 
@@ -72,8 +73,8 @@ export default function Home() {
                 </Link>
                 <div className="install">
                   <span className="p">$</span>dotnet add package Super
-                  <button type="button" data-copy="dotnet add package Super">
-                    Copy
+                  <button type="button" data-copy="dotnet add package Super" aria-label="Copy" title="Copy">
+                    <CopyIcon />
                   </button>
                 </div>
               </div>

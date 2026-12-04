@@ -68,7 +68,7 @@ export default async function PlayPage({ params }: Props) {
               <section>
                 <h4>Run it yourself</h4>
                 <div className="run">dotnet run -c Release --project examples/{example.folder}</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 14 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
                   <a className="link" href={sourceUrl(`examples/${example.folder}`)}>
                     Source on GitHub →
                   </a>

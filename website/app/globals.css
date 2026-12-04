@@ -83,7 +83,8 @@ pre{overflow-x:auto;margin:0}
 .hero .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:clamp(28px,3.5vw,44px);align-items:center}
 .install{display:inline-flex;align-items:center;gap:10px;height:40px;font:13.5px "JetBrains Mono";background:rgba(6,8,24,.55);backdrop-filter:blur(8px);border:1px solid var(--line2);border-radius:9px;padding:0 6px 0 14px;color:#dfe1f3}
 .install .p{color:var(--lime)}
-.install button{background:none;border:0;color:var(--dim);font:12px Inter;padding:5px 8px;cursor:pointer;border-radius:6px}
+.install button{background:none;border:0;color:var(--dim);padding:7px;cursor:pointer;border-radius:6px;display:grid;place-items:center}
+.install button svg{width:15px;height:15px}
 .install button:hover{color:var(--ink);background:rgba(255,255,255,.06)}
 .caption{font-size:13px;color:#c9cbe0;display:flex;gap:8px;align-items:center;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .caption .pl{width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.35);display:grid;place-items:center}
@@ -177,11 +178,13 @@ footer a:hover{color:var(--ink)}
 .stage .missing{display:flex;flex-direction:column;gap:6px;max-width:34ch;padding:0 20px}
 .stage .missing span{color:var(--dim);font-size:14.5px}
 .side{display:flex;flex-direction:column}
-.side section{padding:18px 0;border-top:1px solid var(--line)}
-.side h4{margin:0 0 12px;font:600 12px Inter;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;font-size:14.5px}
+.side section{padding:24px 0;border-top:1px solid var(--line)}
+.side section:first-child{padding-top:6px;border-top:0}
+.side h4{margin:0 0 16px;font:600 12px Inter;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.side p{margin:0;line-height:1.7}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 16px;align-items:center;font-size:14.5px;line-height:1.5}
 kbd.key{font:500 12px "JetBrains Mono";border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:2px 7px;white-space:nowrap;justify-self:start;color:var(--ink)}
-.run{font:12.5px "JetBrains Mono";background:var(--code);border:1px solid var(--line);border-radius:9px;padding:11px 12px;line-height:1.6;overflow-wrap:anywhere;color:#cdd1ec}
+.run{font:12.5px "JetBrains Mono";background:var(--code);border:1px solid var(--line);border-radius:9px;padding:14px 16px;line-height:1.7;overflow-wrap:anywhere;color:#cdd1ec}
 .next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
 .next a:nth-child(n+5){display:none}
 .next a img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;margin-bottom:8px}
@@ -366,7 +369,7 @@ kbd.k2{margin-left:auto;font:11px "JetBrains Mono";border:1px solid var(--line);
   .rail button{flex:none}
   .ex{grid-template-columns:200px minmax(0,1fr) auto}
   .ex .acts{grid-column:auto}
-  .player{grid-template-columns:minmax(0,1fr) 300px}
+  .player{grid-template-columns:minmax(0,1fr) 340px;column-gap:56px}
   .next{grid-template-columns:repeat(5,minmax(0,1fr))}
   .next a:nth-child(n+4){display:block}
   .docs{grid-template-columns:230px minmax(0,1fr)}
