@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { github } from "@/lib/site";
+import { GitHubIcon } from "./icons";
 import { Mark } from "./Sprite";
 
 export function Nav() {
@@ -28,12 +29,9 @@ export function Nav() {
           ))}
         </div>
         <div className="end">
-          <a className="gh" href={github}>
-            GitHub
+          <a className="gh" href={github} aria-label="Super on GitHub" title="GitHub">
+            <GitHubIcon size={20} />
           </a>
-          <Link className="btn" href="/docs/getting-started/">
-            Get started
-          </Link>
         </div>
       </div>
     </nav>
