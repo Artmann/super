@@ -7,7 +7,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/copy-docs.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "serve out",
     "lint": "eslint"
   },
   "dependencies": {
@@ -32,6 +32,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "serve": "^14.2.8",
     "typescript": "^5"
   }
 }

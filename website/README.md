@@ -23,6 +23,8 @@ npm run lint
 
 The build writes the whole site to `out/`.
 Every page is rendered at build time, with code highlighted by Shiki.
+`npm start` serves `out/` on http://localhost:3000, so you can check the build as it ships.
+`next start` doesn't work with a static export.
 
 ## The docs
 
