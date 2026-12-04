@@ -132,6 +132,7 @@ It finds Chrome where it installs itself, or where `SUPER_CHROME` says.
 The website in `website/` plays the same builds on each example's page.
 It loads `<Name>/index.html` from `NEXT_PUBLIC_GAMES_URL`, which is `/games` unless you set it.
 Copy `publish/examples` to `website/public/games` to play them on a local build of the site.
+The live site gets them from the Games workflow, which publishes them on each push to main and uploads them to a Cloudflare R2 bucket.
 See `website/README.md` for how to run and deploy the site.
 
 ## Putting it online
