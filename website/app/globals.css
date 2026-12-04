@@ -191,7 +191,7 @@ kbd.key{font:500 12px "JetBrains Mono";border:1px solid var(--line2);border-bott
 .next a{font-size:14.5px;font-weight:500}
 .next a:hover{color:var(--violet2)}
 /* docs, in the style of Mintlify sites: tab row, quiet sidebar, components in the article */
-.dtabs{position:sticky;top:56px;z-index:15;height:44px;padding-left:var(--gl);padding-right:var(--gr);background:rgba(6,8,24,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);font-size:14px;color:var(--dim);overflow-x:auto}
+.dtabs{position:sticky;top:56px;z-index:15;height:44px;padding-left:var(--gl);padding-right:var(--gr);background:rgba(6,8,24,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);font-size:14px;color:var(--dim);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .tin{align-items:stretch;gap:26px}
 .dtabs a{display:flex;align-items:center;gap:8px;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .dtabs a:hover{color:var(--ink)}
