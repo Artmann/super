@@ -26,6 +26,17 @@ Every page is rendered at build time, with code highlighted by Shiki.
 `npm start` serves `out/` on http://localhost:3000, so you can check the build as it ships.
 `next start` doesn't work with a static export.
 
+## Testing it
+
+```
+npm test
+```
+
+The tests use Vitest and React Testing Library, and live in `tests/`.
+They render every page, including each doc and each example's play page, and check that no link in the docs still points at a Markdown file.
+They read `../docs` as the build does, so a broken doc fails them too.
+The Website check on GitHub runs lint, the tests and the build for every pull request that changes `website/` or `docs/`.
+
 ## The docs
 
 The pages come straight from `../docs`, so editing a doc there changes the site on the next build.
