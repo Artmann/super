@@ -10,7 +10,7 @@ namespace Super;
 /// </summary>
 public readonly record struct Camera(Vector3 Position, Vector3 Target, float FieldOfView = MathF.PI / 4f)
 {
-    /// <summary>How far past the camera an orthographic view reaches.</summary>
+    /// <summary>How far past the camera an orthographic view reaches unless <see cref="Reach"/> says otherwise.</summary>
     public const float OrthographicReach = 10000f;
 
     private const float NearPlane = 0.1f;
@@ -44,6 +44,13 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     /// The target stays at the same pixel. Perspective cameras ignore this setting.
     /// </summary>
     public Vector2 Shear { get; init; }
+
+    /// <summary>
+    /// How far past the camera an orthographic view reaches, in world units. Depth is spread
+    /// evenly over it, so a shorter reach tells apart surfaces that lie closer together.
+    /// Zero, the default, uses <see cref="OrthographicReach"/>. Perspective cameras ignore it.
+    /// </summary>
+    public float Reach { get; init; }
 
     public bool IsOrthographic => Size > 0f;
 
@@ -118,12 +125,13 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
             Shift = Vector2.Lerp(from.Shift, to.Shift, amount),
             WideAs = float.Lerp(from.WideAs, to.WideAs, amount),
             Shear = Vector2.Lerp(from.Shear, to.Shear, amount),
+            Reach = float.Lerp(from.Reach, to.Reach, amount),
         };
 
         if (from.IsOrthographic != to.IsOrthographic)
         {
             var near = amount < 0.5f ? from : to;
-            return moved with { Size = near.Size, Shear = near.Shear };
+            return moved with { Size = near.Size, Shear = near.Shear, Reach = near.Reach };
         }
 
         return moved with { Size = float.Lerp(from.Size, to.Size, amount) };
@@ -138,7 +146,8 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
             return Projection.PerspectiveInfiniteReversedZ(shown.FieldOfView, aspect, NearPlane, Shift);
         }
 
-        var projection = Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, OrthographicReach, Shift);
+        float reach = Reach > 0f ? Reach : OrthographicReach;
+        var projection = Projection.OrthographicReversedZ(shown.Size, aspect, NearPlane, reach, Shift);
         float depth = Vector3.Distance(Position, Target);
         projection.M31 = -Shear.X * projection.M11;
         projection.M32 = -Shear.Y * projection.M22;

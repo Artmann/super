@@ -115,6 +115,19 @@ public class CameraKindsTests
     }
 
     [Fact]
+    public void A_shorter_reach_ends_orthographic_depth_sooner_and_spreads_it_wider()
+    {
+        var camera = Camera.Orthographic(new Vector3(0f, 0f, 100f), Vector3.Zero, 8f) with { Reach = 200f };
+        float end = Project(camera, new Vector3(0f, 0f, -100f)).Z;
+        Assert.InRange(end, -0.0001f, 0.0001f);
+
+        // Two surfaces a thousandth apart: 1 / 200 of the depth range per unit instead of 1 / 10000.
+        float near = Project(camera, new Vector3(0f, 0f, 0.001f)).Z;
+        float far = Project(camera, Vector3.Zero).Z;
+        Assert.Equal(0.001f / (200f - 0.1f), near - far, 0.0000005f);
+    }
+
+    [Fact]
     public void A_shift_moves_the_target_across_the_screen()
     {
         var camera = new Camera(new Vector3(0f, 2f, 9f), Vector3.Zero) { Shift = new Vector2(0.5f, 0.5f) };
