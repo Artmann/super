@@ -288,7 +288,8 @@ async function render(file: string) {
         properties: { className: ["tblwrap"] },
         children: [node],
       };
-      return "skip";
+      // Not "skip": the walk still goes into the table, so the links in its cells are rewritten too.
+      return;
     }
     if (node.tagName === "pre" && parent && index !== undefined) {
       const code = node.children.find((child): child is Element => child.type === "element" && child.tagName === "code");

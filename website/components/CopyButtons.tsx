@@ -24,8 +24,10 @@ export function CopyButtons() {
       if (kind === "code") {
         text = button.closest(".cg")?.querySelector("pre:not([hidden])")?.textContent ?? "";
       }
+      // An icon button swaps to a check mark; a text button says "Copied".
+      const isIcon = button.querySelector("svg") !== null;
       const done = () => {
-        if (kind === "code") {
+        if (isIcon) {
           button.innerHTML = checkIcon;
           setTimeout(() => {
             button.innerHTML = copyIcon;
