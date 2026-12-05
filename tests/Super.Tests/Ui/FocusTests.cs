@@ -58,6 +58,27 @@ public sealed class FocusTests
     }
 
     [Fact]
+    public void Tab_leaves_focus_alone_when_the_game_turns_it_off()
+    {
+        using var run = Run(_ => ThreeButtons([]).DefaultFocus());
+        run.Game.Input.TabMovesFocus = false;
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+
+        Press(run, Key.Tab);
+        Assert.Equal("play", FocusedId(run));
+        Assert.Equal(1, run.Game.Reads);
+
+        // The first arrow after the mouse only shows where focus is.
+        Press(run, Key.Down);
+        Press(run, Key.Down);
+        Assert.Equal("options", FocusedId(run));
+
+        Press(run, Key.Tab);
+        Assert.Equal("options", FocusedId(run));
+        Assert.Equal(2, run.Game.Reads);
+    }
+
+    [Fact]
     public void Shift_Tab_moves_back_and_round_to_the_last()
     {
         using var run = Run(_ => ThreeButtons([]));

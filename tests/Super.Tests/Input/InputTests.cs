@@ -4,7 +4,7 @@ namespace Super.Tests;
 
 public class InputTests
 {
-    private static Input Create() => new() { Readable = true };
+    private static Input Create() => new() { Tick = { Readable = true } };
 
     private static readonly bool[] NoButtons = new bool[15];
 
@@ -125,7 +125,7 @@ public class InputTests
     [Fact]
     public void Triggers_rest_at_zero_before_any_gamepad_is_seen()
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         input.Roll();
         Assert.Equal(0f, input.Gamepad.Trigger(GamepadTrigger.Left));
         Assert.Equal(0f, input.Gamepad.Trigger(GamepadTrigger.Right));
@@ -134,7 +134,7 @@ public class InputTests
     [Fact]
     public void Two_taps_in_back_to_back_ticks_each_press_and_release()
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         input.KeyDown(Key.Space);
         input.KeyUp(Key.Space);
         input.Roll();
@@ -155,7 +155,7 @@ public class InputTests
     [Fact]
     public void A_tap_followed_by_a_hold_still_releases_the_tap()
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         input.KeyDown(Key.Space);
         input.KeyUp(Key.Space);
         input.Roll();
@@ -215,7 +215,7 @@ public class InputTests
     public void Reading_when_not_readable_throws()
     {
         var input = Create();
-        input.Readable = false;
+        input.Tick.Readable = false;
         var error = Assert.Throws<InvalidOperationException>(() => input.Down(Key.W));
         Assert.Contains("Update", error.Message);
     }

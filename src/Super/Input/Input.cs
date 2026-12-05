@@ -54,6 +54,13 @@ public sealed class Input
     /// <summary>Whether the game's window has focus, for pausing while the player is in another window.</summary>
     public WindowInput Window { get; }
 
+    /// <summary>
+    /// Whether Tab and Shift+Tab move focus through the interface, as they do unless this is turned off. A game with
+    /// its own use for Tab turns it off, and Tab then reaches the game, except while a text field has focus.
+    /// The arrows and the gamepad move focus either way.
+    /// </summary>
+    public bool TabMovesFocus { get; set; } = true;
+
     /// <summary>The characters typed this tick, for text fields.</summary>
     public string Typed { get => _tick.Read(field); private set; } = string.Empty;
 
@@ -63,8 +70,8 @@ public sealed class Input
     /// </summary>
     public Vector2 ScreenSize { get => _tick.ScreenSize; internal set => _tick.ScreenSize = value; }
 
-    /// <summary>Whether reads are allowed right now. The host turns it on for Update only.</summary>
-    internal bool Readable { get => _tick.Readable; set => _tick.Readable = value; }
+    /// <summary>The tick's state, which says whether reads are allowed right now. The host turns that on for Update only.</summary>
+    internal InputTick Tick => _tick;
 
     /// <summary>Whether the key is held during this tick.</summary>
     public bool Down(Key key) => _tick.Read(Keys.Buttons.Down((int)key));
@@ -86,8 +93,6 @@ public sealed class Input
     public bool Pressed(GamepadButton button) => _tick.Read(Gamepad.Buttons.Pressed((int)button));
 
     public bool Released(GamepadButton button) => _tick.Read(Gamepad.Buttons.Released((int)button));
-
-    internal void CheckReadable() => _tick.Check();
 
     /// <summary>What hears each tick roll over: every <see cref="Actions{TControl}"/> adds itself.</summary>
     internal List<IInputListener> Listeners { get; } = [];

@@ -432,6 +432,10 @@ new VStack(Spacing: 12f)
 
 Without one, Tab still starts on the first control, and the arrows stay with the game until something has focus.
 
+A game with its own use for Tab sets `input.TabMovesFocus = false`.
+Tab and Shift+Tab then reach the game and leave focus where it is, except while a text field has focus, which keeps them.
+The arrows and the gamepad still move focus.
+
 `.Focusable(...)` makes a view of your own a focus stop.
 It takes what Enter does and, for a control with a value, what left and right do, as -1 or 1.
 Leave the first out to press the click inside the view.

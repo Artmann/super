@@ -25,7 +25,7 @@ System.Text.Json clears its own reflection cache, so a property added to a conte
 `GameHost` builds the services (`HostServices`) and derives from `GameLoop`, which runs a tick through `LoopTick` and a frame through `LoopDraw`.
 Both catch exceptions and tell `LoopHalts`, which holds what stopped the game.
 It keeps the first error only and reports it once.
-It also sets `Input.Readable` back to false, since Update may have thrown with input still open.
+It also sets `Input.Tick.Readable` back to false, since Update may have thrown with input still open.
 
 A stopped `Tick` returns without doing anything, so `Time.Tick` doesn't move, until the change counter moves or `ContentLive.ReloadWanted` is set.
 Then it clears the stop and runs the tick, which delivers the reload and `CodeReloaded` before `Update`.

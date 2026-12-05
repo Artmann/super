@@ -168,7 +168,7 @@ public sealed class Actions<TControl> : IInputListener
 
     private ref State Read(TControl control)
     {
-        _input.CheckReadable();
+        _input.Tick.Check();
         return ref _states[Index(control)];
     }
 

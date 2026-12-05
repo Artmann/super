@@ -134,9 +134,16 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
 
     private bool Press(Key key)
     {
+        var field = Current is { View: FocusModifier { Keys.Text: not null } };
         if (Current is { View: FocusModifier { Keys.Text: { } text } } node && !UiTextKeys.LeavesField(key, text))
         {
             return UiTextKeys.Press(key, node, text, input.Keys, callbacks);
+        }
+
+        // With Tab left to the game, a text field still keeps it, like any other key typed there.
+        if (key == Key.Tab && !input.TabMovesFocus)
+        {
+            return field;
         }
 
         return UiNavKeys.Of(key, input.Keys.Shift) is { } nav && Command(nav);

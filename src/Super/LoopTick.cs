@@ -120,7 +120,7 @@ internal sealed class LoopTick
 
         // Input is only readable during Update, so the screen can't depend on it.
         _input.ScreenSize = screenSize;
-        _input.Readable = true;
+        _input.Tick.Readable = true;
         _input.Roll();
         foreach (var hook in _hooks)
         {
@@ -145,7 +145,7 @@ internal sealed class LoopTick
         }
 
         _looped.Update(_time);
-        _input.Readable = false;
+        _input.Tick.Readable = false;
 
         // After Update, so what the game set this tick plays, and Crossed sees each moment once.
         _content.Models.Animators.Advance(_time.DeltaSeconds);
