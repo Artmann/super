@@ -19,7 +19,6 @@ public sealed class Audio
     private readonly RandomStream _pitch;
     private readonly float[] _volumes = new float[Enum.GetValues<Channel>().Length];
     private HeardMotion _listenerMotion;
-    private float _dopplerScale = 1;
 
     /// <param name="content">Where clips and ambiences are named.</param>
     /// <param name="seed">
@@ -140,6 +139,12 @@ public sealed class Audio
         Commands.Push(new AudioCommand { Kind = AudioCommandKind.ChannelVolume, Channel = channel, Value = volume });
     }
 
+    /// <summary>
+    /// Whether the interface makes its theme's <see cref="Ui.UiSounds"/> as the player uses it. It's off until a game
+    /// turns it on.
+    /// </summary>
+    public bool PlaysInterfaceSounds { get; set; }
+
     /// <summary>The volume last set for the channel. Each starts at 1.</summary>
     public float Volume(Channel channel)
     {
@@ -153,14 +158,14 @@ public sealed class Audio
     /// </summary>
     public float Doppler
     {
-        get => _dopplerScale;
+        get;
         set
         {
             AudioChecks.CheckDoppler(value, nameof(Doppler));
-            _dopplerScale = value;
+            field = value;
             Commands.Push(new AudioCommand { Kind = AudioCommandKind.DopplerScale, Value = value });
         }
-    }
+    } = 1;
 
     /// <summary>
     /// Dips <paramref name="target"/> by <paramref name="decibels"/> while any sound plays on <paramref name="by"/>,

@@ -12,8 +12,10 @@ public sealed class StorybookGame : IGame
 {
     private const float SidebarWidth = 232f;
 
-    public StorybookGame(Content content, StoryChoice? choice = null)
+    public StorybookGame(Content content, Input input, Audio audio, StoryChoice? choice = null)
     {
+        input.TabMovesFocus = true;
+        audio.PlaysInterfaceSounds = true;
         Story = choice?.Story is { } id ? Stories.Find(id) : Stories.All[0];
         TexturedTheme = Textured.Paint(content);
         Theme = ThemeFor(choice?.Theme ?? StoryTheme.Dark);

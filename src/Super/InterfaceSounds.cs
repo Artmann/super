@@ -18,7 +18,14 @@ internal sealed class InterfaceSounds(Audio audio, Content content) : IDrawHook
             return;
         }
 
-        foreach (var sound in ui.Cues.Take())
+        // Taken even while they're off, so turning them on doesn't play what waited.
+        var asked = ui.Cues.Take();
+        if (!audio.PlaysInterfaceSounds)
+        {
+            return;
+        }
+
+        foreach (var sound in asked)
         {
             audio.Play(Clip(sound), volume: sound.Volume, channel: Channel.Interface, pitchVariation: sound.PitchVariation);
         }

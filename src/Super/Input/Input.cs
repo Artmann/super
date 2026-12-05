@@ -55,11 +55,11 @@ public sealed class Input
     public WindowInput Window { get; }
 
     /// <summary>
-    /// Whether Tab and Shift+Tab move focus through the interface, as they do unless this is turned off. A game with
-    /// its own use for Tab turns it off, and Tab then reaches the game, except while a text field has focus.
-    /// The arrows and the gamepad move focus either way.
+    /// Whether Tab and Shift+Tab move focus through the interface. It's off, so Tab reaches the game, except while a
+    /// text field has focus. Turn it on for menus a player steps through with Tab. The arrows and the gamepad move
+    /// focus either way.
     /// </summary>
-    public bool TabMovesFocus { get; set; } = true;
+    public bool TabMovesFocus { get; set; }
 
     /// <summary>The characters typed this tick, for text fields.</summary>
     public string Typed { get => _tick.Read(field); private set; } = string.Empty;

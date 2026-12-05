@@ -47,6 +47,44 @@ public sealed class SoundTests
     }
 
     [Fact]
+    public void The_interface_is_silent_until_a_game_turns_its_sounds_on()
+    {
+        using var run = HeadlessGame.Create<QuietGame>(1);
+        run.Ticks(1);
+
+        run.Input.Click("play");
+        run.Ticks(6);
+
+        Assert.DoesNotContain(run.Sounds, sound => sound.Channel == Channel.Interface);
+    }
+
+    [Fact]
+    public void Tab_reaches_the_game_until_it_turns_focus_on()
+    {
+        using var run = HeadlessGame.Create<QuietGame>(1);
+        run.Ticks(1);
+
+        run.Input.Press(Key.Tab);
+        run.Ticks(2);
+
+        Assert.False(run.Element("play").Focused);
+    }
+
+    /// <summary>A game that leaves the interface as it comes.</summary>
+    public sealed class QuietGame : IGame
+    {
+        public void Update(GameTime time)
+        {
+        }
+
+        public void Draw(View view)
+        {
+        }
+
+        public UiView? Ui => Corner(new Button("Play", () => { }).Id("play"));
+    }
+
+    [Fact]
     public void Clicking_a_button_plays_the_press_sound()
     {
         var log = new List<string>();
