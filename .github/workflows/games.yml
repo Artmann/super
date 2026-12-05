@@ -1,0 +1,164 @@
+name: Games
+
+# Publishes the examples the website plays for the browser and uploads them to the R2 bucket the site loads them
+# from, so the play pages always run what's on main. The site itself builds on Vercel; this only makes the games.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "examples/**"
+      - "assets/**"
+      - "third_party/joltc/**"
+      - "tools/Super.WebExamples/**"
+      - "website/lib/examples.ts"
+      - "Directory.Build.props"
+      - "global.json"
+      - ".github/workflows/games.yml"
+  # A pull request that changes this workflow publishes the games to check it, but uploads nothing.
+  pull_request:
+    paths:
+      - ".github/workflows/games.yml"
+  workflow_dispatch:
+
+# Only the newest push matters, as each one replaces every game.
+concurrency:
+  group: games-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # These examples are built from models and textures that aren't in git (see assets/README.md), so a build here
+  # would miss them. Take a name off once its assets are in git.
+  ASSETS_OUTSIDE_GIT: Reef,Archer,Cannonball,Crypt
+
+jobs:
+  games:
+    name: Publish and upload the games
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # As in CI, a .NET 10 SDK is only installed when the runner image lacks one.
+      - name: Find .NET 10 SDK
+        id: dotnet
+        shell: pwsh
+        run: |
+          $sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet --list-sdks) } else { @() }
+          $sdks
+          $found = [bool]($sdks -match '^10\.')
+          "found=$($found.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.dotnet.outputs.found != 'true'
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      - name: Restore naga
+        id: naga
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga.exe
+          key: naga-30.0.2-${{ runner.os }}
+
+      - name: Install naga
+        if: steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.2 --locked
+
+      - name: Install the WebAssembly tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
+
+      # Games with physics link Jolt built for WebAssembly. Same cache key as CI's web-jolt job.
+      - name: Restore Jolt
+        id: jolt
+        uses: actions/cache@v4
+        with:
+          path: third_party/joltc/lib
+          key: web-jolt-${{ hashFiles('third_party/joltc/build.ps1') }}
+
+      - name: Build Jolt
+        if: steps.jolt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./third_party/joltc/build.ps1
+
+      # The website's list of examples decides which games are published.
+      - name: Choose the games
+        id: games
+        shell: pwsh
+        run: |
+          $all = node -e "import('./website/lib/examples.ts').then(m => console.log(m.examples.map(e => e.folder).join(',')))"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $skip = $env:ASSETS_OUTSIDE_GIT.Split(',')
+          $games = $all.Split(',') | Where-Object { $skip -notcontains $_ }
+          Write-Output "Publishing: $($games -join ', ')"
+          Write-Output "Skipping, as their assets aren't in git: $($skip -join ', ')"
+          "names=$($games -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Publish
+        env:
+          SuperWebShaders: true
+        run: dotnet run -c Release --project tools/Super.WebExamples -- --only ${{ steps.games.outputs.names }} --no-pictures --no-serve
+
+      - name: Keep the publish logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-logs
+          path: publish/examples/logs
+
+      # R2 speaks the S3 API, so the AWS CLI on the runner uploads to it. Each game's folder is synced on its own,
+      # with --delete, so files a game no longer has go and other folders in the bucket are left alone.
+      # The CLI guesses types from the Windows registry, so the ones the browser is strict about are set by hand:
+      # a page won't run a module script or stream-compile WebAssembly served with the wrong type.
+      # no-cache makes the browser check with the bucket each time, which answers 304 when a file hasn't changed.
+      - name: Upload to R2
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # Newer CLIs send checksums R2 doesn't always take, so they're only sent where S3 requires one.
+          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GAMES: ${{ steps.games.outputs.names }}
+        run: |
+          $endpoint = "https://$env:R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          $types = [ordered]@{
+            "*.html" = "text/html; charset=utf-8"
+            "*.js"   = "text/javascript; charset=utf-8"
+            "*.css"  = "text/css; charset=utf-8"
+            "*.json" = "application/json"
+            "*.wasm" = "application/wasm"
+          }
+          foreach ($game in $env:GAMES.Split(',')) {
+            $from = "publish/examples/$game"
+            $to = "s3://$env:R2_BUCKET/$game"
+            foreach ($pattern in $types.Keys) {
+              aws s3 sync $from $to --endpoint-url $endpoint --only-show-errors --cache-control no-cache `
+                --exclude "*" --include $pattern --content-type $types[$pattern]
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+            $excludes = $types.Keys | ForEach-Object { "--exclude"; $_ }
+            aws s3 sync $from $to --endpoint-url $endpoint --only-show-errors --cache-control no-cache --delete `
+              @excludes --content-type application/octet-stream
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            Write-Output "Uploaded $game"
+          }

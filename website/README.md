@@ -59,12 +59,24 @@ Git ignores `public/games`.
 When a build isn't there, the page says so instead of showing a broken frame.
 The list of examples, their pictures and controls is in `lib/examples.ts`.
 
+On the live site the games come from a Cloudflare R2 bucket.
+The Games workflow, `.github/workflows/games.yml`, publishes every example in `lib/examples.ts` on each push to main that changes the engine or the examples, and uploads each one to `<bucket>/<Name>/`.
+Run it by hand from the Actions tab to rebuild them all.
+Reef, Archer, Cannonball and Crypt are left out, because their models and textures aren't in git, so a build there would miss them.
+They're listed in `ASSETS_OUTSIDE_GIT` at the top of the workflow; take a name off once its assets are in git.
+
 ## Deploying it
 
 The site deploys on Vercel with the settings in `vercel.json`.
 In the Vercel project, set the Root Directory to `website` and leave "Include files outside the root directory" on, because the build reads `../docs`.
 Vercel skips a build when a commit changes nothing in `website/` or `docs/`.
-Set `NEXT_PUBLIC_GAMES_URL` in the project's environment variables once the games are hosted.
+Set `NEXT_PUBLIC_GAMES_URL` in the project's environment variables to the bucket's public address, with no slash at the end.
+
+The games bucket needs this setup once:
+
+- Make an R2 bucket and give it public access, on a custom domain or its `r2.dev` address.
+- Add a CORS rule that allows `GET` and `HEAD` from the site's address, because the play page checks that a game is there before it opens the frame.
+- Make an R2 API token that can write to the bucket, and add these secrets to the GitHub repository: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`.
+- Run the Games workflow once from the Actions tab.
 
 `out/` also works on any other static host.
-The games are large, so you can host them somewhere else, such as a bucket behind a CDN, and build with `NEXT_PUBLIC_GAMES_URL` set to that address.
