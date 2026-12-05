@@ -9,7 +9,11 @@
     <SuperPackageFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</SuperPackageFolder>
     <!-- The cook tool comes built, so the build runs this one and doesn't build its own. -->
     <SuperCookPrebuilt>$(SuperPackageFolder)tools\super-cook\super-cook.dll</SuperCookPrebuilt>
-    <!-- Games can't run in a browser yet, so their shaders aren't built for it even where naga is installed. -->
+    <!--
+      A game's own shaders are built for the browser, with naga, only when it builds for one. A desktop build never runs
+      that pass, so a shader naga can't convert, or a machine without naga, doesn't stop it.
+    -->
+    <SuperWebShaders Condition="'$(SuperWebShaders)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">true</SuperWebShaders>
     <SuperWebShaders Condition="'$(SuperWebShaders)' == ''">false</SuperWebShaders>
   </PropertyGroup>
 
@@ -20,6 +24,23 @@
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />
   </ItemGroup>
+
+  <!--
+    And the same shaders for the browser, in shaders\web, which a browser build puts in its bundle (_SuperContentInBundle).
+    A desktop build has no use for them.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <None Include="$(SuperPackageFolder)shaders\web\*"
+          Link="shaders\web\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+  <!-- A package packed where naga wasn't installed has none, and the page would stop at startup. -->
+  <Target Name="_SuperPackageHasWebShaders" BeforeTargets="Build" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <Error Condition="!Exists('$(SuperPackageFolder)shaders\web\depth_clear.vert.layout.spv')"
+           Text="This Super package has no shaders for the browser in '$(SuperPackageFolder)shaders\web', so the game can't run in one. Use a package packed with them." />
+  </Target>
 
   <!-- Cooks the game's content as part of its build. -->
   <Import Project="Super.Cook.targets" />

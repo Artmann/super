@@ -88,6 +88,19 @@ jobs:
           cache: true
           stripdown: true
 
+      # The package carries Rendition's shaders built for the browser, and the pass that builds them runs naga. Building
+      # naga takes a few minutes, so the program is kept between runs.
+      - name: Restore naga
+        id: naga
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga.exe
+          key: naga-30.0.2-${{ runner.os }}
+
+      - name: Install naga
+        if: steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.2 --locked
+
       # A game with physics links Jolt into its page when it publishes for the browser, so the package carries Jolt
       # built for WebAssembly, with the Emscripten from the wasm-tools workload.
       - name: Build Jolt for the browser
@@ -102,7 +115,8 @@ jobs:
             --configuration Release \
             --output packages \
             "-p:Version=${TAG#*v}" \
-            -p:SuperRequireWebJolt=true
+            -p:SuperRequireWebJolt=true \
+            -p:SuperRequireWebShaders=true
 
       # Builds a small game against the package and runs its tests, so a package that can't cook content
       # or compile a shader is never published.

@@ -80,6 +80,12 @@ foreach ($file in $native | Sort-Object -Unique) {
     }
 }
 
+# Rendition's shaders for the browser, which a game's browser build puts in its page. They're built where naga is
+# installed, which on CI is Windows, where every release is packed.
+if ($IsWindows -and -not (Test-Path (Join-Path $package 'shaders/web/depth_clear.vert.layout.spv'))) {
+    throw "The package has no shaders/web/depth_clear.vert.layout.spv, so a game couldn't run in a browser from it."
+}
+
 # What the package has to put beside a game, and beside its tests.
 foreach ($project in 'Spinner', 'Spinner.Tests') {
     $out = Join-Path $work "$project/bin/Release/net10.0"
