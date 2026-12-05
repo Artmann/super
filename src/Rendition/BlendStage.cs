@@ -87,9 +87,9 @@ internal sealed class BlendStage
     /// Points glass and particles at the targets. They read depth while it's also attached for glass to test against,
     /// and particles are lit by the sun's shadow and the environment.
     /// </summary>
-    public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment)
+    public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment, ViewId planarReflection)
     {
-        Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest), targets.ReflectionSource.Id);
+        Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest), targets.ReflectionSource.Id, planarReflection);
         _particlePass.WriteTargets(
         [
             new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),

@@ -875,6 +875,18 @@ The camera must stand at least 1 cm above the plane.
 It costs about as much as drawing the scene again at half size.
 [`Graphics.Lighting.PlanarReflections`](#graphics-settings) turns it off.
 
+Custom transparent shaders can also read a planar capture.
+Call `view.Surroundings.CaptureReflectionSources(height, textureHeight, refreshInterval)` in the frames that need it.
+This replaces the standard planar pass with a capture of opaque materials marked `SurfaceFeatures.ReflectionSource`.
+The capture is `textureHeight` pixels high, keeps the viewport's aspect ratio, and is read nearest at one mip level.
+It refreshes whenever the mirrored view moves, and every `refreshInterval` frames while it is still.
+Call it only while the surfaces that read it are on screen, so other frames don't draw it.
+Like the standard mirror, it covers one level plane per frame.
+
+In `transparent_surface.glsl`, project a position on the plane with `transparentPlanarUv(position)`, then read `transparentPlanarReflection(uv)`.
+Its alpha is 1 where the mirror drew a surface, and 0 in empty pixels, outside the capture, or with planar reflections off.
+Set `SurfaceShader.CopiesSceneColor` to `false` for a shader that never reads the picture behind it, so it doesn't use up a copy.
+
 ## The look of the picture
 
 The finish is the last step of a frame: exposure, contrast, colour and the small touches a camera adds.
@@ -2310,6 +2322,7 @@ These helpers are there:
 | `transparentSceneDepth`, `transparentSceneGap` | Where the opaque scene behind is, for soft edges where it meets the shore |
 | `transparentSceneColor(uv)` | The picture behind, for your own bending or reflections |
 | `transparentReflectionSource(uv)` | 1 where the opaque surface opts in with `SurfaceFeatures.ReflectionSource`, 0 otherwise |
+| `transparentPlanarUv(position)`, `transparentPlanarReflection(uv)` | The [planar capture](#planar-reflections) of reflection sources, with alpha 1 where it drew a surface |
 
 The shader writes premultiplied alpha and tests the depth buffer without writing to it.
 It shares glass's four-copy budget, and `draw.tint.w` is zero when no fresh copy of the picture is there.

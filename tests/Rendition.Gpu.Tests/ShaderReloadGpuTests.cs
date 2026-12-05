@@ -386,6 +386,59 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void A_custom_transparent_shader_sees_an_offscreen_panel_only_when_it_is_a_reflection_source()
+    {
+        const string name = "planar.transparent.frag";
+        var path = Compile("planar", name, """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "transparent_surface.glsl"
+
+            void main() {
+                vec4 reflection = transparentPlanarReflection(transparentPlanarUv(inPosition));
+                writeTransparent(reflection.rgb * reflection.a, 1.0, true);
+            }
+            """);
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var assets = gpu.Renderer.Assets;
+        var water = new Material { Flags = MaterialFlags.Transparent | MaterialFlags.NoSceneColorCopy };
+        water.Custom.Shader = assets.CreateSurfaceShader(File.ReadAllBytes(path), name);
+        var panel = new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Emissive = new Vector3(6f, 0.2f, 0.2f),
+            Flags = MaterialFlags.ReflectionSource,
+        };
+        var panelMaterial = assets.CreateMaterial(panel);
+        var quad = TestMeshes.Quad();
+        var floor = assets.CreateDrawItem(quad.Vertices, quad.Indices, assets.CreateMaterial(water))
+            with { Transform = Matrix4x4.CreateRotationX(-MathF.PI / 2f) * Matrix4x4.CreateScale(20f) };
+        var glowing = assets.CreateDrawItem(quad.Vertices, quad.Indices, panelMaterial)
+            with { Transform = Matrix4x4.CreateScale(3f, 1.5f, 1f) * Matrix4x4.CreateTranslation(0f, 2.2f, -4f) };
+
+        var view = gpu.View(DebugView.None);
+        view.CameraPosition = new Vector3(0f, 1.5f, 2f);
+        view.View = Matrix4x4.CreateLookAt(view.CameraPosition, new Vector3(0f, 0f, -1f), Vector3.UnitY);
+        view.Projection = Projection.OrthographicReversedZ(4f, 1f, 0.1f, 30f);
+        view.Off = RenderEffects.All & ~(RenderEffects.PlanarReflections | RenderEffects.Emissive | RenderEffects.Materials);
+        view.Lights = [];
+        view.Extras.ReflectionPlane = new ReflectionPlane(0f) { SourceCaptureHeight = 96, RefreshInterval = 2 };
+        var marked = TestSky.Capture(gpu, view, [floor, glowing], 2, out int width);
+        var reflected = TestPixels.Around(marked, width, 0.5f, 0.66f);
+        var top = TestPixels.Around(marked, width, 0.5f, 0.05f);
+
+        panel.Flags = MaterialFlags.None;
+        assets.UpdateMaterial(panelMaterial, panel);
+        var unmarked = TestSky.Capture(gpu, view, [floor, glowing], 2, out width);
+        var empty = TestPixels.Around(unmarked, width, 0.5f, 0.66f);
+
+        Assert.True(reflected.X > reflected.Y + 60f);
+        Assert.True(top.X < top.Y + 10f);
+        Assert.True(empty.X < empty.Y + 10f);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
     private static (int R, int G, int B) Middle(GpuFixture gpu, params DrawItem[] draws)
     {
         byte[] pixels = gpu.Renderer.Capture(gpu.View(DebugView.None), draws, out int width, out int height);

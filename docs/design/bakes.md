@@ -387,6 +387,8 @@ Target 6 stores the reflection-source mask in `R8Unorm`.
 The pass clears it to 0.
 Opaque shaders write 1 for visible geometry that opts in through `MATERIAL_REFLECTION_SOURCE`, and 0 otherwise.
 Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
+They read the [reflection-source capture](lighting.md#the-reflection-source-capture) at binding 7 through `transparentPlanarReflection`.
+A material with `MaterialFlags.NoSceneColorCopy` is drawn without a copy of the scene behind it.
 
 #### In the lighting pass
 

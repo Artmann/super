@@ -13,7 +13,22 @@ layout(set = 2, binding = 1) uniform samplerCube irradianceTexture;
 layout(set = 2, binding = 2) uniform sampler2D sceneColor;
 layout(set = 2, binding = 3) uniform sampler2D sceneDepth;
 layout(set = 2, binding = 6) uniform sampler2D reflectionSourceTexture;
+layout(set = 2, binding = 7) uniform sampler2D planarReflectionTexture;
 layout(location = 0) out vec4 outColor;
+
+// Projects a world position to the mirrored view. Use a position on the plane for an undistorted reflection.
+vec2 transparentPlanarUv(vec3 position) {
+    vec4 clip = frame.mirrorViewProjection * vec4(position, 1.0);
+    return clip.w > 0.0 ? clip.xy / clip.w * 0.5 + 0.5 : vec2(-1.0);
+}
+
+// RGB is linear light. Alpha is 1 where the mirror drew a surface and 0 where it is empty.
+vec4 transparentPlanarReflection(vec2 uv) {
+    if (abs(frame.mirrorPlane.y) < 0.5 || any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+        return vec4(0.0);
+    }
+    return textureLod(planarReflectionTexture, uv, 0.0);
+}
 
 // A snapshot behind this transparent surface. The transparent pass refreshes it up
 // to four times per frame. draw.tint.w is zero after that budget is exhausted.

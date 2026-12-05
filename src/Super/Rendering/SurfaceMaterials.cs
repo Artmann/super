@@ -25,6 +25,7 @@ internal static class SurfaceMaterials
         | (surface.Detail is { Mask: true } ? MaterialFlags.DetailMask : 0)
         | (surface.Foliage is not null ? MaterialFlags.Foliage | MaterialFlags.TwoSided : 0)
         | (surface.Occlusion is { OnUv2: true } ? MaterialFlags.OcclusionOnUv2 : 0)
+        | (surface.Shader is { CopiesSceneColor: false } ? MaterialFlags.NoSceneColorCopy : 0)
         | FeatureFlags(surface.Features);
 
     private static MaterialFlags FeatureFlags(SurfaceFeatures features) =>
