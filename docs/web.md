@@ -21,9 +21,9 @@ dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 ```
 
 The folder holds everything a web server needs and nothing else.
-`index.html`, `loader.js`, `gpu.js`, `audio.js`, `audio-worklet.js` and `style.css` are the page, and `_framework` holds the runtime, the game's code and its cooked content.
-The content goes into the bundle, so the game reads `content/` as it always does.
-Only the manifest and the objects it names go in, not the older objects a cook keeps for a game still running.
+`index.html`, `loader.js`, `gpu.js`, `audio.js`, `audio-worklet.js` and `style.css` are the page, and `_framework` holds the runtime, the game's code and the part of its cooked content the page starts with.
+The rest of the content is in `content/objects`, and the game fetches it as it needs it; see [Content that arrives as it's needed](#content-that-arrives-as-its-needed).
+Only the manifest and the objects it names are published, not the older objects a cook keeps for a game still running.
 
 A Release publish compiles the game ahead of time (AOT) to WebAssembly, which makes frames faster but takes a few minutes.
 For a quicker build while you work, turn it off:
@@ -87,6 +87,71 @@ Ctrl and Cmd on their own still reach the game.
 A hidden tab stops getting frames.
 When it comes back, the game plays on from where it was rather than catching up on the time it was away.
 
+## Content that arrives as it's needed
+
+The page starts with only part of the game's content: the manifest, every JSON file, every sound, and what the project lists as page content.
+Models, textures and the rest stay on the server as files in `content/objects`, each named by the SHA-256 of its bytes, and the game fetches each one the first time it loads something that uses it.
+So a game with a lot of content starts about as soon as a small one, and a player only downloads what they reach.
+
+Every object that arrives is kept in the browser's Cache Storage, so a reload, or the next visit, reads it from the disk instead of the network.
+Before anything reads an object, its bytes are checked against the hash the manifest names, and bytes that don't match are refused.
+The browser keeps the cache only for a secure page, which `localhost` and any `https://` address are.
+Served from another machine over plain `http://`, the game fetches every object each time.
+
+A model that hasn't arrived isn't drawn, so a game with no loading screen shows its world as the objects come in.
+A texture, sky or colour table the frame needs that hasn't arrived holds the frame back, and the page keeps showing the last one until it comes.
+Wait for content as a loading screen does, with `content.IsLoaded`, or with `await content.Ready()`; see [Loading screens](states.md#loading-screens).
+
+Content that a game reads the moment it names it, rather than over the next frames, can't be fetched then, as a browser can't wait.
+JSON and sounds are always in the page for that reason.
+A model whose rig the game reads in `Load`, with `content.Rig`, must be listed as page content:
+
+```xml
+<ItemGroup>
+  <SuperPageContent Include="fox/fox.glb" />
+  <SuperPageContent Include="heroes/*.fbx" />
+</ItemGroup>
+```
+
+A name is the asset's name, the path under the content folder, and `*` matches anything.
+A name that matches no asset fails the publish.
+Reading one that isn't in the page before it arrives throws, saying to list it or to fetch it first:
+
+```csharp
+await content.Fetch("heroes/knight.fbx");
+var rig = content.Rig("heroes/knight.fbx");
+```
+
+When an object can't arrive, such as when the network is down, what needs it fails, and the game keeps running.
+`content.Failed` lists what failed, one line each, `content.IsLoaded` stays false and `content.Ready()` fails with the same lines.
+`content.Retry()` tries them again:
+
+```csharp
+if (content.Failed.Count > 0 && input.Pressed(Key.R))
+{
+    content.Retry();
+}
+```
+
+A game can fetch from somewhere else, such as a CDN, by adding its own sources.
+Sources are tried in order, and a game that adds any uses only its own, so add the browser's cache first to keep it:
+
+```csharp
+services.AddContentSource(new BrowserCacheSource());
+services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/content/"));
+```
+
+`HttpSource` takes an address relative to the page in a browser, and an absolute one elsewhere.
+`FolderSource` reads a folder laid out as `objects/ab/abcd…`, and with `keeps: true` keeps what arrives from the others.
+A class of your own can be a source by implementing `IContentSource`.
+
+On the desktop the content is beside the program and nothing is fetched.
+A desktop game with sources of its own waits for an object as it reads it, so it reads as it does from the folder.
+
+The hash proves an object is the one its manifest names, not that the manifest itself can be trusted.
+Serve the page and its manifest from a place you trust.
+The readers of models, textures and the other cooked files aren't hardened against crafted bytes.
+
 ## Every example in one page
 
 One command in the repository publishes every example for the browser, writes a gallery page that plays them, and serves it:
@@ -99,6 +164,7 @@ An example is a folder in `examples` whose project imports `Super.targets`.
 Each one goes to `publish/examples/<Name>/`, and `publish/examples/index.html` shows a card for each, with a picture taken on the desktop and the line about it from the README.
 A card opens the game in the page, with buttons to the next and previous one.
 The command then serves the folder from port 8000, or the first free one after it, and opens the gallery until you press Ctrl+C.
+It sends each example's `content/objects` as immutable and everything else as `no-cache`, as [a host should](#putting-it-online).
 
 To play them again later without publishing again, serve what's there:
 
@@ -157,6 +223,9 @@ Copy it to any host that serves files, such as itch.io, GitHub Pages, Netlify or
 
 A host should send `.wasm` files as `application/wasm`, which most do, and compress what it sends.
 The folder isn't compressed, so the host's gzip or Brotli is what makes the download small, often to about a third.
+
+A file in `content/objects` is named by the hash of its bytes, so it never changes, and a host can send it with `Cache-Control: public, max-age=31536000, immutable`.
+The rest of the page changes with each publish, so send it with `Cache-Control: no-cache`, which lets the browser keep it but check it first.
 
 To put a game on itch.io:
 
@@ -299,6 +368,11 @@ These are planned for the browser:
 - Clamped material textures. The browser repeats every material texture, so a clamped one can bleed at its edges.
 - Game-defined compute dispatches. The browser skips them.
 - Phones, since their GPUs lack the block-compressed texture formats.
+- Fetching a model's textures together. A model's shared textures arrive one after another.
+- Letting go of fetched content. An object that arrived stays in memory until the page closes, even after the game unloads what used it.
+- Clearing old content from the browser's cache. Cache Storage keeps the objects of earlier publishes until the player clears the site's data.
+- Retrying a sky or colour table. One that failed to arrive holds every frame back until `content.Retry()` brings it.
+- Retrying a decal's or overlay's texture. One that failed draws clear, and stays clear after a retry.
 
 ## What never will
 

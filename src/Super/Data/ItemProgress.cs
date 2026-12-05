@@ -8,6 +8,7 @@ namespace Super;
 internal sealed class ItemProgress
 {
     private readonly List<bool> _itemLoaded = [];
+    private readonly Dictionary<int, string> _failed = [];
     private int _named;
     private int _loaded;
     private int _batchStart;
@@ -65,6 +66,7 @@ internal sealed class ItemProgress
     /// </summary>
     public void ItemLoaded(int index)
     {
+        _failed.Remove(index);
         if (_itemLoaded[index - 1])
         {
             return;
@@ -76,6 +78,25 @@ internal sealed class ItemProgress
         {
             _batchStart = _loaded;
         }
+    }
+
+    /// <summary>
+    /// What failed to load, one line per item, such as content a browser couldn't fetch. A failed item isn't loaded, so
+    /// <see cref="IsLoaded"/> stays false until it loads on a <see cref="Retry"/> or is unloaded.
+    /// </summary>
+    public IReadOnlyList<string> Problems => [.. _failed.OrderBy(pair => pair.Key).Select(pair => pair.Value)];
+
+    /// <summary>How many times the game asked to try failed items again. The window starts them again when it changes.</summary>
+    public int Retries { get; private set; }
+
+    /// <summary>Records why the item at <paramref name="index"/> failed to load.</summary>
+    public void Failed(int index, string problem) => _failed[index] = problem;
+
+    /// <summary>Asks the window to try every failed item again.</summary>
+    public void Retry()
+    {
+        _failed.Clear();
+        Retries++;
     }
 
     /// <summary>Whether the item at <paramref name="index"/> is ready to draw, unloaded or not.</summary>

@@ -20,6 +20,9 @@ internal sealed class ContentItems
     /// <summary>How far the window has got with loading the items.</summary>
     public ItemProgress Loading { get; } = new();
 
+    /// <summary>The tasks <c>content.Ready()</c> and <c>content.Fetch(...)</c> handed out, which each tick settles.</summary>
+    public ContentWaits Waits { get; } = new();
+
     /// <summary>The bake identities of models, and which meshes were made without lightmap UVs.</summary>
     public ModelIdentities Identities { get; } = new();
 

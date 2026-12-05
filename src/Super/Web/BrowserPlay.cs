@@ -63,9 +63,11 @@ internal sealed class BrowserPlay
 
     /// <summary>
     /// Plays <paramref name="ticks"/> ticks at once and renders until the picture settles, as <c>--screenshot</c> does on
-    /// the desktop, so the canvas holds the same shot. Content loads whole first, as it does for a desktop shot.
+    /// the desktop, so the canvas holds the same shot. Content loads whole first, as it does for a desktop shot: what
+    /// has to be fetched is waited for, and the picture settled again once it has arrived. Content that can't arrive
+    /// fails the shot with what went wrong.
     /// </summary>
-    public void Shot(long ticks)
+    public async Task Shot(long ticks)
     {
         if (_frames is null)
         {
@@ -77,6 +79,17 @@ internal sealed class BrowserPlay
         // The ticks mix their own sound and drop it, as a desktop shot does, which opens no speakers.
         _host.Audio.Device.Pause();
         _frames.PlayForShot(_host, ticks);
+        var arrivals = (_host.Content.Store.Files as CookedFolder)?.Objects.Arrivals;
+        while (arrivals?.Pending() is { } pending)
+        {
+            await pending;
+            _frames.SettleForShot(_host);
+        }
+
+        if (_host.Content.Failed is { Count: > 0 } failed)
+        {
+            throw new ContentException(failed);
+        }
     }
 
     /// <summary>The tab went to the background. Browsers stop its frames; a page on a timer still calls, and gets nothing.</summary>

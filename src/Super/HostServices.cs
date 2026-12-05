@@ -54,7 +54,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton(new Saves(savesFolder ?? Path.Combine(userDataFolder ?? throwawayFolder!, "saves")));
         services.AddSingleton(time);
         services.AddSingleton(new GameRandom(seed));
-        services.AddSingleton<IContentFiles>(_ => CookedFolder.BesideProgram());
+        services.AddSingleton<IContentFiles>(provider => CookedFolder.BesideProgram([.. provider.GetServices<IContentSource>()]));
         services.AddSingleton<Content>();
         services.AddSingleton(provider => new Audio(provider.GetRequiredService<Content>(), audioSeed ?? HeadlessAudioSeed));
         services.AddSingleton(graphics ?? new Graphics());

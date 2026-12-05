@@ -40,6 +40,8 @@ public sealed class SharedPageTests : IDisposable
         folder.Write("lead/_framework/Cove.wasm", "cove code");
         folder.Write("lead/_framework/Super.wasm", "engine");
         folder.Write("lead/_framework/supportFiles/0_shell", "shell");
+        folder.Write("lead/content/objects/ab/abcd", "the lead's served object");
+        folder.Write("served/objects/cd/cdef", "anvil's served object");
         folder.Write("published/anvil/iron", "iron");
         folder.Write("published/tongs/iron", "bent iron");
         folder.Write("built/shaders/web/glow.wgsl", "glow");
@@ -50,7 +52,7 @@ public sealed class SharedPageTests : IDisposable
     public void Dispose() => folder.Dispose();
 
     [Fact]
-    public void The_page_has_the_leads_runtime_and_the_examples_own_assembly_content_and_shaders()
+    public void The_page_has_the_leads_runtime_and_the_examples_own_assembly_content_served_objects_and_shaders()
     {
         Compose();
 
@@ -64,6 +66,7 @@ public sealed class SharedPageTests : IDisposable
                 "_framework/supportFiles/0_iron",
                 "_framework/supportFiles/1_iron",
                 "_framework/supportFiles/2_glow.wgsl",
+                "content/objects/cd/cdef",
                 "index.html",
             ],
             Files());
@@ -71,6 +74,7 @@ public sealed class SharedPageTests : IDisposable
         Assert.Equal("engine", Read("_framework/Super.wasm"));
         Assert.Equal("iron", Read("_framework/supportFiles/0_iron"));
         Assert.Equal("bent iron", Read("_framework/supportFiles/1_iron"));
+        Assert.Equal("anvil's served object", Read("content/objects/cd/cdef"));
         Assert.Equal("""{ "mainAssembly": "Anvil.dll", "heap": 64 }""", Read("Anvil.runtimeconfig.json"));
     }
 
@@ -168,6 +172,7 @@ public sealed class SharedPageTests : IDisposable
                 "Cove",
                 "Anvil",
                 Path.Combine(folder.Path, "published"),
+                Path.Combine(folder.Path, "served"),
                 Path.Combine(folder.Path, "built", "shaders", "web"),
                 Path.Combine(folder.Path, "linked", "Anvil.dll")),
             page);

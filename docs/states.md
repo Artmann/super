@@ -106,6 +106,25 @@ Files are read on background threads and sent to the GPU a little each frame, so
 Each frame spends up to `Graphics.Screen.UploadBudget` milliseconds sending what's ready, 2 by default, and always sends at least one item.
 `Progress` runs from 0 to 1 over everything named since loading last finished, so a second loading screen starts from 0 again.
 
+A state can wait for its content with `await` instead of checking each tick:
+
+```csharp
+screen.OnEnter(Screen.Loading, () => _loading = LoadHouse());
+
+async Task LoadHouse()
+{
+    _houseModel = content.Model("models/house.glb");
+    await content.Ready();
+    screen.Set(Screen.House);
+}
+```
+
+`content.Ready()` is done once everything named so far is loaded, as `IsLoaded` says.
+The code after the `await` runs at the start of a tick, on the game's thread, as an `Update` does.
+In a browser, content can fail to arrive.
+Then `Ready` fails with a `ContentException`, so `_loading.IsFaulted` is true, `content.Failed` says what failed, and `content.Retry()` tries again.
+See [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
 You don't need a loading screen.
 A model that's drawn before it's ready is waited for, so nothing pops in; the game just pauses on that frame.
 

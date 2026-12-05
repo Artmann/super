@@ -440,6 +440,26 @@ It copies the manifest and the objects it names, and nothing else.
 A cook keeps the objects of the content it replaced for a game still running from `bin`, and those don't ship.
 That file is how a game knows it runs from source, so there's nothing to add to the project for shipping.
 
+A browser publish ships only part of the content in the page and fetches the rest as the game needs it; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
+## Content sources
+
+The `content` folder beside the program needn't hold every object.
+A game can fetch the ones it doesn't from sources, such as a server or a CDN, tried in the order they're added:
+
+```csharp
+services.AddContentSource(new FolderSource("D:/cache", keeps: true));
+services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/content/"));
+```
+
+A source serves each object by its hash, at `objects/ab/abcd…`, as the cooked folder lays them out, and `super-cook publish --served` writes that layout; see [Publishing a cooked folder](command-line.md#publishing-a-cooked-folder).
+Each object's bytes are checked against their SHA-256 before anything reads them, and bytes that don't match are refused and the next source is tried.
+An object arrives once, and what arrives is handed to the other sources, so a `FolderSource` with `keeps: true` or a `BrowserCacheSource` keeps it for next time.
+
+On the desktop, reading an object that has to be fetched waits for it.
+In a browser it can't, so the loader waits instead, and a model is drawn once its objects arrive.
+`content.Fetch("name")` brings an asset's objects ahead of time, and `content.Ready()` waits for everything named so far.
+
 ## In tests
 
 A test can state its sources next to its checks.

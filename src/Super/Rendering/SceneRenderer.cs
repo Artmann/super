@@ -51,9 +51,22 @@ internal sealed class SceneRenderer : IDisposable
     /// <summary>What every frame shows: the lit scene, or a look inside the renderer. See <see cref="Rendition.DebugView"/>.</summary>
     public DebugView DebugView { get; set; }
 
+    /// <summary>
+    /// Draws the view. In a browser, a frame that needs content that hasn't arrived yet, other than a model, isn't drawn,
+    /// and the page keeps showing the last one. Nothing has reached the GPU by then, as the frame is made ready first.
+    /// </summary>
     public void Render(View view, Content content, int width, int height, float time)
     {
-        var frame = Ready(view, content, new FrameRequest(width, height, time));
+        FrameView frame;
+        try
+        {
+            frame = Ready(view, content, new FrameRequest(width, height, time));
+        }
+        catch (ObjectNotHereException)
+        {
+            return;
+        }
+
         _probes.Update(view, frame, Off);
         Renderer.Render(frame, _draws.Shown);
         Baking.SayWhyNotBaking(view, Off);

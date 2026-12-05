@@ -51,6 +51,15 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
         // Nobody sees any frame of this run, and the count of frames, not the time, decides what the shot shows.
         _takingShot = true;
         PlayTo(host, ticks);
+        return SettleForShot(host);
+    }
+
+    /// <summary>
+    /// Renders on until the picture has settled, without playing, as <see cref="PlayForShot"/> does after its ticks.
+    /// A browser does it again once content it was waiting for has arrived. Returns the frame's time.
+    /// </summary>
+    public float SettleForShot(GameLoop host)
+    {
         Draw(host, 1f);
         float time = (float)host.Time.TotalSeconds;
         Settle(host, time, ScreenshotSettleFrames);

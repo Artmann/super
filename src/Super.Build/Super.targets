@@ -156,21 +156,27 @@
       <_SuperPublishWrote Include="@(ResolvedFileToPublish->'$(PublishDir)%(RelativePath)')" Exclude="@(_SuperBundleCopy)" />
     </ItemGroup>
     <Delete Files="@(_SuperPublishWrote)" />
+    <!-- The served objects are the bundle's alone, so an earlier publish's don't stay beside this one's. -->
+    <RemoveDir Directories="$(PublishDir)content\objects" />
     <Copy SourceFiles="@(_SuperBundleFile)" DestinationFiles="@(_SuperBundleCopy)" SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
     <Message Importance="High" Text="$(MSBuildProjectName) -> $(PublishDir) (serve this folder; see docs/web.md)" />
   </Target>
 
   <!--
     Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. The content
-    is published first, to a folder of its own, so only the manifest and the objects it names go in.
+    is published first, to folders of its own, so only the manifest and the objects it names go out. It's split: the
+    page holds the manifest, the data, the sounds and the assets the game lists as SuperPageContent, such as
+    <SuperPageContent Include="fox/fox.glb" />, and every other object is a file beside the page, in content/objects,
+    which the game fetches as it needs it.
   -->
   <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" DependsOnTargets="_SuperCookSetup" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <PropertyGroup>
       <_SuperPublishedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-content'))</_SuperPublishedContent>
+      <_SuperServedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-served'))</_SuperServedContent>
     </PropertyGroup>
     <!-- A game with no content left has none in its bundle, and not what an earlier publish left. -->
-    <RemoveDir Condition="!Exists('$(_SuperCookOut)content\content.manifest')" Directories="$(_SuperPublishedContent)" />
-    <Exec Condition="Exists('$(_SuperCookOut)content\content.manifest')" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$(_SuperPublishedContent.TrimEnd('\').TrimEnd('/'))&quot;" />
+    <RemoveDir Condition="!Exists('$(_SuperCookOut)content\content.manifest')" Directories="$(_SuperPublishedContent);$(_SuperServedContent)" />
+    <Exec Condition="Exists('$(_SuperCookOut)content\content.manifest')" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$(_SuperPublishedContent.TrimEnd('\').TrimEnd('/'))&quot; --served &quot;$(_SuperServedContent.TrimEnd('\').TrimEnd('/'))&quot; --page &quot;@(SuperPageContent)&quot;" />
     <ItemGroup>
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
       <_SuperContentFile Include="$(_SuperPublishedContent)**" />
@@ -179,6 +185,22 @@
       <_SuperWebShader Include="$(OutDir)shaders\web\**" />
       <WasmFilesToIncludeInFileSystem Include="@(_SuperWebShader)" TargetPath="shaders\web\%(_SuperWebShader.RecursiveDir)%(_SuperWebShader.Filename)%(_SuperWebShader.Extension)" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    The objects served beside the page go in the bundle's content folder, as hard links where the drive allows, once
+    the bundle is made. What an earlier publish served there goes first, so the folder holds only this manifest's.
+  -->
+  <Target Name="_SuperServedContentInBundle" AfterTargets="_WasmGenerateAppBundle" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <PropertyGroup>
+      <_SuperServedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-served'))</_SuperServedContent>
+      <_SuperServedInBundle>$([MSBuild]::NormalizeDirectory('$(WasmAppDir)', 'content'))</_SuperServedInBundle>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_SuperServedInBundle)" />
+    <ItemGroup>
+      <_SuperServedFile Include="$(_SuperServedContent)**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SuperServedFile)" DestinationFiles="@(_SuperServedFile->'$(_SuperServedInBundle)%(RecursiveDir)%(Filename)%(Extension)')" UseHardlinksIfPossible="true" />
   </Target>
 
   <PropertyGroup>

@@ -57,5 +57,5 @@ internal static partial class WebExports
 
     /// <summary>For the page's <c>?shot=</c>: plays the ticks and leaves the settled picture in the canvas.</summary>
     [JSExport]
-    internal static void Shot(int ticks) => Play.Shot(ticks);
+    internal static Task Shot(int ticks) => Play.Shot(ticks);
 }
