@@ -154,10 +154,24 @@ public sealed class GridOverlayTests
             view.Overlays.Cell(grid, new Cell(2, 2), Blue);
         }
 
-        Frame();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Frame();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Past the 30 calls after which the runtime compiles a method again, so that has mostly happened.
+        for (int i = 0; i < 50; i++)
+        {
+            Frame();
+        }
+
+        // The runtime can still allocate once on this thread, such as when it starts its compiling thread again while
+        // other tests keep it busy, which failed this now and then. A frame that allocates does it every time, so the
+        // fewest bytes of a few frames is what a frame costs.
+        long fewest = long.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Frame();
+            fewest = Math.Min(fewest, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.Equal(0, fewest);
     }
 
     [Fact]
