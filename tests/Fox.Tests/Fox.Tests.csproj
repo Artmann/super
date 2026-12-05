@@ -21,6 +21,8 @@
   <ItemGroup>
     <SuperContent Include="..\..\assets" Only="fox/**" />
     <SuperContent Include="..\..\examples\Fox\content" />
+    <SuperBundle Include="..\..\examples\Fox\bundles" Only="meadow/**" Bundle="meadow" />
+    <SuperBundle Include="..\..\assets" Only="props/fern_02/**;props/rock_moss_set_01/**;props/shrub_02/**" Bundle="meadow" />
   </ItemGroup>
 
 </Project>

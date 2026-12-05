@@ -30,8 +30,11 @@ internal static class GalleryServer
         types.Mappings[".mjs"] = "text/javascript";
         app.Use((context, next) =>
         {
-            // A new publish has to show on a reload, not the one the browser kept.
-            context.Response.Headers.CacheControl = "no-cache";
+            // A new publish has to show on a reload, not the one the browser kept. A content object is named by the hash
+            // of its bytes, so it never changes, and a browser may keep it as long as it likes.
+            context.Response.Headers.CacheControl = context.Request.Path.Value?.Contains("/content/objects/", StringComparison.Ordinal) == true
+                ? "public, max-age=31536000, immutable"
+                : "no-cache";
             return next(context);
         });
         if (inbox is not null)

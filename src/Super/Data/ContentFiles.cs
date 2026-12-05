@@ -54,6 +54,14 @@ public static class ContentServices
     /// <summary>Reads content from somewhere other than the cooked folder beside the program.</summary>
     public static IServiceCollection AddContentFiles(this IServiceCollection services, IContentFiles files) =>
         services.AddSingleton(files);
+
+    /// <summary>
+    /// Fetches the objects the cooked folder beside the program doesn't hold from <paramref name="source"/>, such as a
+    /// CDN. Sources are tried in the order they're added. A game that adds any uses only its own, so a page that should
+    /// still keep objects in the browser's cache adds a <see cref="BrowserCacheSource"/> first.
+    /// </summary>
+    public static IServiceCollection AddContentSource(this IServiceCollection services, IContentSource source) =>
+        services.AddSingleton(source);
 }
 
 /// <summary>
@@ -66,17 +74,44 @@ public sealed class CookedFolder : IContentFiles
 
     private readonly string _folder;
     private readonly Lazy<DevSettings?> _dev;
-    private volatile ContentManifest _manifest = ContentManifest.Empty;
 
-    public CookedFolder(string folder)
+    /// <summary>
+    /// Reads the folder, and fetches the objects it doesn't hold from <paramref name="sources"/>, in order. Without
+    /// sources, every object must be in the folder.
+    /// </summary>
+    public CookedFolder(string folder, IReadOnlyList<IContentSource>? sources = null)
     {
         _folder = Path.GetFullPath(folder);
         _dev = new Lazy<DevSettings?>(() => DevSettings.Read(Path.Combine(_folder, "..", DevSettings.FileName)));
+        Objects = new FolderObjects(_folder, sources);
         Refresh();
     }
 
-    /// <summary>The <c>content</c> folder beside the program.</summary>
-    public static CookedFolder BesideProgram() => new(Path.Combine(AppContext.BaseDirectory, FolderName));
+    /// <summary>
+    /// The <c>content</c> folder beside the program, with the game's own sources for objects it doesn't hold. A page
+    /// in a browser without sources of its own uses the browser's cache, then the <c>content</c> folder beside the
+    /// page. Elsewhere a game has its content beside it, so it has no sources unless it adds them.
+    /// </summary>
+    public static CookedFolder BesideProgram(IReadOnlyList<IContentSource>? sources = null)
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, FolderName);
+        if (sources is { Count: > 0 } || !OperatingSystem.IsBrowser())
+        {
+            return new(folder, sources);
+        }
+
+        // The page's server holds only what the page's manifest names, so it isn't asked for a mounted bundle's objects.
+        var page = new HttpSource("content/");
+        var cooked = new CookedFolder(folder, [new BrowserCacheSource(), page]);
+        cooked.Objects.Arrivals!.List(page, cooked.Manifests.All.AllObjects);
+        return cooked;
+    }
+
+    /// <summary>The folder's objects by hash, and what the sources bring of those it doesn't hold.</summary>
+    internal FolderObjects Objects { get; }
+
+    /// <summary>The folder's own manifest and those the game mounted, which every name is looked up in.</summary>
+    internal FolderManifests Manifests { get; } = new();
 
     /// <summary>The folder's full path.</summary>
     internal string Folder => _folder;
@@ -84,15 +119,15 @@ public sealed class CookedFolder : IContentFiles
     /// <summary>What the build wrote beside the folder when the game runs from source, or null for a shipped game.</summary>
     internal DevSettings? Dev => _dev.Value;
 
-    public ContentKind? KindOf(string name) => _manifest.Assets.TryGetValue(name, out var entry) ? entry.Kind : null;
+    public ContentKind? KindOf(string name) => Manifests.All.Assets.TryGetValue(name, out var entry) ? entry.Kind : null;
 
-    public IReadOnlyList<string>? List(string folder) => ContentNames.DataUnder(_manifest.Assets, folder);
+    public IReadOnlyList<string>? List(string folder) => ContentNames.DataUnder(Manifests.All.Assets, folder);
 
-    public IReadOnlyList<string> Parts(string name) => ContentNames.PartsIn(_manifest.Assets.Keys, name);
+    public IReadOnlyList<string> Parts(string name) => ContentNames.PartsIn(Manifests.All.Assets.Keys, name);
 
     public byte[] Read(string name)
     {
-        return File.ReadAllBytes(ObjectFile(name));
+        return Objects.Read(Entry(name).Hash, name);
     }
 
     /// <summary>The hash the manifest keeps for the asset, without reading the asset.</summary>
@@ -105,35 +140,31 @@ public sealed class CookedFolder : IContentFiles
     /// </summary>
     public Stream Open(string name)
     {
-        return OpenFile(ObjectFile(name));
+        return Objects.Open(Entry(name).Hash, name);
     }
 
     /// <summary>Opens a listed object the way <see cref="Open"/> opens an asset.</summary>
     public Stream OpenObject(string hash)
     {
         // Only a listed hash is opened, so a damaged model can't reach a file outside the folder.
-        if (!ContentManifest.IsHash(hash) || !_manifest.Objects.Contains(hash))
+        if (!ContentManifest.IsHash(hash) || !Manifests.All.Objects.Contains(hash))
         {
             throw new FileNotFoundException($"The cooked content keeps no object {hash}. Cook it again.", hash);
         }
 
-        return OpenFile(Path.Combine(_folder, ContentManifest.ObjectPath(hash)));
+        return Objects.Open(hash, $"The object {hash}");
     }
 
-    private static FileStream OpenFile(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 1 << 16);
-
+    /// <summary>Reads the folder's own manifest again, keeping what was mounted.</summary>
     public void Refresh()
     {
         string path = Path.Combine(_folder, ContentManifest.FileName);
-        _manifest = File.Exists(path) ? ContentManifest.Parse(File.ReadAllBytes(path), path) : ContentManifest.Empty;
+        Manifests.Read(File.Exists(path) ? ContentManifest.Parse(File.ReadAllBytes(path), path) : ContentManifest.Empty);
     }
-
-    private string ObjectFile(string name) => Path.Combine(_folder, ContentManifest.ObjectPath(Entry(name).Hash));
 
     private ManifestEntry Entry(string name)
     {
-        if (!_manifest.Assets.TryGetValue(name, out var entry))
+        if (!Manifests.All.Assets.TryGetValue(name, out var entry))
         {
             throw new FileNotFoundException(ContentNames.Missing(this, name), name);
         }

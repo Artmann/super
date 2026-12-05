@@ -156,20 +156,60 @@
       <_SuperPublishWrote Include="@(ResolvedFileToPublish->'$(PublishDir)%(RelativePath)')" Exclude="@(_SuperBundleCopy)" />
     </ItemGroup>
     <Delete Files="@(_SuperPublishWrote)" />
+    <!-- The served objects and the game's bundles are this publish's alone, so an earlier publish's don't stay beside them. -->
+    <RemoveDir Directories="$(PublishDir)content\objects;$(PublishDir)bundles" />
     <Copy SourceFiles="@(_SuperBundleFile)" DestinationFiles="@(_SuperBundleCopy)" SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
     <Message Importance="High" Text="$(MSBuildProjectName) -> $(PublishDir) (serve this folder; see docs/web.md)" />
   </Target>
 
-  <!-- Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. -->
-  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+  <!--
+    Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. The content
+    is published first, to folders of its own, so only the manifest and the objects it names go out. It's split: the
+    page holds the manifest, the data, the sounds and the assets the game lists as SuperPageContent, such as
+    <SuperPageContent Include="fox/fox.glb" />, and every other object is a file beside the page, in content/objects,
+    which the game fetches as it needs it.
+  -->
+  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" DependsOnTargets="_SuperCookSetup" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <PropertyGroup>
+      <_SuperPublishedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-content'))</_SuperPublishedContent>
+      <_SuperServedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-served'))</_SuperServedContent>
+      <_SuperPublishedBundles>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-bundles'))</_SuperPublishedBundles>
+    </PropertyGroup>
+    <!-- A game with no content left has none in its bundle, and not what an earlier publish left. -->
+    <RemoveDir Condition="!Exists('$(_SuperCookOut)content\content.manifest')" Directories="$(_SuperPublishedContent);$(_SuperServedContent)" />
+    <Exec Condition="Exists('$(_SuperCookOut)content\content.manifest')" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$(_SuperPublishedContent.TrimEnd('\').TrimEnd('/'))&quot; --served &quot;$(_SuperServedContent.TrimEnd('\').TrimEnd('/'))&quot; --page &quot;@(SuperPageContent)&quot;" />
+    <!-- Each bundle is served whole, beside the page in bundles\<Bundle>, as the game mounts it. -->
+    <RemoveDir Directories="$(_SuperPublishedBundles)" />
+    <Exec Condition="'@(_SuperBundleRoot)' != ''" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; &quot;$(_SuperPublishedBundles)%(_SuperBundleRoot.Bundle)&quot;" />
     <ItemGroup>
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
-      <_SuperContentFile Include="$(OutDir)content\**" />
+      <_SuperContentFile Include="$(_SuperPublishedContent)**" />
       <WasmFilesToIncludeInFileSystem Include="@(_SuperContentFile)" TargetPath="content\%(_SuperContentFile.RecursiveDir)%(_SuperContentFile.Filename)%(_SuperContentFile.Extension)" />
       <!-- The web shaders, which _SuperLeaveOutDesktopFiles took out of publish with the Vulkan ones. -->
       <_SuperWebShader Include="$(OutDir)shaders\web\**" />
       <WasmFilesToIncludeInFileSystem Include="@(_SuperWebShader)" TargetPath="shaders\web\%(_SuperWebShader.RecursiveDir)%(_SuperWebShader.Filename)%(_SuperWebShader.Extension)" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    The objects served beside the page go in the bundle's content folder, as hard links where the drive allows, once
+    the bundle is made, and the game's bundles in its bundles folder. What an earlier publish served there goes first,
+    so the folders hold only this publish's.
+  -->
+  <Target Name="_SuperServedContentInBundle" AfterTargets="_WasmGenerateAppBundle" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <PropertyGroup>
+      <_SuperServedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-served'))</_SuperServedContent>
+      <_SuperPublishedBundles>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-bundles'))</_SuperPublishedBundles>
+      <_SuperServedInBundle>$([MSBuild]::NormalizeDirectory('$(WasmAppDir)', 'content'))</_SuperServedInBundle>
+      <_SuperBundlesInBundle>$([MSBuild]::NormalizeDirectory('$(WasmAppDir)', 'bundles'))</_SuperBundlesInBundle>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_SuperServedInBundle);$(_SuperBundlesInBundle)" />
+    <ItemGroup>
+      <_SuperServedFile Include="$(_SuperServedContent)**" />
+      <_SuperBundleObject Include="$(_SuperPublishedBundles)**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SuperServedFile)" DestinationFiles="@(_SuperServedFile->'$(_SuperServedInBundle)%(RecursiveDir)%(Filename)%(Extension)')" UseHardlinksIfPossible="true" />
+    <Copy SourceFiles="@(_SuperBundleObject)" DestinationFiles="@(_SuperBundleObject->'$(_SuperBundlesInBundle)%(RecursiveDir)%(Filename)%(Extension)')" UseHardlinksIfPossible="true" />
   </Target>
 
   <PropertyGroup>
@@ -303,16 +343,23 @@
         <!-- Only="props/**;textures/**" becomes one option for each glob. -->
         <OnlyOptions Condition="'%(_SuperRoot.Only)' != ''">--only &quot;$([System.String]::Copy('%(_SuperRoot.Only)').Replace(';', '&quot; --only &quot;'))&quot;</OnlyOptions>
       </_SuperRoot>
+      <!-- The roots of the bundles the game mounts while it runs, each cooked on its own; see SuperCookBundles. -->
+      <_SuperBundleRoot Include="@(SuperBundle)" />
+      <_SuperBundleRoot>
+        <Folder>$([System.String]::Copy('%(FullPath)').TrimEnd('\').TrimEnd('/'))</Folder>
+        <OnlyOptions Condition="'%(_SuperBundleRoot.Only)' != ''">--only &quot;$([System.String]::Copy('%(_SuperBundleRoot.Only)').Replace(';', '&quot; --only &quot;'))&quot;</OnlyOptions>
+      </_SuperBundleRoot>
     </ItemGroup>
+    <Error Condition="'@(_SuperBundleRoot)' != '' and '%(_SuperBundleRoot.Bundle)' == ''" Text="SuperBundle Include=&quot;%(_SuperBundleRoot.Identity)&quot; needs a Bundle, the name of the bundle it's cooked into, such as Bundle=&quot;winter&quot;." />
 
     <!--
       A graph build, as in dotnet build -graph, has no reference to the tool, so the tool is restored and
       built here. ExcludeRestorePackageImports is what restore is normally evaluated with, and keeps that
       evaluation apart from the build's.
     -->
-    <MSBuild Projects="$(SuperCookProject)" Targets="Restore" Properties="Configuration=Release;ExcludeRestorePackageImports=true" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)' != ''" />
-    <MSBuild Projects="$(SuperCookProject)" Targets="Build" Properties="Configuration=Release" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)' != ''" />
-    <MSBuild Projects="$(SuperCookProject)" Targets="GetTargetPath" Properties="Configuration=Release" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)' != ''">
+    <MSBuild Projects="$(SuperCookProject)" Targets="Restore" Properties="Configuration=Release;ExcludeRestorePackageImports=true" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)@(_SuperBundleRoot)' != ''" />
+    <MSBuild Projects="$(SuperCookProject)" Targets="Build" Properties="Configuration=Release" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)@(_SuperBundleRoot)' != ''" />
+    <MSBuild Projects="$(SuperCookProject)" Targets="GetTargetPath" Properties="Configuration=Release" RemoveProperties="$(_SuperCookRemovedProperties);IsGraphBuild" Condition="'$(IsGraphBuild)' == 'true' and '$(SuperCookPrebuilt)' == '' and '@(_SuperRoot)@(_SuperBundleRoot)' != ''">
       <Output TaskParameter="TargetOutputs" ItemName="_SuperCookTool" />
     </MSBuild>
 
@@ -320,7 +367,7 @@
       <_SuperCookTool>@(_SuperCookTool)</_SuperCookTool>
       <_SuperCookTool Condition="'$(SuperCookPrebuilt)' != ''">$(SuperCookPrebuilt)</_SuperCookTool>
     </PropertyGroup>
-    <Error Condition="'@(_SuperRoot)' != '' and '$(_SuperCookTool)' == ''" Text="super-cook wasn't built, so the content can't be cooked." />
+    <Error Condition="'@(_SuperRoot)@(_SuperBundleRoot)' != '' and '$(_SuperCookTool)' == ''" Text="super-cook wasn't built, so the content can't be cooked." />
     <!--
       The output folder in full and with this system's slashes. Away from Windows, OutDir can still hold backslashes
       before bin exists, and the tool would then cook into a folder with that whole path as its name.
@@ -346,17 +393,19 @@
     - SUPER_COOK_TIMINGS or SUPER_COOK_VERBOSE asks what it does.
   -->
   <Target Name="_SuperCookInputs" DependsOnTargets="_SuperCookSetup">
-    <ItemGroup Condition="'@(_SuperRoot)' != ''">
-      <_SuperCookInput Include="%(_SuperRoot.Folder)\**" />
+    <ItemGroup Condition="'@(_SuperRoot)@(_SuperBundleRoot)' != ''">
+      <_SuperCookInput Include="%(_SuperRoot.Folder)\**" Condition="'@(_SuperRoot)' != ''" />
+      <_SuperCookInput Include="%(_SuperBundleRoot.Folder)\**" Condition="'@(_SuperBundleRoot)' != ''" />
       <_SuperCookInput Include="$([System.IO.Path]::GetDirectoryName('$(_SuperCookTool)'))\*.dll" />
     </ItemGroup>
-    <WriteLinesToFile Condition="'@(_SuperRoot)' != ''" File="$(_SuperCookInputs)" Lines="$(_SuperCookCommand);@(_SuperCookInput->'%(FullPath)|%(ModifiedTime)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile Condition="'@(_SuperRoot)@(_SuperBundleRoot)' != ''" File="$(_SuperCookInputs)" Lines="$(_SuperCookCommand);@(_SuperBundleRoot->'bundle %(Bundle): %(Folder) %(Only)');@(_SuperCookInput->'%(FullPath)|%(ModifiedTime)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <_SuperCookDoneFile Include="$(_SuperCookDone)" Condition="Exists('$(_SuperCookDone)')" />
     </ItemGroup>
     <PropertyGroup>
       <_SuperCookDoneAt>@(_SuperCookDoneFile->'%(ModifiedTime)')</_SuperCookDoneAt>
-      <_SuperCookAgain Condition="!Exists('$(_SuperCookOut)content') or !Exists('$(_SuperCookOut)content.dev.json')">true</_SuperCookAgain>
+      <_SuperCookAgain Condition="'@(_SuperRoot)' != '' and (!Exists('$(_SuperCookOut)content') or !Exists('$(_SuperCookOut)content.dev.json'))">true</_SuperCookAgain>
+      <_SuperCookAgain Condition="'@(_SuperBundleRoot)' != '' and !Exists('$(_SuperCookOut)bundles')">true</_SuperCookAgain>
       <_SuperCookAgain Condition="'$(SUPER_COOK_TIMINGS)' != '' or '$(SUPER_COOK_VERBOSE)' != ''">true</_SuperCookAgain>
       <_SuperCookAgain Condition="'$(_SuperCookDoneAt)' != '' and $([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('$(_SuperCookDoneAt)'))).TotalMinutes) &gt; 60">true</_SuperCookAgain>
     </PropertyGroup>
@@ -371,19 +420,35 @@
     </Exec>
     <Error Condition="'@(_SuperRoot)' != '' and '$(_SuperCookExit)' != '0' and !$(_SuperCookOutput.Contains('error SUPER001'))"
            Text="super-cook stopped with exit code $(_SuperCookExit) and no cook error. Its output above says why." />
+    <!--
+      Each bundle the game mounts while it runs, as content.Mount("bundles/winter") does, is cooked into
+      bundles\<Bundle> beside the program, from the SuperBundle items with its name. It's cooked on its own, so its
+      content.manifest names only what it holds. A bundle's cook error stops the build here.
+    -->
+    <Exec Condition="'@(_SuperBundleRoot)' != ''" ConsoleToMSBuild="true" StandardErrorImportance="high"
+          Command="dotnet &quot;$(_SuperCookTool)&quot; @(_SuperBundleRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; --target $(SuperTarget)">
+      <Output TaskParameter="ConsoleOutput" ItemName="_SuperBundleLine" />
+    </Exec>
+    <PropertyGroup>
+      <_SuperBundleOutput>@(_SuperBundleLine)</_SuperBundleOutput>
+    </PropertyGroup>
     <Touch Files="$(_SuperCookDone)" AlwaysCreate="true"
-           Condition="'@(_SuperRoot)' != '' and '$(_SuperCookExit)' == '0' and !$(_SuperCookOutput.Contains(' SUPER'))" />
+           Condition="'@(_SuperRoot)@(_SuperBundleRoot)' != '' and ('@(_SuperRoot)' == '' or '$(_SuperCookExit)' == '0') and !$(_SuperCookOutput.Contains(' SUPER')) and !$(_SuperBundleOutput.Contains(' SUPER'))" />
   </Target>
 
-  <!-- Publishes the cooked content beside the program. content.dev.json is outside it, so it's never published. -->
-  <Target Name="SuperPublishContent" AfterTargets="Publish" Condition="Exists('$(OutDir)content') and '$(RuntimeIdentifier)' != 'browser-wasm'">
-    <ItemGroup>
-      <_SuperCooked Include="$(OutDir)content\**" />
-    </ItemGroup>
+  <!--
+    Publishes the cooked content beside the program: the manifest and the objects it names, and nothing else. A cook
+    keeps the objects of the manifest before for a game still running, and objects from an earlier publish would only
+    take up space. content.dev.json is outside the folder, so it's never published.
+  -->
+  <Target Name="SuperPublishContent" AfterTargets="Publish" DependsOnTargets="_SuperCookSetup" Condition="Exists('$(OutDir)content\content.manifest') and '$(RuntimeIdentifier)' != 'browser-wasm'">
+    <Exec Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))content&quot;" />
+  </Target>
 
-    <!-- Objects from an earlier publish that the manifest no longer names would only take up space. -->
-    <RemoveDir Directories="$(PublishDir)content" />
-    <Copy SourceFiles="@(_SuperCooked)" DestinationFiles="@(_SuperCooked->'$(PublishDir)content\%(RecursiveDir)%(Filename)%(Extension)')" />
+  <!-- And each bundle beside it, in bundles\<Bundle>, the same way. -->
+  <Target Name="SuperPublishBundles" AfterTargets="Publish" DependsOnTargets="_SuperCookSetup" Condition="'@(SuperBundle)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
+    <RemoveDir Directories="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))bundles" />
+    <Exec Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; &quot;$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))bundles\%(_SuperBundleRoot.Bundle)&quot;" />
   </Target>
 
 </Project>

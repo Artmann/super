@@ -25,14 +25,21 @@ public sealed class ContentManifest
 
     public static ContentManifest Empty { get; } = new("", new Dictionary<string, ManifestEntry>());
 
-    public ContentManifest(string target, IReadOnlyDictionary<string, ManifestEntry> assets, IEnumerable<string>? objects = null)
+    public ContentManifest(string target, IReadOnlyDictionary<string, ManifestEntry> assets, IEnumerable<string>? objects = null, string formats = "")
     {
         Target = target;
         Assets = new Dictionary<string, ManifestEntry>(assets, StringComparer.Ordinal);
         Objects = new SortedSet<string>(objects ?? [], StringComparer.Ordinal);
+        Formats = formats;
     }
 
     public string Target { get; }
+
+    /// <summary>
+    /// The versions of the formats the content was cooked in, such as <see cref="ContentFormats.Current"/>, or empty for content
+    /// cooked before manifests said. Mounting refuses content whose formats aren't the game's own.
+    /// </summary>
+    public string Formats { get; }
 
     public IReadOnlyDictionary<string, ManifestEntry> Assets { get; }
 
@@ -74,7 +81,7 @@ public sealed class ContentManifest
                 entries[asset.Name] = ReadEntry(asset, where);
             }
 
-            return new ContentManifest(target, entries, ReadObjects(root, where));
+            return new ContentManifest(target, entries, ReadObjects(root, where), ReadFormats(root, where));
         }
         catch (JsonException exception)
         {
@@ -128,6 +135,21 @@ public sealed class ContentManifest
         return text is not null;
     }
 
+    private static string ReadFormats(JsonElement root, string where)
+    {
+        if (!root.TryGetProperty("formats", out var formats))
+        {
+            return "";
+        }
+
+        if (formats.ValueKind != JsonValueKind.String)
+        {
+            throw Fail(where, "\"formats\" must be a string.");
+        }
+
+        return formats.GetString()!;
+    }
+
     private static List<string> ReadObjects(JsonElement root, string where)
     {
         var objects = new List<string>();
@@ -163,17 +185,12 @@ public sealed class ContentManifest
             writer.WriteStartObject();
             writer.WriteNumber("version", 1);
             writer.WriteString("target", Target);
-            writer.WriteStartObject("assets");
-            foreach (var (name, entry) in Assets.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            if (Formats.Length > 0)
             {
-                writer.WriteStartObject(name);
-                writer.WriteString("kind", KindName(entry.Kind));
-                writer.WriteString("hash", entry.Hash);
-                writer.WriteNumber("size", entry.Size);
-                writer.WriteEndObject();
+                writer.WriteString("formats", Formats);
             }
 
-            writer.WriteEndObject();
+            WriteAssets(writer);
 
             // Left out when empty, so content without shared objects writes what it always did.
             if (Objects.Count > 0)
@@ -191,6 +208,21 @@ public sealed class ContentManifest
         }
 
         return stream.ToArray();
+    }
+
+    private void WriteAssets(Utf8JsonWriter writer)
+    {
+        writer.WriteStartObject("assets");
+        foreach (var (name, entry) in Assets.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            writer.WriteStartObject(name);
+            writer.WriteString("kind", KindName(entry.Kind));
+            writer.WriteString("hash", entry.Hash);
+            writer.WriteNumber("size", entry.Size);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndObject();
     }
 
     private static ContentException Fail(string where, string message)

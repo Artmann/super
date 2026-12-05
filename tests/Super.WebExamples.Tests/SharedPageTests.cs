@@ -40,8 +40,10 @@ public sealed class SharedPageTests : IDisposable
         folder.Write("lead/_framework/Cove.wasm", "cove code");
         folder.Write("lead/_framework/Super.wasm", "engine");
         folder.Write("lead/_framework/supportFiles/0_shell", "shell");
-        folder.Write("built/content/anvil/iron", "iron");
-        folder.Write("built/content/tongs/iron", "bent iron");
+        folder.Write("lead/content/objects/ab/abcd", "the lead's served object");
+        folder.Write("served/objects/cd/cdef", "anvil's served object");
+        folder.Write("published/anvil/iron", "iron");
+        folder.Write("published/tongs/iron", "bent iron");
         folder.Write("built/shaders/web/glow.wgsl", "glow");
         folder.Write("built/Anvil.pdb", "not part of the page");
         folder.Write("linked/Anvil.dll", "anvil code");
@@ -50,7 +52,7 @@ public sealed class SharedPageTests : IDisposable
     public void Dispose() => folder.Dispose();
 
     [Fact]
-    public void The_page_has_the_leads_runtime_and_the_examples_own_assembly_content_and_shaders()
+    public void The_page_has_the_leads_runtime_and_the_examples_own_assembly_content_served_objects_and_shaders()
     {
         Compose();
 
@@ -64,6 +66,7 @@ public sealed class SharedPageTests : IDisposable
                 "_framework/supportFiles/0_iron",
                 "_framework/supportFiles/1_iron",
                 "_framework/supportFiles/2_glow.wgsl",
+                "content/objects/cd/cdef",
                 "index.html",
             ],
             Files());
@@ -71,7 +74,21 @@ public sealed class SharedPageTests : IDisposable
         Assert.Equal("engine", Read("_framework/Super.wasm"));
         Assert.Equal("iron", Read("_framework/supportFiles/0_iron"));
         Assert.Equal("bent iron", Read("_framework/supportFiles/1_iron"));
+        Assert.Equal("anvil's served object", Read("content/objects/cd/cdef"));
         Assert.Equal("""{ "mainAssembly": "Anvil.dll", "heap": 64 }""", Read("Anvil.runtimeconfig.json"));
+    }
+
+    [Fact]
+    public void The_page_has_the_examples_bundles_and_not_the_leads()
+    {
+        folder.Write("lead/bundles/reef/content.manifest", "the lead's bundle");
+        folder.Write("bundles/forge/content.manifest", "anvil's bundle");
+        folder.Write("bundles/forge/objects/ef/ef01", "anvil's bundled object");
+
+        Compose();
+
+        Assert.Equal(["bundles/forge/content.manifest", "bundles/forge/objects/ef/ef01"], Files().Where(file => file.StartsWith("bundles/", StringComparison.Ordinal)));
+        Assert.Equal("anvil's bundle", Read("bundles/forge/content.manifest"));
     }
 
     [Fact]
@@ -107,7 +124,7 @@ public sealed class SharedPageTests : IDisposable
         var first = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
         Compose();
         var again = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
-        folder.Write("built/content/anvil/iron", "rust");
+        folder.Write("published/anvil/iron", "rust");
         Compose();
         var changed = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
 
@@ -167,7 +184,10 @@ public sealed class SharedPageTests : IDisposable
                 Path.Combine(folder.Path, "lead"),
                 "Cove",
                 "Anvil",
-                Path.Combine(folder.Path, "built"),
+                Path.Combine(folder.Path, "published"),
+                Path.Combine(folder.Path, "served"),
+                Path.Combine(folder.Path, "bundles"),
+                Path.Combine(folder.Path, "built", "shaders", "web"),
                 Path.Combine(folder.Path, "linked", "Anvil.dll")),
             page);
     }

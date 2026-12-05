@@ -254,3 +254,50 @@ internal sealed class CacheArguments
         return parsed;
     }
 }
+
+/// <summary>
+/// The options of <c>super-cook publish</c>: the cooked folder, then the folder to publish it to, and for a browser the
+/// folder of objects a server hands out and the assets that go in the page all the same.
+/// </summary>
+internal sealed class PublishArguments
+{
+    private static readonly Dictionary<string, Action<PublishArguments>> Flags = new(StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, Action<PublishArguments, string>> Options = new(StringComparer.Ordinal)
+    {
+        ["--served"] = (parsed, folder) => parsed.Served = folder,
+        ["--page"] = (parsed, names) => parsed._page.AddRange(names.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+    };
+
+    private readonly List<string> _positional = [];
+    private readonly List<string> _page = [];
+
+    /// <summary>The cooked content folder, as a build leaves it in bin.</summary>
+    public string Cooked => _positional[0];
+
+    /// <summary>The folder to publish it to. Anything else in it is deleted.</summary>
+    public string Output => _positional[1];
+
+    /// <summary>Where the objects that don't go in the page go, or null to publish every object to <see cref="Output"/>.</summary>
+    public string? Served { get; private set; }
+
+    /// <summary>The assets that go in the page besides the data, as names or globs, which <c>--page</c> separates with <c>;</c>.</summary>
+    public IReadOnlyList<string> Page => _page;
+
+    /// <exception cref="UsageException">An option is unknown, or a folder is missing.</exception>
+    public static PublishArguments Parse(string[] args)
+    {
+        var parsed = Arguments.Parse(args, new PublishArguments(), Flags, Options, (into, value) => into._positional.Add(value));
+        if (parsed._positional.Count != 2)
+        {
+            throw new UsageException("publish needs the cooked content folder and the folder to publish it to.");
+        }
+
+        if (parsed._page.Count > 0 && parsed.Served is null)
+        {
+            throw new UsageException("--page only goes with --served, since without it every object is published.");
+        }
+
+        return parsed;
+    }
+}

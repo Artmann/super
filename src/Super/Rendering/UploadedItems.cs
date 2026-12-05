@@ -7,22 +7,35 @@ namespace Super;
 /// cube, which sit below zero, outside the content. Items are read on background threads by <see cref="ItemReads"/>
 /// and handed to the GPU by the upload given to the constructor.
 /// </summary>
+/// <remarks>
+/// In a browser, an item whose content hasn't arrived can't be waited for. A model that hasn't arrived, or failed to,
+/// draws nothing until it does. A texture, sky, colour table or texture array the frame needs that hasn't arrived
+/// throws <see cref="ObjectNotHereException"/>, and <see cref="SceneRenderer"/> keeps the last frame instead; a texture
+/// that failed draws clear, so the game can still show what went wrong.
+/// </remarks>
 internal sealed class UploadedItems
 {
     private readonly ContentLoader<ItemOnGpu> _loader;
+    private readonly Renderer _renderer;
 
     /// <summary>The built-in shapes other than the cube, made once and kept for the renderer's life.</summary>
     private readonly ModelOnGpu[] _shapes;
 
+    /// <summary>What a model that hasn't arrived draws: nothing.</summary>
+    private readonly ModelOnGpu _noModel = new([], null, null);
+
     private IContentFiles? _files;
+    private TextureOnGpu? _clear;
 
     /// <summary>Makes the built-in shapes, drawn with <paramref name="material"/>, and the cube, item 0.</summary>
     public UploadedItems(Renderer renderer, MaterialHandle material, Func<object, Content, ItemOnGpu> upload)
     {
+        _renderer = renderer;
         _loader = new ContentLoader<ItemOnGpu>(
             new ModelOnGpu([renderer.Assets.CreateDrawItem(Cube.Vertices, Cube.Indices, material)], null, null),
             item => ItemReads.Prepare(item, _files!),
-            upload);
+            upload,
+            Describe);
         _shapes = Array.ConvertAll(
             Shapes.BuiltIn(),
             mesh => new ModelOnGpu([renderer.Assets.CreateDrawItem(mesh.Vertices, mesh.Indices, material)], null, null));
@@ -39,11 +52,16 @@ internal sealed class UploadedItems
     /// <summary>Takes what an item made, leaving a marker that fails clearly if it's used again.</summary>
     public ItemOnGpu? Take(int index, Content content) => _loader.Take(index, ItemLetGo.Instance, content);
 
-    /// <summary>The item at <paramref name="index"/>, waiting for it if it isn't ready. Throws when it was unloaded.</summary>
+    /// <summary>
+    /// The item at <paramref name="index"/>, waiting for it if it isn't ready. Throws when it was unloaded. Content that
+    /// hasn't arrived in a browser is as the remarks on this class say.
+    /// </summary>
     public T Require<T>(int index, Content content)
-        where T : ItemOnGpu =>
-        _loader.Get(index, content) as T
-            ?? throw new InvalidOperationException($"Item {index} was unloaded, so nothing can use it.");
+        where T : ItemOnGpu
+    {
+        var item = _loader.Get(index, content) ?? NotHere<T>(index, content);
+        return item as T ?? throw new InvalidOperationException($"Item {index} was unloaded, so nothing can use it.");
+    }
 
     /// <summary>
     /// The item a ref names, by its index and generation. Throws when it was unloaded, even when a later item has
@@ -93,5 +111,33 @@ internal sealed class UploadedItems
         0 => "cube",
         < 0 => Shapes.BuiltInNames[-index - 1],
         _ => content.Store.Items[index - 1] is string path ? path : generated,
+    };
+
+    /// <summary>What stands in for an item whose content hasn't arrived, or failed to.</summary>
+    private ItemOnGpu NotHere<T>(int index, Content content)
+        where T : ItemOnGpu
+    {
+        var arrival = _loader.ArrivalOf(index)!;
+        if (typeof(T) == typeof(ModelOnGpu))
+        {
+            return _noModel;
+        }
+
+        if (typeof(T) == typeof(TextureOnGpu) && arrival.IsCompleted)
+        {
+            return _clear ??= new TextureOnGpu(_renderer.Assets.CreateTexture(TextureData.FromPixels(1, 1, TextureKind.Color, new byte[4])));
+        }
+
+        throw new ObjectNotHereException(Describe(content.Store.Items[index - 1]), arrival);
+    }
+
+    /// <summary>What an item is called when it fails to load.</summary>
+    private static string Describe(object item) => item switch
+    {
+        string path => path,
+        TextureItem { Name: { } name } => name,
+        SkyItem sky => sky.Name,
+        LutItem lut => lut.Name,
+        _ => item.GetType().Name,
     };
 }

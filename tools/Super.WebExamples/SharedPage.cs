@@ -26,9 +26,12 @@ internal static class SharedPage
     /// <param name="LeadBundle">The lead's page, as the runtime made it.</param>
     /// <param name="Lead">The lead's name.</param>
     /// <param name="Name">The name of the example the page is for.</param>
-    /// <param name="Built">Where the example was built for the browser, which holds its <c>content</c> and <c>shaders/web</c>.</param>
+    /// <param name="Content">The example's content that goes in the page: the manifest, the data, the sounds and its page content.</param>
+    /// <param name="Served">The example's other objects, which are files beside the page that the game fetches.</param>
+    /// <param name="Bundles">The bundles the example mounts, each in a folder of its name, which go beside the page in <c>bundles</c>.</param>
+    /// <param name="Shaders">The example's web shaders.</param>
     /// <param name="Assembly">The example's assembly, trimmed.</param>
-    internal sealed record Source(string LeadBundle, string Lead, string Name, string Built, string Assembly);
+    internal sealed record Source(string LeadBundle, string Lead, string Name, string Content, string Served, string Bundles, string Shaders, string Assembly);
 
     /// <summary>
     /// Makes <paramref name="to"/> the example's page. Files are linked the way <see cref="PageMirror"/> links them, so
@@ -53,12 +56,14 @@ internal static class SharedPage
 
         var assembly = source.Name + ".dll";
         files[Path.Combine("_framework", assembly)] = source.Assembly;
-        var support = SupportFiles(source.Built);
+        var support = SupportFiles(source);
         foreach (var file in support)
         {
             files[Path.Combine("_framework", file.Name.Replace('/', Path.DirectorySeparatorChar))] = file.Path;
         }
 
+        AddServed(files, "content", source.Served);
+        AddServed(files, "bundles", source.Bundles);
         var boot = BootConfig(Path.Combine(source.LeadBundle, bootPath), source, support);
         PageMirror.Place(files, to, [bootPath, configPath]);
         Write(Path.Combine(to, bootPath), boot);
@@ -111,15 +116,14 @@ internal static class SharedPage
     }
 
     /// <summary>
-    /// The example's cooked content and web shaders, each with the path the game reads it at and the name it has in
+    /// The example's published content and web shaders, each with the path the game reads it at and the name it has in
     /// the page, numbered as the runtime numbers them so two files of the same name in different folders stay apart.
     /// </summary>
-    private static List<SupportFile> SupportFiles(string built)
+    private static List<SupportFile> SupportFiles(Source source)
     {
         var support = new List<SupportFile>();
-        foreach (var folder in new[] { "content", Path.Combine("shaders", "web") })
+        foreach (var (folder, from) in new[] { ("content", source.Content), ("shaders/web", source.Shaders) })
         {
-            var from = Path.Combine(built, folder);
             if (!Directory.Exists(from))
             {
                 continue;
@@ -135,11 +139,30 @@ internal static class SharedPage
         return support;
     }
 
-    /// <summary>Whether a file of the lead's page is the lead's alone: its assembly, its content and what lists them.</summary>
+    /// <summary>Puts the files the game fetches, from <paramref name="served"/>, in <paramref name="folder"/> beside the page.</summary>
+    private static void AddServed(Dictionary<string, string> files, string folder, string served)
+    {
+        if (!Directory.Exists(served))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(served, "*", SearchOption.AllDirectories))
+        {
+            files[Path.Combine(folder, Path.GetRelativePath(served, file))] = file;
+        }
+    }
+
+    /// <summary>
+    /// Whether a file of the lead's page is the lead's alone: its assembly, its content in the page and served beside it, its bundles,
+    /// and what lists them.
+    /// </summary>
     private static bool IsTheLeadsOwn(string relative, string lead)
     {
         var framework = "_framework" + Path.DirectorySeparatorChar;
         return relative == ".stamp"
+            || relative.StartsWith("content" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || relative.StartsWith("bundles" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || relative == lead + ".runtimeconfig.json"
             || relative == framework + "dotnet.boot.js"
             || relative == framework + lead + ".wasm"

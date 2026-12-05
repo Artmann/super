@@ -435,8 +435,70 @@ Built-in shapes and cooked models need no flag.
 
 ## Shipping
 
-`dotnet publish` copies the cooked `content` folder beside the program and leaves `content.dev.json` out.
+`dotnet publish` puts the cooked `content` folder beside the program and leaves `content.dev.json` out.
+It copies the manifest and the objects it names, and nothing else.
+A cook keeps the objects of the content it replaced for a game still running from `bin`, and those don't ship.
 That file is how a game knows it runs from source, so there's nothing to add to the project for shipping.
+
+A browser publish ships only part of the content in the page and fetches the rest as the game needs it; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
+## Content sources
+
+The `content` folder beside the program needn't hold every object.
+A game can fetch the ones it doesn't from sources, such as a server or a CDN, tried in the order they're added:
+
+```csharp
+services.AddContentSource(new FolderSource("D:/cache", keeps: true));
+services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/content/"));
+```
+
+A source serves each object by its hash, at `objects/ab/abcd…`, as the cooked folder lays them out, and `super-cook publish --served` writes that layout; see [Publishing a cooked folder](command-line.md#publishing-a-cooked-folder).
+Each object's bytes are checked against their SHA-256 before anything reads them, and bytes that don't match are refused and the next source is tried.
+An object arrives once, and what arrives is handed to the other sources, so a `FolderSource` with `keeps: true` or a `BrowserCacheSource` keeps it for next time.
+
+On the desktop, reading an object that has to be fetched waits for it.
+In a browser it can't, so the loader waits instead, and a model is drawn once its objects arrive.
+`content.Fetch("name")` brings an asset's objects ahead of time, and `content.Ready()` waits for everything named so far.
+
+## Bundles
+
+A game can add more content while it runs, such as a level, a season or a pack it downloads later.
+The content comes as a bundle: a cooked folder of its own, with its own `content.manifest`, mounted with `content.Mount`:
+
+```csharp
+await content.Mount("bundles/winter");
+var snowmen = content.LoadAll<Snowman>("winter/snowmen");
+var hut = content.Model("winter/hut.glb");
+```
+
+The address is a folder that holds the manifest, or the manifest itself.
+A relative folder is beside the program, and in a browser a relative address is beside the page.
+An `http://` or `https://` address mounts from a server, and `content.Mount(source)` takes any [content source](#content-sources).
+
+Once the task is done, the bundle's names can be named as the game's own are.
+Every catalog the game already holds gets the bundle's records in place, so a `Catalog<T>` read before the mount has them too.
+The bundle's JSON and sounds arrive before the mount lands, and its models and textures arrive as the game loads them, as the game's own do in a browser.
+The mount lands at the start of a tick, on the game's thread, so the code after `await` runs there too.
+
+A mount fails with a `ContentException`, and adds nothing, when:
+
+- the bundle was cooked for another target, such as `web` for a desktop game;
+- it was cooked by another version of Super, whose formats the game can't read;
+- one of its names already holds something else in the game's content;
+- one of its records can't be read, or names something that isn't there.
+
+A name the bundle shares with the game for the same object is fine, such as a texture both were cooked with.
+A name for a different object refuses the whole bundle, as a game can't say which one it meant.
+So give each bundle's content a folder of its own, named after the bundle, as `winter/` above is.
+
+A game cooks its bundles as part of its own build, with `SuperBundle` items, and they land in `bundles/<name>` beside the program; see [In the build](command-line.md#in-the-build).
+A bundle made somewhere else, such as by another project, needs only to be cooked with the same version of Super and for the same target.
+
+The Fox example mounts its plants this way, from a bundle called `meadow`.
+
+The hash in a manifest proves that each object is the one the manifest names, not that the manifest is from someone the game trusts.
+So mount only content from a place you would ship the game from.
+The readers of models, textures and the other cooked files aren't hardened against crafted bytes.
 
 ## In tests
 
@@ -461,4 +523,6 @@ To read a game's real content, give the test a `CookedFolder` over its cooked ou
 ## Planned
 
 - Levels in JSON, which you can read and fix by hand. Saved games already are: see [Saved games](saves.md).
-- Mods as folders of JSON that add or replace entries by id. Only one content folder can be read so far.
+- Mods as folders of JSON that add or replace entries by id. A [bundle](#bundles) can add entries, but not replace them.
+- Unmounting a bundle. A mounted bundle stays until the game closes.
+- Changing a bundle while the game runs. A bundle's files are read once, when it's mounted, and a change to them shows after the game starts again.

@@ -345,6 +345,26 @@ dotnet run --project tools/Super.Cook.Tool -- file --content assets fox/fox.glb 
 A model is written with its textures inside, so the file stands alone.
 It fails when nothing cooked has that name, and lists the parts when the name was cooked in parts.
 
+### Publishing a cooked folder
+
+```
+super-cook publish bin/Release/net10.0/content publish/content
+```
+
+`super-cook publish cooked output` copies the manifest of a cooked folder and the objects it names, as hard links where the drive allows, and says how much it left out.
+Anything else in the output folder is deleted, so give it a folder of its own.
+`dotnet publish` runs it for you.
+
+```
+super-cook publish bin/Release/net10.0/content page/content --served served --page "fox/fox.glb;hero/*.fbx"
+```
+
+`--served dir` splits the publish for a browser, which fetches content as the game needs it.
+The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`.
+`--page` takes names split by semicolons, and `*` matches anything, so `hero/*` is every asset under `hero`.
+A `--page` name that matches no asset fails the publish.
+A browser publish runs it for you, with the project's `SuperPageContent` items as `--page`; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
 ### In the build
 
 `dotnet build` cooks a game's content.
@@ -368,6 +388,19 @@ Either way, `SuperContent` items say which folders to cook:
 ```
 
 `Only` works like [`--only`](#cooking-part-of-a-root) for that root.
+
+`SuperBundle` items cook the [bundles](content.md#bundles) a game mounts while it runs, each on its own, into `bin/<config>/bundles/<Bundle>`:
+
+```xml
+<ItemGroup>
+  <SuperBundle Include="bundles" Only="meadow/**" Bundle="meadow" />
+  <SuperBundle Include="..\..\assets" Only="props/fern_02/**" Bundle="meadow" />
+</ItemGroup>
+```
+
+Every item with the same `Bundle` is a root of that bundle, and `Only` works as it does for `SuperContent`.
+A bundle's manifest names only what the bundle holds, even what the game's own content holds too.
+`dotnet publish` copies each one to `bundles/<Bundle>` beside the program, and a browser publish beside the page, with all its objects served.
 
 After the build, the cooked content is in `bin/<config>/content`, with `content.dev.json` beside it.
 Cook errors are build errors with file and line.

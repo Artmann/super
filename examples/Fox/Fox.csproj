@@ -15,6 +15,11 @@
     <SuperContent Include="..\..\assets" Only="fox/**" />
     <!-- The paw sound the fox's steps play. -->
     <SuperContent Include="content" />
+    <!-- Its rig is read while the game loads, before anything could be fetched, so in a browser it goes in the page. -->
+    <SuperPageContent Include="fox/fox.glb" />
+    <!-- The plants are a second bundle, cooked into bundles/meadow beside the game, which mounts it once it has loaded. -->
+    <SuperBundle Include="bundles" Only="meadow/**" Bundle="meadow" />
+    <SuperBundle Include="..\..\assets" Only="props/fern_02/**;props/rock_moss_set_01/**;props/shrub_02/**" Bundle="meadow" />
   </ItemGroup>
 
 </Project>

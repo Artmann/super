@@ -1,0 +1,10 @@
+{
+  "id": "shrubs",
+  "model": "props/shrub_02/shrub_02.gltf",
+  "scale": 1,
+  "spots": [
+    { "x": -0.6, "z": 1.1, "turn": 1.1 },
+    { "x": 0.2, "z": 0.1, "turn": 3.4 },
+    { "x": -0.9, "z": -1.9, "turn": 5.0 }
+  ]
+}
