@@ -50,17 +50,12 @@ internal static class ItemReads
     {
         if (texture.Filter == TextureFilter.Linear)
         {
-            return TextureData.FromPixels(texture.Size, texture.Size, kind, texture.Pixels, normalMap);
-        }
-
-        if (texture.Size < 1 || texture.Pixels.Length != (long)texture.Size * texture.Size * 4)
-        {
-            throw new ArgumentException("A generated texture needs four bytes per pixel.", nameof(texture));
+            return TextureData.FromPixels(texture.Width, texture.Height, kind, texture.Pixels, normalMap);
         }
 
         return new TextureData
         {
-            Width = texture.Size, Height = texture.Size, Kind = kind, Filter = texture.Filter, Mips = [texture.Pixels],
+            Width = texture.Width, Height = texture.Height, Kind = kind, Filter = texture.Filter, Mips = [texture.Pixels],
         };
     }
 

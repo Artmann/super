@@ -37,6 +37,19 @@ public sealed class ContentSounds
     }
 
     /// <summary>
+    /// Names a sound from the bytes of a .wav, .ogg or .mp3 file, such as one a player added. The
+    /// name's extension says which it is, and errors name it. Each call makes a new one. Bytes that
+    /// can't be read stop here with a <see cref="ContentException"/> naming it.
+    /// </summary>
+    public SoundRef Decode(byte[] bytes, string name) => AddClip(SoundClip.Read(name, bytes));
+
+    /// <summary>
+    /// Names a sound from a .wav, .ogg or .mp3 file on disk, as <see cref="Decode"/> does. A file
+    /// that can't be read stops here with a <see cref="ContentException"/> naming it.
+    /// </summary>
+    public SoundRef Read(string path) => Decode(LooseFiles.Read(path), path);
+
+    /// <summary>
     /// Names an ambience by the name of its .ambience.json file. Naming it again gives the
     /// same one. Any mistake in the file, or in a sound it names, stops here with a
     /// <see cref="ContentException"/> naming the file.

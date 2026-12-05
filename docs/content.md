@@ -188,6 +188,32 @@ A cooked image is decoded afresh on every call, so keep what it returns rather t
 Turn [`compressTextures`](#rules-and-sidecars) off for interface images.
 A compressed image is decoded back to plain pixels when it loads, so compression saves disk space but not memory, and it softens sharp edges.
 
+## Pictures and sounds from files
+
+A game can read pictures and sounds that weren't cooked, such as ones a player adds:
+
+```csharp
+GeneratedTexture picture = GeneratedTexture.Read("mods/cat.png");   // PNG, JPEG, BMP or TGA
+TextureRef cat = content.Texture(picture);
+SoundRef meow = content.Sounds.Read("mods/meow.wav");               // .wav, .ogg or .mp3
+```
+
+A picture can be any width and height, and `new GeneratedTexture(width, height, pixels)` makes one from pixels in code.
+`content.UiImages.Image(picture.Width, picture.Height, picture.Pixels)` shows one in the interface.
+`GeneratedTexture.Decode(bytes, name)` and `content.Sounds.Decode(bytes, name)` take the file's bytes instead, such as ones a browser game fetched; the name is only for errors, and a sound's extension says its format.
+A file that is missing, or isn't one of those formats, stops there with a `ContentException` naming it.
+Each call makes a new one, so keep what it returns.
+Let a picture go with `content.Unload(texture)`.
+
+Such a picture isn't compressed, and its mips are built when it loads, as for any `GeneratedTexture`.
+Sounds play as cooked ones do: see [Formats](audio.md#formats).
+
+Not yet:
+
+- Letting a sound go. A sound read from a file stays until the game closes.
+- Reading files from disk in a [browser](web.md), which has none; decode bytes the game fetched instead.
+- Hardening the readers against crafted files. Read only files the player chose to add.
+
 ## Palette
 
 A game names its colours once, in `palette.json` at the root of its content: an object of names and sRGB hex values.
