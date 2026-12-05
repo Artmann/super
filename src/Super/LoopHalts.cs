@@ -82,7 +82,7 @@ internal sealed class LoopHalts(Input input)
     {
         // Update may have thrown part way, with input still readable. A Draw that threw leaves state changes
         // closed, which a stopped frame opens again.
-        input.Readable = false;
+        input.Tick.Readable = false;
         if (_halt is { } halt)
         {
             return halt.Error;

@@ -403,7 +403,7 @@ Here's what moves focus:
 
 | Input | What it does |
 | --- | --- |
-| Tab, Shift+Tab | The next or the previous control, in the order they're laid out, round to the start again |
+| Tab, Shift+Tab, once the game turns it on | The next or the previous control, in the order they're laid out, round to the start again |
 | The arrows, the d-pad, the left stick | The nearest control that way. On a slider, stepper or picker, left and right change its value instead |
 | Enter, Space, the gamepad's South button | Presses the focused control |
 | Escape, the gamepad's East button | Leaves a text field |
@@ -430,7 +430,16 @@ new VStack(Spacing: 12f)
 }.DefaultFocus()
 ```
 
-Without one, Tab still starts on the first control, and the arrows stay with the game until something has focus.
+Without one, the arrows stay with the game until something has focus.
+
+Tab reaches the game unless it turns Tab focus on, say in its constructor:
+
+```csharp
+input.TabMovesFocus = true;
+```
+
+Tab and Shift+Tab then move focus, and with nothing focused Tab starts on the first control.
+While it's off, a focused text field still keeps them.
 
 `.Focusable(...)` makes a view of your own a focus stop.
 It takes what Enter does and, for a control with a value, what left and right do, as -1 or 1.
@@ -510,9 +519,9 @@ new SecureField("Password", login.Password, password => login.Password = passwor
 },
 ```
 
-A click or Tab focuses a field.
+A click focuses a field, and so does Tab once it [moves focus](#focus-the-keyboard-and-the-gamepad).
 A focused field takes every key except the modifiers and the function keys, so typing a W doesn't walk the player.
-Tab, Up, Down, Enter and Escape leave it, and Enter calls `OnSubmit` first.
+Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.
 Inside the field:
 
 | Keys | What they do |
@@ -1073,7 +1082,13 @@ The storybook's `title-screen` and `loading-screen` showcases use it.
 
 ## Sounds
 
-The controls make small sounds, as game menus do: a tick when the pointer comes onto a button or focus moves, a click when something is pressed, a softer one going back, a step as a slider or picker changes, and a low buzz for a press on something disabled.
+The interface is silent until the game turns its sounds on, say in its constructor:
+
+```csharp
+audio.PlaysInterfaceSounds = true;
+```
+
+The controls then make small sounds, as game menus do: a tick when the pointer comes onto a button or focus moves, a click when something is pressed, a softer one going back, a step as a slider or picker changes, and a low buzz for a press on something disabled.
 The stock sounds are made in code, so a game has them before it has any audio files.
 
 They come from the theme's `Sounds`, one for each of `Hover`, `Focus`, `Press`, `Back`, `Open`, `Denied`, `Step` and `Confirm`.

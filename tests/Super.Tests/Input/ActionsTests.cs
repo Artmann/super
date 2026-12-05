@@ -12,7 +12,7 @@ public class ActionsTests
 
     private static (Input Input, Actions<Control> Actions) Create()
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         return (input, new Actions<Control>(input));
     }
 
@@ -189,7 +189,7 @@ public class ActionsTests
     [Fact]
     public void A_control_enum_that_is_not_int_sized_is_rejected()
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         var thrown = Assert.Throws<ArgumentException>(() => new Actions<Small>(input));
         Assert.Equal("Small must be an int-sized enum to be used with Actions. (Parameter 'TControl')", thrown.Message);
     }

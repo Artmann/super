@@ -16,7 +16,13 @@ public sealed class PointerGame : IGame
 
     public Input Input { get; }
 
-    public PointerGame(Input input) => Input = input;
+    /// <summary>It opts in to Tab and the interface's sounds, which the tests here use.</summary>
+    public PointerGame(Input input, Super.Audio audio)
+    {
+        Input = input;
+        input.TabMovesFocus = true;
+        audio.PlaysInterfaceSounds = true;
+    }
 
     /// <summary>A headless run showing this screen, a tick in so it's laid out.</summary>
     public static HeadlessRun<PointerGame> Show(Func<PointerGame, UiView> screen)

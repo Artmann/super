@@ -6,7 +6,7 @@ public class DomInputTests
 {
     private static (Input Input, DomInput Dom) Create(GameStats? stats = null)
     {
-        var input = new Input { Readable = true };
+        var input = new Input { Tick = { Readable = true } };
         return (input, new DomInput(input, stats ?? new GameStats()));
     }
 

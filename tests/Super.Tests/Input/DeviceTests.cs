@@ -7,7 +7,7 @@ public sealed class DeviceTests
 {
     private static readonly bool[] NoButtons = new bool[15];
 
-    private static Input Create() => new() { Readable = true };
+    private static Input Create() => new() { Tick = { Readable = true } };
 
     private static float[] Axes(float leftX = 0f, float rightTrigger = -1f) => [leftX, 0f, 0f, 0f, -1f, rightTrigger];
 
@@ -157,7 +157,7 @@ public sealed class DeviceTests
     public void The_device_is_read_only_in_update()
     {
         var input = Create();
-        input.Readable = false;
+        input.Tick.Readable = false;
 
         var error = Assert.Throws<InvalidOperationException>(() => input.Device);
         Assert.Contains("only be read in Update", error.Message);
