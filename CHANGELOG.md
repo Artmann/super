@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.1.0](https://github.com/Artmann/super/compare/v3.0.0...v3.1.0) (2026-12-05)
+
+
+### Features
+
+* add the Super website with docs, examples and a page to play each one ([f8faa5e](https://github.com/Artmann/super/commit/f8faa5e264b2000c03bf3da22452d50de87e4f20))
+* let custom transparent shaders read a planar capture of reflection sources ([f07ebd2](https://github.com/Artmann/super/commit/f07ebd2f78f4270db2de74ea00c1c2d2143cdf7d))
+* let custom transparent shaders read a planar capture of reflection sources ([#354](https://github.com/Artmann/super/issues/354)) ([12978e2](https://github.com/Artmann/super/commit/12978e278d7192b0e0d4db18d98c74b9c33d4385))
+* let generated meshes carry per-vertex channels for surface shaders ([#347](https://github.com/Artmann/super/issues/347)) ([dc80372](https://github.com/Artmann/super/commit/dc8037297213abccccbbe4d70e128a6ce659a6ea))
+* let orthographic cameras set how far their depth reaches ([5b1d869](https://github.com/Artmann/super/commit/5b1d869f8a1354f9b4c5772895a1310e8d549cb2))
+* let orthographic cameras set how far their depth reaches ([#351](https://github.com/Artmann/super/issues/351)) ([04586f4](https://github.com/Artmann/super/commit/04586f43ac274bea3240753dcb7b5a53da223804))
+* publish the website's games in CI and upload them to R2 ([2cf7b26](https://github.com/Artmann/super/commit/2cf7b26067a52758712691bb1b1e12127f16577a))
+* show a background colour behind the scene while a sky still lights it ([204e925](https://github.com/Artmann/super/commit/204e925bde20fcf6923dae6187a3e4f7d75075fd))
+* show a background colour behind the scene while a sky still lights it ([#353](https://github.com/Artmann/super/issues/353)) ([3cabc90](https://github.com/Artmann/super/commit/3cabc90300ebef63afc1b0f51129d61b2dfbc4e2))
+* show a GitHub icon in the header in place of the GitHub and Get started links ([f187490](https://github.com/Artmann/super/commit/f187490766a6440c66c96aedd10393cf7b3bb729))
+
+
+### Bug Fixes
+
+* let a game from the Super package run in a browser ([65edc48](https://github.com/Artmann/super/commit/65edc481841e3c3dd283a8e36c0621044eff0072))
+* line up the docs tabs with the header ([13c9b38](https://github.com/Artmann/super/commit/13c9b38041e5ab5fc1739831eadad328136d78c5))
+* refuse an orthographic Reach inside the near plane and say it counts from the camera ([179ef2a](https://github.com/Artmann/super/commit/179ef2a98750b2a2cdeb0447b0dca63e78a7c3ac))
+* rewrite links inside docs tables, make the install copy button an icon and give the play sidebar room ([26d42a2](https://github.com/Artmann/super/commit/26d42a2b347ce80337b9253eb8a20d4411548f65))
+* serve the static export with npm start ([c648a99](https://github.com/Artmann/super/commit/c648a9972e5792a592f183802ff3b62ae554cc94))
+
 ## [3.0.0](https://github.com/Artmann/super/compare/v2.2.0...v3.0.0) (2026-12-04)
 
 
