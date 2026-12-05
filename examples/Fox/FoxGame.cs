@@ -53,6 +53,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         .Fade(0.1f, 0.6f)
         .Size(0.06f, 0.26f));
 
+    private readonly Meadow _meadow = new(world, content);
     private Animator _animator = null!;
     private float _angle;
     private Entity _fox;
@@ -65,6 +66,12 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     public float Speed { get; private set; } = StartSpeed;
 
     public Animator Animator => _animator;
+
+    /// <summary>The plants from the meadow bundle, which arrive a few ticks after the game loads.</summary>
+    public Meadow Meadow => _meadow;
+
+    /// <summary>Done once the meadow is planted, or failed with why it couldn't be.</summary>
+    public Task Planted { get; private set; } = Task.CompletedTask;
 
     /// <summary>How many paws have landed so far.</summary>
     public int Steps => _steps;
@@ -91,6 +98,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         world.Spawn(new Transform(new Vector3(0f, -0.05f, 0f), Quaternion.Identity, new Vector3(40f, 0.1f, 40f)), new Model(ModelRef.Cube, new Vector3(0.33f, 0.45f, 0.22f)));
         _fox = world.Spawn(Transform.From(FoxTransform(_angle)), new Animated(_animator));
         _camera = world.Spawn(Camera(_angle));
+        Planted = _meadow.Plant();
     }
 
     public void Update(GameTime time)

@@ -97,6 +97,49 @@ public sealed class ManifestTests
     }
 
     [Fact]
+    public void The_formats_round_trip_and_a_manifest_without_them_has_none()
+    {
+        var manifest = new ContentManifest("web", new Dictionary<string, ManifestEntry>(), formats: "model 9, texture 4");
+        var plain = new ContentManifest("web", new Dictionary<string, ManifestEntry>());
+
+        Assert.Equal("model 9, texture 4", ContentManifest.Parse(manifest.Serialize(), "content.manifest").Formats);
+        Assert.Equal("", ContentManifest.Parse(plain.Serialize(), "content.manifest").Formats);
+        Assert.DoesNotContain("formats", Encoding.UTF8.GetString(plain.Serialize()));
+    }
+
+    [Fact]
+    public void Formats_that_are_not_a_string_name_the_file()
+    {
+        string json = """{ "version": 1, "target": "desktop", "formats": 16, "assets": {} }""";
+
+        var exception = Assert.Throws<ContentException>(() => ContentManifest.Parse(Encoding.UTF8.GetBytes(json), "game/content.manifest"));
+
+        Assert.Equal("game/content.manifest: \"formats\" must be a string.", Assert.Single(exception.Problems));
+    }
+
+    [Fact]
+    public void The_cook_stamps_the_manifest_with_the_formats_it_wrote()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        string into = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "axe.json"), "{}");
+            new CookPipeline(BuiltInCookers.All, new CookOptions()).Cook([new FolderRoot(root)], new FolderStore(into));
+
+            var manifest = ContentManifest.Parse(File.ReadAllBytes(Path.Combine(into, ContentManifest.FileName)), "content.manifest");
+
+            Assert.Equal(ContentFormats.Current, manifest.Formats);
+            Assert.Matches(@"^model \d+, texture \d+, sky \d+, lut \d+, bake \d+, cooked texture \d+$", manifest.Formats);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(into, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Objects_that_are_not_a_list_name_the_file_and_the_fix()
     {
         string json = $$"""{ "version": 1, "target": "desktop", "assets": {}, "objects": "{{HashA}}" }""";

@@ -1,0 +1,10 @@
+{
+  "id": "rocks",
+  "model": "props/rock_moss_set_01/rock_moss_set_01_1k.gltf#a",
+  "scale": 0.4,
+  "spots": [
+    { "x": 1.4, "z": 1.2, "turn": 0.6 },
+    { "x": -1.6, "z": -0.4, "turn": 2.2 },
+    { "x": 0.7, "z": -1.6, "turn": 4.0 }
+  ]
+}

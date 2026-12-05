@@ -125,6 +125,9 @@ In a browser, content can fail to arrive.
 Then `Ready` fails with a `ContentException`, so `_loading.IsFaulted` is true, `content.Failed` says what failed, and `content.Retry()` tries again.
 See [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
 
+A loading screen can mount a [bundle](content.md#bundles) the same way, with `await content.Mount("bundles/winter")` before it names what's in it.
+A mount lands on a later tick even in a headless run, so a test ticks until the task is done.
+
 You don't need a loading screen.
 A model that's drawn before it's ready is waited for, so nothing pops in; the game just pauses on that frame.
 

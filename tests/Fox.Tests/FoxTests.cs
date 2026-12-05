@@ -22,6 +22,30 @@ public sealed class FoxTests
     }
 
     [Fact]
+    public void The_meadow_bundle_is_mounted_after_the_game_loads_and_plants_every_spot_its_records_name()
+    {
+        using var run = HeadlessGame.Create<FoxGame>(1);
+
+        Assert.Equal(0, run.Game.Meadow.Plants);
+        run.Ticks(10);
+
+        Assert.True(run.Game.Planted.IsCompletedSuccessfully, run.Game.Planted.Exception?.ToString());
+        // Six ferns, three rocks and three shrubs.
+        Assert.Equal(12, run.Game.Meadow.Plants);
+        int inside = 0;
+        foreach (var plant in run.World.Query<Model, Transform>())
+        {
+            // The plants grow inside the fox's four-metre path, and nothing else does but the ground.
+            if (plant.First.Value != ModelRef.Cube && plant.Second.Position.Length() < 3f)
+            {
+                inside++;
+            }
+        }
+
+        Assert.Equal(12, inside);
+    }
+
+    [Fact]
     public void Every_paw_that_kicks_up_dust_sounds_a_step()
     {
         using var run = HeadlessGame.Create<FoxGame>(1);

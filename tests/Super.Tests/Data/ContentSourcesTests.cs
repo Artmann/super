@@ -5,25 +5,8 @@ using Super.Testing;
 namespace Super.Tests;
 
 /// <summary>Objects come from the game's sources, in order, checked against their hash, and a game can wait for them.</summary>
-public sealed class ContentSourcesTests : IDisposable
+public sealed class ContentSourcesTests : TempFolders
 {
-    private readonly List<string> _folders = [];
-
-    public void Dispose()
-    {
-        foreach (string folder in _folders)
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
-
-    private string Temp()
-    {
-        string folder = Directory.CreateTempSubdirectory().FullName;
-        _folders.Add(folder);
-        return folder;
-    }
-
     private static string HashOf(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     /// <summary>Puts the bytes in the folder where a source looks for them, and gives their hash.</summary>
@@ -110,6 +93,23 @@ public sealed class ContentSourcesTests : IDisposable
 
         Assert.Equal(bytes, await arrivals.Fetch(HashOf(bytes)));
         Assert.Equal((1, 1, 0), (empty.Reads, first.Reads, second.Reads));
+    }
+
+    [Fact]
+    public async Task A_source_that_lists_what_it_holds_is_asked_only_for_those_objects()
+    {
+        byte[] crate = Encoding.UTF8.GetBytes("crate");
+        byte[] barrel = Encoding.UTF8.GetBytes("barrel");
+        var page = new Scripted(_ => null);
+        var bundle = new Scripted(hash => hash == HashOf(barrel) ? barrel : null);
+        var arrivals = new ObjectArrivals([page]);
+        arrivals.List(page, [HashOf(crate)]);
+        arrivals.Add(bundle, [HashOf(barrel)]);
+
+        Assert.Equal(barrel, await arrivals.Fetch(HashOf(barrel)));
+        await Assert.ThrowsAsync<ContentException>(() => arrivals.Fetch(HashOf(crate)));
+
+        Assert.Equal((1, 1), (page.Reads, bundle.Reads));
     }
 
     [Fact]

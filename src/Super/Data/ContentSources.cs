@@ -22,6 +22,12 @@ public interface IContentSource
     /// nothing. A failure here is only reported; the object has arrived.
     /// </summary>
     ValueTask Arrived(string hash, byte[] bytes, CancellationToken cancellation) => default;
+
+    /// <summary>
+    /// The bytes of the source's own <c>content.manifest</c>, or null when it has none, as a cache doesn't. A game reads
+    /// it when it mounts the source, with <c>content.Mount(...)</c>.
+    /// </summary>
+    ValueTask<byte[]?> Manifest(CancellationToken cancellation) => ValueTask.FromResult<byte[]?>(null);
 }
 
 /// <summary>
@@ -34,16 +40,10 @@ public sealed class FolderSource(string folder, bool keeps = false) : IContentSo
     /// <summary>The folder's full path.</summary>
     public string Folder { get; } = Path.GetFullPath(folder);
 
-    public async ValueTask<byte[]?> Read(string hash, CancellationToken cancellation)
-    {
-        string path = PathOf(hash);
-        if (!File.Exists(path))
-        {
-            return null;
-        }
+    public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation) => ReadFile(PathOf(hash), cancellation);
 
-        return await File.ReadAllBytesAsync(path, cancellation).ConfigureAwait(false);
-    }
+    public ValueTask<byte[]?> Manifest(CancellationToken cancellation) =>
+        ReadFile(Path.Combine(Folder, ContentManifest.FileName), cancellation);
 
     public async ValueTask Arrived(string hash, byte[] bytes, CancellationToken cancellation)
     {
@@ -68,6 +68,16 @@ public sealed class FolderSource(string folder, bool keeps = false) : IContentSo
     }
 
     private string PathOf(string hash) => Path.Combine(Folder, ContentManifest.ObjectPath(hash));
+
+    private static async ValueTask<byte[]?> ReadFile(string path, CancellationToken cancellation)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        return await File.ReadAllBytesAsync(path, cancellation).ConfigureAwait(false);
+    }
 }
 
 /// <summary>
@@ -96,14 +106,19 @@ public sealed class HttpSource : IContentSource
     /// <summary>Where the object with this hash is fetched from.</summary>
     public string AddressOf(string hash) => Address + ContentManifest.ObjectPath(hash);
 
-    public async ValueTask<byte[]?> Read(string hash, CancellationToken cancellation)
+    public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation) => Get(AddressOf(hash), cancellation);
+
+    /// <summary>Fetches <c>content.manifest</c> from the address.</summary>
+    public ValueTask<byte[]?> Manifest(CancellationToken cancellation) => Get(Address + ContentManifest.FileName, cancellation);
+
+    private static async ValueTask<byte[]?> Get(string address, CancellationToken cancellation)
     {
         if (OperatingSystem.IsBrowser())
         {
-            return await PageFetch.Bytes(AddressOf(hash), cancellation).ConfigureAwait(false);
+            return await PageFetch.Bytes(address, cancellation).ConfigureAwait(false);
         }
 
-        using var response = await Client.Value.GetAsync(AddressOf(hash), cancellation).ConfigureAwait(false);
+        using var response = await Client.Value.GetAsync(address, cancellation).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
@@ -111,7 +126,7 @@ public sealed class HttpSource : IContentSource
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new HttpRequestException($"{AddressOf(hash)} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+            throw new HttpRequestException($"{address} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
         }
 
         return await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);

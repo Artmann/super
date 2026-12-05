@@ -11,7 +11,7 @@ namespace Rendition;
 public sealed class SkyImageData
 {
     private const uint Magic = 0x594B5352; // "RSKY"
-    private const int Version = 1;
+    internal const int Version = 1;
 
     /// <summary>
     /// The six faces, in Vulkan's order (+X, -X, +Y, -Y, +Z, -Z), each <see cref="TextureFormat.Rgba16f"/> with a full

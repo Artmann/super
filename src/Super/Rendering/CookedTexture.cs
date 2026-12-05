@@ -20,7 +20,7 @@ internal sealed record CookedTexture(int Width, int Height, TextureKind Kind, bo
     // 2: the format and every level, so a texture can be cooked block-compressed with its mips. One more says it's
     // sampled nearest. Two more says the header goes on with the size of the image it was cooked from, which only a
     // texture scaled to whole blocks writes, so every other texture's bytes stay as they were.
-    private const int Version = 2;
+    internal const int Version = 2;
     private const int NearestVersion = 1;
     private const int SourceSizeVersion = 2;
     private const byte NearestFlag = 2;
