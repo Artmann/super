@@ -460,10 +460,11 @@ function start(exports) {
 }
 
 // Plays the ticks and renders until the picture settles, then posts the canvas as a PNG. The canvas is read in the same
-// task as the frames were rendered, before the browser shows it. A failure posts its message to the path instead.
-function takeShot(web, path, ticks) {
+// task as the frames were rendered, before the browser shows it: the shot's promise settles straight after its last
+// frame, and an await goes on in the same task. A failure posts its message to the path instead.
+async function takeShot(web, path, ticks) {
   try {
-    web.Shot(ticks);
+    await web.Shot(ticks);
   } catch (error) {
     fail(error);
     return;
@@ -523,6 +524,49 @@ const storage = {
       refuseStorage(error);
     }
   },
+};
+
+// Cooked objects the game fetches as it needs them, through HttpSource and BrowserCacheSource. A missing object is null,
+// so the game tries its next source; any other failure throws, and the game shows it as content that failed to load.
+// Cache Storage exists only on a secure page, so without it the cache simply has nothing.
+const contentFetch = {
+  fetchObject: async address => {
+    const response = await fetch(address);
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new Error(`${address} answered ${response.status} ${response.statusText}`);
+    }
+
+    return new Uint8Array(await response.arrayBuffer());
+  },
+  cachedObject: async (cache, key) => {
+    if (!('caches' in self)) {
+      return null;
+    }
+
+    try {
+      const response = await (await caches.open(cache)).match(key);
+      return response ? new Uint8Array(await response.arrayBuffer()) : null;
+    } catch (error) {
+      console.warn(`The browser's cache couldn't be read, so ${key} is fetched instead: ${error?.message ?? error}`);
+      return null;
+    }
+  },
+  // The view into .NET's memory lasts only for this call, so the bytes are copied before the cache is written.
+  keepObject: (cache, key, view) => {
+    if (!('caches' in self)) {
+      return;
+    }
+
+    const bytes = view.slice();
+    caches.open(cache)
+      .then(opened => opened.put(key, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })))
+      .catch(error => console.warn(`The browser wouldn't keep ${key}, so it is fetched again next time: ${error?.message ?? error}`));
+  },
+  copyObject: (array, view) => view.set(array),
 };
 
 // The cursor as the game asks: 0 the arrow, 1 hidden, 2 hidden and locked for looking around. A browser locks the
@@ -648,6 +692,7 @@ try {
       runtime.getAssemblyExports('Super').then(start).catch(fail);
     },
     ...storage,
+    ...contentFetch,
     cursor,
   });
 

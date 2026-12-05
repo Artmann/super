@@ -26,10 +26,11 @@ internal static class SharedPage
     /// <param name="LeadBundle">The lead's page, as the runtime made it.</param>
     /// <param name="Lead">The lead's name.</param>
     /// <param name="Name">The name of the example the page is for.</param>
-    /// <param name="Content">The example's published content, which holds only the manifest and the objects it names.</param>
+    /// <param name="Content">The example's content that goes in the page: the manifest, the data, the sounds and its page content.</param>
+    /// <param name="Served">The example's other objects, which are files beside the page that the game fetches.</param>
     /// <param name="Shaders">The example's web shaders.</param>
     /// <param name="Assembly">The example's assembly, trimmed.</param>
-    internal sealed record Source(string LeadBundle, string Lead, string Name, string Content, string Shaders, string Assembly);
+    internal sealed record Source(string LeadBundle, string Lead, string Name, string Content, string Served, string Shaders, string Assembly);
 
     /// <summary>
     /// Makes <paramref name="to"/> the example's page. Files are linked the way <see cref="PageMirror"/> links them, so
@@ -60,6 +61,7 @@ internal static class SharedPage
             files[Path.Combine("_framework", file.Name.Replace('/', Path.DirectorySeparatorChar))] = file.Path;
         }
 
+        AddServed(files, source.Served);
         var boot = BootConfig(Path.Combine(source.LeadBundle, bootPath), source, support);
         PageMirror.Place(files, to, [bootPath, configPath]);
         Write(Path.Combine(to, bootPath), boot);
@@ -135,11 +137,29 @@ internal static class SharedPage
         return support;
     }
 
-    /// <summary>Whether a file of the lead's page is the lead's alone: its assembly, its content and what lists them.</summary>
+    /// <summary>Puts the objects the game fetches under <c>content</c> beside the page.</summary>
+    private static void AddServed(Dictionary<string, string> files, string served)
+    {
+        if (!Directory.Exists(served))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(served, "*", SearchOption.AllDirectories))
+        {
+            files[Path.Combine("content", Path.GetRelativePath(served, file))] = file;
+        }
+    }
+
+    /// <summary>
+    /// Whether a file of the lead's page is the lead's alone: its assembly, its content in the page and served beside it,
+    /// and what lists them.
+    /// </summary>
     private static bool IsTheLeadsOwn(string relative, string lead)
     {
         var framework = "_framework" + Path.DirectorySeparatorChar;
         return relative == ".stamp"
+            || relative.StartsWith("content" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || relative == lead + ".runtimeconfig.json"
             || relative == framework + "dotnet.boot.js"
             || relative == framework + lead + ".wasm"

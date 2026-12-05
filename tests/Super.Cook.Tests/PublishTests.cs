@@ -90,4 +90,64 @@ public sealed class PublishTests : TempFolders
 
         Assert.Contains("has no content.manifest", exception.Message);
     }
+
+    [Fact]
+    public void A_split_publish_puts_data_sounds_and_page_content_in_the_page_and_serves_the_rest()
+    {
+        string cooked = Temp();
+        string page = Temp();
+        string served = Temp();
+        var store = new FolderStore(cooked);
+        string data = Put(store, "data");
+        string sound = Put(store, "sound");
+        string rig = Put(store, "rig");
+        string model = Put(store, "model");
+        string texture = Put(store, "texture");
+        store.Commit(new ContentManifest("web", new Dictionary<string, ManifestEntry>
+        {
+            ["levels/one.json"] = new(ContentKind.Data, data, 4),
+            ["sounds/hit.wav"] = new(ContentKind.Sound, sound, 5),
+            ["hero/hero.glb"] = new(ContentKind.Model, rig, 3),
+            ["props/crate.glb"] = new(ContentKind.Model, model, 5),
+        }, [texture]));
+
+        var result = ContentPublish.Copy(cooked, page, served, ["hero/*.glb"]);
+
+        Assert.Equal(new[] { data, sound, rig }.Order(StringComparer.Ordinal), ObjectsIn(page).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { model, texture }.Order(StringComparer.Ordinal), ObjectsIn(served).Order(StringComparer.Ordinal));
+        Assert.True(File.Exists(Path.Combine(page, ContentManifest.FileName)));
+        Assert.False(File.Exists(Path.Combine(served, ContentManifest.FileName)));
+        Assert.Equal(new PublishResult(3, 12, 0, 0, 2, 12), result);
+    }
+
+    [Fact]
+    public void A_split_publish_deletes_what_an_earlier_one_served_that_now_goes_in_the_page()
+    {
+        string cooked = Temp();
+        string page = Temp();
+        string served = Temp();
+        var store = new FolderStore(cooked);
+        string model = Put(store, "model");
+        store.Commit(new ContentManifest("web", new Dictionary<string, ManifestEntry> { ["hero.glb"] = new(ContentKind.Model, model, 5) }));
+        ContentPublish.Copy(cooked, page, served, []);
+
+        ContentPublish.Copy(cooked, page, served, ["hero.glb"]);
+
+        Assert.Equal([model], ObjectsIn(page));
+        Assert.Empty(ObjectsIn(served));
+    }
+
+    [Fact]
+    public void A_split_publish_refuses_page_content_that_names_no_asset()
+    {
+        string cooked = Temp();
+        var store = new FolderStore(cooked);
+        store.Commit(new ContentManifest("web", Assets(("a.json", Put(store, "a")))));
+
+        var exception = Assert.Throws<ContentException>(() => ContentPublish.Copy(cooked, Temp(), Temp(), ["hero/hero.glb"]));
+
+        Assert.Equal(
+            "The page content hero/hero.glb names no asset in the manifest. Asset names are paths under the content folder, such as fox/fox.glb.",
+            exception.Message);
+    }
 }

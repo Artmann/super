@@ -16,6 +16,8 @@
   <Import Project="..\..\src\Super.Build\Super.targets" />
   <ItemGroup>
     <SuperContent Include="..\..\assets" Only="cannonball/**" />
+    <!-- Its rig is read while the game loads, before anything could be fetched, so in a browser it goes in the page. -->
+    <SuperPageContent Include="cannonball/stuntman.fbx" />
   </ItemGroup>
 
 </Project>

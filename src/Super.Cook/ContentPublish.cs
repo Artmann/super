@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+
 namespace Super.Cook;
 
 /// <summary>What a publish copied, and what it left behind because the manifest doesn't name it.</summary>
@@ -5,7 +7,9 @@ namespace Super.Cook;
 /// <param name="Bytes">Their size together.</param>
 /// <param name="LeftOut">Objects in the cooked folder that no manifest entry names, such as those a cook keeps for a game still running.</param>
 /// <param name="LeftOutBytes">Their size together.</param>
-public sealed record PublishResult(int Objects, long Bytes, int LeftOut, long LeftOutBytes);
+/// <param name="Served">The objects put in the served folder of a split publish, which a game fetches as it needs them.</param>
+/// <param name="ServedBytes">Their size together.</param>
+public sealed record PublishResult(int Objects, long Bytes, int LeftOut, long LeftOutBytes, int Served = 0, long ServedBytes = 0);
 
 /// <summary>
 /// Copies a cooked content folder to where a published game reads it: the manifest and the objects it names, and nothing
@@ -21,6 +25,21 @@ public static class ContentPublish
     /// <exception cref="ContentException">The cooked folder has no manifest, or is missing an object it names.</exception>
     public static PublishResult Copy(string cooked, string output)
     {
+        return Copy(cooked, output, served: null, page: []);
+    }
+
+    /// <summary>
+    /// Publishes as <see cref="Copy(string, string)"/> does, but split in two when <paramref name="served"/> is given, as for
+    /// a browser: <paramref name="output"/>, which goes in the page, holds the manifest, the data, the sounds and the assets
+    /// <paramref name="page"/> names, and <paramref name="served"/> holds every other object, for a server to hand out as
+    /// the game asks. A name in <paramref name="page"/> can hold <c>*</c>, which matches anything, slashes too. Anything
+    /// else in either folder is deleted.
+    /// </summary>
+    /// <exception cref="ContentException">
+    /// The cooked folder has no manifest, or is missing an object it names, or a name in <paramref name="page"/> matches no asset.
+    /// </exception>
+    public static PublishResult Copy(string cooked, string output, string? served, IReadOnlyCollection<string> page)
+    {
         cooked = Path.GetFullPath(cooked);
         output = Path.GetFullPath(output);
         string manifestPath = Path.Combine(cooked, ContentManifest.FileName);
@@ -31,7 +50,53 @@ public static class ContentPublish
 
         var manifest = ContentManifest.Parse(File.ReadAllBytes(manifestPath), manifestPath);
         var hashes = manifest.AllObjects.ToHashSet(StringComparer.Ordinal);
-        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.Combine(output, ContentManifest.FileName) };
+        var inPage = served is null ? hashes : InPage(manifest, page);
+        var (objects, bytes) = Place(cooked, output, inPage, Path.Combine(output, ContentManifest.FileName));
+        File.Copy(manifestPath, Path.Combine(output, ContentManifest.FileName), overwrite: true);
+
+        var (servedObjects, servedBytes) = (0, 0L);
+        if (served is not null)
+        {
+            (servedObjects, servedBytes) = Place(cooked, Path.GetFullPath(served), hashes.Except(inPage).ToHashSet(StringComparer.Ordinal), null);
+        }
+
+        var (leftOut, leftOutBytes) = Unnamed(cooked, hashes);
+        return new PublishResult(objects, bytes, leftOut, leftOutBytes, servedObjects, servedBytes);
+    }
+
+    /// <summary>
+    /// The objects of the data and the sounds, which a game reads the moment it names them, and of the assets
+    /// <paramref name="page"/> names.
+    /// </summary>
+    private static HashSet<string> InPage(ContentManifest manifest, IReadOnlyCollection<string> page)
+    {
+        var unmatched = page.Where(pattern => !manifest.Assets.Keys.Any(name => Matches(pattern, name))).ToList();
+        if (unmatched.Count > 0)
+        {
+            throw new ContentException([.. unmatched.Select(pattern => $"The page content {pattern} names no asset in the manifest. Asset names are paths under the content folder, such as fox/fox.glb.")]);
+        }
+
+        return manifest.Assets
+            .Where(pair => pair.Value.Kind is ContentKind.Data or ContentKind.Sound || page.Any(pattern => Matches(pattern, pair.Key)))
+            .Select(pair => pair.Value.Hash)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static bool Matches(string pattern, string name) =>
+        FileSystemName.MatchesSimpleExpression(pattern.Replace('\\', '/'), name, ignoreCase: false);
+
+    /// <summary>
+    /// Makes <paramref name="output"/> hold the objects <paramref name="hashes"/> names, and <paramref name="alsoKeep"/>,
+    /// and nothing else. Returns how many objects and their size.
+    /// </summary>
+    private static (int Objects, long Bytes) Place(string cooked, string output, HashSet<string> hashes, string? alsoKeep)
+    {
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (alsoKeep is not null)
+        {
+            keep.Add(alsoKeep);
+        }
+
         long bytes = 0;
         foreach (string hash in hashes)
         {
@@ -47,11 +112,8 @@ public static class ContentPublish
         }
 
         Directory.CreateDirectory(output);
-        File.Copy(manifestPath, Path.Combine(output, ContentManifest.FileName), overwrite: true);
         DeleteAllBut(output, keep);
-
-        var (leftOut, leftOutBytes) = Unnamed(cooked, hashes);
-        return new PublishResult(hashes.Count, bytes, leftOut, leftOutBytes);
+        return (hashes.Count, bytes);
     }
 
     /// <summary>Puts the object at <paramref name="to"/> unless it's already there, and returns its size.</summary>

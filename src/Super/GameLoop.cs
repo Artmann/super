@@ -93,7 +93,12 @@ internal abstract class GameLoop
     /// </summary>
     internal LoopDraw DrawSteps => _draw;
 
-    public void Tick() => _tick.Run(Ui, new Vector2(ScreenWidth, ScreenHeight));
+    /// <summary>Plays a tick, after finishing the waits for content that are over, so their code runs before it.</summary>
+    public void Tick()
+    {
+        Content.Store.Waits.Settle();
+        _tick.Run(Ui, new Vector2(ScreenWidth, ScreenHeight));
+    }
 
     public void Draw(float blend) => _draw.Run(View, Ui, ScreenWidth, ScreenHeight, blend);
 }

@@ -16,7 +16,7 @@ public static class Program
                      [--cache-limit <size>] [--workers <n>] [--timings] [--verbose]
           super-cook file --content <dir> [--content <dir> ...] <name> <output path>
           super-cook cache [--cache <dir>] [--clear | --trim] [--cache-limit <size>]
-          super-cook publish <cooked dir> <out dir>
+          super-cook publish <cooked dir> <out dir> [--served <dir> [--page <names>]]
 
         --only cooks just the files of the --content before it that match the glob, such as props/**. Give it
         several times for several globs. The other files stay readable, so a model still finds its textures.
@@ -28,7 +28,9 @@ public static class Program
         cache prints where the cache is and how big each part of it is. --clear deletes it, and --trim
         deletes the least recently used files until it's under its limit.
         publish copies a cooked folder to where a published game reads it: the manifest and the objects it
-        names, as hard links where it can. Anything else in <out dir> is deleted.
+        names, as hard links where it can. Anything else in <out dir> is deleted. --served splits it for a
+        browser: <out dir> gets the manifest, the data, the sounds and the assets --page names (separated by ;, and * matches
+        anything), and the served dir every other object, which the game fetches as it needs them.
         """;
 
     /// <summary>What to print besides the problems and the totals.</summary>
@@ -159,7 +161,7 @@ public static class Program
         PublishResult result;
         try
         {
-            result = ContentPublish.Copy(arguments.Cooked, arguments.Output);
+            result = ContentPublish.Copy(arguments.Cooked, arguments.Output, arguments.Served, arguments.Page);
         }
         catch (Exception exception) when (exception is ContentException or IOException or UnauthorizedAccessException)
         {
@@ -170,6 +172,11 @@ public static class Program
         string leftOut = result.LeftOut == 0 ? ""
             : $" Left out {result.LeftOut} older {(result.LeftOut == 1 ? "object" : "objects")}, {CacheSize.Format(result.LeftOutBytes)}, that the manifest doesn't name.";
         Console.WriteLine($"Published {result.Objects} {(result.Objects == 1 ? "object" : "objects")}, {CacheSize.Format(result.Bytes)}, to {Path.GetFullPath(arguments.Output)}.{leftOut}");
+        if (arguments.Served is not null)
+        {
+            Console.WriteLine($"Served {result.Served} {(result.Served == 1 ? "object" : "objects")}, {CacheSize.Format(result.ServedBytes)}, from {Path.GetFullPath(arguments.Served)}.");
+        }
+
         return 0;
     }
 

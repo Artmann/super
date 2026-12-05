@@ -355,6 +355,16 @@ super-cook publish bin/Release/net10.0/content publish/content
 Anything else in the output folder is deleted, so give it a folder of its own.
 `dotnet publish` runs it for you.
 
+```
+super-cook publish bin/Release/net10.0/content page/content --served served --page "fox/fox.glb;hero/*.fbx"
+```
+
+`--served dir` splits the publish for a browser, which fetches content as the game needs it.
+The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`.
+`--page` takes names split by semicolons, and `*` matches anything, so `hero/*` is every asset under `hero`.
+A `--page` name that matches no asset fails the publish.
+A browser publish runs it for you, with the project's `SuperPageContent` items as `--page`; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
 ### In the build
 
 `dotnet build` cooks a game's content.
