@@ -345,6 +345,16 @@ dotnet run --project tools/Super.Cook.Tool -- file --content assets fox/fox.glb 
 A model is written with its textures inside, so the file stands alone.
 It fails when nothing cooked has that name, and lists the parts when the name was cooked in parts.
 
+### Publishing a cooked folder
+
+```
+super-cook publish bin/Release/net10.0/content publish/content
+```
+
+`super-cook publish cooked output` copies the manifest of a cooked folder and the objects it names, as hard links where the drive allows, and says how much it left out.
+Anything else in the output folder is deleted, so give it a folder of its own.
+`dotnet publish` runs it for you.
+
 ### In the build
 
 `dotnet build` cooks a game's content.

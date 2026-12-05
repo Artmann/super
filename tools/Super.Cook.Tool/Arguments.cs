@@ -254,3 +254,31 @@ internal sealed class CacheArguments
         return parsed;
     }
 }
+
+/// <summary>The options of <c>super-cook publish</c>: the cooked folder, then the folder to publish it to.</summary>
+internal sealed class PublishArguments
+{
+    private static readonly Dictionary<string, Action<PublishArguments>> Flags = new(StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, Action<PublishArguments, string>> Options = new(StringComparer.Ordinal);
+
+    private readonly List<string> _positional = [];
+
+    /// <summary>The cooked content folder, as a build leaves it in bin.</summary>
+    public string Cooked => _positional[0];
+
+    /// <summary>The folder to publish it to. Anything else in it is deleted.</summary>
+    public string Output => _positional[1];
+
+    /// <exception cref="UsageException">An option is unknown, or a folder is missing.</exception>
+    public static PublishArguments Parse(string[] args)
+    {
+        var parsed = Arguments.Parse(args, new PublishArguments(), Flags, Options, (into, value) => into._positional.Add(value));
+        if (parsed._positional.Count != 2)
+        {
+            throw new UsageException("publish needs the cooked content folder and the folder to publish it to.");
+        }
+
+        return parsed;
+    }
+}

@@ -70,6 +70,9 @@ The manifest lists every name with its kind, hash and size, and the shared objec
 After writing the manifest, `FolderStore.Commit` deletes the objects kept by neither the new manifest nor the one it replaced.
 A running game may have read the old manifest and still be loading from it, so an object outlives its last name by one commit.
 An object that can't be deleted yet, because something has it open, is left for the next commit.
+So a cooked folder in `bin` can hold objects no name points to, and a publish goes through `ContentPublish.Copy` (`super-cook publish`), which copies the manifest and only what it names.
+It keeps an object already in the output, since its name is the hash of its bytes, and deletes everything else there.
+DungeonCrawler's desktop folder held 209 such objects, 185 MB of 837 MB, which shipped before.
 
 A name is the path from its root with forward slashes and the extension, and parts are `name#part`, which is a split made at cook time.
 The names of the meshes inside a model are a different thing; see [Models](#models).
@@ -430,6 +433,8 @@ The target touches `super-cook.done` only after a cook that exited with 0 and pr
 The last is for the cache: a cook sets the time on the cache files it uses and trimming deletes the least recently used, so a game that never cooked would let its files go.
 The two property names are set inside `_SuperCookSetup` because `IntermediateOutputPath` isn't set yet when `Super.targets` is read.
 `CookSkipTests` runs the target with the real tool.
+
+`SuperPublishContent` runs `super-cook publish` after `Publish`, from the cooked folder to the publish folder's `content`, and `PublishContentTests` publishes a small game twice to check that the object the first cook made stays behind.
 
 A game published with a runtime gets `PublishReadyToRun`, unless it sets it itself, so the shipped program doesn't compile the engine's code just in time as it starts.
 
