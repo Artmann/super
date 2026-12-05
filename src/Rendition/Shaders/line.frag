@@ -34,5 +34,7 @@ void main()
     float shown = scene > mine + slack ? hidden : 1.0;
 
     float alpha = color.a * coverage * shown;
-    outColor = vec4(pow(color.rgb, vec3(2.2)) * alpha, alpha);
+    // The exact sRGB curve, as overlay.frag decodes, so a dark line isn't darkened.
+    vec3 linear = mix(color.rgb / 12.92, pow((color.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, color.rgb));
+    outColor = vec4(linear * alpha, alpha);
 }

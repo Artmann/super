@@ -161,6 +161,7 @@ fully with `OnTop`. A little slack (0.4% of the depth with perspective, about 2 
 orthographic) keeps a line drawn along a surface, and the half-pixel jitter TAA left in the
 depth, from flickering behind it. Colours are sRGB as written and turned linear in the shader,
 then blended premultiplied like the overlay.
+The overlay, lines and grid overlays decode with the exact sRGB curve, the inverse of what the sRGB target writes, so a colour comes back as the same bytes; a 2.2 power would darken the darkest greys by several levels.
 
 ### Grid overlays
 

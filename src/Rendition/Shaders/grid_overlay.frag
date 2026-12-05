@@ -94,9 +94,14 @@ float stroke(float distance, float width, float pixel) {
     return width > 0.0 ? 1.0 - smoothstep(width - pixel * 0.5, width + pixel * 0.5, distance) : 0.0;
 }
 
+// The exact sRGB curve, as overlay.frag decodes, so a dark cell colour isn't darkened.
+vec3 fromSrgb(vec3 value) {
+    return mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)), step(0.04045, value));
+}
+
 vec4 premultiplied(vec4 color, float coverage) {
     float alpha = color.a * coverage;
-    return vec4(pow(color.rgb, vec3(2.2)) * alpha, alpha);
+    return vec4(fromSrgb(color.rgb) * alpha, alpha);
 }
 
 vec4 over(vec4 top, vec4 under) {

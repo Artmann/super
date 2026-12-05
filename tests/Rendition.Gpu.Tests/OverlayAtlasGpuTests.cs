@@ -139,6 +139,28 @@ public sealed class OverlayAtlasGpuTests(GpuFixture gpu, ITestOutputHelper outpu
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // A box's colour is sRGB, and the window stores sRGB, so the pixel is the colour asked for. Dark greys show it
+    // best: a 2.2 power curve in place of the sRGB one darkens 24 to 17 and 9 to 2.
+    [Theory]
+    [InlineData(9)]
+    [InlineData(24)]
+    [InlineData(39)]
+    [InlineData(128)]
+    public void A_box_shows_exactly_the_srgb_colour_it_asks_for(int level)
+    {
+        int errors = gpu.ValidationErrors;
+        gpu.Renderer.Assets.SetOverlayAtlas(Atlas(8, solid: true));
+        var view = View(box: false);
+        var color = new Vector4(level / 255f, level / 255f, level / 255f, 1f);
+        OverlayQuad[] box = [new OverlayQuad { Position = Vector2.Zero, Size = new Vector2(4096f), UvMax = Vector2.One, Color = color }];
+        view.Extras.Overlay = box;
+
+        var middle = TestPixels.Around(TestSky.Capture(gpu, view, [], 1, out _wide), _wide, 0.5f, 0.5f);
+        output.WriteLine($"Asked for {level}, drawn {TestPixels.Show(middle)}.");
+        TestPixels.AssertNear(new Vector3(level), middle, 1f, $"a box of grey {level}");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // Every way the renderer waits for the GPU: the whole device, or a copy submitted and waited on its own.
     private int Waits() => gpu.Context.Waits.WaitIdleCount + gpu.Context.Waits.SubmitAndWaitCount;
 

@@ -44,9 +44,11 @@ const int Radial = 2;
 
 const float Tau = 6.28318530718;
 
+// The exact sRGB curve, the inverse of what the sRGB target writes, so a colour comes back as asked for.
+// A 2.2 power is close in the middle but darkens the darkest greys by several levels.
 vec3 toLinear(vec3 value)
 {
-    return pow(value, vec3(2.2));
+    return mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)), step(0.04045, value));
 }
 
 // How far a point is from the edge of a rectangle whose corners are rounded by
