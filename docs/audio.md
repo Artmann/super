@@ -116,8 +116,12 @@ The interface's own clicks play on the `Interface` channel too; see [Sounds](int
 | `near` | Full volume up to this many metres, 0 or more | 2 |
 | `far` | Silent from this many metres, beyond `near` | 50 |
 | `doppler` | How much the pitch follows the [Doppler effect](#doppler), 0 or more. 1 is as in air | 1 |
+| `pitch` | The pitch to play at, above 0. 2 is an octave up and plays twice as fast; `pitchVariation` varies around it | 1 |
 
 A value outside these limits, or an `at` that isn't a finite position, throws `ArgumentOutOfRangeException` naming the argument.
+
+An exact `pitch` plays a clip as a note, such as stepping up a scale on quick repeats.
+1.5 is a fifth up, and 2 to the power of n/12 is n semitones.
 
 Pitch variation comes from audio's own random stream, never the game's `GameRandom`, so playing sounds can't change how a seed plays out.
 

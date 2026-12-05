@@ -80,6 +80,10 @@ public sealed class Audio
     /// </summary>
     /// <param name="pitchVariation">How far the pitch may move up or down, from 0 up to 1. 0.05 is ±5%.</param>
     /// <param name="doppler">How much a placed sound's pitch follows the Doppler effect: 0 not at all, 1 as in air.</param>
+    /// <param name="pitch">
+    /// The pitch to play at, above 0: 2 is an octave up and runs twice as fast, 0.5 an octave down. Any
+    /// <paramref name="pitchVariation"/> varies around it.
+    /// </param>
     public void Play(
         SoundRef clip,
         Vector3? at = null,
@@ -88,9 +92,15 @@ public sealed class Audio
         float pitchVariation = 0,
         float near = 2,
         float far = 50,
-        float doppler = 1)
+        float doppler = 1,
+        float pitch = 1)
     {
         AudioChecks.CheckVolume(volume, nameof(volume));
+        if (!(pitch > 0) || !float.IsFinite(pitch))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "pitch must be a number above zero.");
+        }
+
         AudioChecks.CheckDoppler(doppler, nameof(doppler));
         if (!(pitchVariation >= 0 && pitchVariation < 1))
         {
@@ -106,7 +116,7 @@ public sealed class Audio
             Clip = _content.Sounds.ClipOf(clip),
             Channel = on,
             Volume = volume,
-            Pitch = pitchVariation > 0 ? 1 + _pitch.Between(-pitchVariation, pitchVariation) : 1,
+            Pitch = pitchVariation > 0 ? pitch * (1 + _pitch.Between(-pitchVariation, pitchVariation)) : pitch,
             Position = at,
             Near = near,
             Far = far,

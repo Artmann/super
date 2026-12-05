@@ -249,6 +249,59 @@ public class AudioTests
     }
 
     [Fact]
+    public void PitchSetsHowFastAPlayRuns()
+    {
+        var plan = new Plan();
+        using var run = Start(plan);
+
+        Once(run, plan, (audio, content, _) =>
+        {
+            audio.Play(content.Sounds.Sound("bang.wav"), pitch: 2);
+            audio.Play(content.Sounds.Sound("a.wav"), pitch: 0.5f);
+        });
+        run.Ticks(30);
+
+        // A second of ticks plays two seconds of the clip an octave up, and half a second an octave down.
+        Assert.Equal(2.0, Find(run, "bang.wav").Seconds, 0.02);
+        Assert.Equal(0.5, Find(run, "a.wav").Seconds, 0.02);
+    }
+
+    [Fact]
+    public void PitchVariationVariesAroundThePitch()
+    {
+        var plan = new Plan();
+        using var run = Start(plan);
+
+        Once(run, plan, (audio, content, _) =>
+        {
+            audio.Play(content.Sounds.Sound("bang.wav"), pitchVariation: 0.1f, pitch: 2);
+            audio.Play(content.Sounds.Sound("bang.wav"), pitchVariation: 0.1f, pitch: 2);
+        });
+        run.Ticks(30);
+
+        double[] seconds = run.Sounds.Select(sound => sound.Seconds).ToArray();
+        Assert.Equal(2, seconds.Length);
+        Assert.NotEqual(seconds[0], seconds[1]);
+        Assert.All(seconds, played => Assert.InRange(played, 1.8, 2.2));
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void PitchNotAboveZeroExplains(float pitch)
+    {
+        var content = new Content(Files());
+        var audio = new AudioService(content, seed: 1);
+
+        var problem = Assert.Throws<ArgumentOutOfRangeException>(() => audio.Play(content.Sounds.Sound("click.wav"), pitch: pitch));
+
+        Assert.Equal("pitch", problem.ParamName);
+        Assert.Contains("above zero", problem.Message);
+    }
+
+    [Fact]
     public void PitchVariationIsTheSameWhateverTheGameSeed()
     {
         double[] Played(int seed)
