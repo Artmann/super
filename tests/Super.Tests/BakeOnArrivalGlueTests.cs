@@ -21,6 +21,10 @@ public sealed class BakeOnArrivalGlueTests : IDisposable
     private static readonly Vector3 InRoom = new(20.5f, 1f, 0f);
     private static readonly Vector3 InCellar = new(40.5f, 1f, 0f);
 
+    // How long to wait for the thread pool to keep a bake. Only an upper bound: a busy CI runner can starve the pool
+    // for seconds, which made 5 s fail now and then, and a passing test never waits this long.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "bake-glue-tests-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -87,13 +91,13 @@ public sealed class BakeOnArrivalGlueTests : IDisposable
         const string file = "lighting/room/00000000000000ab.lightbake";
 
         saver.Done(new BakeDone(file, "room", default, BakeQuality.Preview, Bake(BakeQuality.Preview)));
-        Assert.True(saver.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(saver.Wait(Patience), $"the Preview bake wasn't kept within {Patience.TotalSeconds} s");
         written.ForgetIn(store);
         store.TakeForgotten();
         Assert.Equal(BakeQuality.Preview, store.SavedQuality(file));
 
         saver.Done(new BakeDone(file, "room", default, BakeQuality.Final, Bake(BakeQuality.Final)));
-        Assert.True(saver.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(saver.Wait(Patience), $"the Final bake wasn't kept within {Patience.TotalSeconds} s");
 
         // Until the render thread forgets it, the store keeps the header it read.
         Assert.Equal(BakeQuality.Preview, store.SavedQuality(file));
