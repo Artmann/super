@@ -259,20 +259,33 @@ public sealed class ContentMountTests : TempFolders
     [Fact]
     public async Task A_cancelled_mount_adds_nothing()
     {
-        var (content, _) = Game();
-        string bundle = Cooked(("items/sword.json", """{ "id": "sword", "power": 7 }"""));
+        var (content, items) = Game();
+        var source = new ManifestOnTheWay();
         using var cancellation = new CancellationTokenSource();
-        var mount = content.Mount(bundle, cancellation.Token);
+        var mount = content.Mount(source, cancellation.Token);
 
+        await source.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
         cancellation.Cancel();
         await WhenReady(content, mount);
 
         Assert.True(mount.IsCanceled);
-        Assert.Null(content.Store.Files.KindOf("items/sword.json"));
+        Assert.Single(items);
+        Assert.Null(((CookedFolder)content.Store.Files).Objects.Arrivals);
+    }
 
-        // The fetch the mount started goes on reading the bundle's folder, so it must end before the folder is deleted.
-        var sword = ContentManifest.Parse(File.ReadAllBytes(Bundle(bundle)), "bundle").Assets["items/sword.json"];
-        await ((CookedFolder)content.Store.Files).Objects.Fetch([sword.Hash]);
+    /// <summary>A source whose manifest is on its way until the ask is cancelled. It reads no files, so nothing is left open.</summary>
+    private sealed class ManifestOnTheWay : IContentSource
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<byte[]?> Manifest(CancellationToken cancellation)
+        {
+            Asked.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellation);
+            return null;
+        }
+
+        public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation) => ValueTask.FromResult<byte[]?>(null);
     }
 
     [Fact]
