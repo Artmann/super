@@ -88,12 +88,14 @@ pictures.
 While working, run the fast tests, which take about 17 seconds:
 
 ```
-dotnet test Super.slnx -c Release --filter "Speed!=Slow&Needs!=GPU"
+dotnet test Super.slnx -c Release --filter "Speed!=Slow&Needs!=GPU&Needs!=Assets"
 ```
 
 Or run only the project you touched, such as `dotnet test tests/Super.Tests -c Release`.
-Before committing, run everything CI runs with `--filter "Needs!=GPU"`, and for rendering
+Before committing, run everything CI runs with `--filter "Needs!=GPU&Needs!=Assets"`, and for rendering
 work the GPU tests too, with `dotnet test tests/Rendition.Gpu.Tests -c Release`.
+Tests marked `[Trait("Needs", "Assets")]`, such as Fox's and Cannonball's, need models that aren't in git.
+Run them once you have downloaded those into `assets/` (see `assets/README.md`).
 
 Mark a test `[Trait("Speed", "Slow")]` when it takes more than about half a second on its own.
 
