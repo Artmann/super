@@ -84,6 +84,7 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
         }
 
         var built = Path.Combine(Builds, "bin", example.Name, "release_browser-wasm");
+        var content = Path.Combine(Builds, "obj", example.Name, "release_browser-wasm", "super-content");
         var assembly = Path.Combine(Builds, "shared-trim", "linked", example.Name + ".dll");
         if (runtimes.Lead(example, full) is not { } lead)
         {
@@ -99,7 +100,7 @@ internal sealed partial class Publisher(string root, string gallery, WebExamples
 
         try
         {
-            SharedPage.Compose(new SharedPage.Source(Bundle(lead), lead.Name, example.Name, built, assembly), page);
+            SharedPage.Compose(new SharedPage.Source(Bundle(lead), lead.Name, example.Name, content, Path.Combine(built, "shaders", "web"), assembly), page);
         }
         catch (Exception e) when (e is InvalidOperationException or IOException)
         {

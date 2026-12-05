@@ -117,14 +117,23 @@ public sealed class CookSkipTests : IDisposable
 
     private string Build()
     {
+        return Dotnet(folder.FullName, "msbuild", "Game.csproj", "-t:SuperCook", "-nologo", "-v:n").Output;
+    }
+
+    /// <summary>
+    /// Runs dotnet in a test game's folder, with the cook's cache in its <c>cache</c> folder, and returns its exit code
+    /// and everything it printed.
+    /// </summary>
+    internal static (int ExitCode, string Output) Dotnet(string game, params string[] arguments)
+    {
         var start = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = folder.FullName,
+            WorkingDirectory = game,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
 
-        foreach (var argument in new[] { "msbuild", "Game.csproj", "-t:SuperCook", "-nologo", "-v:n" })
+        foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
@@ -132,7 +141,7 @@ public sealed class CookSkipTests : IDisposable
         // A build node left running would hold the output's pipe open, and the cook mustn't touch the real cache.
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
-        start.Environment["SUPER_CACHE"] = Game("cache");
+        start.Environment["SUPER_CACHE"] = Path.Combine(game, "cache");
         start.Environment.Remove("SUPER_COOK_TIMINGS");
         start.Environment.Remove("SUPER_COOK_VERBOSE");
 
@@ -141,7 +150,7 @@ public sealed class CookSkipTests : IDisposable
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
 
-        return output + errors.Result;
+        return (process.ExitCode, output + errors.Result);
     }
 
     private string Game(params string[] parts)
@@ -150,7 +159,7 @@ public sealed class CookSkipTests : IDisposable
     }
 
     /// <summary>The cook tool as this build made it, in the same configuration as these tests.</summary>
-    private static string CookTool()
+    internal static string CookTool()
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var tool = Path.Combine(ProjectGraphTests.RepositoryRoot(), "tools", "Super.Cook.Tool", "bin", configuration, "net10.0", "super-cook.dll");

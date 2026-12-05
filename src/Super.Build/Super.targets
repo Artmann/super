@@ -160,11 +160,20 @@
     <Message Importance="High" Text="$(MSBuildProjectName) -> $(PublishDir) (serve this folder; see docs/web.md)" />
   </Target>
 
-  <!-- Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. -->
-  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+  <!--
+    Read when the bundle is made rather than when the project loads, so the cook that just ran is in it. The content
+    is published first, to a folder of its own, so only the manifest and the objects it names go in.
+  -->
+  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" DependsOnTargets="_SuperCookSetup" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <PropertyGroup>
+      <_SuperPublishedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-content'))</_SuperPublishedContent>
+    </PropertyGroup>
+    <!-- A game with no content left has none in its bundle, and not what an earlier publish left. -->
+    <RemoveDir Condition="!Exists('$(_SuperCookOut)content\content.manifest')" Directories="$(_SuperPublishedContent)" />
+    <Exec Condition="Exists('$(_SuperCookOut)content\content.manifest')" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$(_SuperPublishedContent.TrimEnd('\').TrimEnd('/'))&quot;" />
     <ItemGroup>
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
-      <_SuperContentFile Include="$(OutDir)content\**" />
+      <_SuperContentFile Include="$(_SuperPublishedContent)**" />
       <WasmFilesToIncludeInFileSystem Include="@(_SuperContentFile)" TargetPath="content\%(_SuperContentFile.RecursiveDir)%(_SuperContentFile.Filename)%(_SuperContentFile.Extension)" />
       <!-- The web shaders, which _SuperLeaveOutDesktopFiles took out of publish with the Vulkan ones. -->
       <_SuperWebShader Include="$(OutDir)shaders\web\**" />
@@ -375,15 +384,13 @@
            Condition="'@(_SuperRoot)' != '' and '$(_SuperCookExit)' == '0' and !$(_SuperCookOutput.Contains(' SUPER'))" />
   </Target>
 
-  <!-- Publishes the cooked content beside the program. content.dev.json is outside it, so it's never published. -->
-  <Target Name="SuperPublishContent" AfterTargets="Publish" Condition="Exists('$(OutDir)content') and '$(RuntimeIdentifier)' != 'browser-wasm'">
-    <ItemGroup>
-      <_SuperCooked Include="$(OutDir)content\**" />
-    </ItemGroup>
-
-    <!-- Objects from an earlier publish that the manifest no longer names would only take up space. -->
-    <RemoveDir Directories="$(PublishDir)content" />
-    <Copy SourceFiles="@(_SuperCooked)" DestinationFiles="@(_SuperCooked->'$(PublishDir)content\%(RecursiveDir)%(Filename)%(Extension)')" />
+  <!--
+    Publishes the cooked content beside the program: the manifest and the objects it names, and nothing else. A cook
+    keeps the objects of the manifest before for a game still running, and objects from an earlier publish would only
+    take up space. content.dev.json is outside the folder, so it's never published.
+  -->
+  <Target Name="SuperPublishContent" AfterTargets="Publish" DependsOnTargets="_SuperCookSetup" Condition="Exists('$(OutDir)content\content.manifest') and '$(RuntimeIdentifier)' != 'browser-wasm'">
+    <Exec Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))content&quot;" />
   </Target>
 
 </Project>

@@ -435,7 +435,9 @@ Built-in shapes and cooked models need no flag.
 
 ## Shipping
 
-`dotnet publish` copies the cooked `content` folder beside the program and leaves `content.dev.json` out.
+`dotnet publish` puts the cooked `content` folder beside the program and leaves `content.dev.json` out.
+It copies the manifest and the objects it names, and nothing else.
+A cook keeps the objects of the content it replaced for a game still running from `bin`, and those don't ship.
 That file is how a game knows it runs from source, so there's nothing to add to the project for shipping.
 
 ## In tests

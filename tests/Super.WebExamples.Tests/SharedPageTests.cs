@@ -40,8 +40,8 @@ public sealed class SharedPageTests : IDisposable
         folder.Write("lead/_framework/Cove.wasm", "cove code");
         folder.Write("lead/_framework/Super.wasm", "engine");
         folder.Write("lead/_framework/supportFiles/0_shell", "shell");
-        folder.Write("built/content/anvil/iron", "iron");
-        folder.Write("built/content/tongs/iron", "bent iron");
+        folder.Write("published/anvil/iron", "iron");
+        folder.Write("published/tongs/iron", "bent iron");
         folder.Write("built/shaders/web/glow.wgsl", "glow");
         folder.Write("built/Anvil.pdb", "not part of the page");
         folder.Write("linked/Anvil.dll", "anvil code");
@@ -107,7 +107,7 @@ public sealed class SharedPageTests : IDisposable
         var first = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
         Compose();
         var again = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
-        folder.Write("built/content/anvil/iron", "rust");
+        folder.Write("published/anvil/iron", "rust");
         Compose();
         var changed = (string?)Config(Read("_framework/dotnet.boot.js"))["resources"]!["hash"];
 
@@ -167,7 +167,8 @@ public sealed class SharedPageTests : IDisposable
                 Path.Combine(folder.Path, "lead"),
                 "Cove",
                 "Anvil",
-                Path.Combine(folder.Path, "built"),
+                Path.Combine(folder.Path, "published"),
+                Path.Combine(folder.Path, "built", "shaders", "web"),
                 Path.Combine(folder.Path, "linked", "Anvil.dll")),
             page);
     }

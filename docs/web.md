@@ -23,6 +23,7 @@ dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 The folder holds everything a web server needs and nothing else.
 `index.html`, `loader.js`, `gpu.js`, `audio.js`, `audio-worklet.js` and `style.css` are the page, and `_framework` holds the runtime, the game's code and its cooked content.
 The content goes into the bundle, so the game reads `content/` as it always does.
+Only the manifest and the objects it names go in, not the older objects a cook keeps for a game still running.
 
 A Release publish compiles the game ahead of time (AOT) to WebAssembly, which makes frames faster but takes a few minutes.
 For a quicker build while you work, turn it off:
