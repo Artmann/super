@@ -89,12 +89,33 @@ public sealed class ViewSurroundings
     /// </summary>
     public void ReflectionPlane(float height)
     {
+        CheckPlaneHeight(height);
+        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height);
+    }
+
+    /// <summary>
+    /// Captures only opaque materials marked <see cref="SurfaceFeatures.ReflectionSource"/> into a planar reflection
+    /// for custom transparent shaders. The texture keeps the viewport aspect ratio and is refreshed whenever the
+    /// camera moves or zooms. Call each frame the capture is needed. This takes over from the standard mirror.
+    /// </summary>
+    public void CaptureReflectionSources(float height, int textureHeight, int refreshInterval = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(textureHeight, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(refreshInterval, 1);
+        CheckPlaneHeight(height);
+        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height)
+        {
+            SourceCaptureHeight = textureHeight,
+            RefreshInterval = refreshInterval,
+        };
+    }
+
+    private static void CheckPlaneHeight(float height)
+    {
         if (!float.IsFinite(height))
         {
             throw new ArgumentOutOfRangeException(nameof(height), height, "The reflection plane's height must be a number of metres.");
         }
-
-        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height);
     }
 
     /// <summary>

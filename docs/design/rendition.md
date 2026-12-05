@@ -599,7 +599,7 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
   cleared once so the tonemap adds nothing. See [Lens flare](post-processing.md#lens-flare).
 - `Paint` (bit 48) makes `PaintConstants.For` return null, as an amount of 0 or a debug view does,
   so `PaintPass.Record` records nothing. See [Paint](post-processing.md#paint).
-- `PlanarReflections` (bit 53) makes `PlanarStage.PlaneHeight` null, so the frame has no mirror:
+- `PlanarReflections` (bit 53) makes `PlanarStage.Plane` null, so the frame has no mirror:
   `PlanarStage.Record` draws nothing and `frame.mirrorPlane.y` is 0, which the lighting reads as
   off. See [Planar reflections](lighting.md#planar-reflections).
 - `Culling` (bit 27) makes `DetailView.CanSee` true for every ball, for the camera, the

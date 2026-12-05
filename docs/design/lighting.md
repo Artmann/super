@@ -561,7 +561,7 @@ A screenshot renders one more frame per probe after the light probes settle, sin
 A planar reflection is a true mirror image for flat surfaces such as water and wet floors.
 `PlanarStage` (`src/Rendition/PlanarStage.cs`) draws the scene a second time from the camera mirrored in one level plane.
 The lighting pass lays that picture over the traced reflection on surfaces that lie in the plane.
-`PlanarStage.PlaneHeight` picks the plane: `FrameExtras.ReflectionPlane` when the frame has one, else the puddles' level while `RenderEffects.Puddles` is on, and none at all with `RenderEffects.PlanarReflections` off.
+`PlanarStage.Plane` picks the plane: `FrameExtras.ReflectionPlane` when the frame has one, else the puddles' level while `RenderEffects.Puddles` is on, and none at all with `RenderEffects.PlanarReflections` off.
 Super fills `FrameExtras.ReflectionPlane` from `view.Surroundings.ReflectionPlane`, which the newest `MirrorPlane` component sets.
 
 #### The mirrored camera
@@ -588,6 +588,15 @@ Layer 0 takes the colour with a coverage of 1, and layer 1 how high the surface 
 The mirror's set (set 2) holds the light probes' atlases, the sun's cascades and the environment's irradiance, made as a layer group by `LitCaptureGroup`, which `ReflectionCapturePass` shares.
 `GpuTimer` reports it as "Planar reflection", after "Reflection probes".
 While no frame wants a mirror, `KeepTargets` shrinks the picture to one texel, and each change of size waits for the GPU once.
+
+#### The reflection-source capture
+
+A `ReflectionPlane` with a `SourceCaptureHeight` asks for a capture for custom transparent shaders in place of the standard mirror.
+`MirrorTargets` is then that many pixels high, as wide as the viewport's aspect ratio makes it, with one mip.
+`FrameDrawPicker.KeepReflectionSources` keeps only the mirror's draws whose material has `MaterialFlags.ReflectionSource`.
+`PlanarStage.Prepare` redraws it when the mirrored view changes, and otherwise every `RefreshInterval` frames; between them the picture keeps the last capture, which still lines up because the view hasn't moved.
+`PlanarStage.Write` sets `frame.mirrorPlane.y` to -1, so the lighting pass leaves it out and `transparentPlanarReflection` reads it, at set 2 binding 7.
+When the plane goes away, the capture's targets are kept, so panning water out of view and back doesn't wait for the GPU.
 
 #### Reading the mirror
 

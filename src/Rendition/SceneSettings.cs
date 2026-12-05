@@ -8,7 +8,14 @@ namespace Rendition;
 /// height and roughness, in place of the screen-space reflections and the reflection probes. See "Planar reflections"
 /// in docs/rendering.md.
 /// </summary>
-public readonly record struct ReflectionPlane(float Height);
+public readonly record struct ReflectionPlane(float Height)
+{
+    /// <summary>Capture height for custom transparent shaders. Zero uses the standard full-scene mirror.</summary>
+    public int SourceCaptureHeight { get; init; }
+
+    /// <summary>Frames between captures while the reflected view is still. Motion always refreshes it.</summary>
+    public int RefreshInterval { get; init; }
+}
 
 /// <summary>
 /// Standing water on surfaces whose material has <see cref="MaterialFlags.Puddles"/>. <see cref="Level"/> is the
