@@ -145,6 +145,9 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 `FolderSource` reads a folder laid out as `objects/ab/abcd…`, and with `keeps: true` keeps what arrives from the others.
 A class of your own can be a source by implementing `IContentSource`.
 
+A [bundle](content.md#bundles) the game cooks with `SuperBundle` items is published beside the page, in `bundles/<name>`, and `content.Mount("bundles/<name>")` fetches it from there.
+None of a bundle's objects are in the page, so its JSON and sounds arrive when it's mounted, and the rest as the game loads it.
+
 On the desktop the content is beside the program and nothing is fetched.
 A desktop game with sources of its own waits for an object as it reads it, so it reads as it does from the folder.
 

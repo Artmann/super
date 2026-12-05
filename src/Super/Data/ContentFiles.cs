@@ -74,7 +74,6 @@ public sealed class CookedFolder : IContentFiles
 
     private readonly string _folder;
     private readonly Lazy<DevSettings?> _dev;
-    private volatile ContentManifest _manifest = ContentManifest.Empty;
 
     /// <summary>
     /// Reads the folder, and fetches the objects it doesn't hold from <paramref name="sources"/>, in order. Without
@@ -95,12 +94,24 @@ public sealed class CookedFolder : IContentFiles
     /// </summary>
     public static CookedFolder BesideProgram(IReadOnlyList<IContentSource>? sources = null)
     {
-        IReadOnlyList<IContentSource> defaults = OperatingSystem.IsBrowser() ? [new BrowserCacheSource(), new HttpSource("content/")] : [];
-        return new(Path.Combine(AppContext.BaseDirectory, FolderName), sources is { Count: > 0 } ? sources : defaults);
+        string folder = Path.Combine(AppContext.BaseDirectory, FolderName);
+        if (sources is { Count: > 0 } || !OperatingSystem.IsBrowser())
+        {
+            return new(folder, sources);
+        }
+
+        // The page's server holds only what the page's manifest names, so it isn't asked for a mounted bundle's objects.
+        var page = new HttpSource("content/");
+        var cooked = new CookedFolder(folder, [new BrowserCacheSource(), page]);
+        cooked.Objects.Arrivals!.List(page, cooked.Manifests.All.AllObjects);
+        return cooked;
     }
 
     /// <summary>The folder's objects by hash, and what the sources bring of those it doesn't hold.</summary>
     internal FolderObjects Objects { get; }
+
+    /// <summary>The folder's own manifest and those the game mounted, which every name is looked up in.</summary>
+    internal FolderManifests Manifests { get; } = new();
 
     /// <summary>The folder's full path.</summary>
     internal string Folder => _folder;
@@ -108,11 +119,11 @@ public sealed class CookedFolder : IContentFiles
     /// <summary>What the build wrote beside the folder when the game runs from source, or null for a shipped game.</summary>
     internal DevSettings? Dev => _dev.Value;
 
-    public ContentKind? KindOf(string name) => _manifest.Assets.TryGetValue(name, out var entry) ? entry.Kind : null;
+    public ContentKind? KindOf(string name) => Manifests.All.Assets.TryGetValue(name, out var entry) ? entry.Kind : null;
 
-    public IReadOnlyList<string>? List(string folder) => ContentNames.DataUnder(_manifest.Assets, folder);
+    public IReadOnlyList<string>? List(string folder) => ContentNames.DataUnder(Manifests.All.Assets, folder);
 
-    public IReadOnlyList<string> Parts(string name) => ContentNames.PartsIn(_manifest.Assets.Keys, name);
+    public IReadOnlyList<string> Parts(string name) => ContentNames.PartsIn(Manifests.All.Assets.Keys, name);
 
     public byte[] Read(string name)
     {
@@ -136,7 +147,7 @@ public sealed class CookedFolder : IContentFiles
     public Stream OpenObject(string hash)
     {
         // Only a listed hash is opened, so a damaged model can't reach a file outside the folder.
-        if (!ContentManifest.IsHash(hash) || !_manifest.Objects.Contains(hash))
+        if (!ContentManifest.IsHash(hash) || !Manifests.All.Objects.Contains(hash))
         {
             throw new FileNotFoundException($"The cooked content keeps no object {hash}. Cook it again.", hash);
         }
@@ -144,15 +155,16 @@ public sealed class CookedFolder : IContentFiles
         return Objects.Open(hash, $"The object {hash}");
     }
 
+    /// <summary>Reads the folder's own manifest again, keeping what was mounted.</summary>
     public void Refresh()
     {
         string path = Path.Combine(_folder, ContentManifest.FileName);
-        _manifest = File.Exists(path) ? ContentManifest.Parse(File.ReadAllBytes(path), path) : ContentManifest.Empty;
+        Manifests.Read(File.Exists(path) ? ContentManifest.Parse(File.ReadAllBytes(path), path) : ContentManifest.Empty);
     }
 
     private ManifestEntry Entry(string name)
     {
-        if (!_manifest.Assets.TryGetValue(name, out var entry))
+        if (!Manifests.All.Assets.TryGetValue(name, out var entry))
         {
             throw new FileNotFoundException(ContentNames.Missing(this, name), name);
         }

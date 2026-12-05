@@ -17,7 +17,7 @@ public sealed class ColorLutData
     public const int MaxSize = 128;
 
     private const uint Magic = 0x5455_4C52; // "RLUT"
-    private const int Version = 1;
+    internal const int Version = 1;
 
     /// <summary>How many cells each side has, from <see cref="MinSize"/> to <see cref="MaxSize"/>.</summary>
     public required int Size { get; init; }

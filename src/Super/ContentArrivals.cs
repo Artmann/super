@@ -1,7 +1,7 @@
 namespace Super;
 
 /// <summary>
-/// Waiting for content, and what happens when it can't arrive: <c>content.Ready()</c>, <c>content.Fetch(...)</c>,
+/// Waiting for content, mounting more, and what happens when it can't arrive: <c>content.Ready()</c>, <c>content.Fetch(...)</c>, <c>content.Mount(...)</c>,
 /// <c>content.Failed</c> and <c>content.Retry()</c>. A tick finishes the tasks at its start, on the game's thread,
 /// so the code after an <c>await</c> runs there, between ticks, as the game's own code does.
 /// </summary>
@@ -36,6 +36,26 @@ public static class ContentArrivals
             (content.Store.Files as CookedFolder)?.Objects.Arrivals?.Retry();
             content.Store.Loading.Retry();
         }
+    }
+
+    extension(Content content)
+    {
+        /// <summary>
+        /// Adds a bundle of cooked content to the game's, from a folder or a server address that holds a
+        /// <c>content.manifest</c> and its objects, such as <c>https://cdn.example.com/winter/</c>. In a browser an
+        /// address may be relative to the page. Once the task is done the bundle's names can be named and its data
+        /// records are in every catalog. It fails with a <see cref="ContentException"/> when the bundle was cooked for
+        /// another target or by another version of Super, when one of its names already holds something else, or when
+        /// its data can't arrive or be read; then nothing of it is added. A manifest's hashes only check that objects
+        /// are what the manifest names, not that the manifest is from someone the game trusts, so mount only content
+        /// from a source you would ship the game from.
+        /// </summary>
+        public Task Mount(string address, CancellationToken cancellation = default) =>
+            ContentMounting.Mount(content, ContentMounting.SourceAt(address), cancellation);
+
+        /// <summary>Adds the bundle of cooked content a source holds, as <see cref="Mount(Content, string, CancellationToken)"/> does.</summary>
+        public Task Mount(IContentSource source, CancellationToken cancellation = default) =>
+            ContentMounting.Mount(content, source, cancellation);
     }
 
     private static Task WhenLoaded(ContentItems store, CancellationToken cancellation)

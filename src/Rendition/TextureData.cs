@@ -57,7 +57,7 @@ public sealed class TextureData
     private const int NearestFlag = 1 << 8;
 
     private const uint Magic = 0x58455452; // "RTEX"
-    private const int Version = 2; // 2: textures say their format.
+    internal const int Version = 2; // 2: textures say their format.
 
     /// <summary>The bytes of the texture and its mips, as <see cref="Read"/> reads them.</summary>
     public byte[] ToBytes()

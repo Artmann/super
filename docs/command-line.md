@@ -389,6 +389,19 @@ Either way, `SuperContent` items say which folders to cook:
 
 `Only` works like [`--only`](#cooking-part-of-a-root) for that root.
 
+`SuperBundle` items cook the [bundles](content.md#bundles) a game mounts while it runs, each on its own, into `bin/<config>/bundles/<Bundle>`:
+
+```xml
+<ItemGroup>
+  <SuperBundle Include="bundles" Only="meadow/**" Bundle="meadow" />
+  <SuperBundle Include="..\..\assets" Only="props/fern_02/**" Bundle="meadow" />
+</ItemGroup>
+```
+
+Every item with the same `Bundle` is a root of that bundle, and `Only` works as it does for `SuperContent`.
+A bundle's manifest names only what the bundle holds, even what the game's own content holds too.
+`dotnet publish` copies each one to `bundles/<Bundle>` beside the program, and a browser publish beside the page, with all its objects served.
+
 After the build, the cooked content is in `bin/<config>/content`, with `content.dev.json` beside it.
 Cook errors are build errors with file and line.
 `SuperTarget` picks the target, `desktop` by default.

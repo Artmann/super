@@ -149,6 +149,20 @@ internal sealed class ContentReader
     }
 
     /// <summary>
+    /// Reads every catalog again once content was mounted, so each holds the mounted records too. A mistake throws a
+    /// <see cref="ContentException"/> and leaves every catalog as it was.
+    /// </summary>
+    public void ReadMounted()
+    {
+        ICatalog[] all = [.. _catalogs.Values];
+        LoadCatalogs(all, all);
+        foreach (var catalog in all)
+        {
+            catalog.Announce();
+        }
+    }
+
+    /// <summary>
     /// Reads catalogs all or nothing, so a mistake in one leaves every one of them as it
     /// was. References are checked against everything known, including what's being read.
     /// </summary>

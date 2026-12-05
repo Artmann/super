@@ -8,14 +8,48 @@ namespace Super;
 /// task. Bytes whose SHA-256 isn't the hash they were asked by are refused, and the next source is tried. A fetch that
 /// failed stays failed, so nothing hammers a server that is down, until <see cref="Retry"/>.
 /// </summary>
-internal sealed class ObjectArrivals(IReadOnlyList<IContentSource> sources)
+internal sealed class ObjectArrivals(IReadOnlyList<IContentSource> first)
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, byte[]> _arrived = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Task<byte[]>> _fetches = new(StringComparer.Ordinal);
 
+    /// <summary>Replaced whole when a source is added, so a fetch under way goes on with the sources it started with.</summary>
+    private volatile IContentSource[] _sources = [.. first];
+
+    /// <summary>
+    /// The objects each listed source holds, from its manifest. A listed source is asked only for those, so a bundle's
+    /// objects aren't first asked of the page's own server. A source without a listing is asked for every object.
+    /// </summary>
+    private volatile Dictionary<IContentSource, HashSet<string>> _listings = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The sources, in the order they're tried.</summary>
-    public IReadOnlyList<IContentSource> Sources => sources;
+    public IReadOnlyList<IContentSource> Sources => _sources;
+
+    /// <summary>
+    /// Tries <paramref name="source"/> after the others, such as one a game mounts, and only for the objects in
+    /// <paramref name="holds"/>. A fetch that failed before is forgotten, as the new source may have the object.
+    /// </summary>
+    public void Add(IContentSource source, IEnumerable<string> holds)
+    {
+        List(source, holds);
+        lock (_lock)
+        {
+            _sources = [.. _sources, source];
+        }
+
+        Retry();
+    }
+
+    /// <summary>Asks <paramref name="source"/> only for the objects in <paramref name="holds"/> from now on.</summary>
+    public void List(IContentSource source, IEnumerable<string> holds)
+    {
+        var listing = holds.ToHashSet(StringComparer.Ordinal);
+        lock (_lock)
+        {
+            _listings = new(_listings, ReferenceEqualityComparer.Instance) { [source] = listing };
+        }
+    }
 
     /// <summary>The bytes of an object that has arrived.</summary>
     public bool TryArrived(string hash, out byte[] bytes)
@@ -70,7 +104,7 @@ internal sealed class ObjectArrivals(IReadOnlyList<IContentSource> sources)
     private async Task<byte[]> Bring(string hash)
     {
         var refused = new List<string>();
-        foreach (var source in sources)
+        foreach (var source in Asked(hash))
         {
             byte[]? bytes;
             try
@@ -107,9 +141,16 @@ internal sealed class ObjectArrivals(IReadOnlyList<IContentSource> sources)
         throw new ContentException([$"The object {hash} didn't arrive: {reasons}"]);
     }
 
+    /// <summary>The sources to ask for the object, in order: each but those whose listing leaves it out.</summary>
+    private List<IContentSource> Asked(string hash)
+    {
+        var listings = _listings;
+        return [.. _sources.Where(source => !listings.TryGetValue(source, out var listing) || listing.Contains(hash))];
+    }
+
     private async Task KeepEverywhereBut(IContentSource from, string hash, byte[] bytes)
     {
-        foreach (var source in sources)
+        foreach (var source in _sources)
         {
             if (ReferenceEquals(source, from))
             {

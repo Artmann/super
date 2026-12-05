@@ -6,8 +6,28 @@ namespace Super;
 /// </summary>
 internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>? sources)
 {
+    private readonly Lock _mounting = new();
+    private volatile ObjectArrivals? _arrivals = sources is { Count: > 0 } ? new ObjectArrivals(sources) : null;
+
     /// <summary>Brings the objects the folder doesn't hold, or null when it has no sources.</summary>
-    public ObjectArrivals? Arrivals { get; } = sources is { Count: > 0 } ? new ObjectArrivals(sources) : null;
+    public ObjectArrivals? Arrivals => _arrivals;
+
+    /// <summary>
+    /// Fetches the objects in <paramref name="holds"/> from <paramref name="source"/> too, after the sources the folder
+    /// has, which aren't asked for them when they list what they hold.
+    /// </summary>
+    public void Mount(IContentSource source, IEnumerable<string> holds)
+    {
+        lock (_mounting)
+        {
+            if (_arrivals is null)
+            {
+                _arrivals = new ObjectArrivals([]);
+            }
+
+            _arrivals.Add(source, holds);
+        }
+    }
 
     /// <summary>
     /// Whether reading an object that has to be fetched waits for it. Everywhere but a browser it does, so the game

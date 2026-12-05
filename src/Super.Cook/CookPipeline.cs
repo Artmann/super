@@ -155,7 +155,7 @@ public sealed class CookPipeline(IReadOnlyList<ICooker> cookers, CookOptions opt
         var collected = Collected.From(jobs, done, problems);
         if (!problems.Any(problem => problem.IsError))
         {
-            store.Commit(new ContentManifest(options.Target, collected.Assets, collected.Objects));
+            store.Commit(new ContentManifest(options.Target, collected.Assets, collected.Objects, ContentFormats.Current));
         }
 
         steps.End("write manifest");

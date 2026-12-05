@@ -79,6 +79,19 @@ public sealed class SharedPageTests : IDisposable
     }
 
     [Fact]
+    public void The_page_has_the_examples_bundles_and_not_the_leads()
+    {
+        folder.Write("lead/bundles/reef/content.manifest", "the lead's bundle");
+        folder.Write("bundles/forge/content.manifest", "anvil's bundle");
+        folder.Write("bundles/forge/objects/ef/ef01", "anvil's bundled object");
+
+        Compose();
+
+        Assert.Equal(["bundles/forge/content.manifest", "bundles/forge/objects/ef/ef01"], Files().Where(file => file.StartsWith("bundles/", StringComparison.Ordinal)));
+        Assert.Equal("anvil's bundle", Read("bundles/forge/content.manifest"));
+    }
+
+    [Fact]
     public void The_boot_config_names_the_examples_assembly_and_files_with_their_hashes()
     {
         Compose();
@@ -173,6 +186,7 @@ public sealed class SharedPageTests : IDisposable
                 "Anvil",
                 Path.Combine(folder.Path, "published"),
                 Path.Combine(folder.Path, "served"),
+                Path.Combine(folder.Path, "bundles"),
                 Path.Combine(folder.Path, "built", "shaders", "web"),
                 Path.Combine(folder.Path, "linked", "Anvil.dll")),
             page);

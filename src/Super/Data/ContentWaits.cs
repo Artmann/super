@@ -1,18 +1,23 @@
 namespace Super;
 
 /// <summary>
-/// The tasks <c>content.Ready()</c> and <c>content.Fetch(...)</c> hand out. Each is finished at the start of a
-/// tick on the game's thread, so the code after an <c>await</c> runs there, between ticks, as the game's own code does.
+/// The tasks <c>content.Ready()</c>, <c>content.Fetch(...)</c> and <c>content.Mount(...)</c> hand out. Each is finished
+/// at the start of a tick on the game's thread, so the code after an <c>await</c> runs there, between ticks, as the
+/// game's own code does.
 /// </summary>
 internal sealed class ContentWaits
 {
     private readonly List<Waiter> _waiters = [];
 
-    /// <summary>A task done once <paramref name="isDone"/> says so, or failed once <paramref name="failure"/> gives a reason.</summary>
-    public Task Add(Func<bool> isDone, Func<Exception?> failure, CancellationToken cancellation)
+    /// <summary>
+    /// A task done once <paramref name="isDone"/> says so, or failed once <paramref name="failure"/> gives a reason.
+    /// <paramref name="landing"/> runs on the game's thread when the wait is over and before the task is done, and what
+    /// it throws fails the task.
+    /// </summary>
+    public Task Add(Func<bool> isDone, Func<Exception?> failure, CancellationToken cancellation, Action? landing = null)
     {
         var done = new TaskCompletionSource();
-        _waiters.Add(new Waiter(done, isDone, failure, cancellation));
+        _waiters.Add(new Waiter(done, isDone, failure, cancellation, landing));
         return done.Task;
     }
 
@@ -40,20 +45,38 @@ internal sealed class ContentWaits
         for (int i = over.Count - 1; i >= 0; i--)
         {
             var (waiter, failure) = over[i];
-            if (failure is OperationCanceledException)
-            {
-                waiter.Done.TrySetCanceled(waiter.Cancellation);
-            }
-            else if (failure is not null)
-            {
-                waiter.Done.TrySetException(failure);
-            }
-            else
-            {
-                waiter.Done.TrySetResult();
-            }
+            Finish(waiter, failure ?? Land(waiter));
         }
     }
 
-    private sealed record Waiter(TaskCompletionSource Done, Func<bool> IsDone, Func<Exception?> Failure, CancellationToken Cancellation);
+    private static Exception? Land(Waiter waiter)
+    {
+        try
+        {
+            waiter.Landing?.Invoke();
+            return null;
+        }
+        catch (Exception problem)
+        {
+            return problem;
+        }
+    }
+
+    private static void Finish(Waiter waiter, Exception? failure)
+    {
+        if (failure is OperationCanceledException)
+        {
+            waiter.Done.TrySetCanceled(waiter.Cancellation);
+        }
+        else if (failure is not null)
+        {
+            waiter.Done.TrySetException(failure);
+        }
+        else
+        {
+            waiter.Done.TrySetResult();
+        }
+    }
+
+    private sealed record Waiter(TaskCompletionSource Done, Func<bool> IsDone, Func<Exception?> Failure, CancellationToken Cancellation, Action? Landing);
 }
