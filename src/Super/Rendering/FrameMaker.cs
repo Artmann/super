@@ -141,7 +141,7 @@ internal sealed class FrameMaker
             {
                 Intensity = LookLayer.Sky(sky is null ? 0.8f : sky.Value.Brightness > 0f ? sky.Value.Brightness : 1f, light),
                 Sky = ViewSky.FrameSky(view, off, _skyOf),
-                ShowAsBackground = sky is not null,
+                ShowAsBackground = ViewSky.ShowsSkyBehind(view),
             },
             Background = new BackgroundSettings
             {

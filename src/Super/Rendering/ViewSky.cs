@@ -47,6 +47,10 @@ internal static class ViewSky
             }
             : default;
 
+    /// <summary>Whether the sky shows behind the scene. A background colour set with the sky shows there instead, and the sky only lights.</summary>
+    internal static bool ShowsSkyBehind(View view) =>
+        view.Surroundings.SkySettings is not null && view.Surroundings.BackgroundRadiance is null;
+
     /// <summary>Where the haze is measured from: the camera's focus when the sky asks for it, else the camera.</summary>
     internal static Vector3? HazeOrigin(SkySettings? sky, Camera shot) => sky is { HazeFromFocus: true } ? shot.Target : null;
 

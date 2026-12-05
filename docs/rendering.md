@@ -1310,6 +1310,9 @@ Use it with a far-off camera, such as an isometric one, so the middle stays clea
 `Graphics.Atmosphere.Haze` turns haze off.
 
 With no sky set, `view.Surroundings.Background(Color.Hex("#191719").Linear)` sets the plain background colour for one frame.
+Set it with a sky too, and the colour shows behind the scene while the sky still lights it.
+A sky of one colour then works as an even ambient light behind a dark backdrop.
+Distant things fade into the colour, not the sky, and the sun's disc, moon, stars and clouds aren't drawn behind.
 
 ![The Courtyard sky as a gradient, then as a clear sky, then the clear sky round the sun's disc](media/clear-sky.webp)
 
