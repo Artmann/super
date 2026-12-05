@@ -699,7 +699,9 @@ its image changes.
 
 In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
 `-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
-A game built from the Super package leaves it off, as games can't run in a browser yet. Windows CI installs naga, so a
+A game built from the Super package runs it only when it builds for the browser (`-r browser-wasm`), so a desktop build never needs naga and a shader naga can't convert doesn't stop it.
+The package carries Rendition's own web shaders in `shaders/web`, and its targets copy them into a browser build's `shaders\web`, where `_SuperContentInBundle` puts them in the bundle.
+The release packs with `SuperRequireWebShaders`, so a package without them fails to pack. Windows CI installs naga, so a
 shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and

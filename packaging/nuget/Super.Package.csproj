@@ -100,6 +100,7 @@
   <Target Name="_SuperPackageFiles" DependsOnTargets="ResolveReferences">
     <Error Condition="'$(Configuration)' != 'Release'" Text="Pack Super in Release: dotnet pack -c Release." />
     <Error Condition="'$(SuperRequireWebJolt)' == 'true' and !Exists('..\..\third_party\joltc\lib\joltc.a')" Text="Jolt for the browser isn't built, so a game with physics couldn't publish for the web from this package. Build it with third_party/joltc/build.ps1." />
+    <Error Condition="'$(SuperRequireWebShaders)' == 'true' and !Exists('$(OutDir)shaders\web\depth_clear.vert.layout.spv')" Text="Rendition's shaders weren't built for the browser, so no game could run in one from this package. Install naga (cargo install naga-cli), or pack with -p:SuperWebShaders=true to see why the pass didn't run." />
 
     <PropertyGroup>
       <_SuperCookToolFolder>@(_SuperCookTool->'%(RootDir)%(Directory)')</_SuperCookToolFolder>
@@ -115,6 +116,11 @@
 
       <!-- Rendition's compiled shaders, as the build copied them here. Its .sources file names this machine's folders. -->
       <TfmSpecificPackageFile Include="$(OutDir)shaders\*.spv" PackagePath="shaders" />
+      <!--
+        The same shaders for the browser, from Rendition's web pass, which runs where naga is installed: the WGSL, the
+        web layouts and the desktop shaders' hashes. A game's browser build puts them in its bundle at /shaders/web.
+      -->
+      <TfmSpecificPackageFile Include="$(OutDir)shaders\web\*" PackagePath="shaders/web" />
 
       <!--
         The cook tool as it was built, which is everything it needs to run. It runs on the machine doing the

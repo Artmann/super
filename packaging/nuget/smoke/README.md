@@ -9,3 +9,4 @@ The check covers the parts of the package a game needs at build time:
 - It uses a shader of its own, so the build has to compile it with the package's includes.
 - The script checks that every native library the cook tool's `super-cook.deps.json` names for the machine it runs on, Windows or a Mac, is at that path in the package.
 - On a Mac, the script also checks that the game has MoltenVK.
+- On Windows, where the package is packed with naga, the script checks that it carries the engine's shaders for the browser in `shaders/web`.

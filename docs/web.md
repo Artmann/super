@@ -48,6 +48,20 @@ dotnet publish MyGame -c Release -r browser-wasm -p:InvariantGlobalization=false
 A browser publish also leaves out the native symbol map, which only names native frames in a crash's stack.
 `-p:WasmEmitSymbolMap=true` puts it back.
 
+### Your own shaders
+
+A browser draws with WebGPU, which takes WGSL, so a browser publish turns the shaders in your game's `Shaders` folder into WGSL too.
+That needs naga as well as the Vulkan SDK, once per machine:
+
+```
+cargo install naga-cli
+```
+
+The build finds naga in `~/.cargo/bin`, or where `-p:Naga=` says.
+A shader naga can't convert fails the browser publish with naga's message.
+A desktop build never converts your shaders, so it doesn't need naga and isn't stopped by one that can't convert.
+The engine's own shaders come already converted, in the Super package.
+
 ## Serving the folder
 
 A browser won't run the page from a `file://` address, so serve the folder over HTTP.

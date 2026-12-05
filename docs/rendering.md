@@ -2708,6 +2708,7 @@ void main() {
 
 Put shaders in a `Shaders` folder in your game project, and the build compiles them with `glslc` from the Vulkan SDK.
 A game that uses the Super package needs nothing more.
+A browser publish also turns them into WGSL with naga; see [Your own shaders](web.md#your-own-shaders).
 A game in this repository imports the targets file:
 
 ```xml
