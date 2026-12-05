@@ -25,7 +25,10 @@ public sealed class ViewSurroundings
     internal SkySettings? SkySettings { get; private set; }
     internal Vector3? BackgroundRadiance { get; private set; }
 
-    /// <summary>Sets the background's linear RGB radiance for this frame, when no sky is set. Components must be finite and non-negative.</summary>
+    /// <summary>
+    /// Sets the background's linear RGB radiance for this frame. With a sky set too, the colour shows behind the scene
+    /// in place of the sky, which still lights it. Components must be finite and non-negative.
+    /// </summary>
     public void Background(Vector3 radiance)
     {
         if (!(float.IsFinite(radiance.X) && float.IsFinite(radiance.Y) && float.IsFinite(radiance.Z)) ||

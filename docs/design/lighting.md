@@ -78,7 +78,7 @@ So a steady sky costs nothing per frame, and a sky animated every frame costs on
 
 `FrameView.Environment.ShowAsBackground` draws the reflection cube, times `Environment.Intensity`, as the background instead of the flat `Background.Radiance`.
 The distance fade then mixes towards the cube in the direction of the view, so a far hill melts into the sky just behind it rather than into one grey.
-Super's `view.Surroundings.Sky` turns it on; the studio and underwater views leave it off.
+Super's `view.Surroundings.Sky` turns it on, unless `view.Surroundings.Background` sets a colour too; the studio and underwater views leave it off.
 A `Background.FadeColor` overrides both backgrounds.
 `Background.FadeOrigin` measures the fade across the ground from that point instead of from the camera, so a tall tree fades no sooner than the ground it stands on.
 The direction used to look up the cube still comes from the camera.

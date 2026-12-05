@@ -80,6 +80,22 @@ public class SkyModelTests
     }
 
     [Fact]
+    public void A_background_colour_set_with_a_sky_shows_behind_in_its_place()
+    {
+        var view = new View();
+        Assert.False(ViewSky.ShowsSkyBehind(view));
+
+        view.Surroundings.Sky(Gradient);
+        Assert.True(ViewSky.ShowsSkyBehind(view));
+
+        view.Surroundings.Background(new Vector3(0.01f));
+        var (ceiling, _, _) = ViewSky.SurroundingColors(view, RenderEffects.None);
+
+        Assert.False(ViewSky.ShowsSkyBehind(view));
+        Assert.Equal(Gradient.Zenith, ceiling);
+    }
+
+    [Fact]
     public void A_clear_sky_reaches_the_frame_and_water_takes_it_over()
     {
         var view = new View();
