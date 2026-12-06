@@ -134,6 +134,9 @@ internal sealed unsafe class OsWindow : IDisposable
         GlfwApi.SetWindowPos(NativeWindow, x, y);
     }
 
+    /// <summary>Takes the window off the screen. It stays open, so the renderer can still be torn down against it.</summary>
+    public void Hide() => GlfwApi.HideWindow(NativeWindow);
+
     /// <summary>The GLFW window, for the renderer to make its surface from.</summary>
     public nint Handle => (nint)NativeWindow;
 

@@ -55,6 +55,8 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
                 FrameLimiter.Wait(limiter.Next(limit));
             }
+            // Shutting down the renderer and the game takes a moment, so the window goes first and closing feels instant.
+            window.Hide();
         }
         finally
         {
