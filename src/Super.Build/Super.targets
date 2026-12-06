@@ -369,6 +369,47 @@
     </PropertyGroup>
     <Error Condition="'@(_SuperRoot)@(_SuperBundleRoot)' != '' and '$(_SuperCookTool)' == ''" Text="super-cook wasn't built, so the content can't be cooked." />
     <!--
+      With SuperCookFromCopy set to true, the tool built from source runs from a copy in obj\super-cook, never from
+      its own bin. A running program keeps its files open, so a cook run from bin, such as the watch cook a game run
+      from source starts, stops every other build that would write a new tool there, as builds of several games or
+      checkouts at once do. Each copy is named by the tool's files and the times they were written, so a new tool gets
+      its own and a cook still running keeps the one it started from. A copy unused for a week is deleted, but only
+      once its tool can be deleted: a watch cook can outlive any age, and while it runs it holds its tool open. The
+      prebuilt tool from the package never changes, so it runs where it is.
+    -->
+    <PropertyGroup Condition="'$(SuperCookFromCopy)' == 'true' and '$(SuperCookPrebuilt)' == '' and '$(_SuperCookTool)' != '' and '@(_SuperRoot)@(_SuperBundleRoot)' != ''">
+      <_SuperCookToolFolder>$([System.IO.Path]::GetDirectoryName('$(_SuperCookTool)'))</_SuperCookToolFolder>
+      <_SuperCookToolName>$([System.IO.Path]::GetFileName('$(_SuperCookTool)'))</_SuperCookToolName>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_SuperCookToolFolder)' != ''">
+      <_SuperCookToolFile Include="$(_SuperCookToolFolder)\**" />
+    </ItemGroup>
+    <PropertyGroup Condition="'$(_SuperCookToolFolder)' != ''">
+      <_SuperCookToolFiles>@(_SuperCookToolFile->'%(RecursiveDir)%(Filename)%(Extension)|%(ModifiedTime)')</_SuperCookToolFiles>
+      <_SuperCookCopies>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'super-cook'))</_SuperCookCopies>
+      <_SuperCookCopy>$(_SuperCookCopies)$([MSBuild]::StableStringHash('$(_SuperCookToolFiles)').ToString('x8'))\</_SuperCookCopy>
+    </PropertyGroup>
+    <Copy Condition="'$(_SuperCookToolFolder)' != ''" SourceFiles="@(_SuperCookToolFile)"
+          DestinationFiles="@(_SuperCookToolFile->'$(_SuperCookCopy)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Touch Condition="'$(_SuperCookToolFolder)' != ''" Files="$(_SuperCookCopy).used" AlwaysCreate="true" />
+    <ItemGroup Condition="'$(_SuperCookToolFolder)' != ''">
+      <_SuperCookOldCopy Include="$(_SuperCookCopies)*\.used" Exclude="$(_SuperCookCopy).used" />
+      <!-- The age is worked out on each item, as a condition over the items would also be read with none. -->
+      <_SuperCookOldCopy>
+        <Days>$([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('%(ModifiedTime)'))).TotalDays)</Days>
+      </_SuperCookOldCopy>
+      <_SuperCookOldCopy Remove="@(_SuperCookOldCopy)" Condition="'%(_SuperCookOldCopy.Days)' != '' and '%(_SuperCookOldCopy.Days)' &lt; '7'" />
+    </ItemGroup>
+    <!-- The tool goes first. Where it can't, a cook still runs from that copy, so the rest of it stays. -->
+    <Delete Condition="'@(_SuperCookOldCopy)' != ''" Files="@(_SuperCookOldCopy->'%(RootDir)%(Directory)$(_SuperCookToolName)')" ContinueOnError="true" />
+    <ItemGroup Condition="'@(_SuperCookOldCopy)' != ''">
+      <_SuperCookOldCopy Remove="@(_SuperCookOldCopy)" Condition="Exists('%(RootDir)%(Directory)$(_SuperCookToolName)')" />
+    </ItemGroup>
+    <RemoveDir Condition="'@(_SuperCookOldCopy)' != ''" Directories="@(_SuperCookOldCopy->'%(RootDir)%(Directory)')" ContinueOnError="true" />
+    <PropertyGroup Condition="'$(_SuperCookToolFolder)' != ''">
+      <_SuperCookTool>$(_SuperCookCopy)$(_SuperCookToolName)</_SuperCookTool>
+    </PropertyGroup>
+    <!--
       The output folder in full and with this system's slashes. Away from Windows, OutDir can still hold backslashes
       before bin exists, and the tool would then cook into a folder with that whole path as its name.
     -->
