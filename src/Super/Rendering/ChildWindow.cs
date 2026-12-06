@@ -31,6 +31,12 @@ internal static partial class ChildWindow
     /// <summary>The top-level window that holds <paramref name="window"/>: the window itself, unless it's a child.</summary>
     public static nint Root(nint window) => GetAncestor(window, GaRoot);
 
+    /// <summary>Whether <paramref name="window"/> is still a window: a host's may be gone, or never have been one.</summary>
+    public static bool Exists(nint window) => IsWindow(window);
+
+    /// <summary>Whether <paramref name="window"/> has the keyboard within its program and the programs it's inside.</summary>
+    public static bool HasKeyboard(nint window) => GetFocus() == window;
+
     /// <summary>Gives <paramref name="window"/> the keyboard, which a child doesn't get from a click by itself.</summary>
     public static void Focus(nint window) => SetFocus(window);
 
@@ -62,4 +68,11 @@ internal static partial class ChildWindow
 
     [LibraryImport("user32.dll")]
     private static partial nint SetFocus(nint window);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetFocus();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindow(nint window);
 }

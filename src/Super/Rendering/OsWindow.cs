@@ -9,12 +9,6 @@ internal sealed unsafe class OsWindow : IDisposable
     /// <summary>The window's handle on Windows, and zero elsewhere.</summary>
     private readonly nint _win32Handle;
 
-    /// <summary>
-    /// The top-level window that must be in front for this one to have the keyboard: the window itself, or the window
-    /// of the program it's inside. Found once, since <see cref="HasFocus"/> is read every frame.
-    /// </summary>
-    private readonly nint _topLevel;
-
     public OsWindow(WindowSetup setup)
     {
         bool hidden = setup.Hidden;
@@ -25,7 +19,7 @@ internal sealed unsafe class OsWindow : IDisposable
         // and a hidden window should come out at exactly the size that was asked for.
         // A window with no screen to fill (a screenshot, a recording) keeps the size that was asked for, so it ignores both options.
         // A window inside another program's fills it, with no title bar or border of its own.
-        Embedded = setup.ParentWindow != 0 && !hidden && OperatingSystem.IsWindows();
+        Embedded = OpensInside(setup);
         if (Embedded)
         {
             setup = setup with { Maximized = false, Borderless = true };
@@ -46,8 +40,26 @@ internal sealed unsafe class OsWindow : IDisposable
         {
             Show(setup.ParentWindow, maximized);
         }
+    }
 
-        _topLevel = Embedded ? ChildWindow.Root(_win32Handle) : _win32Handle;
+    /// <summary>
+    /// Whether the window opens inside the window <c>--parent-window</c> names: only on Windows, only for a window
+    /// someone sees, and only when that window is there. When it isn't, the game opens its own and says so.
+    /// </summary>
+    private static bool OpensInside(WindowSetup setup)
+    {
+        if (setup.ParentWindow == 0 || setup.Hidden || !OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        if (!ChildWindow.Exists(setup.ParentWindow))
+        {
+            Console.Error.WriteLine($"--parent-window: there's no window {setup.ParentWindow} to open in, so the game opens its own.");
+            return false;
+        }
+
+        return true;
     }
 
     private void SetHints(bool decorated, bool maximized)
@@ -87,18 +99,23 @@ internal sealed unsafe class OsWindow : IDisposable
 
     public WindowHandle* NativeWindow { get; }
 
-    /// <summary>Whether the player asked to close the window.</summary>
-    public bool ShouldClose => GlfwApi.WindowShouldClose(NativeWindow);
+    /// <summary>
+    /// Whether the player asked to close the window, or the program it's inside closed and took the window with it.
+    /// </summary>
+    public bool ShouldClose => GlfwApi.WindowShouldClose(NativeWindow) || (Embedded && !ChildWindow.Exists(_win32Handle));
 
     /// <summary>
     /// Whether the window has the keyboard, rather than another window on the desktop. On Windows GLFW counts a window
     /// as focused when it's active in its own thread, which a window that opened behind another app is, so there the
     /// window must also be the one in front. Otherwise a game started in the background would lock the cursor that the
-    /// player is using in another app.
+    /// player is using in another app. GLFW never counts a window inside another program's as focused, since only a
+    /// top-level window can be active, so that one has the keyboard when it's focused in its thread and the program's
+    /// window is in front.
     /// </summary>
-    public bool HasFocus =>
-        GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
-        && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _topLevel);
+    public bool HasFocus => Embedded
+        ? ChildWindow.HasKeyboard(_win32Handle) && GetForegroundWindow() == ChildWindow.Root(_win32Handle)
+        : GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
+            && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
 
     /// <summary>
     /// Gives the window the keyboard when it's clicked inside another program's window, where Windows only activates
@@ -106,7 +123,7 @@ internal sealed unsafe class OsWindow : IDisposable
     /// </summary>
     public void FocusOnClick()
     {
-        if (Embedded && !GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused))
+        if (Embedded && !ChildWindow.HasKeyboard(_win32Handle))
         {
             ChildWindow.Focus(_win32Handle);
         }
