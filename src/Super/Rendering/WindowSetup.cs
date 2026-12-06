@@ -18,6 +18,12 @@ internal sealed record WindowSetup(string Title, int Width, int Height)
     /// <summary>Opens the window with no title bar or border. A hidden window ignores it.</summary>
     public bool Borderless { get; init; }
 
+    /// <summary>
+    /// A window of another program to open inside, as <c>--parent-window</c> asks, or zero for a window of its own.
+    /// Only on Windows, and a hidden window ignores it.
+    /// </summary>
+    public nint ParentWindow { get; init; }
+
     /// <summary>Draws without tracing rays, as on a GPU that can't, as <c>--no-trace</c> asks.</summary>
     public bool NoRayTracing { get; init; }
 

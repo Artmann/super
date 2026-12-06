@@ -139,6 +139,7 @@ public static class Game
             Validate = hidden && arguments.ProfilePath is null && !arguments.NoValidate,
             Maximized = options.Maximized,
             Borderless = options.Borderless,
+            ParentWindow = (nint)(arguments.ParentWindow ?? 0),
             NoRayTracing = arguments.NoTrace,
             GpuPriority = options.GpuPriority,
         };
