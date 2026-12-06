@@ -94,15 +94,15 @@ public sealed class RendererStorageBuffers
             throw new InvalidOperationException("The storage buffer was not made readable.");
         }
 
+        if (bytes.Length > entry.Size)
+        {
+            throw new ArgumentException("The span is longer than the buffer.", nameof(bytes));
+        }
+
         frame = entry.ReadFrame;
         if (entry.Taken == entry.ReadFrame || entry.Latest is null)
         {
             return false;
-        }
-
-        if (bytes.Length > entry.Size)
-        {
-            throw new ArgumentException("The span is longer than the buffer.", nameof(bytes));
         }
 
         entry.Latest.AsSpan(0, bytes.Length).CopyTo(bytes);

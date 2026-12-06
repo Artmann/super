@@ -99,6 +99,10 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         Assert.Equal(2u, sums[1]);
         // A read is taken once.
         Assert.False(storage.TryRead(items, MemoryMarshal.AsBytes(read.AsSpan()), out _));
+        // A span too long is refused whether or not a read has arrived.
+        var tooLong = new byte[Count * sizeof(uint) + 4];
+        var error = Assert.Throws<ArgumentException>(() => storage.TryRead(items, tooLong, out _));
+        Assert.StartsWith("The span is longer than the buffer.", error.Message);
 
         // Asked for again three frames later, the read is stamped with that frame.
         gpu.Renderer.Render(view, []);

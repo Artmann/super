@@ -62,7 +62,8 @@ A save starts a 100 ms timer, since editors write a file in several steps.
 Then it compiles each stage file that was saved, plus every stage file whose includes reach a saved file.
 It follows `#include` lines itself, beside the file first and then in the include folder.
 `glslc` writes to `<name>.spv.new`, which is moved over the old file only when the compile succeeded, so a broken shader leaves the old one in place.
-It then compiles the file again without `-O` as `<name>.layout.spv`, which keeps the binding names the GPU layer reads, as the build does.
+A second `glslc` runs beside it without `-O`, writing `<name>.layout.spv`, which keeps the binding names the GPU layer reads, as the build does.
+Both are swapped in only when both compiled; if a swap fails, the log says so and the next save puts the pair together again.
 All of this is on the timer's thread.
 The game's thread calls `TakeChanged` before each frame, which returns the names compiled since the last call, and is one lock and a count when there are none.
 
