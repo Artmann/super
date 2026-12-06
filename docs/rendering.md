@@ -2842,10 +2842,42 @@ Use `imageSize` to skip extra invocations when the image size isn't a multiple o
 Up to 16 dispatches run in order, each finishing before the next and before surfaces read the image.
 They show as Game compute in `--profile`.
 
+#### Storage buffers
+
+For state that stays on the GPU from frame to frame, such as a crowd of agents, create a `ShaderBuffer(size)`.
+Its size is in bytes, a whole number of 4-byte words, and it starts as zeros.
+`Write(offset, bytes)` or `Write<T>(offset, items)` sends data from the game thread; it lands before that frame's dispatches.
+Bind it each frame with `view.Effects.ShaderInputs.Buffer(name, buffer)`, up to 32 a frame.
+The name is the instance name the shader gives the block, such as `items` below, or the block's name when it has none.
+
+```glsl
+#include "game_compute_parameters.glsl"
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 1) buffer Items { uint value[]; } items;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    items.value[i] += uint(computeParameters.value.x);
+}
+```
+
+A shader that only uses buffers includes `game_compute_parameters.glsl`, and is dispatched without a texture slot: `Dispatch("step.comp", groups, parameters)`.
+One that also writes an image includes `game_compute.glsl` as before, and its buffers start at binding 1.
+Each dispatch binds every buffer its shader declares; the frame must bind them all, or the frame throws.
+Atomic operations work on `uint` and `int` buffer members.
+
+To read results on the CPU, create the buffer with `readable: true` and call `view.Effects.ShaderInputs.ReadBack(buffer)` in `Draw`.
+The buffer is copied after the frame's dispatches.
+A few frames later, `buffer.TryRead(bytes)` or `TryRead<T>(items)` fills the span and returns true, once per copy; `ReadFrame` says which frame it arrived in.
+While a copy is still on its way, frames don't copy that buffer again, so asking every frame gives the newest results the GPU can keep up with.
+`Dispose` lets go of the GPU memory.
+
 Limits:
 
-- No storage arrays, storage buffers or reading results back.
-- Headless runs and browsers skip dispatches, so game logic must work without the result.
+- No storage arrays.
+- Headless runs and browsers skip dispatches and read-backs, so game logic must work without the result.
+- A buffer belongs to the first renderer that uses it.
 
 Run `dotnet run -c Release --project examples/ComputeGrid` to edit a 32×32 grid.
 Left click toggles a wall and right click places the light.

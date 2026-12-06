@@ -324,6 +324,11 @@ A compute pass also begins with a barrier, from everything an older pass on the 
 done, drawn targets, depth, storage and transfer writes and shader reads, to the compute
 shader's reads and writes.
 So a compute pass needs no barriers of its own: the exposure meter's histogram and adapt, paint's filter, the grade's bake, the lens flare's visibility taps and the light clusters run this way.
+The game's own dispatches run this way too, in `FrameComputeStage`.
+It reads each kernel's bindings from its unoptimized build with `ShaderLayout.Load`, binds `outputImage` when the shader declares it, and binds every storage buffer the shader declares from the frame's `FrameShaderBuffer`s by name.
+The game's buffers live in `RendererStorageBuffers`: each is a storage buffer the CPU fills with `WriteBuffer`, and a readable one has a second buffer, made with `CpuReads`, that the frame copies it into after its dispatches.
+`GpuDevice.Read` asks for that copy's bytes when it is recorded, and `Collect` picks them up at the start of a later frame, so nothing waits for the GPU.
+A buffer isn't copied again while its read is on the way, since WebGPU can't copy into a buffer it is mapping.
 The opening barrier costs little at one dispatch a pass.
 `GroupImage` says how a group uses each image with a `GroupImageUse`: `Sampled`, `Depth` for
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and

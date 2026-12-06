@@ -30,7 +30,7 @@ internal sealed class FrameMaker
     public FrameMaker(Renderer renderer, UploadedItems items, DressedDraws draws, DecalMaterials decals)
     {
         _renderer = renderer;
-        _shaderInputs = new FrameShaderBindings(renderer.Assets);
+        _shaderInputs = new FrameShaderBindings(renderer.Assets, renderer.StorageBuffers());
         _draws = draws;
         _decals = decals;
         _items = items;

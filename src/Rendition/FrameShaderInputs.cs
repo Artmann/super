@@ -3,7 +3,9 @@ using System.Numerics;
 namespace Rendition;
 
 /// <summary>Game-defined inputs common to all surface shaders in a frame.</summary>
-public readonly ref struct FrameShaderInputs(ReadOnlySpan<Vector4> values, ReadOnlySpan<TextureHandle?> textures, ReadOnlySpan<FrameComputeDispatch> compute = default)
+public readonly ref struct FrameShaderInputs(
+    ReadOnlySpan<Vector4> values, ReadOnlySpan<TextureHandle?> textures, ReadOnlySpan<FrameComputeDispatch> compute = default,
+    ReadOnlySpan<FrameShaderBuffer> buffers = default, ReadOnlySpan<StorageBufferHandle> readBacks = default)
 {
     public const int MaxValues = 8;
     public const int MaxTextures = 4;
@@ -16,4 +18,13 @@ public readonly ref struct FrameShaderInputs(ReadOnlySpan<Vector4> values, ReadO
 
     /// <summary>Ordered game compute passes. Headless runs and browsers skip these.</summary>
     public ReadOnlySpan<FrameComputeDispatch> Compute { get; } = compute;
+
+    /// <summary>The storage buffers each compute pass binds, by the names its shader declares.</summary>
+    public ReadOnlySpan<FrameShaderBuffer> Buffers { get; } = buffers;
+
+    /// <summary>
+    /// Readable storage buffers to copy for the CPU after the compute passes, read with
+    /// <see cref="RendererStorageBuffers.TryRead"/>. A buffer whose last read hasn't arrived yet is skipped.
+    /// </summary>
+    public ReadOnlySpan<StorageBufferHandle> ReadBacks { get; } = readBacks;
 }

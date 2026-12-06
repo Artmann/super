@@ -12,8 +12,15 @@ public sealed class ViewShaderInputs
 
     private readonly List<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> _compute = [];
 
+    private readonly List<(string Name, ShaderBuffer Buffer)> _buffers = [];
+    private readonly List<ShaderBuffer> _readBacks = [];
+
     internal ReadOnlySpan<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> Compute =>
         System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_compute);
+
+    internal ReadOnlySpan<(string Name, ShaderBuffer Buffer)> Buffers => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_buffers);
+
+    internal ReadOnlySpan<ShaderBuffer> ReadBacks => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks);
 
     internal ReadOnlySpan<Vector4> Values => _values;
     internal ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> Textures => _textures;
@@ -43,12 +50,26 @@ public sealed class ViewShaderInputs
         _textures[slot] = (null, texture);
     }
 
-    /// <summary>Queues a compute shader from the Shaders folder against a writable frame texture slot.</summary>
+    /// <summary>
+    /// Queues a compute shader from the Shaders folder against a writable frame texture slot, which it writes as
+    /// <c>outputImage</c>. It also binds the frame's <see cref="Buffer"/>s it declares.
+    /// </summary>
     public void Dispatch(string shader, int slot, ComputeGroups groups, Vector4 parameters = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(shader);
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, _textures.Length);
+        Queue(shader, slot, groups, parameters);
+    }
+
+    /// <summary>
+    /// Queues a compute shader from the Shaders folder that reads and writes only the frame's <see cref="Buffer"/>s it
+    /// declares. Dispatches run in the order they are queued, each seeing what the ones before it wrote.
+    /// </summary>
+    public void Dispatch(string shader, ComputeGroups groups, Vector4 parameters = default) => Queue(shader, -1, groups, parameters);
+
+    private void Queue(string shader, int slot, ComputeGroups groups, Vector4 parameters)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(shader);
         if (_compute.Count == FrameComputeDispatch.MaxPerFrame)
         {
             throw new InvalidOperationException($"At most {FrameComputeDispatch.MaxPerFrame} compute dispatches fit in a frame.");
@@ -57,10 +78,53 @@ public sealed class ViewShaderInputs
         _compute.Add((shader, slot, groups, parameters));
     }
 
+    /// <summary>
+    /// Binds a buffer for this frame's compute shaders by the instance name their GLSL gives it, such as <c>items</c>
+    /// in <c>buffer Items { … } items;</c>, or by the block's name when it has none. Binding a name again replaces it.
+    /// </summary>
+    public void Buffer(string name, ShaderBuffer buffer)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(buffer);
+        int index = _buffers.FindIndex(bound => bound.Name == name);
+        if (index >= 0)
+        {
+            _buffers[index] = (name, buffer);
+            return;
+        }
+
+        if (_buffers.Count == FrameShaderBuffer.MaxPerFrame)
+        {
+            throw new InvalidOperationException($"At most {FrameShaderBuffer.MaxPerFrame} shader buffers fit in a frame.");
+        }
+
+        _buffers.Add((name, buffer));
+    }
+
+    /// <summary>
+    /// Copies a readable buffer back to the CPU after this frame's dispatches, for <see cref="ShaderBuffer.TryRead"/> a
+    /// few frames later. While an earlier copy is still on its way, the frame doesn't copy it again.
+    /// </summary>
+    public void ReadBack(ShaderBuffer buffer)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        if (!buffer.Readable)
+        {
+            throw new ArgumentException("Only a buffer made readable can be read back.", nameof(buffer));
+        }
+
+        if (!_readBacks.Contains(buffer))
+        {
+            _readBacks.Add(buffer);
+        }
+    }
+
     internal void Clear()
     {
         Array.Clear(_values);
         Array.Clear(_textures);
         _compute.Clear();
+        _buffers.Clear();
+        _readBacks.Clear();
     }
 }
