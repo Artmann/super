@@ -100,6 +100,22 @@ internal static class AudioChecks
         }
     }
 
+    public static void CheckPitch(float pitch, string name)
+    {
+        if (!(pitch > 0) || !float.IsFinite(pitch))
+        {
+            throw new ArgumentOutOfRangeException(name, pitch, $"{name} must be a number above zero.");
+        }
+    }
+
+    public static void CheckPitchVariation(float variation, string name)
+    {
+        if (!(variation >= 0 && variation < 1))
+        {
+            throw new ArgumentOutOfRangeException(name, variation, $"{name} must be from 0 up to, but not including, 1.");
+        }
+    }
+
     public static void CheckChannel(Channel channel, string name)
     {
         if (!IsChannel(channel))

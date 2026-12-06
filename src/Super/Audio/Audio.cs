@@ -34,7 +34,7 @@ public sealed class Audio
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
         Mixing = new AudioMixing(random.Stream("audio"), Commands, drops);
         Device = new AudioDevice(Mixing);
-        Loops = new AudioLoops(content, Commands, drops);
+        Loops = new AudioLoops(content, Commands, drops, _pitch);
         Ambiences = new AudioAmbiences(content, Commands);
         Array.Fill(_volumes, 1f);
     }

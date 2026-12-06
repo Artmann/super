@@ -24,6 +24,12 @@ internal readonly struct SoundLoop
 
     /// <summary>How much a placed loop's pitch follows the Doppler effect: 0 not at all, 1 as in air.</summary>
     public float Doppler { get; init; }
+
+    /// <summary>How fast the loop plays, above 0: 2 is an octave up.</summary>
+    public float Pitch { get; init; } = 1;
+
+    /// <summary>How far the start pitch may move up or down, from 0 up to but not including 1. 0.05 is ±5%.</summary>
+    public float PitchVariation { get; init; }
 }
 
 /// <summary>
@@ -43,15 +49,17 @@ internal sealed class AudioLoops
     private readonly Content _content;
     private readonly AudioCommands _commands;
     private readonly VoiceDropReport _drops;
+    private readonly RandomStream _pitch;
     private readonly AudioIdPool _ids = new(MaxIds);
     private SoundRef? _music;
     private int _musicVoice = NoId;
 
-    public AudioLoops(Content content, AudioCommands commands, VoiceDropReport drops)
+    public AudioLoops(Content content, AudioCommands commands, VoiceDropReport drops, RandomStream pitch)
     {
         _content = content;
         _commands = commands;
         _drops = drops;
+        _pitch = pitch;
     }
 
     /// <summary>
@@ -64,6 +72,8 @@ internal sealed class AudioLoops
         AudioChecks.CheckChannel(loop.Channel, "channel");
         AudioChecks.CheckPlace(loop.At, loop.Near, loop.Far);
         AudioChecks.CheckDoppler(loop.Doppler, "doppler");
+        AudioChecks.CheckPitch(loop.Pitch, "pitch");
+        AudioChecks.CheckPitchVariation(loop.PitchVariation, "pitchVariation");
         return StartVoice(new VoiceStart
         {
             Clip = _content.Sounds.ClipOf(loop.Clip),
@@ -76,6 +86,7 @@ internal sealed class AudioLoops
             FadeInSeconds = FadeInSeconds,
             FollowsScale = true,
             Doppler = loop.Doppler,
+            Pitch = loop.PitchVariation > 0 ? loop.Pitch * (1 + _pitch.Between(-loop.PitchVariation, loop.PitchVariation)) : loop.Pitch,
         });
     }
 
