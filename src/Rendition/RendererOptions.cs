@@ -49,6 +49,12 @@ public sealed class RendererOptions
     /// changed shader again while the game runs. For development; it costs a little memory per pipeline.
     /// </summary>
     public bool LiveShaders { get; init; }
+
+    /// <summary>
+    /// A file to keep the pipelines the driver builds in, so the next start builds them faster. It's read when the
+    /// renderer starts and written when it's disposed. A file from another GPU or driver is ignored. Null keeps none.
+    /// </summary>
+    public string? PipelineCacheFile { get; init; }
 }
 
 /// <summary>How many light probes follow the camera, and so how much ground they cover and how much they cost.</summary>

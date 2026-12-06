@@ -32,7 +32,7 @@ public static class Game
         using var host = MakeHost<TGame>(options, arguments, services, seed, gameId);
         Prepare(host, arguments, options);
 
-        using var window = MakeWindow(options, arguments, host.Graphics);
+        using var window = MakeWindow(options, arguments, host.Graphics, gameId);
         if (!PrepareWindow(host, window, arguments))
         {
             return;
@@ -128,7 +128,7 @@ public static class Game
     }
 
     /// <summary>Opens the window, hidden for a run nobody watches.</summary>
-    private static GameWindow MakeWindow(GameOptions options, GameArguments arguments, Graphics graphics)
+    private static GameWindow MakeWindow(GameOptions options, GameArguments arguments, Graphics graphics, string gameId)
     {
         bool hidden = RunsHidden(arguments);
         var setup = new WindowSetup(options.Title, arguments.Width ?? options.Width, arguments.Height ?? options.Height)
@@ -142,8 +142,40 @@ public static class Game
             ParentWindow = (nint)arguments.ParentWindow,
             NoRayTracing = arguments.NoTrace,
             GpuPriority = options.GpuPriority,
+            PipelineCacheFile = PipelineCacheFile(gameId, arguments.UserDataFolder, hidden, BakeCache.ThisPlatform, Environment.GetEnvironmentVariable),
         };
         return new GameWindow(setup, graphics);
+    }
+
+    /// <summary>
+    /// Where the renderer keeps the pipelines it built, so the next start builds them faster: <c>Pipelines.cache</c>
+    /// beside the bakes made while playing, in the game's local cache folder, or in <paramref name="userDataFolder"/>
+    /// when <c>--user-data</c> gives one. A hidden run keeps none without one, as it keeps no user data, and so does a
+    /// run where the environment names no folder.
+    /// </summary>
+    internal static string? PipelineCacheFile(
+        string gameId, string? userDataFolder, bool hidden, UserDataPlatform platform, Func<string, string?> environment)
+    {
+        if (userDataFolder is not null)
+        {
+            return Path.Combine(userDataFolder, "Pipelines.cache");
+        }
+
+        if (hidden)
+        {
+            return null;
+        }
+
+        try
+        {
+            // The bakes folder's parent is the game's own cache folder, written with the platform's separator.
+            string bakes = BakeCache.FolderFor(gameId, platform, environment);
+            return bakes[..(bakes.LastIndexOfAny(['/', '\\']) + 1)] + "Pipelines.cache";
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

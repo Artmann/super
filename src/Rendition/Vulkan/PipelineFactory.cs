@@ -115,7 +115,7 @@ internal static unsafe class PipelineFactory
     public static LivePipeline Create(VulkanContext context, in PipelineDescription description)
     {
         var handle = Build(context, description);
-        if (context.LivePipelines is not { } live)
+        if (context.Pipelines.Live is not { } live)
         {
             return new LivePipeline(OwnerOf(context), handle, null, []);
         }
@@ -208,7 +208,7 @@ internal static unsafe class PipelineFactory
     /// </summary>
     public static int Reload(VulkanContext context, IReadOnlySet<string> changed)
     {
-        if (context.LivePipelines is not { } live)
+        if (context.Pipelines.Live is not { } live)
         {
             return 0;
         }
@@ -469,7 +469,7 @@ internal static unsafe class PipelineFactory
             };
             createInfo.PNext = &rendering;
             createInfo.PVertexInputState = &vertexInput;
-            context.Api.CreateGraphicsPipelines(context.Device, default, 1, &createInfo, null, &pipeline).Check();
+            context.Api.CreateGraphicsPipelines(context.Device, context.Pipelines.Handle, 1, &createInfo, null, &pipeline).Check();
         }
 
         return pipeline;
@@ -478,7 +478,7 @@ internal static unsafe class PipelineFactory
     public static LivePipeline CreateCompute(VulkanContext context, string shader, PipelineLayout layout)
     {
         var handle = BuildCompute(context, shader, layout);
-        if (context.LivePipelines is not { } live)
+        if (context.Pipelines.Live is not { } live)
         {
             return new LivePipeline(OwnerOf(context), handle, null, []);
         }
@@ -489,7 +489,7 @@ internal static unsafe class PipelineFactory
     }
 
     private static (Vk Api, Device Device, HashSet<LivePipeline>? Live) OwnerOf(VulkanContext context) =>
-        (context.Api, context.Device, context.LivePipelines);
+        (context.Api, context.Device, context.Pipelines.Live);
 
     private static Pipeline BuildCompute(VulkanContext context, string shader, PipelineLayout layout)
     {
@@ -502,7 +502,7 @@ internal static unsafe class PipelineFactory
             layout: layout);
 
         Pipeline pipeline;
-        api.CreateComputePipelines(context.Device, default, 1, &createInfo, null, &pipeline).Check();
+        api.CreateComputePipelines(context.Device, context.Pipelines.Handle, 1, &createInfo, null, &pipeline).Check();
         SilkMarshal.Free(entryPoint);
         api.DestroyShaderModule(context.Device, module, null);
         return pipeline;
