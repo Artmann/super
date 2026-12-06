@@ -415,6 +415,10 @@ To cook anyway, delete `obj/<config>/<framework>/super-cook.done`.
 The Super package brings `super-cook` already built.
 A game in this repository builds the tool itself, always in Release, so a fresh clone needs nothing first.
 
+A game run from source keeps `super-cook --watch` running from the tool's `bin` for as long as it runs, so another build that writes a new tool there fails until the game is closed.
+When several builds or games run at once, set `<SuperCookFromCopy>true</SuperCookFromCopy>` in the game's project: the tool then runs from a copy in `obj/super-cook`, one for each version of the tool, so nothing holds its `bin`.
+A copy unused for a week is deleted, unless a cook is still running from it.
+
 `dotnet publish` with a runtime, such as `-r win-x64`, compiles the game ahead of time (ReadyToRun), so the shipped game starts sooner.
 To turn it off, set `<PublishReadyToRun>false</PublishReadyToRun>` in the game's project.
 
