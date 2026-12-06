@@ -60,7 +60,7 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | Option | What it does |
 | --- | --- |
 | `--saves folder` | Keeps [saved games](saves.md) in this folder. Without it, they go in the user data folder |
-| `--user-data folder` | Keeps [user data](user-data.md) in this folder, and the [bakes made while playing](rendering.md#baking-without-a-build-step) in its `Bakes` folder. Runs without a window use a throwaway folder unless you give one |
+| `--user-data folder` | Keeps [user data](user-data.md) in this folder, the [bakes made while playing](rendering.md#baking-without-a-build-step) in its `Bakes` folder, and the [pipeline cache](rendering.md#the-pipeline-cache) in it. Runs without a window use a throwaway folder unless you give one |
 | `--bake` | Bakes the frame's lighting into the first content root, then exits. See [Baking lighting](#baking-lighting) |
 | `--bake-check` | Exits with 1 when the frame's bake is missing or stale, saying what changed |
 | `--bake-quality preview\|final` | How long `--bake` traces: `preview` for a quick look, `final`, the default, for the one to keep |

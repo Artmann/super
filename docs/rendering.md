@@ -330,6 +330,17 @@ With validation on, that refusal shows as two errors from the Vulkan loader.
 Other programs, and the desktop, get less of the GPU while your game draws.
 Leave it at `Normal`, the default, unless the game is meant to run beside other heavy programs.
 
+### The pipeline cache
+
+Building the renderer's pipelines is much of what a game does before its first frame.
+The driver keeps what it built in a pipeline cache, which the game writes to `Pipelines.cache` when it closes and reads when it starts, so the next start builds them faster.
+The file sits beside the [bake cache](#baking-without-a-build-step): `%LOCALAPPDATA%\<id>\Pipelines.cache` on Windows, `~/Library/Caches/<id>/Pipelines.cache` on macOS and `$XDG_CACHE_HOME/<id>/Pipelines.cache` or `~/.cache/<id>/Pipelines.cache` on Linux.
+With [`--user-data`](command-line.md) it's in that folder instead.
+A cache another GPU or driver wrote is ignored, and the game starts with an empty one.
+Deleting the file is safe: the next start builds every pipeline again.
+
+Screenshots, recordings, profiles and bakes keep no cache unless `--user-data` gives them a folder.
+
 ## Lights
 
 A light is a component, and the [world](ecs.md) adds every light to each frame:

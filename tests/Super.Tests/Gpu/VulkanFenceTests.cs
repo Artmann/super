@@ -39,6 +39,7 @@ public class VulkanFenceTests
         "Vulkan/ImageTransition.cs",
         "Vulkan/MeshBuffers.cs",
         "Vulkan/PipelineFactory.cs",
+        "Vulkan/PipelineStore.cs",
         "Vulkan/ProbeVolumeTraces.cs",
         "Vulkan/Portability.cs",
         "Vulkan/RawTarget.cs",
