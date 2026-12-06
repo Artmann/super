@@ -119,13 +119,16 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
         {
             host.Tick();
 
-            // A script aims at what's on screen, so the interface has to be laid out as it plays.
-            if (host.Script is not null)
+            // A script aims at what's on screen, so the interface has to be laid out as it plays. In the rendered stretch
+            // the frame's own draw lays it out: a second draw would queue the tick's compute dispatches in a frame that
+            // is never rendered, and they would be lost.
+            bool rendered = i >= ticks - ScreenshotPlayedTicks;
+            if (host.Script is not null && !rendered)
             {
                 Draw(host, 1f);
             }
 
-            if (i >= ticks - ScreenshotPlayedTicks)
+            if (rendered)
             {
                 Draw(host, 1f);
                 Render(host, width, height, (float)host.Time.TotalSeconds);
