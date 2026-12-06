@@ -25,15 +25,11 @@ internal sealed unsafe class VulkanContext : IDisposable
     /// <summary>Owns every byte of device memory. Set once the device exists.</summary>
     public readonly GpuMemory Memory;
 
-    /// <summary>
-    /// Every pipeline there is, with <see cref="RendererOptions.LiveShaders"/>, so a changed shader can find the
-    /// ones to build again. Null otherwise, and then pipelines keep nothing.
-    /// </summary>
-    public readonly HashSet<LivePipeline>? LivePipelines;
+    /// <summary>What every pipeline is built through: the driver's cache, and with live shaders every pipeline so far.</summary>
+    public readonly PipelineStore Pipelines;
 
     public VulkanContext(RendererOptions options)
     {
-        LivePipelines = options.LiveShaders ? [] : null;
         bool validation = options.EnableValidation && VulkanValidation.IsLayerAvailable(Api);
         if (options.EnableValidation && !validation)
         {
@@ -71,6 +67,7 @@ internal sealed unsafe class VulkanContext : IDisposable
 
         Waits = new GpuWaits(Api, Device, Queue, QueueFamily);
         Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace);
+        Pipelines = new PipelineStore(Api, PhysicalDevice, Device, options.PipelineCacheFile, options.LiveShaders);
     }
 
     /// <summary>What the device was made with beyond what every GPU the renderer runs on has.</summary>
@@ -115,6 +112,7 @@ internal sealed unsafe class VulkanContext : IDisposable
 
     public void Dispose()
     {
+        Pipelines.Dispose();
         Memory.Dispose();
         Waits.Dispose();
         Api.DestroyDevice(Device, null);

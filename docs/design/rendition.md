@@ -25,6 +25,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | Bindings | Silk.NET.Vulkan | Thin, no per-call allocations |
 | Window | Silk.NET.GLFW | Small and portable; the renderer never depends on it directly |
 | Shaders | GLSL compiled to SPIR-V by `glslc` at build time, and to WGSL by naga for the web | No compiler in the shipped game; a game compiles its custom shaders the same way |
+| Pipeline cache | One `VkPipelineCache` per device, in `PipelineStore`, every pipeline built through it, read from `RendererOptions.PipelineCacheFile` at start and written back on dispose when it grew. A file whose header names another vendor, device or cache UUID is dropped before the driver sees it | Building pipelines is a large part of starting up, and a driver's own shader cache doesn't skip all of it; not every driver checks a foreign cache well |
 | Math | System.Numerics | SIMD-accelerated value types |
 | Model import | Cooked by `Super.Cook.Models` through the asset pipeline, using Assimp, writing our own `.rmodel` | The game loads a fast flat file and never ships an FBX or glTF parser; see [Asset pipeline](content.md#asset-pipeline) |
 | Textures and materials | One global descriptor set indexed by material | Adding materials adds no binding work per draw |

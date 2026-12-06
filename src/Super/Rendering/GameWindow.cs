@@ -50,6 +50,7 @@ internal sealed class GameWindow : IDisposable
             Upscaler = graphics.Screen.Upscaler,
             // A window someone looks at, run from source, swaps in shaders as they are saved; see WindowPlay.
             LiveShaders = !hidden && ShaderWatch.CanWatch(ShaderWatch.DefaultFolder),
+            PipelineCacheFile = setup.PipelineCacheFile,
         });
         _frames = new WindowFrames(_window.FramebufferSize, _scene, hidden);
         _hidden = hidden;
