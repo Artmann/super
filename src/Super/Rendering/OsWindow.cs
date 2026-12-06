@@ -9,6 +9,11 @@ internal sealed unsafe class OsWindow : IDisposable
     /// <summary>The window's handle on Windows, and zero elsewhere.</summary>
     private readonly nint _win32Handle;
 
+    /// <summary>
+    /// The top-level window that must be in front for this one to have the keyboard: the window itself, or the window
+    /// of the program it's inside. Found once, since <see cref="HasFocus"/> is read every frame.
+    /// </summary>
+    private readonly nint _topLevel;
 
     public OsWindow(WindowSetup setup)
     {
@@ -19,9 +24,15 @@ internal sealed unsafe class OsWindow : IDisposable
         // Windows shrinks a window whose title bar would push it past the screen's height,
         // and a hidden window should come out at exactly the size that was asked for.
         // A window with no screen to fill (a screenshot, a recording) keeps the size that was asked for, so it ignores both options.
+        // A window inside another program's fills it, with no title bar or border of its own.
         Embedded = setup.ParentWindow != 0 && !hidden && OperatingSystem.IsWindows();
-        bool maximized = setup.Maximized && !hidden && !Embedded;
-        SetHints(decorated: !hidden && !setup.Borderless && !Embedded, maximized);
+        if (Embedded)
+        {
+            setup = setup with { Maximized = false, Borderless = true };
+        }
+
+        bool maximized = setup.Maximized && !hidden;
+        SetHints(decorated: !hidden && !setup.Borderless, maximized);
         NativeWindow = GlfwApi.CreateWindow(setup.Width, setup.Height, setup.Title, null, null);
         if (NativeWindow is null)
         {
@@ -35,6 +46,8 @@ internal sealed unsafe class OsWindow : IDisposable
         {
             Show(setup.ParentWindow, maximized);
         }
+
+        _topLevel = Embedded ? ChildWindow.Root(_win32Handle) : _win32Handle;
     }
 
     private void SetHints(bool decorated, bool maximized)
@@ -85,7 +98,7 @@ internal sealed unsafe class OsWindow : IDisposable
     /// </summary>
     public bool HasFocus =>
         GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
-        && (!OperatingSystem.IsWindows() || GetForegroundWindow() == ChildWindow.Root(_win32Handle));
+        && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _topLevel);
 
     /// <summary>
     /// Gives the window the keyboard when it's clicked inside another program's window, where Windows only activates
@@ -93,7 +106,7 @@ internal sealed unsafe class OsWindow : IDisposable
     /// </summary>
     public void FocusOnClick()
     {
-        if (Embedded)
+        if (Embedded && !GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused))
         {
             ChildWindow.Focus(_win32Handle);
         }

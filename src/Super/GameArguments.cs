@@ -37,7 +37,7 @@ internal sealed record GameArguments(
     IReadOnlyList<string>? DebugChannels = null,
     bool LogInput = false,
     string? SavesFolder = null,
-    long? ParentWindow = null)
+    long ParentWindow = 0)
 {
     public const int DefaultFramesPerSecond = 60;
 
