@@ -2876,6 +2876,48 @@ While a copy is still on its way, frames don't copy that buffer again, so asking
 
 Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares.
 
+#### Placed models
+
+A compute shader can also decide where copies of a model stand, such as a shoal or a crowd simulated on the GPU, and the renderer draws them there without the CPU reading anything back.
+Write one `Placing` from `placings.glsl` per copy, a model matrix and a swim, into a `ShaderBuffer` of 80 bytes a copy:
+
+```glsl
+#include "game_compute_parameters.glsl"
+#include "placings.glsl"
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 1) buffer Shoal { Placing copies[]; } shoal;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    float t = computeParameters.value.x + float(i);
+    shoal.copies[i].model = mat4(1.0);
+    shoal.copies[i].model[3] = vec4(cos(t) * 4.0, 1.0, sin(t) * 4.0, 1.0);
+    shoal.copies[i].swim = vec4(0.1, 0.6, t * 6.0, 0.0);
+}
+```
+
+Then, in `Draw`, bind and dispatch it as above, and draw the copies:
+
+```csharp
+inputs.Buffer("shoal", shoal);
+inputs.Dispatch("shoal.comp", new ComputeGroups(4), new Vector4(time, 0f, 0f, 0f));
+inputs.Placed(content.Model("fish"), shoal, 256, center: new Vector3(0f, 1f, 0f), radius: 6f);
+```
+
+The copies are drawn after the frame's dispatches, so they stand where this frame put them.
+They are lit, swim as `SwimMotion` makes a model swim, cast the sun's shadow and get motion vectors from where they stood last frame.
+The ball given by `center` and `radius` must hold every copy: the draw is skipped when the camera can't see it.
+`color` tints every copy.
+
+Limits:
+
+- Opaque materials only.
+- Placed copies aren't in reflections, light probes, mirrors, bakes, ray tracing or local lights' shadows.
+- No culling or simpler versions per copy, and a rigged model is drawn in its rest pose.
+- Up to 64 placed parts a frame, a model's parts each counting one.
+- Headless runs and browsers draw nothing.
+
 Limits:
 
 - No storage arrays.

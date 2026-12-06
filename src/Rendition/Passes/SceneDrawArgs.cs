@@ -33,7 +33,13 @@ internal readonly ref struct SceneGeometry(
 
     public InstanceBuffer Instances { get; } = instances;
 
-    /// <summary>The same, with only <paramref name="count"/> of the draws from <paramref name="first"/>.</summary>
+    /// <summary>
+    /// Parts drawn where a compute pass placed them, each over its run of <see cref="Instances"/>: set for the G-buffer
+    /// and the sun's shadows, empty for every other pass.
+    /// </summary>
+    public ReadOnlyMemory<PlacedCopy> Placed { get; init; }
+
+    /// <summary>The same, with only <paramref name="count"/> of the draws from <paramref name="first"/>, and no placed parts.</summary>
     public SceneGeometry Slice(int first, int count) => new(Draws.Slice(first, count), Meshes, Details, Instances);
 }
 

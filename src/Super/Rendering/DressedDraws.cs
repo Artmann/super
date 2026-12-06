@@ -11,7 +11,7 @@ namespace Super;
 internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
 {
     /// <summary>The built-in shapes' color when a draw doesn't give one.</summary>
-    private static readonly Vector3 CubeColor = new(0.7f);
+    internal static readonly Vector3 CubeColor = new(0.7f);
 
     private readonly PoseSkinning _skinning = new();
     private readonly BakeIdScratch _scratch = new();

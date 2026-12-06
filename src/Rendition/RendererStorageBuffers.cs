@@ -113,6 +113,9 @@ public sealed class RendererStorageBuffers
     /// <summary>The GPU buffer behind a handle, for a frame's compute bind groups.</summary>
     internal BufferId BufferOf(StorageBufferHandle handle) => EntryOf(handle).Buffer;
 
+    /// <summary>The size of a buffer in bytes, which throws for one that doesn't exist.</summary>
+    internal int SizeOf(StorageBufferHandle handle) => EntryOf(handle).Size;
+
     /// <summary>Picks up the reads that have arrived since the last frame.</summary>
     internal void Collect()
     {

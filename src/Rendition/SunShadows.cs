@@ -123,9 +123,10 @@ internal sealed unsafe class SunShadows
 
     /// <summary>
     /// Draws the sun's shadow cascades, each cleared first, leaving them to <see cref="Finish"/>. The maps are shared
-    /// between frames in flight, and the layer waits for the previous frame's reads before drawing over them.
+    /// between frames in flight, and the layer waits for the previous frame's reads before drawing over them. Every
+    /// cascade draws all of <paramref name="placed"/>.
     /// </summary>
-    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances)
+    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances, ReadOnlyMemory<PlacedCopy> placed = default)
     {
         if (!_drawn)
         {
@@ -135,7 +136,7 @@ internal sealed unsafe class SunShadows
         for (int cascade = 0; cascade < _cascades; cascade++)
         {
             var casters = _draws[cascade].AsSpan(0, _counts[cascade]);
-            _pass.Record(list, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances), cascade);
+            _pass.Record(list, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = placed }, cascade);
         }
     }
 

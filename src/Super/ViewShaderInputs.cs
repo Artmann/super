@@ -22,6 +22,8 @@ public sealed class ViewShaderInputs
 
     internal ReadOnlySpan<ShaderBuffer> ReadBacks => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks);
 
+    internal ViewPlacedModels PlacedModels { get; } = new();
+
     internal ReadOnlySpan<Vector4> Values => _values;
     internal ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> Textures => _textures;
 
@@ -119,6 +121,16 @@ public sealed class ViewShaderInputs
         }
     }
 
+    /// <summary>
+    /// Draws <paramref name="count"/> copies of <paramref name="model"/> where this frame's compute shaders placed them in
+    /// <paramref name="placings"/>, after they run, each copy a <c>Placing</c> from <c>placings.glsl</c>: a model matrix and
+    /// a swim. The copies are lit and cast the sun's shadow like any model. <paramref name="center"/> and
+    /// <paramref name="radius"/> are a ball that holds every copy, so the draw is skipped when the camera can't see it.
+    /// <paramref name="color"/> tints every copy.
+    /// </summary>
+    public void Placed(ModelRef model, ShaderBuffer placings, int count, Vector3 center, float radius, Vector3? color = null) =>
+        PlacedModels.Add(model, placings, count, new Vector4(center, radius), color);
+
     internal void Clear()
     {
         Array.Clear(_values);
@@ -126,5 +138,6 @@ public sealed class ViewShaderInputs
         _compute.Clear();
         _buffers.Clear();
         _readBacks.Clear();
+        PlacedModels.Clear();
     }
 }

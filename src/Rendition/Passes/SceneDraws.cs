@@ -299,7 +299,22 @@ internal static unsafe class SceneDraws
             ArrayPool<bool>.Shared.Return(ahead);
         }
 
+        IssuePlaced(ref ready.To, pipelines, geometry.Placed.Span, options);
         ArrayPool<int>.Shared.Return(pooled);
+    }
+
+    // Draws each placed part that belongs in the pass as one instanced draw over the run a compute pass filled.
+    private static void IssuePlaced(ref Recorder to, in ScenePipelines pipelines, ReadOnlySpan<PlacedCopy> placed, in SceneDrawOptions options)
+    {
+        var resources = pipelines.Resources;
+        foreach (ref readonly var copies in placed)
+        {
+            var look = copies.Look;
+            if (Belongs(look, resources.Materials[look.Material].Flags, options.Pass))
+            {
+                to.Issue(PipelineFor(look, pipelines.Shaded, resources, pipelines.Solids), look, copies.Count, copies.First, Constants(look, options.Cascade));
+            }
+        }
     }
 
     // Writes the indices of the draws that belong in a pass into `order`, and returns how many there are.

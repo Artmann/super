@@ -12,8 +12,7 @@ public sealed class GameComputeBufferGpuTests : IDisposable
     private const string Kernel = "buffer_compute_test.comp";
     private const int Count = 64;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "rendition-compute-buffers-" + Guid.NewGuid().ToString("N"));
-    private readonly List<string> _installed = [];
+    private readonly InstalledShaders _shaders = new();
 
     public GameComputeBufferGpuTests()
     {
@@ -37,18 +36,7 @@ public sealed class GameComputeBufferGpuTests : IDisposable
             """);
     }
 
-    public void Dispose()
-    {
-        foreach (string path in _installed)
-        {
-            File.Delete(path);
-        }
-
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => _shaders.Dispose();
 
     [Fact]
     public void Dispatches_update_a_written_buffer_in_order_and_read_back_to_the_cpu()
@@ -249,19 +237,5 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => gpu.Renderer.StorageBuffers().Create(6));
     }
 
-    // Puts a compiled shader and its layout where the renderer reads them, as live shader reload does, and takes them
-    // away after the test.
-    private void Install(string name, string text)
-    {
-        string compiled = TestShaders.Compile(Path.Combine(_root, name, Guid.NewGuid().ToString("N")), name, text);
-        foreach (string suffix in (string[])[".spv", ".layout.spv"])
-        {
-            string path = Path.Combine(ShaderWatch.DefaultFolder, name + suffix);
-            File.Copy(Path.ChangeExtension(compiled, suffix), path, overwrite: true);
-            if (!_installed.Contains(path))
-            {
-                _installed.Add(path);
-            }
-        }
-    }
+    private void Install(string name, string text) => _shaders.Install(name, text);
 }

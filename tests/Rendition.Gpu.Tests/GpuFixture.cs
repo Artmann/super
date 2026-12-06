@@ -106,6 +106,13 @@ public sealed class GpuFixture : IDisposable
     public byte[] CaptureOneFrame(DrawItem[]? draws = null) =>
         Renderer.Capture(View(DebugView.None), draws ?? [], out _, out _);
 
+    /// <summary>A captured frame's colour at a point, as shares of its width and height from the top left.</summary>
+    public (byte R, byte G, byte B) Pixel(byte[] pixels, float across, float down)
+    {
+        int at = ((int)(down * _height) * _width + (int)(across * _width)) * 4;
+        return (pixels[at], pixels[at + 1], pixels[at + 2]);
+    }
+
     /// <summary>The view every frame here is drawn from: the window's size, looking at the origin from 3 metres.</summary>
     internal FrameView View(DebugView debugView)
     {
