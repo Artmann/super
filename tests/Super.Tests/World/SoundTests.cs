@@ -10,9 +10,11 @@ public class SoundTests
     public enum Screen { Menu, Forest, Cave }
 
     /// <summary>Looks from the origin down −Z, so −X is straight to the left and +X to the right.</summary>
-    private sealed class Hearing(World world, AudioService audio, Content content) : IGame
+    private sealed class Hearing(World world, AudioService audio, Content content, GameRandom random) : IGame
     {
         public World World => world;
+
+        public GameRandom Random => random;
 
         public AudioService Audio => audio;
 
@@ -436,6 +438,143 @@ public class SoundTests
         var problem = Assert.Throws<ArgumentOutOfRangeException>(() => run.Frame(1f));
 
         Assert.StartsWith($"Entity {entity.Id}'s Sound has Doppler -1; it must be a number of at least 0.", problem.Message);
+    }
+
+    [Fact]
+    public void Pitch_sets_how_fast_the_loop_runs()
+    {
+        using var run = Start();
+        World world = run.Game.World;
+        world.Spawn(new Sound(run.Game.Creak, Pitch: 2f));
+        world.Spawn(new Sound(run.Game.Hum, Pitch: 0.5f));
+        run.Ticks(5);
+        double creak = Find(run, "creak.wav").Seconds;
+        double hum = Find(run, "hum.wav").Seconds;
+
+        run.Ticks(30);
+
+        // A second of ticks plays two seconds of the clip an octave up, and half a second an octave down.
+        Assert.Equal(2.0, Find(run, "creak.wav").Seconds - creak, 0.02);
+        Assert.Equal(0.5, Find(run, "hum.wav").Seconds - hum, 0.02);
+    }
+
+    [Fact]
+    public void Pitch_variation_gives_each_loop_its_own_pitch_around_the_pitch()
+    {
+        using var run = Start();
+        World world = run.Game.World;
+        for (int i = 0; i < 6; i++)
+        {
+            world.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+        }
+
+        world.Spawn(new Sound(run.Game.Hum));
+        run.Ticks(30);
+
+        double plain = Find(run, "hum.wav").Seconds;
+        double[] varied = run.Sounds.Where(sound => sound.Clip == "creak.wav").Select(sound => sound.Seconds).ToArray();
+        Assert.Equal(6, varied.Length);
+        Assert.True(varied.Distinct().Count() > 1);
+        Assert.All(varied, played => Assert.InRange(played, plain * 0.5, plain * 1.5));
+    }
+
+    [Fact]
+    public void Pitch_variation_does_not_touch_game_random()
+    {
+        ulong After30Ticks(bool varied)
+        {
+            using var run = Start();
+            if (varied)
+            {
+                run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+            }
+
+            run.Ticks(30);
+            return run.Game.Random.Stream("x").NextBits();
+        }
+
+        Assert.Equal(After30Ticks(varied: false), After30Ticks(varied: true));
+    }
+
+    [Fact]
+    public void Starting_a_varied_loop_does_not_change_the_pitch_of_a_one_shot_sound()
+    {
+        double OneShot(bool loop)
+        {
+            using var run = Start();
+            if (loop)
+            {
+                run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+            }
+
+            run.Ticks(2);
+            run.Game.Audio.Play(run.Game.Hum, pitchVariation: 0.5f);
+            run.Ticks(30);
+            return Find(run, "hum.wav").Seconds;
+        }
+
+        Assert.Equal(OneShot(loop: false), OneShot(loop: true));
+    }
+
+    [Fact]
+    public void A_loop_keeps_its_pitch_for_as_long_as_it_plays()
+    {
+        using var run = Start();
+        run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+        run.Ticks(5);
+        double first = Find(run, "creak.wav").Seconds;
+        run.Ticks(10);
+        double second = Find(run, "creak.wav").Seconds;
+
+        run.Ticks(10);
+
+        // Equal steps of ticks play equal steps of the clip, so the pitch was not drawn again.
+        Assert.Equal(second - first, Find(run, "creak.wav").Seconds - second, 0.001);
+    }
+
+    [Fact]
+    public void Changing_the_pitch_starts_the_loop_again_at_the_new_pitch()
+    {
+        using var run = Start();
+        Entity entity = run.Game.World.Spawn(new Sound(run.Game.Creak));
+        run.Ticks(10);
+
+        run.Game.World.Add(entity, new Sound(run.Game.Creak, Pitch: 2f));
+        // The old voice fades out over 0.3 s beside the new one.
+        run.Ticks(15);
+        double before = Find(run, "creak.wav").Seconds;
+        run.Ticks(15);
+
+        Assert.Equal(1.0, Find(run, "creak.wav").Seconds - before, 0.02);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void A_pitch_not_above_zero_throws_naming_the_entity(float pitch)
+    {
+        using var run = Start();
+        Entity entity = run.Game.World.Spawn(new Sound(run.Game.Creak, Pitch: pitch));
+
+        var problem = Assert.Throws<ArgumentOutOfRangeException>(() => run.Frame(1f));
+
+        Assert.StartsWith($"Entity {entity.Id}'s Sound has Pitch {pitch}; it must be a number above 0.", problem.Message);
+    }
+
+    [Theory]
+    [InlineData(-0.1f)]
+    [InlineData(1f)]
+    [InlineData(float.NaN)]
+    public void A_pitch_variation_outside_zero_to_one_throws_naming_the_entity(float variation)
+    {
+        using var run = Start();
+        Entity entity = run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: variation));
+
+        var problem = Assert.Throws<ArgumentOutOfRangeException>(() => run.Frame(1f));
+
+        Assert.StartsWith($"Entity {entity.Id}'s Sound has PitchVariation {variation}; it must be from 0 up to, but not including, 1.", problem.Message);
     }
 
     [Fact]
