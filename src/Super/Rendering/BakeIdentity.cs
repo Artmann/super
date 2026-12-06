@@ -166,7 +166,8 @@ internal static class BakeIdentity
 
         if (mesh.OwnedTexture is { } owned)
         {
-            hasher.Add(1).Add(owned.Size).Add(owned.Pixels);
+            // The pixels carry their length, so the width settles the height, and a square texture hashes as before.
+            hasher.Add(1).Add(owned.Width).Add(owned.Pixels);
         }
         else
         {
@@ -274,7 +275,7 @@ internal static class BakeIdentity
         }
         else if (texture.Generated is { } generated)
         {
-            hasher.Add(2).Add(generated.Size).Add(generated.Pixels);
+            hasher.Add(2).Add(generated.Width).Add(generated.Pixels);
             hasher.Add((int)texture.Kind).Add(texture.NormalMap ? 1 : 0);
         }
         else

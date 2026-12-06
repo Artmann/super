@@ -25,6 +25,8 @@ Naming the same file again gives the same ref.
 Any other extension, or a clip with more than two channels, is a `ContentException` naming the path.
 Any sample rate works.
 
+`content.Sounds.Read(path)` and `content.Sounds.Decode(bytes, name)` read a sound that wasn't cooked, such as one a player adds: see [Pictures and sounds from files](content.md#pictures-and-sounds-from-files).
+
 Clips up to 10 seconds are decoded once and kept in memory, and longer ones are decoded as they play.
 Music is always streamed.
 Decoding as it plays makes garbage, so keep effects that play often under 10 seconds.

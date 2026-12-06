@@ -14,6 +14,8 @@ where to save it.
 - [NVorbis](https://github.com/NVorbis/NVorbis) reads `.ogg` files, and
   [NLayer](https://github.com/naudio/NLayer) reads `.mp3` files. Both are under the MIT
   license.
+- [StbImageSharp](https://github.com/StbSharp/StbImageSharp) decodes pictures read while a game
+  runs, and in the cook. It is under the Unlicense or the MIT license.
 - [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) 1.1.4
   gives Rendition its FSR 3.1 [upscaling](docs/rendering.md#upscaling). Its prebuilt
   `amd_fidelityfx_vk.dll` from the SDK's release is kept in `third_party/fidelityfx` and
