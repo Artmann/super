@@ -126,10 +126,11 @@ public sealed class ViewShaderInputs
     /// <paramref name="placings"/>, after they run, each copy a <c>Placing</c> from <c>placings.glsl</c>: a model matrix and
     /// a swim. The copies are lit and cast the sun's shadow like any model. <paramref name="center"/> and
     /// <paramref name="radius"/> are a ball that holds every copy, so the draw is skipped when the camera can't see it.
-    /// <paramref name="color"/> tints every copy.
+    /// <paramref name="color"/> tints every copy. <paramref name="first"/> is the first placing drawn, so several calls can
+    /// each draw a range of one buffer, such as one colour each.
     /// </summary>
-    public void Placed(ModelRef model, ShaderBuffer placings, int count, Vector3 center, float radius, Vector3? color = null) =>
-        PlacedModels.Add(model, placings, count, new Vector4(center, radius), color);
+    public void Placed(ModelRef model, ShaderBuffer placings, int count, Vector3 center, float radius, Vector3? color = null, int first = 0) =>
+        PlacedModels.Add(model, placings, (first, count), new Vector4(center, radius), color);
 
     internal void Clear()
     {

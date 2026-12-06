@@ -8,7 +8,8 @@ namespace Rendition;
 /// </summary>
 public readonly record struct FrameComputeDispatch(string Shader, TextureHandle? Texture, ComputeGroups Groups, Vector4 Parameters)
 {
-    public const int MaxPerFrame = 16;
+    /// <summary>How many dispatches fit in a frame, enough for a simulation of several kernels stepped several times.</summary>
+    public const int MaxPerFrame = 128;
 }
 
 /// <summary>How many workgroups to dispatch along each axis.</summary>
