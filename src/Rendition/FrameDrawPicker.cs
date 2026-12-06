@@ -25,6 +25,9 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     /// <summary>The placed chunk each camera draw is relit as, -1 for none. Only filled on frames that relight a chunk.</summary>
     public int[] CameraChunks { get; private set; } = [];
 
+    /// <summary>The camera's view of this frame, which decides what it can see.</summary>
+    public DetailView CameraView => _cameraView;
+
     /// <summary>The camera's view, whose depth the G-buffer pass draws first, or null when that is left out.</summary>
     public DetailView? DepthFirstView => parts.SceneStores.Switches.Off.HasFlag(RenderEffects.DepthFirst) ? null : _cameraView;
 

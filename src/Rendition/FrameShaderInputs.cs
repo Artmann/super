@@ -5,7 +5,8 @@ namespace Rendition;
 /// <summary>Game-defined inputs common to all surface shaders in a frame.</summary>
 public readonly ref struct FrameShaderInputs(
     ReadOnlySpan<Vector4> values, ReadOnlySpan<TextureHandle?> textures, ReadOnlySpan<FrameComputeDispatch> compute = default,
-    ReadOnlySpan<FrameShaderBuffer> buffers = default, ReadOnlySpan<StorageBufferHandle> readBacks = default)
+    ReadOnlySpan<FrameShaderBuffer> buffers = default, ReadOnlySpan<StorageBufferHandle> readBacks = default,
+    ReadOnlySpan<PlacedDraw> placed = default)
 {
     public const int MaxValues = 8;
     public const int MaxTextures = 4;
@@ -27,4 +28,10 @@ public readonly ref struct FrameShaderInputs(
     /// <see cref="RendererStorageBuffers.TryRead"/>. A buffer whose last read hasn't arrived yet is skipped.
     /// </summary>
     public ReadOnlySpan<StorageBufferHandle> ReadBacks { get; } = readBacks;
+
+    /// <summary>
+    /// Parts drawn where the compute passes placed them, after those passes have run. They are drawn into the picture
+    /// and the sun's shadows; headless runs and browsers skip them.
+    /// </summary>
+    public ReadOnlySpan<PlacedDraw> Placed { get; } = placed;
 }

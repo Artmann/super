@@ -59,13 +59,14 @@ internal sealed unsafe class FrameSlots
     }
 
     /// <summary>
-    /// Empties this frame's model matrices for a frame of at most <paramref name="copies"/> draws, growing the buffers
-    /// first if they won't fit and making the frame's group again over them. Must happen after the frame's fence and
-    /// before its commands are recorded, since they bind the group.
+    /// Empties this frame's model matrices for a frame of at most <paramref name="copies"/> draws, the first
+    /// <paramref name="reserved"/> kept for placed copies, growing the buffers first if they won't fit and making the
+    /// frame's group again over them. Must happen after the frame's fence and before its commands are recorded, since
+    /// they bind the group.
     /// </summary>
-    public void ResetInstances(ref FrameSlot frame, int copies)
+    public void ResetInstances(ref FrameSlot frame, int copies, int reserved = 0)
     {
-        if (frame.Instances.Reset(copies))
+        if (frame.Instances.Reset(copies, reserved))
         {
             Remake(ref frame);
         }

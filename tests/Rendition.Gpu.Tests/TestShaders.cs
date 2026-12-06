@@ -28,3 +28,41 @@ internal static class TestShaders
     /// <summary>Where this build's shaders came from and how they were compiled.</summary>
     public static string[] RealSources() => File.ReadAllLines(Path.Combine(ShaderWatch.DefaultFolder, "Rendition.sources"));
 }
+
+/// <summary>
+/// Game shaders compiled and put where the renderer reads them, with their layouts, as live shader reload does, and
+/// taken away again when disposed.
+/// </summary>
+internal sealed class InstalledShaders : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "rendition-test-shaders-" + Guid.NewGuid().ToString("N"));
+    private readonly List<string> _installed = [];
+
+    /// <summary>Compiles <paramref name="text"/> as <paramref name="name"/> and installs it, over any earlier one.</summary>
+    public void Install(string name, string text)
+    {
+        string compiled = TestShaders.Compile(Path.Combine(_root, name, Guid.NewGuid().ToString("N")), name, text);
+        foreach (string suffix in (string[])[".spv", ".layout.spv"])
+        {
+            string path = Path.Combine(ShaderWatch.DefaultFolder, name + suffix);
+            File.Copy(Path.ChangeExtension(compiled, suffix), path, overwrite: true);
+            if (!_installed.Contains(path))
+            {
+                _installed.Add(path);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (string path in _installed)
+        {
+            File.Delete(path);
+        }
+
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+}

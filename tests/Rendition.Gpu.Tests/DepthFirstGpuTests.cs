@@ -76,10 +76,5 @@ public sealed class DepthFirstGpuTests(GpuFixture gpu)
         return gpu.Renderer.Capture(view, draws, out _, out _);
     }
 
-    private (byte R, byte G, byte B) Pixel(byte[] pixels, float across, float down)
-    {
-        var view = gpu.View(DebugView.None);
-        int at = ((int)(down * view.Height) * view.Width + (int)(across * view.Width)) * 4;
-        return (pixels[at], pixels[at + 1], pixels[at + 2]);
-    }
+    private (byte R, byte G, byte B) Pixel(byte[] pixels, float across, float down) => gpu.Pixel(pixels, across, down);
 }

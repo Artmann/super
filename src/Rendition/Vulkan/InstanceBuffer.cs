@@ -118,25 +118,33 @@ internal sealed unsafe class InstanceBuffer : IDisposable
     public IReadOnlyDictionary<ulong, GpuLightmapRect>?[]? ChunkLightmaps { get; set; }
 
     /// <summary>
-    /// Empties the buffer for a frame that writes at most <paramref name="count"/> matrices.
+    /// Empties the buffer for a frame that writes at most <paramref name="count"/> matrices, and keeps the first
+    /// <paramref name="reserved"/> of them, with no lightmap, for copies a compute pass fills.
     /// Returns true when it had to grow, so the descriptor must point at the new buffer.
     /// Call it only once the GPU is done with this frame.
     /// </summary>
-    public bool Reset(int count)
+    public bool Reset(int count, int reserved = 0)
     {
-        Count = 0;
-        if (count <= Capacity)
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(reserved, count);
+        bool grew = count > Capacity;
+        if (grew)
         {
-            return false;
+            int capacity = Math.Max(count, Capacity * 2);
+            _buffer.Dispose();
+            _previous.Dispose();
+            _lightmaps.Dispose();
+            (_buffer, _previous, _lightmaps) = Create(_gpu, capacity);
+            Capacity = capacity;
         }
 
-        int capacity = Math.Max(count, Capacity * 2);
-        _buffer.Dispose();
-        _previous.Dispose();
-        _lightmaps.Dispose();
-        (_buffer, _previous, _lightmaps) = Create(_gpu, capacity);
-        Capacity = capacity;
-        return true;
+        if (reserved > 0)
+        {
+            _lightmaps.Items<GpuLightmapRect>(0, reserved).Fill(GpuLightmapRect.None);
+            _lightmaps.Mark(0, reserved * (long)sizeof(GpuLightmapRect));
+        }
+
+        Count = reserved;
+        return grew;
     }
 
     /// <summary>

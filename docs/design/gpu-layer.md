@@ -332,6 +332,13 @@ The game's buffers live in `RendererStorageBuffers`: each is a storage buffer th
 `GpuDevice.Read` asks for that copy's bytes when it is recorded, and `Collect` picks them up at the start of a later frame, so nothing waits for the GPU.
 A buffer isn't copied again while its read is on the way, since WebGPU can't copy into a buffer it is mapping.
 The opening barrier costs little at one dispatch a pass.
+
+Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them.
+When the frame empties its `InstanceBuffer`, it keeps a run at the start for each storage buffer of placings, which every placed part of that buffer shares, and gives the run no lightmap.
+After the game's dispatches, `placed_copies.comp` fills each run from its placings: the matrix and swim, and from a copy of last frame's placings, where each copy stood, for motion vectors.
+Then the placings are copied into that kept buffer for the next frame, and a buffer no placed part used this frame lets its kept copy go.
+The G-buffer pass and the sun's shadow cascades draw each placed part as one instanced draw over its run, so the scene's vertex shaders read them as any copy's.
+The bind group is made each frame and freed with it, since the instance buffer can grow and a kept copy can be made again.
 `GroupImage` says how a group uses each image with a `GroupImageUse`: `Sampled`, `Depth` for
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
 `Written` for a storage image the shader writes. A `Written` view is bound as it is, with no alias. When the

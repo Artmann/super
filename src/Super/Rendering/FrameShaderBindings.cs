@@ -10,6 +10,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     private readonly WritableSlot[] _writable = new WritableSlot[FrameShaderInputs.MaxTextures];
     private readonly FrameShaderBuffer[] _buffers = new FrameShaderBuffer[FrameShaderBuffer.MaxPerFrame];
     private readonly List<StorageBufferHandle> _readBacks = [];
+    private readonly List<PlacedDraw> _placed = [];
 
     public FrameShaderInputs Resolve(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
@@ -42,7 +43,29 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
         }
 
         return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs), buffers,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks));
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content));
+    }
+
+    // Each part of each placed model, with its placings' buffer made on first use and its writes sent.
+    private ReadOnlySpan<PlacedDraw> Placed(ViewShaderInputs inputs, UploadedItems items, Content content)
+    {
+        _placed.Clear();
+        foreach (var (model, placings, count, bounds, color) in inputs.PlacedModels.Items)
+        {
+            var handle = placings.Prepare(storage);
+            var tint = color ?? (model.IsBuiltIn ? DressedDraws.CubeColor : null);
+            foreach (var part in items.ModelFor(model.Index, content).Parts)
+            {
+                if (_placed.Count == PlacedDraw.MaxPerFrame)
+                {
+                    throw new InvalidOperationException($"The placed models of a frame have more than {PlacedDraw.MaxPerFrame} parts between them.");
+                }
+
+                _placed.Add(new PlacedDraw(part with { Tint = tint }, handle, count, bounds));
+            }
+        }
+
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placed);
     }
 
     // Each bound buffer made on first use, with its writes sent.

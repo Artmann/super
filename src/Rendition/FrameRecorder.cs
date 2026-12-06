@@ -58,6 +58,7 @@ internal sealed unsafe class FrameRecorder(
         var stages = parts.FrameStages;
 
         stages.GameCompute?.Record(list, compute);
+        stages.Placed?.Record(list, parts.SceneStores.Frames[parts.SceneStores.Ring.Index].Instances);
         stages.GpuTimer.Mark(list);
 
         // A changed sky, redrawn before the frame's passes read it. It waits on the GPU for earlier reads itself, so the
@@ -113,14 +114,17 @@ internal sealed unsafe class FrameRecorder(
         var gBuffer = parts.FrameTargets.GBuffer;
         var instances = stores.Frames[stores.Ring.Index].Instances;
 
-        lights.SunShadows.Record(list, frameSet, instances);
+        lights.SunShadows.Record(list, frameSet, instances, stages.Placed?.All ?? default);
         lights.LocalLightShadows.RecordTiles(list, frameSet, instances);
         stages.GpuTimer.Mark(list);
         lights.SunShadows.Finish(list, frameSet, stages.Grass);
         stages.GpuTimer.Mark(list);
         RecordLightSetup(list, frameSet, draws, instances);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
-            new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView));
+            new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView)
+            {
+                Placed = stages.Placed?.Seen ?? default,
+            });
 
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
         stages.GpuTimer.Mark(list);

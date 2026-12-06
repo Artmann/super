@@ -166,7 +166,7 @@ internal sealed class FrameDrawer
     }
 
     /// <summary>
-    /// Checks the decals, the static draws and the baked chunks before anything is recorded, so a frame that can't be
+    /// Checks the decals, the static draws, the placed draws and the baked chunks before anything is recorded, so a frame that can't be
     /// drawn throws with the frame untouched.
     /// </summary>
     private void CheckDraws(in FrameView view, ReadOnlySpan<DrawItem> draws)
@@ -175,6 +175,7 @@ internal sealed class FrameDrawer
         _parts.FrameStages.FinishStage.PrepareGridOverlays(view);
         _parts.FrameStages.Grass.Prepare(view, _parts.SceneStores.Switches.Off, _parts.SceneStores.Settings.GrassDetail);
         BakeIds.CheckStaticDraws(draws);
+        _parts.FrameStages.Placed?.Check(view.Extras.ShaderInputs.Placed);
         BakeFiles.CheckChunks(view.Baked.Chunks);
     }
 
@@ -231,7 +232,11 @@ internal sealed class FrameDrawer
         _parts.FrameStages.HeldPicture.Take(view.Picture.Transition);
         var (cameraCount, shadowCount) = _picker.Select(view, camera.ViewProjection, draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws);
-        stores.Frames.ResetInstances(ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount);
+        var placed = _parts.FrameStages.Placed;
+        var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;
+        int placedCount = placed?.Plan(placedDraws) ?? 0;
+        stores.Frames.ResetInstances(ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount + placedCount, placedCount);
+        placed?.Pick(placedDraws, _picker.CameraView);
         _baking.Frame.Relight.WriteTo(frame.Chunks, _baking.Frame.MaskSlots.SpaceSlots);
         return cameraCount;
     }

@@ -10,7 +10,11 @@ namespace Rendition;
 /// they are relit by, where the draws stood last frame, and the view whose depth is drawn first, if any.
 /// </summary>
 internal readonly record struct OpaqueInputs(
-    InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky, MotionHistory Motion, int[] CameraChunks, DetailView? DepthFirst);
+    InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky, MotionHistory Motion, int[] CameraChunks, DetailView? DepthFirst)
+{
+    /// <summary>The placed parts the camera can see, drawn with the first round.</summary>
+    public ReadOnlyMemory<PlacedCopy> Placed { get; init; }
+}
 
 /// <summary>
 /// Draws the camera's opaque draws and the decals into the G-buffer. The layer moves its targets for each pass and
@@ -82,7 +86,7 @@ internal sealed class OpaqueStage
         instances.History = inputs.Motion;
         instances.Lightmaps = inputs.Bakes.SpaceLightmaps;
         bool late = _decalPass.Count > 0 && SceneDraws.AnyIn(draws, _resources, ScenePass.OpaqueAfterDecals);
-        Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances),
+        Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = inputs.Placed },
             late ? ScenePass.OpaqueTakingDecals : ScenePass.Opaque, inputs.DepthFirst);
         RecordDecals(list, targets, frameSet);
         if (late)
