@@ -22,15 +22,20 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         public float Volume;
         public float Near;
         public float Far;
+        public float Pitch;
+        public float PitchVariation;
         public bool Placed;
         public Vector3 At;
         public Vector3 Velocity;
         public float Doppler;
         public HeardMotion Motion;
 
-        /// <summary>Whether this loop still plays <paramref name="sound"/>: the same clip, channel, distances and placing.</summary>
+        /// <summary>
+        /// Whether this loop still plays <paramref name="sound"/>: the same clip, channel, distances, pitch and placing.
+        /// </summary>
         public readonly bool Plays(Sound sound, bool placed) =>
-            Clip == sound.Clip && Channel == sound.Channel && Near == sound.Near && Far == sound.Far && Placed == placed;
+            Clip == sound.Clip && Channel == sound.Channel && Near == sound.Near && Far == sound.Far
+            && Pitch == sound.Pitch && PitchVariation == sound.PitchVariation && Placed == placed;
     }
 
     // An entity's sound as this frame draws it: where it is, if it's placed, at what time on screen.
@@ -174,6 +179,16 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         {
             throw new ArgumentOutOfRangeException(nameof(sound), sound.Doppler, $"Entity {entity.Id}'s Sound has Doppler {sound.Doppler}; it must be a number of at least 0.");
         }
+
+        if (!(sound.Pitch > 0) || !float.IsFinite(sound.Pitch))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sound), sound.Pitch, $"Entity {entity.Id}'s Sound has Pitch {sound.Pitch}; it must be a number above 0.");
+        }
+
+        if (!(sound.PitchVariation >= 0 && sound.PitchVariation < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sound), sound.PitchVariation, $"Entity {entity.Id}'s Sound has PitchVariation {sound.PitchVariation}; it must be from 0 up to, but not including, 1.");
+        }
     }
 
     private static bool IsFinite(Vector3 at) => float.IsFinite(at.X) && float.IsFinite(at.Y) && float.IsFinite(at.Z);
@@ -204,12 +219,16 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
                 Near = sound.Near,
                 Far = sound.Far,
                 Doppler = sound.Doppler,
+                Pitch = sound.Pitch,
+                PitchVariation = sound.PitchVariation,
             }),
             Clip = sound.Clip,
             Channel = sound.Channel,
             Volume = sound.Volume,
             Near = sound.Near,
             Far = sound.Far,
+            Pitch = sound.Pitch,
+            PitchVariation = sound.PitchVariation,
             Placed = placed,
             At = at,
             Doppler = sound.Doppler,

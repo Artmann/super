@@ -207,10 +207,11 @@ Music takes its ids from the same pool as loops.
 `SoundSync` (in `src/Super/World/Audio`) is an `IDrawHook` that `HostServices` registers for every game.
 After each frame's Draw it walks the entities with `Sound` and with `Ambience` and compares them with what it sent last frame.
 It keys them by `Entity` (id and generation), so an id reused in the same tick is a new sound.
-Per entity it remembers the loop's id and the clip, channel, near, far, volume, Doppler amount, world position and velocity it last sent, and a `HeardMotion` that turns the drawn positions and `ViewClock.Now` into a velocity.
+Per entity it remembers the loop's id and the clip, channel, near, far, pitch, pitch variation, volume, Doppler amount, world position and velocity it last sent, and a `HeardMotion` that turns the drawn positions and `ViewClock.Now` into a velocity.
 
 - A new entity starts a loop.
-- A changed clip, channel, near, far or placement stops the loop and restarts it.
+- A changed clip, channel, near, far, pitch, pitch variation or placement stops the loop and restarts it.
+- `AudioLoops.Start` draws a loop's start pitch from `Pitch` and `PitchVariation` on its own stream, apart from the one `Play` uses, so starting a loop never changes the pitches one-shot sounds get.
 - A changed position, velocity or Doppler amount sends `Move` (an exact compare), and a changed volume sends `ChangeVolume`.
 - Whatever wasn't seen is stopped.
 

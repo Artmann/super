@@ -150,6 +150,8 @@ world.Add(machine, new Sound(content.Sounds.Sound("sounds/hum.ogg"), Volume: 0.6
 | `Channel` | The channel to play on | `Effects` |
 | `Near`, `Far` | Full volume within `Near` metres, silent from `Far` | 2, 50 |
 | `Doppler` | How much the pitch follows the [Doppler effect](#doppler) as the entity moves, 0 or more | 1 |
+| `Pitch` | How fast the clip plays, above 0: 2 is an octave up, 0.5 an octave down | 1 |
+| `PitchVariation` | Moves the pitch up or down by up to this share each time the loop starts, from 0 up to but not including 1: 0.05 is ±5% | 0 |
 
 With a `Transform`, the sound is placed where the entity is drawn and follows it, including through its `Parent`.
 Without one it's flat, but unlike a flat `audio.Play` it still follows the time scale.
@@ -158,7 +160,11 @@ It fades in over 0.1 s.
 Removing the component or destroying the entity fades it out, and so does giving the entity, or one of its parents, [`Hidden`](ecs.md).
 
 Changing `Volume` fades to the new volume, and changing `Doppler` takes effect at once.
-Changing `Clip`, `Channel`, `Near`, `Far`, or whether the entity has a `Transform`, fades the old sound out and starts the new one.
+Changing `Clip`, `Channel`, `Near`, `Far`, `Pitch`, `PitchVariation`, or whether the entity has a `Transform`, fades the old sound out and starts the new one.
+
+With a `PitchVariation`, each loop draws its pitch once as it starts, so many entities with one clip don't sound alike, and it keeps that pitch while it plays.
+A loop that comes back after the voice limit dropped it draws again.
+The draw doesn't touch the game's random numbers.
 
 A `Sound` dropped by the 64-voice limit comes back from the start of its clip once a voice is free.
 A one-shot `audio.Play` that's dropped is just gone.

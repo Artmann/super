@@ -34,7 +34,7 @@ public sealed class Audio
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
         Mixing = new AudioMixing(random.Stream("audio"), Commands, drops);
         Device = new AudioDevice(Mixing);
-        Loops = new AudioLoops(content, Commands, drops);
+        Loops = new AudioLoops(content, Commands, drops, random.Stream("audio loop pitch"));
         Ambiences = new AudioAmbiences(content, Commands);
         Array.Fill(_volumes, 1f);
     }
@@ -96,16 +96,9 @@ public sealed class Audio
         float pitch = 1)
     {
         AudioChecks.CheckVolume(volume, nameof(volume));
-        if (!(pitch > 0) || !float.IsFinite(pitch))
-        {
-            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "pitch must be a number above zero.");
-        }
-
+        AudioChecks.CheckPitch(pitch, nameof(pitch));
         AudioChecks.CheckDoppler(doppler, nameof(doppler));
-        if (!(pitchVariation >= 0 && pitchVariation < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(pitchVariation), pitchVariation, "pitchVariation must be from 0 up to, but not including, 1.");
-        }
+        AudioChecks.CheckPitchVariation(pitchVariation, nameof(pitchVariation));
 
         AudioChecks.CheckPlace(at, near, far);
         Channel on = channel ?? (at.HasValue ? Channel.Effects : Channel.Interface);
