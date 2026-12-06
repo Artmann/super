@@ -5,13 +5,17 @@ namespace Super;
 
 /// <summary>
 /// A block of GPU memory that compute shaders read and write, kept from frame to frame. Bind it each frame with
-/// <see cref="ViewShaderInputs.Buffer"/>. Write it from the game thread; writes reach the GPU before that frame's
-/// dispatches. A readable buffer can be copied back with <see cref="ViewShaderInputs.ReadBack"/> and taken a few
+/// <see cref="ViewShaderInputs.Buffer"/>. Write it from the game thread; writes reach the GPU before the dispatches of
+/// the next frame that binds it, and until then they wait in a copy the buffer keeps of what was written, so writing
+/// every frame takes no more memory than the buffer's size and allocates nothing. A readable buffer can be copied back with <see cref="ViewShaderInputs.ReadBack"/> and taken a few
 /// frames later with <see cref="TryRead"/>.
 /// </summary>
 public sealed class ShaderBuffer : IDisposable
 {
-    private readonly List<(int Offset, byte[] Bytes)> _writes = [];
+    // What the CPU wrote, and the byte ranges of it not yet sent, sorted and never touching, so bytes the GPU changed
+    // between two writes are never sent over.
+    private readonly List<(int Start, int End)> _dirty = [];
+    private byte[]? _written;
     private RendererStorageBuffers? _owner;
     private StorageBufferHandle _handle;
 
@@ -37,7 +41,8 @@ public sealed class ShaderBuffer : IDisposable
     public bool IsDisposed { get; private set; }
 
     /// <summary>
-    /// The frame number the last <see cref="TryRead"/> came from, as the renderer counts frames, or -1 before the first.
+    /// The frame whose dispatches the last <see cref="TryRead"/> holds, as the renderer counts the frames it records
+    /// from 1, or -1 before the first. Compare two to see how many frames apart they were.
     /// </summary>
     public long ReadFrame { get; private set; } = -1;
 
@@ -50,10 +55,35 @@ public sealed class ShaderBuffer : IDisposable
             throw new ArgumentOutOfRangeException(nameof(offset), "The write must be whole 4-byte words inside the buffer.");
         }
 
-        if (!bytes.IsEmpty)
+        if (bytes.IsEmpty)
         {
-            _writes.Add((offset, bytes.ToArray()));
+            return;
         }
+
+        bytes.CopyTo((_written ??= new byte[Size]).AsSpan(offset));
+        MarkDirty(offset, offset + bytes.Length);
+    }
+
+    /// <summary>The byte ranges written since the buffer last went to the GPU, as start and end.</summary>
+    internal IReadOnlyList<(int Start, int End)> Unsent => _dirty;
+
+    // Adds a range to the unsent ones, joining it with every one it overlaps or touches.
+    private void MarkDirty(int start, int end)
+    {
+        int i = 0;
+        while (i < _dirty.Count && _dirty[i].End < start)
+        {
+            i++;
+        }
+
+        while (i < _dirty.Count && _dirty[i].Start <= end)
+        {
+            start = Math.Min(start, _dirty[i].Start);
+            end = Math.Max(end, _dirty[i].End);
+            _dirty.RemoveAt(i);
+        }
+
+        _dirty.Insert(i, (start, end));
     }
 
     /// <summary>Copies <paramref name="items"/> into the buffer from <paramref name="offset"/> bytes in.</summary>
@@ -92,7 +122,8 @@ public sealed class ShaderBuffer : IDisposable
         }
 
         IsDisposed = true;
-        _writes.Clear();
+        _dirty.Clear();
+        _written = null;
         _owner?.Destroy(_handle);
         _owner = null;
     }
@@ -111,12 +142,12 @@ public sealed class ShaderBuffer : IDisposable
             throw new InvalidOperationException("A shader buffer belongs to the first renderer that used it.");
         }
 
-        foreach (var (offset, bytes) in _writes)
+        foreach (var (start, end) in _dirty)
         {
-            buffers.Write(_handle, offset, bytes);
+            buffers.Write(_handle, start, _written.AsSpan(start, end - start));
         }
 
-        _writes.Clear();
+        _dirty.Clear();
         return _handle;
     }
 }

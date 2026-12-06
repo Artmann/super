@@ -70,6 +70,7 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         StorageBufferHandle[] readBacks = [items, totals];
         view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers, readBacks);
         gpu.Renderer.Render(view, []);
+        long asked = gpu.Renderer.FrameParts.FrameStages.GameCompute!.Frame;
 
         // Later frames neither dispatch nor copy, so what arrives is the first frame's.
         view.Extras.ShaderInputs = default;
@@ -77,14 +78,20 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         var sums = new uint[2];
         bool readItems = false;
         bool readTotals = false;
-        for (int frame = 0; frame < 8 && !(readItems && readTotals); frame++)
+        long itemsFrame = 0;
+        long totalsFrame = 0;
+        int waited = 0;
+        for (; waited < 8 && !(readItems && readTotals); waited++)
         {
             gpu.Renderer.Render(view, []);
-            readItems |= storage.TryRead(items, MemoryMarshal.AsBytes(read.AsSpan()), out _);
-            readTotals |= storage.TryRead(totals, MemoryMarshal.AsBytes(sums.AsSpan()), out _);
+            readItems |= storage.TryRead(items, MemoryMarshal.AsBytes(read.AsSpan()), out itemsFrame);
+            readTotals |= storage.TryRead(totals, MemoryMarshal.AsBytes(sums.AsSpan()), out totalsFrame);
         }
 
         Assert.True(readItems && readTotals);
+        // Both are stamped with the frame that asked, not the one they arrived in.
+        Assert.Equal(asked, itemsFrame);
+        Assert.Equal(asked, totalsFrame);
 
         Assert.Equal(start.Select(i => (i + 1) * 2), read);
         uint firstPass = (uint)start.Sum(i => i + 1);
@@ -92,6 +99,118 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         Assert.Equal(2u, sums[1]);
         // A read is taken once.
         Assert.False(storage.TryRead(items, MemoryMarshal.AsBytes(read.AsSpan()), out _));
+
+        // Asked for again three frames later, the read is stamped with that frame.
+        gpu.Renderer.Render(view, []);
+        gpu.Renderer.Render(view, []);
+        StorageBufferHandle[] again = [items];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], [], [], again);
+        gpu.Renderer.Render(view, []);
+        view.Extras.ShaderInputs = default;
+        long againFrame = 0;
+        bool readAgain = false;
+        for (int frame = 0; frame < 8 && !readAgain; frame++)
+        {
+            gpu.Renderer.Render(view, []);
+            readAgain = storage.TryRead(items, MemoryMarshal.AsBytes(read.AsSpan()), out againFrame);
+        }
+
+        Assert.True(readAgain);
+        Assert.Equal(itemsFrame + waited + 3, againFrame);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_buffer_made_where_a_destroyed_one_was_is_the_one_a_dispatch_binds()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var storage = gpu.Renderer.StorageBuffers();
+        var totals = storage.Create(2 * sizeof(uint), readable: true);
+        var first = storage.Create(Count * sizeof(uint));
+        var view = gpu.View(DebugView.None);
+        FrameComputeDispatch[] commands = [new(Kernel, null, new ComputeGroups(1), new Vector4(0f, 1f, 0f, 0f))];
+        // Every frame slot makes its group with the first buffer.
+        FrameShaderBuffer[] buffers = [new("items", first), new("totals", totals)];
+        for (int frame = 0; frame < FrameRing.Count; frame++)
+        {
+            view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers);
+            gpu.Renderer.Render(view, []);
+        }
+
+        var firstId = storage.BufferOf(first);
+        storage.Destroy(first);
+        view.Extras.ShaderInputs = default;
+        for (int frame = 0; frame < FrameRing.Count + 2; frame++)
+        {
+            gpu.Renderer.Render(view, []);
+        }
+
+        // The new buffer gets the destroyed one's id, holds ones where that held zeros, and each item adds itself to the sum.
+        var second = storage.Create(Count * sizeof(uint));
+        Assert.Equal(firstId, storage.BufferOf(second));
+        var ones = Enumerable.Repeat(1u, Count).ToArray();
+        storage.Write(second, 0, MemoryMarshal.AsBytes(ones.AsSpan()));
+        storage.Write(totals, 0, new byte[8]);
+        buffers = [new("items", second), new("totals", totals)];
+        StorageBufferHandle[] readBacks = [totals];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers, readBacks);
+        gpu.Renderer.Render(view, []);
+        view.Extras.ShaderInputs = default;
+        var sums = new uint[2];
+        bool read = false;
+        for (int frame = 0; frame < 8 && !read; frame++)
+        {
+            gpu.Renderer.Render(view, []);
+            read = storage.TryRead(totals, MemoryMarshal.AsBytes(sums.AsSpan()), out _);
+        }
+
+        Assert.True(read);
+        Assert.Equal((uint)Count, sums[0]);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_compute_shader_reloaded_with_another_buffer_binds_that_one()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var storage = gpu.Renderer.StorageBuffers();
+        var items = storage.Create(Count * sizeof(uint));
+        var totals = storage.Create(2 * sizeof(uint));
+        var view = gpu.View(DebugView.None);
+        FrameComputeDispatch[] commands = [new(Kernel, null, new ComputeGroups(1), Vector4.Zero)];
+        FrameShaderBuffer[] buffers = [new("items", items), new("totals", totals)];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers);
+        gpu.Renderer.Render(view, []);
+
+        Install(Kernel, """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "game_compute_parameters.glsl"
+            layout(local_size_x = 64) in;
+
+            layout(std430, set = 0, binding = 1) buffer Counts { uint value[]; } counts;
+
+            void main() {
+                counts.value[gl_GlobalInvocationID.x] = 7u;
+            }
+            """);
+        Assert.Equal(1, gpu.Renderer.Assets.ReloadShaders(new HashSet<string> { Kernel }));
+        var counts = storage.Create(Count * sizeof(uint), readable: true);
+        buffers = [new("counts", counts)];
+        StorageBufferHandle[] readBacks = [counts];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers, readBacks);
+        gpu.Renderer.Render(view, []);
+        view.Extras.ShaderInputs = default;
+        var read = new uint[Count];
+        bool arrived = false;
+        for (int frame = 0; frame < 8 && !arrived; frame++)
+        {
+            gpu.Renderer.Render(view, []);
+            arrived = storage.TryRead(counts, MemoryMarshal.AsBytes(read.AsSpan()), out _);
+        }
+
+        Assert.True(arrived);
+        Assert.All(read, value => Assert.Equal(7u, value));
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
@@ -129,12 +248,15 @@ public sealed class GameComputeBufferGpuTests : IDisposable
     // Puts a compiled shader where the renderer reads them, as its own layout too, and takes it away after the test.
     private void Install(string name, string text)
     {
-        string compiled = TestShaders.Compile(Path.Combine(_root, name), name, text);
+        string compiled = TestShaders.Compile(Path.Combine(_root, name, Guid.NewGuid().ToString("N")), name, text);
         foreach (string suffix in (string[])[".spv", ".layout.spv"])
         {
             string path = Path.Combine(ShaderWatch.DefaultFolder, name + suffix);
             File.Copy(compiled, path, overwrite: true);
-            _installed.Add(path);
+            if (!_installed.Contains(path))
+            {
+                _installed.Add(path);
+            }
         }
     }
 }

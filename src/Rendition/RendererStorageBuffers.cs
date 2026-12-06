@@ -19,6 +19,9 @@ public static class RendererStorageBufferAccess
 /// </summary>
 public sealed class RendererStorageBuffers
 {
+    // What a new buffer is cleared from, a block at a time, so making one allocates nothing its size.
+    private static readonly byte[] Zeros = new byte[64 * 1024];
+
     private readonly SceneStores _stores;
     private readonly Dictionary<int, Entry> _live = [];
     private int _next = 1;
@@ -41,7 +44,11 @@ public sealed class RendererStorageBuffers
         var buffer = gpu.CreateBuffer(new BufferDescription(size, BufferUsage.Storage | BufferUsage.CopyDestination | BufferUsage.CopySource));
         var read = readable ? gpu.CreateBuffer(new BufferDescription(size, BufferUsage.CopyDestination | BufferUsage.CpuReads)) : default;
         // A buffer starts as zeros, as a texture's pixels do.
-        gpu.WriteBuffer(buffer, 0, new byte[size]);
+        for (int offset = 0; offset < size; offset += Zeros.Length)
+        {
+            gpu.WriteBuffer(buffer, offset, Zeros.AsSpan(0, Math.Min(Zeros.Length, size - offset)));
+        }
+
         int index = _next++;
         _live.Add(index, new Entry(gpu, buffer, read, size));
         return new StorageBufferHandle(index);
@@ -76,7 +83,8 @@ public sealed class RendererStorageBuffers
     /// <summary>
     /// Takes the newest read of a readable buffer that <see cref="FrameShaderInputs.ReadBacks"/> asked for, once it has
     /// arrived, a few frames after the frame that asked. Returns false when nothing new has arrived since the last
-    /// time it returned true. <paramref name="frame"/> is the frame the read arrived in.
+    /// time it returned true. <paramref name="frame"/> is the frame that asked, whose dispatches the read holds, as
+    /// the renderer counts the frames it records from 1.
     /// </summary>
     public bool TryRead(StorageBufferHandle handle, Span<byte> bytes, out long frame)
     {
@@ -105,27 +113,24 @@ public sealed class RendererStorageBuffers
     /// <summary>The GPU buffer behind a handle, for a frame's compute bind groups.</summary>
     internal BufferId BufferOf(StorageBufferHandle handle) => EntryOf(handle).Buffer;
 
-    /// <summary>
-    /// Picks up the reads that have arrived since the last frame. <paramref name="frame"/> is the frame being recorded,
-    /// which stamps what arrives.
-    /// </summary>
-    internal void Collect(long frame)
+    /// <summary>Picks up the reads that have arrived since the last frame.</summary>
+    internal void Collect()
     {
         foreach (var entry in _live.Values)
         {
             if (entry.Pending && _stores.Gpu.Read(entry.Read, entry.Latest ??= new byte[entry.Size]))
             {
                 entry.Pending = false;
-                entry.ReadFrame = frame;
+                entry.ReadFrame = entry.Asked;
             }
         }
     }
 
     /// <summary>
     /// Records a copy of the buffer for the CPU to read, after the frame's dispatches, unless a read of it is still on
-    /// the way. Returns whether it did.
+    /// the way. Returns whether it did. <paramref name="frame"/> is the frame being recorded, which the read is stamped with.
     /// </summary>
-    internal bool RecordRead(CommandList list, StorageBufferHandle handle)
+    internal bool RecordRead(CommandList list, StorageBufferHandle handle, long frame)
     {
         var entry = EntryOf(handle);
         if (entry.Read.Value == 0)
@@ -142,6 +147,7 @@ public sealed class RendererStorageBuffers
         // The first Read after the copy asks for the bytes; they come in a later Collect.
         _stores.Gpu.Read(entry.Read, (entry.Latest ??= new byte[entry.Size]).AsSpan(0, 0));
         entry.Pending = true;
+        entry.Asked = frame;
         return true;
     }
 
@@ -155,6 +161,7 @@ public sealed class RendererStorageBuffers
         public int Size { get; } = size;
         public bool Pending { get; set; }
         public byte[]? Latest { get; set; }
+        public long Asked { get; set; }
         public long ReadFrame { get; set; } = -1;
         public long Taken { get; set; } = -1;
 

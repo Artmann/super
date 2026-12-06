@@ -11,7 +11,7 @@ namespace Rendition;
 internal sealed class MaterialAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
-    (GBufferPass Opaque, TransparentPass Glass) shaders,
+    (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute) shaders,
     TextureAssets textures)
 {
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
@@ -90,7 +90,8 @@ internal sealed class MaterialAssets(
     public int ReloadShaders(IReadOnlySet<string> names)
     {
         stores.ShadowWorld.Changed();
-        return stores.Vulkan?.ReloadShaders(names) ?? 0;
+        int kernels = shaders.Compute?.Reload(names) ?? 0;
+        return kernels + (stores.Vulkan?.ReloadShaders(names) ?? 0);
     }
 
     private void QueueDestroy(int slot)

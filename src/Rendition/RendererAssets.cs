@@ -155,7 +155,8 @@ public sealed class RendererAssets
     /// folder as they are now, and returns how many it built. Names are the files' without <c>.spv</c>, such as
     /// <c>lighting.frag</c>. Needs <see cref="RendererOptions.LiveShaders"/>, and does nothing without it. It waits
     /// for the GPU, so call it between frames. A shader that changed what it reads or writes, not only how, needs
-    /// a restart.
+    /// a restart, except a game compute shader: its kernel is made again with the bindings it now declares, with or
+    /// without live shaders.
     /// </summary>
     public int ReloadShaders(IReadOnlySet<string> names) => _materials.ReloadShaders(names);
 }

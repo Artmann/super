@@ -26,6 +26,35 @@ public sealed class ShaderBufferTests
     }
 
     [Fact]
+    public void Writes_that_touch_or_overlap_join_and_a_gap_between_them_stays_unsent()
+    {
+        var buffer = new ShaderBuffer(128);
+
+        buffer.Write(8, new byte[4]);
+        buffer.Write(0, new byte[4]);
+        Assert.Equal([(0, 4), (8, 12)], buffer.Unsent);
+
+        buffer.Write(100, new byte[4]);
+        buffer.Write(4, new byte[4]);
+        Assert.Equal([(0, 12), (100, 104)], buffer.Unsent);
+
+        buffer.Write(12, new byte[96]);
+        Assert.Equal([(0, 108)], buffer.Unsent);
+    }
+
+    [Fact]
+    public void Writing_the_same_bytes_every_frame_without_drawing_keeps_one_range()
+    {
+        var buffer = new ShaderBuffer(64);
+        for (int frame = 0; frame < 1000; frame++)
+        {
+            buffer.Write<float>(16, [frame, frame]);
+        }
+
+        Assert.Equal([(16, 24)], buffer.Unsent);
+    }
+
+    [Fact]
     public void Nothing_reads_back_before_a_renderer_has_used_the_buffer()
     {
         var buffer = new ShaderBuffer(16, readable: true);
