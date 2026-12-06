@@ -202,6 +202,8 @@ A picture can be any width and height, and `new GeneratedTexture(width, height, 
 `content.UiImages.Image(picture.Width, picture.Height, picture.Pixels)` shows one in the interface.
 `GeneratedTexture.Decode(bytes, name)` and `content.Sounds.Decode(bytes, name)` take the file's bytes instead, such as ones a browser game fetched; the name is only for errors, and a sound's extension says its format.
 A file that is missing, or isn't one of those formats, stops there with a `ContentException` naming it.
+So does a picture wider or taller than `GeneratedTexture.MaxDecodedSide` (8192), checked from its header before it's decoded, and a sound faster than 384 kHz, since a small file can claim a size that wouldn't fit in memory.
+`Read` takes any path, so a game that reads paths from a mod's own files should keep them inside the mod's folder.
 Each call makes a new one, so keep what it returns.
 Let a picture go with `content.Unload(texture)`.
 
@@ -212,7 +214,7 @@ Not yet:
 
 - Letting a sound go. A sound read from a file stays until the game closes.
 - Reading files from disk in a [browser](web.md), which has none; decode bytes the game fetched instead.
-- Hardening the readers against crafted files. Read only files the player chose to add.
+- Hardening the decoders against crafted files beyond those size limits. Read only files the player chose to add.
 
 ## Palette
 

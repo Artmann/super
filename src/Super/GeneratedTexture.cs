@@ -35,14 +35,23 @@ public sealed record GeneratedTexture
         Pixels = pixels;
     }
 
+    /// <summary>How many pixels across.</summary>
     public int Width { get; }
 
+    /// <summary>How many pixels down.</summary>
     public int Height { get; }
 
+    /// <summary>Red, green, blue and alpha for each pixel, row by row.</summary>
     public byte[] Pixels { get; }
 
     /// <summary>Use nearest sampling to preserve the authored pixels without generating mips.</summary>
     public TextureFilter Filter { get; init; }
+
+    /// <summary>
+    /// The widest or tallest picture <see cref="Decode"/> reads. A few bytes of a file can claim a
+    /// picture far too big for memory, so the size in its header is checked before it's decoded.
+    /// </summary>
+    public const int MaxDecodedSide = 8192;
 
     /// <summary>
     /// Decodes the bytes of a PNG, JPEG, BMP or TGA file, such as a picture a player added. The
@@ -51,6 +60,16 @@ public sealed record GeneratedTexture
     /// </summary>
     public static GeneratedTexture Decode(byte[] bytes, string name)
     {
+        if (ImageInfo.FromStream(new MemoryStream(bytes)) is not { } header)
+        {
+            throw new ContentException([$"{name} isn't a picture this can read. Use PNG, JPEG, BMP or TGA."]);
+        }
+
+        if (header.Width > MaxDecodedSide || header.Height > MaxDecodedSide)
+        {
+            throw new ContentException([$"{name} is {header.Width}x{header.Height}, and pictures are read up to {MaxDecodedSide} pixels a side."]);
+        }
+
         ImageResult image;
         try
         {
