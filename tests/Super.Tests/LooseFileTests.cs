@@ -122,6 +122,40 @@ public class LooseFileTests : IDisposable
         Assert.Contains(path, error.Message);
     }
 
+    [Fact]
+    public void A_picture_wider_than_the_limit_is_refused_from_its_header()
+    {
+        int width = GeneratedTexture.MaxDecodedSide + 1;
+        string path = WritePng("wide.png", new byte[width * 4], width, 1);
+
+        var error = Assert.Throws<ContentException>(() => GeneratedTexture.Read(path));
+
+        Assert.Contains($"{width}x1", error.Message);
+    }
+
+    [Fact]
+    public void A_sound_with_an_impossible_sample_rate_is_refused()
+    {
+        byte[] wav = TestWav.Make(SoundClip.MaxSampleRate + 1, 1, new float[100], asFloat: true);
+        var content = new Content(new MemoryContent());
+
+        var error = Assert.Throws<ContentException>(() => content.Sounds.Decode(wav, "fast.wav"));
+
+        Assert.Contains("sample rate", error.Message);
+    }
+
+    [Fact]
+    public void A_clip_that_runs_past_its_limit_is_left_to_stream()
+    {
+        Assert.Null(SoundClip.DecodeAll(new EndlessReader(), 1, limit: 10_000));
+    }
+
+    [Fact]
+    public void A_clip_that_ends_within_its_limit_is_decoded_whole()
+    {
+        Assert.Equal(5_000, SoundClip.DecodeAll(new EndlessReader(stopAfter: 5_000), 1, limit: 10_000)?.Length);
+    }
+
     private string WritePng(string name, byte[] pixels, int width, int height)
     {
         string path = Path.Combine(_folder, name);
@@ -142,5 +176,27 @@ public class LooseFileTests : IDisposable
         }
 
         return pixels;
+    }
+
+    /// <summary>A mono clip whose header says it's empty, and which then gives silence until it stops, or forever.</summary>
+    private sealed class EndlessReader(long stopAfter = long.MaxValue) : ISampleReader
+    {
+        private long _given;
+
+        public long Frames => 0;
+
+        public int Read(Span<float> interleaved)
+        {
+            int frames = (int)Math.Min(interleaved.Length, stopAfter - _given);
+            interleaved[..frames].Clear();
+            _given += frames;
+            return frames;
+        }
+
+        public void Seek(long frame) => _given = frame;
+
+        public void Dispose()
+        {
+        }
     }
 }

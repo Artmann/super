@@ -28,6 +28,12 @@ internal sealed class SoundClip
     /// <summary>Clips up to this long are decoded once and kept as floats.</summary>
     public const double MaxDecodedSeconds = 10;
 
+    /// <summary>
+    /// The highest sample rate a clip may have. A header could claim any rate, and with a huge one a huge
+    /// sample count would still pass for a short clip that is decoded up front.
+    /// </summary>
+    public const int MaxSampleRate = 384_000;
+
     private readonly float[]? _samples;
     private readonly Func<ISampleReader>? _decoder;
 
@@ -120,13 +126,19 @@ internal sealed class SoundClip
         {
             using ISampleReader first = open();
             var format = (IClipFormat)first;
+            if (format.SampleRate is < 1 or > MaxSampleRate)
+            {
+                throw new ContentException([$"{path}: a sample rate of {format.SampleRate} Hz is outside 1 to {MaxSampleRate}."]);
+            }
+
             double seconds = (double)first.Frames / format.SampleRate;
-            if (seconds > MaxDecodedSeconds)
+            // A header can undercount, so a clip that runs past twice the limit is streamed rather than grown without end.
+            long limit = (long)(MaxDecodedSeconds * 2 * format.SampleRate) * format.Channels;
+            if (seconds > MaxDecodedSeconds || DecodeAll(first, format.Channels, limit) is not { } samples)
             {
                 return new SoundClip(path, format.SampleRate, format.Channels, seconds, open);
             }
 
-            float[] samples = DecodeAll(first, format.Channels);
             return new SoundClip(path, format.SampleRate, format.Channels, samples);
         }
         catch (Exception e) when (e is not ContentException)
@@ -135,16 +147,22 @@ internal sealed class SoundClip
         }
     }
 
-    private static float[] DecodeAll(ISampleReader reader, int channels)
+    /// <summary>Every sample, or null once there are more than <paramref name="limit"/>.</summary>
+    internal static float[]? DecodeAll(ISampleReader reader, int channels, long limit)
     {
-        var samples = new float[reader.Frames * channels];
+        var samples = new float[Math.Min(reader.Frames * channels, limit)];
         int filled = 0;
         while (true)
         {
             if (filled == samples.Length)
             {
+                if (samples.Length >= limit)
+                {
+                    return null;
+                }
+
                 // The header undercounted. Grow and keep reading.
-                Array.Resize(ref samples, Math.Max(samples.Length * 2, 4096 * channels));
+                Array.Resize(ref samples, (int)Math.Min(limit, Math.Max(samples.Length * 2L, 4096L * channels)));
             }
 
             int frames = reader.Read(samples.AsSpan(filled));
