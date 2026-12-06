@@ -18,10 +18,15 @@ internal sealed unsafe class OsWindow : IDisposable
         // Windows shrinks a window whose title bar would push it past the screen's height,
         // and a hidden window should come out at exactly the size that was asked for.
         // A window with no screen to fill (a screenshot, a recording) keeps the size that was asked for, so it ignores both options.
+        // A window inside another program's fills it, with no title bar or border of its own.
+        Embedded = OpensInside(setup);
+        if (Embedded)
+        {
+            setup = setup with { Maximized = false, Borderless = true };
+        }
+
         bool maximized = setup.Maximized && !hidden;
-        bool borderless = setup.Borderless && !hidden;
-        GlfwApi.WindowHint(WindowHintBool.Decorated, !hidden && !borderless);
-        GlfwApi.WindowHint(WindowHintBool.Maximized, maximized);
+        SetHints(decorated: !hidden && !setup.Borderless, maximized);
         NativeWindow = GlfwApi.CreateWindow(setup.Width, setup.Height, setup.Title, null, null);
         if (NativeWindow is null)
         {
@@ -33,32 +38,96 @@ internal sealed unsafe class OsWindow : IDisposable
 
         if (!hidden)
         {
-            // A maximized window is already in its place, and centring it would pull it off the corner.
-            if (!maximized)
-            {
-                CentreOnScreen();
-            }
-
-            GlfwApi.ShowWindow(NativeWindow);
+            Show(setup.ParentWindow, maximized);
         }
+    }
+
+    /// <summary>
+    /// Whether the window opens inside the window <c>--parent-window</c> names: only on Windows, only for a window
+    /// someone sees, and only when that window is there. When it isn't, the game opens its own and says so.
+    /// </summary>
+    private static bool OpensInside(WindowSetup setup)
+    {
+        if (setup.ParentWindow == 0 || setup.Hidden || !OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        if (!ChildWindow.Exists(setup.ParentWindow))
+        {
+            Console.Error.WriteLine($"--parent-window: there's no window {setup.ParentWindow} to open in, so the game opens its own.");
+            return false;
+        }
+
+        return true;
+    }
+
+    private void SetHints(bool decorated, bool maximized)
+    {
+        GlfwApi.WindowHint(WindowHintBool.Decorated, decorated);
+        GlfwApi.WindowHint(WindowHintBool.Maximized, maximized);
+
+        // A window inside another program's waits to be clicked before it takes the keyboard.
+        GlfwApi.WindowHint(WindowHintBool.FocusOnShow, !Embedded);
+    }
+
+    /// <summary>
+    /// Shows the window in its place. A maximized window is already there, and centring it would pull it off the
+    /// corner. One inside another program's window moves in there first, so it never shows on its own.
+    /// </summary>
+    private void Show(nint parent, bool maximized)
+    {
+        if (Embedded)
+        {
+            ChildWindow.Embed(_win32Handle, parent);
+        }
+        else if (!maximized)
+        {
+            CentreOnScreen();
+        }
+
+        GlfwApi.ShowWindow(NativeWindow);
     }
 
     public Glfw GlfwApi { get; }
 
+    /// <summary>
+    /// Whether the window is inside another program's, as <c>--parent-window</c> asks. That program sizes it, so it
+    /// ignores the game's own requests for a size or fullscreen.
+    /// </summary>
+    public bool Embedded { get; }
+
     public WindowHandle* NativeWindow { get; }
 
-    /// <summary>Whether the player asked to close the window.</summary>
-    public bool ShouldClose => GlfwApi.WindowShouldClose(NativeWindow);
+    /// <summary>
+    /// Whether the player asked to close the window, or the program it's inside closed and took the window with it.
+    /// </summary>
+    public bool ShouldClose => GlfwApi.WindowShouldClose(NativeWindow) || (Embedded && !ChildWindow.Exists(_win32Handle));
 
     /// <summary>
     /// Whether the window has the keyboard, rather than another window on the desktop. On Windows GLFW counts a window
     /// as focused when it's active in its own thread, which a window that opened behind another app is, so there the
     /// window must also be the one in front. Otherwise a game started in the background would lock the cursor that the
-    /// player is using in another app.
+    /// player is using in another app. GLFW never counts a window inside another program's as focused, since only a
+    /// top-level window can be active, so that one has the keyboard when it's focused in its thread and the program's
+    /// window is in front.
     /// </summary>
-    public bool HasFocus =>
-        GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
-        && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
+    public bool HasFocus => Embedded
+        ? ChildWindow.HasKeyboard(_win32Handle) && GetForegroundWindow() == ChildWindow.Root(_win32Handle)
+        : GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
+            && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
+
+    /// <summary>
+    /// Gives the window the keyboard when it's clicked inside another program's window, where Windows only activates
+    /// that program's window.
+    /// </summary>
+    public void FocusOnClick()
+    {
+        if (Embedded && !ChildWindow.HasKeyboard(_win32Handle))
+        {
+            ChildWindow.Focus(_win32Handle);
+        }
+    }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();

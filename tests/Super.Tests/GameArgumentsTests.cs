@@ -38,6 +38,12 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Reads_a_parent_window()
+    {
+        Assert.Equal(1234L, GameArguments.Parse(["--parent-window", "1234"]).ParentWindow);
+    }
+
+    [Fact]
     public void Reads_a_user_data_folder()
     {
         Assert.Equal("saves/test", GameArguments.Parse(["--user-data", "saves/test", "--screenshot", "a.png"]).UserDataFolder);

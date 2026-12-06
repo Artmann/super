@@ -111,6 +111,7 @@ internal sealed unsafe class WindowInputFeed
 
         if (action == InputAction.Press)
         {
+            _window.FocusOnClick();
             _input.Mouse.Feed.MouseButtonDown((MouseButton)button);
         }
         else if (action == InputAction.Release)

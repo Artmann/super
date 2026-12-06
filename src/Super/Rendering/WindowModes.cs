@@ -19,7 +19,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
 
         var bounds = Bounds();
         var monitor = FindMonitor(bounds);
-        if (display.TakeRequest() is { } request)
+        if (display.TakeRequest() is { } request && !window.Embedded)
         {
             Apply(display, request, bounds, monitor);
             bounds = Bounds();

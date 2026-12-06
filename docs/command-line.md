@@ -42,6 +42,7 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | `--no-materials` | Draws every surface as plain grey clay, to judge the lighting. Same as [`Graphics.Surfaces.Materials`](rendering.md#graphics-settings) set to false |
 | `--no-trace` | Turns off ray tracing even on a GPU that has it, to see what a player without it gets: the bounced light fills in and follows changes more slowly. See [Ray tracing](rendering.md#ray-tracing) |
 | `--ui-scale N` | Makes the [interface](interfaces.md#scale) this many times bigger, such as `2` or `1.5`. The game's `UiScale` by default |
+| `--parent-window handle` | Opens the game inside another program's window, given as its handle in decimal, such as an editor or launcher that shows the game in a panel. The game fills that window, the host sizes it from then on, so the game's own requests for a size or fullscreen are ignored, and it takes the keyboard only when clicked. Windows only, and only when playing in a window |
 | `--vsync` | Plays in the window waiting for the display, so frames don't tear. Not with `--screenshot`, `--record` or `--profile`. See [Playing with vsync](#playing-with-vsync) |
 
 ## Seeing inside
