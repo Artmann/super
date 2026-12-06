@@ -3,11 +3,13 @@ using Rendition;
 namespace Super;
 
 /// <summary>Reuses the texture table for a view's frame inputs and uploads changed rows of writable textures.</summary>
-internal sealed class FrameShaderBindings(RendererAssets assets)
+internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorageBuffers storage)
 {
     private readonly TextureHandle?[] _shaderTextures = new TextureHandle?[FrameShaderInputs.MaxTextures];
     private readonly FrameComputeDispatch[] _compute = new FrameComputeDispatch[FrameComputeDispatch.MaxPerFrame];
     private readonly WritableSlot[] _writable = new WritableSlot[FrameShaderInputs.MaxTextures];
+    private readonly FrameShaderBuffer[] _buffers = new FrameShaderBuffer[FrameShaderBuffer.MaxPerFrame];
+    private readonly List<StorageBufferHandle> _readBacks = [];
 
     public FrameShaderInputs Resolve(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
@@ -27,20 +29,46 @@ internal sealed class FrameShaderBindings(RendererAssets assets)
                 : items.TextureFor(input.Texture, content);
         }
 
-        return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs));
+        if (OperatingSystem.IsBrowser())
+        {
+            return new FrameShaderInputs(inputs.Values, _shaderTextures);
+        }
+
+        var buffers = Buffers(inputs);
+        _readBacks.Clear();
+        foreach (var buffer in inputs.ReadBacks)
+        {
+            _readBacks.Add(buffer.Prepare(storage));
+        }
+
+        return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs), buffers,
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks));
+    }
+
+    // Each bound buffer made on first use, with its writes sent.
+    private ReadOnlySpan<FrameShaderBuffer> Buffers(ViewShaderInputs inputs)
+    {
+        var bound = inputs.Buffers;
+        for (int i = 0; i < bound.Length; i++)
+        {
+            _buffers[i] = new FrameShaderBuffer(bound[i].Name, bound[i].Buffer.Prepare(storage));
+        }
+
+        return _buffers.AsSpan(0, bound.Length);
     }
 
     private ReadOnlySpan<FrameComputeDispatch> Dispatches(ViewShaderInputs inputs)
     {
-        if (OperatingSystem.IsBrowser())
-        {
-            return [];
-        }
-
         var compute = inputs.Compute;
         for (int i = 0; i < compute.Length; i++)
         {
             var command = compute[i];
+            if (command.Slot < 0)
+            {
+                _compute[i] = new FrameComputeDispatch(command.Shader, null, command.Groups, command.Parameters);
+                continue;
+            }
+
             var target = _writable[command.Slot];
             if (target.Source is not { ComputeWritable: true })
             {

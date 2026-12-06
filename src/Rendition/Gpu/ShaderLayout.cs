@@ -83,6 +83,10 @@ internal sealed class ShaderLayout
     public IReadOnlyList<BlockMember> MembersAt(int group, int binding) =>
         _blocks.TryGetValue((group, binding), out var members) ? members : throw new KeyNotFoundException($"The shader has no uniform buffer at group {group}, binding {binding}.");
 
+    /// <summary>The layout of a desktop shader in the shaders folder, such as <c>tonemap.frag</c>, from its unoptimized build.</summary>
+    public static ShaderLayout Load(string name) =>
+        FromSpirv(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", name + ".layout.spv")));
+
     public static ShaderLayout FromSpirv(ReadOnlySpan<byte> spirv)
     {
         const uint Magic = 0x07230203;

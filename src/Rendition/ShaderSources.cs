@@ -79,35 +79,91 @@ internal sealed partial class ShaderSources
     }
 
     /// <summary>
-    /// Compiles one shader beside the compiled one and then swaps it in, so a failed compile leaves the old file.
-    /// Returns what went wrong, or null.
+    /// Compiles one shader beside the compiled one, and at the same time again without optimizing as its layout, which
+    /// keeps the names its bindings are found by, as the build does. Then swaps both in, so a failed compile leaves the
+    /// old files. Returns what went wrong, or null.
     /// </summary>
     public string? Compile(Stage stage)
     {
         string target = Path.Combine(_outputFolder, stage.Name + ".spv");
-        string scratch = target + ".new";
+        string layout = Path.Combine(_outputFolder, stage.Name + ".layout.spv");
+        string? error;
         try
         {
-            using var process = Process.Start(Command(stage, scratch))!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            string error = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-            {
-                File.Delete(scratch);
-                return error + output.Result;
-            }
-
-            File.Move(scratch, target, overwrite: true);
-            return null;
+            // Two glslc runs side by side, so a reload takes about as long as one, both waited for before either
+            // file is touched.
+            using var optimized = new GlslcRun(Command(stage, target + ".new", optimize: true));
+            using var unoptimized = new GlslcRun(Command(stage, layout + ".new", optimize: false));
+            string? first = optimized.Finish();
+            string? second = unoptimized.Finish();
+            error = first ?? second;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
-            return $"Could not run {stage.Source.Glslc}: {e.Message}";
+            error = $"Could not run {stage.Source.Glslc}: {e.Message}";
+        }
+
+        if (error is not null)
+        {
+            Discard(target + ".new", layout + ".new");
+            return error;
+        }
+
+        try
+        {
+            File.Move(layout + ".new", layout, overwrite: true);
+            File.Move(target + ".new", target, overwrite: true);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The layout may already be the new one; the next save that swaps both in puts them together again.
+            Discard(target + ".new", layout + ".new");
+            return $"Could not replace the compiled {stage.Name}: {e.Message} Save it again.";
         }
     }
 
-    private static ProcessStartInfo Command(Stage stage, string output)
+    // Deletes what a failed compile left; one that can't be deleted now is written over by the next.
+    private static void Discard(params ReadOnlySpan<string> files)
+    {
+        foreach (string file in files)
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    // A glslc run, with what it prints read as it goes so a full pipe never stops it.
+    private sealed class GlslcRun : IDisposable
+    {
+        private readonly Process _process;
+        private readonly Task<string> _output;
+        private readonly Task<string> _error;
+
+        public GlslcRun(ProcessStartInfo command)
+        {
+            _process = Process.Start(command)!;
+            _output = _process.StandardOutput.ReadToEndAsync();
+            _error = _process.StandardError.ReadToEndAsync();
+        }
+
+        // Waits for the run and returns what it said when it failed, or null.
+        public string? Finish()
+        {
+            _process.WaitForExit();
+            return _process.ExitCode == 0 ? null : _error.Result + _output.Result;
+        }
+
+        public void Dispose() => _process.Dispose();
+    }
+
+    // The layout is built with the same flags but -O, as Shaders.targets builds it.
+    private static ProcessStartInfo Command(Stage stage, string output, bool optimize)
     {
         var source = stage.Source;
         var start = new ProcessStartInfo(source.Glslc)
@@ -119,7 +175,10 @@ internal sealed partial class ShaderSources
         };
         foreach (string flag in source.Flags.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            start.ArgumentList.Add(flag);
+            if (optimize || flag != "-O")
+            {
+                start.ArgumentList.Add(flag);
+            }
         }
 
         start.ArgumentList.Add("-I");

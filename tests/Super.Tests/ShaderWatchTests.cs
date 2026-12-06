@@ -82,7 +82,7 @@ public sealed class ShaderWatchTests : IDisposable
         watch.Compile([deep]);
 
         Assert.Equal(["through.frag"], watch.TakeChanged());
-        Assert.Equal(["through.frag.spv"], Directory.GetFiles(Output, "*.spv").Select(Path.GetFileName));
+        Assert.Equal(["through.frag.layout.spv", "through.frag.spv"], Directory.GetFiles(Output, "*.spv").Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]

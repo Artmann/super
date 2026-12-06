@@ -45,7 +45,7 @@ internal static class AssetsAndBakes
         var baking = new RendererBaking((stores, sky), frameBakes, (bakeJobs, background, chunkPool));
 
         var assets = new RendererAssets(new MeshAssets(stores, StopBakesThat),
-            textures, new MaterialAssets(stores, StopBakesThat, (stages.OpaqueStage.Pass, stages.BlendStage.Glass), textures));
+            textures, new MaterialAssets(stores, StopBakesThat, (stages.OpaqueStage.Pass, stages.BlendStage.Glass, stages.GameCompute), textures));
         return (baking, assets);
     }
 }

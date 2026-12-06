@@ -290,7 +290,7 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         string shaderPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".spv");
         string layoutPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".layout.spv");
         File.Copy(compiled, shaderPath);
-        File.Copy(compiled, layoutPath);
+        File.Copy(Path.ChangeExtension(compiled, ".layout.spv"), layoutPath);
         try
         {
             CaptureDispatchedColour(kernel);
@@ -449,7 +449,7 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
     /// <summary>Compiles finish.frag with its last line painting magenta and returns the compiled file.</summary>
     private string CompileMagentaFinish()
     {
-        string text = File.ReadAllText(Path.Combine(RealSources()[3], "finish.frag"));
+        string text = File.ReadAllText(Path.Combine(TestShaders.RealSources()[3], "finish.frag"));
         Assert.Contains(LastLine, text);
         return Compile("magenta", "finish.frag", text.Replace(LastLine, "outColor = vec4(1.0, 0.0, 1.0, 1.0);"));
     }
@@ -466,25 +466,6 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
     }
 
     /// <summary>Compiles a shader in a folder of its own the way a saved one is, and returns the compiled file.</summary>
-    private string Compile(string folder, string name, string text)
-    {
-        string[] real = RealSources();
-        string sources = Path.Combine(_root, folder, "src");
-        string output = Path.Combine(_root, folder, "out");
-        Directory.CreateDirectory(sources);
-        Directory.CreateDirectory(output);
-        string source = Path.Combine(sources, name);
-        File.WriteAllText(source, text);
-        string flags = name.EndsWith(".comp", StringComparison.Ordinal) ? real[1] + " -O0" : real[1];
-        File.WriteAllLines(Path.Combine(output, "Test.sources"), [real[0], flags, real[2], sources]);
+    private string Compile(string folder, string name, string text) => TestShaders.Compile(Path.Combine(_root, folder), name, text);
 
-        var log = new List<string>();
-        using var watch = ShaderWatch.Open(output, log.Add)!;
-        watch.Compile([source]);
-        Assert.True(watch.TakeChanged().Contains(name), string.Join(Environment.NewLine, log));
-        return Path.Combine(output, name + ".spv");
-    }
-
-    // Where this build's shaders came from and how they were compiled.
-    private static string[] RealSources() => File.ReadAllLines(Path.Combine(ShaderWatch.DefaultFolder, "Rendition.sources"));
 }

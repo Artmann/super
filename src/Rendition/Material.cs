@@ -108,7 +108,7 @@ public readonly record struct ToonShading
         Steps is >= 1 and <= MostSteps
             ? float.IsFinite(Rim.X) && float.IsFinite(Rim.Y) && float.IsFinite(Rim.Z) && Rim.X >= 0f && Rim.Y >= 0f && Rim.Z >= 0f
                 ? null
-                : $"toon rim {Rim} must be 0 or more in each channel."
+                : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"toon rim {Rim} must be 0 or more in each channel.")
             : $"toon steps {Steps} must be from 1 to {MostSteps}.";
 }
 

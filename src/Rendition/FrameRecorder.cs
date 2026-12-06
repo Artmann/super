@@ -19,7 +19,7 @@ internal sealed unsafe class FrameRecorder(
     public void Record(in FrameSlot frame, in FrameView view, ViewId image, in FrameDraws draws, bool timed)
     {
         var (stores, stages) = (parts.SceneStores, parts.FrameStages);
-        stages.GameCompute?.Prepare(view.Extras.ShaderInputs.Compute);
+        stages.GameCompute?.Prepare(view.Extras.ShaderInputs);
         long issued = DrawCallCount.Issued;
         var list = Begin();
         // One top-level structure a frame, shared by the trace debug view and the traced probe updates, made only on
@@ -43,7 +43,7 @@ internal sealed unsafe class FrameRecorder(
             stages.GpuTimer.Begin(list, stores.Ring.Index);
         }
 
-        RecordBeforePasses(list, frame.Group, view.Extras.ShaderInputs.Compute);
+        RecordBeforePasses(list, frame.Group, view.Extras.ShaderInputs);
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         stages.PostStage.StepExposure(view, stores.Switches.Off);
@@ -53,7 +53,7 @@ internal sealed unsafe class FrameRecorder(
     }
 
     // What the frame's passes read, each measured by the timer as a pass of its own: the sky, then the grass.
-    private void RecordBeforePasses(CommandList list, BindGroupId frameSet, ReadOnlySpan<FrameComputeDispatch> compute)
+    private void RecordBeforePasses(CommandList list, BindGroupId frameSet, in FrameShaderInputs compute)
     {
         var stages = parts.FrameStages;
 

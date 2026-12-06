@@ -15,8 +15,7 @@ internal sealed record VulkanShader(string Name, ShaderLayout Layout, ShaderStag
             ".comp" => ShaderStageFlags.ComputeBit,
             _ => throw new ArgumentException($"'{name}' is not a .vert, .frag or .comp shader.", nameof(name)),
         };
-        string path = Path.Combine(AppContext.BaseDirectory, "shaders", name + ".layout.spv");
-        return new VulkanShader(name, ShaderLayout.FromSpirv(File.ReadAllBytes(path)), stage);
+        return new VulkanShader(name, ShaderLayout.Load(name), stage);
     }
 
     /// <summary>
