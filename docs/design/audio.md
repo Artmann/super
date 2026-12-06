@@ -211,7 +211,7 @@ Per entity it remembers the loop's id and the clip, channel, near, far, pitch, p
 
 - A new entity starts a loop.
 - A changed clip, channel, near, far, pitch, pitch variation or placement stops the loop and restarts it.
-- `AudioLoops.Start` draws a loop's start pitch from `Pitch` and `PitchVariation` on the audio's own pitch stream, the one `Play` uses.
+- `AudioLoops.Start` draws a loop's start pitch from `Pitch` and `PitchVariation` on its own stream, apart from the one `Play` uses, so starting a loop never changes the pitches one-shot sounds get.
 - A changed position, velocity or Doppler amount sends `Move` (an exact compare), and a changed volume sends `ChangeVolume`.
 - Whatever wasn't seen is stopped.
 

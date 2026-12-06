@@ -10,9 +10,11 @@ public class SoundTests
     public enum Screen { Menu, Forest, Cave }
 
     /// <summary>Looks from the origin down −Z, so −X is straight to the left and +X to the right.</summary>
-    private sealed class Hearing(World world, AudioService audio, Content content) : IGame
+    private sealed class Hearing(World world, AudioService audio, Content content, GameRandom random) : IGame
     {
         public World World => world;
+
+        public GameRandom Random => random;
 
         public AudioService Audio => audio;
 
@@ -474,6 +476,44 @@ public class SoundTests
         Assert.Equal(6, varied.Length);
         Assert.True(varied.Distinct().Count() > 1);
         Assert.All(varied, played => Assert.InRange(played, plain * 0.5, plain * 1.5));
+    }
+
+    [Fact]
+    public void Pitch_variation_does_not_touch_game_random()
+    {
+        ulong After30Ticks(bool varied)
+        {
+            using var run = Start();
+            if (varied)
+            {
+                run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+            }
+
+            run.Ticks(30);
+            return run.Game.Random.Stream("x").NextBits();
+        }
+
+        Assert.Equal(After30Ticks(varied: false), After30Ticks(varied: true));
+    }
+
+    [Fact]
+    public void Starting_a_varied_loop_does_not_change_the_pitch_of_a_one_shot_sound()
+    {
+        double OneShot(bool loop)
+        {
+            using var run = Start();
+            if (loop)
+            {
+                run.Game.World.Spawn(new Sound(run.Game.Creak, PitchVariation: 0.5f));
+            }
+
+            run.Ticks(2);
+            run.Game.Audio.Play(run.Game.Hum, pitchVariation: 0.5f);
+            run.Ticks(30);
+            return Find(run, "hum.wav").Seconds;
+        }
+
+        Assert.Equal(OneShot(loop: false), OneShot(loop: true));
     }
 
     [Fact]
