@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Rendition;
@@ -166,11 +167,11 @@ public readonly record struct OutlineSettings(
     /// <summary>Says why these settings can't be used, or returns null when they can.</summary>
     public string? Problem() =>
         !(Thickness is >= 0f and <= MostThickness)
-            ? $"The outline thickness must be from 0 to {MostThickness} pixels, not {Thickness}."
+            ? string.Create(CultureInfo.InvariantCulture, $"The outline thickness must be from 0 to {MostThickness} pixels, not {Thickness}.")
             : !(FadeStart >= 0f && FadeEnd >= FadeStart && float.IsFinite(FadeEnd))
-                ? $"The outline must start fading at zero or further and end no nearer than it starts, but it runs from {FadeStart} to {FadeEnd} metres."
+                ? string.Create(CultureInfo.InvariantCulture, $"The outline must start fading at zero or further and end no nearer than it starts, but it runs from {FadeStart} to {FadeEnd} metres.")
                 : !(Color.X >= 0f && Color.Y >= 0f && Color.Z >= 0f && float.IsFinite(Color.X + Color.Y + Color.Z))
-                    ? $"The outline colour {Color} must be 0 or more in each channel."
+                    ? string.Create(CultureInfo.InvariantCulture, $"The outline colour {Color} must be 0 or more in each channel.")
                     : null;
 }
 
