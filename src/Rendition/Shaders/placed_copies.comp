@@ -27,8 +27,8 @@ struct PreviousInstance {
 
 layout(std430, set = 0, binding = 0) readonly buffer Placings { Placing copies[]; } placings;
 layout(std430, set = 0, binding = 1) readonly buffer Kept { Placing copies[]; } kept;
-layout(std430, set = 0, binding = 2) writeonly buffer Models { Instance copies[]; } models;
-layout(std430, set = 0, binding = 3) writeonly buffer Previous { PreviousInstance copies[]; } previous;
+layout(std430, set = 0, binding = 2) buffer Models { Instance copies[]; } models;
+layout(std430, set = 0, binding = 3) buffer Previous { PreviousInstance copies[]; } previous;
 
 layout(CONSTANTS) uniform PlacedParameters {
     // x: where the run starts in the instance buffer; y: how many copies; z: 1 when last frame's placings were kept.
