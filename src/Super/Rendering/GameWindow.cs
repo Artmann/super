@@ -15,6 +15,9 @@ internal sealed class GameWindow : IDisposable
     private readonly WindowCursor _cursor = new();
     private readonly bool _hidden;
 
+    /// <summary>Done once GLFW has set up its joysticks, after which the main thread may ask about them.</summary>
+    private readonly Task _joysticksReady;
+
     /// <summary>
     /// Opens the window and the renderer, which starts with <paramref name="graphics"/>' vsync, shadow resolution,
     /// render scale and upscaler. Without a window, recordings and profiles wait for the display whatever
@@ -24,6 +27,14 @@ internal sealed class GameWindow : IDisposable
     {
         bool hidden = setup.Hidden;
         _window = new OsWindow(setup);
+
+        // GLFW sets up its joysticks the first time it's asked about one, which on Windows lists every input device
+        // through DirectInput and takes about a fifth of a second. Asked here, on a pool thread, that happens while the
+        // renderer starts instead of holding up the first frame. GLFW wants joystick calls on the main thread, but this
+        // one runs before the main thread makes any (GamepadPoll waits for it), and GLFW 3.4 ignores device changes
+        // until its joysticks are set up. Nobody plays a hidden window, so it never asks.
+        var glfw = _window.GlfwApi;
+        _joysticksReady = hidden ? Task.CompletedTask : Task.Run(() => glfw.JoystickPresent(0));
         var (width, height) = _window.FramebufferSize();
         _scene = new SceneRenderer(new RendererOptions
         {
@@ -83,7 +94,7 @@ internal sealed class GameWindow : IDisposable
     public float PixelsPerPoint => _window.PixelsPerPoint;
 
     /// <summary>Plays the game live until the window closes.</summary>
-    public void Run(GameLoop host, GameDisplay display) => new WindowPlay(_window, _scene, _frames, _cursor, _hidden).Run(host, display);
+    public void Run(GameLoop host, GameDisplay display) => new WindowPlay(_window, _scene, _frames, _cursor, _hidden, _joysticksReady).Run(host, display);
 
     /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
     public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false) =>
@@ -114,6 +125,9 @@ internal sealed class GameWindow : IDisposable
         }
 
         _scene.Dispose();
+
+        // Ending GLFW while it sets up its joysticks would pull the library out from under that thread.
+        _joysticksReady.Wait();
         _window.Dispose();
     }
 }

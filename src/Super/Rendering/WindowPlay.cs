@@ -7,14 +7,14 @@ namespace Super;
 /// Live play in a window: the game loop, with the player's input, missing lighting baked in the background, and shaders
 /// swapped in as they are saved. Screenshots, recordings, profiles and bakes never get here.
 /// </summary>
-internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFrames frames, WindowCursor cursor, bool hidden)
+internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFrames frames, WindowCursor cursor, bool hidden, Task joysticksReady)
 {
     /// <summary>How long a bake that arrives on screen fades in during play.</summary>
     internal const float PlayBakeFadeSeconds = 0.5f;
 
     private readonly AutoBakeSwitch _autoBake = new();
     private readonly WindowModes _modes = new(window);
-    private readonly GamepadPoll _gamepad = new(window.GlfwApi);
+    private readonly GamepadPoll _gamepad = new(window.GlfwApi, joysticksReady);
 
     // Holds the window's callbacks, which GLFW only points at, for as long as the game plays.
     private WindowInputFeed? _feed;

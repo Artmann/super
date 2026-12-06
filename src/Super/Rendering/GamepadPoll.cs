@@ -2,8 +2,11 @@ using Silk.NET.GLFW;
 
 namespace Super;
 
-/// <summary>Reads the first gamepad, if one is plugged in, so a tick sees it as it is now.</summary>
-internal sealed class GamepadPoll(Glfw glfw)
+/// <summary>
+/// Reads the first gamepad, if one is plugged in, so a tick sees it as it is now. Until <paramref name="ready"/> is done
+/// it says there's none, since GLFW is still setting up its joysticks on another thread (see <see cref="GameWindow"/>).
+/// </summary>
+internal sealed class GamepadPoll(Glfw glfw, Task ready)
 {
     private readonly float[] _axes = new float[Input.GamepadAxisCount];
     private readonly bool[] _buttons = new bool[Input.GamepadButtonCount];
@@ -14,7 +17,7 @@ internal sealed class GamepadPoll(Glfw glfw)
     /// <summary>Hands <paramref name="input"/> the first gamepad's sticks, buttons and name, or says there's none.</summary>
     public unsafe void Poll(Input input)
     {
-        int slot = GlfwInput.FirstGamepad(_isGamepad);
+        int slot = ready.IsCompleted ? GlfwInput.FirstGamepad(_isGamepad) : -1;
         if (slot >= 0 && glfw.GetGamepadState(slot, out GamepadState state))
         {
             for (int i = 0; i < Input.GamepadAxisCount; i++)
