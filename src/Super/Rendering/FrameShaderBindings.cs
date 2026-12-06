@@ -50,7 +50,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     private ReadOnlySpan<PlacedDraw> Placed(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
         _placed.Clear();
-        foreach (var (model, placings, count, bounds, color) in inputs.PlacedModels.Items)
+        foreach (var (model, placings, first, count, bounds, color) in inputs.PlacedModels.Items)
         {
             var handle = placings.Prepare(storage);
             var tint = color ?? (model.IsBuiltIn ? DressedDraws.CubeColor : null);
@@ -61,7 +61,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
                     throw new InvalidOperationException($"The placed models of a frame have more than {PlacedDraw.MaxPerFrame} parts between them.");
                 }
 
-                _placed.Add(new PlacedDraw(part with { Tint = tint }, handle, count, bounds));
+                _placed.Add(new PlacedDraw(part with { Tint = tint }, handle, count, bounds) { First = first });
             }
         }
 

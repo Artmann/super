@@ -14,8 +14,22 @@ public sealed class PlacedModelTests
         var tooMany = Assert.Throws<ArgumentOutOfRangeException>(() => inputs.Placed(ModelRef.Cube, placings, 3, Vector3.Zero, 1f));
         Assert.Throws<ArgumentOutOfRangeException>(() => inputs.Placed(ModelRef.Cube, placings, 0, Vector3.Zero, 1f));
 
-        Assert.StartsWith("A buffer of 160 bytes holds from 1 to 2 placings of 80 bytes, not 3.", tooMany.Message);
+        Assert.StartsWith("A buffer of 160 bytes holds 2 placings of 80 bytes, so 3 from placing 0 don't fit.", tooMany.Message);
         Assert.Equal(1, inputs.PlacedModels.Items.Length);
+    }
+
+    [Fact]
+    public void A_placed_range_must_fit_in_its_buffer()
+    {
+        var inputs = new View().Effects.ShaderInputs;
+        var placings = new ShaderBuffer(240);
+
+        inputs.Placed(ModelRef.Cube, placings, 2, Vector3.Zero, 1f, first: 1);
+        var past = Assert.Throws<ArgumentOutOfRangeException>(() => inputs.Placed(ModelRef.Cube, placings, 2, Vector3.Zero, 1f, first: 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inputs.Placed(ModelRef.Cube, placings, 1, Vector3.Zero, 1f, first: -1));
+
+        Assert.StartsWith("A buffer of 240 bytes holds 3 placings of 80 bytes, so 2 from placing 2 don't fit.", past.Message);
+        Assert.Equal(1, inputs.PlacedModels.Items[0].First);
     }
 
     [Fact]

@@ -2839,7 +2839,7 @@ The shader lives in the game's `Shaders` folder and includes `game_compute.glsl`
 It gets a linear RGBA8 `image2D outputImage` and a `vec4 computeParameters.value`.
 Use `imageSize` to skip extra invocations when the image size isn't a multiple of the workgroup size.
 
-Up to 16 dispatches run in order, each finishing before the next and before surfaces read the image.
+Up to 128 dispatches run in order, each finishing before the next and before surfaces read the image.
 They show as Game compute in `--profile`.
 
 #### Storage buffers
@@ -2909,6 +2909,7 @@ The copies are drawn after the frame's dispatches, so they stand where this fram
 They are lit, swim as `SwimMotion` makes a model swim, cast the sun's shadow and get motion vectors from where they stood last frame.
 The ball given by `center` and `radius` must hold every copy: the draw is skipped when the camera can't see it.
 `color` tints every copy.
+`first` draws the copies from that placing on, so several calls can each draw a range of one buffer, such as one colour each.
 
 Limits:
 

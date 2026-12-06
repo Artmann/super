@@ -55,14 +55,16 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
         int total = 0;
         foreach (ref readonly var draw in placed)
         {
+            // A run holds a buffer's placings from its start to the end of the furthest range drawn.
+            int end = draw.First + draw.Count;
             int run = RunOf(draw.Placings);
             if (run < 0)
             {
-                _runs.Add((draw.Placings, 0, draw.Count));
+                _runs.Add((draw.Placings, 0, end));
             }
-            else if (draw.Count > _runs[run].Count)
+            else if (end > _runs[run].Count)
             {
-                _runs[run] = _runs[run] with { Count = draw.Count };
+                _runs[run] = _runs[run] with { Count = end };
             }
         }
 
@@ -92,7 +94,7 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
         {
             ref readonly var draw = ref placed[i];
             var look = draw.Part with { Transform = Matrix4x4.Identity, Swim = default, Bones = default, Ghost = null, Dither = 0f };
-            _all[i] = new PlacedCopy(look, _runs[RunOf(draw.Placings)].First, draw.Count);
+            _all[i] = new PlacedCopy(look, _runs[RunOf(draw.Placings)].First + draw.First, draw.Count);
             if (view.CanSee(draw.Bounds))
             {
                 _seen[_seenCount++] = _all[i];
@@ -157,10 +159,11 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
     private void CheckOne(in PlacedDraw draw)
     {
         int size = buffers.SizeOf(draw.Placings);
-        if (draw.Count < 1 || draw.Count > size / PlacedDraw.PlacingSize)
+        int holds = size / PlacedDraw.PlacingSize;
+        if (draw.Count < 1 || draw.First < 0 || draw.First > holds - draw.Count)
         {
             throw new ArgumentException(
-                $"A placed draw draws from 1 copy to as many as its buffer of {size} bytes holds, {size / PlacedDraw.PlacingSize}, not {draw.Count}.");
+                $"A placed draw draws from 1 copy to as many as its buffer of {size} bytes holds, {holds}, not {draw.Count} from placing {draw.First}.");
         }
 
         if ((stores.Resources.Materials[draw.Part.Material].Flags & MaterialFlags.Transparent) != 0)

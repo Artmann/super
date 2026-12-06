@@ -67,6 +67,36 @@ public sealed class PlacedCopiesGpuTests : IDisposable
     }
 
     [Fact]
+    public void Draws_of_one_buffer_each_take_their_own_range()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var (red, cube) = RedCube(gpu);
+        var placings = gpu.Renderer.StorageBuffers().Create(2 * PlacedDraw.PlacingSize);
+        var bounds = new Vector4(0f, 0f, 0f, 2f);
+
+        // The left copy drawn tinted to keep only green, the right one as it is, red.
+        var view = gpu.View(DebugView.None);
+        view.Off = Steady;
+        view.Environment.Intensity = 1f;
+        FrameShaderBuffer[] buffers = [new("cubes", placings)];
+        FrameComputeDispatch[] place = [new(Kernel, null, new ComputeGroups(1), new Vector4(-0.7f, 0.4f, 0f, 1.4f))];
+        PlacedDraw[] placed =
+        [
+            new PlacedDraw(cube with { Tint = new Vector3(0f, 8f, 0f) }, placings, 1, bounds),
+            new PlacedDraw(cube, placings, 1, bounds) { First = 1 },
+        ];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], place, buffers, placed: placed);
+        byte[] pixels = gpu.Renderer.Capture(view, [], out _, out _);
+
+        var left = Pixel(gpu, pixels, 0.22f, 0.5f);
+        var right = Pixel(gpu, pixels, 0.78f, 0.5f);
+        Assert.True(left.G > left.R + 40, $"Left of the middle reads {left}, which isn't the first copy tinted green.");
+        Assert.True(right.R > right.G + 40, $"Right of the middle reads {right}, which isn't the second copy in red.");
+        Assert.Equal(0, gpu.ValidationErrors);
+        gpu.Renderer.Assets.DestroyMaterial(red);
+    }
+
+    [Fact]
     public void A_placed_draw_whose_bounds_are_out_of_view_is_skipped()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -120,7 +150,7 @@ public sealed class PlacedCopiesGpuTests : IDisposable
         var error = Assert.Throws<ArgumentException>(
             () => Capture(gpu, Steady, [], new PlacedDraw(cube, placings, 3, new Vector4(0f, 0f, 0f, 2f)), Vector4.Zero));
 
-        Assert.Equal("A placed draw draws from 1 copy to as many as its buffer of 160 bytes holds, 2, not 3.", error.Message);
+        Assert.Equal("A placed draw draws from 1 copy to as many as its buffer of 160 bytes holds, 2, not 3 from placing 0.", error.Message);
         gpu.Renderer.Assets.DestroyMaterial(red);
     }
 
