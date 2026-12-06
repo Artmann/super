@@ -79,26 +79,26 @@ internal sealed partial class ShaderSources
     }
 
     /// <summary>
-    /// Compiles one shader beside the compiled one and then swaps it in, so a failed compile leaves the old file.
+    /// Compiles one shader beside the compiled one, and again without optimizing as its layout, which keeps the names
+    /// its bindings are found by, as the build does. Then swaps both in, so a failed compile leaves the old files.
     /// Returns what went wrong, or null.
     /// </summary>
     public string? Compile(Stage stage)
     {
         string target = Path.Combine(_outputFolder, stage.Name + ".spv");
-        string scratch = target + ".new";
+        string layout = Path.Combine(_outputFolder, stage.Name + ".layout.spv");
         try
         {
-            using var process = Process.Start(Command(stage, scratch))!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            string error = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0)
+            string? error = Run(Command(stage, target + ".new", optimize: true), target + ".new")
+                ?? Run(Command(stage, layout + ".new", optimize: false), layout + ".new");
+            if (error is not null)
             {
-                File.Delete(scratch);
-                return error + output.Result;
+                File.Delete(target + ".new");
+                return error;
             }
 
-            File.Move(scratch, target, overwrite: true);
+            File.Move(layout + ".new", layout, overwrite: true);
+            File.Move(target + ".new", target, overwrite: true);
             return null;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
@@ -107,7 +107,24 @@ internal sealed partial class ShaderSources
         }
     }
 
-    private static ProcessStartInfo Command(Stage stage, string output)
+    // Runs glslc, and returns what it said when it failed, after deleting what it may have half written.
+    private static string? Run(ProcessStartInfo command, string output)
+    {
+        using var process = Process.Start(command)!;
+        var printed = process.StandardOutput.ReadToEndAsync();
+        string error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode == 0)
+        {
+            return null;
+        }
+
+        File.Delete(output);
+        return error + printed.Result;
+    }
+
+    // The layout is built with the same flags but -O, as Shaders.targets builds it.
+    private static ProcessStartInfo Command(Stage stage, string output, bool optimize)
     {
         var source = stage.Source;
         var start = new ProcessStartInfo(source.Glslc)
@@ -119,7 +136,10 @@ internal sealed partial class ShaderSources
         };
         foreach (string flag in source.Flags.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            start.ArgumentList.Add(flag);
+            if (optimize || flag != "-O")
+            {
+                start.ArgumentList.Add(flag);
+            }
         }
 
         start.ArgumentList.Add("-I");

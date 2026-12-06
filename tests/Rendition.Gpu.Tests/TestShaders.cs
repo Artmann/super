@@ -5,7 +5,7 @@ internal static class TestShaders
 {
     /// <summary>
     /// Compiles <paramref name="text"/> as <paramref name="name"/> under <paramref name="root"/> and returns the compiled
-    /// file. Compute shaders are left unoptimized, so the file is also their layout.
+    /// file. Its layout, which keeps the binding names, is beside it with <c>.layout.spv</c> in place of <c>.spv</c>.
     /// </summary>
     public static string Compile(string root, string name, string text)
     {
@@ -16,8 +16,7 @@ internal static class TestShaders
         Directory.CreateDirectory(output);
         string source = Path.Combine(sources, name);
         File.WriteAllText(source, text);
-        string flags = name.EndsWith(".comp", StringComparison.Ordinal) ? real[1] + " -O0" : real[1];
-        File.WriteAllLines(Path.Combine(output, "Test.sources"), [real[0], flags, real[2], sources]);
+        File.WriteAllLines(Path.Combine(output, "Test.sources"), [real[0], real[1], real[2], sources]);
 
         var log = new List<string>();
         using var watch = ShaderWatch.Open(output, log.Add)!;

@@ -245,14 +245,15 @@ public sealed class GameComputeBufferGpuTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => gpu.Renderer.StorageBuffers().Create(6));
     }
 
-    // Puts a compiled shader where the renderer reads them, as its own layout too, and takes it away after the test.
+    // Puts a compiled shader and its layout where the renderer reads them, as live shader reload does, and takes them
+    // away after the test.
     private void Install(string name, string text)
     {
         string compiled = TestShaders.Compile(Path.Combine(_root, name, Guid.NewGuid().ToString("N")), name, text);
         foreach (string suffix in (string[])[".spv", ".layout.spv"])
         {
             string path = Path.Combine(ShaderWatch.DefaultFolder, name + suffix);
-            File.Copy(compiled, path, overwrite: true);
+            File.Copy(Path.ChangeExtension(compiled, suffix), path, overwrite: true);
             if (!_installed.Contains(path))
             {
                 _installed.Add(path);

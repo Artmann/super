@@ -290,7 +290,7 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
         string shaderPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".spv");
         string layoutPath = Path.Combine(ShaderWatch.DefaultFolder, kernel + ".layout.spv");
         File.Copy(compiled, shaderPath);
-        File.Copy(compiled, layoutPath);
+        File.Copy(Path.ChangeExtension(compiled, ".layout.spv"), layoutPath);
         try
         {
             CaptureDispatchedColour(kernel);
