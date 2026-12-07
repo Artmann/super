@@ -16,7 +16,8 @@ internal sealed class ShadowTileCache
     private Dictionary<(int X, int Y, int Size), ulong> _drawn = [];
     private Dictionary<(int X, int Y, int Size), ulong> _drawing = [];
     private ulong _world;
-    // Kept and reset for each tile, so checking a tile allocates nothing.
+    // A fast hash (not a secure one) of the bytes a tile is drawn from. Kept and reset for each tile, so checking a
+    // tile allocates nothing.
     private readonly XxHash3 _hash = new();
 
     /// <summary>
