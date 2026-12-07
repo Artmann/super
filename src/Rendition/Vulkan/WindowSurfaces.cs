@@ -59,4 +59,32 @@ internal static unsafe class WindowSurfaces
             ? surface
             : throw new InvalidOperationException($"Could not create a headless surface: {result}");
     }
+
+    /// <summary>The present modes the surface has on the context's GPU.</summary>
+    public static PresentModeKHR[] PresentModes(VulkanContext context)
+    {
+        uint count = 0;
+        context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(context.PhysicalDevice, context.Surface, &count, null).Check();
+        var modes = new PresentModeKHR[count];
+        fixed (PresentModeKHR* ptr = modes)
+        {
+            context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(context.PhysicalDevice, context.Surface, &count, ptr).Check();
+        }
+
+        return modes;
+    }
+
+    /// <summary>The formats and colour spaces the surface offers on the context's GPU.</summary>
+    public static SurfaceFormatKHR[] Formats(VulkanContext context)
+    {
+        uint count = 0;
+        context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(context.PhysicalDevice, context.Surface, &count, null).Check();
+        var formats = new SurfaceFormatKHR[count];
+        fixed (SurfaceFormatKHR* ptr = formats)
+        {
+            context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(context.PhysicalDevice, context.Surface, &count, ptr).Check();
+        }
+
+        return formats;
+    }
 }

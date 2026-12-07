@@ -31,21 +31,21 @@ public sealed class WindowModeTests
     [Fact]
     public void A_window_moved_to_an_area_lands_in_its_middle()
     {
-        var area = new WindowModes.WindowBounds(1920, 40, new WindowSize(2560, 1400));
+        var area = new WindowBounds(1920, 40, new WindowSize(2560, 1400));
 
         var placed = WindowModes.Centred(area, new WindowSize(1600, 900));
 
-        Assert.Equal(new WindowModes.WindowBounds(2400, 290, new WindowSize(1600, 900)), placed);
+        Assert.Equal(new WindowBounds(2400, 290, new WindowSize(1600, 900)), placed);
     }
 
     [Fact]
     public void A_window_bigger_than_the_area_starts_at_its_corner()
     {
-        var area = new WindowModes.WindowBounds(1920, 40, new WindowSize(1280, 680));
+        var area = new WindowBounds(1920, 40, new WindowSize(1280, 680));
 
         var placed = WindowModes.Centred(area, new WindowSize(1600, 900));
 
-        Assert.Equal(new WindowModes.WindowBounds(1920, 40, new WindowSize(1600, 900)), placed);
+        Assert.Equal(new WindowBounds(1920, 40, new WindowSize(1600, 900)), placed);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class WindowModeTests
     {
         WindowSize[] modes = [new(1920, 1080), new(1280, 720), new(1920, 1080), new(1280, 1024), new(1280, 720)];
 
-        var sizes = WindowModes.Distinct(modes);
+        var sizes = WindowMonitors.Distinct(modes);
 
         Assert.Equal([new(1280, 720), new(1280, 1024), new(1920, 1080)], sizes);
     }

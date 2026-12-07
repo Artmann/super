@@ -36,10 +36,12 @@ internal sealed unsafe class OsWindow : IDisposable
 
         _win32Handle = OperatingSystem.IsWindows() ? new GlfwNativeWindow(GlfwApi, NativeWindow).Win32?.Hwnd ?? 0 : 0;
 
+        TitleBar = _win32Handle != 0 && !Embedded ? new TitleBarFollower(_win32Handle) : null;
+
         if (!hidden)
         {
             // Before it's shown, so it never flashes a light title bar.
-            FollowSystemTheme();
+            TitleBar?.Follow();
             Show(setup.ParentWindow, maximized);
         }
     }
@@ -115,9 +117,9 @@ internal sealed unsafe class OsWindow : IDisposable
     /// window is in front.
     /// </summary>
     public bool HasFocus => Embedded
-        ? ChildWindow.HasKeyboard(_win32Handle) && GetForegroundWindow() == ChildWindow.Root(_win32Handle)
+        ? ChildWindow.HasKeyboard(_win32Handle) && ChildWindow.InFront(ChildWindow.Root(_win32Handle))
         : GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
-            && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
+            && (!OperatingSystem.IsWindows() || ChildWindow.InFront(_win32Handle));
 
     /// <summary>
     /// Gives the window the keyboard when it's clicked inside another program's window, where Windows only activates
@@ -131,31 +133,11 @@ internal sealed unsafe class OsWindow : IDisposable
         }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern nint GetForegroundWindow();
-
-    private bool? _darkTitleBar;
-    private long _nextThemeCheck;
-
     /// <summary>
-    /// Makes the title bar dark or light as the Windows app theme is, and follows the theme when the player changes it,
-    /// checking every two seconds. A window inside another program's has no title bar of its own.
+    /// Keeps the title bar as the Windows app theme is. Null elsewhere than Windows, and for a window inside another
+    /// program's, which has no title bar of its own.
     /// </summary>
-    public void FollowSystemTheme()
-    {
-        if (_win32Handle == 0 || Embedded || Environment.TickCount64 < _nextThemeCheck)
-        {
-            return;
-        }
-
-        _nextThemeCheck = Environment.TickCount64 + 2000;
-        bool dark = TitleBarTheme.SystemIsDark();
-        if (dark != _darkTitleBar)
-        {
-            _darkTitleBar = dark;
-            TitleBarTheme.Apply(_win32Handle, dark);
-        }
-    }
+    public TitleBarFollower? TitleBar { get; }
 
     /// <summary>The window's size in pixels, which is what the renderer draws.</summary>
     public (int Width, int Height) FramebufferSize()

@@ -36,13 +36,13 @@ internal sealed unsafe class Swapchain : IDisposable
     {
         _context = context;
         context.SurfaceApi.GetPhysicalDeviceSurfaceCapabilities(context.PhysicalDevice, context.Surface, out var capabilities).Check();
-        var surfaceFormat = Pick(OfferedFormats());
+        var surfaceFormat = Pick(WindowSurfaces.Formats(context));
         Format = VulkanFormats.ToGpu(surfaceFormat.Format);
         Extent = ChooseExtent(capabilities, width, height);
 
         // Never exclusive unless asked, so a borderless or windowed game switches away at once.
-        WantsExclusive = exclusive && context.FullscreenApi is not null;
-        ExclusiveFullscreen.Describe(WantsExclusive, WantsExclusive ? ExclusiveFullscreen.MonitorOf(context.Win32Window) : 0,
+        WantsExclusive = exclusive && context.Exclusive is not null;
+        ExclusiveFullscreen.Describe(WantsExclusive, WantsExclusive ? ExclusiveFullscreen.MonitorOf(context.Exclusive!.Window) : 0,
             out var exclusiveInfo, out var exclusiveWin32);
         if (WantsExclusive)
         {
@@ -52,7 +52,7 @@ internal sealed unsafe class Swapchain : IDisposable
         var createInfo = new SwapchainCreateInfoKHR
         {
             SType = StructureType.SwapchainCreateInfoKhr,
-            PNext = context.FullscreenApi is not null ? &exclusiveInfo : null,
+            PNext = context.Exclusive is not null ? &exclusiveInfo : null,
             Surface = context.Surface,
             MinImageCount = ImageCount(capabilities),
             ImageFormat = surfaceFormat.Format,
@@ -63,7 +63,7 @@ internal sealed unsafe class Swapchain : IDisposable
             ImageSharingMode = SharingMode.Exclusive,
             PreTransform = capabilities.CurrentTransform,
             CompositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr,
-            PresentMode = disableVsync ? ChoosePresentMode(AvailablePresentModes()) : PresentModeKHR.FifoKhr,
+            PresentMode = disableVsync ? ChoosePresentMode(WindowSurfaces.PresentModes(context)) : PresentModeKHR.FifoKhr,
             Clipped = true,
         };
         context.SwapchainApi.CreateSwapchain(context.Device, &createInfo, null, out Handle).Check();
@@ -82,7 +82,7 @@ internal sealed unsafe class Swapchain : IDisposable
     {
         if (WantsExclusive && !HasExclusive)
         {
-            HasExclusive = ExclusiveFullscreen.Acquire(_context.FullscreenApi!, _context.Device, Handle);
+            HasExclusive = ExclusiveFullscreen.Acquire(_context.Exclusive!.Api, _context.Device, Handle);
         }
 
         return HasExclusive;
@@ -151,7 +151,7 @@ internal sealed unsafe class Swapchain : IDisposable
 
         if (HasExclusive)
         {
-            _context.FullscreenApi!.ReleaseFullScreenExclusiveMode(_context.Device, Handle);
+            _context.Exclusive!.Api.ReleaseFullScreenExclusiveMode(_context.Device, Handle);
         }
 
         _context.SwapchainApi.DestroySwapchain(_context.Device, Handle, null);
@@ -169,32 +169,6 @@ internal sealed unsafe class Swapchain : IDisposable
         }
 
         return available.Contains(PresentModeKHR.MailboxKhr) ? PresentModeKHR.MailboxKhr : PresentModeKHR.FifoKhr;
-    }
-
-    private PresentModeKHR[] AvailablePresentModes()
-    {
-        uint count = 0;
-        _context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, null).Check();
-        var modes = new PresentModeKHR[count];
-        fixed (PresentModeKHR* ptr = modes)
-        {
-            _context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, ptr).Check();
-        }
-
-        return modes;
-    }
-
-    private SurfaceFormatKHR[] OfferedFormats()
-    {
-        uint count = 0;
-        _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, null).Check();
-        var formats = new SurfaceFormatKHR[count];
-        fixed (SurfaceFormatKHR* ptr = formats)
-        {
-            _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, ptr).Check();
-        }
-
-        return formats;
     }
 
     /// <summary>

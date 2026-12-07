@@ -1,5 +1,4 @@
 using Silk.NET.Vulkan;
-using Silk.NET.Vulkan.Extensions.EXT;
 using Silk.NET.Vulkan.Extensions.KHR;
 
 namespace Rendition.Vulkan;
@@ -17,11 +16,8 @@ internal sealed unsafe class VulkanContext : IDisposable
     public readonly KhrSurface SurfaceApi;
     public readonly KhrSwapchain SwapchainApi;
 
-    /// <summary>VK_EXT_full_screen_exclusive, or null without it or a window on Windows. See <see cref="ExclusiveFullscreen"/>.</summary>
-    public readonly ExtFullScreenExclusive? FullscreenApi;
-
-    /// <summary>The window's handle on Windows, or zero.</summary>
-    public readonly nint Win32Window;
+    /// <summary>What a swapchain takes its monitor through, or null without the extension or a window on Windows.</summary>
+    public readonly ExclusiveAccess? Exclusive;
 
     /// <summary>The validation layer's messages while it is on, so libraries such as FSR can check their own work too; null when it's off.</summary>
     public readonly VulkanValidation? Validation;
@@ -37,17 +33,8 @@ internal sealed unsafe class VulkanContext : IDisposable
 
     public VulkanContext(RendererOptions options)
     {
-        bool validation = options.EnableValidation && VulkanValidation.IsLayerAvailable(Api);
-        if (options.EnableValidation && !validation)
-        {
-            throw new InvalidOperationException(
-                VulkanLibrary.NoLayersReason is { } reason
-                    ? $"{VulkanValidation.Layer} was requested, but {reason}"
-                    : $"{VulkanValidation.Layer} was requested but is not installed. Install the Vulkan SDK.");
-        }
-
+        bool validation = options.EnableValidation && VulkanValidation.Require(Api);
         Instance = VulkanStartup.CreateInstance(Api, options, validation, out bool surfaceCapabilities2);
-        Win32Window = ExclusiveFullscreen.Win32Window(options.Surface);
         Validation = validation ? new VulkanValidation(Api, Instance) : null;
 
         if (!Api.TryGetInstanceExtension(Instance, out SurfaceApi!))
@@ -74,11 +61,7 @@ internal sealed unsafe class VulkanContext : IDisposable
             throw new InvalidOperationException("VK_KHR_swapchain is not available.");
         }
 
-        if (abilities.ExclusiveFullscreen && Win32Window != 0 && Api.TryGetDeviceExtension(Instance, Device, out ExtFullScreenExclusive exclusive))
-        {
-            FullscreenApi = exclusive;
-        }
-
+        Exclusive = ExclusiveFullscreen.Open(Api, Instance, Device, abilities.ExclusiveFullscreen, options.Surface);
         Waits = new GpuWaits(Api, Device, Queue, QueueFamily);
         Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace);
         Pipelines = new PipelineStore(Api, PhysicalDevice, Device, options.PipelineCacheFile, options.LiveShaders);
@@ -89,34 +72,6 @@ internal sealed unsafe class VulkanContext : IDisposable
 
     /// <summary>Whether the device was made with ray queries on: the three extensions and the features they need.</summary>
     public bool CanTrace => Abilities.CanTrace;
-
-    /// <summary>The GPU's name, kind and memory, as its driver reports them.</summary>
-    public GpuInfo Gpu
-    {
-        get
-        {
-            Api.GetPhysicalDeviceProperties(PhysicalDevice, out var properties);
-            Api.GetPhysicalDeviceMemoryProperties(PhysicalDevice, out var memory);
-            long largest = 0;
-            for (int i = 0; i < memory.MemoryHeapCount; i++)
-            {
-                if ((memory.MemoryHeaps[i].Flags & MemoryHeapFlags.DeviceLocalBit) != 0)
-                {
-                    largest = Math.Max(largest, (long)memory.MemoryHeaps[i].Size);
-                }
-            }
-
-            var kind = properties.DeviceType switch
-            {
-                PhysicalDeviceType.DiscreteGpu => GpuKind.Discrete,
-                PhysicalDeviceType.IntegratedGpu => GpuKind.Integrated,
-                PhysicalDeviceType.VirtualGpu or PhysicalDeviceType.Cpu => GpuKind.Virtual,
-                _ => GpuKind.Unknown,
-            };
-            string name = Silk.NET.Core.Native.SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
-            return new GpuInfo(name, kind, largest, CanTrace);
-        }
-    }
 
     /// <summary>Waits until the GPU has finished everything it was given. Not for use during a frame.</summary>
     public void WaitIdle() => Waits.WaitIdle();

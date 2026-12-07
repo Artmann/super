@@ -46,3 +46,29 @@ internal static partial class TitleBarTheme
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
 }
+
+/// <summary>
+/// Makes a window's title bar dark or light as the Windows app theme is, and follows the theme when the player changes
+/// it, checking every two seconds.
+/// </summary>
+internal sealed class TitleBarFollower(nint window)
+{
+    private bool? _dark;
+    private long _nextCheck;
+
+    public void Follow()
+    {
+        if (Environment.TickCount64 < _nextCheck)
+        {
+            return;
+        }
+
+        _nextCheck = Environment.TickCount64 + 2000;
+        bool dark = TitleBarTheme.SystemIsDark();
+        if (dark != _dark)
+        {
+            _dark = dark;
+            TitleBarTheme.Apply(window, dark);
+        }
+    }
+}

@@ -89,6 +89,31 @@ internal static unsafe class VulkanStartup
             : throw new InvalidOperationException("No GPU supports Vulkan 1.3 with presentation.");
     }
 
+    /// <summary>The GPU's name, kind and memory, as its driver reports them.</summary>
+    public static GpuInfo Describe(VulkanContext context)
+    {
+        context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var properties);
+        context.Api.GetPhysicalDeviceMemoryProperties(context.PhysicalDevice, out var memory);
+        long largest = 0;
+        for (int i = 0; i < memory.MemoryHeapCount; i++)
+        {
+            if ((memory.MemoryHeaps[i].Flags & MemoryHeapFlags.DeviceLocalBit) != 0)
+            {
+                largest = Math.Max(largest, (long)memory.MemoryHeaps[i].Size);
+            }
+        }
+
+        var kind = properties.DeviceType switch
+        {
+            PhysicalDeviceType.DiscreteGpu => GpuKind.Discrete,
+            PhysicalDeviceType.IntegratedGpu => GpuKind.Integrated,
+            PhysicalDeviceType.VirtualGpu or PhysicalDeviceType.Cpu => GpuKind.Virtual,
+            _ => GpuKind.Unknown,
+        };
+        string name = SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
+        return new GpuInfo(name, kind, largest, context.CanTrace);
+    }
+
     private static uint? FindQueueFamily(Vk api, PhysicalDevice device, KhrSurface surfaceApi, SurfaceKHR surface)
     {
         uint count = 0;
