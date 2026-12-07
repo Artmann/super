@@ -54,8 +54,55 @@ internal sealed unsafe class ShadowPass : IDisposable
         Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
 
         _list = new SceneList(device, frame, resources);
-        var (shaded, solid) = CreatePipelines(gpu, _list);
-        _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
+        Casters = new CasterShaders(gpu, _list);
+        _scene = new ScenePipelines(Casters.Shaded, resources) { Solids = Casters.Solid, OnlyMoving = true };
+    }
+
+    /// <summary>The casters' pipelines by surface shader, to add each new one to.</summary>
+    public CasterShaders Casters { get; }
+
+    /// <summary>
+    /// The casters' pipelines by surface shader, as the G-buffer pass numbers them. Only a shader with a vertex part has
+    /// its own; the rest repeat the first.
+    /// </summary>
+    internal sealed class CasterShaders
+    {
+        private readonly GpuDevice _gpu;
+        private readonly SceneList _list;
+
+        public CasterShaders(GpuDevice gpu, SceneList list)
+        {
+            _gpu = gpu;
+            _list = list;
+            var (shaded, solid) = CreatePipelines(gpu, list, gpu.CreateShader("shadow.vert"), SceneDraws.Reading(0, 3, 4, 5));
+            Shaded.Add(shaded);
+            Solid.Add(solid);
+        }
+
+        public List<PipelineVariants> Shaded { get; } = [];
+
+        public List<PipelineVariants> Solid { get; } = [];
+
+        /// <summary>
+        /// Adds the pipelines of a surface shader, in the order the G-buffer pass adds them: with a vertex part its
+        /// casters move as it says, and without one they're drawn as any other.
+        /// </summary>
+        public void Add(byte[]? vertex, string? name)
+        {
+            if (vertex is null)
+            {
+                Shaded.Add(Shaded[0]);
+                Solid.Add(Solid[0]);
+                return;
+            }
+
+            var moving = _gpu.CreateShader(vertex, ShaderStages.Vertex, SurfaceVertexNames.For(name, SurfaceVertexNames.Shadow));
+            // The compiler leaves out what the vertex part doesn't read, and an attribute nothing reads draws a warning.
+            var read = SpirvModule.Read(vertex).InputLocations();
+            var (shaded, solid) = CreatePipelines(_gpu, _list, moving, SceneDraws.Reading(read));
+            Shaded.Add(shaded);
+            Solid.Add(solid);
+        }
     }
 
     // The pipeline that clears the atlas's tiles.
@@ -85,21 +132,12 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     // The casters' pipelines, culled and two-sided: one that runs shadow.frag for materials with holes, and one with no
     // fragment shader for the rest.
-    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(GpuDevice gpu, SceneList list)
+    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(
+        GpuDevice gpu, SceneList list, ShaderId vertex, VertexLayout[] vertices)
     {
-        VertexLayout[] vertices =
-        [
-            new VertexLayout(sizeof(Vertex), PerInstance: false,
-            [
-                new VertexAttribute(0, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position))),
-                new VertexAttribute(1, VertexFormat.Float32x2, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv))),
-                new VertexAttribute(2, VertexFormat.Uint8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Joints))),
-                new VertexAttribute(3, VertexFormat.Unorm8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
-            ]),
-        ];
         var description = new RenderPipelineDescription
         {
-            VertexShader = gpu.CreateShader("shadow.vert"),
+            VertexShader = vertex,
             FragmentShader = gpu.CreateShader("shadow.frag"),
             Targets = [],
             Vertices = vertices,

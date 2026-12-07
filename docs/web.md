@@ -60,6 +60,7 @@ cargo install naga-cli
 
 The build finds naga in `~/.cargo/bin`, or where `-p:Naga=` says.
 A shader naga can't convert fails the browser publish with naga's message.
+[Vertex parts](rendering.md#moving-vertices) aren't converted, so the browser draws those meshes unmoved.
 A desktop build never converts your shaders, so it doesn't need naga and isn't stopped by one that can't convert.
 The engine's own shaders come already converted, in the Super package.
 

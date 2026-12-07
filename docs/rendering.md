@@ -2811,6 +2811,47 @@ bump += normalFrom(shaderLayer(1, inUv, float(i))) * weights[i];
 `examples/Terrain/Shaders/terrain.frag` blends four ground layers by height, slope and a splat texture.
 More detail is in [Custom shaders](design/surfaces.md#custom-shaders).
 
+### Moving vertices
+
+A surface shader can move its vertices, for cloth, plants, jelly or anything else the [wind](#wind) doesn't cover.
+Put a file named after the shader beside it, `Shaders/pulse.surface.vert` for `Shaders/pulse.frag`, include `surface_vertex.glsl` and define `vertexOffset`, which returns how far to move a vertex in world metres:
+
+```glsl
+// Shaders/pulse.surface.vert
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "surface_vertex.glsl"
+
+vec3 vertexOffset(SurfaceVertex vertex) {
+    float wave = sin(vertex.time * 4.0 + vertex.local.x * 6.0);
+    return vec3(0.0, 0.0, wave * shaderParameter(0).x);
+}
+```
+
+The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
+Shadows move with the surface, and motion vectors follow it.
+
+| In `SurfaceVertex` | |
+| --- | --- |
+| `position` | Where the vertex is in the world, after its skin, its copy's placing and the wind |
+| `local` | Where the mesh holds it, for weighting such as pinning an edge |
+| `normal` | In the world |
+| `uv`, `uv2` | Both UV sets |
+| `time` | Use this rather than `frame.time`: the engine also asks where the vertex was last frame |
+
+`vertexOffset` can call `shaderParameter`, `shaderTexture`, `shaderLayer`, `shaderFrameValue` and `shaderFrameTexture`.
+Textures are read at their finest level.
+
+What it can't do yet:
+
+- Glass and other transparent surfaces can't move.
+- Normals stay as the mesh has them, so lighting doesn't follow a bend.
+- Culling still uses the mesh's bounds, so a vertex moved far outside them can vanish with its mesh at the edge of the view, along with its shadow.
+- Ray tracing, baked light, light and reflection probes and planar reflections see the mesh unmoved.
+- A mesh's [channels](#channels) can't be read.
+- Frame values have no copy from last frame, so movement they drive leaves no motion vectors.
+- The browser draws the mesh unmoved.
+
 ### Channels
 
 A generated mesh can carry extra numbers for its surface shader, such as which texture layers a face blends.

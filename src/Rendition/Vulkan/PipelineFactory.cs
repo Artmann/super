@@ -17,6 +17,9 @@ internal ref struct PipelineDescription
     /// file changes.
     /// </summary>
     public (byte[] Bytes, string? Name)? FragmentCode;
+
+    /// <summary>Compiled code to use instead of the file <see cref="VertexShader"/> names, as for <see cref="FragmentCode"/>.</summary>
+    public (byte[] Bytes, string? Name)? VertexCode;
     public PipelineLayout Layout;
     public ReadOnlySpan<Format> ColorFormats;
     public Format DepthFormat;
@@ -133,7 +136,7 @@ internal static unsafe class PipelineFactory
     {
         VertexShader = description.VertexShader,
         FragmentShader = description.FragmentShader,
-        FragmentCode = description.FragmentCode,
+        Code = (description.FragmentCode, description.VertexCode),
         Layout = description.Layout,
         ColorFormats = description.ColorFormats.ToArray(),
         DepthFormat = description.DepthFormat,
@@ -157,7 +160,7 @@ internal static unsafe class PipelineFactory
     {
         public required string VertexShader;
         public string? FragmentShader;
-        public (byte[] Bytes, string? Name)? FragmentCode;
+        public ((byte[] Bytes, string? Name)? Fragment, (byte[] Bytes, string? Name)? Vertex) Code;
         public PipelineLayout Layout;
         public required Format[] ColorFormats;
         public Format DepthFormat;
@@ -180,7 +183,8 @@ internal static unsafe class PipelineFactory
         {
             VertexShader = VertexShader,
             FragmentShader = FragmentShader,
-            FragmentCode = FragmentCode is (_, { } name) ? (ReadShader(name), name) : FragmentCode,
+            FragmentCode = Reread(Code.Fragment),
+            VertexCode = Reread(Code.Vertex),
             Layout = Layout,
             ColorFormats = ColorFormats,
             DepthFormat = DepthFormat,
@@ -242,8 +246,7 @@ internal static unsafe class PipelineFactory
 
     private static Pipeline Build(VulkanContext context, in PipelineDescription description)
     {
-        var vertexModule = LoadShader(context, description.VertexShader);
-        var fragmentModule = LoadFragment(context, description);
+        var (vertexModule, fragmentModule) = LoadModules(context, description);
         bool hasFragment = fragmentModule.Handle != 0;
         nint entryPoint = SilkMarshal.StringToPtr("main");
 
@@ -293,20 +296,23 @@ internal static unsafe class PipelineFactory
         }
     }
 
-    // No module (a null handle) for a pass that only writes depth.
-    private static ShaderModule LoadFragment(VulkanContext context, in PipelineDescription description)
+    // Code that has a file, read from it again.
+    private static (byte[] Bytes, string? Name)? Reread((byte[] Bytes, string? Name)? code) =>
+        code is (_, { } name) ? (ReadShader(name), name) : code;
+
+    // The two stages' modules, each from its code when it has any. No fragment module (a null handle) for a pass that
+    // only writes depth.
+    private static (ShaderModule Vertex, ShaderModule Fragment) LoadModules(VulkanContext context, in PipelineDescription description)
     {
+        var vertex = description.VertexCode is { } moved
+            ? CreateModule(context, moved.Bytes)
+            : LoadShader(context, description.VertexShader);
         if (description.FragmentCode is { } code)
         {
-            return CreateModule(context, code.Bytes);
+            return (vertex, CreateModule(context, code.Bytes));
         }
 
-        if (description.FragmentShader is { } fragmentShader)
-        {
-            return LoadShader(context, fragmentShader);
-        }
-
-        return default;
+        return (vertex, description.FragmentShader is { } fragment ? LoadShader(context, fragment) : default);
     }
 
     // Made through the constructor, whose stage argument doesn't read as the name of a type to Roe.

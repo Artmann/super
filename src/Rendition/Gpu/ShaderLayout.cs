@@ -244,6 +244,15 @@ internal sealed class SpirvModule
     }
 
     /// <summary>The highest location a fragment shader reads an input from, or -1 when it reads none or isn't one.</summary>
+    public int[] InputLocations() =>
+    [
+        .. Variables
+            .Where(variable => Pointers[variable.PointerType].Storage == Input
+                && _decorations.ContainsKey((variable.Id, DecorationLocation)))
+            .Select(variable => _decorations[(variable.Id, DecorationLocation)])
+            .Order(),
+    ];
+
     public int HighestInput()
     {
         int highest = -1;

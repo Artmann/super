@@ -13,6 +13,7 @@ using Silk.NET.GLFW;
 // --model <file> shows a cooked model instead of the spinning cube.
 // --yaw, --pitch, --distance and --height <number> place the camera.
 // --glow draws the cube with a custom surface shader.
+// --wave <metres> shows a flag over a floor instead, whose shader's vertex part waves it that far. 0 hangs it still.
 // --probes puts a fixed light probe volume round the cube. Its probes update a few a frame
 // and lag the spin, so the turning cube shows streaks; it's for checking probes.
 bool check = args.Contains("--check");
@@ -21,6 +22,8 @@ bool hidden = check || screenshotPath is not null;
 bool validation = hidden || args.Contains("--validate");
 string? modelPath = StringOption(args, "--model");
 bool glow = args.Contains("--glow");
+bool flag = args.Contains("--wave");
+float wave = NumberOption(args, "--wave", 0f);
 bool probes = args.Contains("--probes");
 
 const int warmupFrames = 240;
@@ -96,6 +99,30 @@ unsafe
         // A shadow map spread over less ground gives a smaller model sharper shadows.
         shadowRadius = 2.15f * MathF.Max(size.X, MathF.Max(size.Y * 0.5f, size.Z));
         shadowHeight = size.Y * 0.5f;
+    }
+    else if (flag)
+    {
+        var cloth = new Material
+        {
+            BaseColor = new Vector4(0.7f, 0.08f, 0.06f, 1f),
+            Roughness = 0.8f,
+            Flags = MaterialFlags.TwoSided,
+            Custom = new CustomSurface
+            {
+                Shader = renderer.Assets.CreateSurfaceShader(LoadShader("wave.frag"), "wave.frag", new SurfaceVertexCode(
+                    LoadShader("wave.surface.vert"), LoadShader("wave.surface.channels.vert"), LoadShader("wave.surface.shadow.vert"))),
+            },
+        };
+        cloth.Custom.Parameters[0] = new Vector4(wave, 0f, 0f, 0f);
+        var (flagVertices, flagIndices) = Flag.Mesh();
+        var banner = renderer.Assets.CreateDrawItem(flagVertices, flagIndices, renderer.Assets.CreateMaterial(cloth));
+        banner.Transform = Matrix4x4.CreateTranslation(0f, 1.2f, 0f);
+        var floor = renderer.Assets.CreateDrawItem(Ground.Vertices, Ground.Indices,
+            renderer.Assets.CreateMaterial(new Material { BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.9f }),
+            simplify: false);
+        draws = [banner, floor];
+        camera = new OrbitCamera { Target = new Vector3(0f, 0.7f, 0f), Yaw = 0.5f, Pitch = 0.45f, Distance = 4.5f };
+        shadowRadius = 3f;
     }
     else
     {
@@ -239,8 +266,9 @@ unsafe
         camera.Zoom(wheelSteps);
         wheelSteps = 0f;
 
-        float time = (float)clock.Elapsed.TotalSeconds;
-        if (modelPath is null)
+        // A screenshot counts frames, so two of them show the same moment.
+        float time = screenshotPath is null ? (float)clock.Elapsed.TotalSeconds : frame / 60f;
+        if (modelPath is null && !flag)
         {
             draws[0].Transform = Matrix4x4.CreateRotationY(time * 0.8f) * Matrix4x4.CreateRotationX(time * 0.5f);
         }

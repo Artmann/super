@@ -11,8 +11,12 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed unsafe class BindlessSet : IDisposable
 {
-    /// <summary>Fragment shaders draw with the set; compute shaders that trace rays read it for what they hit.</summary>
-    private const ShaderStageFlags Stages = ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit;
+    /// <summary>
+    /// Fragment shaders draw with the set, a surface shader's vertex part reads its material, and compute shaders that
+    /// trace rays read it for what they hit.
+    /// </summary>
+    private const ShaderStageFlags Stages =
+        ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit | ShaderStageFlags.ComputeBit;
 
     private readonly (VulkanContext Context, VulkanGpu Gpu) _device;
 
