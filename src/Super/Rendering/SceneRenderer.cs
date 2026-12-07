@@ -137,6 +137,7 @@ internal sealed class SceneRenderer : IDisposable
         }
 
         _uploads.UnloadPending(content);
+        _uploads.SendDynamicMeshes(content);
         _frames.KeepEnvironment(view, Off);
         _overlay.Update(view, content);
         _draws.Fill(view, content);

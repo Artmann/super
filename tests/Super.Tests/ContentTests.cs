@@ -479,6 +479,22 @@ public class ContentTests
     }
 
     [Fact]
+    public void Dynamic_mesh_drawn_static_is_explained()
+    {
+        var content = new Content(new MemoryContent());
+        var mesh = content.Models.DynamicMesh(new Surface());
+        var view = new View();
+        view.Begin(0f);
+        view.Model(1, mesh.Model, Matrix4x4.Identity, new ModelOptions { Static = true });
+
+        var problem = Assert.Throws<InvalidOperationException>(() => DressLastDraw(view, content));
+
+        Assert.Equal(
+            $"Model {mesh.Model.Index} is a dynamic mesh and drawn static, but a dynamic mesh changes, so it can't be baked. Draw it without isStatic.",
+            problem.Message);
+    }
+
+    [Fact]
     public void Code_mesh_made_static_can_be_drawn_static()
     {
         var content = new Content(new MemoryContent());

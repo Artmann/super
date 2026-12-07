@@ -102,20 +102,32 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
         }
 
         var content = context.Content;
-        if (!content.Store.Identities.MadeStatic(draw.Model))
-        {
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"Model {draw.Model.Index} is a mesh made in code and drawn static, but it wasn't made static, so it has no lightmap UVs. Pass isStatic: true to Content.Mesh."));
-        }
-
-        if (partBounds.Length > BakeIds.MaxParts)
-        {
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"Model {draw.Model.Index} ({UploadedItems.NameOf(draw.Model.Index, content, "a mesh made in code")}) is drawn static with {partBounds.Length} parts, but a static model can have at most {BakeIds.MaxParts}. Draw it without isStatic, or split it."));
-        }
-
+        RequireBakeable(draw.Model, partBounds.Length, content);
         var identity = new BakeIdDraw(content.Store.IdentityOf(draw.Model), tint, draw.Transform);
         BakeIdentity.Assign(shown, draw.Meshes, partBounds, in identity, context.Areas);
+    }
+
+    // Throws for a static draw that can't be baked: a dynamic mesh, a mesh made in code without isStatic, or a model
+    // with more parts than bake ids can tell apart.
+    private static void RequireBakeable(ModelRef model, int parts, Content content)
+    {
+        if (!model.IsBuiltIn && content.Store.Items[model.Index - 1] is DynamicMesh)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Model {model.Index} is a dynamic mesh and drawn static, but a dynamic mesh changes, so it can't be baked. Draw it without isStatic."));
+        }
+
+        if (!content.Store.Identities.MadeStatic(model))
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Model {model.Index} is a mesh made in code and drawn static, but it wasn't made static, so it has no lightmap UVs. Pass isStatic: true to Content.Mesh."));
+        }
+
+        if (parts > BakeIds.MaxParts)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Model {model.Index} ({UploadedItems.NameOf(model.Index, content, "a mesh made in code")}) is drawn static with {parts} parts, but a static model can have at most {BakeIds.MaxParts}. Draw it without isStatic, or split it."));
+        }
     }
 
     /// <summary>The sphere around each of a model's parts, in the model's units, kept in a buffer reused each draw.</summary>

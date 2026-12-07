@@ -90,6 +90,14 @@ public struct DrawItem
     public DetailHandle Detail;
 
     /// <summary>
+    /// How many times the mesh of a dynamic draw, made by <see cref="RendererDynamicDraws.CreateDynamicDrawItem"/>, has been
+    /// written, which <see cref="RendererDynamicDraws.WriteDynamicDrawItem"/> counts up. Zero for a draw whose mesh never
+    /// changes. A point or spot light's shadow tile is drawn again when a caster's revision changes, and rays leave
+    /// dynamic draws out, since a structure built from one write would be wrong after the next.
+    /// </summary>
+    public int Revision;
+
+    /// <summary>
     /// Which of the frame's <see cref="FrameView.Bones"/> skin this draw, as made by
     /// <see cref="Skeleton.SkinMatrices"/>. Leave it empty for a draw with no skin.
     /// </summary>

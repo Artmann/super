@@ -349,7 +349,7 @@ public sealed class Content
         var items = Store.Items;
         for (int i = 0; i < items.Count; i++)
         {
-            if (items[i] is GeneratedMesh mesh && ItemChecks.Names(mesh.Surface, texture))
+            if (ItemChecks.SurfaceOf(items[i]) is { } surface && ItemChecks.Names(surface, texture))
             {
                 throw new InvalidOperationException($"Texture {texture.Index} is still named by model {i + 1}. Unload the model first.");
             }

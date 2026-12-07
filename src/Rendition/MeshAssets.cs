@@ -30,6 +30,80 @@ internal sealed class MeshAssets(
         return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, (uint)indices.Length, channelBuffer)
         {
             CumulativeAreas = LightmapLayout.CumulativeAreas(vertices, indices),
+            VertexCapacity = vertices.Length,
+            IndexCapacity = indices.Length,
+        });
+    }
+
+    /// <summary>See <see cref="RendererDynamicDraws.CreateDynamicDrawItem"/>.</summary>
+    public DrawItem CreateDynamic(MaterialHandle material, int vertexCapacity, int indexCapacity, bool channels)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(vertexCapacity, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(indexCapacity, 1);
+        return new DrawItem
+        {
+            Mesh = CreateDynamicMesh(vertexCapacity, indexCapacity, channels),
+            Material = material,
+            Transform = Matrix4x4.Identity,
+            Revision = 1,
+        };
+    }
+
+    /// <summary>See <see cref="RendererDynamicDraws.WriteDynamicDrawItem"/>.</summary>
+    public void WriteDynamic(ref DrawItem draw, ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<Vector4> channels)
+    {
+        if (draw.Revision == 0)
+        {
+            throw new ArgumentException("Only a draw made by CreateDynamicDrawItem can be written.", nameof(draw));
+        }
+
+        var mesh = stores.Meshes.LiveMesh(draw.Mesh);
+        bool hasChannels = mesh.ChannelBuffer is not null;
+        if (hasChannels != !channels.IsEmpty || (hasChannels && channels.Length != vertices.Length * Passes.SceneDraws.ChannelCount))
+        {
+            throw new ArgumentException(hasChannels
+                ? $"The mesh was made with channels, so it needs {Passes.SceneDraws.ChannelCount} per vertex: {vertices.Length * Passes.SceneDraws.ChannelCount} for its {vertices.Length} vertices, not {channels.Length}."
+                : "The mesh was made without channels, so none can be written.", nameof(channels));
+        }
+
+        if (vertices.Length > mesh.VertexCapacity || indices.Length > mesh.IndexCapacity)
+        {
+            // Too big for its buffers: new ones, with room to grow, and the old ones go as a destroyed mesh's do.
+            Destroy(draw.Mesh);
+            draw.Mesh = CreateDynamicMesh(
+                Math.Max(vertices.Length, mesh.VertexCapacity * 2), Math.Max(indices.Length, mesh.IndexCapacity * 2), hasChannels);
+            mesh = stores.Meshes.LiveMesh(draw.Mesh);
+        }
+
+        // Queued for the next frame's recording, after a barrier against the frames before it that read the buffers.
+        stores.Gpu.WriteBuffer(mesh.VertexBuffer, 0, MemoryMarshal.AsBytes(vertices));
+        stores.Gpu.WriteBuffer(mesh.IndexBuffer, 0, MemoryMarshal.AsBytes(indices));
+        if (mesh.ChannelBuffer is { } channelBuffer)
+        {
+            stores.Gpu.WriteBuffer(channelBuffer, 0, MemoryMarshal.AsBytes(channels));
+        }
+
+        mesh.IndexCount = (uint)indices.Length;
+        draw.FirstIndex = 0;
+        draw.IndexCount = (uint)indices.Length;
+        draw.Revision++;
+    }
+
+    // Buffers with room for a dynamic mesh, not made for tracing, since rays leave dynamic draws out.
+    private MeshHandle CreateDynamicMesh(int vertexCapacity, int indexCapacity, bool channels)
+    {
+        var vertexBuffer = stores.Gpu.CreateBuffer(new BufferDescription(
+            (long)vertexCapacity * Marshal.SizeOf<Vertex>(), BufferUsage.Vertex | BufferUsage.CopyDestination));
+        var indexBuffer = stores.Gpu.CreateBuffer(new BufferDescription(
+            (long)indexCapacity * sizeof(uint), BufferUsage.Index | BufferUsage.CopyDestination));
+        BufferId? channelBuffer = channels
+            ? stores.Gpu.CreateBuffer(new BufferDescription(
+                (long)vertexCapacity * Passes.SceneDraws.ChannelCount * Marshal.SizeOf<Vector4>(), BufferUsage.Vertex | BufferUsage.CopyDestination))
+            : null;
+        return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, 0, channelBuffer)
+        {
+            VertexCapacity = vertexCapacity,
+            IndexCapacity = indexCapacity,
         });
     }
 
@@ -108,4 +182,29 @@ internal sealed class MeshAssets(
         stores.Gpu.WriteBuffer(buffer, 0, bytes);
         return buffer;
     }
+}
+
+/// <summary>Draws whose meshes are written again whenever they change, such as a batch of sprites rebuilt as they move.</summary>
+public static class RendererDynamicDraws
+{
+    /// <summary>
+    /// Makes a draw with room for <paramref name="vertexCapacity"/> vertices and <paramref name="indexCapacity"/> indices.
+    /// It has no triangles until <see cref="WriteDynamicDrawItem"/> gives it some. Unlike
+    /// <see cref="RendererAssets.CreateDrawItem"/> it has no detail, so it's never culled or simplified, and rays leave it
+    /// out. Let go of it with <see cref="RendererAssets.DestroyMesh"/> on its <see cref="DrawItem.Mesh"/>. With
+    /// <paramref name="channels"/>, each write gives <see cref="Passes.SceneDraws.ChannelCount"/> channels per vertex.
+    /// </summary>
+    public static DrawItem CreateDynamicDrawItem(
+        this RendererAssets assets, MaterialHandle material, int vertexCapacity, int indexCapacity, bool channels = false) =>
+        assets.Meshes.CreateDynamic(material, vertexCapacity, indexCapacity, channels);
+
+    /// <summary>
+    /// Replaces the triangles of a draw made by <see cref="CreateDynamicDrawItem"/>. The bytes are copied at once and
+    /// reach the GPU before the next frame draws, after the frames before it are done reading the old ones, so nothing
+    /// is allocated for the mesh. A write past the draw's room moves it to new buffers with room for at least twice as
+    /// much, which changes <see cref="DrawItem.Mesh"/>. Counts up <see cref="DrawItem.Revision"/>.
+    /// </summary>
+    public static void WriteDynamicDrawItem(this RendererAssets assets, ref DrawItem draw, ReadOnlySpan<Vertex> vertices,
+        ReadOnlySpan<uint> indices, ReadOnlySpan<System.Numerics.Vector4> channels = default) =>
+        assets.Meshes.WriteDynamic(ref draw, vertices, indices, channels);
 }

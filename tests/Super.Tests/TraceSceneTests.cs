@@ -88,6 +88,20 @@ public class TraceSceneTests
     }
 
     [Fact]
+    public void Leaves_out_dynamic_draws_but_keeps_the_same_mesh_drawn_as_it_was_made()
+    {
+        DrawItem[] draws =
+        [
+            new() { Mesh = Rock, IndexCount = 3, Material = Stone, Transform = Matrix4x4.Identity, Revision = 2 },
+            new() { Mesh = Tree, IndexCount = 3, Material = Stone, Transform = Matrix4x4.Identity },
+        ];
+
+        var instance = Assert.Single(new TraceScene(Flags).Collect(draws));
+
+        Assert.Equal(Tree, instance.Mesh);
+    }
+
+    [Fact]
     public void A_second_collect_forgets_the_first_frames_draws()
     {
         var scene = new TraceScene(Flags);

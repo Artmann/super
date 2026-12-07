@@ -7,7 +7,8 @@ namespace Rendition;
 
 /// <summary>
 /// Remembers what each tile of the point and spot lights' shadow atlas was last drawn with, so a frame redraws only the
-/// tiles whose light moved, whose place in the atlas changed, or whose casters changed. A tile with a caster that moves
+/// tiles whose light moved, whose place in the atlas changed, or whose casters changed, a dynamic mesh's rewrite
+/// included. A tile with a caster that moves
 /// by itself, such as a skinned character, or a plant in the wind, is drawn every frame.
 /// </summary>
 internal sealed class ShadowTileCache
@@ -87,6 +88,8 @@ internal sealed class ShadowTileCache
         private readonly uint _firstIndex = draw.FirstIndex;
         private readonly uint _indexCount = draw.IndexCount;
         private readonly int _material = draw.Material.Index;
+        // A dynamic mesh is written in place, so its revision tells a rewrite apart from the same triangles.
+        private readonly int _revision = draw.Revision;
         private readonly int _shape = shape;
         private readonly float _dither = draw.Dither;
         private readonly SwimMotion _swim = draw.Swim;
