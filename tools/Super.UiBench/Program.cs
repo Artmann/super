@@ -39,6 +39,21 @@ var scenarios = new List<Scenario>();
     scenarios.Add(new Scenario("relayout", _ => view, frame => Height + frame % 2));
 }
 
+{
+    var view = BenchHud.Selecting(new BenchGame());
+    scenarios.Add(new Scenario("idle-selectors", _ => view, _ => Height));
+}
+
+{
+    var game = new BenchGame();
+    var view = BenchHud.Selecting(game);
+    scenarios.Add(new Scenario("one-change-selectors", _ =>
+    {
+        game.Health[BenchGame.Units - 1] = game.Health[BenchGame.Units - 1] == 0 ? 100 : game.Health[BenchGame.Units - 1] - 1;
+        return view;
+    }, _ => Height));
+}
+
 string? only = args.Length > 0 ? args[0] : null;
 if (only is not null && !scenarios.Exists(scenario => scenario.Name == only))
 {

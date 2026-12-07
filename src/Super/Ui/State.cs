@@ -10,7 +10,8 @@ public sealed class State<T>
     private readonly List<UiBodyHooks> _readers = [];
     private T _value;
 
-    internal State(T value)
+    /// <summary>A state the game owns. Hand it to the views that show it, and they run again when it changes.</summary>
+    public State(T value)
     {
         _value = value;
     }

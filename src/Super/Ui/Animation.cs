@@ -82,7 +82,8 @@ public static class AnimationExtensions
 
 /// <summary>
 /// The interface's time, in seconds, which each update moves on. Components that are moving ask for the next
-/// frame here, and it runs them again then even though nothing else changed.
+/// frame here, and it runs them again then even though nothing else changed. Components that read game state with
+/// <see cref="UiView.Use"/> are watched here too, and asked on every update whether it changed.
 /// </summary>
 internal sealed class UiClock
 {
@@ -91,6 +92,7 @@ internal sealed class UiClock
 
     private List<UiBodyHooks> _waiting = [];
     private List<UiBodyHooks> _waking = [];
+    private readonly UiSelectors _selectors = new();
 
     public double Now { get; private set; }
 
@@ -106,16 +108,25 @@ internal sealed class UiClock
         }
     }
 
-    /// <summary>Stops waiting on a component that has left the tree.</summary>
-    public void Forget(UiBodyHooks hooks) => _waiting.Remove(hooks);
+    /// <summary>Stops waiting on and watching a component that has left the tree.</summary>
+    public void Forget(UiBodyHooks hooks)
+    {
+        _waiting.Remove(hooks);
+        _selectors.Forget(hooks);
+    }
+
+    /// <summary>Asks this component on every update whether what its selectors read has changed.</summary>
+    public void Watch(UiBodyHooks hooks) => _selectors.Add(hooks);
 
     /// <summary>
     /// Moves to this time and marks each component that asked for the next frame to run again. Those still
     /// moving ask again as they run. A second update at the same time, as when the pointer moved, wakes nothing,
-    /// since nothing would look different.
+    /// since nothing would look different. The watched components are asked about their selectors either way.
     /// </summary>
     public void Advance(double now)
     {
+        // Game state can change without the time moving, as when a click lands between two updates of one frame.
+        _selectors.Poll();
         if (now == Now)
         {
             return;

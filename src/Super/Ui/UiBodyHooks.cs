@@ -14,6 +14,7 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
     private readonly List<Action> _stopReading = [];
     private int _nextSlot;
     private Type? _component;
+    private bool _selects;
 
     /// <summary>The hooks of the component whose Body is running, which is who reads of state belong to.</summary>
     public static UiBodyHooks? Running => _running;
@@ -56,10 +57,52 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
         if (_slots[_nextSlot++] is not TSlot slot)
         {
             throw new InvalidOperationException(
-                $"{_component!.Name} called UseState or UseAnimation in a different order than last time. Call them the same way on every run of Body.");
+                $"{_component!.Name} called Use, UseState or UseAnimation in a different order than last time. Call them the same way on every run of Body.");
         }
 
         return slot;
+    }
+
+    /// <summary>
+    /// The next selector slot's value, read now with this run's selector. From its first one on, the component
+    /// is asked each update whether what it selects has changed.
+    /// </summary>
+    public T Select<T>(Func<T> select)
+    {
+        var selection = UseSlot(select, static first => new UiSelection<T>(first));
+        if (!_selects)
+        {
+            _selects = true;
+            clock.Watch(this);
+        }
+
+        return selection.Read(select);
+    }
+
+    /// <summary>Asks each selector whether its value changed since Body last ran, and tells the component at the first that did.</summary>
+    public void Poll()
+    {
+        foreach (object slot in _slots)
+        {
+            if (slot is UiSelection selection && Differs(selection))
+            {
+                Changed();
+                return;
+            }
+        }
+    }
+
+    private bool Differs(UiSelection selection)
+    {
+        try
+        {
+            return selection.Poll();
+        }
+        catch (Exception thrown)
+        {
+            throw new InvalidOperationException(
+                $"A selector in {_component!.Name} threw while Super checked it for changes: {thrown.Message}", thrown);
+        }
     }
 
     /// <summary>

@@ -65,6 +65,10 @@ What layout needs for a moment, such as a flow stack's lines (`UiFlow`) or a gri
 Layout code loops over `node.Children` and skips nulls itself, since LINQ and `foreach` over an interface both allocate.
 Test a flag with `&`, not `Enum.HasFlag`, which boxes until the JIT's second tier.
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
+`Use(() => ...)` is a hook slot too, a `UiSelection<T>` holding the selector from the last run of Body and the value it gave.
+The first `Use` signs the component's hooks up with the tree's `UiClock`, and `UiClock.Advance` asks every watched component at the start of each update whether a selector's value is no longer equal to the one Body got.
+One that changed marks its node, so only its Body runs again, and each run swaps in the new selector, so it reads what the component holds now.
+It's polled, not pushed, so game state stays plain fields with nothing to raise.
 A scroll view's position is a `UiScrollState` on its node.
 
 `UiSizeMemo` keeps a node's last six measurements, oldest out.

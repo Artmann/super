@@ -29,6 +29,16 @@ public abstract record UiView
         ?? throw new InvalidOperationException("UseState only works while Body runs.");
 
     /// <summary>
+    /// Reads something from the game for this view to show, such as <c>Use(() => Colony.Wood)</c>, and returns it.
+    /// Super runs <paramref name="select"/> again on every update and runs Body again only when its value is no
+    /// longer equal to the last, so keep it quick and return a plain value: a number, a string, a record.
+    /// One that returns a new list each time never equals the last, and Body runs every frame.
+    /// Call it from Body in the same order each run, as <see cref="UseState"/>.
+    /// </summary>
+    protected static T Use<T>(Func<T> select) =>
+        UiBodyHooks.Running is { } hooks ? hooks.Select(select) : throw new InvalidOperationException("Use only works while Body runs.");
+
+    /// <summary>
     /// What this component sits in: the theme, whether controls are turned off, and how big they are.
     /// Read it in Body. When it changes, Body runs again.
     /// </summary>
