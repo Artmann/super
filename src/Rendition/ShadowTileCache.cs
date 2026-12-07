@@ -16,6 +16,8 @@ internal sealed class ShadowTileCache
     private Dictionary<(int X, int Y, int Size), ulong> _drawn = [];
     private Dictionary<(int X, int Y, int Size), ulong> _drawing = [];
     private ulong _world;
+    // Kept and reset for each tile, so checking a tile allocates nothing.
+    private readonly XxHash3 _hash = new();
 
     /// <summary>
     /// Starts a frame. <paramref name="world"/> stands for everything every tile depends on, such as which meshes and
@@ -39,7 +41,8 @@ internal sealed class ShadowTileCache
     /// </summary>
     public bool NeedsDrawing(in ShadowView view, ReadOnlySpan<DrawItem> casters, WindReach wind, Func<MaterialHandle, int> shape)
     {
-        var hash = new XxHash3();
+        var hash = _hash;
+        hash.Reset();
         var place = new TilePlace(view.Matrix, view.X, view.Y, view.Size);
         hash.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<TilePlace>(in place)));
         foreach (ref readonly var caster in casters)

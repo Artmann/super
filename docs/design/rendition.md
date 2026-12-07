@@ -532,6 +532,7 @@ a count (`ShadowWorld`, in `SceneStores`) that forgets every tile, as a handle m
 tile is cleared over its own square by drawing the far plane across it (see [GPU layer](gpu-layer.md#gpu-layer)),
 and the pass loads the rest.
 When no tile needs drawing, the pass and its barriers are skipped.
+The cache keeps one hasher and resets it for each tile, so checking the tiles allocates nothing.
 `--profile` prints the count as "Light shadow tiles".
 
 Two frames can be in flight. Render targets are shared between frames, and
