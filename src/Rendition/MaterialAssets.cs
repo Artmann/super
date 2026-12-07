@@ -88,9 +88,11 @@ internal sealed class MaterialAssets(
                 : throw new ArgumentException($"'{name}' is a glass shader, whose vertices can't be moved yet.", nameof(vertex));
         }
 
-        // The shadow maps number their shaders as the G-buffer does.
+        // The shadow maps number their shaders as the G-buffer does, so theirs are made first and added last: code that
+        // can't be built throws before either list has grown.
+        var casters = shaders.Shadows.Casters.Make(vertex?.Shadow, name);
         var made = shaders.Opaque.AddShader(spirv, name, vertex);
-        shaders.Shadows.Casters.Add(vertex?.Shadow, name);
+        shaders.Shadows.Casters.Add(casters);
         return made;
     }
 

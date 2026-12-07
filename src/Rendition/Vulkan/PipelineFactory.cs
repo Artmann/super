@@ -393,12 +393,13 @@ internal static unsafe class PipelineFactory
     private static PipelineVertexInputStateCreateInfo VertexInput(
         in PipelineDescription description,
         VertexInputBindingDescription* bindings,
-        VertexInputAttributeDescription* attributes) => new()
+        VertexInputAttributeDescription* attributes,
+        int attributeCount) => new()
     {
         SType = StructureType.PipelineVertexInputStateCreateInfo,
         VertexBindingDescriptionCount = (uint)description.VertexBindings.Length,
         PVertexBindingDescriptions = bindings,
-        VertexAttributeDescriptionCount = (uint)description.VertexAttributes.Length,
+        VertexAttributeDescriptionCount = (uint)attributeCount,
         PVertexAttributeDescriptions = attributes,
     };
 
@@ -460,11 +461,12 @@ internal static unsafe class PipelineFactory
         createInfo.PDynamicState = &dynamicState;
 
         Pipeline pipeline;
+        var consumed = Gpu.Vulkan.VulkanStates.Consumed(description.VertexAttributes, description.VertexCode?.Bytes);
         fixed (Format* colorFormats = description.ColorFormats)
         fixed (VertexInputBindingDescription* bindings = description.VertexBindings)
-        fixed (VertexInputAttributeDescription* attributes = description.VertexAttributes)
+        fixed (VertexInputAttributeDescription* attributes = consumed)
         {
-            var vertexInput = VertexInput(description, bindings, attributes);
+            var vertexInput = VertexInput(description, bindings, attributes, consumed.Length);
             var rendering = new PipelineRenderingCreateInfo
             {
                 SType = StructureType.PipelineRenderingCreateInfo,
