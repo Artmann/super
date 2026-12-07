@@ -82,12 +82,10 @@ internal sealed unsafe class SunShadows
     /// </summary>
     public int Select(in FrameView view, ReadOnlySpan<DrawItem> draws, DrawBalls? measured, float meshDetailScale)
     {
-        if (_draws[0] is null || _draws[0].Length < draws.Length * 2)
+        for (int i = 0; i < _draws.Length; i++)
         {
-            for (int i = 0; i < _draws.Length; i++)
-            {
-                _draws[i] = new DrawItem[draws.Length * 2];
-            }
+            _draws[i] ??= [];
+            ReusedArrays.Grow(ref _draws[i], draws.Length * 2);
         }
 
         Array.Clear(_counts);

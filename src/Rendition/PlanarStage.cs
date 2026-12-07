@@ -153,10 +153,7 @@ internal sealed class PlanarStage : IDisposable
         }
 
         // A draw near swapping to a finer version is drawn twice, cross-fading.
-        if (_draws.Length < draws.Length * 2)
-        {
-            _draws = new DrawItem[draws.Length * 2];
-        }
+        ReusedArrays.Grow(ref _draws, draws.Length * 2);
 
         _drawn = picker.SelectMirror(capture.View, view.Projection, (int)_targets.Extent.Height, draws, _draws);
         if (_sourceTargets)
