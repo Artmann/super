@@ -58,6 +58,8 @@ The debug labels use the same camera through `UiWorld.Present`.
 
 `UiNode` is one place in the tree.
 `UiChildren` pairs a node's new child views with its old children.
+A primitive hands its children over by count and index (`ChildCount` and `ChildAt`), not as a list, and the node's own list is filled again in place, so pairing makes no garbage when the same children come back.
+The old children wait in a spare list while they're paired, which each level of the tree borrows and gives back.
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
 A scroll view's position is a `UiScrollState` on its node.
 

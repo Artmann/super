@@ -20,8 +20,6 @@ public abstract record ShapeView : PrimitiveView
 
     internal float StrokeWidth { get; init; }
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override bool Blocks => true;
 
     /// <summary>Fills the shape with a colour or a gradient.</summary>

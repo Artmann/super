@@ -25,7 +25,7 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
 
     public UiEnvironment Environment { get; private set; } = UiEnvironment.Default;
 
-    public List<UiNode?> Children { get; private set; } = [];
+    public List<UiNode?> Children { get; } = [];
 
     public UiRect Frame { get; private set; }
 
@@ -42,8 +42,8 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
     /// </summary>
     public bool Update(UiView view, UiEnvironment style)
     {
-        bool changed = _changes.HasFlag(UiNodeChanges.Self) || style != Environment || (!ReferenceEquals(view, View) && !view.Equals(View));
-        if (!changed && !_changes.HasFlag(UiNodeChanges.Below))
+        bool changed = (_changes & UiNodeChanges.Self) != 0 || style != Environment || (!ReferenceEquals(view, View) && !view.Equals(View));
+        if (!changed && (_changes & UiNodeChanges.Below) == 0)
         {
             return false;
         }
@@ -66,14 +66,14 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
         _sizes.Clear();
         if (view is PrimitiveView primitive)
         {
-            Children = UiChildren.Reconcile(this, Children, primitive.Children, primitive.Inherit(style), static (parent, child) => new UiNode(parent.Tree, parent, child));
+            UiChildren.Reconcile(this, Children, UiChildViews.Of(primitive), primitive.Inherit(style), static (parent, child) => new UiNode(parent.Tree, parent, child));
         }
         else
         {
             // A component's one child is what its Body describes, run with its hooks.
             _hooks ??= new UiBodyHooks(MarkDirty, Tree.Clock);
             var body = _hooks.Run(view, style, static component => component.Body);
-            Children = UiChildren.Reconcile(this, Children, [body], style, static (parent, child) => new UiNode(parent.Tree, parent, child));
+            UiChildren.Reconcile(this, Children, UiChildViews.One(body), style, static (parent, child) => new UiNode(parent.Tree, parent, child));
         }
 
         return true;

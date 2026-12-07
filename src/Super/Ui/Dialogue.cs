@@ -118,8 +118,6 @@ public sealed record DialogueBox(string Speaker, string Line) : UiView
 /// </summary>
 internal sealed record TypedText(string Content, int Shown) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal) =>
         node.Tree.Atlas.Measure(Content, node.Environment.Text, proposal.Width);
 

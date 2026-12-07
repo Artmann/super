@@ -59,7 +59,11 @@ public abstract record PrimitiveView : UiView
 {
     public sealed override UiView Body => throw new InvalidOperationException($"{GetType().Name} is drawn by Super and has no Body.");
 
-    internal abstract IReadOnlyList<UiView?> Children { get; }
+    /// <summary>How many children this has. They're read by count and index, so bringing a node up to date makes no list.</summary>
+    internal virtual int ChildCount => 0;
+
+    /// <summary>The child at this index, or null for an empty spot. It's asked for once each time the node is brought up to date.</summary>
+    internal virtual UiView? ChildAt(int index) => throw new ArgumentOutOfRangeException(nameof(index), $"{GetType().Name} has no children.");
 
     /// <summary>Answers a parent's offer of space. The answer can be anything: the parent has to respect it.</summary>
     internal abstract UiSize Measure(UiNode node, Proposal proposal);

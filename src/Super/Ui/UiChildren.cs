@@ -10,23 +10,27 @@ internal static class UiChildren
     /// Pairs up new views with the parent's children. A pair keeps its state when the type
     /// matches and the position does too, or the <see cref="UiView.Identity"/> if it has one.
     /// Children left without a view are unmounted, and views left without a child get one
-    /// from <paramref name="make"/>. Returns the new children.
+    /// from <paramref name="make"/>. The parent's own list is filled again in place, so nothing is made
+    /// when the same children come back.
     /// </summary>
-    public static List<TNode?> Reconcile<TNode>(TNode parent, List<TNode?> previous, IReadOnlyList<UiView?> views, UiEnvironment style, Func<TNode, UiView, TNode> make)
+    public static void Reconcile<TNode>(TNode parent, List<TNode?> children, UiChildViews views, UiEnvironment style, Func<TNode, UiView, TNode> make)
         where TNode : class, IUiReconciled
     {
-        var next = new List<TNode?>(views.Count);
-        for (int i = 0; i < views.Count; i++)
+        var previous = Spare<TNode>.Take();
+        previous.AddRange(children);
+        children.Clear();
+        int count = views.Count;
+        for (int i = 0; i < count; i++)
         {
             if (views[i] is not { } view)
             {
-                next.Add(null);
+                children.Add(null);
                 continue;
             }
 
             var node = TakeMatch(previous, i, view) ?? make(parent, view);
             node.Update(view, style);
-            next.Add(node);
+            children.Add(node);
         }
 
         foreach (var left in previous)
@@ -34,7 +38,26 @@ internal static class UiChildren
             left?.Unmount();
         }
 
-        return next;
+        Spare<TNode>.Return(previous);
+    }
+
+    /// <summary>
+    /// Lists to hold a node's old children while its new ones are paired up. Reconciling goes down the
+    /// tree, so each level borrows its own, and gives it back for the next frame.
+    /// </summary>
+    private static class Spare<TNode>
+        where TNode : class
+    {
+        [ThreadStatic]
+        private static Stack<List<TNode?>>? _free;
+
+        public static List<TNode?> Take() => _free is { Count: > 0 } free ? free.Pop() : [];
+
+        public static void Return(List<TNode?> list)
+        {
+            list.Clear();
+            (_free ??= new Stack<List<TNode?>>()).Push(list);
+        }
     }
 
     /// <summary>Nothing about the parent changed, but something further down did. Returns whether anything changed.</summary>

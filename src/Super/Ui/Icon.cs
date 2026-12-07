@@ -69,8 +69,6 @@ public sealed record Icon(IconName Name) : PrimitiveView
     // A little bigger than the text, as an icon's ink sits inside its box and letters fill theirs.
     private const float SizeOfText = 1.15f;
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float side = SideFor(node);

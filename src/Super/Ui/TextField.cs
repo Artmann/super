@@ -141,8 +141,6 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
 {
     private const float CaretWidth = 1.5f;
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float line = node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height;

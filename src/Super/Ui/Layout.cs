@@ -63,7 +63,9 @@ public static class LayoutExtensions
 /// <summary>A view with another drawn in front of it or behind it, which takes its frame but not its size.</summary>
 internal sealed record LayeredModifier(UiView Child, UiView Extra, Alignment Alignment, bool Behind) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => Behind ? [Extra, Child] : [Child, Extra];
+    internal override int ChildCount => 2;
+
+    internal override UiView? ChildAt(int index) => (index == 0) == Behind ? Extra : Child;
 
     private UiNode Main(UiNode node) => node.Children[Behind ? 1 : 0]!;
 

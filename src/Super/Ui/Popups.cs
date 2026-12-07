@@ -102,8 +102,17 @@ internal sealed record LayerView(UiView Content, LayerPlace Spot, Action? Dismis
     public bool Light { get; init; }
 
     /// <summary>The backdrop, which fades in, and the content, which eases in from the way it opens.</summary>
-    internal override IReadOnlyList<UiView?> Children =>
-        [Traps ? new PopupScrim(Scrim, Light ? Dismiss : null).Transition(Entrance.Fade, Fade) : null, Spot == LayerPlace.Corner ? Content : Content.Transition(Arrival, Fade)];
+    internal override int ChildCount => 2;
+
+    internal override UiView? ChildAt(int index)
+    {
+        if (index == 0)
+        {
+            return Traps ? new PopupScrim(Scrim, Light ? Dismiss : null).Transition(Entrance.Fade, Fade) : null;
+        }
+
+        return Spot == LayerPlace.Corner ? Content : Content.Transition(Arrival, Fade);
+    }
 
     // How long a popup takes to come in, in seconds.
     private const float Fade = 0.15f;
@@ -181,7 +190,9 @@ internal sealed record LayerView(UiView Content, LayerPlace Spot, Action? Dismis
 /// </summary>
 internal sealed record PopupModifier(UiView Child, LayerView? Layer) : Modifier(Child)
 {
-    internal override IReadOnlyList<UiView?> Children => [Child, Layer];
+    internal override int ChildCount => 2;
+
+    internal override UiView? ChildAt(int index) => index == 0 ? Child : Layer;
 
     internal override void Place(UiNode node, UiRect frame)
     {
