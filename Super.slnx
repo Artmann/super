@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Super.Cook.Tool/Super.Cook.Tool.csproj" />
+    <Project Path="tools/Super.UiBench/Super.UiBench.csproj" />
     <Project Path="tools/Super.WebExamples/Super.WebExamples.csproj" />
   </Folder>
   <Folder Name="/examples/">

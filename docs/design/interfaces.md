@@ -68,6 +68,24 @@ The measurements outlast a layout.
 Only a new `UiTree.Scale`, which changes how text measures everywhere, clears them all.
 What moves without a new description, such as scrolling, focus and hover, asks for layout with `RequestLayout`, which places and draws again but keeps the sizes, since none of them change one.
 
+### Measuring
+
+`tools/Super.UiBench` measures what an interface costs per frame, in microseconds and in bytes of garbage.
+Run it with `dotnet run --project tools/Super.UiBench -c Release`, and with a scenario's name after it to run only that one.
+It measures `BenchHud`, a sample side panel of about 400 views: a stockpile line, 40 unit rows with a health number and bar, and 8 buttons.
+The tests use the same sample, so a test and the bench measure the same thing.
+
+Each scenario warms up for 200 frames and then averages 2000:
+
+- `idle-same` hands the tree the same view every frame.
+- `idle-rebuilt` builds the interface again every frame from state that didn't change.
+- `one-change` builds it again after the last unit's health changed.
+- `relayout` hands it the same view while the screen's height changes, so only layout and drawing run.
+
+The build columns are the game's side: making the views.
+The update columns are Super's side, `UiTree.Update`: comparing the views with last frame's, laying out and drawing.
+Bytes in the update column are garbage Super itself makes.
+
 ### Stacks, grids and lazy rows
 
 Stacks share their room by flexibility, least flexible first.
