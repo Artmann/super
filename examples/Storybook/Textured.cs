@@ -5,7 +5,7 @@ using Super.Ui;
 namespace StorybookExample;
 
 /// <summary>
-/// A warm, textured theme whose cards, popups and buttons are drawn from art. The art is painted here in code, so the
+/// A warm, textured theme whose cards, popups, buttons and scroll bars are drawn from art. The art is painted here in code, so the
 /// storybook needs no image files: a game would name its own with <c>content.UiImages.Image("ui/card.png")</c>.
 /// </summary>
 internal static class Textured
@@ -46,7 +46,30 @@ internal static class Textured
             Popup = new PanelArt(Image(content, 64, 64, Popup), 24f),
             Button = new PanelArt(Image(content, 32, 32, Button), 10f) { Tinted = true },
         },
+        Scrollbar = ThemeScrollbar.Default with
+        {
+            Thickness = 12f,
+            MinThumb = 36f,
+            TrackArt = new PanelArt(Image(content, 12, 24, Groove), 5f),
+            ThumbArt = new PanelArt(Image(content, 12, 24, Thumb), 5f),
+        },
     };
+
+    /// <summary>A dark groove with a dark edge, for the thumb to run in.</summary>
+    private static Vector4 Groove(Vector2 at, Vector2 size)
+    {
+        float depth = -Inside(at, size, 5f);
+        var colour = depth < 1.5f ? Edge : Rgb(0x1E, 0x17, 0x10);
+        return new Vector4(colour, Coverage(depth));
+    }
+
+    /// <summary>A gold bar, lit along its left side, with a dark edge.</summary>
+    private static Vector4 Thumb(Vector2 at, Vector2 size)
+    {
+        float depth = -Inside(at, size, 5f);
+        var colour = depth < 1.5f ? Edge : Vector3.Lerp(Gold, DeepGold, at.X / size.X);
+        return new Vector4(colour, Coverage(depth));
+    }
 
     /// <summary>Leather in a gold rim with a dark edge, and a rivet in each corner.</summary>
     private static Vector4 Card(Vector2 at, Vector2 size)

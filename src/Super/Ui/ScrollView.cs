@@ -13,10 +13,6 @@ public enum Axis
 /// </summary>
 public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
 {
-    private static readonly Color TrackColor = new(1f, 1f, 1f, 0.05f);
-    private static readonly Color ThumbColor = new(1f, 1f, 1f, 0.3f);
-    private static readonly Color ThumbLitColor = new(1f, 1f, 1f, 0.5f);
-
     private bool Vertical => Axis == Axis.Vertical;
 
     internal override IReadOnlyList<UiView?> Children
@@ -40,11 +36,12 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         float? cross = Vertical ? proposal.Width : proposal.Height;
         float? main = Vertical ? proposal.Height : proposal.Width;
         var content = Measured(node, cross);
+        float thickness = node.Environment.Theme.Scrollbar.Thickness;
         float mainLength = main is { } offered && !float.IsInfinity(offered) ? offered : Axis.Main(content);
         if (main is { } limit && Axis.Main(content) > limit && cross is { } crossOffer)
         {
-            content = Measured(node, Math.Max(crossOffer - UiScrollBar.Thickness, 0f));
-            return Axis.SizeOf(mainLength, Math.Min(Axis.Cross(content) + UiScrollBar.Thickness, crossOffer));
+            content = Measured(node, Math.Max(crossOffer - thickness, 0f));
+            return Axis.SizeOf(mainLength, Math.Min(Axis.Cross(content) + thickness, crossOffer));
         }
 
         return Axis.SizeOf(mainLength, cross is { } most ? Math.Min(Axis.Cross(content), most) : Axis.Cross(content));
@@ -58,7 +55,7 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         bool overflows = Axis.Main(content) > viewport;
         if (overflows)
         {
-            content = Measured(node, Math.Max(cross - UiScrollBar.Thickness, 0f));
+            content = Measured(node, Math.Max(cross - node.Environment.Theme.Scrollbar.Thickness, 0f));
         }
 
         var scroll = node.Scroll;
@@ -85,15 +82,15 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         draw.Nesting.PopClip();
         if (node.Scroll.MaxScroll > 0f)
         {
-            float radius = UiScrollBar.Thickness / 2f;
+            var look = node.Environment.Theme.Scrollbar;
             var bar = BarOf(node);
-            draw.AddBox(bar.Track, TrackColor, radius);
-            draw.AddBox(bar.Thumb, node.Scroll.BarLit ? ThumbLitColor : ThumbColor, radius);
+            look.DrawPart(draw, bar.Track, look.TrackArt, look.Track);
+            look.DrawPart(draw, bar.Thumb, look.ThumbArt, node.Scroll.BarLit ? look.ThumbHover : look.Thumb);
         }
     }
 
     /// <summary>This view's bar, where its node was laid out last.</summary>
-    internal UiScrollBar BarOf(UiNode node) => new(node.Frame, Vertical, node.Scroll);
+    internal UiScrollBar BarOf(UiNode node) => new(node.Frame, Vertical, node.Scroll, node.Environment.Theme.Scrollbar);
 
     /// <summary>The content's size, offered this much room across the axis and as much as it likes along it.</summary>
     private UiSize Measured(UiNode node, float? cross) =>

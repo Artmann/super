@@ -134,6 +134,19 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_theme_with_a_thicker_bar_takes_presses_across_its_width()
+    {
+        var thick = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 30f } };
+        using var run = Run(_ => Corner(Rows().Theme(thick)));
+
+        // 75 is on a 30 wide bar at the right of 100, and on the content beside a 10 wide one.
+        MoveTo(run, new Vector2(75f, 80f));
+        Hold(run);
+
+        Assert.Equal(85f, Y(run, "row 9"), Close);
+    }
+
+    [Fact]
     public void Scrolling_keeps_hover_on_what_is_under_the_cursor_now()
     {
         using var run = Run(_ =>

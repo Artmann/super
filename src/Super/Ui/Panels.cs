@@ -31,6 +31,10 @@ public sealed record PanelArt(GameImage Image, ImageSlices Slices)
 
     /// <summary>The picture behind a panel whose plain box would be <paramref name="fill"/>, in <paramref name="own"/> when it keeps its own colours.</summary>
     internal UiView Behind(Color fill, Color? own = null) => new Image(Image, Tint: Tinted ? fill : own ?? Color.White) { Slices = Slices, SliceScale = Scale };
+
+    /// <summary>Draws the picture straight into <paramref name="area"/>, for parts that aren't views, such as a scroll bar.</summary>
+    internal void Draw(UiDrawList draw, UiRect area, Color fill) =>
+        NineSlice.Draw(draw, area, new Image(Image) { Slices = Slices, SliceScale = Scale }, Slices, Tinted ? fill : Color.White);
 }
 
 /// <summary>

@@ -106,6 +106,35 @@ public sealed class PanelTests
     }
 
     [Fact]
+    public void A_scroll_view_draws_its_track_and_thumb_on_the_theme_scrollbar_art()
+    {
+        var scroll = new ScrollView();
+        for (int i = 0; i < 10; i++)
+        {
+            scroll.Add(new Text($"row {i}").Frame(90f, 40f));
+        }
+
+        var theme = Theme.Dark with
+        {
+            Scrollbar = ThemeScrollbar.Default with
+            {
+                Thickness = 16f,
+                MinThumb = 60f,
+                TrackArt = new PanelArt(Art(), 4f),
+                ThumbArt = new PanelArt(Art(), 4f),
+            },
+        };
+        var pieces = Sliced(scroll.Frame(100f, 100f).Theme(theme));
+
+        // The track down the right 16 of 100, then the thumb at the top, 60 tall rather than its 25.
+        Assert.Equal(18, pieces.Length);
+        Assert.Equal((new Vector2(84f, 0f), new Vector2(4f, 4f)), (pieces[0].Position, pieces[0].Size));
+        Assert.Equal(100f, pieces[8].Position.Y + pieces[8].Size.Y, 0.01f);
+        Assert.Equal(new Vector2(84f, 0f), pieces[9].Position);
+        Assert.Equal(60f, pieces[17].Position.Y + pieces[17].Size.Y, 0.01f);
+    }
+
+    [Fact]
     public void A_theme_without_panels_draws_cards_as_boxes()
     {
         var tree = new UiTree();
