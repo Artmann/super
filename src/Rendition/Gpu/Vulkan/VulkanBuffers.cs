@@ -4,11 +4,11 @@ using Silk.NET.Vulkan;
 namespace Rendition.Gpu.Vulkan;
 
 /// <summary>
-/// The buffers the layer made, and the writes into them waiting for the next recording, each with its bytes in its
-/// own staging buffer. A made buffer goes into the same table as adopted ones, so bind groups and the player find
+/// The buffers the layer made, and the writes into them waiting for the next recording, each with its bytes in a
+/// staging block from a <see cref="StagingPool"/>, which it frees with itself. A made buffer goes into the same table as adopted ones, so bind groups and the player find
 /// both by id.
 /// </summary>
-internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<AdoptedBuffer> table) : IDisposable
+internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<AdoptedBuffer> table, StagingPool staging) : IDisposable
 {
     /// <summary>
     /// The buffers the CPU writes in place. When validation is on, the CPU writes copies of its own and only marked
@@ -18,7 +18,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
 
     private readonly record struct Made(GpuBuffer Buffer, BufferUsage Usage);
 
-    private readonly record struct Pending(int Id, GpuBuffer Staging, ulong Offset);
+    private readonly record struct Pending(int Id, StagingBlock Staging, ulong Offset, ulong Length);
 
     private readonly Dictionary<int, Made> _made = [];
     private readonly List<Pending> _pending = [];
@@ -127,9 +127,9 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
             return;
         }
 
-        var staging = GpuBuffer.CreateHostVisible(context, (ulong)bytes.Length, BufferUsageFlags.TransferSrcBit);
-        bytes.CopyTo(new Span<byte>(staging.Mapped, bytes.Length));
-        _pending.Add(new Pending(buffer.Value, staging, (ulong)offset));
+        var block = staging.Take((ulong)bytes.Length);
+        bytes.CopyTo(new Span<byte>(block.Buffer.Mapped, bytes.Length));
+        _pending.Add(new Pending(buffer.Value, block, (ulong)offset, (ulong)bytes.Length));
     }
 
     /// <summary>Whether a write into <paramref name="buffer"/> waits for the next recording.</summary>
@@ -149,7 +149,8 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
 
     /// <summary>
     /// Records every waiting write, in the order they were asked for, between barriers against what reads buffers,
-    /// and hands the staging buffers to <paramref name="retire"/>, which disposes them once the command buffer has run.
+    /// and hands the staging blocks to <paramref name="retire"/>, which disposes them, back to the pool, once
+    /// the command buffer has run.
     /// </summary>
     public void Record(CommandBuffer cmd, List<IDisposable> retire)
     {
@@ -172,8 +173,8 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
                 context.Api.MemoryBarrier(cmd, Copying, Copying);
             }
 
-            var region = new BufferCopy(0, pending.Offset, pending.Staging.Size);
-            context.Api.CmdCopyBuffer(cmd, pending.Staging.Handle, _made[pending.Id].Buffer.Handle, 1, &region);
+            var region = new BufferCopy(0, pending.Offset, pending.Length);
+            context.Api.CmdCopyBuffer(cmd, pending.Staging.Buffer.Handle, _made[pending.Id].Buffer.Handle, 1, &region);
             retire.Add(pending.Staging);
         }
 
@@ -199,6 +200,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     {
         _pending.ForEach(pending => pending.Staging.Dispose());
         _pending.Clear();
+        staging.Dispose();
         Mapped.Dispose();
         foreach (var made in _made.Values)
         {

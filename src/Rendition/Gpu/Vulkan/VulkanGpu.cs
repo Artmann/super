@@ -20,7 +20,7 @@ internal sealed class VulkanGpu : GpuDevice
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);
-        _parts = (made, new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers), new VulkanQuerySets(context));
+        _parts = (made, new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers, new StagingPool(context)), new VulkanQuerySets(context));
         var targets = new VulkanTargets(context.Api, adopted.Views, context.Abilities.Multiview);
         var player = new VulkanPlayer((context.Api, targets), adopted, _parts.Made.Pipelines, (_parts.Made.Groups, _parts.Queries),
             new VulkanCopies(context.Api, adopted.Buffers, _parts.Images, _parts.Buffers.Reads));

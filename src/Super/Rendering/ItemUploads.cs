@@ -138,16 +138,23 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
             _meshMaterials.Add(surface, handle);
         }
 
+        DrawItem? made = null;
         try
         {
             var draw = renderer.Assets.CreateDynamicDrawItem(
                 handle, Math.Max(mesh.VertexCount, MinDynamicVertices), Math.Max(mesh.IndexCount, MinDynamicIndices), mesh.HasChannels);
+            made = draw;
             var model = new ModelOnGpu([draw], handle, null);
             Send(mesh, model);
             return model;
         }
         catch
         {
+            if (made is { } draw)
+            {
+                renderer.Assets.DestroyMesh(draw.Mesh);
+            }
+
             _meshMaterials.Release(handle);
             throw;
         }
@@ -166,9 +173,10 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     {
         foreach (var mesh in content.Models.DynamicMeshes)
         {
-            if (mesh.Unsent)
+            // A mesh whose surface hasn't arrived isn't uploaded yet, so its write waits, and goes with the upload.
+            if (mesh.Unsent && items.Require<ModelOnGpu>(mesh.Model.Index, content) is { Parts.Length: > 0 } model)
             {
-                Send(mesh, items.Require<ModelOnGpu>(mesh.Model.Index, content));
+                Send(mesh, model);
             }
         }
     }

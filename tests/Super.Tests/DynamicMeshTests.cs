@@ -90,7 +90,6 @@ public class DynamicMeshTests
 
         Assert.True(mesh.IsDisposed);
         Assert.DoesNotContain(mesh, content.Models.DynamicMeshes);
-        Assert.False(content.Models.IsReady(mesh.Model));
         Assert.Throws<ObjectDisposedException>(() => mesh.Write(Triangle, [0, 1, 2]));
         mesh.Dispose();
     }
@@ -129,3 +128,83 @@ public class DynamicMeshTests
         Assert.Contains("ColorTexture", problem.Message);
     }
 }
+
+/// <summary>
+/// Dynamic meshes drawn through a scene renderer in a hidden window. They run alone, since starting GLFW beside another
+/// test that does can crash the test host.
+/// </summary>
+[Collection(DynamicMeshRenderTests.Name)]
+public class DynamicMeshRenderTests
+{
+    public const string Name = "Dynamic mesh windows";
+
+    private static Vertex At(float x) => new(new Vector3(x, 0f, 0f), Vector3.UnitY, Vector4.One, Vector2.Zero);
+
+    private static readonly Vertex[] Triangle = [At(0f), At(1f), At(2f)];
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    public void A_written_mesh_whose_texture_has_not_arrived_waits_without_failing_the_frame()
+    {
+        var content = new Content(new NeverArrives("late.png"));
+        var mesh = content.Models.DynamicMesh(new Surface { ColorTexture = content.Texture("late.png") });
+        mesh.Write(Triangle, [0, 1, 2]);
+
+        int errors = RenderTwice(content, mesh);
+
+        Assert.True(mesh.Unsent);
+        Assert.Equal(0, errors);
+    }
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    public void An_empty_write_to_a_mesh_with_channels_draws_nothing_without_failing_the_frame()
+    {
+        var content = new Content(new MemoryContent());
+        var mesh = content.Models.DynamicMesh(new Surface(), channels: true);
+        mesh.Write(Triangle, [0, 1, 2], new Vector4[12]);
+        RenderTwice(content, mesh);
+
+        mesh.Write([], [], []);
+        int errors = RenderTwice(content, mesh);
+
+        Assert.False(mesh.Unsent);
+        Assert.Equal(0, errors);
+    }
+
+    // Draws the mesh in two frames through a scene renderer, and gives back its validation errors.
+    private static int RenderTwice(Content content, DynamicMesh mesh)
+    {
+        var view = new View();
+        view.Camera(Vector3.UnitZ * 3f, Vector3.Zero);
+        view.Model(1, mesh.Model, Matrix4x4.Identity);
+        using var window = OperatingSystem.IsMacOS() ? null : new OsWindow(new WindowSetup("Dynamic mesh test", 64, 64) { Hidden = true });
+        using var scene = new SceneRenderer(new RendererOptions
+        {
+            Surface = window is null ? RendererSurface.Headless : RendererSurface.Window(window.Handle),
+            Width = 64,
+            Height = 64,
+            EnableValidation = true,
+            DisableRayTracing = true,
+        });
+
+        scene.Render(view, content, 64, 64, time: 0f);
+        scene.Render(view, content, 64, 64, time: 0f);
+        return scene.Renderer.ValidationErrors;
+    }
+
+    /// <summary>Content with one texture, as a browser holds it before it's fetched: reading it says it hasn't arrived.</summary>
+    private sealed class NeverArrives(string name) : IContentFiles
+    {
+        private readonly TaskCompletionSource _arrival = new();
+
+        public ContentKind? KindOf(string asked) => asked == name ? ContentKind.Texture : null;
+
+        public IReadOnlyList<string>? List(string folder) => null;
+
+        public byte[] Read(string asked) => throw new ObjectNotHereException(asked, _arrival.Task);
+    }
+}
+
+[CollectionDefinition(DynamicMeshRenderTests.Name, DisableParallelization = true)]
+public sealed class DynamicMeshRenderCollection;

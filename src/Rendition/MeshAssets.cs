@@ -59,12 +59,7 @@ internal sealed class MeshAssets(
 
         var mesh = stores.Meshes.LiveMesh(draw.Mesh);
         bool hasChannels = mesh.ChannelBuffer is not null;
-        if (hasChannels != !channels.IsEmpty || (hasChannels && channels.Length != vertices.Length * Passes.SceneDraws.ChannelCount))
-        {
-            throw new ArgumentException(hasChannels
-                ? $"The mesh was made with channels, so it needs {Passes.SceneDraws.ChannelCount} per vertex: {vertices.Length * Passes.SceneDraws.ChannelCount} for its {vertices.Length} vertices, not {channels.Length}."
-                : "The mesh was made without channels, so none can be written.", nameof(channels));
-        }
+        RequireWrite(hasChannels, vertices.Length, indices, channels.Length);
 
         if (vertices.Length > mesh.VertexCapacity || indices.Length > mesh.IndexCapacity)
         {
@@ -86,7 +81,35 @@ internal sealed class MeshAssets(
         mesh.IndexCount = (uint)indices.Length;
         draw.FirstIndex = 0;
         draw.IndexCount = (uint)indices.Length;
-        draw.Revision++;
+        // 0 means a draw that never changes, so the count skips it when it wraps.
+        draw.Revision = draw.Revision == int.MaxValue ? 1 : draw.Revision + 1;
+    }
+
+    // Throws unless the channels match the vertices, and the indices are whole triangles of vertices this write gives,
+    // so none reads what an earlier write left in the buffer, or past its end.
+    private static void RequireWrite(bool hasChannels, int vertexCount, ReadOnlySpan<uint> indices, int channelCount)
+    {
+        // An empty write is empty in channels too, whether or not the mesh has them.
+        int needed = hasChannels ? vertexCount * Passes.SceneDraws.ChannelCount : 0;
+        if (channelCount != needed)
+        {
+            throw new ArgumentException(hasChannels
+                ? $"The mesh was made with channels, so it needs {Passes.SceneDraws.ChannelCount} per vertex: {needed} for its {vertexCount} vertices, not {channelCount}."
+                : "The mesh was made without channels, so none can be written.", "channels");
+        }
+
+        if (indices.Length % 3 != 0)
+        {
+            throw new ArgumentException($"A mesh's indices are whole triangles, three each, not {indices.Length}.", nameof(indices));
+        }
+
+        foreach (uint index in indices)
+        {
+            if (index >= (uint)vertexCount)
+            {
+                throw new ArgumentException($"Index {index} is past the last of the {vertexCount} vertices.", nameof(indices));
+            }
+        }
     }
 
     // Buffers with room for a dynamic mesh, not made for tracing, since rays leave dynamic draws out.

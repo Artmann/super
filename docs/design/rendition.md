@@ -270,10 +270,14 @@ A dynamic draw, from `CreateDynamicDrawItem`, is a mesh rewritten in place with 
 Its vertex and index buffers are made with room to spare and filled by the GPU layer's buffer writes, which land before the next frame draws.
 The GPU layer puts a barrier between a write and the reads before it, so a frame still in flight draws the old triangles.
 A write past the buffers' room makes new ones at least twice as big and lets the old ones go after the frames in flight.
+The bytes go through the layer's pooled staging buffers, so a write the size of the last allocates nothing on the CPU or the GPU.
+A write's indices must be whole triangles of the vertices it gives, so none reads what an earlier write left behind.
+An empty write is allowed, and draws nothing.
 It has no detail and no trace input, so it's never culled and always drawn in full.
-`DrawItem.Revision` counts its writes and is 0 for every other draw.
+`DrawItem.Revision` counts its writes, skipping 0 when it wraps, and is 0 for every other draw.
 Shadow tiles key their casters by it, so a rewritten caster draws its tile again, and the trace scene leaves out any draw whose revision isn't 0, since a bottom-level structure is built once per mesh.
 Super wraps it as `DynamicMesh`: `Write` copies into arrays it keeps, and `SceneRenderer` sends each unsent write after the frame's uploads and before its draws are made.
+A dynamic mesh whose surface hasn't arrived isn't uploaded yet, so its write waits and goes with the upload.
 
 ### Fades
 

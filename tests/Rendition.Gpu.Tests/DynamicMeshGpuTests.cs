@@ -67,6 +67,48 @@ public sealed class DynamicMeshGpuTests(GpuFixture gpu)
         }
     }
 
+    [Fact]
+    public void A_write_with_indices_that_are_not_triangles_of_its_vertices_is_explained()
+    {
+        var (vertices, indices) = TestMeshes.Quad();
+        var material = gpu.Renderer.Assets.CreateMaterial(new Material());
+        var draw = gpu.Renderer.Assets.CreateDynamicDrawItem(material, vertices.Length, indices.Length);
+        try
+        {
+            var partial = Assert.Throws<ArgumentException>(() => gpu.Renderer.Assets.WriteDynamicDrawItem(ref draw, vertices, [0, 1]));
+            var past = Assert.Throws<ArgumentException>(() => gpu.Renderer.Assets.WriteDynamicDrawItem(ref draw, vertices, [0, 1, 4]));
+
+            Assert.StartsWith("A mesh's indices are whole triangles, three each, not 2.", partial.Message);
+            Assert.StartsWith("Index 4 is past the last of the 4 vertices.", past.Message);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(draw.Mesh);
+            gpu.Renderer.Assets.DestroyMaterial(material);
+        }
+    }
+
+    [Fact]
+    public void A_revision_that_wraps_skips_zero_and_an_empty_write_to_a_draw_with_channels_is_taken()
+    {
+        var (vertices, indices) = TestMeshes.Quad();
+        var material = gpu.Renderer.Assets.CreateMaterial(new Material());
+        var draw = gpu.Renderer.Assets.CreateDynamicDrawItem(material, vertices.Length, indices.Length, channels: true);
+        try
+        {
+            draw.Revision = int.MaxValue;
+            gpu.Renderer.Assets.WriteDynamicDrawItem(ref draw, [], []);
+
+            Assert.Equal(1, draw.Revision);
+            Assert.Equal(0u, draw.IndexCount);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(draw.Mesh);
+            gpu.Renderer.Assets.DestroyMaterial(material);
+        }
+    }
+
     private static bool IsRed((byte R, byte G, byte B) pixel) => pixel.R > pixel.G + 40;
 
     private byte[] Capture(DrawItem draw)
