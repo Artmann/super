@@ -14,8 +14,8 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
     private UiNode? _look;
     private PressState _lookState;
     private UiNode? _litBar;
-    private readonly List<UiNode> _inside = [];
-    private readonly List<UiNode> _wasInside = [];
+    private List<State<bool>> _inside = [];
+    private List<State<bool>> _nextInside = [];
 
     private UiNode? _tip;
     private int _tipAge;
@@ -67,36 +67,33 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
     /// </summary>
     public bool ShowInside(UiNode? hit)
     {
-        _wasInside.Clear();
-        _wasInside.AddRange(_inside);
-        _inside.Clear();
+        _nextInside.Clear();
         for (var node = hit; node is not null; node = UiPointerSearch.Up(node))
         {
-            if (node.View is HoverModifier)
+            if (node.View is HoverModifier hoverable)
             {
-                _inside.Add(node);
+                _nextInside.Add(hoverable.Inside);
             }
         }
 
+        // A view that's gone stopped reading its state, so turning it off redraws nothing.
         bool changed = false;
-        foreach (var left in _wasInside)
+        foreach (var left in _inside)
         {
-            if (!_inside.Contains(left) && left is { Mounted: true, View: HoverModifier { Inside: { } plain } })
+            if (left.Value && !_nextInside.Contains(left))
             {
-                plain.Value = false;
+                left.Value = false;
                 changed = true;
             }
         }
 
-        foreach (var node in _inside)
+        foreach (var entered in _nextInside)
         {
-            if (node.View is HoverModifier { Inside: { Value: false } shown })
-            {
-                shown.Value = true;
-                changed = true;
-            }
+            changed |= !entered.Value;
+            entered.Value = true;
         }
 
+        (_inside, _nextInside) = (_nextInside, _inside);
         return changed;
     }
 
