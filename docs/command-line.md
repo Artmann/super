@@ -205,14 +205,17 @@ internal sealed class MyColony(GameCapture capture) : IGame
 
 Ask for `GameDisplay` in your constructor to switch between a window and fullscreen while the game runs.
 `SetMode(WindowMode.BorderlessFullscreen)` covers the current monitor, and `SetMode(WindowMode.Windowed)` brings the window back.
+`SetMode(WindowMode.Fullscreen, size)` covers it too, and switches the monitor to that size, one of the monitor's `Sizes`; leaving it puts the desktop's size back.
+On Windows, where the driver has `VK_EXT_full_screen_exclusive`, fullscreen also has the monitor to itself, so frames skip the desktop's compositor; borderless never does, so switching away from it is quick.
 Pass a `WindowSize` with windowed mode to pick a new size.
+Windowed mode has a title bar and frame, even when the game opened with `Borderless`; `Framed` says whether the window has them.
 The change applies between ticks.
 `Size` and `Monitor` report the window and monitor in the operating system's units, which can differ from pixels on high-DPI screens.
 
 `Monitors` lists the connected monitors, each with its name, where it is on the desktop and the sizes it supports, which a game can offer as window sizes.
 `MonitorIndex` says which of them the window is on.
 Pass `monitor:` to `SetMode` with an index into the list to show the window or fullscreen there.
-Fullscreen always has the monitor's current size.
+Borderless fullscreen always has the monitor's desktop size.
 A window that moves to another monitor lands in the middle of it.
 
 The ColorCube example switches to fullscreen with F8, to a 960 by 540 window with F9, and to the next monitor with F10.

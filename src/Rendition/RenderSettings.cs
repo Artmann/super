@@ -31,7 +31,7 @@ public sealed class RenderSettings
     internal RenderSettings(RendererOptions options)
     {
         Vsync = !options.DisableVsync;
-        VsyncChanged = false;
+        SwapchainChanged = false;
         RenderScale = CheckRenderScale(options.RenderScale);
         ShadowResolution = ShadowPass.CheckResolution(options.ShadowResolution);
 
@@ -53,13 +53,33 @@ public sealed class RenderSettings
             if (value != field)
             {
                 field = value;
-                VsyncChanged = true;
+                SwapchainChanged = true;
             }
         }
     }
 
-    /// <summary>Whether <see cref="Vsync"/> changed since the swapchain was last made.</summary>
-    internal bool VsyncChanged { get; set; }
+    /// <summary>
+    /// Asks for the monitor to the game alone, for a window that covers it: frames skip the desktop's compositor, as
+    /// in a fullscreen game, and switching to another window takes a moment. Off, the window never has it, so a
+    /// borderless window switches away at once. Only on Windows, with a driver that has VK_EXT_full_screen_exclusive;
+    /// elsewhere the driver decides. Windows also refuses it while the game isn't in front, and it's taken again
+    /// when the game comes back. A change takes effect on the next frame.
+    /// </summary>
+    public bool ExclusiveFullscreen
+    {
+        get;
+        set
+        {
+            if (value != field)
+            {
+                field = value;
+                SwapchainChanged = true;
+            }
+        }
+    }
+
+    /// <summary>Whether <see cref="Vsync"/> or <see cref="ExclusiveFullscreen"/> changed since the swapchain was last made.</summary>
+    internal bool SwapchainChanged { get; set; }
 
     /// <summary>
     /// How many texels across each of the sun's cascade maps is: 1024, 2048 or 4096. Finer maps

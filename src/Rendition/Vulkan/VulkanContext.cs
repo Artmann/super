@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using Silk.NET.Vulkan.Extensions.EXT;
 using Silk.NET.Vulkan.Extensions.KHR;
 
 namespace Rendition.Vulkan;
@@ -15,6 +16,12 @@ internal sealed unsafe class VulkanContext : IDisposable
     public readonly SurfaceKHR Surface;
     public readonly KhrSurface SurfaceApi;
     public readonly KhrSwapchain SwapchainApi;
+
+    /// <summary>VK_EXT_full_screen_exclusive, or null without it or a window on Windows. See <see cref="ExclusiveFullscreen"/>.</summary>
+    public readonly ExtFullScreenExclusive? FullscreenApi;
+
+    /// <summary>The window's handle on Windows, or zero.</summary>
+    public readonly nint Win32Window;
 
     /// <summary>The validation layer's messages while it is on, so libraries such as FSR can check their own work too; null when it's off.</summary>
     public readonly VulkanValidation? Validation;
@@ -39,7 +46,8 @@ internal sealed unsafe class VulkanContext : IDisposable
                     : $"{VulkanValidation.Layer} was requested but is not installed. Install the Vulkan SDK.");
         }
 
-        Instance = VulkanStartup.CreateInstance(Api, options, validation);
+        Instance = VulkanStartup.CreateInstance(Api, options, validation, out bool surfaceCapabilities2);
+        Win32Window = ExclusiveFullscreen.Win32Window(options.Surface);
         Validation = validation ? new VulkanValidation(Api, Instance) : null;
 
         if (!Api.TryGetInstanceExtension(Instance, out SurfaceApi!))
@@ -56,13 +64,19 @@ internal sealed unsafe class VulkanContext : IDisposable
             GpuProcessPriority.Set(GpuProcessPriority.High);
         }
 
-        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), options.GpuPriority, out var abilities);
+        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), options.GpuPriority,
+            surfaceCapabilities2, out var abilities);
         Abilities = abilities;
         Api.GetDeviceQueue(Device, QueueFamily, 0, out Queue);
 
         if (!Api.TryGetDeviceExtension(Instance, Device, out SwapchainApi!))
         {
             throw new InvalidOperationException("VK_KHR_swapchain is not available.");
+        }
+
+        if (abilities.ExclusiveFullscreen && Win32Window != 0 && Api.TryGetDeviceExtension(Instance, Device, out ExtFullScreenExclusive exclusive))
+        {
+            FullscreenApi = exclusive;
         }
 
         Waits = new GpuWaits(Api, Device, Queue, QueueFamily);

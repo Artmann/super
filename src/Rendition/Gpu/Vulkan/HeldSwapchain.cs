@@ -21,11 +21,14 @@ internal sealed class HeldSwapchain : IDisposable
 
     public Swapchain Chain { get; private set; }
 
-    /// <summary>Makes the swapchain again at a new size or vsync. The caller waits for the GPU to be idle first.</summary>
-    public void Remake((int Width, int Height, bool Vsync) window)
+    /// <summary>
+    /// Makes the swapchain again at a new size or vsync, with the monitor to itself or not. The caller waits for the
+    /// GPU to be idle first.
+    /// </summary>
+    public void Remake((int Width, int Height, bool Vsync) window, bool exclusive)
     {
         Dispose();
-        Chain = Make(window);
+        Chain = Make(window, exclusive);
     }
 
     /// <summary>The image at <paramref name="index"/>, as a view the layer draws into.</summary>
@@ -41,9 +44,9 @@ internal sealed class HeldSwapchain : IDisposable
         Chain.Dispose();
     }
 
-    private Swapchain Make((int Width, int Height, bool Vsync) window)
+    private Swapchain Make((int Width, int Height, bool Vsync) window, bool exclusive = false)
     {
-        var swapchain = new Swapchain(_context, (uint)window.Width, (uint)window.Height, !window.Vsync);
+        var swapchain = new Swapchain(_context, (uint)window.Width, (uint)window.Height, !window.Vsync, exclusive);
         _images = new AdoptedTarget[swapchain.Images.Length];
         for (int i = 0; i < _images.Length; i++)
         {

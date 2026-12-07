@@ -106,6 +106,9 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         if (!hidden)
         {
             _modes.Update(display);
+
+            // Fullscreen has the monitor to itself through the swapchain, so its frames skip the compositor.
+            scene.Renderer.Settings.ExclusiveFullscreen = display.Mode == WindowMode.Fullscreen;
         }
 
         unsafe

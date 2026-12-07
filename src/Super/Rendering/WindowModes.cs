@@ -15,12 +15,13 @@ internal sealed unsafe class WindowModes(OsWindow window)
 
     public void Update(GameDisplay display)
     {
-        if (display.Mode == WindowMode.BorderlessFullscreen && Glfw.GetWindowMonitor(Handle) == null)
+        if (display.Mode != WindowMode.Windowed && Glfw.GetWindowMonitor(Handle) == null)
         {
             display.Mode = WindowMode.Windowed;
         }
 
         ReadMonitors(display);
+        window.FollowSystemTheme();
         var bounds = Bounds();
         var monitor = FindMonitor(bounds);
         if (display.TakeRequest() is { } request && !window.Embedded)
@@ -31,6 +32,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
         }
 
         display.Size = bounds.Size;
+        display.Framed = display.Mode == WindowMode.Windowed && Glfw.GetWindowAttrib(Handle, WindowAttributeGetter.Decorated);
         display.Monitor = MonitorBounds(monitor)?.Describe();
         display.MonitorIndex = IndexOf(monitor);
     }
@@ -42,6 +44,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
         Monitor* current)
     {
         var target = request.Monitor is { } index && index < _known.Count ? (Monitor*)_known[index].Handle : current;
+        var windowed = display.Mode == WindowMode.Windowed ? bounds : (WindowBounds?)null;
         if (request.Mode == WindowMode.BorderlessFullscreen)
         {
             if (display.Mode == request.Mode && target == current)
@@ -49,28 +52,94 @@ internal sealed unsafe class WindowModes(OsWindow window)
                 return;
             }
 
-            if (!CoverMonitor(target, display.Mode == request.Mode ? null : bounds))
+            if (DesktopMode(target) is not { } desktop || !CoverMonitor(target, windowed, desktop))
             {
                 return;
             }
         }
-        else if (display.Mode == WindowMode.BorderlessFullscreen)
+        else if (request.Mode == WindowMode.Fullscreen)
         {
+            if (DesktopMode(target) is not { } desktop)
+            {
+                return;
+            }
+
+            var mode = request.Size is { } size ? desktop with { Size = size } : desktop;
+            if (display.Mode == request.Mode && target == current && mode.Size == bounds.Size)
+            {
+                return;
+            }
+
+            if (!CoverMonitor(target, windowed, mode))
+            {
+                return;
+            }
+        }
+        else if (display.Mode != WindowMode.Windowed)
+        {
+            Frame();
             LeaveFullscreen(target, request.Size ?? _windowed.Size);
+            KeepTitleBarOnScreen();
         }
         else
         {
+            bool framed = Frame();
             Reshape(bounds, request.Size, target == current ? null : target);
+            if (framed || request.Size is not null)
+            {
+                KeepTitleBarOnScreen();
+            }
         }
 
         display.Mode = request.Mode;
     }
 
+    /// <summary>Gives a window that opened borderless its title bar and frame. Says whether it had none.</summary>
+    private bool Frame()
+    {
+        if (Glfw.GetWindowAttrib(Handle, WindowAttributeGetter.Decorated))
+        {
+            return false;
+        }
+
+        Glfw.SetWindowAttrib(Handle, WindowAttributeSetter.Decorated, true);
+        return true;
+    }
+
     /// <summary>
-    /// Goes fullscreen on a monitor, saving the window's bounds if it was a window. Moving from one fullscreen
-    /// monitor to another passes none, which keeps those saved on the way in.
+    /// Moves a window whose title bar is above or left of its monitor's work area into it, so it can still be dragged.
+    /// A frame added to a window at the top of the screen grows upwards, off it.
     /// </summary>
-    private bool CoverMonitor(Monitor* monitor, WindowBounds? windowed)
+    private void KeepTitleBarOnScreen()
+    {
+        if (Glfw.GetWindowAttrib(Handle, WindowAttributeGetter.Maximized) || Glfw.GetWindowMonitor(Handle) != null)
+        {
+            return;
+        }
+
+        var bounds = Bounds();
+        var monitor = FindMonitor(bounds);
+        if (monitor == null)
+        {
+            return;
+        }
+
+        Glfw.GetMonitorWorkarea(monitor, out int areaX, out int areaY, out _, out _);
+        Glfw.GetWindowFrameSize(Handle, out int left, out int top, out _, out _);
+        int x = Math.Max(bounds.X, areaX + left);
+        int y = Math.Max(bounds.Y, areaY + top);
+        if (x != bounds.X || y != bounds.Y)
+        {
+            Glfw.SetWindowPos(Handle, x, y);
+        }
+    }
+
+    /// <summary>
+    /// Goes fullscreen on a monitor in a video mode, saving the window's bounds if it was a window. Moving from one
+    /// fullscreen monitor or mode to another passes none, which keeps those saved on the way in. GLFW switches the
+    /// monitor to the supported mode nearest the one asked for, and back to the desktop's when the window leaves it.
+    /// </summary>
+    private bool CoverMonitor(Monitor* monitor, WindowBounds? windowed, VideoMode mode)
     {
         if (MonitorBounds(monitor) is not { } screen)
         {
@@ -82,10 +151,32 @@ internal sealed unsafe class WindowModes(OsWindow window)
             _windowed = Restored(bounds);
         }
 
-        var mode = Glfw.GetVideoMode(monitor);
-        Glfw.SetWindowMonitor(Handle, monitor, screen.X, screen.Y, screen.Size.Width, screen.Size.Height, mode->RefreshRate);
+        if (Glfw.GetWindowMonitor(Handle) != monitor)
+        {
+            _desktop[(nint)monitor] = DesktopMode(monitor)!.Value;
+        }
+
+        Glfw.SetWindowMonitor(Handle, monitor, screen.X, screen.Y, mode.Size.Width, mode.Size.Height, mode.RefreshRate);
         return true;
     }
+
+    // The desktop's mode of each monitor the window has been fullscreen on, since a monitor in another mode for the
+    // window reports that mode instead.
+    private readonly Dictionary<nint, VideoMode> _desktop = [];
+
+    /// <summary>The monitor's mode when the window isn't fullscreen on it in a mode of its own.</summary>
+    private VideoMode? DesktopMode(Monitor* monitor)
+    {
+        if (Glfw.GetWindowMonitor(Handle) == monitor && _desktop.TryGetValue((nint)monitor, out var desktop))
+        {
+            return desktop;
+        }
+
+        var mode = monitor == null ? null : Glfw.GetVideoMode(monitor);
+        return mode == null ? null : new VideoMode(new WindowSize(mode->Width, mode->Height), mode->RefreshRate);
+    }
+
+    private readonly record struct VideoMode(WindowSize Size, int RefreshRate);
 
     private void LeaveFullscreen(Monitor* monitor, WindowSize size)
     {

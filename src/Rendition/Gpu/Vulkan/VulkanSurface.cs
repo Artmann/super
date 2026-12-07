@@ -49,18 +49,20 @@ internal sealed unsafe class VulkanSurface : GpuSurface
     /// <summary>What the frame's submit signals, and presenting waits for. One per image, held until it comes back.</summary>
     public Semaphore RenderFinished => _swapchain.Chain.RenderFinished[_image];
 
-    public override void Configure(int width, int height, bool vsync)
+    public override void Configure(int width, int height, bool vsync, bool exclusive)
     {
         _context.WaitIdle();
-        _swapchain.Remake((width, height, vsync));
+        _swapchain.Remake((width, height, vsync), exclusive);
     }
 
     public override bool Acquire(int frame, out ViewId image)
     {
+        // Back in front after the player switched away, a fullscreen game takes its monitor again.
+        _swapchain.Chain.TryTakeMonitor();
         uint index = 0;
         var acquired = _context.SwapchainApi.AcquireNextImage(
             _context.Device, _swapchain.Chain.Handle, ulong.MaxValue, _imageAvailable[frame], default, &index);
-        if (acquired == Result.ErrorOutOfDateKhr)
+        if (acquired is Result.ErrorOutOfDateKhr or Result.ErrorFullScreenExclusiveModeLostExt)
         {
             image = default;
             return false;
@@ -115,7 +117,9 @@ internal sealed unsafe class VulkanSurface : GpuSurface
             PImageIndices = &image,
         };
         var presented = _context.SwapchainApi.QueuePresent(_context.Queue, &present);
-        if (presented is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr)
+        // Losing the monitor to another window makes the swapchain again, which shows through the compositor until
+        // the game is back in front.
+        if (presented is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr or Result.ErrorFullScreenExclusiveModeLostExt)
         {
             return false;
         }
