@@ -32,6 +32,17 @@ public class ShadowTileCacheTests
     }
 
     [Fact]
+    public void A_dynamic_caster_written_again_draws_the_tile_again_and_an_unwritten_one_keeps_it()
+    {
+        var cache = new ShadowTileCache();
+        var written = Crate(Vector3.Zero) with { Revision = 2 };
+        Frame(cache, Tile, [written]);
+
+        Assert.False(Frame(cache, Tile, [written]));
+        Assert.True(Frame(cache, Tile, [written with { Revision = 3 }]));
+    }
+
+    [Fact]
     public void A_caster_that_leaves_the_tile_draws_it_again()
     {
         var cache = new ShadowTileCache();

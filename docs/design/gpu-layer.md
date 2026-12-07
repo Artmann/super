@@ -459,7 +459,10 @@ the caller waits for the frames that used it, as with textures.
 
 `GpuDevice.WriteBuffer(id, offset, bytes)` works like WebGPU's `writeBuffer`: the bytes go into a
 staging buffer of their own at once, and the copy lands at the start of the next frame, ahead of
-the texture writes. The buffer must be made with `CopyDestination`, and the offset and length must
+the texture writes.
+The staging buffers come from a `StagingPool`, which takes each one back once the frame that copied out of it has run, so a buffer written every frame doesn't make and free one each time.
+Its sizes go up in powers of two from 256 bytes, so a write a little bigger than the last still finds one.
+A write over 16 MiB gets a buffer of its own size, freed when it comes back, and the pool keeps no more than 64 MiB unused. The buffer must be made with `CopyDestination`, and the offset and length must
 be whole 4-byte words that fit, which Vulkan doesn't need but WebGPU does, so a write that would
 fail in the browser fails on the desktop too. The copies sit between two barriers. The first
 waits for everything that reads or writes buffers in the frames before, so a write into a buffer

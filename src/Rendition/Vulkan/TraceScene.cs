@@ -74,7 +74,7 @@ internal sealed unsafe class TraceScene(Func<MaterialHandle, TraceFlags> flagsOf
     /// <summary>
     /// One instance per distinct mesh and transform, in the order they're first drawn, with the parts in draw order.
     /// Ghosts are previews, not things; skinned and swimming draws move away from the shape their structure was built
-    /// from; so all three are left out, along with draws of no triangles. The list and the parts it points into are
+    /// from, and dynamic draws are written again; so all four are left out, along with draws of no triangles. The list and the parts it points into are
     /// reused, so they're valid until the next call.
     /// </summary>
     public IReadOnlyList<TraceInstance> Collect(ReadOnlySpan<DrawItem> draws)
@@ -116,9 +116,9 @@ internal sealed unsafe class TraceScene(Func<MaterialHandle, TraceFlags> flagsOf
         return _instances;
     }
 
-    // Ghosts, skinned and swimming draws, and draws of no triangles; see Collect.
+    // Ghosts, skinned, swimming and dynamic draws, and draws of no triangles; see Collect.
     private static bool IsLeftOut(in DrawItem draw) =>
-        draw.Ghost is not null || draw.Bones.Count != 0 || draw.Swim.Amplitude != 0f || draw.IndexCount == 0;
+        draw.Ghost is not null || draw.Bones.Count != 0 || draw.Swim.Amplitude != 0f || draw.Revision != 0 || draw.IndexCount == 0;
 
     // The first pass: which instance each draw belongs to, and how many parts each instance has. Returns how many
     // parts there are in all.

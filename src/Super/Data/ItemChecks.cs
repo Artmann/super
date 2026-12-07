@@ -114,4 +114,12 @@ internal static class ItemChecks
             throw new ArgumentException($"{field} has {count} entries, but a surface shader takes at most {max}.", field);
         }
     }
+
+    /// <summary>The surface of a mesh made in code, written once or again and again, or null for any other item.</summary>
+    public static Surface? SurfaceOf(object item) => item switch
+    {
+        GeneratedMesh mesh => mesh.Surface,
+        DynamicMesh mesh => mesh.Surface,
+        _ => null,
+    };
 }

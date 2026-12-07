@@ -7,13 +7,13 @@ namespace Rendition;
 /// </summary>
 public sealed class RendererAssets
 {
-    private readonly MeshAssets _meshes;
+    internal MeshAssets Meshes { get; }
     internal TextureAssets Textures { get; }
     private readonly MaterialAssets _materials;
 
     internal RendererAssets(MeshAssets meshes, TextureAssets textures, MaterialAssets materials)
     {
-        _meshes = meshes;
+        Meshes = meshes;
         Textures = textures;
         _materials = materials;
     }
@@ -22,14 +22,14 @@ public sealed class RendererAssets
     /// Hands a mesh's bytes to the next frame's command buffer rather than waiting for
     /// the GPU, so it can be drawn in that same frame.
     /// </summary>
-    public MeshHandle CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices) => _meshes.Create(vertices, indices);
+    public MeshHandle CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices) => Meshes.Create(vertices, indices);
 
     /// <summary>
     /// Lets go of a mesh and its detail entries. Returns at once; the memory comes back
     /// two frames later, when no frame in flight can read it. Drawing with the handle
     /// after this is a caller mistake that isn't checked.
     /// </summary>
-    public void DestroyMesh(MeshHandle mesh) => _meshes.Destroy(mesh);
+    public void DestroyMesh(MeshHandle mesh) => Meshes.Destroy(mesh);
 
     /// <summary>
     /// Uploads a mesh as one draw that the renderer can skip when it's out of view, and
@@ -43,7 +43,7 @@ public sealed class RendererAssets
         ReadOnlySpan<System.Numerics.Vector4> channels = default)
     {
         ModelPart[] parts = [new ModelPart { IndexCount = (uint)indices.Length }];
-        return _meshes.CreateDetailed(vertices, indices, parts, [material], simplify, channels: channels)[0];
+        return Meshes.CreateDetailed(vertices, indices, parts, [material], simplify, channels: channels)[0];
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed class RendererAssets
         // A posed skeleton can reach well outside the rest pose, so a skinned part's
         // culling sphere is doubled rather than culled too early at the screen's edge.
         float radiusScale = model.Skeleton is null ? 1f : 2f;
-        return _meshes.CreateDetailed(model.Vertices, model.Indices, model.Parts, materials, radiusScale: radiusScale);
+        return Meshes.CreateDetailed(model.Vertices, model.Indices, model.Parts, materials, radiusScale: radiusScale);
     }
 
     /// <summary>
@@ -86,14 +86,14 @@ public sealed class RendererAssets
         }
 
         _materials.DestroyOfParts(parts);
-        _meshes.Destroy(parts[0].Mesh);
+        Meshes.Destroy(parts[0].Mesh);
     }
 
     /// <summary>
     /// The sphere around a part, in the model's units, before its draw's transform. A part without detail is the
     /// point at its origin.
     /// </summary>
-    public BakeSphere BoundsOf(DetailHandle detail) => _meshes.BoundsOf(detail);
+    public BakeSphere BoundsOf(DetailHandle detail) => Meshes.BoundsOf(detail);
 
     /// <summary>
     /// Hands a texture's bytes to the next frame's command buffer rather than waiting for

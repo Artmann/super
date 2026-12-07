@@ -17,6 +17,7 @@ internal static class ItemReads
         ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name)),
         GameImage image => LoadImage(image),
         GeneratedMesh mesh => PrepareMesh(mesh),
+        DynamicMesh mesh => mesh, // Nothing to read: its triangles come with its writes.
         UnloadedItem unloaded => unloaded, // Let go before the window saw it.
         _ => ReadPicture(item),
     };

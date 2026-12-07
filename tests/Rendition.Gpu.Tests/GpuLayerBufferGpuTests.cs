@@ -29,6 +29,48 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void A_buffer_written_again_and_again_reuses_one_staging_block()
+    {
+        int errors = gpu.ValidationErrors;
+        var staging = new StagingPool(gpu.Context);
+        using var buffers = new VulkanBuffers(gpu.Context, new IdTable<AdoptedBuffer>(), staging);
+        var buffer = buffers.Create(new BufferDescription(Size, Written));
+
+        for (byte pass = 1; pass <= 5; pass++)
+        {
+            buffers.Write(buffer, 0, Enumerable.Repeat(pass, Size).ToArray());
+            buffers.Flush();
+        }
+
+        Assert.Equal(1, staging.Made);
+        Assert.Equal(StagingPool.Smallest, staging.Kept);
+        buffers.Destroy(buffer);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void The_staging_pool_hands_back_a_returned_block_of_the_same_size_and_frees_what_it_cannot_keep()
+    {
+        using var pool = new StagingPool(gpu.Context);
+
+        var small = pool.Take(100);
+        small.Dispose();
+        var again = pool.Take(StagingPool.Smallest);
+        var bigger = pool.Take(StagingPool.Smallest + 1);
+        var huge = pool.Take(StagingPool.Largest + 4);
+        huge.Dispose();
+
+        Assert.Same(small, again);
+        Assert.Equal(2 * StagingPool.Smallest, bigger.Size);
+        Assert.Equal(StagingPool.Largest + 4, huge.Size);
+        Assert.Equal(0ul, pool.Kept);
+        again.Dispose();
+        bigger.Dispose();
+        Assert.Equal(3 * StagingPool.Smallest, pool.Kept);
+        Assert.Equal(3, pool.Made);
+    }
+
+    [Fact]
     public void A_write_at_an_offset_leaves_the_bytes_around_it_as_they_were()
     {
         int errors = gpu.ValidationErrors;

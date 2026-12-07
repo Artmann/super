@@ -21,6 +21,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
         PreparedModel model => UploadModel(model),
         PreparedShader shader => new ShaderOnGpu(renderer.Assets.CreateSurfaceShader(shader.Spirv, shader.Name + ".frag")),
         PreparedMesh(var mesh, var owned) => UploadMesh(mesh, owned, content),
+        DynamicMesh mesh => UploadDynamic(mesh, content),
         UnloadedItem => ItemLetGo.Instance,
         _ => UploadImage(prepared),
     };
@@ -99,12 +100,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     private ModelOnGpu UploadMesh(GeneratedMesh mesh, TextureData? owned, Content content)
     {
         var surface = mesh.Surface;
-        if (mesh.Channels is null && surface.Shader is { } shader
-            && items.Require<ShaderOnGpu>(shader.Fragment.Index, content).Handle.ReadsChannels)
-        {
-            throw new InvalidOperationException(
-                "The mesh's surface shader reads channels, by including channels.glsl, but the mesh has none. Give it GeneratedMesh.Channels.");
-        }
+        RequireChannels(surface, mesh.Channels is not null, "Give it GeneratedMesh.Channels.", content);
 
         TextureHandle? ownedTexture = owned is null ? null : renderer.Assets.CreateTexture(owned);
         if (ownedTexture is not null || !_meshMaterials.TryShare(surface, out var handle))
@@ -125,6 +121,86 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
         {
             _meshMaterials.Release(handle);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// A dynamic mesh's draw, sharing the material of its surface as a generated mesh does, with room for what has
+    /// been written so far and its triangles sent at once.
+    /// </summary>
+    private ModelOnGpu UploadDynamic(DynamicMesh mesh, Content content)
+    {
+        var surface = mesh.Surface;
+        RequireChannels(surface, mesh.HasChannels, "Make it with channels: true.", content);
+        if (!_meshMaterials.TryShare(surface, out var handle))
+        {
+            handle = renderer.Assets.CreateMaterial(MeshMaterial(surface, null, content));
+            _meshMaterials.Add(surface, handle);
+        }
+
+        DrawItem? made = null;
+        try
+        {
+            var draw = renderer.Assets.CreateDynamicDrawItem(
+                handle, Math.Max(mesh.VertexCount, MinDynamicVertices), Math.Max(mesh.IndexCount, MinDynamicIndices), mesh.HasChannels);
+            made = draw;
+            var model = new ModelOnGpu([draw], handle, null);
+            Send(mesh, model);
+            return model;
+        }
+        catch
+        {
+            if (made is { } draw)
+            {
+                renderer.Assets.DestroyMesh(draw.Mesh);
+            }
+
+            _meshMaterials.Release(handle);
+            throw;
+        }
+    }
+
+    // The room a dynamic mesh starts with when it's uploaded before its first write: one sprite's quad, and its
+    // buffers grow from there.
+    private const int MinDynamicVertices = 4;
+    private const int MinDynamicIndices = 6;
+
+    /// <summary>
+    /// Sends each dynamic mesh's latest write to the GPU, before the frame's draws are made. A mesh not yet uploaded is
+    /// uploaded now, with its triangles.
+    /// </summary>
+    public void SendDynamicMeshes(Content content)
+    {
+        foreach (var mesh in content.Models.DynamicMeshes)
+        {
+            // A mesh whose surface hasn't arrived isn't uploaded yet, so its write waits, and goes with the upload.
+            if (mesh.Unsent && items.Require<ModelOnGpu>(mesh.Model.Index, content) is { Parts.Length: > 0 } model)
+            {
+                Send(mesh, model);
+            }
+        }
+    }
+
+    // Writes a dynamic mesh's triangles into its draw, which may move it to bigger buffers.
+    private void Send(DynamicMesh mesh, ModelOnGpu model)
+    {
+        if (!mesh.Unsent)
+        {
+            return;
+        }
+
+        renderer.Assets.WriteDynamicDrawItem(ref model.Parts[0], mesh.Vertices, mesh.Indices, mesh.Channels);
+        mesh.Unsent = false;
+    }
+
+    // Throws when a mesh's surface shader reads channels, by including channels.glsl, and the mesh has none.
+    private void RequireChannels(Surface surface, bool hasChannels, string fix, Content content)
+    {
+        if (!hasChannels && surface.Shader is { } shader
+            && items.Require<ShaderOnGpu>(shader.Fragment.Index, content).Handle.ReadsChannels)
+        {
+            throw new InvalidOperationException(
+                $"The mesh's surface shader reads channels, by including channels.glsl, but the mesh has none. {fix}");
         }
     }
 

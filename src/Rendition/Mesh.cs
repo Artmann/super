@@ -23,7 +23,14 @@ internal sealed class Mesh : IDisposable
     /// <summary>The GPU layer the buffers are on.</summary>
     public GpuDevice Gpu => _gpu;
 
-    public uint IndexCount { get; }
+    /// <summary>How many indices the mesh has now. A dynamic mesh's changes with each write, up to <see cref="IndexCapacity"/>.</summary>
+    public uint IndexCount { get; set; }
+
+    /// <summary>How many vertices the vertex buffer holds room for: the vertex count, or a dynamic mesh's capacity.</summary>
+    public int VertexCapacity { get; init; }
+
+    /// <summary>How many indices the index buffer holds room for: the index count, or a dynamic mesh's capacity.</summary>
+    public int IndexCapacity { get; init; }
 
     /// <summary>The vertices as the GPU layer knows them.</summary>
     public BufferId VertexBuffer { get; }

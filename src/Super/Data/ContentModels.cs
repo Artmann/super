@@ -11,6 +11,7 @@ public sealed class ContentModels
 {
     private readonly ContentItems _items;
     private readonly Dictionary<int, string[]> _meshNames = [];
+    private readonly List<Super.DynamicMesh> _dynamic = [];
 
     internal ContentModels(ContentItems items, AnimatorRunner animators)
     {
@@ -18,8 +19,28 @@ public sealed class ContentModels
         Animators = animators;
     }
 
+    /// <summary>The dynamic meshes not yet let go, whose writes the window sends before each frame.</summary>
+    internal IReadOnlyList<Super.DynamicMesh> DynamicMeshes => _dynamic;
+
     /// <summary>The animators the game loop moves on each tick: every one started from a rig this content read.</summary>
     internal AnimatorRunner Animators { get; }
+
+    /// <summary>
+    /// Makes a mesh the game writes again whenever it changes, with <see cref="Super.DynamicMesh.Write"/>, such as a batch
+    /// of sprites rebuilt as they move. It draws with <paramref name="surface"/>, whose textures must have been named
+    /// first. Made <paramref name="channels"/>, each write gives <see cref="GeneratedMesh.ChannelsPerVertex"/> channels per
+    /// vertex. Unlike <see cref="Content.Mesh"/>, rewriting it doesn't make a new model each time, so it allocates nothing
+    /// once it's big enough. Let go of it with <see cref="Super.DynamicMesh.Dispose"/>.
+    /// </summary>
+    public Super.DynamicMesh DynamicMesh(Surface surface, bool channels = false)
+    {
+        ItemChecks.RequireSurface(_items, surface);
+        var mesh = new Super.DynamicMesh(this, surface, channels);
+        mesh.Model = _items.AddReusable(mesh);
+        _items.Identities.MarkDynamic(mesh.Model.Index);
+        _dynamic.Add(mesh);
+        return mesh;
+    }
 
     /// <summary>
     /// Picks the meshes of a cooked model that have these names, for a draw to show only those. A
@@ -96,13 +117,19 @@ public sealed class ContentModels
         ItemChecks.RequireNamed(_items, model.Index, nameof(model));
         ItemChecks.RequireLoaded(_items, model.Index, model.Generation, nameof(model));
         object item = _items.Items[model.Index - 1];
-        if (item is not (string or GeneratedMesh))
+        if (item is not (string or GeneratedMesh or Super.DynamicMesh))
         {
             throw new ArgumentException($"{nameof(model)} names {model.Index}, which is not a model.", nameof(model));
         }
 
         _items.MarkUnloaded(model.Index);
         _meshNames.Remove(model.Index);
+        if (item is Super.DynamicMesh dynamic)
+        {
+            dynamic.IsDisposed = true;
+            _dynamic.Remove(dynamic);
+        }
+
         if (item is string name)
         {
             _items.ForgetName<ModelRef>(name);

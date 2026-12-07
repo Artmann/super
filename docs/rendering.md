@@ -2511,6 +2511,29 @@ A texture array keeps its own copy of each layer, so the single layers can go as
 A game can stream meshes and textures in and out for as long as it runs, and the slots of freed items are reused.
 A `ModelRef` or `TextureRef` kept after its item was unloaded stays unloaded, even when a new item takes its slot, so using it still throws.
 
+### Meshes rewritten each frame
+
+A mesh that changes often, such as a batch of sprites rebuilt as they move, is a `DynamicMesh` instead.
+`content.Mesh` makes a new model each time, with new arrays and new GPU buffers, while a dynamic mesh keeps one model and writes over it.
+
+```csharp
+DynamicMesh sprites = content.Models.DynamicMesh(new Surface { ColorTexture = atlas });
+
+// Each frame, into arrays the game keeps:
+sprites.Write(vertices.AsSpan(0, quads * 4), indices.AsSpan(0, quads * 6));
+view.Model(key, sprites.Model, Matrix4x4.Identity);
+```
+
+`Write` copies the triangles, so the game can reuse its arrays, and the window sends them before the next frame draws.
+The mesh's own arrays and GPU buffers grow when a write is bigger than any before it, to at least twice their size, so once they're big enough writing allocates nothing.
+A mesh made with `channels: true` takes `GeneratedMesh.ChannelsPerVertex` channels per vertex in each write, for a surface shader that includes `channels.glsl`.
+It draws nothing until its first write.
+
+A dynamic mesh has no simpler versions or bounding sphere, so it's never culled and always drawn in full.
+Rays leave it out, and it can't be [drawn static](views.md#static-draws).
+Its surface shares a material with code meshes of the same surface.
+Let go of it with `Dispose`, or `content.Models.Unload(mesh.Model)`.
+
 ## Height and detail maps
 
 A height map sinks the low parts of a flat surface, such as the mortar between bricks, so they shift with the view as real grooves would instead of looking painted on.
