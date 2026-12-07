@@ -209,7 +209,13 @@ Pass a `WindowSize` with windowed mode to pick a new size.
 The change applies between ticks.
 `Size` and `Monitor` report the window and monitor in the operating system's units, which can differ from pixels on high-DPI screens.
 
-The ColorCube example switches to fullscreen with F8 and to a 960 by 540 window with F9.
+`Monitors` lists the connected monitors, each with its name, where it is on the desktop and the sizes it supports, which a game can offer as window sizes.
+`MonitorIndex` says which of them the window is on.
+Pass `monitor:` to `SetMode` with an index into the list to show the window or fullscreen there.
+Fullscreen always has the monitor's current size.
+A window that moves to another monitor lands in the middle of it.
+
+The ColorCube example switches to fullscreen with F8, to a 960 by 540 window with F9, and to the next monitor with F10.
 
 ## Cooking content
 
