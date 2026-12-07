@@ -1,9 +1,10 @@
 # Credits
 
 The code in this repository is under the MIT license (see [LICENSE](LICENSE)).
-That license does not cover the assets below, which belong to their authors. Most of
-them aren't in git; [assets/README.md](assets/README.md) says where to get each one and
-where to save it.
+That license does not cover the assets below, which belong to their authors.
+The CC0 and CC BY ones are in git, apart from the Adventurer, which is too big.
+The rest aren't, because their licence doesn't let us share them or isn't known.
+[assets/README.md](assets/README.md) says where to get each one and where to save it.
 
 ## Third-party libraries
 

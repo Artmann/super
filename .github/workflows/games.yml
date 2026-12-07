@@ -30,9 +30,9 @@ permissions:
   contents: read
 
 env:
-  # These examples are built from models and textures that aren't in git (see assets/README.md), so a build here
+  # These examples are built from Mixamo characters that aren't in git (see assets/README.md), so a build here
   # would miss them. Take a name off once its assets are in git.
-  ASSETS_OUTSIDE_GIT: Reef,Archer,Cannonball,Crypt
+  ASSETS_OUTSIDE_GIT: Archer,Cannonball
 
 jobs:
   games:

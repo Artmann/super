@@ -8,7 +8,7 @@ namespace Crypt.Tests;
 
 public sealed class BakedSpaceTests
 {
-    // The smallest PNG there is, one white pixel, to stand in for the stone textures that aren't in git.
+    // The smallest PNG there is, one white pixel, to stand in for the stone textures, so the test needs no cooked content.
     private static readonly byte[] Pixel = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
@@ -50,7 +50,7 @@ public sealed class BakedSpaceTests
     }
 
     // The mesh behind a draw, when the test can see it: the built-in shapes and the meshes the game makes in code. A
-    // model read from a glTF file has no geometry here, because the files aren't in git.
+    // model read from a glTF file has no geometry here, because the test's content doesn't hold the files.
     private static Rendition.Vertex[]? VerticesOf(Content content, ModelRef model)
     {
         if (model.Index <= 0)

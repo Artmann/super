@@ -3,14 +3,23 @@ obj/
 .vs/
 *.user
 *.spv
-assets/**
-!assets/**/
-!assets/cook.json
-!assets/**/*.cook.json
-!assets/README.md
 out/
-examples/Archer/content/textures/
-examples/Crypt/content/textures/
+
+# Example assets whose licence doesn't let us share them, or that are too big for git yet.
+# assets/README.md says where to download each one.
+assets/archer/**/*.fbx
+assets/cannonball/**/*.fbx
+assets/ford-gt/*.fbx
+assets/ford-gt/*.png
+assets/adventurer/*.glb
+
+# The inputs examples/Archer/models/build.py reads, and the PNGs it writes beside its models.
+assets/textures/
+assets/props/fir_sapling_medium/
+assets/archer-props/*.png
+
+# A cook.json in a subfolder of assets keeps a local exclusion local.
+assets/*/**/cook.json
 
 # Jolt built for the browser by third_party/joltc/build.ps1.
 third_party/joltc/lib/

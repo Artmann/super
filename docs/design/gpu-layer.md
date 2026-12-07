@@ -932,7 +932,7 @@ shares; the tests run one at a time and carry `[Trait("Speed", "Slow")]` and
 use the same `Speed` trait for any test that takes more than about half a second on its own, so
 `--filter "Speed!=Slow&Needs!=GPU"` is the [fast run](../testing.md#a-fast-run) for working, and CI
 still runs every test that needs no GPU. Tests of an example whose models aren't in the repository, such
-as Cannonball's Mixamo stuntman, carry `[Trait("Needs", "Assets")]`. CI has no `assets` folder, so it runs
+as Cannonball's Mixamo stuntman, carry `[Trait("Needs", "Assets")]`. CI doesn't have them, so it runs
 `--filter "Needs!=GPU&Needs!=Assets"`; run them locally once you have the assets. A test that needs tracing fails with a message saying so on a GPU that
 can't trace, rather than passing without checking anything. `GpuFixture.Matte` is a plain opaque
 material for tests to draw or trace with, and `RenderOneFrame` renders one frame, empty or of the draws given,

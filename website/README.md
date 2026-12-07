@@ -62,7 +62,7 @@ The list of examples, their pictures and controls is in `lib/examples.ts`.
 On the live site the games come from a Cloudflare R2 bucket.
 The Games workflow, `.github/workflows/games.yml`, publishes every example in `lib/examples.ts` on each push to main that changes the engine or the examples, and uploads each one to `<bucket>/<Name>/`.
 Run it by hand from the Actions tab to rebuild them all.
-Reef, Archer, Cannonball and Crypt are left out, because their models and textures aren't in git, so a build there would miss them.
+Archer and Cannonball are left out, because their Mixamo characters aren't in git, so a build there would miss them.
 They're listed in `ASSETS_OUTSIDE_GIT` at the top of the workflow; take a name off once its assets are in git.
 
 ## Deploying it

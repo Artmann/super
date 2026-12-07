@@ -5,7 +5,7 @@
     { "match": "cannonball/animations/**", "cook": false },
     { "match": "archer-props/*.png", "cook": false },
     { "match": "ford-gt/*.png", "cook": false },
-    { "match": "reef/**/*.png", "cook": false },
+    { "match": "reef/**/*.jpg", "cook": false },
     { "match": "props/fir_sapling_medium/**", "cook": false }
   ]
 }

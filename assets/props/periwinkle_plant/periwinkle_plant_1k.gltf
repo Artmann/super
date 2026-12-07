@@ -1,0 +1,330 @@
+{
+    "asset": {
+        "generator": "Khronos glTF Blender I/O v4.5.47",
+        "version": "2.0"
+    },
+    "scene": 0,
+    "scenes": [
+        {
+            "name": "Scene",
+            "nodes": [
+                0,
+                1
+            ]
+        }
+    ],
+    "nodes": [
+        {
+            "mesh": 0,
+            "name": "periwinkle_plant_02_LOD0",
+            "translation": [
+                0.2499999701976776,
+                0,
+                0
+            ]
+        },
+        {
+            "mesh": 1,
+            "name": "periwinkle_plant_01_LOD0",
+            "translation": [
+                0.5499998331069946,
+                0,
+                0
+            ]
+        }
+    ],
+    "materials": [
+        {
+            "alphaMode": "BLEND",
+            "doubleSided": true,
+            "name": "periwinkle_plant",
+            "normalTexture": {
+                "index": 0
+            },
+            "pbrMetallicRoughness": {
+                "baseColorTexture": {
+                    "index": 1
+                },
+                "metallicFactor": 0,
+                "metallicRoughnessTexture": {
+                    "index": 2
+                }
+            }
+        }
+    ],
+    "meshes": [
+        {
+            "name": "tree.003",
+            "primitives": [
+                {
+                    "attributes": {
+                        "POSITION": 0,
+                        "NORMAL": 1,
+                        "TEXCOORD_0": 2,
+                        "TEXCOORD_1": 3,
+                        "COLOR_0": 4,
+                        "COLOR_1": 5
+                    },
+                    "indices": 6,
+                    "material": 0
+                }
+            ]
+        },
+        {
+            "name": "tree.048",
+            "primitives": [
+                {
+                    "attributes": {
+                        "POSITION": 7,
+                        "NORMAL": 8,
+                        "TEXCOORD_0": 9,
+                        "TEXCOORD_1": 10,
+                        "COLOR_0": 11,
+                        "COLOR_1": 12
+                    },
+                    "indices": 13,
+                    "material": 0
+                }
+            ]
+        }
+    ],
+    "textures": [
+        {
+            "sampler": 0,
+            "source": 0
+        },
+        {
+            "sampler": 0,
+            "source": 1
+        },
+        {
+            "sampler": 0,
+            "source": 2
+        }
+    ],
+    "images": [
+        {
+            "mimeType": "image/jpeg",
+            "name": "periwinkle_plant_nor_gl",
+            "uri": "textures/periwinkle_plant_nor_gl_1k.jpg"
+        },
+        {
+            "mimeType": "image/jpeg",
+            "name": "periwinkle_plant_diff-periwinkle_plant_opacity",
+            "uri": "textures/periwinkle_plant_diff_1k.jpg"
+        },
+        {
+            "mimeType": "image/jpeg",
+            "name": "periwinkle_plant_rough",
+            "uri": "textures/periwinkle_plant_arm_1k.jpg"
+        }
+    ],
+    "accessors": [
+        {
+            "bufferView": 0,
+            "componentType": 5126,
+            "count": 7917,
+            "max": [
+                0.12323518842458725,
+                0.4107142388820648,
+                0.11133768409490585
+            ],
+            "min": [
+                -0.10790134221315384,
+                -7.143738457671134e-06,
+                -0.11343547701835632
+            ],
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 1,
+            "componentType": 5126,
+            "count": 7917,
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 2,
+            "componentType": 5126,
+            "count": 7917,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 3,
+            "componentType": 5126,
+            "count": 7917,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 4,
+            "componentType": 5121,
+            "count": 7917,
+            "normalized": true,
+            "type": "VEC4"
+        },
+        {
+            "bufferView": 5,
+            "componentType": 5123,
+            "count": 7917,
+            "normalized": true,
+            "type": "VEC4"
+        },
+        {
+            "bufferView": 6,
+            "componentType": 5123,
+            "count": 27288,
+            "type": "SCALAR"
+        },
+        {
+            "bufferView": 7,
+            "componentType": 5126,
+            "count": 10066,
+            "max": [
+                0.12523837387561798,
+                0.3972615897655487,
+                0.13054685294628143
+            ],
+            "min": [
+                -0.13551472127437592,
+                7.923644443508238e-05,
+                -0.1901986002922058
+            ],
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 8,
+            "componentType": 5126,
+            "count": 10066,
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 9,
+            "componentType": 5126,
+            "count": 10066,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 10,
+            "componentType": 5126,
+            "count": 10066,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 11,
+            "componentType": 5121,
+            "count": 10066,
+            "normalized": true,
+            "type": "VEC4"
+        },
+        {
+            "bufferView": 12,
+            "componentType": 5123,
+            "count": 10066,
+            "normalized": true,
+            "type": "VEC4"
+        },
+        {
+            "bufferView": 13,
+            "componentType": 5123,
+            "count": 33756,
+            "type": "SCALAR"
+        }
+    ],
+    "bufferViews": [
+        {
+            "buffer": 0,
+            "byteLength": 95004,
+            "byteOffset": 0,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 95004,
+            "byteOffset": 95004,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 63336,
+            "byteOffset": 190008,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 63336,
+            "byteOffset": 253344,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 31668,
+            "byteOffset": 316680,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 63336,
+            "byteOffset": 348348,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 54576,
+            "byteOffset": 411684,
+            "target": 34963
+        },
+        {
+            "buffer": 0,
+            "byteLength": 120792,
+            "byteOffset": 466260,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 120792,
+            "byteOffset": 587052,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 80528,
+            "byteOffset": 707844,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 80528,
+            "byteOffset": 788372,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 40264,
+            "byteOffset": 868900,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 80528,
+            "byteOffset": 909164,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 67512,
+            "byteOffset": 989692,
+            "target": 34963
+        }
+    ],
+    "samplers": [
+        {
+            "magFilter": 9729,
+            "minFilter": 9987
+        }
+    ],
+    "buffers": [
+        {
+            "byteLength": 1057204,
+            "uri": "periwinkle_plant.bin"
+        }
+    ]
+}

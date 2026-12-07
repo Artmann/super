@@ -3,9 +3,19 @@
 The source models for the examples live here.
 Archer, Cannonball, Crypt, Fox and Reef list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
 
-Only the cook settings are in git: `cook.json`, which says what isn't cooked, and one `<file>.cook.json` sidecar beside each model, which sets its size, fixes its materials and lists its animations or parts.
-The models and textures themselves stay out of git, because of their licences or their size, so download them and save them under the names below.
+`cook.json` says what isn't cooked, and one `<file>.cook.json` sidecar beside each model sets its size, fixes its materials and lists its animations or parts.
 A game names a model by its path in this folder, such as `fox/fox.glb`.
+
+The Fox, the Reef's fish and corals, and the Poly Haven plants, rocks and props are in git, under CC0 or CC BY (see [CREDITS.md](../CREDITS.md)).
+They were made smaller to fit in git:
+
+- The JPEGs are saved again at about quality 90, a third of their download size, and look the same.
+- The tuna's 4K PNGs are 1K JPEGs, its eyes 256 pixels, and the soft corals' PNGs are JPEGs, so their sidecars name the `.jpg` files.
+- The Poly Haven sets keep only the pieces their sidecars pick, so `#a` and `#b` are the whole of the dandelions, for example.
+  Download the set again to use another piece.
+
+The Mixamo characters and their animations, the Adventurer and the Ford GT stay out of git, because their licences don't let us share them, or because of their size.
+Download them and save them under the names below.
 A missing model only gives a warning when the examples build.
 
 A `cook.json` in a subfolder is ignored by git, so local exclusions stay local, such as a `{ "rules": [{ "match": "**", "cook": false }] }` in a folder of models you've downloaded but no example uses.
@@ -14,11 +24,11 @@ See [CREDITS.md](../CREDITS.md) for who made what.
 
 ## Fox
 
-Save the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) as `fox/fox.glb`.
+`fox/fox.glb` is the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox).
 
 ## Reef
 
-Download these from Sketchfab, and save each model with its textures in its own folder:
+These come from Sketchfab, each with its textures in its own folder:
 
 | Saved as | Sketchfab model |
 | --- | --- |
@@ -55,8 +65,7 @@ The animations are cooked into Erika's model, not on their own.
 
 ### Plants and rocks
 
-Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each unzipped into its own folder under `props`, such as `props/fern_02/fern_02.gltf`.
-Keep the file names Poly Haven gives them:
+These are [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each in its own folder under `props`, such as `props/fern_02/fern_02.gltf`, with the file names Poly Haven gives them:
 
 | Model name | Poly Haven model |
 | --- | --- |
@@ -76,7 +85,9 @@ Models that come in sets, like the rocks and the dandelions, are cooked in parts
 
 ### Firs, the dummy and the arrow
 
-`examples/Archer/models/build.py` builds these in Blender 4.3 or later, from these inputs, which aren't cooked themselves:
+`examples/Archer/models/build.py` builds these in Blender 4.3 or later.
+The models it built are in git, with their textures saved again as JPEGs at quality 90, but its inputs aren't, because the fir sapling alone is 75 MB.
+To build them again, download these inputs, which aren't cooked themselves:
 
 - Poly Haven's fir_sapling_medium as 1k glTF, in `props/fir_sapling_medium`, for its twigs and bark.
 - These Poly Haven textures at 1k, each unzipped into its own folder under `textures`, such as `textures/hessian_230/textures/hessian_230_diff_1k.jpg`: hessian_230, thatch_roof_angled and brown_planks_04.
@@ -111,7 +122,7 @@ The model must be cooked with its mesh, because the ragdoll fits its bodies to i
 
 ## Crypt
 
-Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each unzipped into its own folder under `props`, keeping Poly Haven's file names:
+These are [Poly Haven](https://polyhaven.com/models) models as 1k glTF, each in its own folder under `props`, with Poly Haven's file names:
 
 | Model name | Poly Haven model |
 | --- | --- |
@@ -124,7 +135,7 @@ Download these [Poly Haven](https://polyhaven.com/models) models as 1k glTF, eac
 The candleholders' sidecar makes their flames glow and splits the set into its three holders.
 The lantern's makes its glass clear and lit from inside.
 
-The stone textures are the Crypt example's own; see its [README](../examples/Crypt/README.md#getting-the-assets).
+The stone textures are the Crypt example's own; see its [README](../examples/Crypt/README.md#the-assets).
 
 ## Rendition sample
 
