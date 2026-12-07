@@ -8,7 +8,7 @@ These are decided.
 
 | Area | Choice | Why |
 | --- | --- | --- |
-| Virtual tree for interfaces | Yes, with SwiftUI's layout and React's hook-style state | Interfaces are trees that mostly stay the same, so skipping unchanged parts pays. They can allocate a little, and live apart from the render path |
+| Virtual tree for interfaces | Yes, with SwiftUI's layout and React's hook-style state | Interfaces are trees that mostly stay the same, so skipping unchanged parts pays. They can allocate a little, and live apart from the render path. Game state is read through polled selectors, as React's `useSyncExternalStore` does, because game data is plain fields and can't announce its changes |
 | Interface code | CPU only, in `Super.Ui`. Rendition only sees textured quads | Layout and text run for real in headless tests, and Rendition stays usable alone |
 | Interface mouse | Two speeds: hover, press and scrolling follow the mouse each frame, while clicks and drops queue and run just before `Update` | Ticks are too slow to feel right under a cursor, but anything that changes game state has to land on a tick for a seed to replay |
 | Interface clipping | Per pixel in `overlay.frag`, each quad carrying a rounded clip rectangle, not scissor rectangles | One draw call, draw order kept, and rounded corners clip what's inside them |
@@ -67,7 +67,11 @@ Test a flag with `&`, not `Enum.HasFlag`, which boxes until the JIT's second tie
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
 `Use(() => ...)` is a hook slot too, a `UiSelection<T>` holding the selector from the last run of Body and the value it gave.
 The first `Use` signs the component's hooks up with the tree's `UiClock`, and `UiClock.Advance` asks every watched component at the start of each update whether a selector's value is no longer equal to the one Body got.
+The watched components are a plain list, `UiSelectors`, which the clock holds, and a component leaves it when its node leaves the tree.
+The poll comes before the clock's check for an unchanged time, since game state can change between two updates at one time.
 One that changed marks its node, so only its Body runs again, and each run swaps in the new selector, so it reads what the component holds now.
+`Poll` compares and doesn't keep the new value: the run of Body that follows reads it again, and the slot's value stays the one that Body last showed.
+A component stops at its first changed selector, so a poll costs one call and one compare per selector while nothing changes, and no garbage unless the selector makes some.
 It's polled, not pushed, so game state stays plain fields with nothing to raise.
 A scroll view's position is a `UiScrollState` on its node.
 

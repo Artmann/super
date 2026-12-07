@@ -50,6 +50,12 @@ internal sealed class ReefGame(World world, ReefSettings settings, GameRandom ra
     private ModelRef[] _fishModels = [];
     private Entity _camera;
 
+    // Made once: the panel reads what it shows through selectors, so Super is handed the same view every frame and
+    // only runs the panel again when a number in it changes.
+    public UiView? Ui { get; } = new StatsPanel(stats, settings)
+        .Padding(16f)
+        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+
     public void Load()
     {
         var species = settings.Species;
@@ -67,10 +73,6 @@ internal sealed class ReefGame(World world, ReefSettings settings, GameRandom ra
         int schools = SpawnFish(random.Stream("fish"));
         _boids = new Boids(world, settings, random.Stream("schools"), schools);
     }
-
-    public UiView? Ui => new StatsPanel(stats.Latest, settings.Species.Sum(kind => kind.Count))
-        .Padding(16f)
-        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
 
     public void Update(GameTime gameTime)
     {
