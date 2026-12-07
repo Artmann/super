@@ -74,9 +74,7 @@ internal sealed unsafe class ShadowPass : IDisposable
         {
             _gpu = gpu;
             _list = list;
-            var (shaded, solid) = CreatePipelines(gpu, list, gpu.CreateShader("shadow.vert"), SceneDraws.Reading(0, 3, 4, 5));
-            Shaded.Add(shaded);
-            Solid.Add(solid);
+            Add(CreatePipelines(gpu, list, gpu.CreateShader("shadow.vert"), SceneDraws.Reading(0, 3, 4, 5)));
         }
 
         public List<PipelineVariants> Shaded { get; } = [];
@@ -84,24 +82,26 @@ internal sealed unsafe class ShadowPass : IDisposable
         public List<PipelineVariants> Solid { get; } = [];
 
         /// <summary>
-        /// Adds the pipelines of a surface shader, in the order the G-buffer pass adds them: with a vertex part its
-        /// casters move as it says, and without one they're drawn as any other.
+        /// Makes the pipelines of a surface shader, for <see cref="Add"/>: with a vertex part its casters move as it
+        /// says, and without one they're drawn as any other.
         /// </summary>
-        public void Add(byte[]? vertex, string? name)
+        public (PipelineVariants Shaded, PipelineVariants Solid) Make(byte[]? vertex, string? name)
         {
             if (vertex is null)
             {
-                Shaded.Add(Shaded[0]);
-                Solid.Add(Solid[0]);
-                return;
+                return (Shaded[0], Solid[0]);
             }
 
             var moving = _gpu.CreateShader(vertex, ShaderStages.Vertex, SurfaceVertexNames.For(name, SurfaceVertexNames.Shadow));
-            // The compiler leaves out what the vertex part doesn't read, and an attribute nothing reads draws a warning.
-            var read = SpirvModule.Read(vertex).InputLocations();
-            var (shaded, solid) = CreatePipelines(_gpu, _list, moving, SceneDraws.Reading(read));
-            Shaded.Add(shaded);
-            Solid.Add(solid);
+            // Every attribute the shadow variant can read; each build keeps the ones its code does.
+            return CreatePipelines(_gpu, _list, moving, SceneDraws.Reading(0, 1, 3, 4, 5, 6));
+        }
+
+        /// <summary>Adds a surface shader's pipelines, in the order the G-buffer pass adds its own.</summary>
+        public void Add((PipelineVariants Shaded, PipelineVariants Solid) made)
+        {
+            Shaded.Add(made.Shaded);
+            Solid.Add(made.Solid);
         }
     }
 
@@ -185,7 +185,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         into.Commands.BeginRenderPass([], new DepthTarget(target, LoadOp.Clear, 0f, ReadOnly: false));
         into.Commands.SetBindGroup(0, frameSet);
-        SceneDraws.Record(into, _scene, casters, options);
+        // A view that holds everything still, the light probes' sun map, draws moving casters where their meshes are.
+        SceneDraws.Record(into, _scene with { AtRest = options.Still }, casters, options);
         into.Commands.EndPass();
     }
 

@@ -383,7 +383,7 @@ internal static unsafe class SceneDraws
         var facts = resources.Materials[draw.Material];
         var flags = facts.Flags;
         var choices = solids is not null && !HasHoles(draw, resources) ? solids : pipelines.Shaded;
-        bool own = choices.Count > 1 && draw.Ghost is null && (!pipelines.OnlyMoving || facts.Moves);
+        bool own = choices.Count > 1 && draw.Ghost is null && (!pipelines.OnlyMoving || (facts.Moves && !pipelines.AtRest));
         var variants = choices[own ? facts.Shader : 0];
         return (flags & MaterialFlags.TwoSided) != 0 ? variants.TwoSided : variants.Culled;
     }
