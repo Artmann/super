@@ -66,6 +66,7 @@ Layout and text work in headless runs too, so [a test can check](testing.md#chec
 | `ViewThatFits { ... }` | Shows the first child that fits the room |
 | `LazyVStack<T>(items, row, rowHeight)` | A column that only makes the rows near the screen, for very long lists. See [Lazy lists](#lazy-lists) |
 | `Pressable(look => view, onClick)` | Anything clickable, drawn from whether it's hovered or pressed |
+| `Hoverable(over => view)` | Drawn from whether the mouse is over it or anything inside it, such as a panel whose controls show under the mouse |
 | `Button("Craft", onClick, Disabled: true)` | A ready-made `Pressable` with a label. See [Controls](#controls) |
 | `Toggle("Music", on, set)` | A switch, or a checkbox with `Style = ToggleStyle.Checkbox` |
 | `Slider(value, set, min, max)` | Picks a number by dragging, smoothly or in `Step`s |
@@ -1115,6 +1116,8 @@ In a headless run they show in `run.Sounds` with names such as `interface/press`
 
 Clicks, drops and list picks run just before `Update`, on the tick they happened, so they can change game state and replay with a seed.
 Hover, press and scrolling follow the mouse every frame, however slowly the game ticks.
+Only the button nearest the mouse looks hovered, so a `Pressable` round other buttons isn't hovered while the mouse is on one of them.
+To show something while the mouse is anywhere over a view, such as a panel's controls, use `Hoverable`: it stays hovered over the buttons inside it, and they look hovered too.
 
 ```csharp
 new Button("Craft", () => bag.Craft(recipe), Disabled: !bag.Has(recipe));

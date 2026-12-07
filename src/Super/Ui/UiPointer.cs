@@ -107,6 +107,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         // A finger holding something shows it pressed, and otherwise the mouse says what looks hovered.
         var (look, pressed) = _touch.Pressed is { } touched ? (touched, true) : _gestures.LookAt(hit, leftHeld);
         bool changed = _hover.ShowPress(look, pressed);
+        changed |= _hover.ShowInside(hit);
         changed |= _hover.RefreshBar(_gestures.HeldBar, hit, _position, leftHeld);
         _hover.FollowTip(hit);
         return changed;

@@ -14,6 +14,8 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
     private UiNode? _look;
     private PressState _lookState;
     private UiNode? _litBar;
+    private readonly List<UiNode> _inside = [];
+    private readonly List<UiNode> _wasInside = [];
 
     private UiNode? _tip;
     private int _tipAge;
@@ -57,6 +59,45 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
         _look = look;
         _lookState = state;
         return true;
+    }
+
+    /// <summary>
+    /// Shows every <see cref="Hoverable"/> at or above the node under the cursor as hovered, and the ones the cursor
+    /// left as plain. Returns whether that changed.
+    /// </summary>
+    public bool ShowInside(UiNode? hit)
+    {
+        _wasInside.Clear();
+        _wasInside.AddRange(_inside);
+        _inside.Clear();
+        for (var node = hit; node is not null; node = UiPointerSearch.Up(node))
+        {
+            if (node.View is HoverModifier)
+            {
+                _inside.Add(node);
+            }
+        }
+
+        bool changed = false;
+        foreach (var left in _wasInside)
+        {
+            if (!_inside.Contains(left) && left is { Mounted: true, View: HoverModifier { Inside: { } plain } })
+            {
+                plain.Value = false;
+                changed = true;
+            }
+        }
+
+        foreach (var node in _inside)
+        {
+            if (node.View is HoverModifier { Inside: { Value: false } shown })
+            {
+                shown.Value = true;
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>
