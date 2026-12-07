@@ -1,0 +1,1 @@
+{ "rules": [{ "allowed": { "origins": ["https://super-nine-sigma.vercel.app"], "methods": ["GET", "HEAD"] }, "maxAgeSeconds": 86400 }] }
