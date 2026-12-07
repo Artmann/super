@@ -19,7 +19,7 @@ internal sealed class UiTextLayout
         _lines.Wrap(text, _face, style, width * _units);
     }
 
-    public int Count => _lines.Lines.Count;
+    public int Count => _lines.Lines.Length;
     public float LineHeight => _face.LineHeight / _units;
 
     public int Row(int index)

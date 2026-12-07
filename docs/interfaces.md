@@ -1242,6 +1242,7 @@ Each frame, Super compares the new description with those nodes:
 
 - A record that equals the last one is skipped, with everything inside it.
 - If nothing changed, there's no layout and no drawing work.
+- Super's own work on a frame, comparing, laying out and drawing, makes no garbage once the interface has been shown. What's left is the records your code builds.
 - A view keeps its state while it stays in the same place with the same type. A different type in that place starts fresh.
 - `show ? view : null` keeps its slot when it's null, so what follows doesn't move.
 - In a list that changes, use `.Id(item.Id)`, like a `key` in React, so rows keep their state as they move.

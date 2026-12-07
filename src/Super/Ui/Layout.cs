@@ -174,7 +174,7 @@ public sealed record FlowStack(float Spacing = 8f, float LineSpacing = 8f, Horiz
 {
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
-        var flow = new UiFlow(node, proposal.Width, Spacing);
+        var flow = UiFlow.Take(node, proposal.Width, Spacing);
         float height = 0f;
         float width = 0f;
         foreach (var line in flow.Lines)
@@ -183,12 +183,14 @@ public sealed record FlowStack(float Spacing = 8f, float LineSpacing = 8f, Horiz
             width = Math.Max(width, line.Width);
         }
 
-        return new UiSize(width, height + LineSpacing * Math.Max(flow.Lines.Count - 1, 0));
+        var size = new UiSize(width, height + LineSpacing * Math.Max(flow.Lines.Count - 1, 0));
+        flow.Return();
+        return size;
     }
 
     internal override void Place(UiNode node, UiRect frame)
     {
-        var flow = new UiFlow(node, frame.Width, Spacing);
+        var flow = UiFlow.Take(node, frame.Width, Spacing);
         float y = frame.Y;
         foreach (var line in flow.Lines)
         {
@@ -202,29 +204,51 @@ public sealed record FlowStack(float Spacing = 8f, float LineSpacing = 8f, Horiz
 
             y += line.Height + LineSpacing;
         }
+
+        flow.Return();
     }
 }
 
-/// <summary>A flow stack's children broken into lines for one width.</summary>
+/// <summary>
+/// A flow stack's children broken into lines for one width. It's taken for one measure or place and given back
+/// after, so laying out makes none.
+/// </summary>
 internal sealed class UiFlow
 {
-    public UiFlow(UiNode node, float? width, float spacing)
+    /// <summary>A spare one, filled for this stack at this width. Give it back with <see cref="Return"/>.</summary>
+    public static UiFlow Take(UiNode node, float? width, float spacing)
     {
-        Children = node.Children.OfType<UiNode>().ToArray();
-        Sizes = new UiSize[Children.Length];
+        var flow = UiSpare<UiFlow>.Take();
+        flow.Fill(node, width, spacing);
+        return flow;
+    }
+
+    public void Return()
+    {
+        Children.Clear();
+        Sizes.Clear();
+        Lines.Clear();
+        UiSpare<UiFlow>.Return(this);
+    }
+
+    private void Fill(UiNode node, float? width, float spacing)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child is not null)
+            {
+                Children.Add(child);
+            }
+        }
+
         float limit = width is { } offered && float.IsFinite(offered) ? offered : float.PositiveInfinity;
         int start = 0;
         float x = 0f;
         float height = 0f;
-        for (int i = 0; i < Children.Length; i++)
+        for (int i = 0; i < Children.Count; i++)
         {
-            var size = Children[i].Measure(new Proposal(null, null));
-            if (size.Width > limit)
-            {
-                size = Children[i].Measure(new Proposal(limit, null));
-            }
-
-            Sizes[i] = size;
+            var size = Fitted(Children[i], limit);
+            Sizes.Add(size);
             if (i > start && x + spacing + size.Width > limit)
             {
                 Lines.Add(new UiFlowLine(start, i, x, height));
@@ -235,15 +259,22 @@ internal sealed class UiFlow
             height = Math.Max(height, size.Height);
         }
 
-        if (Children.Length > start)
+        if (Children.Count > start)
         {
-            Lines.Add(new UiFlowLine(start, Children.Length, x, height));
+            Lines.Add(new UiFlowLine(start, Children.Count, x, height));
         }
     }
 
-    public UiNode[] Children { get; }
+    /// <summary>A child's ideal size, cut to the width when it's wider than that.</summary>
+    private static UiSize Fitted(UiNode child, float limit)
+    {
+        var size = child.Measure(new Proposal(null, null));
+        return size.Width > limit ? child.Measure(new Proposal(limit, null)) : size;
+    }
 
-    public UiSize[] Sizes { get; }
+    public List<UiNode> Children { get; } = [];
+
+    public List<UiSize> Sizes { get; } = [];
 
     public List<UiFlowLine> Lines { get; } = [];
 }

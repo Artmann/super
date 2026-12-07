@@ -16,7 +16,8 @@ internal static class UiChildren
     public static void Reconcile<TNode>(TNode parent, List<TNode?> children, UiChildViews views, UiEnvironment style, Func<TNode, UiView, TNode> make)
         where TNode : class, IUiReconciled
     {
-        var previous = Spare<TNode>.Take();
+        // The old children wait in a spare list while the new views are paired with them.
+        var previous = UiSpare<List<TNode?>>.Take();
         previous.AddRange(children);
         children.Clear();
         int count = views.Count;
@@ -38,26 +39,8 @@ internal static class UiChildren
             left?.Unmount();
         }
 
-        Spare<TNode>.Return(previous);
-    }
-
-    /// <summary>
-    /// Lists to hold a node's old children while its new ones are paired up. Reconciling goes down the
-    /// tree, so each level borrows its own, and gives it back for the next frame.
-    /// </summary>
-    private static class Spare<TNode>
-        where TNode : class
-    {
-        [ThreadStatic]
-        private static Stack<List<TNode?>>? _free;
-
-        public static List<TNode?> Take() => _free is { Count: > 0 } free ? free.Pop() : [];
-
-        public static void Return(List<TNode?> list)
-        {
-            list.Clear();
-            (_free ??= new Stack<List<TNode?>>()).Push(list);
-        }
+        previous.Clear();
+        UiSpare<List<TNode?>>.Return(previous);
     }
 
     /// <summary>Nothing about the parent changed, but something further down did. Returns whether anything changed.</summary>

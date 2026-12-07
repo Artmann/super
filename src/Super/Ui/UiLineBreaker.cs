@@ -16,7 +16,7 @@ internal sealed class UiLineBreaker
     private readonly List<UiTextLine> _lines = [];
 
     /// <summary>The lines the last <see cref="Wrap"/> made.</summary>
-    public IReadOnlyList<UiTextLine> Lines => _lines;
+    public ReadOnlySpan<UiTextLine> Lines => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_lines);
 
     public void Wrap(string text, UiFontFace face, in TextLook style, float? maxWidth)
     {

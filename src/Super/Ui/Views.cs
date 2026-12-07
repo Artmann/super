@@ -430,8 +430,13 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
     {
         float width = 0f;
         float height = 0f;
-        foreach (var child in node.Children.OfType<UiNode>())
+        foreach (var child in node.Children)
         {
+            if (child is null)
+            {
+                continue;
+            }
+
             var size = child.Measure(proposal);
             width = Math.Max(width, size.Width);
             height = Math.Max(height, size.Height);
@@ -442,9 +447,9 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
 
     internal override void Place(UiNode node, UiRect frame)
     {
-        foreach (var child in node.Children.OfType<UiNode>())
+        foreach (var child in node.Children)
         {
-            child.Place(frame.Align(child.Measure(new Proposal(frame.Width, frame.Height)), Alignment));
+            child?.Place(frame.Align(child.Measure(new Proposal(frame.Width, frame.Height)), Alignment));
         }
     }
 }
