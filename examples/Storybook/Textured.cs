@@ -5,13 +5,14 @@ using Super.Ui;
 namespace StorybookExample;
 
 /// <summary>
-/// A warm, textured theme whose cards, popups and buttons are drawn from art. The art is painted here in code, so the
+/// A warm, textured theme whose cards, popups, buttons and scroll bars are drawn from art. The art is painted here in code, so the
 /// storybook needs no image files: a game would name its own with <c>content.UiImages.Image("ui/card.png")</c>.
 /// </summary>
 internal static class Textured
 {
     private static readonly Vector3 Edge = Rgb(0x12, 0x0D, 0x08);
     private static readonly Vector3 Gold = Rgb(0xC8, 0x98, 0x48);
+    private static readonly Vector3 PaleGold = Rgb(0xE8, 0xC2, 0x74);
     private static readonly Vector3 DeepGold = Rgb(0x8A, 0x62, 0x2A);
     private static readonly Vector3 Inner = Rgb(0x1A, 0x13, 0x0C);
 
@@ -46,7 +47,25 @@ internal static class Textured
             Popup = new PanelArt(Image(content, 64, 64, Popup), 24f),
             Button = new PanelArt(Image(content, 32, 32, Button), 10f) { Tinted = true },
         },
+        Scrollbar = ThemeScrollbar.Default with
+        {
+            Thickness = 12f,
+            MinThumb = 36f,
+            TrackArt = new PanelArt(Image(content, 12, 24, Groove), 5f),
+            ThumbArt = new PanelArt(Image(content, 12, 24, (at, size) => Bar(at, size, Vector3.Lerp(Gold, DeepGold, at.X / size.X))), 5f),
+            ThumbHoverArt = new PanelArt(Image(content, 12, 24, (at, size) => Bar(at, size, Vector3.Lerp(PaleGold, Gold, at.X / size.X))), 5f),
+        },
     };
+
+    /// <summary>A dark groove, for the thumb to run in.</summary>
+    private static Vector4 Groove(Vector2 at, Vector2 size) => Bar(at, size, Rgb(0x1E, 0x17, 0x10));
+
+    /// <summary>A bar with round ends and a dark edge, filled with <paramref name="fill"/>.</summary>
+    private static Vector4 Bar(Vector2 at, Vector2 size, Vector3 fill)
+    {
+        float depth = -Inside(at, size, 5f);
+        return new Vector4(depth < 1.5f ? Edge : fill, Coverage(depth));
+    }
 
     /// <summary>Leather in a gold rim with a dark edge, and a rivet in each corner.</summary>
     private static Vector4 Card(Vector2 at, Vector2 size)

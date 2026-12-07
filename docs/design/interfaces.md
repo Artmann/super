@@ -132,7 +132,7 @@ Inter's kerning is in a form stb doesn't read, so with the built-in font every p
 
 `UiPointer` routes mouse events between the interface and the game.
 `UiGestures` keeps what the buttons hold and drag, `UiHover` how things under the cursor look, and `UiScrolling` moves scroll views.
-`UiScrollBar` is where a scroll view's bar and thumb are.
+`UiScrollBar` is where a scroll view's bar and thumb are, sized by the theme's `ThemeScrollbar`, which the view reads from its node's environment.
 A press on a `SlideModifier` starts a `SlideHold`.
 Moves only note where the cursor went, and `Deliver` hands the slide over with `TakeSlide` before the clicks, once a tick with the latest place, so a fast drag doesn't call `OnChange` once per mouse event.
 

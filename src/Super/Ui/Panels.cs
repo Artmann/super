@@ -31,6 +31,10 @@ public sealed record PanelArt(GameImage Image, ImageSlices Slices)
 
     /// <summary>The picture behind a panel whose plain box would be <paramref name="fill"/>, in <paramref name="own"/> when it keeps its own colours.</summary>
     internal UiView Behind(Color fill, Color? own = null) => new Image(Image, Tint: Tinted ? fill : own ?? Color.White) { Slices = Slices, SliceScale = Scale };
+
+    /// <summary>Draws the picture straight into <paramref name="area"/>, for parts that aren't views, such as a scroll bar.</summary>
+    internal void Draw(UiDrawList draw, UiRect area, Color fill) =>
+        NineSlice.Draw(draw, area, Image, new SliceCut(Slices, Scale), Tinted ? fill : Color.White);
 }
 
 /// <summary>
@@ -60,6 +64,9 @@ internal static class ThemePanel
         art is { } picture ? content.Background(picture.Behind(fill)) : box(content);
 }
 
+/// <summary>Where a 9-slice is cut, in the image's pixels, and how many interface units each of those pixels covers.</summary>
+internal readonly record struct SliceCut(ImageSlices Slices, float Scale);
+
 /// <summary>Cuts a frame and its image into the nine pieces of a 9-slice.</summary>
 internal static class NineSlice
 {
@@ -67,11 +74,11 @@ internal static class NineSlice
     /// Draws the pieces, each with its part of the image. Where the frame is too small for the corners, they shrink
     /// together so they still meet, and a piece with no room is left out.
     /// </summary>
-    public static void Draw(UiDrawList draw, UiRect frame, Image image, ImageSlices slices, Color tint)
+    public static void Draw(UiDrawList draw, UiRect frame, GameImage source, SliceCut cut, Color tint)
     {
-        var source = image.Source;
-        var (left, right) = Fit(slices.Leading * image.SliceScale, slices.Trailing * image.SliceScale, frame.Width);
-        var (top, bottom) = Fit(slices.Top * image.SliceScale, slices.Bottom * image.SliceScale, frame.Height);
+        var (slices, scale) = cut;
+        var (left, right) = Fit(slices.Leading * scale, slices.Trailing * scale, frame.Width);
+        var (top, bottom) = Fit(slices.Top * scale, slices.Bottom * scale, frame.Height);
         Span<float> xs = [frame.X, frame.X + left, frame.X + frame.Width - right, frame.X + frame.Width];
         Span<float> ys = [frame.Y, frame.Y + top, frame.Y + frame.Height - bottom, frame.Y + frame.Height];
         Span<float> us = [0f, slices.Leading / source.Width, 1f - slices.Trailing / source.Width, 1f];

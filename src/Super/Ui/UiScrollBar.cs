@@ -5,12 +5,11 @@ namespace Super.Ui;
 /// <summary>
 /// A scroll view's bar: the track along one edge of its bounds and the thumb inside it,
 /// placed from how far the view has scrolled. The bar takes its own lane, so it never
-/// covers the content.
+/// covers the content. <paramref name="Look"/> sets how thick the bar is and how short the thumb gets.
 /// </summary>
-internal readonly record struct UiScrollBar(UiRect Bounds, bool Vertical, UiScrollState Scrolled)
+internal readonly record struct UiScrollBar(UiRect Bounds, bool Vertical, UiScrollState Scrolled, ThemeScrollbar Look)
 {
-    public const float Thickness = 10f;
-    public const float MinThumb = 28f;
+    private float Thickness => Look.LaneIn(Vertical ? Bounds.Width : Bounds.Height);
 
     public UiRect Track => Vertical
         ? new UiRect(Bounds.Right - Thickness, Bounds.Y, Thickness, Bounds.Height)
@@ -30,7 +29,7 @@ internal readonly record struct UiScrollBar(UiRect Bounds, bool Vertical, UiScro
     }
 
     private float ThumbLength =>
-        Math.Min(Math.Max(Scrolled.ViewportLength * Scrolled.ViewportLength / Scrolled.ContentLength, MinThumb), Scrolled.ViewportLength);
+        Math.Min(Math.Max(Scrolled.ViewportLength * Scrolled.ViewportLength / Scrolled.ContentLength, Look.ShortestThumb), Scrolled.ViewportLength);
 
     private float ThumbStart =>
         (Vertical ? Bounds.Y : Bounds.X) + Scrolled.Offset / Scrolled.MaxScroll * (Scrolled.ViewportLength - ThumbLength);
