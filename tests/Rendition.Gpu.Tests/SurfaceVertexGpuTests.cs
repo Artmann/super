@@ -65,16 +65,81 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
     }
 
     [Fact]
-    public void A_shadow_follows_the_vertices_its_caster_s_vertex_part_moves()
+    public void A_shadow_follows_the_vertices_its_caster_s_vertex_part_moves() =>
+        AssertShadowFollows(Shader(withChannels: false));
+
+    // The G-buffer and the shadow maps number their shaders together, which a failed one mustn't upset.
+    [Fact]
+    public void A_vertex_part_that_can_t_be_built_leaves_the_next_one_s_shadow_working()
     {
-        int errors = gpu.ValidationErrors;
-        var assets = gpu.Renderer.Assets;
+        var (fragment, part) = Compiled(withChannels: false);
+        Assert.ThrowsAny<Exception>(() => gpu.Renderer.Assets.CreateSurfaceShader(fragment, null, part with { Shadow = [] }));
+
+        AssertShadowFollows(Shader(withChannels: false));
+    }
+
+    // A saved vertex part may read attributes the one before it didn't, which its shadow pipeline then has to supply.
+    [Fact]
+    public void A_vertex_part_saved_to_read_more_is_given_it_in_the_shadow_maps_too()
+    {
+        const string name = "reload_test_moving";
+        var (fragment, part) = Compiled(withChannels: false);
+        var (_, reading) = Compiled(withChannels: false, "shaderParameter(0).xyz * (1.0 + (vertex.uv.x + vertex.uv2.x + vertex.normal.x) * shaderParameter(1).x)");
+        string[] files = [.. new[] { ".surface.vert", ".surface.channels.vert", ".surface.shadow.vert" }
+            .Select(kind => Path.Combine(ShaderWatch.DefaultFolder, name + kind + ".spv"))];
+        // A rebuild reads the fragment part from its file too.
+        string fragmentFile = Path.Combine(ShaderWatch.DefaultFolder, name + ".frag.spv");
+        void Save(SurfaceVertexCode code)
+        {
+            File.WriteAllBytes(files[0], code.Plain);
+            File.WriteAllBytes(files[1], code.Channels);
+            File.WriteAllBytes(files[2], code.Shadow);
+        }
+
+        try
+        {
+            File.WriteAllBytes(fragmentFile, fragment);
+            Save(part);
+            using var live = new GpuFixture(disableRayTracing: false, liveShaders: true);
+            var shader = live.Renderer.Assets.CreateSurfaceShader(fragment, name + ".frag", part);
+            var (spots, draws) = ShadowScene(live, shader, out _);
+            live.Renderer.Render(Lit(live, spots), draws);
+
+            Save(reading);
+            int built = live.Renderer.Assets.ReloadShaders(
+                new HashSet<string> { name + ".surface.vert", name + ".surface.shadow.vert" });
+            live.Renderer.Render(Lit(live, spots), draws);
+
+            Assert.True(built > 0, "No pipeline was built again for the vertex part.");
+            Assert.Equal(0, live.ValidationErrors);
+        }
+        finally
+        {
+            foreach (string file in files.Append(fragmentFile))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    private static FrameView Lit(GpuFixture on, LocalLight[] spots)
+    {
+        var view = on.View(DebugView.None);
+        view.LocalLights = spots;
+        view.Lights = [];
+        return view;
+    }
+
+    // A white wall, and before it a cube drawn with the shader, and a spot that casts shadows on them.
+    private static (LocalLight[] Spots, DrawItem[] Draws) ShadowScene(GpuFixture on, SurfaceShaderHandle shader, out Action<Vector3> move)
+    {
+        var assets = on.Renderer.Assets;
         var surface = new Material { BaseColor = Vector4.One, Roughness = 1f };
-        surface.Custom.Shader = Shader(withChannels: false);
+        surface.Custom.Shader = shader;
         var material = assets.CreateMaterial(surface);
         var (quadVertices, quadIndices) = TestMeshes.Quad();
         var (cubeVertices, cubeIndices) = TestMeshes.Cube();
-        var wall = assets.CreateDrawItem(quadVertices, quadIndices, gpu.Matte)
+        var wall = assets.CreateDrawItem(quadVertices, quadIndices, on.Matte)
             with { Transform = Matrix4x4.CreateScale(4f) * Matrix4x4.CreateTranslation(0f, 0f, -1f) };
         var cube = assets.CreateDrawItem(cubeVertices, cubeIndices, material)
             with { Transform = Matrix4x4.CreateScale(0.3f) };
@@ -91,20 +156,29 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
             CastsShadow = true,
         }];
 
+        move = offset =>
+        {
+            surface.Custom.Parameters[0] = new Vector4(offset, 0f);
+            assets.UpdateMaterial(material, surface);
+        };
+        return (spots, [wall, cube]);
+    }
+
+    private void AssertShadowFollows(SurfaceShaderHandle shader)
+    {
+        int errors = gpu.ValidationErrors;
+        var (spots, draws) = ShadowScene(gpu, shader, out var move);
+
         // The wall where the cube's shadow falls, left of the cube.
         Vector3 Shade()
         {
-            var view = gpu.View(DebugView.None);
-            view.LocalLights = spots;
-            view.Lights = [];
-            var pixels = TestSky.Capture(gpu, view, [wall, cube], 3, out int width);
+            var pixels = TestSky.Capture(gpu, Lit(gpu, spots), draws, 3, out int width);
             return TestPixels.Around(pixels, width, 0.36f, 0.58f);
         }
 
         var shaded = Shade();
         // Moved up and out of the light's way. Only the parameter changes, so a kept shadow tile would still hold it.
-        surface.Custom.Parameters[0] = new Vector4(0f, 3f, 0f, 0f);
-        assets.UpdateMaterial(material, surface);
+        move(new Vector3(0f, 3f, 0f));
         var cleared = Shade();
 
         Assert.True(TestPixels.Brightness(cleared) - TestPixels.Brightness(shaded) > 10f,
@@ -115,7 +189,16 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
     // An opaque shader that shows red, or its mesh's first channel, with the vertex part.
     private SurfaceShaderHandle Shader(bool withChannels)
     {
-        string folder = Path.Combine(_root, withChannels ? "channels" : "plain");
+        var (fragment, part) = Compiled(withChannels);
+        return gpu.Renderer.Assets.CreateSurfaceShader(fragment, null, part);
+    }
+
+    // Its fragment code, and a vertex part that moves each vertex by the offset given as GLSL.
+    private (byte[] Fragment, SurfaceVertexCode Vertex) Compiled(bool withChannels, string offset = "shaderParameter(0).xyz") =>
+        Compile(Path.Combine(_root, Guid.NewGuid().ToString("N")), withChannels, offset);
+
+    internal static (byte[] Fragment, SurfaceVertexCode Vertex) Compile(string folder, bool withChannels, string offset)
+    {
         string name = withChannels ? "moving_channels" : "moving";
         string fragment = TestShaders.Compile(Path.Combine(folder, "fragment"), name + ".frag", $$"""
             #version 460
@@ -129,10 +212,11 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
                 writeSurface(surface);
             }
             """);
-        string vertex = TestShaders.Compile(Path.Combine(folder, "vertex"), name + ".surface.vert", VertexPart);
+        string vertex = TestShaders.Compile(Path.Combine(folder, "vertex"), name + ".surface.vert",
+            VertexPart.Replace("shaderParameter(0).xyz", offset));
         string compiled = Path.GetDirectoryName(vertex)!;
         byte[] Part(string kind) => File.ReadAllBytes(Path.Combine(compiled, name + kind + ".spv"));
         var code = new SurfaceVertexCode(Part(".surface.vert"), Part(".surface.channels.vert"), Part(".surface.shadow.vert"));
-        return gpu.Renderer.Assets.CreateSurfaceShader(File.ReadAllBytes(fragment), null, code);
+        return (File.ReadAllBytes(fragment), code);
     }
 }

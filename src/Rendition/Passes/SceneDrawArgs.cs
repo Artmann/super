@@ -21,6 +21,9 @@ internal readonly record struct ScenePipelines(List<PipelineVariants> Shaded, Re
     /// shaders in a table of its own.
     /// </summary>
     public bool OnlyMoving { get; init; }
+
+    /// <summary>With <see cref="OnlyMoving"/>, draws moving materials as the rest, so their vertices stay put.</summary>
+    public bool AtRest { get; init; }
 }
 
 /// <summary>

@@ -243,7 +243,7 @@ internal sealed class SpirvModule
         return targets;
     }
 
-    /// <summary>The highest location a fragment shader reads an input from, or -1 when it reads none or isn't one.</summary>
+    /// <summary>The locations of the inputs the module reads, in order.</summary>
     public int[] InputLocations() =>
     [
         .. Variables
@@ -253,6 +253,7 @@ internal sealed class SpirvModule
             .Order(),
     ];
 
+    /// <summary>The highest location a fragment shader reads an input from, or -1 when it reads none or isn't one.</summary>
     public int HighestInput()
     {
         int highest = -1;
