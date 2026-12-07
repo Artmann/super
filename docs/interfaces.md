@@ -319,8 +319,10 @@ var theme = Theme.Dark with
 ```
 
 The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
-A part without a picture is a rounded box in `Track`, `Thumb` or `ThumbHover`.
+The bar takes at most half the view's width, so the content can still be reached.
+A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
 A `Tinted` picture takes those colours, so its thumb lights under the pointer.
+`ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
 
 Any `Image` can be drawn the same way, without a theme:
 

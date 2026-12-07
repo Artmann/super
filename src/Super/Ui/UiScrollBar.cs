@@ -9,7 +9,7 @@ namespace Super.Ui;
 /// </summary>
 internal readonly record struct UiScrollBar(UiRect Bounds, bool Vertical, UiScrollState Scrolled, ThemeScrollbar Look)
 {
-    private float Thickness => Look.Thickness;
+    private float Thickness => Look.LaneIn(Vertical ? Bounds.Width : Bounds.Height);
 
     public UiRect Track => Vertical
         ? new UiRect(Bounds.Right - Thickness, Bounds.Y, Thickness, Bounds.Height)
@@ -29,7 +29,7 @@ internal readonly record struct UiScrollBar(UiRect Bounds, bool Vertical, UiScro
     }
 
     private float ThumbLength =>
-        Math.Min(Math.Max(Scrolled.ViewportLength * Scrolled.ViewportLength / Scrolled.ContentLength, Look.MinThumb), Scrolled.ViewportLength);
+        Math.Min(Math.Max(Scrolled.ViewportLength * Scrolled.ViewportLength / Scrolled.ContentLength, Look.ShortestThumb), Scrolled.ViewportLength);
 
     private float ThumbStart =>
         (Vertical ? Bounds.Y : Bounds.X) + Scrolled.Offset / Scrolled.MaxScroll * (Scrolled.ViewportLength - ThumbLength);

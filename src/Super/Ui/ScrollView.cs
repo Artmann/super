@@ -36,10 +36,11 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         float? cross = Vertical ? proposal.Width : proposal.Height;
         float? main = Vertical ? proposal.Height : proposal.Width;
         var content = Measured(node, cross);
-        float thickness = node.Environment.Theme.Scrollbar.Thickness;
+        var look = node.Environment.Theme.Scrollbar;
         float mainLength = main is { } offered && !float.IsInfinity(offered) ? offered : Axis.Main(content);
         if (main is { } limit && Axis.Main(content) > limit && cross is { } crossOffer)
         {
+            float thickness = look.LaneIn(crossOffer);
             content = Measured(node, Math.Max(crossOffer - thickness, 0f));
             return Axis.SizeOf(mainLength, Math.Min(Axis.Cross(content) + thickness, crossOffer));
         }
@@ -55,7 +56,7 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         bool overflows = Axis.Main(content) > viewport;
         if (overflows)
         {
-            content = Measured(node, Math.Max(cross - node.Environment.Theme.Scrollbar.Thickness, 0f));
+            content = Measured(node, Math.Max(cross - node.Environment.Theme.Scrollbar.LaneIn(cross), 0f));
         }
 
         var scroll = node.Scroll;
@@ -82,10 +83,7 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
         draw.Nesting.PopClip();
         if (node.Scroll.MaxScroll > 0f)
         {
-            var look = node.Environment.Theme.Scrollbar;
-            var bar = BarOf(node);
-            look.DrawPart(draw, bar.Track, look.TrackArt, look.Track);
-            look.DrawPart(draw, bar.Thumb, look.ThumbArt, node.Scroll.BarLit ? look.ThumbHover : look.Thumb);
+            node.Environment.Theme.Scrollbar.Draw(draw, BarOf(node), node.Scroll.BarLit);
         }
     }
 

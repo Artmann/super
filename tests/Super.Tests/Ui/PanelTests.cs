@@ -108,12 +108,6 @@ public sealed class PanelTests
     [Fact]
     public void A_scroll_view_draws_its_track_and_thumb_on_the_theme_scrollbar_art()
     {
-        var scroll = new ScrollView();
-        for (int i = 0; i < 10; i++)
-        {
-            scroll.Add(new Text($"row {i}").Frame(90f, 40f));
-        }
-
         var theme = Theme.Dark with
         {
             Scrollbar = ThemeScrollbar.Default with
@@ -124,7 +118,7 @@ public sealed class PanelTests
                 ThumbArt = new PanelArt(Art(), 4f),
             },
         };
-        var pieces = Sliced(scroll.Frame(100f, 100f).Theme(theme));
+        var pieces = Sliced(TallList().Theme(theme));
 
         // The track down the right 16 of 100, then the thumb at the top, 60 tall rather than its 25.
         Assert.Equal(18, pieces.Length);
@@ -133,6 +127,48 @@ public sealed class PanelTests
         Assert.Equal(new Vector2(84f, 0f), pieces[9].Position);
         Assert.Equal(60f, pieces[17].Position.Y + pieces[17].Size.Y, 0.01f);
     }
+
+    [Fact]
+    public void The_thumb_takes_its_hover_picture_while_the_pointer_is_over_the_bar()
+    {
+        var red = new Color(1f, 0f, 0f);
+        var theme = Theme.Dark with
+        {
+            Scrollbar = ThemeScrollbar.Default with
+            {
+                ThumbHover = red,
+                TrackArt = new PanelArt(Art(), 2f),
+                ThumbArt = new PanelArt(Art(), 2f),
+                ThumbHoverArt = new PanelArt(Art(), 2f) { Tinted = true },
+            },
+        };
+        var tree = new UiTree();
+        tree.Update(TallList().Theme(theme), 800, 600);
+        Assert.All(ArtQuads(tree)[9..], quad => Assert.Equal(Vector4.One, quad.Color));
+
+        ScrollNode(tree.Root!).Scroll.BarLit = true;
+        tree.RequestLayout();
+        tree.Update(TallList().Theme(theme), 800, 600);
+
+        var thumb = ArtQuads(tree)[9..];
+        Assert.Equal(9, thumb.Length);
+        Assert.All(thumb, quad => Assert.Equal(new Vector4(1f, 0f, 0f, 1f), quad.Color));
+    }
+
+    /// <summary>Ten 40 tall rows in a 100 by 100 scroll view, so its bar shows.</summary>
+    private static UiView TallList()
+    {
+        var scroll = new ScrollView();
+        for (int i = 0; i < 10; i++)
+        {
+            scroll.Add(new Text($"row {i}").Frame(90f, 40f));
+        }
+
+        return scroll.Frame(100f, 100f);
+    }
+
+    private static UiNode ScrollNode(UiNode node) =>
+        node.View is ScrollView ? node : node.Children.OfType<UiNode>().Select(ScrollNode).First(found => found is not null);
 
     [Fact]
     public void A_theme_without_panels_draws_cards_as_boxes()
