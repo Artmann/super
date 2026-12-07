@@ -35,7 +35,7 @@ internal sealed class HeldSwapchain : IDisposable
     /// </summary>
     public void Remake((int Width, int Height, bool Vsync) window, bool exclusive)
     {
-        _wantsExclusive = exclusive && _context.FullscreenApi is not null;
+        _wantsExclusive = exclusive && _context.Exclusive is not null;
         Dispose();
         Chain = Make(window, _wantsExclusive && Environment.TickCount64 >= _exclusiveAt);
     }

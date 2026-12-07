@@ -50,8 +50,19 @@ internal static unsafe partial class ExclusiveFullscreen
         return false;
     }
 
+    /// <summary>
+    /// What swapchains control their monitor through, or null without the extension or a window on Windows.
+    /// </summary>
+    public static ExclusiveAccess? Open(Vk api, Instance instance, Device device, bool supported, RendererSurface surface)
+    {
+        nint window = supported ? Win32Window(surface) : 0;
+        return window != 0 && api.TryGetDeviceExtension(instance, device, out ExtFullScreenExclusive exclusive)
+            ? new ExclusiveAccess(exclusive, window)
+            : null;
+    }
+
     /// <summary>The window's handle on Windows, for finding the monitor it's on, or zero.</summary>
-    public static nint Win32Window(RendererSurface surface) =>
+    private static nint Win32Window(RendererSurface surface) =>
         OperatingSystem.IsWindows() && surface.Kind == RendererSurfaceKind.Glfw
             ? new GlfwNativeWindow(Glfw.GetApi(), (WindowHandle*)surface.GlfwWindow).Win32?.Hwnd ?? 0
             : 0;
@@ -88,3 +99,6 @@ internal static unsafe partial class ExclusiveFullscreen
     [LibraryImport("user32.dll")]
     private static partial nint MonitorFromWindow(nint window, uint flags);
 }
+
+/// <summary>VK_EXT_full_screen_exclusive on a device, and the window's handle on Windows. See <see cref="ExclusiveFullscreen"/>.</summary>
+internal sealed record ExclusiveAccess(ExtFullScreenExclusive Api, nint Window);

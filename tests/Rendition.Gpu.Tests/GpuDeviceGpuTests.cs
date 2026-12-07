@@ -43,6 +43,6 @@ public sealed class GpuDeviceGpuTests(GpuFixture gpu)
         Assert.Equal(gpu.Context.Abilities.NoTraceReason, device.Abilities.NoTraceReason);
         Assert.Equal(gpu.Context.Abilities.Multiview, device.Abilities.Multiview);
         Assert.True(device.Abilities.MaterialTable);
-        Assert.Equal(gpu.Context.Gpu, device.Abilities.Info);
+        Assert.Equal(Rendition.Vulkan.VulkanStartup.Describe(gpu.Context), device.Abilities.Info);
     }
 }

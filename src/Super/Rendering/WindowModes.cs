@@ -8,8 +8,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
 {
     private WindowBounds _windowed;
 
-    // The monitors the list in GameDisplay was read from, so it's only read again when they change.
-    private readonly List<(nint Handle, WindowBounds Bounds)> _known = [];
+    private readonly WindowMonitors _monitors = new(window);
     private Glfw Glfw => window.GlfwApi;
     private WindowHandle* Handle => window.NativeWindow;
 
@@ -20,21 +19,21 @@ internal sealed unsafe class WindowModes(OsWindow window)
             display.Mode = WindowMode.Windowed;
         }
 
-        ReadMonitors(display);
-        window.FollowSystemTheme();
+        _monitors.Read(display);
+        window.TitleBar?.Follow();
         var bounds = Bounds();
-        var monitor = FindMonitor(bounds);
+        var monitor = _monitors.Of(bounds);
         if (display.TakeRequest() is { } request && !window.Embedded)
         {
             Apply(display, request, bounds, monitor);
             bounds = Bounds();
-            monitor = FindMonitor(bounds);
+            monitor = _monitors.Of(bounds);
         }
 
         display.Size = bounds.Size;
         display.Framed = display.Mode == WindowMode.Windowed && Glfw.GetWindowAttrib(Handle, WindowAttributeGetter.Decorated);
-        display.Monitor = MonitorBounds(monitor)?.Describe();
-        display.MonitorIndex = IndexOf(monitor);
+        display.Monitor = _monitors.Bounds(monitor)?.Describe();
+        display.MonitorIndex = _monitors.IndexOf(monitor);
     }
 
     private void Apply(
@@ -43,57 +42,66 @@ internal sealed unsafe class WindowModes(OsWindow window)
         WindowBounds bounds,
         Monitor* current)
     {
-        var target = request.Monitor is { } index && index < _known.Count ? (Monitor*)_known[index].Handle : current;
-        var windowed = display.Mode == WindowMode.Windowed ? bounds : (WindowBounds?)null;
-        if (request.Mode == WindowMode.BorderlessFullscreen)
+        var target = _monitors.At(request.Monitor, current);
+        bool applied = request.Mode switch
         {
-            if (display.Mode == request.Mode && target == current)
-            {
-                return;
-            }
-
-            if (DesktopMode(target) is not { } desktop || !CoverMonitor(target, windowed, desktop))
-            {
-                return;
-            }
+            WindowMode.BorderlessFullscreen => GoBorderless(display.Mode, bounds, target, current),
+            WindowMode.Fullscreen => GoFullscreen(display.Mode, request.Size, bounds, target, current),
+            _ => GoWindowed(display.Mode, request.Size, bounds, target, current),
+        };
+        if (applied)
+        {
+            display.Mode = request.Mode;
         }
-        else if (request.Mode == WindowMode.Fullscreen)
+    }
+
+    /// <summary>Covers the monitor at the desktop's own mode. Says whether anything changed.</summary>
+    private bool GoBorderless(WindowMode from, WindowBounds bounds, Monitor* target, Monitor* current)
+    {
+        if (from == WindowMode.BorderlessFullscreen && target == current)
         {
-            if (DesktopMode(target) is not { } desktop)
-            {
-                return;
-            }
-
-            // No size keeps the fullscreen size in use, as it keeps a window's, so moving to another monitor keeps it.
-            var size = request.Size ?? (display.Mode == WindowMode.Fullscreen ? bounds.Size : desktop.Size);
-            var mode = desktop with { Size = size };
-            if (display.Mode == request.Mode && target == current && mode.Size == bounds.Size)
-            {
-                return;
-            }
-
-            if (!CoverMonitor(target, windowed, mode))
-            {
-                return;
-            }
+            return false;
         }
-        else if (display.Mode != WindowMode.Windowed)
+
+        return DesktopMode(target) is { } desktop && CoverMonitor(target, from == WindowMode.Windowed ? bounds : null, desktop);
+    }
+
+    /// <summary>Takes the monitor in a mode of the size asked for. Says whether anything changed.</summary>
+    private bool GoFullscreen(WindowMode from, WindowSize? size, WindowBounds bounds, Monitor* target, Monitor* current)
+    {
+        if (DesktopMode(target) is not { } desktop)
         {
-            Frame();
-            LeaveFullscreen(target, request.Size ?? _windowed.Size);
+            return false;
+        }
+
+        // No size keeps the fullscreen size in use, as it keeps a window's, so moving to another monitor keeps it.
+        var mode = desktop with { Size = size ?? (from == WindowMode.Fullscreen ? bounds.Size : desktop.Size) };
+        if (from == WindowMode.Fullscreen && target == current && mode.Size == bounds.Size)
+        {
+            return false;
+        }
+
+        return CoverMonitor(target, from == WindowMode.Windowed ? bounds : null, mode);
+    }
+
+    /// <summary>Leaves fullscreen for a window, or resizes and moves the window there is. Always true.</summary>
+    private bool GoWindowed(WindowMode from, WindowSize? size, WindowBounds bounds, Monitor* target, Monitor* current)
+    {
+        bool framed = Frame();
+        if (from != WindowMode.Windowed)
+        {
+            LeaveFullscreen(target, size ?? _windowed.Size);
+            KeepTitleBarOnScreen();
+            return true;
+        }
+
+        Reshape(bounds, size, target == current ? null : target);
+        if (framed || size is not null)
+        {
             KeepTitleBarOnScreen();
         }
-        else
-        {
-            bool framed = Frame();
-            Reshape(bounds, request.Size, target == current ? null : target);
-            if (framed || request.Size is not null)
-            {
-                KeepTitleBarOnScreen();
-            }
-        }
 
-        display.Mode = request.Mode;
+        return true;
     }
 
     /// <summary>Gives a window that opened borderless its title bar and frame. Says whether it had none.</summary>
@@ -120,7 +128,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
         }
 
         var bounds = Bounds();
-        var monitor = FindMonitor(bounds);
+        var monitor = _monitors.Of(bounds);
         if (monitor == null)
         {
             return;
@@ -143,7 +151,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
     /// </summary>
     private bool CoverMonitor(Monitor* monitor, WindowBounds? windowed, VideoMode mode)
     {
-        if (MonitorBounds(monitor) is not { } screen)
+        if (_monitors.Bounds(monitor) is not { } screen)
         {
             return false;
         }
@@ -219,7 +227,7 @@ internal sealed unsafe class WindowModes(OsWindow window)
     /// <summary>Where a window goes to be on this monitor: where it is if it already is, else in the middle.</summary>
     private WindowBounds PlaceOn(Monitor* monitor, WindowBounds windowBounds)
     {
-        if (MonitorBounds(monitor) is not { } screen || screen.Overlap(windowBounds) > 0)
+        if (_monitors.Bounds(monitor) is not { } screen || screen.Overlap(windowBounds) > 0)
         {
             return windowBounds;
         }
@@ -237,118 +245,10 @@ internal sealed unsafe class WindowModes(OsWindow window)
         area.Y + Math.Max((area.Size.Height - size.Height) / 2, 0),
         size);
 
-    private void ReadMonitors(GameDisplay display)
-    {
-        var monitors = Glfw.GetMonitors(out int count);
-        bool changed = count != _known.Count;
-        for (int i = 0; !changed && i < count; i++)
-        {
-            changed = _known[i] != ((nint)monitors[i], MonitorBounds(monitors[i]) ?? default);
-        }
-
-        if (!changed)
-        {
-            return;
-        }
-
-        _known.Clear();
-        var list = new DisplayMonitor[count];
-        for (int i = 0; i < count; i++)
-        {
-            var bounds = MonitorBounds(monitors[i]) ?? default;
-            _known.Add(((nint)monitors[i], bounds));
-            list[i] = new DisplayMonitor(Glfw.GetMonitorName(monitors[i]), bounds.Describe(), Sizes(monitors[i]));
-        }
-
-        display.Monitors = list;
-    }
-
-    private WindowSize[] Sizes(Monitor* monitor)
-    {
-        var modes = Glfw.GetVideoModes(monitor, out int count);
-        var sizes = new WindowSize[count];
-        for (int i = 0; i < count; i++)
-        {
-            sizes[i] = new WindowSize(modes[i].Width, modes[i].Height);
-        }
-
-        return Distinct(sizes);
-    }
-
-    /// <summary>Each size once, smallest first. A monitor lists a size once for every refresh rate and color depth.</summary>
-    internal static WindowSize[] Distinct(IEnumerable<WindowSize> sizes) =>
-        [.. sizes.Distinct().OrderBy(size => size.Width).ThenBy(size => size.Height)];
-
-    private int? IndexOf(Monitor* monitor)
-    {
-        for (int i = 0; i < _known.Count; i++)
-        {
-            if (_known[i].Handle == (nint)monitor)
-            {
-                return i;
-            }
-        }
-
-        return null;
-    }
-
     private WindowBounds Bounds()
     {
         Glfw.GetWindowPos(Handle, out int x, out int y);
         Glfw.GetWindowSize(Handle, out int width, out int height);
         return new WindowBounds(x, y, new WindowSize(width, height));
-    }
-
-    private WindowBounds? MonitorBounds(Monitor* monitor)
-    {
-        var mode = monitor == null ? null : Glfw.GetVideoMode(monitor);
-        if (mode == null)
-        {
-            return null;
-        }
-
-        Glfw.GetMonitorPos(monitor, out int x, out int y);
-        return new WindowBounds(x, y, new WindowSize(mode->Width, mode->Height));
-    }
-
-    private Monitor* FindMonitor(WindowBounds windowBounds)
-    {
-        var attached = Glfw.GetWindowMonitor(Handle);
-        if (attached != null)
-        {
-            return attached;
-        }
-
-        long most = 0;
-        var chosen = Glfw.GetPrimaryMonitor();
-        var monitors = Glfw.GetMonitors(out int count);
-        for (int i = 0; i < count; i++)
-        {
-            if (MonitorBounds(monitors[i]) is not { } screen)
-            {
-                continue;
-            }
-
-            long overlap = screen.Overlap(windowBounds);
-            if (overlap > most)
-            {
-                most = overlap;
-                chosen = monitors[i];
-            }
-        }
-
-        return chosen;
-    }
-
-    internal readonly record struct WindowBounds(int X, int Y, WindowSize Size)
-    {
-        public long Overlap(WindowBounds other)
-        {
-            int width = Math.Min(X + Size.Width, other.X + other.Size.Width) - Math.Max(X, other.X);
-            int height = Math.Min(Y + Size.Height, other.Y + other.Size.Height) - Math.Max(Y, other.Y);
-            return (long)Math.Max(width, 0) * Math.Max(height, 0);
-        }
-
-        public WindowMonitor Describe() => new(X, Y, Size);
     }
 }
