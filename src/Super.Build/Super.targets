@@ -180,7 +180,7 @@
     <Exec Condition="Exists('$(_SuperCookOut)content\content.manifest')" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)content&quot; &quot;$(_SuperPublishedContent.TrimEnd('\').TrimEnd('/'))&quot; --served &quot;$(_SuperServedContent.TrimEnd('\').TrimEnd('/'))&quot; --page &quot;@(SuperPageContent)&quot;" />
     <!-- Each bundle is served whole, beside the page in bundles\<Bundle>, as the game mounts it. -->
     <RemoveDir Directories="$(_SuperPublishedBundles)" />
-    <Exec Condition="'@(_SuperBundleRoot)' != ''" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; &quot;$(_SuperPublishedBundles)%(_SuperBundleRoot.Bundle)&quot;" />
+    <Exec Condition="'@(_SuperBundleRoot)' != ''" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles/%(_SuperBundleRoot.Bundle)&quot; &quot;$(_SuperPublishedBundles)%(_SuperBundleRoot.Bundle)&quot;" />
     <ItemGroup>
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
       <_SuperContentFile Include="$(_SuperPublishedContent)**" />
@@ -464,10 +464,11 @@
     <!--
       Each bundle the game mounts while it runs, as content.Mount("bundles/winter") does, is cooked into
       bundles\<Bundle> beside the program, from the SuperBundle items with its name. It's cooked on its own, so its
-      content.manifest names only what it holds. A bundle's cook error stops the build here.
+      content.manifest names only what it holds. A bundle's cook error stops the build here. The commands use forward
+      slashes, as a backslash in a command away from Windows is part of the folder's name.
     -->
     <Exec Condition="'@(_SuperBundleRoot)' != ''" ConsoleToMSBuild="true" StandardErrorImportance="high"
-          Command="dotnet &quot;$(_SuperCookTool)&quot; @(_SuperBundleRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; --target $(SuperTarget)">
+          Command="dotnet &quot;$(_SuperCookTool)&quot; @(_SuperBundleRoot->'--content &quot;%(Folder)&quot; %(OnlyOptions)', ' ') --out &quot;$(_SuperCookOut)bundles/%(_SuperBundleRoot.Bundle)&quot; --target $(SuperTarget)">
       <Output TaskParameter="ConsoleOutput" ItemName="_SuperBundleLine" />
     </Exec>
     <PropertyGroup>
@@ -489,7 +490,7 @@
   <!-- And each bundle beside it, in bundles\<Bundle>, the same way. -->
   <Target Name="SuperPublishBundles" AfterTargets="Publish" DependsOnTargets="_SuperCookSetup" Condition="'@(SuperBundle)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
     <RemoveDir Directories="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))bundles" />
-    <Exec Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles\%(_SuperBundleRoot.Bundle)&quot; &quot;$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))bundles\%(_SuperBundleRoot.Bundle)&quot;" />
+    <Exec Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles/%(_SuperBundleRoot.Bundle)&quot; &quot;$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))bundles/%(_SuperBundleRoot.Bundle)&quot;" />
   </Target>
 
 </Project>

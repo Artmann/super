@@ -439,7 +439,8 @@ The two property names are set inside `_SuperCookSetup` because `IntermediateOut
 
 `SuperPublishContent` runs `super-cook publish` after `Publish`, from the cooked folder to the publish folder's `content`, and `PublishContentTests` publishes a small game twice to check that the object the first cook made stays behind.
 
-`SuperBundle` items become `_SuperBundleRoot`s, and `SuperCook` runs the tool once for each `Bundle`, by batching on that metadata, into `bundles\<Bundle>` beside `content`.
+`SuperBundle` items become `_SuperBundleRoot`s, and `SuperCook` runs the tool once for each `Bundle`, by batching on that metadata, into `bundles/<Bundle>` beside `content`.
+The commands it runs use forward slashes, because away from Windows a backslash in a command is part of the folder's name, so a bundle would be cooked into a folder called `bundles\meadow` that the game never finds.
 Their files and a `bundle` line for each item are in `super-cook.inputs`, so adding or changing one cooks again, and a missing `bundles` folder deletes the mark.
 `SuperPublishBundles` publishes each the way `SuperPublishContent` does, and a browser publish publishes each into `obj/.../super-bundles` with every object served, which `_SuperServedContentInBundle` copies to the bundle's `bundles` folder.
 
