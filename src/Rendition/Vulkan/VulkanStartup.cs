@@ -8,13 +8,19 @@ namespace Rendition.Vulkan;
 /// <summary>The first steps of starting Vulkan: the instance, then the GPU and the queue family to draw and present with.</summary>
 internal static unsafe class VulkanStartup
 {
-    public static Instance CreateInstance(Vk api, RendererOptions options, bool validation)
+    /// <summary>
+    /// Makes the instance. <paramref name="surfaceCapabilities2"/> says whether it has what exclusive fullscreen needs
+    /// (<see cref="ExclusiveFullscreen"/>).
+    /// </summary>
+    public static Instance CreateInstance(Vk api, RendererOptions options, bool validation, out bool surfaceCapabilities2)
     {
         var extensions = new List<string>(WindowSurfaces.Extensions(options.Surface));
         if (validation)
         {
             extensions.Add(ExtDebugUtils.ExtensionName);
         }
+
+        surfaceCapabilities2 = ExclusiveFullscreen.AddInstanceExtension(api, extensions, options.Surface);
 
         var flags = Portability.AddInstanceExtension(api, extensions);
         nint appName = SilkMarshal.StringToPtr("Rendition");

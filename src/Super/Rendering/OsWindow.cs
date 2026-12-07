@@ -38,6 +38,8 @@ internal sealed unsafe class OsWindow : IDisposable
 
         if (!hidden)
         {
+            // Before it's shown, so it never flashes a light title bar.
+            FollowSystemTheme();
             Show(setup.ParentWindow, maximized);
         }
     }
@@ -131,6 +133,29 @@ internal sealed unsafe class OsWindow : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    private bool? _darkTitleBar;
+    private long _nextThemeCheck;
+
+    /// <summary>
+    /// Makes the title bar dark or light as the Windows app theme is, and follows the theme when the player changes it,
+    /// checking every two seconds. A window inside another program's has no title bar of its own.
+    /// </summary>
+    public void FollowSystemTheme()
+    {
+        if (_win32Handle == 0 || Embedded || Environment.TickCount64 < _nextThemeCheck)
+        {
+            return;
+        }
+
+        _nextThemeCheck = Environment.TickCount64 + 2000;
+        bool dark = TitleBarTheme.SystemIsDark();
+        if (dark != _darkTitleBar)
+        {
+            _darkTitleBar = dark;
+            TitleBarTheme.Apply(_win32Handle, dark);
+        }
+    }
 
     /// <summary>The window's size in pixels, which is what the renderer draws.</summary>
     public (int Width, int Height) FramebufferSize()
