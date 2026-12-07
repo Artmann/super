@@ -198,7 +198,8 @@ internal sealed record DropModifier<T>(UiView Child, Action<T> OnDrop, Func<T, b
     public override void Drop(object payload) => OnDrop((T)payload);
 }
 
-internal sealed record TooltipModifier(UiView Child, UiView Content) : PointerModifier(Child);
+/// <summary>A tooltip and how long, in seconds, the cursor rests on its view before it shows.</summary>
+internal sealed record TooltipModifier(UiView Child, UiView Content, float Delay = UiHover.TooltipDelaySeconds) : PointerModifier(Child);
 
 /// <summary>Follows a held left button across the view, as a fraction of its width.</summary>
 internal sealed record SlideModifier(UiView Child, Action<float> Slide, float Inset, bool Disabled = false) : PointerModifier(Child)

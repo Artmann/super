@@ -122,6 +122,7 @@ Modifiers wrap a view, so their order usually matters.
 | `.Id(key)` | Names a view among its siblings, and lets a test or script [find it on screen](testing.md#finding-a-view) |
 | `.OnClick(action)` | Runs on a left click |
 | `.Tooltip(view)` | Shows a view near the cursor after a short hover |
+| `.Tooltip(view, delay)` | The same after `delay` seconds of hover; `0` shows it at once, as an inventory's item does |
 | `.Draggable(payload, preview)`, `.DropTarget<T>(onDrop, canDrop)` | Lets the mouse carry a value from one view to another. See [The mouse](#the-mouse) |
 | `.IgnoresPointer()` | Lets the mouse through, like CSS's `pointer-events: none` |
 | `.OnSlide(fraction => ..., inset)` | Follows the left button held on the view, with how far across it the cursor is, for [controls of your own](#controls-of-your-own) |

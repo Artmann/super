@@ -8,9 +8,8 @@ namespace Super.Ui;
 /// </summary>
 internal sealed class UiHover(UiTree tree, int ticksPerSecond)
 {
-    private const float TooltipDelaySeconds = 0.5f;
-
-    private readonly int _tooltipTicks = (int)MathF.Ceiling(TooltipDelaySeconds * ticksPerSecond);
+    /// <summary>How long the cursor rests on a view before its tooltip shows, unless the tooltip says otherwise.</summary>
+    public const float TooltipDelaySeconds = 0.5f;
 
     private UiNode? _look;
     private PressState _lookState;
@@ -28,7 +27,7 @@ internal sealed class UiHover(UiTree tree, int ticksPerSecond)
 
     /// <summary>What the tooltip shows now, if anything. None shows while a button is held.</summary>
     public UiView? Tooltip(bool pressing) =>
-        _tip is not null && !_tipHidden && !pressing && _tipAge >= _tooltipTicks ? ((TooltipModifier)_tip.View).Content : null;
+        _tip?.View is TooltipModifier tip && !_tipHidden && !pressing && _tipAge >= (int)MathF.Ceiling(tip.Delay * ticksPerSecond) ? tip.Content : null;
 
     /// <summary>Shows a clickable view hovered, and pressed if it is, and the last one plain. Returns whether that changed.</summary>
     public bool ShowPress(UiNode? look, bool pressed)
