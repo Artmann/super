@@ -14,6 +14,34 @@ public sealed class SelectorTests
         public int Bodies { get; set; }
 
         public bool Swapped { get; set; }
+
+        public bool Short { get; set; }
+
+        public List<int> Units { get; } = [];
+    }
+
+    private sealed record UnitLabel(Colony Colony, int Index) : UiView
+    {
+        public override UiView Body => new Text($"Unit {Use(() => Colony.Units[Index])}");
+    }
+
+    private sealed record Shortened(Colony Colony, State<int> Tick) : UiView
+    {
+        public override UiView Body
+        {
+            get
+            {
+                Colony.Bodies++;
+                int tick = Tick.Value;
+                if (Colony.Short)
+                {
+                    return new Text($"Short {tick}");
+                }
+
+                int wood = Use(() => { Colony.Reads++; return Colony.Wood; });
+                return new Text($"Wood {wood}");
+            }
+        }
     }
 
     private sealed record WoodLabel(Colony Colony) : UiView
@@ -177,8 +205,57 @@ public sealed class SelectorTests
 
         var thrown = Assert.Throws<InvalidOperationException>(() => tree.Update(view, 800, 600));
 
-        Assert.Equal("A selector in Fragile threw while Super checked it for changes: no colony", thrown.Message);
+        Assert.Equal("A selector in Fragile threw: no colony", thrown.Message);
         Assert.Equal("no colony", Assert.IsType<InvalidOperationException>(thrown.InnerException).Message);
+    }
+
+    [Fact]
+    public void A_view_removed_together_with_what_it_read_does_not_throw()
+    {
+        var colony = new Colony();
+        colony.Units.AddRange([10, 20, 30]);
+        var tree = new UiTree();
+        tree.Update(new VStack { new UnitLabel(colony, 0), new UnitLabel(colony, 1), new UnitLabel(colony, 2) }, 800, 600);
+
+        colony.Units.RemoveAt(2);
+        tree.Update(new VStack { new UnitLabel(colony, 0), new UnitLabel(colony, 1) }, 800, 600);
+
+        Assert.Equal(["Unit 10", "Unit 20"], tree.ShownText.Select(shown => shown.Text));
+    }
+
+    [Fact]
+    public void Another_view_can_be_shown_after_a_selector_threw()
+    {
+        var view = new Fragile(new Colony());
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+        Assert.Throws<InvalidOperationException>(() => tree.Update(view, 800, 600));
+
+        tree.Update(new Text("Stopped"), 800, 600);
+
+        Assert.Equal("Stopped", Assert.Single(tree.ShownText).Text);
+    }
+
+    [Fact]
+    public void A_selector_that_Body_stopped_calling_is_not_asked_again()
+    {
+        var colony = new Colony { Wood = 3 };
+        var tick = new State<int>(0);
+        var view = new Shortened(colony, tick);
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+        colony.Short = true;
+        tick.Value = 1;
+        tree.Update(view, 800, 600);
+        int reads = colony.Reads;
+        int bodies = colony.Bodies;
+
+        colony.Wood = 9;
+        tree.Update(view, 800, 600);
+        tree.Update(view, 800, 600);
+
+        Assert.Equal(reads, colony.Reads);
+        Assert.Equal(bodies, colony.Bodies);
     }
 
     [Fact]

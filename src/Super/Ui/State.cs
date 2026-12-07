@@ -1,7 +1,8 @@
 namespace Super.Ui;
 
 /// <summary>
-/// A value owned by a place in the interface. Reading it during Body signs that component
+/// A value the interface reacts to. <see cref="UiView.UseState"/> makes one owned by a place in the interface, and
+/// a game can make its own and hand it to views. Reading it during Body signs that component
 /// up for changes, and setting it runs those components again on the next frame.
 /// Pass one to a child to give the child read and write access to it.
 /// </summary>

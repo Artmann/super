@@ -70,6 +70,9 @@ The first `Use` signs the component's hooks up with the tree's `UiClock`, and `U
 The watched components are a plain list, `UiSelectors`, which the clock holds, and a component leaves it when its node leaves the tree.
 The poll comes before the clock's check for an unchanged time, since game state can change between two updates at one time.
 One that changed marks its node, so only its Body runs again, and each run swaps in the new selector, so it reads what the component holds now.
+Only the selectors the last run of Body reached are asked, so one behind an early return stops costing anything.
+A selector that throws in the poll counts as changed and the exception is dropped: the poll runs before `UiLayers.Mount`, so the view may be about to leave along with what it read, and a root that's being replaced, as by hot reload's stopped panel, must not throw again.
+If the view stays, Body runs again and `Select` throws with the component's name.
 `Poll` compares and doesn't keep the new value: the run of Body that follows reads it again, and the slot's value stays the one that Body last showed.
 A component stops at its first changed selector, so a poll costs one call and one compare per selector while nothing changes, and no garbage unless the selector makes some.
 It's polled, not pushed, so game state stays plain fields with nothing to raise.
@@ -95,10 +98,12 @@ Each scenario warms up for 200 frames and then averages 2000:
 - `idle-rebuilt` builds the interface again every frame from state that didn't change.
 - `one-change` builds it again after the last unit's health changed.
 - `relayout` hands it the same view while the screen's height changes, so only layout and drawing run.
+- `idle-selectors` hands it the same view, whose parts read the game through `Use`, while nothing changes.
+- `one-change-selectors` does the same after the last unit's health changed, so one row's Body runs.
 
 The build columns are the game's side: making the views.
 The update columns are Super's side, `UiTree.Update`: comparing the views with last frame's, laying out and drawing.
-Bytes in the update column are garbage Super itself makes.
+Bytes in the update column are garbage Super itself makes, except in `one-change-selectors`, where they're the records the row's Body builds, since Body runs inside the update there.
 
 ### Stacks, grids and lazy rows
 

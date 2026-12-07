@@ -13,6 +13,7 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
     private readonly List<object> _slots = [];
     private readonly List<Action> _stopReading = [];
     private int _nextSlot;
+    private int _reached;
     private Type? _component;
     private bool _selects;
 
@@ -42,6 +43,7 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
         finally
         {
             _running = outer;
+            _reached = _nextSlot;
         }
     }
 
@@ -76,15 +78,25 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
             clock.Watch(this);
         }
 
-        return selection.Read(select);
+        try
+        {
+            return selection.Read(select);
+        }
+        catch (Exception thrown)
+        {
+            throw new InvalidOperationException($"A selector in {_component!.Name} threw: {thrown.Message}", thrown);
+        }
     }
 
-    /// <summary>Asks each selector whether its value changed since Body last ran, and tells the component at the first that did.</summary>
+    /// <summary>
+    /// Asks each selector the last run of Body called whether its value changed since, and tells the component at
+    /// the first that did. One that Body no longer calls isn't asked: its value is shown nowhere.
+    /// </summary>
     public void Poll()
     {
-        foreach (object slot in _slots)
+        for (int i = 0; i < _reached; i++)
         {
-            if (slot is UiSelection selection && Differs(selection))
+            if (_slots[i] is UiSelection selection && Differs(selection))
             {
                 Changed();
                 return;
@@ -92,16 +104,18 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
         }
     }
 
-    private bool Differs(UiSelection selection)
+    // A selector that throws here counts as changed. The poll runs before the tree takes this update's views, so
+    // the view may be about to go along with what it read, such as a row whose unit was just removed. If it stays,
+    // its Body runs again and the selector throws there, with the component's name.
+    private static bool Differs(UiSelection selection)
     {
         try
         {
             return selection.Poll();
         }
-        catch (Exception thrown)
+        catch (Exception)
         {
-            throw new InvalidOperationException(
-                $"A selector in {_component!.Name} threw while Super checked it for changes: {thrown.Message}", thrown);
+            return true;
         }
     }
 

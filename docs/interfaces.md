@@ -72,14 +72,20 @@ int wood = Use(() => Colony.Wood);
 bool hungry = Use(() => Colony.Food < Colony.Workers.Count);
 ```
 
-Super runs every selector on screen each frame to see whether its value changed, so keep it a plain read: a number, a bool, an id.
+Super runs the selector of every view in the tree each frame to see whether its value changed, so keep it a plain read: a number, a bool, an id.
+That includes views you can't see, such as a tab that's hidden.
 Turn the value into text in `Body`, which only runs when there's something new to show.
 Don't change anything in a selector.
 Call `Use` the same number of times and in the same order on each run, as with [`UseState`](#state).
 
-A selector that returns a new list or a new string each time never looks equal to the last one, so that view runs every frame.
+A selector that returns a new list or a new object each time never looks equal to the last one, so that view runs every frame.
 It still shows the right thing, it only isn't cheaper.
-Records and record structs compare by what's in them, so a selector can return one of those.
+Strings, records and record structs compare by what's in them, so a selector can return one of those.
+A selector that builds a string makes garbage every frame though, so return the number and build the string in `Body`.
+
+A selector can outlive what it reads by a moment: Super checks it before it takes the frame's new views, so a row's selector runs once more after its unit was removed.
+If it throws then, Super counts it as changed and carries on, and the row goes with the new views.
+If the view is still there, `Body` runs again, and the error you get names the view.
 
 Super still reads `Ui` every frame.
 Return one component, or keep the view in a field as `MyColony` does, and let the components inside read what they need.
