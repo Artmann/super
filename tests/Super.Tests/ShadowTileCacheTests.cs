@@ -158,6 +158,40 @@ public class ShadowTileCacheTests
         cache.End();
     }
 
+    [Fact]
+    public void Checking_a_tile_it_has_seen_allocates_nothing()
+    {
+        var cache = new ShadowTileCache();
+        DrawItem[] casters = [Crate(Vector3.Zero), Crate(Vector3.One)];
+        // Two frames, so both of the cache's tile maps have grown.
+        Frame(cache, Tile, casters);
+        Frame(cache, Tile, casters);
+        cache.Begin(0);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        bool drawn = cache.NeedsDrawing(Tile, casters, default, AllAlike);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        cache.End();
+
+        Assert.False(drawn);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void A_tile_checked_after_one_with_a_caster_in_the_wind_is_hashed_from_the_start()
+    {
+        var cache = new ShadowTileCache();
+        DrawItem[] still = [Crate(Vector3.Zero)];
+        Frame(cache, Tile, still);
+
+        cache.Begin(0);
+        Assert.True(cache.NeedsDrawing(Other, [Crate(Vector3.One) with { Bones = new BoneRange(0, 2) }], default, AllAlike));
+        bool drawn = cache.NeedsDrawing(Tile, still, default, AllAlike);
+        cache.End();
+
+        Assert.False(drawn);
+    }
+
     // One frame with one tile, and whether that tile is drawn.
     private static bool Frame(ShadowTileCache cache, ShadowView tile, DrawItem[] casters, WindReach wind = default)
     {
