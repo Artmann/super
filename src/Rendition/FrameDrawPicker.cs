@@ -53,10 +53,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         in FrameView view, in Matrix4x4 viewProjection, ReadOnlySpan<DrawItem> draws, bool castsShadow)
     {
         // A draw near swapping to a finer version is drawn twice, cross-fading, so every view has room for two of each.
-        if (_cameraDraws.Length < draws.Length * 2)
-        {
-            _cameraDraws = new DrawItem[draws.Length * 2];
-        }
+        ReusedArrays.Grow(ref _cameraDraws, draws.Length * 2);
 
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var sunShadows = parts.SceneLighting.SunShadows;
