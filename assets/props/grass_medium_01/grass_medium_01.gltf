@@ -1,0 +1,248 @@
+{
+    "asset": {
+        "generator": "Khronos glTF Blender I/O v4.4.56",
+        "version": "2.0"
+    },
+    "scene": 0,
+    "scenes": [
+        {
+            "name": "Scene",
+            "nodes": [
+                0,
+                1
+            ]
+        }
+    ],
+    "nodes": [
+        {
+            "mesh": 0,
+            "name": "grass_medium_01_tall_a_LOD0",
+            "translation": [
+                0.7999998331069946,
+                0,
+                0
+            ]
+        },
+        {
+            "mesh": 1,
+            "name": "grass_medium_01_large_a_LOD0",
+            "translation": [
+                -2.3999998569488525,
+                0,
+                0
+            ]
+        }
+    ],
+    "materials": [
+        {
+            "alphaMode": "BLEND",
+            "doubleSided": true,
+            "name": "grass_medium_01",
+            "normalTexture": {
+                "index": 0
+            },
+            "pbrMetallicRoughness": {
+                "baseColorTexture": {
+                    "index": 1
+                },
+                "metallicFactor": 0,
+                "metallicRoughnessTexture": {
+                    "index": 2
+                }
+            }
+        }
+    ],
+    "meshes": [
+        {
+            "name": "Plane.043",
+            "primitives": [
+                {
+                    "attributes": {
+                        "POSITION": 0,
+                        "NORMAL": 1,
+                        "TEXCOORD_0": 2
+                    },
+                    "indices": 3,
+                    "material": 0
+                }
+            ]
+        },
+        {
+            "name": "Plane.051",
+            "primitives": [
+                {
+                    "attributes": {
+                        "POSITION": 4,
+                        "NORMAL": 5,
+                        "TEXCOORD_0": 6
+                    },
+                    "indices": 7,
+                    "material": 0
+                }
+            ]
+        }
+    ],
+    "textures": [
+        {
+            "sampler": 0,
+            "source": 0
+        },
+        {
+            "sampler": 0,
+            "source": 1
+        },
+        {
+            "sampler": 0,
+            "source": 2
+        }
+    ],
+    "images": [
+        {
+            "mimeType": "image/jpeg",
+            "name": "grass_medium_01_nor_gl",
+            "uri": "textures/grass_medium_01_nor_gl_1k.jpg"
+        },
+        {
+            "mimeType": "image/jpeg",
+            "name": "grass_medium_01_diff-grass_medium_01_alpha",
+            "uri": "textures/grass_medium_01_diff_1k.jpg"
+        },
+        {
+            "mimeType": "image/jpeg",
+            "name": "grass_medium_01_rough",
+            "uri": "textures/grass_medium_01_arm_1k.jpg"
+        }
+    ],
+    "accessors": [
+        {
+            "bufferView": 0,
+            "componentType": 5126,
+            "count": 330,
+            "max": [
+                0.08137238770723343,
+                0.3169684112071991,
+                0.08402851223945618
+            ],
+            "min": [
+                -0.0795840173959732,
+                -0.005577980075031519,
+                -0.07450296729803085
+            ],
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 1,
+            "componentType": 5126,
+            "count": 330,
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 2,
+            "componentType": 5126,
+            "count": 330,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 3,
+            "componentType": 5123,
+            "count": 870,
+            "type": "SCALAR"
+        },
+        {
+            "bufferView": 4,
+            "componentType": 5126,
+            "count": 7044,
+            "max": [
+                0.1642143875360489,
+                0.13918423652648926,
+                0.16885031759738922
+            ],
+            "min": [
+                -0.15279462933540344,
+                -0.007504553068429232,
+                -0.15770849585533142
+            ],
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 5,
+            "componentType": 5126,
+            "count": 7044,
+            "type": "VEC3"
+        },
+        {
+            "bufferView": 6,
+            "componentType": 5126,
+            "count": 7044,
+            "type": "VEC2"
+        },
+        {
+            "bufferView": 7,
+            "componentType": 5123,
+            "count": 19266,
+            "type": "SCALAR"
+        }
+    ],
+    "bufferViews": [
+        {
+            "buffer": 0,
+            "byteLength": 3960,
+            "byteOffset": 0,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 3960,
+            "byteOffset": 3960,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 2640,
+            "byteOffset": 7920,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 1740,
+            "byteOffset": 10560,
+            "target": 34963
+        },
+        {
+            "buffer": 0,
+            "byteLength": 84528,
+            "byteOffset": 12300,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 84528,
+            "byteOffset": 96828,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 56352,
+            "byteOffset": 181356,
+            "target": 34962
+        },
+        {
+            "buffer": 0,
+            "byteLength": 38532,
+            "byteOffset": 237708,
+            "target": 34963
+        }
+    ],
+    "samplers": [
+        {
+            "magFilter": 9729,
+            "minFilter": 9987
+        }
+    ],
+    "buffers": [
+        {
+            "byteLength": 276240,
+            "uri": "grass_medium_01.bin"
+        }
+    ]
+}

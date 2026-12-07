@@ -4,8 +4,6 @@ using Super.Testing;
 
 namespace Fox.Tests;
 
-// The fox is from Khronos's samples and isn't in the repository, so CI, which has no assets folder, leaves these out.
-[Trait("Needs", "Assets")]
 public sealed class FoxTests
 {
     [Fact]

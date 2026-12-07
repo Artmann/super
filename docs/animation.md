@@ -5,7 +5,7 @@ You import a character and its clips, describe its states (idling, walking, runn
 The GPU bends the model to the skeleton, and its shadow bends with it.
 
 `examples/Fox` is a working character: a walk-to-run blend driven by speed, dust and a footstep sound from each paw, an idle when it stops, and a head turn played over either.
-Put the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) in the shared assets folder as `assets/fox/fox.glb` (see [assets/README.md](../assets/README.md)), and the build cooks it.
+Its model is the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox), in the shared assets folder as `assets/fox/fox.glb` (see [assets/README.md](../assets/README.md)), and the build cooks it.
 W and S, or up and down, change the pace, and Space or a click looks around.
 
 ## Importing a rigged model

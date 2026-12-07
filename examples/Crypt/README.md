@@ -10,14 +10,13 @@ dotnet run -c Release --project examples/Crypt
 
 ![The Crypt example](../../docs/media/crypt.webp)
 
-## Getting the assets
+## The assets
 
-The models aren't in git, because of their size.
+Everything the Crypt uses is in git.
 The statue, the chest, the barrels, the lantern and the candelabras come from the shared `assets` folder, which the build cooks.
-[assets/README.md](../../assets/README.md#crypt) says where to download each one.
+[assets/README.md](../../assets/README.md#crypt) says where each one comes from.
 
-The stone is this example's own.
-Download these Poly Haven textures and save them in `content/textures`, inside this folder:
+The stone is this example's own, these Poly Haven textures in `content/textures` inside this folder:
 
 | Saved as | Poly Haven texture |
 | --- | --- |
@@ -25,8 +24,8 @@ Download these Poly Haven textures and save them in `content/textures`, inside t
 | `wall.jpg`, `wall-normal.jpg`, `wall-surface.png` | [old_stone_wall](https://polyhaven.com/a/old_stone_wall) at 2k |
 | `blocks.jpg`, `blocks-normal.jpg`, `blocks-surface.png` | [large_sandstone_blocks](https://polyhaven.com/a/large_sandstone_blocks) at 1k |
 
-The `.jpg` is the diffuse JPEG and `-normal.jpg` the OpenGL normal map.
-Make the `-surface.png` from the roughness map, put into the green channel with no metal and full opacity:
+The `.jpg` is the diffuse JPEG and `-normal.jpg` the OpenGL normal map, both saved again at about quality 90 to fit in git.
+The `-surface.png` is the roughness map, put into the green channel with no metal and full opacity, at 1k for every stone:
 
 ```
 ffmpeg -i floor-rough.jpg -vf "format=gray,geq=r=0:g='p(X,Y)':b=0:a=255,format=rgba" floor-surface.png
@@ -75,4 +74,3 @@ dotnet run -c Release --project examples/Crypt -- --bake-check
 
 `--bake-check` prints `fresh` and exits 0 when the bake matches the hall.
 A stale bake isn't drawn, and the hall is lit live instead.
-`--bake` needs the models and textures from [Getting the assets](#getting-the-assets).

@@ -25,14 +25,14 @@ dotnet run -c Release --project examples/Archer -- --record out/clearing.mp4 --s
 
 ## Getting the assets
 
-The models aren't in git, because of their licences or their size.
 Erika, the plants, the rocks, the firs, the dummy and the arrow come from the shared `assets` folder, which the build cooks.
-[assets/README.md](../../assets/README.md#archer) says where to download each one and the name to save it under.
+All of them are in git but Erika and her animations, whose Mixamo licence doesn't let us share the files.
+[assets/README.md](../../assets/README.md#archer) says where to download her and the name to save her under.
 It also explains `models/build.py`, which builds the firs, the dummy and the arrow in Blender.
 
 ### The ground
 
-Download these Poly Haven textures at 1k, and save their diffuse JPEG and OpenGL normal map in `content/textures`, inside this folder:
+The ground is these Poly Haven textures at 1k, their diffuse JPEG and OpenGL normal map, in `content/textures` inside this folder:
 
 | Saved as | Poly Haven texture |
 | --- | --- |

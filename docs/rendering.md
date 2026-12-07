@@ -2288,9 +2288,9 @@ Copies can stand and sway differently and still share a draw, but a different ti
 Skinned models are drawn one at a time.
 
 The Archer, Fox and Reef examples share their models through the `assets` folder at the top of the repository.
-The models themselves aren't in git, because of their licences or their size.
+Most of the models are in git, but the Mixamo characters and a few others aren't, because their licences don't let us share them.
 [assets/README.md](../assets/README.md) says where each one comes from and what to save it as.
-Without them the examples still build: the cook warns `No source file <name>; skipped.`, and the game reports a missing model when it names it.
+Without one the examples still build: the cook warns `No source file <name>; skipped.`, and the game reports a missing model when it names it.
 
 ## Glass
 
