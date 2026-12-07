@@ -242,6 +242,28 @@ public sealed class PointerTests
     }
 
     [Fact]
+    public void A_hoverable_stays_hovered_over_a_button_inside_it()
+    {
+        using var run = Run(_ => Corner(new Hoverable(over => new VStack
+        {
+            new Text(over ? "panel over" : "panel idle"),
+            new Pressable(look => new Text(look.Hovered ? "button over" : "button idle").Frame(100f, 40f)),
+        }.Frame(100f, 100f).Background(Solid))));
+
+        string Shown() => string.Join(", ", run.ShownText.Select(text => text.Text));
+
+        Assert.Equal("panel idle, button idle", Shown());
+        MoveTo(run, new Vector2(40f, 90f));
+        Assert.Equal("panel over, button idle", Shown());
+        MoveTo(run, new Vector2(50f, 60f));
+        Assert.Equal("panel over, button over", Shown());
+        run.Ticks(3);
+        Assert.Equal("panel over, button over", Shown());
+        MoveTo(run, Away);
+        Assert.Equal("panel idle, button idle", Shown());
+    }
+
+    [Fact]
     public void A_disabled_button_stays_quiet_but_blocks()
     {
         using var run = Run(game => Corner(new Button("no", () => game.Log.Add("no"), Disabled: true)));
