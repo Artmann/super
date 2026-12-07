@@ -72,24 +72,19 @@ internal sealed unsafe class Swapchain : IDisposable
         Views = new ImageView[Images.Length];
         RenderFinished = new Semaphore[Images.Length];
         CreatePerImage();
-        TryTakeMonitor();
     }
 
-    private long _nextTry;
-
     /// <summary>
-    /// Takes the monitor when the swapchain wants it and hasn't it, at most once a second, as Windows refuses while
-    /// the game isn't in front. Says whether it has it now.
+    /// Asks Windows for the monitor, for a swapchain that wants it and hasn't it. Windows refuses while the game isn't
+    /// in front; <see cref="Gpu.Vulkan.HeldSwapchain"/> paces the asking. Says whether it has it now.
     /// </summary>
-    public bool TryTakeMonitor()
+    public bool TakeMonitor()
     {
-        if (!WantsExclusive || HasExclusive || Environment.TickCount64 < _nextTry)
+        if (WantsExclusive && !HasExclusive)
         {
-            return HasExclusive;
+            HasExclusive = ExclusiveFullscreen.Acquire(_context.FullscreenApi!, _context.Device, Handle);
         }
 
-        _nextTry = Environment.TickCount64 + 1000;
-        HasExclusive = ExclusiveFullscreen.Acquire(_context.FullscreenApi!, _context.Device, Handle);
         return HasExclusive;
     }
 

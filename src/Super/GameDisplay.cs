@@ -7,7 +7,7 @@ public enum WindowMode
     /// <summary>Covers the monitor at the desktop's size, so switching to and from other windows is quick.</summary>
     BorderlessFullscreen,
     /// <summary>
-    /// Covers the monitor and switches it to the size asked for, or keeps the desktop's. Leaving it, or switching to
+    /// Covers the monitor and switches it to the size asked for (see <see cref="GameDisplay.SetMode"/>). Leaving it, or switching to
     /// another window, puts the desktop's size back. On Windows the renderer also takes the monitor to itself
     /// (<see cref="Rendition.RenderSettings.ExclusiveFullscreen"/>), so frames skip the desktop's compositor.
     /// </summary>
@@ -55,10 +55,12 @@ public sealed class GameDisplay
     /// <summary>
     /// Requests a mode for the next frame. Supply a size to resize a windowed window; otherwise its previous size
     /// is restored when leaving fullscreen. In <see cref="WindowMode.Fullscreen"/> the size is the monitor's new
-    /// resolution, one of its <see cref="DisplayMonitor.Sizes"/>; a size it doesn't list gets the nearest it has. Supply an index into <see cref="Monitors"/> to show the window or
-    /// fullscreen on that monitor; an index past the end, as after a monitor is unplugged, leaves the monitor
-    /// as it is. Windowed mode gives the window a title bar and frame, so the player can move it, even one that
-    /// opened borderless. The browser and offline runs ignore requests.
+    /// resolution, one of its <see cref="DisplayMonitor.Sizes"/>; a size it doesn't list gets the nearest it has.
+    /// Without one, fullscreen keeps the size it has, or takes the desktop's when coming from another mode. Supply an
+    /// index into <see cref="Monitors"/> to show the window or fullscreen on that monitor; an index past the end, as
+    /// after a monitor is unplugged, leaves the monitor as it is. Windowed mode gives the window a title bar and
+    /// frame, so the player can move it, even one that opened borderless. The browser and offline runs ignore
+    /// requests.
     /// </summary>
     public void SetMode(WindowMode mode, WindowSize? size = null, int? monitor = null)
     {

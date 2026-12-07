@@ -64,7 +64,9 @@ internal sealed unsafe class WindowModes(OsWindow window)
                 return;
             }
 
-            var mode = request.Size is { } size ? desktop with { Size = size } : desktop;
+            // No size keeps the fullscreen size in use, as it keeps a window's, so moving to another monitor keeps it.
+            var size = request.Size ?? (display.Mode == WindowMode.Fullscreen ? bounds.Size : desktop.Size);
+            var mode = desktop with { Size = size };
             if (display.Mode == request.Mode && target == current && mode.Size == bounds.Size)
             {
                 return;

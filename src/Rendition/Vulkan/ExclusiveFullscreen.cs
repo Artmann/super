@@ -26,7 +26,7 @@ internal static unsafe partial class ExclusiveFullscreen
     /// </summary>
     public static bool AddInstanceExtension(Vk api, List<string> extensions, RendererSurface surface)
     {
-        if (!OperatingSystem.IsWindows() || surface.Kind == RendererSurfaceKind.Headless)
+        if (!OperatingSystem.IsWindows() || surface.Kind != RendererSurfaceKind.Glfw)
         {
             return false;
         }
@@ -52,7 +52,7 @@ internal static unsafe partial class ExclusiveFullscreen
 
     /// <summary>The window's handle on Windows, for finding the monitor it's on, or zero.</summary>
     public static nint Win32Window(RendererSurface surface) =>
-        OperatingSystem.IsWindows() && surface.Kind != RendererSurfaceKind.Headless
+        OperatingSystem.IsWindows() && surface.Kind == RendererSurfaceKind.Glfw
             ? new GlfwNativeWindow(Glfw.GetApi(), (WindowHandle*)surface.GlfwWindow).Win32?.Hwnd ?? 0
             : 0;
 

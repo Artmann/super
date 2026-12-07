@@ -57,11 +57,23 @@ internal sealed unsafe class VulkanSurface : GpuSurface
 
     public override bool Acquire(int frame, out ViewId image)
     {
+        // A swapchain made without the monitor after losing it is made again to ask for it, a second later.
+        if (_swapchain.ShouldRetryExclusive)
+        {
+            image = default;
+            return false;
+        }
+
         // Back in front after the player switched away, a fullscreen game takes its monitor again.
-        _swapchain.Chain.TryTakeMonitor();
+        _swapchain.TakeMonitor();
         uint index = 0;
         var acquired = _context.SwapchainApi.AcquireNextImage(
             _context.Device, _swapchain.Chain.Handle, ulong.MaxValue, _imageAvailable[frame], default, &index);
+        if (acquired == Result.ErrorFullScreenExclusiveModeLostExt)
+        {
+            _swapchain.LostMonitor();
+        }
+
         if (acquired is Result.ErrorOutOfDateKhr or Result.ErrorFullScreenExclusiveModeLostExt)
         {
             image = default;
@@ -117,9 +129,15 @@ internal sealed unsafe class VulkanSurface : GpuSurface
             PImageIndices = &image,
         };
         var presented = _context.SwapchainApi.QueuePresent(_context.Queue, &present);
-        // Losing the monitor to another window makes the swapchain again, which shows through the compositor until
-        // the game is back in front.
-        if (presented is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr or Result.ErrorFullScreenExclusiveModeLostExt)
+        // Losing the monitor to another window makes the swapchain again without it, showing through the compositor,
+        // and HeldSwapchain asks for it again a second later.
+        if (presented == Result.ErrorFullScreenExclusiveModeLostExt)
+        {
+            _swapchain.LostMonitor();
+            return false;
+        }
+
+        if (presented is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr)
         {
             return false;
         }
