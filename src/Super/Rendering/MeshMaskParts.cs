@@ -48,7 +48,8 @@ internal static class MeshMaskParts
     /// <summary>How many of a model's parts a draw shows. A null mask shows them all. Throws if the mask was made for a model with another part count.</summary>
     internal static int KeptCount(int partCount, MeshMask? mask)
     {
-        if (mask is null)
+        // A model that hasn't arrived is drawn as one with no parts, which any mask shows nothing of.
+        if (mask is null || partCount == 0)
         {
             return partCount;
         }
