@@ -60,25 +60,38 @@ internal sealed class GBufferPass : IDisposable
 
     /// <summary>
     /// Adds a surface shader. No code means the standard one. The name is the compiled file the code came from, such
-    /// as <c>terrain.frag</c>, for live shader reload to read again.
+    /// as <c>terrain.frag</c>, for live shader reload to read again. <paramref name="vertex"/> moves the vertices.
     /// </summary>
-    public SurfaceShaderHandle AddShader(byte[]? code, string? name = null)
+    public SurfaceShaderHandle AddShader(byte[]? code, string? name = null, SurfaceVertexCode? vertex = null)
     {
         var fragment = code is null ? _gbufferFragment : _gpu.CreateShader(code, ShaderStages.Fragment, name);
         bool channels = code is not null && SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
-        _pipelines.Add(_list.Make(Description(fragment, Targets, channels)));
+        var moving = default(ShaderId);
+        if (vertex is not null)
+        {
+            moving = _gpu.CreateShader(channels ? vertex.Channels : vertex.Plain, ShaderStages.Vertex,
+                SurfaceVertexNames.For(name, channels ? SurfaceVertexNames.Channels : SurfaceVertexNames.Plain));
+        }
+
+        var description = Description(fragment, Targets, channels);
+        if (vertex is not null)
+        {
+            description = description with { VertexShader = moving };
+        }
+
+        _pipelines.Add(_list.Make(description));
 
         // The same shader without its cut-outs, for materials with no holes, so hidden pixels are skipped unshaded.
         ReadOnlySpan<uint> solid = [0];
-        _solids.Add(_list.Make(Description(fragment, Targets, channels) with { Overrides = solid }));
+        _solids.Add(_list.Make(description with { Overrides = solid }));
 
         // And once more for when their depth is drawn first, to shade only the pixels that show.
-        _shown.Add(_list.Make(Description(fragment, Targets, channels) with
+        _shown.Add(_list.Make(description with
         {
             Overrides = solid,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Equal, Write: false),
         }));
-        return new SurfaceShaderHandle(_pipelines.Count - 1) { ReadsChannels = channels };
+        return new SurfaceShaderHandle(_pipelines.Count - 1) { ReadsChannels = channels, MovesVertices = vertex is not null };
     }
 
     // A G-buffer pipeline: the scene's vertices, with their channels for a shader that reads them, reversed-Z depth,

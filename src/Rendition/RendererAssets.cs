@@ -148,7 +148,9 @@ public sealed class RendererAssets
     /// The compiled file the code came from, without <c>.spv</c>, such as <c>terrain.frag</c>, when it is one in the
     /// <c>shaders</c> folder next to the program. <see cref="ReloadShaders"/> then reads it again when it changes.
     /// </param>
-    public SurfaceShaderHandle CreateSurfaceShader(byte[] spirv, string? name = null) => _materials.CreateShader(spirv, name);
+    /// <param name="vertex">A vertex part that moves the shader's vertices, for an opaque shader, or null for none.</param>
+    public SurfaceShaderHandle CreateSurfaceShader(byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null) =>
+        _materials.CreateShader(spirv, name, vertex);
 
     /// <summary>
     /// Builds every pipeline that uses one of these shaders again, from the compiled files in the <c>shaders</c>

@@ -61,12 +61,12 @@ internal sealed class DepthFirst(List<PipelineVariants> depth, List<PipelineVari
     public List<PipelineVariants> Shown { get; } = shown;
 
     /// <summary>
-    /// Whether to draw a draw's depth first: its material has no holes, whose depth only its own shader knows, and
-    /// its triangles are large enough on screen.
+    /// Whether to draw a draw's depth first: its material has no holes nor moves its vertices, which only its own
+    /// shaders know, and its triangles are large enough on screen.
     /// </summary>
     public bool Pays(in DrawItem draw, ResourceTable resources, List<PartDetail> details)
     {
-        if (SceneDraws.HasHoles(draw, resources))
+        if (SceneDraws.HasHoles(draw, resources) || resources.Materials[draw.Material].Moves)
         {
             return false;
         }
@@ -291,7 +291,7 @@ internal static unsafe class SceneDraws
         for (int i = 0; i < batches.Count; i++)
         {
             bool shown = ahead is not null && ahead[i];
-            ready.Issue(i, PipelineFor(ready.First(i), pipelines.Shaded, resources, shown ? depthFirst!.Shown : pipelines.Solids));
+            ready.Issue(i, PipelineFor(ready.First(i), pipelines, shown ? depthFirst!.Shown : pipelines.Solids));
         }
 
         if (ahead is not null)
@@ -312,7 +312,7 @@ internal static unsafe class SceneDraws
             var look = copies.Look;
             if (Belongs(look, resources.Materials[look.Material].Flags, options.Pass))
             {
-                to.Issue(PipelineFor(look, pipelines.Shaded, resources, pipelines.Solids), look, copies.Count, copies.First, Constants(look, options.Cascade));
+                to.Issue(PipelineFor(look, pipelines, pipelines.Solids), look, copies.Count, copies.First, Constants(look, options.Cascade));
             }
         }
     }
@@ -368,7 +368,7 @@ internal static unsafe class SceneDraws
                 ahead[i] = depthFirst.Pays(draw, Resources, Details);
                 if (ahead[i])
                 {
-                    Issue(i, PipelineFor(draw, depthFirst.Depth, Resources, null));
+                    Issue(i, PipelineFor(draw, new ScenePipelines(depthFirst.Depth, Resources), null));
                 }
             }
 
@@ -376,12 +376,15 @@ internal static unsafe class SceneDraws
         }
     }
 
-    private static PipelineId PipelineFor(in DrawItem draw, List<PipelineVariants> pipelines, ResourceTable resources, List<PipelineVariants>? solids)
+    // The pipeline for a draw: from `solids` when it's given and the draw has no holes, and from the shaded ones otherwise.
+    private static PipelineId PipelineFor(in DrawItem draw, in ScenePipelines pipelines, List<PipelineVariants>? solids)
     {
+        var resources = pipelines.Resources;
         var facts = resources.Materials[draw.Material];
         var flags = facts.Flags;
-        var choices = solids is not null && !HasHoles(draw, resources) ? solids : pipelines;
-        var variants = choices[choices.Count > 1 && draw.Ghost is null ? facts.Shader : 0];
+        var choices = solids is not null && !HasHoles(draw, resources) ? solids : pipelines.Shaded;
+        bool own = choices.Count > 1 && draw.Ghost is null && (!pipelines.OnlyMoving || facts.Moves);
+        var variants = choices[own ? facts.Shader : 0];
         return (flags & MaterialFlags.TwoSided) != 0 ? variants.TwoSided : variants.Culled;
     }
 
@@ -422,7 +425,7 @@ internal static unsafe class SceneDraws
     {
         ref readonly var draw = ref copies.Draws[copies.Indices[0]];
         var to = new Recorder(target, copies.Meshes) { Bound = bound };
-        var pipeline = PipelineFor(draw, pipelines.Shaded, pipelines.Resources, pipelines.Solids);
+        var pipeline = PipelineFor(draw, pipelines, pipelines.Solids);
         int first = writtenAt >= 0 ? writtenAt : copies.Instances.AddCopies(copies.Draws, copies.Indices);
         to.Issue(pipeline, draw, copies.Indices.Length, first, constants);
         bound = to.Bound;

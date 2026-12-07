@@ -282,7 +282,7 @@ public class WindTests
 
     [Theory]
     [InlineData("gbuffer_vertex.glsl")]
-    [InlineData("shadow.vert")]
+    [InlineData("shadow_vertex.glsl")]
     public void Both_vertex_shaders_sway_so_the_shadows_follow(string file)
     {
         string shader = File.ReadAllText(Path.Combine(ShaderFolder(), file));

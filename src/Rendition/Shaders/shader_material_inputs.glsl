@@ -1,4 +1,11 @@
-// Material inputs available in opaque and transparent surface shaders.
+// Material inputs available in opaque and transparent surface shaders, and in a surface shader's vertex part.
+// A vertex has no screen derivatives to pick a mip level by, so there textures are read at their finest.
+#ifdef SURFACE_VERTEX
+#define SHADER_SAMPLE(image, at) textureLod(image, at, 0.0)
+#else
+#define SHADER_SAMPLE(image, at) texture(image, at, frame.mipBias)
+#endif
+
 vec4 shaderParameter(int slot) {
     return materials[draw.material].shaderParameters[slot];
 }
@@ -8,7 +15,7 @@ vec4 shaderTexture(int slot, vec2 uv) {
 #ifdef SUPER_WEB
     return shaderTextureAt(slot, uv, frame.mipBias);
 #else
-    return texture(textures[materials[draw.material].shaderTextures[slot]], uv, frame.mipBias);
+    return SHADER_SAMPLE(textures[materials[draw.material].shaderTextures[slot]], uv);
 #endif
 }
 
@@ -18,7 +25,7 @@ vec4 shaderLayer(int slot, vec2 uv, float layer) {
 #ifdef SUPER_WEB
     return shaderArrayAt(slot, vec3(uv, layer), frame.mipBias);
 #else
-    return texture(textureArrays[materials[draw.material].shaderArrays[slot]], vec3(uv, layer), frame.mipBias);
+    return SHADER_SAMPLE(textureArrays[materials[draw.material].shaderArrays[slot]], vec3(uv, layer));
 #endif
 }
 
@@ -35,6 +42,6 @@ vec4 shaderFrameTexture(int slot, vec2 uv) {
     if (slot < 0 || slot >= 4) {
         return vec4(1.0);
     }
-    return texture(textures[nonuniformEXT(frame.shaderFrameTextures[slot])], uv, frame.mipBias);
+    return SHADER_SAMPLE(textures[nonuniformEXT(frame.shaderFrameTextures[slot])], uv);
 #endif
 }
