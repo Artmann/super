@@ -47,6 +47,7 @@ since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
 the command list `BeginFrame` hands it.
 The lists the draws are picked into, the camera's, each sun cascade's and the mirror's, are kept and grow by doubling, so a scene that gains draws each frame doesn't make them again each frame.
+Only the cascades a frame uses grow, and none while no sun casts a shadow.
 A few things still record into a Vulkan command buffer, such as FSR, the ray tracing structures and the GPU work counter.
 They ask `VulkanFrames.Native(list)` for it, which `gpu.Native(list)` shortens.
 That plays what the list holds so far into the frame's command buffer and empties the list, so the Vulkan work lands at its place in the list.

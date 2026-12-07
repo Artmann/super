@@ -29,6 +29,10 @@ internal sealed unsafe class SunShadows
         _pass = pass;
         _meshes = meshes;
         _switches = switches;
+        for (int i = 0; i < _draws.Length; i++)
+        {
+            _draws[i] = [];
+        }
     }
 
     /// <summary>
@@ -82,12 +86,6 @@ internal sealed unsafe class SunShadows
     /// </summary>
     public int Select(in FrameView view, ReadOnlySpan<DrawItem> draws, DrawBalls? measured, float meshDetailScale)
     {
-        for (int i = 0; i < _draws.Length; i++)
-        {
-            _draws[i] ??= [];
-            ReusedArrays.Grow(ref _draws[i], draws.Length * 2);
-        }
-
         Array.Clear(_counts);
         if (measured is null)
         {
@@ -97,6 +95,8 @@ internal sealed unsafe class SunShadows
         int shadowCount = 0;
         for (int cascade = 0; cascade < _cascades; cascade++)
         {
+            // Only the cascades in use grow, so a scene with fewer keeps no lists it doesn't fill.
+            ReusedArrays.Grow(ref _draws[cascade], draws.Length * 2);
             float texelsPerUnit = _pass.Resolution / (2f * ShadowCascades.CascadeRadius(view.Shadows, cascade));
             var shadow = new DetailView(
                 _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls);
