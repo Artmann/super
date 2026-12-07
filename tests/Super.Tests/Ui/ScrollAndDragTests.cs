@@ -439,6 +439,18 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_tooltip_with_no_delay_shows_at_once()
+    {
+        using var run = Run(_ => new Text("thing").Frame(100f, 100f).Background(Solid).Tooltip(new Text("tip").Frame(120f, 40f), delay: 0f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading));
+
+        MoveTo(run, new Vector2(40f, 40f));
+        run.Ticks(1);
+
+        Assert.Contains(run.ShownText, shown => shown.Text == "tip");
+    }
+
+    [Fact]
     public void A_tooltip_goes_away_on_a_press_and_stays_away()
     {
         using var run = Run(_ => Tipped(0f, 0f));

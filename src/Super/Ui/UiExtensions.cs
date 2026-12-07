@@ -116,6 +116,12 @@ public static class UiExtensions
     public static UiView Tooltip(this UiView view, UiView content) => new TooltipModifier(view, content);
 
     /// <summary>
+    /// Shows <paramref name="content"/> near the cursor once it has rested on the view for <paramref name="delay"/>
+    /// seconds; nought shows it at once, as an inventory's item does.
+    /// </summary>
+    public static UiView Tooltip(this UiView view, UiView content, float delay) => new TooltipModifier(view, content, MathF.Max(0f, delay));
+
+    /// <summary>
     /// Gives this view, and everything inside it, a theme: the colours, corners and sizes that built-in
     /// controls take. Text that had the old theme's foreground takes the new one's.
     /// </summary>
