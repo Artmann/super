@@ -305,6 +305,26 @@ So one pale button picture makes the primary, secondary and destructive buttons,
 Leave a panel null to keep its box.
 `ThemePanels.None`, the default, keeps them all.
 
+A theme's `Scrollbar` sets how scroll views draw their bar: its `Thickness`, the `MinThumb` length, its colours, and pictures for the track and thumb:
+
+```csharp
+var theme = Theme.Dark with
+{
+    Scrollbar = ThemeScrollbar.Default with
+    {
+        Thickness = 16f,
+        TrackArt = new PanelArt(content.UiImages.Image("ui/scroll-track.png"), 4f) { Scale = 2f },
+        ThumbArt = new PanelArt(content.UiImages.Image("ui/scroll-thumb.png"), 3f) { Scale = 2f },
+    },
+};
+```
+
+The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
+The bar takes at most half the view's width, so the content can still be reached.
+A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
+A `Tinted` picture takes those colours, so its thumb lights under the pointer.
+`ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
+
 Any `Image` can be drawn the same way, without a theme:
 
 ```csharp

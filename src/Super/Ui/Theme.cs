@@ -35,6 +35,9 @@ public sealed record Theme
     /// <summary>The pictures cards, popups and buttons are drawn from instead of boxes. <see cref="ThemePanels.None"/>, the default, draws boxes.</summary>
     public ThemePanels Panels { get; init; } = ThemePanels.None;
 
+    /// <summary>How scroll views draw their bar: its thickness, its colours, and pictures for its track and thumb.</summary>
+    public ThemeScrollbar Scrollbar { get; init; } = ThemeScrollbar.Default;
+
     public ControlMetrics Small { get; init; } = new(Height: 28f, Padding: 10f, FontSize: 12f, Gap: 6f);
 
     public ControlMetrics Regular { get; init; } = new(Height: 36f, Padding: 16f, FontSize: 14f, Gap: 8f);

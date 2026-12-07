@@ -132,7 +132,7 @@ Inter's kerning is in a form stb doesn't read, so with the built-in font every p
 
 `UiPointer` routes mouse events between the interface and the game.
 `UiGestures` keeps what the buttons hold and drag, `UiHover` how things under the cursor look, and `UiScrolling` moves scroll views.
-`UiScrollBar` is where a scroll view's bar and thumb are.
+`UiScrollBar` is where a scroll view's bar and thumb are, sized by the theme's `ThemeScrollbar`, which the view reads from its node's environment.
 `UiHover` shows only the nearest clickable under the cursor as hovered, so a `Pressable` round other buttons loses its hover to them.
 A `Hoverable` is shown hovered whenever the node under the cursor is at or inside it, so any number of them, nested, are hovered at once, beside the one clickable.
 A press on a `SlideModifier` starts a `SlideHold`.

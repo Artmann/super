@@ -140,6 +140,26 @@ public class DrawingTests
     }
 
     [Fact]
+    public void A_thumb_shorter_than_the_bar_is_thick_rounds_by_half_its_length()
+    {
+        var content = new VStack(Spacing: 0f);
+        for (int i = 0; i < 50; i++)
+        {
+            content.Add(Block(70f, 40f).Background(Red));
+        }
+
+        var theme = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 24f, MinThumb = 8f } };
+        var tree = new UiTree();
+        tree.Update(new ScrollView { content }.Frame(100f, 100f).Theme(theme), 800, 600);
+
+        // 100 of 2000 makes a 5 long thumb, held to 8: its ends round by 4, not by half of the 24 thick track.
+        var thumb = tree.Quads[^1];
+        Assert.Equal(new Vector2(24f, 8f), thumb.Size);
+        Assert.Equal(new Vector4(4f), thumb.Radii);
+        Assert.Equal(new Vector4(12f), tree.Quads[^2].Radii);
+    }
+
+    [Fact]
     public void Text_outside_a_clip_is_not_shown()
     {
         var content = new VStack(Spacing: 0f)
