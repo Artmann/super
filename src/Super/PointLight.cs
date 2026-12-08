@@ -28,6 +28,19 @@ public readonly record struct PointLight(Vector3 Position, Vector3 Color, float 
     /// </summary>
     public float Volumetric { get; init; } = 1f;
 
+    /// <summary>
+    /// Dims it by a drawn curve instead of the square of the distance, for a stylised light: full to a share of its
+    /// range, then eased to nothing. The color is then how bright it is right at the light, and it never gets brighter.
+    /// Left null, the light is physical. See "Drawn falloff" in docs/rendering.md.
+    /// </summary>
+    public LightFalloff? Falloff { get; init; }
+
+    /// <summary>
+    /// How far it wraps round a surface, from 0 to 1: 0 lights a surface by the angle it faces the light at, and more
+    /// lifts grazing angles, so ground lit from a low torch is lit out to the range. Opaque surfaces only.
+    /// </summary>
+    public float Wrap { get; init; }
+
     /// <summary>How a bake treats it; see "Light modes" in docs/rendering.md.</summary>
     public LightMode Mode { get; init; } = LightMode.Mixed;
 
@@ -42,5 +55,7 @@ public readonly record struct PointLight(Vector3 Position, Vector3 Color, float 
         CastsShadow = Shadows,
         Volumetric = Volumetric,
         Mode = Mode,
+        Falloff = Falloff,
+        Wrap = Wrap,
     };
 }

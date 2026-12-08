@@ -49,7 +49,7 @@ internal sealed class LightShadowTiles(
             ref readonly var view = ref tiles[tile];
             var shadow = new DetailView(
                 view.Matrix, view.Eye, view.PixelsAtOneUnit, 0f, switches.DetailError(ShadowDetailError, meshDetailScale), far: true, cull: switches.Culls);
-            int count = DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total));
+            int count = KeepCasters(_draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))));
             bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf);
             _ranges[tile] = new ShadowPass.TileDraws(total, redraw ? count : 0, redraw);
             total += _ranges[tile].Count;
@@ -61,6 +61,29 @@ internal sealed class LightShadowTiles(
         _drawCount = total;
         Counts = (drawn, tiles.Length - drawn);
         return total;
+    }
+
+    // Moves the draws whose material casts a light's shadow to the front, in order, and returns how many there are.
+    private int KeepCasters(Span<DrawItem> selected)
+    {
+        int kept = 0;
+        for (int i = 0; i < selected.Length; i++)
+        {
+            if ((casters.Materials[selected[i].Material].Flags & MaterialFlags.NoLightShadows) != 0)
+            {
+                continue;
+            }
+
+            // Until a draw is dropped every draw is already where it belongs.
+            if (kept != i)
+            {
+                selected[kept] = selected[i];
+            }
+
+            kept++;
+        }
+
+        return kept;
     }
 
     /// <summary>

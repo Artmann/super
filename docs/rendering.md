@@ -392,6 +392,7 @@ view.Lights.Spot(lantern.Id, new SpotLight(lantern.Position, -Vector3.UnitY, new
 
 The colour is how bright the light is a metre away.
 It dims with the square of the distance and fades smoothly to nothing at its range, so a small range is cheaper and keeps a candle's light on its own table.
+A light can dim by a [drawn falloff](#drawn-falloff) instead.
 A spot light is full inside its inner angle and fades out by its outer one.
 Both angles are in radians from the light's direction, and the outer one must be under a right angle.
 
@@ -403,6 +404,55 @@ A bigger radius also gives softer shadows.
 
 ![A torch on a pillar with the default radius of 0.1 and with 0.5](media/torch-radius.webp)
 
+#### Drawn falloff
+
+A physical light is far brighter beside it than across the room, which suits a realistic scene and fights a drawn one, such as a top-down game where a torch should light an even disc.
+`Falloff` dims a light by a curve you choose instead of the square of the distance:
+
+```csharp
+view.Lights.Point(torch.Id, new PointLight(torch.Flame, new Vector3(2.6f, 1.7f, 0.6f), 10f)
+{
+    Falloff = new LightFalloff(FadeStart: 0.02f, Curve: 0.6f),
+    Wrap = 0.5f,
+});
+```
+
+The light is full from its centre to `FadeStart`, a share of its range from 0 to 0.99, and eases to nothing at the range.
+The default of 0.85 is a disc with a sharp edge, and a low value fades across the whole range.
+`Curve` is a power on the result: under 1 lifts the dim tail, so the light reads as reaching its range, and over 1 gathers it round the middle.
+`Core`, 0 by default, also divides it by 1 + `Core` × (distance / range)², for a hot middle with a long, dim tail.
+The colour is then how bright the light is right at it, not a metre away, and no surface gets brighter than that.
+A white light of colour π shows a surface facing it in its base colour.
+
+`Wrap`, from 0 to 1, lifts the light on surfaces that face it at a grazing angle.
+At 0 a floor lit from a low torch is dim a few steps away, because the light skims it; at 1 only a surface facing straight away is dark.
+It works with or without a drawn falloff, and changes the diffuse light of opaque surfaces only: highlights, toon surfaces, glass and particles are lit as before.
+
+#### Light limit
+
+`view.Lights.Response.Limit(most)` limits how much light an opaque surface shows in a frame, so torches that overlap, or one against a wall, don't burn the surface out:
+
+```csharp
+view.Lights.Response.Limit(1.2f);                 // at most 1.2 times a surface's base colour
+view.Lights.Response.FadeInDaylight(0.25f, 1f);   // torches fade out where the sun and sky already light the ground
+```
+
+The limit counts the suns, the sky's soft light and the point and spot lights together, in times the surface's base colour under a white light straight on, so 1 shows the colour as painted.
+Light under the knee, 0.6 of the most unless you pass another, is left alone.
+Above it the light bends towards the most without reaching it, so a brighter spot still shows as brighter, and it keeps its colour.
+Reflections, glow and a toon rim aren't limited.
+
+`view.Lights.Response.FadeInDaylight(start, end)` fades point and spot lights out on surfaces the suns and the sky already light, counted the same way and before ambient occlusion.
+The lights are full where that light is under `start` and gone where it is over `end`, so a torch tuned for a cave doesn't tint a sunlit field, and still lights the shade beside it.
+
+Both last one frame, as the lights do, and without the calls nothing is limited or faded.
+
+Not yet:
+
+- A [bake](#baked-lighting) dims every light by the square of the distance and without wrap, whatever its `Falloff` and `Wrap`.
+- The limit and the daylight fade don't reach glass, particles or the halo in [fog](#fog).
+- The limit and the daylight fade have no component: a world sets them with the view calls.
+
 Lights cast soft shadows unless you set `Shadows = false`.
 Shadows are what cost the most, so turn them off on small lights, such as rows of candles.
 A point light's shadow costs six times as much as a spot light's.
@@ -410,6 +460,10 @@ All lights share one shadow atlas, and a light that's bigger on screen gets a sh
 When the atlas is full, the lights smallest on screen lose their shadows.
 A light's shadow is only redrawn when the light, or something in its reach, moves or changes shape, so a flickering torch in a still room costs little.
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
+
+A surface with `SurfaceFeatures.NoLightShadows` casts no shadow from point and spot lights, and still casts the sun's.
+Use it for flat cards such as sprites, which a light beside them would turn into a long wedge of shadow.
+Baked lights still count it as a caster.
 
 A frame can have up to 1,024 lights, and one more throws.
 Each part of the screen only works through the lights that reach it, so hundreds of small lights are fine.
@@ -2797,6 +2851,18 @@ Unset texture slots read white.
 | `parallaxUv(slot, uv, depth)` | The height-map depth trick, with a shader texture as the height map |
 | `blendNormals(base, detail)` | Lays one tangent-space normal over another |
 | `normalFrom(texel)` | Turns a cooked normal map texel into a normal |
+| `lightSurfaceAt(position)` | Lights the pixel as if it were at another place in the world |
+
+`lightSurfaceAt(position)`, called before `writeSurface`, moves where the suns and the point and spot lights reach the pixel and where their shadows are looked up.
+Pixels given the same place get the same light and the same shadow, so snapping the place to a grid lights a surface in blocks:
+
+```glsl
+vec3 block = (floor(inPosition * 16.0) + 0.5) / 16.0;   // sixteen blocks a metre
+lightSurfaceAt(vec3(block.x, inPosition.y, block.z));   // a floor: keep the place on it
+```
+
+Keep the place on the surface, or it shadows itself.
+The sky's light, reflections, ambient occlusion and fog stay the pixel's own, and a lightmapped surface is lit where it is.
 
 A cooked normal map holds only red and green, so its blue is 0.
 Always use `normalFrom(texel)` rather than `texel.xyz * 2.0 - 1.0`, which gives normals pointing into the surface and leaves it dark.

@@ -101,6 +101,27 @@ internal struct GpuLocalLight
     public Vector4 Fade;
 
     /// <summary>
+    /// x: the exponent of a drawn falloff, or 0 to dim by the square of the distance; y: where that falloff starts to
+    /// fade, as a share of the range; z: its core; w: how far the light wraps round a surface, 0 to 1.
+    /// <see cref="FalloffOf"/> makes it.
+    /// </summary>
+    public Vector4 Falloff;
+
+    /// <summary><see cref="Falloff"/> for a light: all zero for a physical light that doesn't wrap.</summary>
+    public static Vector4 FalloffOf(in LocalLight light)
+    {
+        float wrap = float.IsFinite(light.Wrap) ? Math.Clamp(light.Wrap, 0f, 1f) : 0f;
+        if (light.Falloff is not { } falloff || !(falloff.Curve > 0f) || !float.IsFinite(falloff.Curve))
+        {
+            return new Vector4(0f, 0f, 0f, wrap);
+        }
+
+        float start = float.IsFinite(falloff.FadeStart) ? Math.Clamp(falloff.FadeStart, 0f, LightFalloff.MostFadeStart) : 0f;
+        float core = float.IsFinite(falloff.Core) ? MathF.Max(falloff.Core, 0f) : 0f;
+        return new Vector4(falloff.Curve, start, core, wrap);
+    }
+
+    /// <summary>
     /// Packs whether a light casts a shadow and its channel of the baked shadow mask, -1 for none, into
     /// <see cref="Fade"/>'s w. localCastsShadow and localMaskChannel in Shaders/light_data.glsl read it back.
     /// </summary>

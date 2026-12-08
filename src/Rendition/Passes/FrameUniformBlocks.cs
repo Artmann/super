@@ -400,6 +400,9 @@ internal struct FrameSurfaceBlock
     public FrameMirrorBlock Mirror;
     public ShaderFrameValues ShaderValues;
     public ShaderFrameTextureIndices ShaderTextures;
+
+    /// <summary>The frame's light limit and daylight fade, as <see cref="LightResponse.Pack"/> makes them.</summary>
+    public Vector4 LightResponse;
 }
 
 [System.Runtime.CompilerServices.InlineArray(FrameShaderInputs.MaxValues)]

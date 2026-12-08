@@ -206,18 +206,20 @@ const float FOLIAGE_SCATTER = 0.6;
 // The light a surface sends to the eye from a light arriving along l, for each unit of
 // the light's brightness, kept as diffuse and specular so subsurface materials can blur
 // the diffuse: a glossy highlight, the diffuse colour beneath, the coat over both, and
-// what shines through thin parts from behind. False when none of it arrives.
-bool shade(Surface s, vec3 l, out vec3 diffuseLit, out vec3 specularLit) {
+// what shines through thin parts from behind. False when none of it arrives. A light that wraps (wrap above 0, see
+// wrappedAngle in light_data.glsl) lifts the diffuse colour's angle alone, so its highlight stays where it was.
+bool shade(Surface s, vec3 l, float wrap, out vec3 diffuseLit, out vec3 specularLit) {
     diffuseLit = vec3(0.0);
     specularLit = vec3(0.0);
     float facing = dot(s.n, l);
     float nDotL = max(facing, 0.0);
+    float diffuseAngle = wrappedAngle(facing, wrap);
 
     // Leaves lit from behind glow with their own colour, and foliage the more so the nearer the light is behind it, as
     // light through a thin blade mostly keeps going the way it was.
     float transmitted = s.translucency * max(-facing, 0.0);
     transmitted += s.scatter * FOLIAGE_SCATTER * pow(max(dot(-s.v, l), 0.0), FOLIAGE_SCATTER_POWER);
-    if (nDotL == 0.0 && transmitted == 0.0) {
+    if (diffuseAngle == 0.0 && transmitted == 0.0) {
         return false;
     }
 
@@ -226,7 +228,7 @@ bool shade(Surface s, vec3 l, out vec3 diffuseLit, out vec3 specularLit) {
     vec3 specular = distributionGgx(max(dot(s.n, h), 0.0), s.alpha) * visibilitySmithGgx(s.nDotV, nDotL, s.alpha) * f * s.multiscatter;
     vec3 diffuse = (1.0 - f) * (1.0 - s.metallic) * s.baseColor / PI;
 
-    diffuseLit = diffuse * nDotL;
+    diffuseLit = diffuse * diffuseAngle;
     specularLit = specular * nDotL;
     if (s.clearcoat > 0.0) {
         float coatAlpha = CLEARCOAT_ROUGHNESS * CLEARCOAT_ROUGHNESS;
@@ -344,7 +346,7 @@ float cascadeMargin(int c, vec3 position, float inset) {
 // when none does. Near the edge of its map a point hands over to the next cascade, more
 // often the nearer it is, so the line where the sharpness changes melts into noise that
 // anti-aliasing smooths. In the last map, edge says how far into that band it is.
-int shadowCascade(vec3 position, float inset, out float edge) {
+int shadowCascade(vec3 position, float inset, vec2 noiseAt, out float edge) {
     edge = 0.0;
     float band = frame.shadowFade.z;
     for (int c = 0; c < frame.shadowCascades; c++) {
@@ -359,7 +361,7 @@ int shadowCascade(vec3 position, float inset, out float edge) {
             return c;
         }
 
-        bool next = handOver > 0.0 && frameNoise(gl_FragCoord.xy + 37.0, frame.frameNumber) < handOver
+        bool next = handOver > 0.0 && frameNoise(noiseAt + 37.0, frame.frameNumber) < handOver
             && cascadeMargin(c + 1, position, inset) > 0.0;
         return next ? c + 1 : c;
     }
@@ -377,13 +379,13 @@ float shadowFadeOut(vec3 position, float edge) {
 
 // Soft shadow that is sharp where an object touches the surface and blurs with
 // distance, like a real studio light. Returns 1 for fully lit.
-float shadowVisibility(vec3 position, vec3 n, vec3 l) {
+float shadowVisibility(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
     float lightAngle = frame.parameters.z;
     float nDotL = clamp(dot(n, l), 0.05, 1.0);
     float texel = 1.0 / float(textureSize(shadowDepthTexture, 0).x);
 
     float edge;
-    int cascade = shadowCascade(position, 2.0 * texel, edge);
+    int cascade = shadowCascade(position, 2.0 * texel, noiseAt, edge);
     if (cascade < 0) {
         return 1.0;
     }
@@ -407,7 +409,7 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l) {
     float depthScale = frame.shadowDepthScales[cascade];
     float slope = min(sqrt(1.0 - nDotL * nDotL) / nDotL, 2.0);
     float layer = float(cascade);
-    float rotation = frameNoise(gl_FragCoord.xy, frame.frameNumber) * 2.0 * PI;
+    float rotation = frameNoise(noiseAt, frame.frameNumber) * 2.0 * PI;
     float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
 
     // Reversed-Z: blockers sit nearer the light, which means a larger depth.
@@ -447,7 +449,7 @@ vec3 sampleReflection(vec3 position, vec3 direction, float lod) {
 // across it, not something touching, so it doesn't count. Hits near the ray's end fade, as
 // does the whole effect towards the edge of the first cascade, past which it isn't drawn.
 // Returns 1 for fully lit.
-float contactShadow(vec3 position, vec3 n, vec3 l) {
+float contactShadow(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
     float reach = frame.shadowFade.w;
     if (reach <= 0.0) {
         return 1.0;
@@ -461,7 +463,7 @@ float contactShadow(vec3 position, vec3 n, vec3 l) {
     }
 
     float stepLength = reach / float(CONTACT_STEPS);
-    float noise = frameNoise(gl_FragCoord.xy + 71.0, frame.frameNumber);
+    float noise = frameNoise(noiseAt + 71.0, frame.frameNumber);
     vec3 start = position + n * 0.005;
     for (int i = 0; i < CONTACT_STEPS; i++) {
         float travelled = (float(i) + noise) * stepLength;
@@ -824,6 +826,16 @@ void main() {
     vec4 baked = texture(bakedTexture, inUv);
     float bakedWeight = baked.a;
     bool lightmapped = bakedWeight > 0.0;
+    // A surface that isn't lightmapped may ask to be lit somewhere else (lightSurfaceAt in surface.glsl), and its baked
+    // channel then holds how far off that is. The suns and the lights reach it there and are shadowed there, with the
+    // shadow filters' noise taken from there too. The soft light, reflections, fog and the cluster's lights stay the
+    // pixel's own.
+    vec3 litPosition = position;
+    vec2 noiseAt = gl_FragCoord.xy;
+    if (!lightmapped && baked.rgb != vec3(0.0)) {
+        litPosition += baked.rgb;
+        noiseAt = sharedShadowNoise(litPosition);
+    }
     vec4 shadowMask = lightmapped ? textureLod(shadowMaskTexture, inUv, 0.0) : vec4(1.0);
     float diffuseAo = ao;
     vec3 softDiffuse;
@@ -878,6 +890,16 @@ void main() {
         color += toonRim(materials[materialIndex], nDotV);
     }
 
+    // The frame's light limit and its fade of local lights, both off unless the frame asks. They count light as times
+    // the base colour it shows on a white light straight on: daylight is the suns and the sky before occlusion, which
+    // the fade reads, and arrived is everything that lights the surface, which the limit reads. Reflections, glow and
+    // a toon rim aren't light falling on the surface, so the limit leaves them as they are. A light added to the
+    // colour below has to be added to these too.
+    bool limited = frame.lightResponse.x > 0.0;
+    bool fading = frame.lightResponse.w > 0.0;
+    vec3 unlimited = color - environmentDiffuse;
+    vec3 suns = vec3(0.0);
+
     // Subsurface materials keep the diffuse light of every light apart, for the blur.
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
         foliage ? translucency : 0.0);
@@ -885,7 +907,7 @@ void main() {
         vec3 l = frame.lights[i].direction.xyz;
         vec3 diffuseLit;
         vec3 specularLit;
-        if (!shade(surface, l, diffuseLit, specularLit)) {
+        if (!shade(surface, l, 0.0, diffuseLit, specularLit)) {
             continue;
         }
 
@@ -896,22 +918,27 @@ void main() {
         float visibility = screenAo;
         if (frame.lights[i].direction.w > 0.5) {
             // Where the shadow map already blocks all the light, a contact shadow can take nothing more away.
-            visibility = shadowVisibility(position, lightSide, l);
+            visibility = shadowVisibility(litPosition, lightSide, l, noiseAt);
             if (visibility > 0.0 && !foliage) {
-                visibility *= contactShadow(position, lightSide, l);
+                visibility *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
         }
         visibility = maskedVisibility(bakedWeight, shadowMask, frame.lights[i].radiance.w, frame.lights[i].direction.w > 0.5, visibility);
         if (frame.lights[i].direction.w > 0.5 || (lightmapped && frame.lights[i].radiance.w >= 0.0)) {
             visibility = mix(1.0, visibility, frame.shadowSettings.x);
         }
+        float unblocked = visibility;
         // A toon surface's bands take the shadow in with the angle, so a shadow's edge is a band's edge too.
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);
             visibility = 1.0;
         }
 
-        vec3 reaching = sunlightReaching(position, l, i) * visibility;
+        vec3 sun = sunlightReaching(litPosition, l, i);
+        vec3 reaching = sun * visibility;
+        if (limited || fading) {
+            suns += sun * (unblocked * max(dot(n, l), 0.0) / PI);
+        }
         if (subsurface) {
             scattered += diffuseLit * reaching;
             color += specularLit * reaching;
@@ -921,38 +948,65 @@ void main() {
     }
 
     // Point and spot lights, only those listed for this pixel's cluster. Those without a
-    // shadow are blocked by nearby surfaces only, as suns without one are.
+    // shadow are blocked by nearby surfaces only, as suns without one are. Where daylight has faded them out
+    // altogether, none is worked out.
+    vec3 daylight = softDiffuse + suns;
+    vec3 arrived = softDiffuse * diffuseAo + suns;
+    float localFade = 1.0;
+    if (fading) {
+        localFade = 1.0 - smoothstep(frame.lightResponse.z, frame.lightResponse.w, max(daylight.r, max(daylight.g, daylight.b)));
+    }
+
     uint cluster = clusterAt(gl_FragCoord.xy, position);
-    uint localCount = clusterLightCount(cluster);
+    uint localCount = localFade > 0.0 ? clusterLightCount(cluster) : 0u;
     for (uint i = 0; i < localCount; i++) {
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;
-        float reaching = localLightReaching(light, position, l);
+        float reaching = localLightReaching(light, litPosition, l);
         if (reaching <= 0.0) {
             continue;
         }
 
         vec3 diffuseLit;
         vec3 specularLit;
-        if (!shade(surface, l, diffuseLit, specularLit)) {
+        float wrap = light.falloff.w;
+        if (!shade(surface, l, wrap, diffuseLit, specularLit)) {
             continue;
         }
 
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
         bool shadowed = light.radianceShadow.w >= 0.0;
-        float visibility = shadowed ? localShadow(light, position, lightSide, l) : screenAo;
+        float visibility = shadowed ? localShadow(light, litPosition, lightSide, l, noiseAt) : screenAo;
         visibility = maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), shadowed, visibility);
+        vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
+        if (limited) {
+            arrived += radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);
+        }
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);
             visibility = 1.0;
         }
 
-        vec3 arriving = light.radianceShadow.rgb * reaching * visibility;
+        vec3 arriving = radiance * visibility;
         if (subsurface) {
             scattered += diffuseLit * arriving;
             color += specularLit * arriving;
         } else {
             color += (diffuseLit + specularLit) * arriving;
+        }
+    }
+
+    // The light limit: under its knee the light is left alone, and above it bends towards the most, keeping its colour.
+    if (limited) {
+        float most = frame.lightResponse.x;
+        float knee = most * frame.lightResponse.y;
+        float brightest = max(arrived.r, max(arrived.g, arrived.b));
+        if (brightest > knee) {
+            float room = most - knee;
+            float over = brightest - knee;
+            float kept = (knee + room * over / (over + room)) / brightest;
+            color = unlimited + (color - unlimited) * kept;
+            scattered *= kept;
         }
     }
 

@@ -129,7 +129,7 @@ G-buffer layout:
 | 1 | `R16G16B16A16_SFLOAT` | octahedral normal (xy), roughness, the material's occlusion (or `WATER_SIDE` for puddle water); see [Occlusion maps](surfaces.md#occlusion-maps) |
 | 2 | `R16G16B16A16_SFLOAT` | emissive colour, clearcoat (or minus the translucency, for foliage, or 2 plus the material index, for subsurface) |
 | 3 | `R16G16_SFLOAT` | motion since last frame, in scene pixels; see "Motion vectors" |
-| 4 | `R16G16B16A16_SFLOAT` | baked diffuse light over pi, turned by the normal, and in alpha how much the lightmap counts: 1 for a lightmapped pixel, less in a chunk's edge band; cleared to 0. See [Drawing a bake](bakes.md#drawing-a-bake) and "Edge bands" |
+| 4 | `R16G16B16A16_SFLOAT` | baked diffuse light over pi, turned by the normal, and in alpha how much the lightmap counts: 1 for a lightmapped pixel, less in a chunk's edge band; cleared to 0. With alpha 0, rgb is how far from the pixel the surface asks to be lit, in world metres (`lightSurfaceAt`), 0 for where it is. See [Drawing a bake](bakes.md#drawing-a-bake) and "Edge bands" |
 | 5 | `R8G8B8A8_UNORM` | the baked shadow mask, a channel per Mixed light; cleared to 1, read by the lighting for Mixed lights on lightmapped pixels |
 | depth | `D32_SFLOAT` | reversed-Z, position is reconstructed from it |
 
@@ -495,14 +495,32 @@ reaches (no nearer than the camera's near plane) to the furthest, or evenly for 
 orthographic camera. One thread per cluster tests every light's sphere against a sphere
 round the cluster's box, and a spot's cone too, and writes up to 256 indices, 16 bits
 each, after a count and two words of reflection probe bits per cluster. The lighting pass,
-glass and particles read only their pixel's cluster. Each light is a 64-byte
+glass and particles read only their pixel's cluster. Each light is an 80-byte
 `GpuLocalLight`: position and range, radiance and its first shadow tile, direction and
 the cosine of the outer angle (-2 for a point light), and the fade's scale, the
 light's radius, its volumetric strength, and in one float whether it casts a shadow, tile or not,
-and its [shadow mask](bakes.md#drawing-a-bake) channel (-1 for none). A light reaches a point as `(1 + r²) / (d² + r²)` times its windowed
+and its [shadow mask](bakes.md#drawing-a-bake) channel (-1 for none), and last its drawn falloff and wrap. A light reaches a point as `(1 + r²) / (d² + r²)` times its windowed
 falloff: plain inverse square far away, 1 at a metre whatever the radius, and no more
 than about `1 / r²` close up, so a torch on a wall lights the room without blowing the
 wall out.
+
+A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `light_data.glsl` is its exponent, and 0 there means the physical falloff, so a light that sets nothing takes the path above unchanged.
+`localLightReaching()` holds both, so the lighting pass, glass, particles, the probes and the volumetric fog agree; the baker has its own copy of the physical one and doesn't read the curve.
+`Wrap` is `falloff.w`, and only `lighting.frag` reads it: `shade()` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
+
+The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
+At the end, so no other offset moved.
+`lighting.frag` adds up the light that falls on the pixel, counted in times the base colour it shows: the soft light, each sun and each local light over π.
+The fade reads the suns and the soft light before occlusion, ahead of the local lights' loop, and scales every local light by it.
+The limit reads the whole sum after the loops and scales what the lights and the soft light added to the colour, leaving the reflections, glow and toon rim, which it takes from the colour first.
+With both off no sum is kept and the colour is added up exactly as before.
+Where the fade is complete the local lights' loop is skipped.
+
+A surface shader's `lightSurfaceAt(position)` writes the offset to that place into the baked target's rgb, which is free on a pixel that isn't lightmapped.
+`lighting.frag` adds it to the pixel's position for the suns' and the local lights' falloff and shadows only; everything else reads the pixel's own position.
+The shadow filters turn by noise, so pixels lit at one place take their noise from that place (`sharedShadowNoise`) and get one shadow between them.
+
+A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 
 Shadows share one 4096 x 4096 depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of

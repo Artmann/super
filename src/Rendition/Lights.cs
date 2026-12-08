@@ -32,6 +32,70 @@ public struct DirectionalLight
 }
 
 /// <summary>
+/// A way for a point or spot light to dim with distance that is drawn, not physical, for <see cref="LocalLight.Falloff"/>.
+/// The light is full from its centre to <paramref name="FadeStart"/>, a share of its range from 0 up to 0.99, and from
+/// there eases to nothing at the range. <paramref name="Core"/>, 0 or more, also divides it by 1 + Core × (distance /
+/// range)², for a brighter middle and a longer, dimmer tail. The result is raised to <paramref name="Curve"/>, more
+/// than 0: under 1 lifts the tail, so the light reads as reaching its range, and over 1 gathers it round the middle.
+/// The light is never brighter than its radiance, however near a surface is.
+/// </summary>
+public readonly record struct LightFalloff(float FadeStart = LightFalloff.DefaultFadeStart, float Curve = 1f, float Core = 0f)
+{
+    public const float DefaultFadeStart = 0.85f;
+
+    /// <summary>The most a fade start can be, so the fade has some of the range to happen in.</summary>
+    public const float MostFadeStart = 0.99f;
+
+    /// <summary>Full to 0.85 of the range, then an even fade.</summary>
+    public LightFalloff() : this(DefaultFadeStart, 1f, 0f)
+    {
+    }
+}
+
+/// <summary>
+/// The most light a surface shows, for <see cref="LightResponse.Limit"/>, so lights that overlap or sit close to a
+/// wall don't burn it out. <paramref name="Most"/> counts in times the surface's base colour, with a white light
+/// straight on: 1 shows the colour as painted. Light under <paramref name="Knee"/>, a share of the most from 0 to 1,
+/// is left alone, and above it the light bends towards the most without reaching it, so brighter still shows as
+/// brighter. A knee of 1 cuts off hard. 0 or less for the most means no limit.
+/// </summary>
+public readonly record struct LightLimit(float Most, float Knee = LightLimit.DefaultKnee)
+{
+    public const float DefaultKnee = 0.6f;
+}
+
+/// <summary>
+/// Fades point and spot lights out where the suns and the sky already light a surface, for
+/// <see cref="LightResponse.Fade"/>, so a torch tuned for the dark doesn't tint sunlit ground. Both count as
+/// <see cref="LightLimit.Most"/> does: the lights are full where that light is under <paramref name="Start"/> and gone
+/// where it is over <paramref name="End"/>. An end of 0 or less means no fade.
+/// </summary>
+public readonly record struct LocalLightFade(float Start, float End);
+
+/// <summary>
+/// How a frame's opaque surfaces answer to light, for <see cref="PictureSettings.LightResponse"/>: the most they show,
+/// and how point and spot lights fade in daylight. Left as it is, there is no limit and no fade.
+/// </summary>
+public readonly record struct LightResponse(LightLimit Limit, LocalLightFade Fade)
+{
+    /// <summary>
+    /// As the shaders read it. x: the most light, 0 for no limit; y: the share of it where the limit starts to bend;
+    /// z, w: the sun and sky light at which point and spot lights start to fade and are gone, w 0 for no fade. Either
+    /// is left out when it isn't a usable number.
+    /// </summary>
+    internal Vector4 Pack()
+    {
+        bool limited = Limit.Most > 0f && float.IsFinite(Limit.Most);
+        bool fading = Fade.End > 0f && float.IsFinite(Fade.End) && Fade.Start >= 0f && Fade.Start < Fade.End;
+        return new Vector4(
+            limited ? Limit.Most : 0f,
+            limited ? Math.Clamp(Limit.Knee, 0f, 1f) : 0f,
+            fading ? Fade.Start : 0f,
+            fading ? Fade.End : 0f);
+    }
+}
+
+/// <summary>
 /// A light at a point, such as a torch, a lamp or a candle, that dims with distance and
 /// ends at its range. Given a cone it's a spot, shining one way only. Any number can light
 /// a frame, up to <see cref="MaxPerFrame"/>; see "Point and spot lights" in docs/rendering.md.
@@ -68,6 +132,20 @@ public struct LocalLight
     /// casts softer shadows. 0 means <see cref="DefaultRadius"/>.
     /// </summary>
     public float Radius;
+
+    /// <summary>
+    /// Dims the light by a drawn curve instead of the square of the distance; see <see cref="LightFalloff"/>.
+    /// <see cref="Radiance"/> is then what falls on a surface right at the light, not a metre away. Left null, the
+    /// light is physical. A bake dims every light by the square of the distance.
+    /// </summary>
+    public LightFalloff? Falloff;
+
+    /// <summary>
+    /// How far the light wraps round a surface, from 0 to 1. At 0 a surface is lit by the angle it faces the light at,
+    /// which leaves ground lit from a low light dim; more lifts those grazing angles, and at 1 only a surface facing
+    /// straight away is dark. It changes the diffuse light of opaque surfaces only, not toon ones.
+    /// </summary>
+    public float Wrap;
 
     /// <summary>For a spot, the unit vector it shines along. Ignored for a point light.</summary>
     public Vector3 Direction;

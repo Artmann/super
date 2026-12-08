@@ -16,7 +16,8 @@ public class LocalLightTests
     [Fact]
     public void The_gpu_lights_and_tiles_match_light_data_glsl()
     {
-        Assert.Equal(64, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(80, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(64, (int)Marshal.OffsetOf<GpuLocalLight>(nameof(GpuLocalLight.Falloff)));
         Assert.Equal(96, Marshal.SizeOf<GpuShadowTile>());
         Assert.Equal(64, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Rect)));
         Assert.Equal(80, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Depth)));
@@ -359,6 +360,72 @@ public class LocalLightTests
 
         view.Begin(0f);
         Assert.Equal(0, view.Lights.DrawnLights.Length);
+    }
+
+    [Fact]
+    public void A_light_left_alone_is_physical_and_a_drawn_falloff_and_wrap_reach_the_shaders()
+    {
+        var (_, plain, _) = Prepare([Point(1, new Vector3(0f, 0f, -5f), 2f)]);
+        Assert.Equal(Vector4.Zero, plain[0].Falloff);
+
+        var (_, drawn, _) = Prepare(
+        [
+            Point(1, new Vector3(0f, 0f, -5f), 2f) with { Falloff = new LightFalloff(0.02f, 0.6f, 3f), Wrap = 0.5f },
+            Point(2, new Vector3(0f, 0f, -5f), 2f) with { Falloff = new LightFalloff() },
+        ]);
+        Assert.Equal(new Vector4(0.6f, 0.02f, 3f, 0.5f), drawn[0].Falloff);
+        Assert.Equal(new Vector4(1f, LightFalloff.DefaultFadeStart, 0f, 0f), drawn[1].Falloff);
+    }
+
+    [Fact]
+    public void A_frame_has_no_light_limit_or_daylight_fade_until_it_asks()
+    {
+        Assert.Equal(Vector4.Zero, default(LightResponse).Pack());
+        Assert.Equal(new Vector4(1.2f, 0.6f, 0f, 0f), new LightResponse(new LightLimit(1.2f), default).Pack());
+        Assert.Equal(new Vector4(0f, 0f, 0.25f, 1f), new LightResponse(default, new LocalLightFade(0.25f, 1f)).Pack());
+        Assert.Equal(Vector4.Zero, new LightResponse(new LightLimit(float.NaN), new LocalLightFade(1f, 1f)).Pack());
+
+        var view = new View();
+        view.Begin(0f);
+        view.Lights.Response.Limit(1.2f);
+        view.Lights.Response.FadeInDaylight(0.25f, 1f);
+        Assert.Equal(new LightResponse(new LightLimit(1.2f, 0.6f), new LocalLightFade(0.25f, 1f)), view.Lights.Response.Value);
+
+        view.Begin(0f);
+        Assert.Equal(default, view.Lights.Response.Value);
+    }
+
+    [Fact]
+    public void A_falloff_wrap_limit_or_fade_that_cant_be_is_explained()
+    {
+        var view = new View();
+        view.Begin(0f);
+        var light = new PointLight(Vector3.Zero, Vector3.One, 2f);
+
+        Assert.Contains(
+            "A light's wrap must be from 0 to 1.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Point(1, light with { Wrap = 1.5f })).Message);
+        Assert.Contains(
+            "A light falloff's fade start must be from 0 to 0.99 of the range.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Point(1, light with { Falloff = new LightFalloff(1f) })).Message);
+        Assert.Contains(
+            "A light falloff's curve must be more than 0.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Point(1, light with { Falloff = new LightFalloff(Curve: 0f) })).Message);
+        Assert.Contains(
+            "A light falloff's core must be 0 or more.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Point(1, light with { Falloff = new LightFalloff(Core: -1f) })).Message);
+        Assert.Contains(
+            "The light limit must be more than 0 times a surface's base color.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Response.Limit(0f)).Message);
+        Assert.Contains(
+            "The light limit's knee must be from 0 to 1.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Response.Limit(1f, 2f)).Message);
+        Assert.Contains(
+            "The fade's end must be more than its start.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Response.FadeInDaylight(0.5f, 0.5f)).Message);
+        Assert.Contains(
+            "The fade's start must be 0 or more.",
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Response.FadeInDaylight(-1f, 0.5f)).Message);
     }
 
     [Fact]
