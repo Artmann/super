@@ -26,7 +26,8 @@ public readonly record struct Shadows(
 /// </summary>
 public readonly record struct AmbientOcclusion(
     float Radius = OcclusionSettings.DefaultRadius,
-    float Strength = OcclusionSettings.DefaultStrength);
+    float Strength = OcclusionSettings.DefaultStrength,
+    float Direct = 0f);
 
 /// <summary>The look of the finished picture, as a component, for <see cref="ViewEffects.Finish"/>. The newest entity with one wins.</summary>
 public readonly record struct Finish(PostSettings Settings);

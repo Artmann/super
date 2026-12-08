@@ -93,12 +93,11 @@ public class FrameSettingsTests
     [Fact]
     public void Ambient_occlusion_sets_the_frames_occlusion()
     {
-        _world.Spawn(new AmbientOcclusion(Radius: 2f, Strength: 0.25f));
+        _world.Spawn(new AmbientOcclusion(Radius: 2f, Strength: 0.25f, Direct: 0.5f));
 
         Describe();
 
-        Assert.Equal(2f, _view.Indirect.Occlusion.Radius);
-        Assert.Equal(0.25f, _view.Indirect.Occlusion.Strength);
+        Assert.Equal(new OcclusionSettings(2f, 0.25f, 0.5f), _view.Indirect.Occlusion);
     }
 
     [Fact]

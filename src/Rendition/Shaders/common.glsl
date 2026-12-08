@@ -26,7 +26,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 shadowRadii;        // The radius each cascade covers, in metres.
     vec4 shadowFade;         // x, y: distance where shadows start fading and are gone; z: the hand-over band; w: contact shadow length in metres, 0 for none
     vec4 shadowDepthScales;  // depth units per unit across each cascade's map, below 1 when it reaches further sunward
-    vec4 shadowSettings;     // x: sun shadow strength
+    vec4 shadowSettings;     // x: sun shadow strength; y: how much of the ambient occlusion lights that cast shadows take, 0 to 1
     vec4 clusters;           // x, y: nearest and furthest depth a local light reaches; z: 1 for even slices
     vec4 screen;             // xy: the render targets' size in pixels
     vec4 occlusion;          // x: how far ambient occlusion looks, in metres; y: its strength, 0 to 1; z: the screen bounce's strength, 0 when off; w: how far it looks, in metres

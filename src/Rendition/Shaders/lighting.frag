@@ -723,6 +723,9 @@ void main() {
         screenAo = 1.0;
     }
     float ao = min(normalRoughnessAo.w, 1.0) * screenAo;
+    // What the screen's occlusion leaves of the light from a sun or a light that casts a shadow. Its shadow already
+    // says what blocks it, so by default all of it.
+    float directAo = mix(1.0, screenAo, frame.shadowSettings.y);
 
     // A point in a crease sees the sky through the opening, so its soft light comes from
     // along the bent normal. The bent normal is blurred, so the more open the point, the more
@@ -930,7 +933,11 @@ void main() {
         if (frame.lights[i].direction.w > 0.5 || (lightmapped && frame.lights[i].radiance.w >= 0.0)) {
             visibility = mix(1.0, visibility, frame.shadowSettings.x);
         }
+        // The fade of the local lights below is measured without the occlusion, or a dark crease would let them back in.
         float unblocked = visibility;
+        if (frame.lights[i].direction.w > 0.5) {
+            visibility *= directAo;
+        }
         // A toon surface's bands take the shadow in with the angle, so a shadow's edge is a band's edge too.
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);
@@ -986,6 +993,9 @@ void main() {
         bool shadowed = light.radianceShadow.w >= 0.0;
         float visibility = shadowed ? localShadow(light, litPosition, lightSide, l, noiseAt) : screenAo;
         visibility = maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), shadowed, visibility);
+        if (shadowed) {
+            visibility *= directAo;
+        }
         vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
         if (limited) {
             arrived += radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);

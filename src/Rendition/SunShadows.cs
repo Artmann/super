@@ -50,7 +50,7 @@ internal sealed unsafe class SunShadows
         uniforms->CountBlock.ShadowCascades = _cascades;
         bool castsShadow = false;
         uniforms->ShadowBlock.ShadowDepthScales = Vector4.One;
-        uniforms->ShadowBlock.ShadowSettings = new Vector4(Math.Clamp(view.Shadows.Strength, 0f, 1f), 0f, 0f, 0f);
+        uniforms->ShadowBlock.ShadowSettings = new Vector4(Math.Clamp(view.Shadows.Strength, 0f, 1f), Occlusion.Direct(view.ScreenSpace.Occlusion, _switches.Off), 0f, 0f);
         for (int i = 0; i < count; i++)
         {
             ref readonly var light = ref view.Lights[i];
