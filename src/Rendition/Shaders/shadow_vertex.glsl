@@ -51,7 +51,15 @@ void main() {
     mat3 model = mat3(placed) * mat3(skinned);
     mat3 cofactor = mat3(cross(model[1], model[2]), cross(model[2], model[0]), cross(model[0], model[1]));
     vec3 normal = normalize(cofactor * inNormal * sign(dot(model[0], cofactor[0])));
-    world += vertexOffset(SurfaceVertex(world, inPosition, normal, inUv, inUv2, frame.time));
+    SurfaceVertex moved = SurfaceVertex(world, inPosition, normal, inUv, inUv2, frame.time);
+    world += vertexOffset(moved);
+#ifdef SURFACE_VERTEX_UVS
+    // A cut-out's holes are read at the UV the surface is drawn with.
+    vec2 uv = inUv;
+    vec2 uv2 = inUv2;
+    vertexUvs(moved, uv, uv2);
+    outUv = uv;
+#endif
 #endif
     gl_Position = light * vec4(world, 1.0);
 }

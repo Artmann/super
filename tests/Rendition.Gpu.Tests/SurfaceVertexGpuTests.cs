@@ -65,6 +65,62 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
     }
 
     [Fact]
+    public void A_vertex_part_sets_the_uvs_its_fragment_part_reads()
+    {
+        int errors = gpu.ValidationErrors;
+        var assets = gpu.Renderer.Assets;
+        string folder = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        string fragment = TestShaders.Compile(Path.Combine(folder, "fragment"), "uvs.frag", """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #include "surface.glsl"
+
+            void main() {
+                Surface surface = materialSurface();
+                surface.emissive = vec3(inUv.x, inUv2.x, 0.0);
+                writeSurface(surface);
+            }
+            """);
+        string vertex = TestShaders.Compile(Path.Combine(folder, "vertex"), "uvs.surface.vert", """
+            #version 460
+            #extension GL_GOOGLE_include_directive : require
+            #define SURFACE_VERTEX_UVS
+            #include "surface_vertex.glsl"
+
+            vec3 vertexOffset(SurfaceVertex vertex) {
+                return vec3(0.0);
+            }
+
+            void vertexUvs(SurfaceVertex vertex, inout vec2 uv, inout vec2 uv2) {
+                uv = shaderParameter(0).xy;
+                uv2 = shaderParameter(0).zw;
+            }
+            """);
+        string compiled = Path.GetDirectoryName(vertex)!;
+        byte[] Part(string kind) => File.ReadAllBytes(Path.Combine(compiled, "uvs" + kind + ".spv"));
+        var code = new SurfaceVertexCode(Part(".surface.vert"), Part(".surface.channels.vert"), Part(".surface.shadow.vert"));
+        var surface = new Material { BaseColor = new Vector4(0f, 0f, 0f, 1f), Roughness = 1f };
+        surface.Custom.Shader = assets.CreateSurfaceShader(File.ReadAllBytes(fragment), null, code);
+        var material = assets.CreateMaterial(surface);
+        var (vertices, indices) = TestMeshes.Quad();
+        var quad = assets.CreateDrawItem(vertices, indices, material);
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.Emissive);
+
+        surface.Custom.Parameters[0] = new Vector4(0.8f, 0f, 0f, 0f);
+        assets.UpdateMaterial(material, surface);
+        var first = TestPixels.Around(TestSky.Capture(gpu, view, [quad], 2, out int width), width, 0.5f, 0.5f);
+        surface.Custom.Parameters[0] = new Vector4(0f, 0f, 0.8f, 0f);
+        assets.UpdateMaterial(material, surface);
+        var second = TestPixels.Around(TestSky.Capture(gpu, view, [quad], 2, out width), width, 0.5f, 0.5f);
+
+        Assert.True(first.X > first.Y + 100f, $"The first UV set should show red: {first}.");
+        Assert.True(second.Y > second.X + 100f, $"The second UV set should show green: {second}.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_shadow_follows_the_vertices_its_caster_s_vertex_part_moves() =>
         AssertShadowFollows(Shader(withChannels: false));
 

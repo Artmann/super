@@ -22,6 +22,13 @@ struct SurfaceVertex {
 
 vec3 vertexOffset(SurfaceVertex vertex);
 
+// A file that defines SURFACE_VERTEX_UVS before it includes this also defines vertexUvs, which changes the two UV sets
+// the fragment part reads as inUv and inUv2, so it can hand over what it worked out for the vertex. It is given the
+// vertex as vertexOffset is, before the move.
+#ifdef SURFACE_VERTEX_UVS
+void vertexUvs(SurfaceVertex vertex, inout vec2 uv, inout vec2 uv2);
+#endif
+
 #ifdef SURFACE_SHADOW
 #include "shadow_vertex.glsl"
 #else

@@ -2919,6 +2919,20 @@ Shadows move with the surface, and motion vectors follow it.
 `vertexOffset` can call `shaderParameter`, `shaderTexture`, `shaderLayer`, `shaderFrameValue`, `shaderFrameTexture` and [`shaderFrameData`](#a-buffer-for-the-frame).
 Textures are read at their finest level.
 
+A vertex part can also change the two UV sets its fragment part reads, to hand over what it worked out for the vertex.
+Define `SURFACE_VERTEX_UVS` before the include, and `vertexUvs`, which is given the vertex as `vertexOffset` is, before the move:
+
+```glsl
+#define SURFACE_VERTEX_UVS
+#include "surface_vertex.glsl"
+
+void vertexUvs(SurfaceVertex vertex, inout vec2 uv, inout vec2 uv2) {
+    uv2 = vec2(vertex.position.y, 0.0);   // the fragment part reads it as inUv2
+}
+```
+
+A lightmapped surface still finds its baked light by the mesh's own second UV.
+
 What it can't do yet:
 
 - A transparent surface moves, with a `name.transparent.surface.vert` beside its `name.transparent.frag`, but its shadow stays where the mesh is.
