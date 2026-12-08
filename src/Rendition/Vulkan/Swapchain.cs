@@ -70,9 +70,7 @@ internal sealed unsafe class Swapchain : IDisposable
         context.SwapchainApi.CreateSwapchain(context.Device, &createInfo, null, out Handle).Check();
 
         Images = GetImages(context, Handle);
-        Views = new ImageView[Images.Length];
-        RenderFinished = new Semaphore[Images.Length];
-        CreatePerImage();
+        (Views, RenderFinished) = CreatePerImage();
     }
 
     /// <summary>
@@ -123,9 +121,11 @@ internal sealed unsafe class Swapchain : IDisposable
     }
 
     // Each image's view and its RenderFinished semaphore.
-    private void CreatePerImage()
+    private (ImageView[] Views, Semaphore[] RenderFinished) CreatePerImage()
     {
         var api = _context.Api;
+        var views = new ImageView[Images.Length];
+        var renderFinished = new Semaphore[Images.Length];
         var semaphoreInfo = new SemaphoreCreateInfo { SType = StructureType.SemaphoreCreateInfo };
         for (int i = 0; i < Images.Length; i++)
         {
@@ -137,9 +137,11 @@ internal sealed unsafe class Swapchain : IDisposable
                 Format = VulkanFormats.Of(Format),
                 SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1),
             };
-            api.CreateImageView(_context.Device, &viewInfo, null, out Views[i]).Check();
-            api.CreateSemaphore(_context.Device, &semaphoreInfo, null, out RenderFinished[i]).Check();
+            api.CreateImageView(_context.Device, &viewInfo, null, out views[i]).Check();
+            api.CreateSemaphore(_context.Device, &semaphoreInfo, null, out renderFinished[i]).Check();
         }
+
+        return (views, renderFinished);
     }
 
     public void Dispose()
