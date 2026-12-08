@@ -325,6 +325,16 @@ A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbH
 A `Tinted` picture takes those colours, so its thumb lights under the pointer.
 `ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
 
+A theme's `Caret` sets how text fields draw their caret: its `Width`, and its `Color` when it shouldn't take the text's.
+`Snapped` moves its edges to whole pixels, so it's drawn hard-edged beside pixel art:
+
+```csharp
+var theme = Theme.Dark with
+{
+    Caret = new ThemeCaret { Width = 2f, Color = Color.Hex("#A5A1C9"), Snapped = true },
+};
+```
+
 Any `Image` can be drawn the same way, without a theme:
 
 ```csharp
