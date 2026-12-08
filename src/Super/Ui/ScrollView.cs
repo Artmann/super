@@ -12,6 +12,7 @@ public enum Axis
 /// content overflows. The scrollbar takes its own lane, so it never covers the content.
 /// Give <paramref name="Offset"/> to say how far along it is: it goes there when it appears and again whenever the
 /// number changes, as far as the content lets it. In between, the wheel and the bar move it as usual.
+/// While the content is too short to get there, it goes the rest of the way as the content grows, until it's moved by hand.
 /// </summary>
 public sealed record ScrollView(Axis Axis = Axis.Vertical, float? Offset = null) : Container
 {
@@ -64,10 +65,20 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical, float? Offset = null)
         var scroll = node.Scroll;
         scroll.ContentLength = Axis.Main(content);
         scroll.ViewportLength = viewport;
-        if (Offset != scroll.Asked)
+        float? asked = Offset is { } to && float.IsFinite(to) ? to : null;
+        if (asked != scroll.Asked)
         {
-            scroll.Asked = Offset;
-            scroll.Offset = Offset ?? scroll.Offset;
+            scroll.Asked = asked;
+            scroll.Pending = asked;
+        }
+
+        if (scroll.Pending is { } pending)
+        {
+            scroll.Offset = pending;
+            if (pending <= scroll.MaxScroll)
+            {
+                scroll.Pending = null;
+            }
         }
 
         scroll.Offset = Math.Clamp(scroll.Offset, 0f, scroll.MaxScroll);

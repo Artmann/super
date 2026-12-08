@@ -11,6 +11,9 @@ internal sealed class UiScrollState
     /// <summary>The offset the view last asked for, which is taken once: after that the wheel and the bar are free to move it.</summary>
     public float? Asked { get; set; }
 
+    /// <summary>The asked offset while the content is too short to reach it. Moving the view by hand drops it.</summary>
+    public float? Pending { get; set; }
+
     /// <summary>The length of the content, from the last layout.</summary>
     public float ContentLength { get; set; }
 

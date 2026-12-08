@@ -16,6 +16,7 @@ internal static class UiScrolling
     public static bool ScrollTo(UiTree tree, UiNode node, float offset)
     {
         var scroll = node.Scroll;
+        scroll.Pending = null;
         offset = Math.Clamp(offset, 0f, scroll.MaxScroll);
         if (offset == scroll.Offset)
         {

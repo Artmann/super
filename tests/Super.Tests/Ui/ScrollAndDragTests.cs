@@ -203,10 +203,10 @@ public sealed class ScrollAndDragTests
         Assert.DoesNotContain(run.ShownText, shown => shown.Text == "over 0");
     }
 
-    private static UiView RowsAt(float? offset)
+    private static UiView RowsAt(float? offset, int count = 10)
     {
         var scroll = new ScrollView(Offset: offset);
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < count; i++)
         {
             scroll.Add(new Text($"row {i}").Frame(90f, RowHeight, alignment: Alignment.TopLeading));
         }
@@ -254,6 +254,40 @@ public sealed class ScrollAndDragTests
         run.Ticks(1);
 
         Assert.Equal(0f, Y(run, "row 3"), Close);
+    }
+
+    [Fact]
+    public void An_offset_the_content_is_too_short_for_is_reached_when_the_content_grows()
+    {
+        using var run = Run(game => Corner(RowsAt(80f, game.Reads > 0 ? 10 : 3)));
+        Assert.Equal(20f, Y(run, "row 1"), Close);
+
+        run.Game.Reads = 1;
+        run.Ticks(1);
+
+        Assert.Equal(0f, Y(run, "row 2"), Close);
+    }
+
+    [Fact]
+    public void A_scroll_view_moved_by_hand_stays_put_when_the_content_grows()
+    {
+        using var run = Run(game => Corner(RowsAt(80f, game.Reads > 0 ? 10 : 3)));
+        MoveTo(run, new Vector2(40f, 40f));
+        run.Input.Scroll(1f);
+        run.Ticks(1);
+
+        run.Game.Reads = 1;
+        run.Ticks(1);
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void An_offset_that_is_not_a_number_is_left_out()
+    {
+        using var run = Run(_ => Corner(RowsAt(float.NaN)));
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
     }
 
     [Fact]
