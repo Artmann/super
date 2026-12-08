@@ -51,7 +51,7 @@ internal sealed class LightShadowTiles(
             var shadow = new DetailView(
                 view.Matrix, view.Eye, view.PixelsAtOneUnit, 0f, switches.DetailError(ShadowDetailError, meshDetailScale), far: true, cull: switches.Culls);
             int count = KeepCasters(_draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))));
-            bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf);
+            bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf, _movesOf);
             _ranges[tile] = new ShadowPass.TileDraws(total, redraw ? count : 0, redraw);
             total += _ranges[tile].Count;
             drawn += redraw ? 1 : 0;
