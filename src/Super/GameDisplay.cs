@@ -58,18 +58,15 @@ public sealed class GameDisplay
     /// game runs, such as from an options screen or when the window's size changes, and the interface lays itself
     /// out again for the next frame. A scale set in the game's constructor is the one it starts with, in place of
     /// <see cref="GameOptions.UiScale"/>; <c>--ui-scale</c> still overrides both. One unit of the interface covers
-    /// this many pixels times <see cref="PixelsPerPoint"/>. See <see cref="Ui.UiTree.Scale"/>.
+    /// this many pixels times <see cref="PixelsPerPoint"/>. See <see cref="Ui.UiTree.Scale"/>. The starting scale is
+    /// applied once the game is made, so in its constructor and in Load this still reads 1.
     /// </summary>
     public float UiScale
     {
         get => (Interface?.Scale ?? _uiScale) / PixelsPerPoint;
         set
         {
-            if (!(value > 0f) || !float.IsFinite(value))
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The interface scale must be a number above zero.");
-            }
-
+            Ui.UiTree.CheckScale(value);
             UiScaleSet = true;
             _uiScale = value * PixelsPerPoint;
             Interface?.Scale = _uiScale;

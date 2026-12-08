@@ -1349,6 +1349,7 @@ display.UiScale = MathF.Max(1f, MathF.Round(input.ScreenSize.Y / 1080f)) / displ
 
 A scale set in the constructor is the one the game starts with, in place of `GameOptions.UiScale`.
 `--ui-scale` still overrides both at the start.
+The starting scale is applied once the game is made, so read `UiScale` from the first tick on: in the constructor and in `Load` it is still 1.
 
 On a Mac's Retina screen the scale is doubled for you, so the interface looks the same size as on any other screen.
 `display.PixelsPerPoint` is that 2, and 1 elsewhere.
