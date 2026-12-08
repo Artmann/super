@@ -67,7 +67,7 @@ internal sealed class FrameTargets
         bool upscalingChanged = upscaling != Upscaling;
         Upscaling = upscaling;
         bool rebuilt = false;
-        if (settings.VsyncChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
+        if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
         {
             rebuilt = Resize((uint)view.Width, (uint)view.Height);
         }
@@ -105,15 +105,15 @@ internal sealed class FrameTargets
     }
 
     /// <summary>
-    /// Configures the surface for the window's size and vsync. The scene's targets are only made again when
-    /// the size changed, so switching vsync keeps the anti-aliasing history and the next picture is the
+    /// Configures the surface for the window's size, vsync and exclusive fullscreen. The scene's targets are only made
+    /// again when the size changed, so switching vsync keeps the anti-aliasing history and the next picture is the
     /// same as it would have been. Returns whether the scene's targets were made again.
     /// </summary>
     public bool Resize(uint width, uint height)
     {
         var extent = Surface.Extent;
-        Surface.Configure((int)width, (int)height, _stores.Settings.Vsync);
-        _stores.Settings.VsyncChanged = false;
+        Surface.Configure((int)width, (int)height, _stores.Settings.Vsync, _stores.Settings.ExclusiveFullscreen);
+        _stores.Settings.SwapchainChanged = false;
         if (Surface.Extent.Width == extent.Width && Surface.Extent.Height == extent.Height)
         {
             return false;

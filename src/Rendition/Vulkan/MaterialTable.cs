@@ -14,8 +14,10 @@ namespace Rendition.Vulkan;
 /// A hash of what in it shapes its shadow: its opacity, cut-off, the textures they come from and its flags, so a
 /// material that only changes colour keeps the shadows it casts.
 /// </param>
+/// <param name="Moves">Whether its surface shader moves vertices.</param>
 internal readonly record struct MaterialFacts(
-    MaterialFlags Flags, int Shader, bool Cutouts, float Wind, DistanceFade? Fade, bool Glows, bool Subsurface, int ShadowShape);
+    MaterialFlags Flags, int Shader, bool Cutouts, float Wind, DistanceFade? Fade, bool Glows, bool Subsurface, int ShadowShape,
+    bool Moves);
 
 /// <summary>
 /// Every material, in a buffer the shaders index by <see cref="MaterialHandle"/>, binding 1 of the
@@ -43,6 +45,7 @@ internal sealed unsafe class MaterialTable
         _defaults = defaults;
         SwayOf = material => _facts[material.Index].Wind;
         FadeOf = material => _facts[material.Index].Fade;
+        MovesOf = material => _facts[material.Index].Moves;
     }
 
     /// <summary>The bytes every material takes on the GPU.</summary>
@@ -53,6 +56,9 @@ internal sealed unsafe class MaterialTable
 
     /// <summary>How far each material sways in the wind, as a lookup that passes and culling hold on to, made once.</summary>
     public Func<MaterialHandle, float> SwayOf { get; }
+
+    /// <summary>Whether each material's shader moves vertices, as a lookup made once.</summary>
+    public Func<MaterialHandle, bool> MovesOf { get; }
 
     /// <summary>How each material fades out with distance, null when it never does, as a lookup made once.</summary>
     public Func<MaterialHandle, DistanceFade?> FadeOf { get; }
@@ -133,7 +139,8 @@ internal sealed unsafe class MaterialTable
             material.Fade,
             material.Emissive.X > 0f || material.Emissive.Y > 0f || material.Emissive.Z > 0f,
             material.Subsurface.IsOn,
-            HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags));
+            HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags),
+            material.Custom.Shader is { MovesVertices: true });
 
         Slots.Write(index, material);
     }

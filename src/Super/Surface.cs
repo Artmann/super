@@ -97,6 +97,12 @@ public enum SurfaceFeatures
 
     /// <summary>Includes opaque surfaces in filtered planar captures and the screen-space reflection-source mask.</summary>
     ReflectionSource = 32,
+
+    /// <summary>
+    /// Casts no shadow from point and spot lights, and still casts the sun's. For a flat card, such as a sprite, which
+    /// a light beside it would turn into a long wedge of shadow.
+    /// </summary>
+    NoLightShadows = 64,
 }
 
 /// <summary>A fragment shader of the game's own for <see cref="Surface.Shader"/>, and what it reads.</summary>

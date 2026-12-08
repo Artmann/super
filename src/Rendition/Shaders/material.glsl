@@ -13,16 +13,7 @@ layout(CONSTANTS) uniform Draw {
 // How brightly a ghost glows, so its colour reads in shadow and on the dark side.
 const float GHOST_GLOW = 0.35;
 
-#include "material_data.glsl"
-
-#ifndef SUPER_WEB
-layout(set = 1, binding = 0) uniform sampler2D textures[];
-layout(set = 1, binding = 2) uniform sampler2DArray textureArrays[];
-#endif
-#include "material_textures.glsl"
-layout(std430, set = 1, binding = 1) readonly buffer Materials {
-    Material materials[];
-};
+#include "material_bindings.glsl"
 
 // Whether a fading copy keeps the pixel whose noise, from 0 to 1, is threshold. The fade comes from
 // instanceFade() in instances.glsl: 0 keeps everything, above 0 keeps the bottom of the noise and

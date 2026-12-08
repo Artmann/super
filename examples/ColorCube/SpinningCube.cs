@@ -14,6 +14,7 @@ public enum Control
 
     ToggleFullscreen,
     SmallerWindow,
+    NextMonitor,
 }
 
 /// <summary>A spinning cube that changes to a random color at random times, and listens to the player.</summary>
@@ -39,6 +40,7 @@ public class SpinningCube(World world, GameRandom random, Actions<Control> actio
         actions.Bind(Control.Spin, Keys.WASD, Keys.Arrows, GamepadStick.Left);
         actions.Bind(Control.ToggleFullscreen, Key.F8);
         actions.Bind(Control.SmallerWindow, Key.F9);
+        actions.Bind(Control.NextMonitor, Key.F10);
         ChangeColor();
         world.Spawn(new Camera(new Vector3(0f, 1.5f, 3.5f), Vector3.Zero));
         world.Spawn(new Sun(new Vector3(1f, 2f, 1f), new Vector3(3f)));
@@ -79,6 +81,11 @@ public class SpinningCube(World world, GameRandom random, Actions<Control> actio
         if (actions.Pressed(Control.SmallerWindow))
         {
             display.SetMode(WindowMode.Windowed, new WindowSize(960, 540));
+        }
+
+        if (actions.Pressed(Control.NextMonitor) && display.MonitorIndex is { } monitor)
+        {
+            display.SetMode(display.Mode, monitor: (monitor + 1) % display.Monitors.Count);
         }
     }
 

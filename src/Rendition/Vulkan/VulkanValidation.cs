@@ -42,6 +42,20 @@ internal sealed unsafe class VulkanValidation : IDisposable
     /// <summary>How many messages the layer has raised, leaving out the one FSR message that isn't ours.</summary>
     public int Errors => _errors;
 
+    /// <summary>Checks that the validation layer, which was asked for, is installed, and throws saying why when it isn't.</summary>
+    public static bool Require(Vk api)
+    {
+        if (IsLayerAvailable(api))
+        {
+            return true;
+        }
+
+        throw new InvalidOperationException(
+            VulkanLibrary.NoLayersReason is { } reason
+                ? $"{Layer} was requested, but {reason}"
+                : $"{Layer} was requested but is not installed. Install the Vulkan SDK.");
+    }
+
     /// <summary>Whether the validation layer is installed.</summary>
     public static bool IsLayerAvailable(Vk api)
     {

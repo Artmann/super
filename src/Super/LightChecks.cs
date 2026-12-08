@@ -32,6 +32,65 @@ internal static class LightChecks
 
         Reach(light.Range, light.Radius, name);
         Look(light.Position, light.Radiance, light.Volumetric, name);
+        Shape(light.Falloff, light.Wrap, name);
+    }
+
+    /// <summary>Throws for a light limit that isn't a brightness and a knee.</summary>
+    public static void Limit(float most, float knee)
+    {
+        if (!(most > 0f) || !float.IsFinite(most))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(most), most, "The light limit must be more than 0 times a surface's base color.");
+        }
+
+        if (!(knee is >= 0f and <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(knee), knee, "The light limit's knee must be from 0 to 1.");
+        }
+    }
+
+    /// <summary>Throws for a daylight fade whose start isn't under its end.</summary>
+    public static void DaylightFade(float start, float end)
+    {
+        if (!(start >= 0f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(start), start, "The fade's start must be 0 or more.");
+        }
+
+        if (!(end > start) || !float.IsFinite(end))
+        {
+            throw new ArgumentOutOfRangeException(nameof(end), end, "The fade's end must be more than its start.");
+        }
+    }
+
+    private static void Shape(LightFalloff? falloff, float wrap, string name)
+    {
+        if (!(wrap is >= 0f and <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(name, wrap, "A light's wrap must be from 0 to 1.");
+        }
+
+        if (falloff is not { } drawn)
+        {
+            return;
+        }
+
+        if (!(drawn.FadeStart is >= 0f and <= LightFalloff.MostFadeStart))
+        {
+            throw new ArgumentOutOfRangeException(
+                name, drawn.FadeStart, "A light falloff's fade start must be from 0 to 0.99 of the range.");
+        }
+
+        if (!(drawn.Curve > 0f) || !float.IsFinite(drawn.Curve))
+        {
+            throw new ArgumentOutOfRangeException(name, drawn.Curve, "A light falloff's curve must be more than 0.");
+        }
+
+        if (!(drawn.Core >= 0f) || !float.IsFinite(drawn.Core))
+        {
+            throw new ArgumentOutOfRangeException(name, drawn.Core, "A light falloff's core must be 0 or more.");
+        }
     }
 
     /// <summary>Throws for a spot light with no direction, or with angles that make no cone.</summary>

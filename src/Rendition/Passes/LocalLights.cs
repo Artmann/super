@@ -211,6 +211,7 @@ internal sealed class LocalLights
                 : new Vector4(0f, 0f, 0f, -2f),
             Fade = new Vector4(1f / MathF.Max(cosInner - cosOuter, 1e-4f), RadiusOf(light), light.Volumetric,
                 GpuLocalLight.ShadowFlags(castsShadow, maskChannel)),
+            Falloff = GpuLocalLight.FalloffOf(light),
         };
     }
 

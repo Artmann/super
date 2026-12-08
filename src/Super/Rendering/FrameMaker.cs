@@ -74,6 +74,7 @@ internal sealed class FrameMaker
                 LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
                 Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
                 Retro = look.Retro,
+                LightResponse = view.Lights.Response.Value,
             },
             Lights = Lights(view.Lights.Suns, look.Light),
             Bones = _draws.Bones,
@@ -90,7 +91,6 @@ internal sealed class FrameMaker
             Off = off,
             LocalLights = view.Lights.DrawnLights,
         };
-        frame.Extras.ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content);
         _content = content;
         return WithSky(frame, view, off);
     }
@@ -162,7 +162,7 @@ internal sealed class FrameMaker
         };
     }
 
-    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass and reflection plane.</summary>
+    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane and shader inputs.</summary>
     private FrameExtras Extras(View view, RenderEffects off, Content content) => new()
     {
         Overlay = view.Effects.Ui is { } ui ? ui.Quads : [],
@@ -174,6 +174,7 @@ internal sealed class FrameMaker
         FogVolumes = off.HasFlag(RenderEffects.FogVolumes) || off.HasFlag(RenderEffects.VolumetricFog) ? default : view.Effects.DrawnFogVolumes,
         Grass = off.HasFlag(RenderEffects.Grass) ? default : _draws.Grass,
         ReflectionPlane = view.Surroundings.ReflectionPlaneSettings,
+        ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content),
     };
 
     /// <summary>The view's suns as the frame's lights, at most <see cref="MaxLights"/>, with one casting the shadows.</summary>

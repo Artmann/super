@@ -34,6 +34,9 @@ internal static partial class ChildWindow
     /// <summary>Whether <paramref name="window"/> is still a window: a host's may be gone, or never have been one.</summary>
     public static bool Exists(nint window) => IsWindow(window);
 
+    /// <summary>Whether <paramref name="window"/> is the one in front on the desktop.</summary>
+    public static bool InFront(nint window) => GetForegroundWindow() == window;
+
     /// <summary>Whether <paramref name="window"/> has the keyboard within its program and the programs it's inside.</summary>
     public static bool HasKeyboard(nint window) => GetFocus() == window;
 
@@ -71,6 +74,9 @@ internal static partial class ChildWindow
 
     [LibraryImport("user32.dll")]
     private static partial nint GetFocus();
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

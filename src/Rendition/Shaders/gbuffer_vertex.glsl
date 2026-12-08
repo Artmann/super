@@ -34,6 +34,11 @@ layout(CONSTANTS) uniform Draw {
     float windSway; // the material's share of the wind's lean, 0 to stand still
 } draw;
 
+#ifdef SURFACE_VERTEX
+#include "material_bindings.glsl"
+#include "shader_material_inputs.glsl"
+#endif
+
 // The depth-first draws and the shading draws that follow must land on the very same depth, whatever else each
 // pipeline's compiler does with this shader.
 invariant gl_Position;
@@ -75,7 +80,11 @@ vec4 placedBefore(vec4 now) {
     vec3 posed = (skinMatrix(previous.firstBone, inJoints, inWeights) * vec4(inPosition, 1.0)).xyz;
     vec3 swum = swim(posed, previous.swim.x, previous.swim.y, previous.swim.z);
     vec3 world = (previous.model * vec4(swum, 1.0)).xyz;
-    return vec4(windSwayPlacedAt(world, previous.model, posed, draw.windBase, draw.windSway, frame.previousTime), 1.0);
+    vec3 swayed = windSwayPlacedAt(world, previous.model, posed, draw.windBase, draw.windSway, frame.previousTime);
+#ifdef SURFACE_VERTEX
+    swayed += vertexOffset(SurfaceVertex(swayed, inPosition, normalize(outNormal), inUv, inUv2, frame.previousTime));
+#endif
+    return vec4(swayed, 1.0);
 }
 
 void main() {
@@ -105,6 +114,9 @@ void main() {
     vec3 swimming = instanceSwim();
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     vec4 position = vec4(windSwayPlaced((placed * vec4(swum, 1.0)).xyz, placed, posed, draw.windBase, draw.windSway), 1.0);
+#ifdef SURFACE_VERTEX
+    position.xyz += vertexOffset(SurfaceVertex(position.xyz, inPosition, normalize(outNormal), inUv, inUv2, frame.time));
+#endif
     outPosition = position.xyz;
     outChunkPosition = chunk >= 0 ? position * chunkData.chunks[chunk].intoChunk : vec3(0.0);
     gl_Position = frame.viewProjection * position;

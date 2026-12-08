@@ -25,7 +25,9 @@ layout(location = 0) out vec4 outBaseColorMetallic;
 layout(location = 1) out vec4 outNormalRoughnessAo;
 layout(location = 2) out vec4 outEmissiveClearcoat;
 layout(location = 3) out vec2 outMotion;   // see Passes/Motion.cs
-layout(location = 4) out vec4 outBaked;    // baked diffuse light over pi, alpha how much the bake lights it; see writeBaked
+// Baked diffuse light over pi, alpha how much the bake lights it; see writeBaked. With alpha 0 it is how far from the
+// pixel the surface is lit; see lightSurfaceAt.
+layout(location = 4) out vec4 outBaked;
 layout(location = 5) out vec4 outShadowMask; // the baked shadow mask, 1 where nothing is masked
 layout(location = 6) out float outReflectionSource;
 
@@ -519,10 +521,20 @@ float chunkEdgeWeight(int c) {
     return smoothstep(0.0, blend, nearest);
 }
 
+// How far from the pixel the surface is lit, in world metres. Zero lights it where it is.
+vec3 surfaceLitOffset = vec3(0.0);
+
+// Lights this pixel as if it were at another place in the world: the suns and the point and spot lights reach it
+// there and are shadowed there. Call it before writeSurface. Pixels given the same place get the same light, so
+// snapping the place to a grid lights a surface in blocks. A lightmapped surface is lit where it is.
+void lightSurfaceAt(vec3 position) {
+    surfaceLitOffset = position - inPosition;
+}
+
 void writeBaked(vec3 normal) {
     int chunk = inLightmap.w;
     if (inLightmap.x < 0 && chunk < 0) {
-        outBaked = vec4(0.0);
+        outBaked = vec4(surfaceLitOffset, 0.0);
         outShadowMask = vec4(1.0);
         return;
     }
@@ -555,8 +567,9 @@ void writeBaked(vec3 normal) {
     }
 
     float turned = (dot(normal, d) * 0.5 + 0.5) / max(LIGHTMAP_LEAST_SHARE, dot(vertexNormal, d) * 0.5 + 0.5);
-    outBaked = vec4(irradiance / LIGHTMAP_PI * turned,
-        chunk >= 0 ? chunkEdgeWeight(chunk) * chunkData.chunks[chunk].max.w : frame.bakedFade.x);
+    // A weight of 0 is not lightmapped, where the channel holds the lit offset and not light.
+    float weight = chunk >= 0 ? chunkEdgeWeight(chunk) * chunkData.chunks[chunk].max.w : frame.bakedFade.x;
+    outBaked = weight > 0.0 ? vec4(irradiance / LIGHTMAP_PI * turned, weight) : vec4(surfaceLitOffset, 0.0);
     outShadowMask = chunk >= 0
         ? frameMaskSlots(chunkData.chunks[chunk].pages.y, chunkData.chunks[chunk].maskSlots)
         : frameMaskSlots(inLightmap.z, chunkData.spaceSlots);

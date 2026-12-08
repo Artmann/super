@@ -54,8 +54,55 @@ internal sealed unsafe class ShadowPass : IDisposable
         Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
 
         _list = new SceneList(device, frame, resources);
-        var (shaded, solid) = CreatePipelines(gpu, _list);
-        _scene = new ScenePipelines([shaded], resources) { Solids = [solid] };
+        Casters = new CasterShaders(gpu, _list);
+        _scene = new ScenePipelines(Casters.Shaded, resources) { Solids = Casters.Solid, OnlyMoving = true };
+    }
+
+    /// <summary>The casters' pipelines by surface shader, to add each new one to.</summary>
+    public CasterShaders Casters { get; }
+
+    /// <summary>
+    /// The casters' pipelines by surface shader, as the G-buffer pass numbers them. Only a shader with a vertex part has
+    /// its own; the rest repeat the first.
+    /// </summary>
+    internal sealed class CasterShaders
+    {
+        private readonly GpuDevice _gpu;
+        private readonly SceneList _list;
+
+        public CasterShaders(GpuDevice gpu, SceneList list)
+        {
+            _gpu = gpu;
+            _list = list;
+            Add(CreatePipelines(gpu, list, gpu.CreateShader("shadow.vert"), SceneDraws.Reading(0, 3, 4, 5)));
+        }
+
+        public List<PipelineVariants> Shaded { get; } = [];
+
+        public List<PipelineVariants> Solid { get; } = [];
+
+        /// <summary>
+        /// Makes the pipelines of a surface shader, for <see cref="Add"/>: with a vertex part its casters move as it
+        /// says, and without one they're drawn as any other.
+        /// </summary>
+        public (PipelineVariants Shaded, PipelineVariants Solid) Make(byte[]? vertex, string? name)
+        {
+            if (vertex is null)
+            {
+                return (Shaded[0], Solid[0]);
+            }
+
+            var moving = _gpu.CreateShader(vertex, ShaderStages.Vertex, SurfaceVertexNames.For(name, SurfaceVertexNames.Shadow));
+            // Every attribute the shadow variant can read; each build keeps the ones its code does.
+            return CreatePipelines(_gpu, _list, moving, SceneDraws.Reading(0, 1, 3, 4, 5, 6));
+        }
+
+        /// <summary>Adds a surface shader's pipelines, in the order the G-buffer pass adds its own.</summary>
+        public void Add((PipelineVariants Shaded, PipelineVariants Solid) made)
+        {
+            Shaded.Add(made.Shaded);
+            Solid.Add(made.Solid);
+        }
     }
 
     // The pipeline that clears the atlas's tiles.
@@ -85,21 +132,12 @@ internal sealed unsafe class ShadowPass : IDisposable
 
     // The casters' pipelines, culled and two-sided: one that runs shadow.frag for materials with holes, and one with no
     // fragment shader for the rest.
-    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(GpuDevice gpu, SceneList list)
+    private static (PipelineVariants Shaded, PipelineVariants Solid) CreatePipelines(
+        GpuDevice gpu, SceneList list, ShaderId vertex, VertexLayout[] vertices)
     {
-        VertexLayout[] vertices =
-        [
-            new VertexLayout(sizeof(Vertex), PerInstance: false,
-            [
-                new VertexAttribute(0, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Position))),
-                new VertexAttribute(1, VertexFormat.Float32x2, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Uv))),
-                new VertexAttribute(2, VertexFormat.Uint8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Joints))),
-                new VertexAttribute(3, VertexFormat.Unorm8x4, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Weights))),
-            ]),
-        ];
         var description = new RenderPipelineDescription
         {
-            VertexShader = gpu.CreateShader("shadow.vert"),
+            VertexShader = vertex,
             FragmentShader = gpu.CreateShader("shadow.frag"),
             Targets = [],
             Vertices = vertices,
@@ -147,7 +185,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         into.Commands.BeginRenderPass([], new DepthTarget(target, LoadOp.Clear, 0f, ReadOnly: false));
         into.Commands.SetBindGroup(0, frameSet);
-        SceneDraws.Record(into, _scene, casters, options);
+        // A view that holds everything still, the light probes' sun map, draws moving casters where their meshes are.
+        SceneDraws.Record(into, _scene with { AtRest = options.Still }, casters, options);
         into.Commands.EndPass();
     }
 
