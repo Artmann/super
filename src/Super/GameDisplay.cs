@@ -30,6 +30,7 @@ public sealed record DisplayMonitor(string Name, WindowMonitor Area, IReadOnlyLi
 public sealed class GameDisplay
 {
     private (WindowMode Mode, WindowSize? Size, int? Monitor)? _requested;
+    private float _uiScale = 1f;
 
     /// <summary>The mode applied by the desktop window.</summary>
     public WindowMode Mode { get; internal set; }
@@ -51,6 +52,42 @@ public sealed class GameDisplay
 
     /// <summary>Where <see cref="Monitor"/> is in <see cref="Monitors"/>, or null without a desktop monitor.</summary>
     public int? MonitorIndex { get; internal set; }
+
+    /// <summary>
+    /// How many times bigger the interface is drawn, as <see cref="GameOptions.UiScale"/> starts it. Set it while the
+    /// game runs, such as from an options screen or when the window's size changes, and the interface lays itself
+    /// out again for the next frame. A scale set in the game's constructor is the one it starts with, in place of
+    /// <see cref="GameOptions.UiScale"/>; <c>--ui-scale</c> still overrides both. One unit of the interface covers
+    /// this many pixels times <see cref="PixelsPerPoint"/>. See <see cref="Ui.UiTree.Scale"/>.
+    /// </summary>
+    public float UiScale
+    {
+        get => (Interface?.Scale ?? _uiScale) / PixelsPerPoint;
+        set
+        {
+            if (!(value > 0f) || !float.IsFinite(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The interface scale must be a number above zero.");
+            }
+
+            UiScaleSet = true;
+            _uiScale = value * PixelsPerPoint;
+            Interface?.Scale = _uiScale;
+        }
+    }
+
+    /// <summary>
+    /// How many pixels the window has for each unit of its size: 2 on a Mac's Retina screen and 1 elsewhere. The
+    /// interface is drawn this many times bigger on top of <see cref="UiScale"/>, so it looks the same size on every
+    /// screen. A game that wants a whole number of pixels for each unit divides its scale by this.
+    /// </summary>
+    public float PixelsPerPoint { get; internal set; } = 1f;
+
+    /// <summary>The interface <see cref="UiScale"/> scales. The game loop sets it before it makes the game.</summary>
+    internal Ui.UiTree? Interface { get; set; }
+
+    /// <summary>Whether the game has set <see cref="UiScale"/>, so the scale it starts with is its own.</summary>
+    internal bool UiScaleSet { get; private set; }
 
     /// <summary>
     /// Requests a mode for the next frame. Supply a size to resize a windowed window; otherwise its previous size

@@ -58,7 +58,13 @@ public static class Game
         where TGame : class, IGame
     {
         host.Script = FindScript(host, arguments.ScriptName);
-        host.Ui.Scale = arguments.UiScale ?? options.UiScale;
+        // A scale the game's constructor set is the one it starts with, unless the command line asks for another.
+        var display = (GameDisplay)host.GetService(typeof(GameDisplay));
+        if (arguments.UiScale is not null || !display.UiScaleSet)
+        {
+            host.Ui.Scale = arguments.UiScale ?? options.UiScale;
+        }
+
         host.Stats.Shown = arguments.Stats;
         ShowDebugChannels(host, arguments.DebugChannels);
         if (arguments.Look is { } look)
@@ -196,7 +202,9 @@ public static class Game
 
         // On a Retina screen the window has twice the pixels, so the interface is drawn twice as big to look the same.
         // A hidden window, for a picture or a video, has the pixels asked for, so it keeps the scale.
-        host.Ui.Scale *= window.PixelsPerPoint;
+        float pixelsPerPoint = window.PixelsPerPoint;
+        host.Ui.Scale *= pixelsPerPoint;
+        ((GameDisplay)host.GetService(typeof(GameDisplay))).PixelsPerPoint = pixelsPerPoint;
 
         window.DebugView = arguments.DebugView;
         host.Gpu.Fill(window.Gpu);

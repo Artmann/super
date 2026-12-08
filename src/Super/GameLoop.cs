@@ -34,6 +34,8 @@ internal abstract class GameLoop
         Content.Models.Animators.Play = (sound, at, volume, pitchVariation) => Audio.Play(sound, at: at, volume: volume, pitchVariation: pitchVariation);
         Graphics = services.GetRequiredService<Graphics>();
         Stats = services.GetRequiredService<GameStats>();
+        // Before the game is made, so its constructor can set the interface scale.
+        services.GetService<GameDisplay>()?.Interface = Ui;
         LoopedGame = makeGame(services);
         Halts = new LoopHalts(Input);
         Input.Mouse.Feed.RoutesMouse = true;
