@@ -57,8 +57,13 @@ internal sealed record UiLazyRows(int Total, float RowHeight, float Spacing, int
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float width = 0f;
-        foreach (var child in node.Children.OfType<UiNode>())
+        foreach (var child in node.Children)
         {
+            if (child is null)
+            {
+                continue;
+            }
+
             width = Math.Max(width, child.Measure(new Proposal(proposal.Width, RowHeight)).Width);
         }
 

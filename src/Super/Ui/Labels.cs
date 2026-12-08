@@ -8,8 +8,6 @@ public sealed record Divider : PrimitiveView
 {
     private const float Thickness = 1f;
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         for (var parent = node.Parent; parent is not null; parent = parent.Parent)

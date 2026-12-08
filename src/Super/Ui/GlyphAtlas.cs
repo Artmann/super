@@ -47,7 +47,7 @@ internal sealed class GlyphAtlas
             width = Math.Max(width, line.Width);
         }
 
-        return new UiSize(width / units, _lines.Lines.Count * face.LineHeight / units);
+        return new UiSize(width / units, _lines.Lines.Length * face.LineHeight / units);
     }
 
     /// <summary>

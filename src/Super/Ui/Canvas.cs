@@ -5,8 +5,6 @@ namespace Super.Ui;
 /// <summary>Draws custom graphics inside its frame. Give it a size with Frame or let its parent stretch it.</summary>
 public sealed record Canvas(Action<CanvasDrawing> Draw) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal) =>
         new(Length(proposal.Width), Length(proposal.Height));
 

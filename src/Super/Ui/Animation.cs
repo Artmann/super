@@ -235,8 +235,6 @@ internal sealed record LeavingModifier(UiView Child, bool Leaving) : Modifier(Ch
 /// <summary>A view with nothing in it and no room, for a component that has nothing to show.</summary>
 internal sealed record NothingView : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal) => default;
 
     internal override void Place(UiNode node, UiRect frame)

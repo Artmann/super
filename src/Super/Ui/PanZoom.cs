@@ -71,7 +71,8 @@ public sealed record PanZoom(UiView Content, PanZoomState State) : UiView
 
 internal sealed record PanZoomViewport(UiView Content, PanZoomState State, Vector2 Pan, float Zoom) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [Content];
+    internal override int ChildCount => 1;
+    internal override UiView? ChildAt(int index) => Content;
     internal override bool Blocks => true;
     internal override UiRect? ClipArea(UiNode node) => node.Frame;
 

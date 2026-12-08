@@ -16,6 +16,10 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
     /// </summary>
     public bool Focusable { get; init; } = true;
 
+    // The only two a press makes, kept so a run of Body doesn't make one.
+    private static readonly FocusKeys KeysOn = new();
+    private static readonly FocusKeys KeysOff = new() { Disabled = true };
+
     public override UiView Body
     {
         get
@@ -26,7 +30,7 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
             // Squashes quickly while it's held and springs back when it's let go.
             float squash = UseAnimation(down ? Environment.Theme.Motion.PressScale : 1f, down ? 0.06f : 0.3f, down ? Easing.Out : Easing.Spring);
             var click = new ClickModifier(new ScaleModifier(Content(off ? default : look.Value), squash), OnClick, look, off);
-            return Focusable ? new FocusModifier(click, new FocusKeys { Disabled = off }) : click;
+            return Focusable ? new FocusModifier(click, off ? KeysOff : KeysOn) : click;
         }
     }
 }

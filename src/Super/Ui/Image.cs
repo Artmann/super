@@ -87,8 +87,6 @@ public sealed record Image(GameImage Source, ImageFit Fit = ImageFit.Stretch, Co
     /// <summary>How many interface units each of a 9-slice's pixels covers at its corners and edges.</summary>
     public float SliceScale { get; init; } = 1f;
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         if (Slices is not null)

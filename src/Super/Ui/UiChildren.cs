@@ -10,23 +10,28 @@ internal static class UiChildren
     /// Pairs up new views with the parent's children. A pair keeps its state when the type
     /// matches and the position does too, or the <see cref="UiView.Identity"/> if it has one.
     /// Children left without a view are unmounted, and views left without a child get one
-    /// from <paramref name="make"/>. Returns the new children.
+    /// from <paramref name="make"/>. The parent's own list is filled again in place, so nothing is made
+    /// when the same children come back.
     /// </summary>
-    public static List<TNode?> Reconcile<TNode>(TNode parent, List<TNode?> previous, IReadOnlyList<UiView?> views, UiEnvironment style, Func<TNode, UiView, TNode> make)
+    public static void Reconcile<TNode>(TNode parent, List<TNode?> children, UiChildViews views, UiEnvironment style, Func<TNode, UiView, TNode> make)
         where TNode : class, IUiReconciled
     {
-        var next = new List<TNode?>(views.Count);
-        for (int i = 0; i < views.Count; i++)
+        // The old children wait in a spare list while the new views are paired with them.
+        var previous = UiSpare<List<TNode?>>.Take();
+        previous.AddRange(children);
+        children.Clear();
+        int count = views.Count;
+        for (int i = 0; i < count; i++)
         {
             if (views[i] is not { } view)
             {
-                next.Add(null);
+                children.Add(null);
                 continue;
             }
 
             var node = TakeMatch(previous, i, view) ?? make(parent, view);
             node.Update(view, style);
-            next.Add(node);
+            children.Add(node);
         }
 
         foreach (var left in previous)
@@ -34,7 +39,8 @@ internal static class UiChildren
             left?.Unmount();
         }
 
-        return next;
+        previous.Clear();
+        UiSpare<List<TNode?>>.Return(previous);
     }
 
     /// <summary>Nothing about the parent changed, but something further down did. Returns whether anything changed.</summary>

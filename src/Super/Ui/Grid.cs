@@ -18,16 +18,21 @@ public sealed record Grid(int Columns = 0, float ColumnGap = 8f, float? RowGap =
     {
         if (HasRows(node))
         {
-            return new UiGridRows(node, proposal.Width, ColumnGap).Size(RowSpacing);
+            var table = UiGridRows.Take(node, proposal.Width, ColumnGap);
+            var size = table.Size(RowSpacing);
+            table.Return();
+            return size;
         }
 
         float cell = CellWidth(node, proposal.Width);
         float height = 0f;
-        foreach (float row in RowHeights(node, cell))
+        var rows = RowHeights(node, cell);
+        foreach (float row in rows)
         {
             height += row + RowSpacing;
         }
 
+        GiveBack(rows);
         return new UiSize(cell * Columns + Gaps, Math.Max(height - RowSpacing, 0f));
     }
 
@@ -35,14 +40,16 @@ public sealed record Grid(int Columns = 0, float ColumnGap = 8f, float? RowGap =
     {
         if (HasRows(node))
         {
-            new UiGridRows(node, frame.Width, ColumnGap).Place(frame, RowSpacing, Alignment.Fraction());
+            var table = UiGridRows.Take(node, frame.Width, ColumnGap);
+            table.Place(frame, RowSpacing, Alignment.Fraction());
+            table.Return();
             return;
         }
 
         float cell = CellWidth(node, frame.Width);
-        float[] rows = RowHeights(node, cell);
+        var rows = RowHeights(node, cell);
         float y = frame.Y;
-        for (int row = 0; row < rows.Length; row++)
+        for (int row = 0; row < rows.Count; row++)
         {
             for (int column = 0; column < Columns; column++)
             {
@@ -57,13 +64,18 @@ public sealed record Grid(int Columns = 0, float ColumnGap = 8f, float? RowGap =
 
             y += rows[row] + RowSpacing;
         }
+
+        GiveBack(rows);
     }
 
     private bool HasRows(UiNode node)
     {
-        if (node.Children.Any(child => child?.View is GridRow))
+        foreach (var child in node.Children)
         {
-            return true;
+            if (child?.View is GridRow)
+            {
+                return true;
+            }
         }
 
         if (Columns <= 0)
@@ -93,18 +105,30 @@ public sealed record Grid(int Columns = 0, float ColumnGap = 8f, float? RowGap =
         return widest;
     }
 
-    private float[] RowHeights(UiNode node, float cell)
+    /// <summary>How tall each row is, in a spare list. Give it back with <see cref="GiveBack"/>.</summary>
+    private List<float> RowHeights(UiNode node, float cell)
     {
-        float[] rows = new float[(node.Children.Count + Columns - 1) / Columns];
+        var rows = UiSpare<List<float>>.Take();
         for (int i = 0; i < node.Children.Count; i++)
         {
+            if (i % Columns == 0)
+            {
+                rows.Add(0f);
+            }
+
             if (node.Children[i] is { } child)
             {
-                rows[i / Columns] = Math.Max(rows[i / Columns], child.Measure(new Proposal(cell, null)).Height);
+                rows[^1] = Math.Max(rows[^1], child.Measure(new Proposal(cell, null)).Height);
             }
         }
 
         return rows;
+    }
+
+    private static void GiveBack(List<float> rows)
+    {
+        rows.Clear();
+        UiSpare<List<float>>.Return(rows);
     }
 }
 
@@ -119,53 +143,121 @@ public sealed record GridRow(VerticalAlignment Alignment = VerticalAlignment.Cen
     }
 }
 
-/// <summary>A grid of rows, measured for one width: how wide each column is and how tall each row is.</summary>
+/// <summary>
+/// A grid of rows, measured for one width: how wide each column is and how tall each row is. It's taken for one
+/// measure or place and given back after, so laying out makes none.
+/// </summary>
 internal sealed class UiGridRows
 {
     // How much wider a cell must get, offered all the room, to count as stretching.
     private const float Stretch = 0.5f;
 
-    private readonly UiNode[] _rows;
-    private readonly float[] _widths;
-    private readonly float[] _heights;
-    private readonly float _gap;
+    private readonly List<UiNode> _rows = [];
+    private readonly List<float> _widths = [];
+    private readonly List<float> _heights = [];
+    private readonly List<bool> _stretches = [];
+    private float _gap;
 
-    public UiGridRows(UiNode grid, float? width, float gap)
+    /// <summary>A spare one, filled for this grid at this width. Give it back with <see cref="Return"/>.</summary>
+    public static UiGridRows Take(UiNode grid, float? width, float gap)
+    {
+        var rows = UiSpare<UiGridRows>.Take();
+        rows.Fill(grid, width, gap);
+        return rows;
+    }
+
+    public void Return()
+    {
+        _rows.Clear();
+        _widths.Clear();
+        _heights.Clear();
+        _stretches.Clear();
+        UiSpare<UiGridRows>.Return(this);
+    }
+
+    private void Fill(UiNode grid, float? width, float gap)
     {
         _gap = gap;
-        _rows = grid.Children.OfType<UiNode>().ToArray();
-        int columns = _rows.Select(row => row.View is GridRow ? row.Children.Count : 0).DefaultIfEmpty(0).Max();
-        _widths = new float[columns];
-        var stretches = new bool[columns];
-        foreach (var row in _rows.Where(row => row.View is GridRow))
+        int columns = AddRows(grid);
+        for (int column = 0; column < columns; column++)
         {
-            for (int column = 0; column < row.Children.Count; column++)
+            _widths.Add(0f);
+            _stretches.Add(false);
+        }
+
+        foreach (var row in _rows)
+        {
+            if (row.View is GridRow)
             {
-                if (row.Children[column] is { } cell)
-                {
-                    float ideal = cell.Measure(new Proposal(null, null)).Width;
-                    _widths[column] = Math.Max(_widths[column], ideal);
-                    stretches[column] |= cell.Measure(new Proposal(float.PositiveInfinity, null)).Width > ideal + Stretch;
-                }
+                WidenColumns(row);
             }
         }
 
         if (width is { } offered && float.IsFinite(offered))
         {
-            Fit(offered - gap * Math.Max(columns - 1, 0), stretches);
+            Fit(offered - gap * Math.Max(columns - 1, 0));
         }
 
-        _heights = _rows.Select(Height).ToArray();
+        foreach (var row in _rows)
+        {
+            _heights.Add(Height(row));
+        }
     }
 
-    private float Width => _widths.Sum() + _gap * Math.Max(_widths.Length - 1, 0);
+    /// <summary>Takes the grid's children as rows, and returns how many columns the widest row has.</summary>
+    private int AddRows(UiNode grid)
+    {
+        int columns = 0;
+        foreach (var row in grid.Children)
+        {
+            if (row is null)
+            {
+                continue;
+            }
 
-    public UiSize Size(float rowGap) => new(Width, _heights.Sum() + rowGap * Math.Max(_heights.Length - 1, 0));
+            _rows.Add(row);
+            if (row.View is GridRow)
+            {
+                columns = Math.Max(columns, row.Children.Count);
+            }
+        }
+
+        return columns;
+    }
+
+    /// <summary>Makes each column at least as wide as this row's cell in it, and notes the cells that stretch.</summary>
+    private void WidenColumns(UiNode row)
+    {
+        for (int column = 0; column < row.Children.Count; column++)
+        {
+            if (row.Children[column] is { } cell)
+            {
+                float ideal = cell.Measure(new Proposal(null, null)).Width;
+                _widths[column] = Math.Max(_widths[column], ideal);
+                _stretches[column] |= cell.Measure(new Proposal(float.PositiveInfinity, null)).Width > ideal + Stretch;
+            }
+        }
+    }
+
+    private float Width => Sum(_widths) + _gap * Math.Max(_widths.Count - 1, 0);
+
+    public UiSize Size(float rowGap) => new(Width, Sum(_heights) + rowGap * Math.Max(_heights.Count - 1, 0));
+
+    private static float Sum(List<float> lengths)
+    {
+        float sum = 0f;
+        foreach (float length in lengths)
+        {
+            sum += length;
+        }
+
+        return sum;
+    }
 
     public void Place(UiRect frame, float rowGap, float alignment)
     {
         float y = frame.Y;
-        for (int i = 0; i < _rows.Length; i++)
+        for (int i = 0; i < _rows.Count; i++)
         {
             var row = _rows[i];
             if (row.View is GridRow { Alignment: var vertical })
@@ -187,7 +279,7 @@ internal sealed class UiGridRows
     private void PlaceCells(UiNode row, UiRect frame, float alignment, float vertical)
     {
         float x = frame.X;
-        for (int column = 0; column < _widths.Length; column++)
+        for (int column = 0; column < _widths.Count; column++)
         {
             if (column < row.Children.Count && row.Children[column] is { } cell)
             {
@@ -200,22 +292,27 @@ internal sealed class UiGridRows
     }
 
     /// <summary>Hands the room left over to the columns that stretch, or shrinks every column alike when there's too little.</summary>
-    private void Fit(float room, bool[] stretches)
+    private void Fit(float room)
     {
-        float total = _widths.Sum();
-        int stretching = stretches.Count(stretch => stretch);
+        float total = Sum(_widths);
+        int stretching = 0;
+        foreach (bool stretches in _stretches)
+        {
+            stretching += stretches ? 1 : 0;
+        }
+
         if (total < room && stretching > 0)
         {
             float extra = (room - total) / stretching;
-            for (int column = 0; column < _widths.Length; column++)
+            for (int column = 0; column < _widths.Count; column++)
             {
-                _widths[column] += stretches[column] ? extra : 0f;
+                _widths[column] += _stretches[column] ? extra : 0f;
             }
         }
         else if (total > room && total > 0f)
         {
             float scale = Math.Max(room, 0f) / total;
-            for (int column = 0; column < _widths.Length; column++)
+            for (int column = 0; column < _widths.Count; column++)
             {
                 _widths[column] *= scale;
             }

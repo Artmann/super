@@ -5,7 +5,6 @@ namespace Super.Ui;
 /// <summary>Draws and clips the visible rows of a multiline text field.</summary>
 internal sealed record MultilineInputView(string Text, string Prompt, int Rows, UiTextEdit Edit, bool Focused) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
     internal override bool Blocks => true;
 
     internal override UiSize Measure(UiNode node, Proposal proposal) => new(

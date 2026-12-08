@@ -89,8 +89,6 @@ internal sealed record MeterBar(float Fraction, Paint Fill, float Thickness, flo
     /// <summary>Where a loss that's still draining away ends, as a fraction of the track, drawn pale past the fill.</summary>
     public float Trail { get; init; }
 
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override bool Blocks => true;
 
     internal override UiSize Measure(UiNode node, Proposal proposal) => new(proposal.Width ?? IdealWidth, Math.Max(Thickness, Thumb));

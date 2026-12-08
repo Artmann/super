@@ -8,8 +8,6 @@ namespace Super.Ui;
 /// </summary>
 public sealed record Text(string Content) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal) =>
         node.Tree.Atlas.Measure(Content, node.Environment.Text, proposal.Width);
 
@@ -28,8 +26,6 @@ public sealed record Text(string Content) : PrimitiveView
 /// <summary>Pushes its neighbors apart, along the direction of the stack it's in.</summary>
 public sealed record Spacer(float MinLength = 0f) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         for (var parent = node.Parent; parent is not null; parent = parent.Parent)
@@ -54,7 +50,9 @@ public abstract record Container : PrimitiveView, IEnumerable<UiView?>
 {
     private readonly List<UiView?> _items = [];
 
-    internal override IReadOnlyList<UiView?> Children => _items;
+    internal override int ChildCount => _items.Count;
+
+    internal override UiView? ChildAt(int index) => _items[index];
 
     /// <summary>Adds a child. Null keeps the spot empty, so `show ? view : null` doesn't disturb what follows.</summary>
     public void Add(UiView? view) => _items.Add(view);
@@ -432,8 +430,13 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
     {
         float width = 0f;
         float height = 0f;
-        foreach (var child in node.Children.OfType<UiNode>())
+        foreach (var child in node.Children)
         {
+            if (child is null)
+            {
+                continue;
+            }
+
             var size = child.Measure(proposal);
             width = Math.Max(width, size.Width);
             height = Math.Max(height, size.Height);
@@ -444,9 +447,9 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
 
     internal override void Place(UiNode node, UiRect frame)
     {
-        foreach (var child in node.Children.OfType<UiNode>())
+        foreach (var child in node.Children)
         {
-            child.Place(frame.Align(child.Measure(new Proposal(frame.Width, frame.Height)), Alignment));
+            child?.Place(frame.Align(child.Measure(new Proposal(frame.Width, frame.Height)), Alignment));
         }
     }
 }
@@ -454,7 +457,9 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
 /// <summary>Wraps one view. By default it's invisible to layout.</summary>
 internal abstract record Modifier(UiView Child) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [Child];
+    internal override int ChildCount => 1;
+
+    internal override UiView? ChildAt(int index) => Child;
 
     protected static UiNode Inner(UiNode node) => node.Children[0]!;
 

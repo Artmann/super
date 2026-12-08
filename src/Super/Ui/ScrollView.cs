@@ -15,20 +15,20 @@ public sealed record ScrollView(Axis Axis = Axis.Vertical) : Container
 {
     private bool Vertical => Axis == Axis.Vertical;
 
-    internal override IReadOnlyList<UiView?> Children
-    {
-        get
-        {
-            Stack content = Vertical
-                ? new VStack(HorizontalAlignment.Leading, 0f)
-                : new HStack(VerticalAlignment.Top, 0f);
-            foreach (var view in base.Children)
-            {
-                content.Add(view);
-            }
+    internal override int ChildCount => 1;
 
-            return [content];
+    /// <summary>Its one child is a stack of the views it was given.</summary>
+    internal override UiView? ChildAt(int index)
+    {
+        Stack content = Vertical
+            ? new VStack(HorizontalAlignment.Leading, 0f)
+            : new HStack(VerticalAlignment.Top, 0f);
+        for (int i = 0; i < base.ChildCount; i++)
+        {
+            content.Add(base.ChildAt(i));
         }
+
+        return content;
     }
 
     internal override UiSize Measure(UiNode node, Proposal proposal)

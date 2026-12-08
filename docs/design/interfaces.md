@@ -58,6 +58,12 @@ The debug labels use the same camera through `UiWorld.Present`.
 
 `UiNode` is one place in the tree.
 `UiChildren` pairs a node's new child views with its old children.
+A primitive hands its children over by count and index (`ChildCount` and `ChildAt`), not as a list, and the node's own list is filled again in place, so pairing makes no garbage when the same children come back.
+The old children wait in a spare list while they're paired, which each level of the tree borrows and gives back.
+On a steady frame, pairing, layout and drawing allocate nothing, and `UiAllocationTests` holds that at zero bytes.
+What layout needs for a moment, such as a flow stack's lines (`UiFlow`) or a grid's column widths (`UiGridRows`), comes from `UiSpare<T>`, a stack of spares per thread: take one, use it, clear it and give it back.
+Layout code loops over `node.Children` and skips nulls itself, since LINQ and `foreach` over an interface both allocate.
+Test a flag with `&`, not `Enum.HasFlag`, which boxes until the JIT's second tier.
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
 A scroll view's position is a `UiScrollState` on its node.
 

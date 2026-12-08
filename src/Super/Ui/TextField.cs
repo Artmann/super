@@ -153,8 +153,6 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
 /// </summary>
 internal sealed record TextInputView(string Shown, string Prompt, int Caret, int Anchor, bool Focused) : PrimitiveView
 {
-    internal override IReadOnlyList<UiView?> Children => [];
-
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float line = node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height;
