@@ -129,7 +129,7 @@ A selector saves building those records in the first place.
 | `ZStack` | Children on top of each other, the last one in front |
 | `Spacer()` | Pushes its neighbours apart along the stack |
 | `Image(content.UiImages.Image("icon.png"), ImageFit.Contain)` | An image, stretched, fitted (`Contain`) or filling (`Cover`), with an optional tint. With `Slices` it's a 9-slice; see [Art panels](#art-panels) |
-| `ScrollView()` | Scrolls what's inside it with the wheel or a draggable bar. Give it a height, or it grows to fit. `ScrollView(Offset: 120f)` starts that far along, and goes there again when the number changes |
+| `ScrollView()` | Scrolls what's inside it with the wheel or a draggable bar. Give it a height, or it grows to fit. `ScrollView(Offset: 120f)` starts that far along, and goes there again when the number changes. `ScrollView(Pans: true)` is dragged like a map too: the middle button from anywhere inside it, the left button from where there's nothing to click, slide or carry. One inside another moves both |
 | `ListView<T>(items, row, selected, onSelect)` | A scrolling list of rows you can hover and pick |
 | `Grid { new GridRow { ... } }`, `Grid(Columns: 6)` | A table whose columns line up, or equal columns filled left to right. See [Grids](#grids) |
 | `FlowStack(spacing, lineSpacing)` | Children in a row that wraps onto new lines, like words |

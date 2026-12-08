@@ -14,6 +14,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     private const float DragThreshold = 4f;
 
     private readonly UiPanZoom _panZoom = new();
+    private readonly UiScrollPan _scrollPan = new();
     private LeftHold? _hold;
     private PointerDrag? _drag;
     private Action? _slide;
@@ -36,7 +37,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     public void Press(UiNode hit, MouseButton button, Vector2 position)
     {
         // One drag at a time: other buttons pressed while it's held do nothing.
-        if (_drag is not null)
+        if (_drag is not null || _scrollPan.Panning)
         {
             return;
         }
@@ -64,6 +65,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
         }
 
         ArmDrag(hit, button, position);
+        GrabScrollPan(hit, button, position);
     }
 
     /// <summary>The cursor moved here: a held thumb follows it, and a drag starts once it's far enough. Returns whether that scrolled.</summary>
@@ -72,6 +74,11 @@ internal sealed class UiGestures(UiTree tree, Input input)
         if (_panZoom.Follow(position))
         {
             return true;
+        }
+
+        if (_scrollPan.Panning)
+        {
+            return _scrollPan.Follow(tree, position);
         }
 
         if (_hold is ThumbHold { Bar: { View: ScrollView view } thumb } held)
@@ -99,6 +106,11 @@ internal sealed class UiGestures(UiTree tree, Input input)
     /// </summary>
     public Action? Release(UiNode? hit, MouseButton button)
     {
+        if (_scrollPan.Release(button))
+        {
+            return null;
+        }
+
         Action? callback = null;
         var ending = _drag?.DraggedWith == button ? _drag : null;
         if (ending is MovingDrag moving && UiPointerSearch.DropTargetUnder(hit, moving.Source, moving.Payload) is { View: DropModifier target })
@@ -136,6 +148,8 @@ internal sealed class UiGestures(UiTree tree, Input input)
         {
             _drag = null;
         }
+
+        _scrollPan.ForgetUnmounted();
     }
 
     /// <summary>
@@ -185,6 +199,19 @@ internal sealed class UiGestures(UiTree tree, Input input)
         if (UiPointerSearch.Find<DragModifier>(hit) is { View: DragModifier drag } source && drag.Grab(Start(button)) is { } payload)
         {
             _drag = new ArmedDrag(source, payload, drag.Preview(payload), button, position);
+        }
+    }
+
+    /// <summary>
+    /// A press nothing else took pans the scroll views that ask for it: the middle button from anywhere inside
+    /// one, and the left button from where there's nothing to click, slide or carry.
+    /// </summary>
+    private void GrabScrollPan(UiNode hit, MouseButton button, Vector2 position)
+    {
+        bool free = _drag is null && (button == MouseButton.Middle || (button == MouseButton.Left && _hold is null));
+        if (free)
+        {
+            _scrollPan.Grab(hit, button, position);
         }
     }
 

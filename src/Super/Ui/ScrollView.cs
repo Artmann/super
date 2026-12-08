@@ -13,8 +13,11 @@ public enum Axis
 /// Give <paramref name="Offset"/> to say how far along it is: it goes there when it appears and again whenever the
 /// number changes, as far as the content lets it. In between, the wheel and the bar move it as usual.
 /// While the content is too short to get there, it goes the rest of the way as the content grows, until it's moved by hand.
+/// With <paramref name="Pans"/> the mouse drags it too, as it would a map: the middle button from anywhere inside it,
+/// and the left button from where there's nothing to click, slide or carry. A panning scroll view round it moves
+/// in the same drag, so one that scrolls down inside one that scrolls across goes both ways.
 /// </summary>
-public sealed record ScrollView(Axis Axis = Axis.Vertical, float? Offset = null) : Container
+public sealed record ScrollView(Axis Axis = Axis.Vertical, float? Offset = null, bool Pans = false) : Container
 {
     private bool Vertical => Axis == Axis.Vertical;
 

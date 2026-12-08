@@ -736,4 +736,116 @@ public sealed class ScrollAndDragTests
 
         Assert.Equal(before - 48f, Y(run, "row 0"), Close);
     }
+
+    private static UiView PanningRows(Func<int, UiView>? row = null)
+    {
+        var scroll = new ScrollView(Pans: true);
+        for (int i = 0; i < 10; i++)
+        {
+            scroll.Add(row?.Invoke(i) ?? new Text($"row {i}").Frame(90f, RowHeight, alignment: Alignment.TopLeading));
+        }
+
+        return scroll.Frame(100f, 100f);
+    }
+
+    private static void MiddleDrag(HeadlessRun<PointerGame> run, Vector2 from, Vector2 to)
+    {
+        MoveTo(run, from);
+        run.Input.Hold(MouseButton.Middle);
+        run.Ticks(1);
+        MoveTo(run, to);
+    }
+
+    [Fact]
+    public void The_middle_button_drags_a_panning_scroll_view()
+    {
+        using var run = Run(_ => Corner(PanningRows()));
+
+        MiddleDrag(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+        Assert.Equal(10f, Y(run, "row 1"), Close);
+
+        // It follows the cursor off the view, and stops at the end.
+        MoveTo(run, new Vector2(300f, -900f));
+        Assert.Equal(60f, Y(run, "row 9"), Close);
+    }
+
+    [Fact]
+    public void A_pan_ends_when_its_button_lets_go()
+    {
+        using var run = Run(_ => Corner(PanningRows()));
+        MiddleDrag(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+
+        run.Input.Release(MouseButton.Middle);
+        run.Ticks(1);
+        MoveTo(run, new Vector2(40f, 10f));
+
+        Assert.Equal(10f, Y(run, "row 1"), Close);
+    }
+
+    [Fact]
+    public void The_left_button_drags_a_panning_scroll_view_from_where_nothing_takes_the_press()
+    {
+        using var run = Run(_ => Corner(PanningRows()));
+
+        DragTo(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+
+        Assert.Equal(10f, Y(run, "row 1"), Close);
+    }
+
+    [Fact]
+    public void A_left_press_on_a_button_clicks_it_and_the_middle_button_pans_from_it()
+    {
+        using var run = Run(game => Corner(PanningRows(i =>
+            new Text($"row {i}").Frame(90f, RowHeight, alignment: Alignment.TopLeading).Background(Solid).OnClick(() => game.Log.Add($"row {i}")))));
+
+        DragTo(run, new Vector2(40f, 85f), new Vector2(40f, 95f));
+        Release(run);
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+        Assert.Equal(["row 2"], run.Game.Log);
+
+        MiddleDrag(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+        Assert.Equal(10f, Y(run, "row 1"), Close);
+    }
+
+    [Fact]
+    public void A_drag_leaves_a_scroll_view_that_does_not_pan_alone()
+    {
+        using var run = Run(_ => Corner(Rows()));
+
+        MiddleDrag(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+        run.Input.Release(MouseButton.Middle);
+        DragTo(run, new Vector2(40f, 80f), new Vector2(40f, 50f));
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_drag_pans_both_ways_through_a_sideways_view_inside_one_that_goes_down()
+    {
+        var across = new ScrollView(Axis.Horizontal, Pans: true)
+        {
+            new Text("mark").Padding(50f).Frame(300f, 300f, alignment: Alignment.TopLeading),
+        };
+        var down = new ScrollView(Pans: true) { across };
+        using var run = Run(_ => Corner(down.Frame(100f, 100f)));
+
+        MiddleDrag(run, new Vector2(60f, 60f), new Vector2(40f, 30f));
+
+        var mark = run.ShownText.Single(shown => shown.Text == "mark").Frame;
+        Assert.Equal(30f, mark.X, Close);
+        Assert.Equal(20f, mark.Y, Close);
+    }
+
+    [Fact]
+    public void A_pan_starts_from_where_the_wheel_left_the_view()
+    {
+        using var run = Run(_ => Corner(PanningRows()));
+        MoveTo(run, new Vector2(40f, 80f));
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        MiddleDrag(run, new Vector2(40f, 80f), new Vector2(40f, 70f));
+
+        Assert.Equal(22f, Y(run, "row 2"), Close);
+    }
 }
