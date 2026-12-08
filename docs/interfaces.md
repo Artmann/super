@@ -392,6 +392,7 @@ var theme = Theme.Dark with
 The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
 The bar takes at most half the view's width, so the content can still be reached.
 A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
+`WheelStep` is how far one notch of the wheel moves the content, 48 unless you set it, so a game can offer a scroll speed setting.
 A `Tinted` picture takes those colours, so its thumb lights under the pointer.
 `ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
 

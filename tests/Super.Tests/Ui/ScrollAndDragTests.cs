@@ -68,6 +68,33 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_theme_sets_how_far_a_notch_of_the_wheel_scrolls()
+    {
+        var slow = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { WheelStep = 12f } };
+        using var run = Run(_ => Corner(Rows().Theme(slow)));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        Assert.Equal(-12f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_wheel_step_below_nothing_scrolls_nothing()
+    {
+        var backwards = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { WheelStep = -12f } };
+        using var run = Run(_ => Corner(Rows().Theme(backwards)));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        // Without the limit, turning the wheel up would scroll down.
+        run.Input.Scroll(1f);
+        run.Ticks(1);
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
     public void The_wheel_stops_at_the_ends()
     {
         using var run = Run(_ => Corner(Rows()));
