@@ -38,6 +38,9 @@ public sealed record Theme
     /// <summary>How scroll views draw their bar: its thickness, its colours, and pictures for its track and thumb.</summary>
     public ThemeScrollbar Scrollbar { get; init; } = ThemeScrollbar.Default;
 
+    /// <summary>How text fields draw their caret: its width, its colour, and whether it keeps to whole pixels.</summary>
+    public ThemeCaret Caret { get; init; } = ThemeCaret.Default;
+
     public ControlMetrics Small { get; init; } = new(Height: 28f, Padding: 10f, FontSize: 12f, Gap: 6f);
 
     public ControlMetrics Regular { get; init; } = new(Height: 36f, Padding: 16f, FontSize: 14f, Gap: 8f);

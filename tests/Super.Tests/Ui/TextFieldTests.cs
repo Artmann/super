@@ -184,6 +184,78 @@ public sealed class TextFieldTests
         Assert.Equal(2, run.Game.Reads);
     }
 
+    /// <summary>The caret's quad in a focused, empty field 100 wide whose top left is at (10.25, 20.25).</summary>
+    private static Rendition.OverlayQuad Caret(Theme theme, float scale = 1f)
+    {
+        var tree = new UiTree { Scale = scale };
+        var field = new TextInputView("", "", 0, 0, Focused: true).Frame(width: 100f).Offset(10.25f, 20.25f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+        tree.Update(field.Theme(theme), 800, 600);
+        return tree.Quads[^1];
+    }
+
+    /// <summary>A colour as a box filled with it is drawn.</summary>
+    private static Vector4 Drawn(Color color)
+    {
+        var tree = new UiTree();
+        tree.Update(new Spacer().Frame(10f, 10f).Background(color), 800, 600);
+        return tree.Quads[^1].Color;
+    }
+
+    [Fact]
+    public void The_caret_is_a_thin_line_in_the_colour_of_the_text_until_the_theme_says_otherwise()
+    {
+        var caret = Caret(Theme.Dark);
+
+        Assert.Equal(1.5f, caret.Size.X);
+        Assert.Equal(10.25f, caret.Position.X);
+        Assert.Equal(Drawn(Theme.Dark.Colors.Foreground), caret.Color);
+    }
+
+    [Fact]
+    public void A_theme_sets_how_wide_the_caret_is_and_its_colour()
+    {
+        var green = new Color(0f, 1f, 0f, 1f);
+
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 4f, Color = green } });
+
+        Assert.Equal(4f, caret.Size.X);
+        Assert.Equal(Drawn(green), caret.Color);
+    }
+
+    [Fact]
+    public void A_snapped_caret_has_its_edges_on_whole_pixels()
+    {
+        var plain = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 2.4f } });
+        var snapped = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 2.4f, Snapped = true } });
+
+        Assert.Equal(new Vector2(10.25f, 20.25f), plain.Position);
+        Assert.Equal(new Vector2(10f, 20f), snapped.Position);
+        Assert.Equal(2f, snapped.Size.X);
+        float bottom = snapped.Position.Y + snapped.Size.Y;
+        Assert.Equal(MathF.Round(bottom), bottom);
+        Assert.InRange(snapped.Size.Y - plain.Size.Y, -1f, 1f);
+    }
+
+    [Fact]
+    public void A_snapped_caret_keeps_to_pixels_and_not_to_units_in_a_scaled_interface()
+    {
+        // At 2 pixels a unit a 1.6 wide caret is 3.2 pixels: 3 on whole pixels, where whole units would make it 4.
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 1.6f, Snapped = true } }, scale: 2f);
+
+        Assert.Equal(3f, caret.Size.X);
+        Assert.Equal(MathF.Round(caret.Position.X), caret.Position.X);
+        Assert.Equal(MathF.Round(caret.Position.Y), caret.Position.Y);
+    }
+
+    [Fact]
+    public void A_snapped_caret_thinner_than_a_pixel_is_one_pixel_wide()
+    {
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 0.2f, Snapped = true } });
+
+        Assert.Equal(1f, caret.Size.X);
+    }
+
     [Fact]
     public void Tab_moves_from_a_field_to_the_next_control_with_the_text_kept()
     {

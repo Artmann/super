@@ -139,14 +139,12 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
 /// </summary>
 internal sealed record TextInputView(string Shown, string Prompt, int Caret, int Anchor, bool Focused) : PrimitiveView
 {
-    private const float CaretWidth = 1.5f;
-
     internal override IReadOnlyList<UiView?> Children => [];
 
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float line = node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height;
-        return new UiSize(proposal.Width ?? Width(node, Shown.Length > 0 ? Shown : Prompt) + CaretWidth, line);
+        return new UiSize(proposal.Width ?? Width(node, Shown.Length > 0 ? Shown : Prompt) + node.Environment.Theme.Caret.Room, line);
     }
 
     internal override void Place(UiNode node, UiRect frame)
@@ -158,6 +156,7 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
         var frame = node.Frame;
         var style = node.Environment.Text;
         var colors = node.Environment.Theme.Colors;
+        var caret = node.Environment.Theme.Caret;
         float offset = Scrolled(node);
         draw.Nesting.PushClip(frame, 0f);
         if (Focused && Caret != Anchor)
@@ -169,13 +168,13 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
 
         string content = Shown.Length > 0 ? Shown : Prompt;
         var look = Shown.Length > 0 ? style : style with { Color = colors.MutedForeground };
-        var at = new UiRect(frame.X - offset, frame.Y, Width(node, content) + CaretWidth, frame.Height);
+        var at = new UiRect(frame.X - offset, frame.Y, Width(node, content) + caret.Room, frame.Height);
         draw.AddText(content, at, look);
         node.Tree.Atlas.Draw(draw, content, look, at);
         if (Focused)
         {
             float x = frame.X + Width(node, Shown[..Caret]) - offset;
-            draw.AddBox(new UiRect(x, frame.Y, CaretWidth, frame.Height), style.Color, 0f);
+            caret.Draw(draw, x, frame.Y, frame.Height, style.Color);
         }
 
         draw.Nesting.PopClip();
@@ -207,7 +206,7 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
     private float Scrolled(UiNode node)
     {
         float caret = Width(node, Shown[..Caret]);
-        float room = Math.Max(node.Frame.Width - CaretWidth, 0f);
+        float room = Math.Max(node.Frame.Width - node.Environment.Theme.Caret.Room, 0f);
         float whole = Width(node, Shown);
         float offset = Math.Clamp(node.Scroll.Offset, caret - room, caret);
         offset = Math.Clamp(offset, 0f, Math.Max(whole - room, 0f));

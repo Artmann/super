@@ -248,6 +248,7 @@ So `OsWindow.HasFocus` also asks that the window be `GetForegroundWindow`.
 
 A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes kept off the middle of a surrogate pair) in its `TextFieldMemory` state.
 `UiTextKeys` turns a key into a new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
+The caret is drawn by the theme's `ThemeCaret`, which the input views read from their node's environment, and which also sets the room they leave after the text.
 Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run, so tests never touch the system's clipboard.
 
 ### Motion
