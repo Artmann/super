@@ -471,7 +471,7 @@ input.TabMovesFocus = true;
 ```
 
 Tab and Shift+Tab then move focus, and with nothing focused Tab starts on the first control.
-While it's off, a focused text field still keeps them.
+While it's off, a focused text field still keeps them, unless it [shares its keys](#text-fields).
 
 `.Focusable(...)` makes a view of your own a focus stop.
 It takes what Enter does and, for a control with a value, what left and right do, as -1 or 1.
@@ -553,6 +553,10 @@ new SecureField("Password", login.Password, password => login.Password = passwor
 
 A click focuses a field, and so does Tab once it [moves focus](#focus-the-keyboard-and-the-gamepad).
 A focused field takes every key except the modifiers and the function keys, so typing a W doesn't walk the player.
+Set `SharesKeys` on a field whose keys the game reads too, such as a console that completes on Tab and steps through its history with the arrows.
+The field edits with them as before and `input.Pressed` still sees them, and Up and Down stay in the field instead of moving focus.
+Tab reaches the game from it only while Tab doesn't [move focus](#focus-the-keyboard-and-the-gamepad).
+When the game passes a field text it didn't type, such as a completed command, the caret goes to the end of it.
 Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.
 Inside the field:
 

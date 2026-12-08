@@ -16,6 +16,13 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// <summary>How many rows to show. Two or more allows editing multiple lines.</summary>
     public int Lines { get; init; } = 1;
 
+    /// <summary>
+    /// Whether the keys pressed while it has focus reach the game too, for a console that completes on Tab or steps
+    /// through its history with the arrows. The field uses them all the same, except that Up and Down stay in a
+    /// single-line field instead of moving focus. Off, the default, a focused field keeps its keys from the game.
+    /// </summary>
+    public bool SharesKeys { get; init; }
+
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
@@ -63,8 +70,10 @@ public sealed record SecureField(string Prompt, string Text, Action<string>? OnC
 /// <summary>
 /// What a text field remembers between descriptions: the caret and selection, and an edit the game hasn't seen yet.
 /// <see cref="Sent"/> counts the edits handed to the game, so a field described before the last one knows its text is old.
+/// <see cref="Held"/> is the text the caret was last placed in, or null before it has been placed, so the field can
+/// tell when the game has put another text in.
 /// </summary>
-internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, int Sent, int Caret, int Anchor);
+internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, int Sent, int Caret, int Anchor, string? Held = null);
 
 /// <summary>
 /// A text field's editing, as focus drives it. Edits build on each other within a tick, before the game has
@@ -76,10 +85,12 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
 
     public bool Secure => settings.Secure;
     public bool Multiline => !Secure && settings.Lines > 1;
+    public bool SharesKeys => settings.SharesKeys;
 
     /// <summary>
     /// The text as the player last left it: an edit still on its way to the game, or one the game was handed after
-    /// this field was described, or else what the game passed in.
+    /// this field was described, or else what the game passed in. Text the game put in place of what the field last
+    /// held has the caret at its end, as a completed command or a line from the history wants.
     /// </summary>
     public UiTextEdit Edit
     {
@@ -93,7 +104,10 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
                 text = text.ReplaceLineEndings("\n");
             }
 
-            return new UiTextEdit(text, held.Caret, held.Anchor).On(text);
+            // The caret was placed in other text than this, so the game put this in: the caret goes after it.
+            bool replaced = !draft && (held.Held ?? "") != text;
+            int caret = replaced ? text.Length : held.Caret;
+            return new UiTextEdit(text, caret, replaced ? caret : held.Anchor).On(text);
         }
     }
 
@@ -103,11 +117,11 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
         var held = memory.Value;
         if (next.Text == Edit.Text)
         {
-            memory.Value = held with { Caret = next.Caret, Anchor = next.Anchor };
+            memory.Value = held with { Caret = next.Caret, Anchor = next.Anchor, Held = next.Text };
             return;
         }
 
-        memory.Value = held with { Draft = next.Text, Delivered = false, Caret = next.Caret, Anchor = next.Anchor };
+        memory.Value = held with { Draft = next.Text, Delivered = false, Caret = next.Caret, Anchor = next.Anchor, Held = next.Text };
         if (settings.OnChange is { } owed)
         {
             string sent = next.Text;

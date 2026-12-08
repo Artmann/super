@@ -6,9 +6,13 @@ namespace Super.Ui;
 /// </summary>
 internal static class UiTextKeys
 {
-    /// <summary>The keys that do the same in a text field as anywhere: Tab, up and down move on, Enter submits, Escape lets go.</summary>
+    /// <summary>
+    /// The keys that do the same in a text field as anywhere: Tab, up and down move on, Enter submits, Escape lets go.
+    /// A field that shares its keys keeps up and down, which the game is reading.
+    /// </summary>
     public static bool LeavesField(Key key, UiTextInput text) =>
-        key is Key.Tab or Key.Escape || !text.Multiline && key is Key.Up or Key.Down or Key.Enter or Key.KeyPadEnter;
+        key is Key.Tab or Key.Escape
+        || !text.Multiline && (key is Key.Enter or Key.KeyPadEnter || !text.SharesKeys && key is Key.Up or Key.Down);
 
     /// <summary>
     /// Edits the text for this key. A text field takes every key but the modifiers and the function keys, so
