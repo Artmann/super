@@ -6,7 +6,7 @@ namespace Rendition;
 public readonly ref struct FrameShaderInputs(
     ReadOnlySpan<Vector4> values, ReadOnlySpan<TextureHandle?> textures, ReadOnlySpan<FrameComputeDispatch> compute = default,
     ReadOnlySpan<FrameShaderBuffer> buffers = default, ReadOnlySpan<StorageBufferHandle> readBacks = default,
-    ReadOnlySpan<PlacedDraw> placed = default)
+    ReadOnlySpan<PlacedDraw> placed = default, ReadOnlySpan<FrameShaderImage> images = default)
 {
     public const int MaxValues = 8;
     public const int MaxTextures = 4;
@@ -22,6 +22,9 @@ public readonly ref struct FrameShaderInputs(
 
     /// <summary>The storage buffers each compute pass binds, by the names its shader declares.</summary>
     public ReadOnlySpan<FrameShaderBuffer> Buffers { get; } = buffers;
+
+    /// <summary>The textures each compute pass binds, by the names its shader declares, besides its <c>outputImage</c>.</summary>
+    public ReadOnlySpan<FrameShaderImage> Images { get; } = images;
 
     /// <summary>
     /// Readable storage buffers to copy for the CPU after the compute passes, read with

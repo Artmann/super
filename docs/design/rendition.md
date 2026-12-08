@@ -66,6 +66,9 @@ volumetric_inject.comp compute -> with volumetric fog, each froxel's extinction 
                                   clusters (under water, the water and its shafts), blended with last frame's
 volumetric_integrate.comp compute -> the same summed front to back along each column, which the lighting pass,
                                   glass and particles read as the fog in front of each pixel
+OverheadStage scene geometry   -> with a capture from above, the marked opaque surfaces straight down through their own
+                                  surface shaders into targets of its own (`OverheadTargets`), then lit by
+                                  overhead_light.frag: colour sent up and height, which game compute reads next frame
 PlanarStage   scene geometry   -> with a mirror plane, the scene from the mirrored camera at half size: lit colour and
                                   height over the plane, halved into mips; see [Planar reflections](lighting.md#planar-reflections)
 GBufferPass   scene geometry   -> albedo+metallic, normal+roughness+AO, emissive+clearcoat, motion, baked light, shadow mask, depth

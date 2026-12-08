@@ -9,10 +9,8 @@ namespace Rendition;
 /// Records the game's compute dispatches before the first scene pass, then the copies of the storage buffers the CPU
 /// reads back.
 /// </summary>
-internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffers buffers) : IDisposable
+internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffers buffers, Func<ViewId> overhead) : IDisposable
 {
-    private const string OutputImage = "outputImage";
-
     private readonly Dictionary<string, (ComputePass Pass, ShaderLayout Layout)> _kernels = new(StringComparer.Ordinal);
     private readonly Binding[] _bindings = new Binding[FrameRing.Count * FrameComputeDispatch.MaxPerFrame];
 
@@ -20,6 +18,8 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
     // so a dispatch whose buffers haven't changed allocates nothing.
     private readonly StorageBufferHandle[] _handles = new StorageBufferHandle[FrameShaderBuffer.MaxPerFrame];
     private readonly string[] _names = new string[FrameShaderBuffer.MaxPerFrame];
+
+    private readonly ComputeImages _images = new(stores, overhead);
     private long _frame;
 
     /// <summary>How many frames the stage has prepared, which numbers the reads they ask for.</summary>
@@ -36,6 +36,7 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
         var dispatches = inputs.Compute;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dispatches.Length, FrameComputeDispatch.MaxPerFrame, nameof(inputs));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(inputs.Buffers.Length, FrameShaderBuffer.MaxPerFrame, nameof(inputs));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(inputs.Images.Length, FrameShaderImage.MaxPerFrame, nameof(inputs));
         int first = stores.Ring.Index * FrameComputeDispatch.MaxPerFrame;
         for (int i = 0; i < dispatches.Length; i++)
         {
@@ -46,38 +47,81 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
             }
 
             var (pass, layout) = Kernel(request.Shader);
-            var texture = Target(request, layout);
-            int count = Buffers(request.Shader, layout, inputs.Buffers);
-            var handles = _handles.AsSpan(0, count);
-            ref var binding = ref _bindings[first + i];
-            // Handles are never used again once destroyed, unlike the GPU layer's buffer ids, so a buffer made in place
-            // of a destroyed one never matches the group made for that one.
-            if (binding.Pass == pass && binding.Texture == texture && handles.SequenceEqual(binding.Handles))
+            var wanted = new Wanted(pass, Target(request, layout), _handles.AsSpan(0, Buffers(request.Shader, layout, inputs.Buffers)),
+                _images.Resolve(request.Shader, layout, inputs.Images));
+            int slot = first + i;
+            int end = first + FrameComputeDispatch.MaxPerFrame;
+            if (!Reuse(slot, end, wanted))
             {
-                continue;
+                Park(slot, end);
+                _bindings[slot] = Bind(wanted);
             }
-
-            binding.Group?.Dispose();
-            binding = default;
-            binding = Bind(pass, texture, handles);
         }
     }
 
-    // A bind group for the pass with the texture and the buffers in _names and handles, which are the same length.
-    private Binding Bind(ComputePass pass, GpuTexture? texture, ReadOnlySpan<StorageBufferHandle> handles)
+    // Puts the slot's group that was made for these at the slot, and returns whether there was one. A frame may queue
+    // other dispatches than the slot's last one did, so the group is looked for among the slot's later ones too.
+    private bool Reuse(int slot, int end, in Wanted wanted)
+    {
+        for (int at = slot; at < end; at++)
+        {
+            if (Fits(_bindings[at], wanted))
+            {
+                (_bindings[slot], _bindings[at]) = (_bindings[at], _bindings[slot]);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Empties the slot for a new group: the one in it moves to a later free place, for the frame it suits, or goes.
+    private void Park(int slot, int end)
+    {
+        int free = slot + 1;
+        while (free < end && _bindings[free].Group is not null)
+        {
+            free++;
+        }
+
+        if (free < end)
+        {
+            _bindings[free] = _bindings[slot];
+        }
+        else
+        {
+            _bindings[slot].Group?.Dispose();
+        }
+
+        _bindings[slot] = default;
+    }
+
+    // Whether the group was made for these. Handles are never used again once destroyed, unlike the GPU layer's buffer
+    // ids, so a buffer made in place of a destroyed one never matches the group made for that one. A texture's slot is
+    // used again, so its texture is compared too.
+    private bool Fits(in Binding binding, in Wanted wanted) =>
+        binding.Pass == wanted.Pass && binding.Texture == wanted.Texture && wanted.Handles.SequenceEqual(binding.Handles)
+        && wanted.Images.SequenceEqual(binding.Images) && _images.Same(wanted.Images, binding.ImageTextures)
+        && binding.Overhead == _images.Overhead(wanted.Images);
+
+    // A bind group for what the dispatch wants, with its buffers under the names in _names.
+    private Binding Bind(in Wanted wanted)
     {
         var group = new ImageGroup(stores.Gpu, default);
         try
         {
-            ReadOnlySpan<GroupImage> images = texture is null ? [] : [new GroupImage(OutputImage, texture.WholeView, Use: GroupImageUse.Written)];
-            var bound = new (string Name, BufferId Buffer)[handles.Length];
-            for (int b = 0; b < handles.Length; b++)
+            var images = _images.Group(wanted.Images, wanted.Texture, out var textures);
+            var bound = new (string Name, BufferId Buffer)[wanted.Handles.Length];
+            for (int b = 0; b < bound.Length; b++)
             {
-                bound[b] = (_names[b], buffers.BufferOf(handles[b]));
+                bound[b] = (_names[b], buffers.BufferOf(wanted.Handles[b]));
             }
 
-            group.Make(pass.Pipeline, 0, images, bound);
-            return new Binding(pass, texture, handles.ToArray(), group);
+            group.Make(wanted.Pass.Pipeline, 0, images, bound);
+            return new Binding(wanted.Pass, wanted.Texture, wanted.Handles.ToArray(), group)
+            {
+                Images = wanted.Images.ToArray(), ImageTextures = textures, Overhead = _images.Overhead(wanted.Images),
+            };
         }
         catch
         {
@@ -122,11 +166,11 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
     // The image the shader writes as outputImage: the dispatch's texture, which must be there when the shader declares it.
     private GpuTexture? Target(in FrameComputeDispatch request, ShaderLayout layout)
     {
-        bool declared = layout.TryFind(OutputImage, out _);
+        bool declared = layout.TryFind(ComputeImages.Output, out _);
         if (request.Texture is not { } handle)
         {
             return declared
-                ? throw new ArgumentException($"Compute shader {request.Shader} writes {OutputImage}, so its dispatch needs a texture.")
+                ? throw new ArgumentException($"Compute shader {request.Shader} writes {ComputeImages.Output}, so its dispatch needs a texture.")
                 : null;
         }
 
@@ -142,7 +186,7 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
             throw new ArgumentException("The texture was not created for compute writes.");
         }
 
-        return declared ? texture : throw new ArgumentException($"Compute shader {request.Shader} has no {OutputImage} for its texture.");
+        return declared ? texture : throw new ArgumentException($"Compute shader {request.Shader} has no {ComputeImages.Output} for its texture.");
     }
 
     // Fills _names and _handles with every storage buffer the shader declares, in its layout's order, from the frame's
@@ -236,5 +280,23 @@ internal sealed class FrameComputeStage(SceneStores stores, RendererStorageBuffe
         }
     }
 
-    private readonly record struct Binding(ComputePass? Pass, GpuTexture? Texture, StorageBufferHandle[]? Handles, ImageGroup? Group);
+    // What a dispatch binds: its kernel, the texture it writes, and its buffers' and named textures' handles.
+    private readonly ref struct Wanted(
+        ComputePass pass, GpuTexture? texture, ReadOnlySpan<StorageBufferHandle> handles, ReadOnlySpan<TextureHandle> images)
+    {
+        public ComputePass Pass { get; } = pass;
+        public GpuTexture? Texture { get; } = texture;
+        public ReadOnlySpan<StorageBufferHandle> Handles { get; } = handles;
+        public ReadOnlySpan<TextureHandle> Images { get; } = images;
+    }
+
+    private readonly record struct Binding(ComputePass? Pass, GpuTexture? Texture, StorageBufferHandle[]? Handles, ImageGroup? Group)
+    {
+        // The textures bound by name, as the frame named them and as the table held them when the group was made.
+        public TextureHandle[]? Images { get; init; }
+        public GpuTexture[]? ImageTextures { get; init; }
+
+        // The capture from above the group reads, or 0 for none.
+        public ViewId Overhead { get; init; }
+    }
 }

@@ -521,6 +521,13 @@ float chunkEdgeWeight(int c) {
     return smoothstep(0.0, blend, nearest);
 }
 
+// Whether the surface is being drawn for the frame's capture from above rather than for the camera, so a shader can
+// leave out what only the camera should see, such as a sparkle that mustn't light the ground. There the frame's camera
+// is the capture's, straight overhead.
+bool surfaceSeenFromAbove() {
+    return frame.overhead.x > 0.5;
+}
+
 // How far from the pixel the surface is lit, in world metres. Zero lights it where it is.
 vec3 surfaceLitOffset = vec3(0.0);
 
@@ -531,10 +538,24 @@ void lightSurfaceAt(vec3 position) {
     surfaceLitOffset = position - inPosition;
 }
 
+// Light of the shader's own falling on the surface, in times its base colour, and the share of the surface's glow it
+// makes up once writeSurface has added it there.
+vec3 surfaceOwnLight = vec3(0.0);
+float surfaceOwnLightShare = 0.0;
+
+// Lights this pixel with light the shader works out itself, such as from a light map the game keeps: a white light of 1
+// shows the surface in its base colour. Call it before writeSurface. The light is added to the surface's glow, so the
+// frame's light limit leaves it alone, but unlike glow it fades in daylight as the frame's point and spot lights do,
+// which only the lighting knows how to do, since it depends on the sun's shadow. A lightmapped surface doesn't fade it.
+void lightSurfaceBy(vec3 light) {
+    surfaceOwnLight += light;
+}
+
 void writeBaked(vec3 normal) {
     int chunk = inLightmap.w;
     if (inLightmap.x < 0 && chunk < 0) {
-        outBaked = vec4(surfaceLitOffset, 0.0);
+        // Not lightmapped: alpha is no weight, so under 0 it carries the share of the glow that fades in daylight.
+        outBaked = vec4(surfaceLitOffset, -surfaceOwnLightShare);
         outShadowMask = vec4(1.0);
         return;
     }
@@ -569,7 +590,7 @@ void writeBaked(vec3 normal) {
     float turned = (dot(normal, d) * 0.5 + 0.5) / max(LIGHTMAP_LEAST_SHARE, dot(vertexNormal, d) * 0.5 + 0.5);
     // A weight of 0 is not lightmapped, where the channel holds the lit offset and not light.
     float weight = chunk >= 0 ? chunkEdgeWeight(chunk) * chunkData.chunks[chunk].max.w : frame.bakedFade.x;
-    outBaked = weight > 0.0 ? vec4(irradiance / LIGHTMAP_PI * turned, weight) : vec4(surfaceLitOffset, 0.0);
+    outBaked = weight > 0.0 ? vec4(irradiance / LIGHTMAP_PI * turned, weight) : vec4(surfaceLitOffset, -surfaceOwnLightShare);
     outShadowMask = chunk >= 0
         ? frameMaskSlots(chunkData.chunks[chunk].pages.y, chunkData.chunks[chunk].maskSlots)
         : frameMaskSlots(inLightmap.z, chunkData.spaceSlots);
@@ -610,6 +631,15 @@ void writeSurface(Surface surface) {
     bool foliage = (material.flags & MATERIAL_FOLIAGE) != 0u;
     if (isOff(OFF_EMISSIVE)) {
         surface.emissive = vec3(0.0);
+    }
+
+    // The shader's own light joins the glow, which carries it to the lighting, with how much of the glow it is.
+    vec3 ownLight = surface.baseColor * draw.tint.rgb * (1.0 - surface.metallic) * max(surfaceOwnLight, vec3(0.0));
+    float ownLightSum = ownLight.r + ownLight.g + ownLight.b;
+    if (ownLightSum > 0.0) {
+        float glowSum = max(surface.emissive.r + surface.emissive.g + surface.emissive.b, 0.0);
+        surface.emissive += ownLight;
+        surfaceOwnLightShare = ownLightSum / (ownLightSum + glowSum);
     }
 
     // With materials off, every surface is the same plain clay, shaped only by its mesh: no

@@ -85,14 +85,31 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         return DrawSelection.Select(view, draws, _balls, into);
     }
 
+    /// <summary>
+    /// Picks what the capture from above sees through <paramref name="camera"/> into <paramref name="into"/>, which
+    /// needs room for two of each draw: the draws whose material is marked for it, with models as simple as a picture
+    /// <paramref name="height"/> pixels high allows. After <see cref="Casters"/>, with the same draws.
+    /// </summary>
+    public int SelectOverhead(in OverheadCamera camera, int height, ReadOnlySpan<DrawItem> draws, DrawItem[] into)
+    {
+        var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
+        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(camera.Projection, height);
+        var view = new DetailView(camera.ViewProjection, camera.Eye, pixelsAtOneUnit, pixelsPerUnit,
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), far: true, cull: switches.Culls);
+        return Keep(into.AsSpan(0, DrawSelection.Select(view, draws, _balls, into)), MaterialFlags.OverheadSource);
+    }
+
     /// <summary>Keeps the draws whose material is a reflection source at the front of <paramref name="draws"/>, in order, and returns how many.</summary>
-    internal int KeepReflectionSources(Span<DrawItem> draws)
+    internal int KeepReflectionSources(Span<DrawItem> draws) => Keep(draws, MaterialFlags.ReflectionSource);
+
+    // Keeps the draws whose material has the flag at the front of draws, in order, and returns how many.
+    private int Keep(Span<DrawItem> draws, MaterialFlags flag)
     {
         var materials = parts.SceneStores.Resources.Materials;
         int count = 0;
         foreach (var draw in draws)
         {
-            if ((materials[draw.Material].Flags & MaterialFlags.ReflectionSource) != 0)
+            if ((materials[draw.Material].Flags & flag) != 0)
             {
                 draws[count++] = draw;
             }

@@ -403,6 +403,12 @@ internal struct FrameSurfaceBlock
 
     /// <summary>The frame's light limit and daylight fade, as <see cref="LightResponse.Pack"/> makes them.</summary>
     public Vector4 LightResponse;
+
+    /// <summary>
+    /// The frame's capture from above. x is 1 in the uniforms its surfaces are drawn with and 0 in the camera's; y is
+    /// its bottom height and z its top.
+    /// </summary>
+    public Vector4 Overhead;
 }
 
 [System.Runtime.CompilerServices.InlineArray(FrameShaderInputs.MaxValues)]

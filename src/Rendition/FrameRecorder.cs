@@ -160,6 +160,10 @@ internal sealed unsafe class FrameRecorder(
 
         // After the sun's cascades and the light probes, which light the mirror's surfaces.
         lights.Planar.Record(list, frameSet, instances);
+
+        // After the sun's cascades and the lights' tiles, which shadow the capture from above. Timed with the mirror.
+        var stores = parts.SceneStores;
+        parts.FrameStages.Overhead.Record(list, stores.Frames[stores.Ring.Index].OverheadGroup, instances);
         timer.Mark(list);
 
         if (lights.LocalLightShadows.ClustersNeeded)

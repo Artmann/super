@@ -2,33 +2,65 @@ using Rendition;
 
 namespace Super;
 
-/// <summary>A writable RGBA8 texture shared by surface shaders. Write its pixels from the game thread.</summary>
-public sealed class ShaderFrameTexture
+/// <summary>
+/// A writable texture shared by surface shaders, RGBA8 unless made otherwise. Write its pixels from the game thread,
+/// or from a compute shader when it is made for that. One bound by name with <see cref="ViewShaderInputs.Texture(string, ShaderFrameTexture)"/>
+/// keeps its GPU memory until <see cref="Dispose"/>.
+/// </summary>
+public sealed class ShaderFrameTexture : IDisposable
 {
     private const int BytesPerPixel = 4;
     private int _firstRow;
     private int _rows;
 
-    public ShaderFrameTexture(int width, int height, TextureKind kind = TextureKind.Linear, bool computeWritable = false)
+    /// <summary>
+    /// Makes a texture of zeros. <paramref name="format"/> is <see cref="TextureFormat.Rgba8"/>, or
+    /// <see cref="TextureFormat.Rgba16f"/> for values past 1, such as light, which only compute shaders write.
+    /// <paramref name="edges"/> is what surface shaders read past its edge.
+    /// </summary>
+    public ShaderFrameTexture(
+        int width, int height, TextureKind kind = TextureKind.Linear, bool computeWritable = false,
+        TextureFormat format = TextureFormat.Rgba8, TextureEdges edges = TextureEdges.Clamp)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         if (computeWritable && kind != TextureKind.Linear)
         {
-            throw new ArgumentException("Compute textures are linear RGBA8.", nameof(kind));
+            throw new ArgumentException("Compute textures are linear.", nameof(kind));
+        }
+
+        if (format is not (TextureFormat.Rgba8 or TextureFormat.Rgba16f))
+        {
+            throw new ArgumentException("A frame texture is RGBA8 or RGBA16F.", nameof(format));
+        }
+
+        if (format == TextureFormat.Rgba16f && !computeWritable)
+        {
+            throw new ArgumentException("Only compute shaders write an RGBA16F frame texture, so make it compute-writable.", nameof(format));
         }
 
         ComputeWritable = computeWritable;
         Width = width;
         Height = height;
         Kind = kind;
-        Pixels = new byte[checked(width * height * BytesPerPixel)];
+        Format = format;
+        Edges = edges;
+        // An RGBA16F texture has no pixels the CPU writes, so it keeps no copy of them.
+        Pixels = format == TextureFormat.Rgba8 ? new byte[checked(width * height * BytesPerPixel)] : [];
     }
 
     public int Width { get; }
     public int Height { get; }
     public TextureKind Kind { get; }
     public bool ComputeWritable { get; }
+    public TextureFormat Format { get; }
+    public TextureEdges Edges { get; }
+
+    /// <summary>Whether <see cref="Dispose"/> has let go of the texture.</summary>
+    public bool IsDisposed { get; private set; }
+
+    /// <summary>Lets go of the GPU memory, at the next frame that draws.</summary>
+    public void Dispose() => IsDisposed = true;
     internal byte[] Pixels { get; }
     internal long Version { get; private set; }
 
@@ -38,6 +70,11 @@ public sealed class ShaderFrameTexture
     /// <summary>Replaces a rectangular region from tightly packed RGBA8 data. The origin is the top left.</summary>
     public void Write(int x, int y, int width, int height, ReadOnlySpan<byte> rgba)
     {
+        if (Format != TextureFormat.Rgba8)
+        {
+            throw new InvalidOperationException("Only compute shaders write an RGBA16F frame texture.");
+        }
+
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > Width - width || y > Height - height)
         {
             throw new ArgumentOutOfRangeException(nameof(width), "The rectangle must fit inside the texture.");

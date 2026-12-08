@@ -33,7 +33,8 @@ internal sealed class FrameStages
         OpaqueStage = new OpaqueStage(stores.Gpu, kit, ring, meshes, (resources, stores.Switches));
         Grass = new GrassStage(stores, GpuTimer);
         StorageBuffers = new RendererStorageBuffers(stores);
-        GameCompute = vulkan is null ? null : new FrameComputeStage(stores, StorageBuffers);
+        Overhead = new OverheadStage(stores.Gpu, kit, OpaqueStage.Pass, (meshes.MeshSlots, meshes.DetailSlots));
+        GameCompute = vulkan is null ? null : new FrameComputeStage(stores, StorageBuffers, () => Overhead.Picture);
         Placed = vulkan is null ? null : new PlacedCopies(stores, StorageBuffers);
         OpaqueStage.Pass.Grass = Grass;
         FsrPass = vulkan is null ? null : new FsrPass(vulkan, kit.FrameGroup, PostStage.Meter.Layout);
@@ -75,6 +76,9 @@ internal sealed class FrameStages
     /// <summary>The G-buffer and the decals.</summary>
     public OpaqueStage OpaqueStage { get; }
 
+    /// <summary>The lit picture a frame takes straight down, for the game's compute dispatches.</summary>
+    public OverheadStage Overhead { get; }
+
     /// <summary>The grass, grown over the ground before the shadows and the G-buffer draw it.</summary>
     public GrassStage Grass { get; }
 
@@ -100,6 +104,7 @@ internal sealed class FrameStages
         BlendStage.Dispose();
         LightingStage.Dispose();
         OcclusionStage.Dispose();
+        Overhead.Dispose();
         OpaqueStage.Dispose();
         Grass.Dispose();
         GameCompute?.Dispose();

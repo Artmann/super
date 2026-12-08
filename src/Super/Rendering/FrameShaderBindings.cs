@@ -7,7 +7,12 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
 {
     private readonly TextureHandle?[] _shaderTextures = new TextureHandle?[FrameShaderInputs.MaxTextures];
     private readonly FrameComputeDispatch[] _compute = new FrameComputeDispatch[FrameComputeDispatch.MaxPerFrame];
-    private readonly WritableSlot[] _writable = new WritableSlot[FrameShaderInputs.MaxTextures];
+
+    // Every writable texture made for the frames, each made once however it is bound. One bound by name is kept until
+    // the game disposes of it; one only ever in a slot goes when no slot holds it.
+    private readonly Dictionary<ShaderFrameTexture, Made> _made = [];
+    private readonly List<ShaderFrameTexture> _gone = [];
+    private readonly FrameShaderImage[] _images = new FrameShaderImage[FrameShaderImage.MaxPerFrame];
     private readonly FrameShaderBuffer[] _buffers = new FrameShaderBuffer[FrameShaderBuffer.MaxPerFrame];
     private readonly List<StorageBufferHandle> _readBacks = [];
     private readonly List<PlacedDraw> _placed = [];
@@ -15,19 +20,11 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     public FrameShaderInputs Resolve(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
         var textures = inputs.Textures;
+        DropUnused(textures);
         for (int slot = 0; slot < textures.Length; slot++)
         {
             var input = textures[slot];
-            ref var writable = ref _writable[slot];
-            if (writable.Source is not null && writable.Source != input.Writable)
-            {
-                assets.DestroyTexture(writable.Handle);
-                writable = default;
-            }
-
-            _shaderTextures[slot] = input.Writable is { } texture
-                ? Prepare(texture, ref writable)
-                : items.TextureFor(input.Texture, content);
+            _shaderTextures[slot] = input.Writable is { } texture ? Prepare(texture, kept: false) : items.TextureFor(input.Texture, content);
         }
 
         if (OperatingSystem.IsBrowser())
@@ -43,7 +40,51 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
         }
 
         return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs), buffers,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content));
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content), Images(inputs));
+    }
+
+    // Each texture bound by name, made on first use, with its writes sent.
+    private ReadOnlySpan<FrameShaderImage> Images(ViewShaderInputs inputs)
+    {
+        var bound = inputs.Named.Items;
+        for (int i = 0; i < bound.Length; i++)
+        {
+            _images[i] = new FrameShaderImage(bound[i].Name, Prepare(bound[i].Value, kept: true));
+        }
+
+        return _images.AsSpan(0, bound.Length);
+    }
+
+    // Destroys the textures the game has disposed of, and those no name ever bound that have left the slots.
+    private void DropUnused(ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> slots)
+    {
+        _gone.Clear();
+        foreach (var (texture, made) in _made)
+        {
+            if (texture.IsDisposed || (!made.Kept && !InSlot(slots, texture)))
+            {
+                _gone.Add(texture);
+            }
+        }
+
+        foreach (var texture in _gone)
+        {
+            assets.DestroyTexture(_made[texture].Handle);
+            _made.Remove(texture);
+        }
+    }
+
+    private static bool InSlot(ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> slots, ShaderFrameTexture texture)
+    {
+        foreach (var slot in slots)
+        {
+            if (slot.Writable == texture)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Each part of each placed model, with its placings' buffer made on first use and its writes sent.
@@ -71,10 +112,10 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     // Each bound buffer made on first use, with its writes sent.
     private ReadOnlySpan<FrameShaderBuffer> Buffers(ViewShaderInputs inputs)
     {
-        var bound = inputs.Buffers;
+        var bound = inputs.Buffers.Items;
         for (int i = 0; i < bound.Length; i++)
         {
-            _buffers[i] = new FrameShaderBuffer(bound[i].Name, bound[i].Buffer.Prepare(storage));
+            _buffers[i] = new FrameShaderBuffer(bound[i].Name, bound[i].Value.Prepare(storage));
         }
 
         return _buffers.AsSpan(0, bound.Length);
@@ -92,37 +133,40 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
                 continue;
             }
 
-            var target = _writable[command.Slot];
-            if (target.Source is not { ComputeWritable: true })
+            if (inputs.Textures[command.Slot].Writable is not { ComputeWritable: true } target)
             {
                 throw new InvalidOperationException($"Compute shader {command.Shader} needs a compute-writable texture in slot {command.Slot}.");
             }
 
-            _compute[i] = new FrameComputeDispatch(command.Shader, target.Handle, command.Groups, command.Parameters);
+            _compute[i] = new FrameComputeDispatch(command.Shader, _made[target].Handle, command.Groups, command.Parameters);
         }
 
         return _compute.AsSpan(0, compute.Length);
     }
 
-    private TextureHandle Prepare(ShaderFrameTexture texture, ref WritableSlot slot)
+    // The texture's handle: made on first use, and sent the rows written since it was last prepared.
+    private TextureHandle Prepare(ShaderFrameTexture texture, bool kept)
     {
-        if (slot.Source is null)
+        if (!_made.TryGetValue(texture, out var made))
         {
-            var data = new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Mips = [texture.Pixels] };
+            // An RGBA16F texture keeps no pixels, so it starts from zeros made for the upload alone.
+            bool half = texture.Format == TextureFormat.Rgba16f;
+            byte[] pixels = half ? new byte[checked(texture.Width * texture.Height * 8)] : texture.Pixels;
+            var data = new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Format = texture.Format, Mips = [pixels] };
             var handle = texture.ComputeWritable && !OperatingSystem.IsBrowser()
-                ? assets.CreateComputeTexture(data)
-                : assets.CreateTexture(data, TextureEdges.Clamp);
-            slot = new WritableSlot(texture, handle, texture.Version);
+                ? assets.CreateComputeTexture(data, texture.Edges)
+                : assets.CreateTexture(data, texture.Edges);
+            made = new Made(handle, texture.Version, kept);
         }
-        else if (slot.Version != texture.Version)
+        else if (made.Version != texture.Version)
         {
-            var (firstRow, rows, bytes) = texture.ChangesSince(slot.Version);
-            assets.WriteTextureRows(slot.Handle, firstRow, rows, bytes.Span);
-            slot = slot with { Version = texture.Version };
+            var (firstRow, rows, bytes) = texture.ChangesSince(made.Version);
+            assets.WriteTextureRows(made.Handle, firstRow, rows, bytes.Span);
         }
 
-        return slot.Handle;
+        _made[texture] = new Made(made.Handle, texture.Version, made.Kept || kept);
+        return made.Handle;
     }
 
-    private readonly record struct WritableSlot(ShaderFrameTexture? Source, TextureHandle Handle, long Version);
+    private readonly record struct Made(TextureHandle Handle, long Version, bool Kept);
 }

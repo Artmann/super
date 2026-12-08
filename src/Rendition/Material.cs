@@ -77,6 +77,9 @@ public enum MaterialFlags
     /// a light beside it would turn into a long wedge of shadow.
     /// </summary>
     NoLightShadows = 4096,
+
+    /// <summary>Includes opaque surfaces in the frame's <see cref="OverheadCapture"/>, the lit picture taken straight down.</summary>
+    OverheadSource = 8192,
 }
 
 /// <summary>

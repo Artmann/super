@@ -2853,6 +2853,8 @@ Unset texture slots read white.
 | `blendNormals(base, detail)` | Lays one tangent-space normal over another |
 | `normalFrom(texel)` | Turns a cooked normal map texel into a normal |
 | `lightSurfaceAt(position)` | Lights the pixel as if it were at another place in the world |
+| `lightSurfaceBy(light)` | Adds light the shader works out itself, which fades in daylight |
+| `surfaceSeenFromAbove()` | Whether the pixel is drawn for the frame's capture from above |
 
 `lightSurfaceAt(position)`, called before `writeSurface`, moves where the suns and the point and spot lights reach the pixel and where their shadows are looked up.
 Keep the place near the pixel: how far off it is is kept to about a thousandth of its length, so a place metres away is only right to a few millimetres.
@@ -2865,6 +2867,10 @@ lightSurfaceAt(vec3(block.x, inPosition.y, block.z));   // a floor: keep the pla
 
 Keep the place on the surface, or it shadows itself.
 The sky's light, reflections, ambient occlusion and fog stay the pixel's own, and a lightmapped surface is lit where it is.
+
+`lightSurfaceBy(light)`, called before `writeSurface`, lights the pixel with light of the shader's own, such as from a light map the game computes: a white light of 1 shows the surface in its base colour.
+The frame's light limit leaves it alone, and where the view fades its point and spot lights in daylight (`FadeInDaylight`), it fades with them.
+A lightmapped surface doesn't fade it.
 
 A cooked normal map holds only red and green, so its blue is 0.
 Always use `normalFrom(texel)` rather than `texel.xyz * 2.0 - 1.0`, which gives normals pointing into the surface and leaves it dark.
@@ -3007,6 +3013,48 @@ While a copy is still on its way, frames don't copy that buffer again, so asking
 `Dispose` lets go of the GPU memory.
 
 Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares.
+
+#### Textures by name
+
+A compute shader can read and write more textures than its `outputImage`, by the names it gives them.
+Bind each in `Draw` with `view.Effects.ShaderInputs.Texture(name, texture)`, up to 16 a frame.
+A shader that declares an `image2D` writes the texture, which must be `computeWritable`; one that declares a `sampler2D` reads it, blended between texels and repeating.
+
+```glsl
+layout(rgba16f, set = 0, binding = 1) uniform image2D light;   // written
+layout(set = 0, binding = 2) uniform sampler2D walls;          // read
+```
+
+`new ShaderFrameTexture(width, height, computeWritable: true, format: TextureFormat.Rgba16f)` holds values past 1.
+A float texture starts as zeros, only compute writes it, and `Write` throws.
+`edges: TextureEdges.Repeat` makes a texture repeat where a surface shader samples it.
+`Dispose` lets go of a texture's GPU memory.
+
+#### A picture from above
+
+`view.Surroundings.CaptureFromAbove(new OverheadCapture(min, max, top, bottom, width, height))` takes a lit picture of the scene straight down, for compute shaders that spread light over the ground.
+It draws the opaque surfaces marked `SurfaceFeatures.OverheadSource` inside the rectangle from `min` to `max`, x and z in metres, between the heights `top` and `bottom`.
+They are drawn through their own surface shaders and lit by the suns and by every point and spot light, with shadows, the light limit and the daylight fade, but not by the sky.
+Call it in each frame that needs a picture; a picture costs a pass over those surfaces.
+
+A compute shader reads it the frame after, as the `sampler2D` it names `overheadCapture`, without binding it:
+
+```glsl
+layout(set = 0, binding = 1) uniform sampler2D overheadCapture;
+```
+
+Each pixel's colour is the light its surface sends up, and its alpha how high the surface stands over `bottom`, in metres, 0 where nothing was drawn.
+x runs along the picture's width and z down its height, from `min` at the first pixel.
+Only the first `width` by `height` pixels are the picture: the texture is as large as the largest picture asked for so far, so read it with `texelFetch`, or scale UVs by `textureSize`.
+
+In a surface shader, `surfaceSeenFromAbove()` is true while the pixel is drawn for the picture, so it can leave out what the picture shouldn't hold.
+
+Limits:
+
+- One picture a frame, up to 4096 pixels a side.
+- Opaque surfaces only: no grass, decals, particles or placed models.
+- A point or spot light the camera can't see may have no shadow in the picture.
+- Headless runs and browsers take no picture.
 
 #### Placed models
 

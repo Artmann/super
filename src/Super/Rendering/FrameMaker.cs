@@ -174,6 +174,7 @@ internal sealed class FrameMaker
         FogVolumes = off.HasFlag(RenderEffects.FogVolumes) || off.HasFlag(RenderEffects.VolumetricFog) ? default : view.Effects.DrawnFogVolumes,
         Grass = off.HasFlag(RenderEffects.Grass) ? default : _draws.Grass,
         ReflectionPlane = view.Surroundings.ReflectionPlaneSettings,
+        OverheadCapture = view.Surroundings.OverheadCaptureSettings,
         ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content),
     };
 

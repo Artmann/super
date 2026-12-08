@@ -18,8 +18,8 @@ internal sealed class GBufferPass : IDisposable
 
     private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(format))];
     // gbuffer.vert, and gbuffer_channels.vert for surface shaders that read a mesh's channels.
-    private readonly (ShaderId Plain, ShaderId Channels) _gbufferVertex;
-    private readonly ShaderId _gbufferFragment;
+    // And gbuffer.frag, the standard surface shader.
+    private readonly (ShaderId Plain, ShaderId Channels, ShaderId Fragment) _gbuffer;
 
     private readonly List<PipelineVariants> _solids = [];
     private readonly List<PipelineVariants> _shown = [];
@@ -36,8 +36,7 @@ internal sealed class GBufferPass : IDisposable
         _resources = resources;
         _gpu = device;
         _list = new SceneList(device, frame, resources);
-        _gbufferVertex = (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert"));
-        _gbufferFragment = _gpu.CreateShader("gbuffer.frag");
+        _gbuffer = (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert"), _gpu.CreateShader("gbuffer.frag"));
 
         // Depth alone: no fragment shader, and nothing written to the colour targets.
         Span<ColorTargetState> noColor = stackalloc ColorTargetState[Targets.Length];
@@ -64,7 +63,7 @@ internal sealed class GBufferPass : IDisposable
     /// </summary>
     public SurfaceShaderHandle AddShader(byte[]? code, string? name = null, SurfaceVertexCode? vertex = null)
     {
-        var fragment = code is null ? _gbufferFragment : _gpu.CreateShader(code, ShaderStages.Fragment, name);
+        var fragment = code is null ? _gbuffer.Fragment : _gpu.CreateShader(code, ShaderStages.Fragment, name);
         bool channels = code is not null && SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
         var moving = default(ShaderId);
         if (vertex is not null)
@@ -98,7 +97,7 @@ internal sealed class GBufferPass : IDisposable
     // written, and the given fragment shader, or none.
     private RenderPipelineDescription Description(ShaderId fragment, ReadOnlySpan<ColorTargetState> targets, bool channels = false) => new()
     {
-        VertexShader = channels ? _gbufferVertex.Channels : _gbufferVertex.Plain,
+        VertexShader = channels ? _gbuffer.Channels : _gbuffer.Plain,
         FragmentShader = fragment,
         Targets = targets,
         Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
@@ -121,8 +120,22 @@ internal sealed class GBufferPass : IDisposable
             _depthFirst.Aim(view, (float)targets.Extent.Width * targets.Extent.Height);
         }
 
+        GBufferTargets.Begin(list, targets, clear: pass != ScenePass.OpaqueAfterDecals);
+        RecordBegun(list, frameSet, scene, new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
+        if (pass != ScenePass.OpaqueAfterDecals)
+        {
+            Grass?.RecordBlades(list, frameSet, targets);
+        }
+    }
+
+    /// <summary>
+    /// Draws the solid things into the pass the caller has begun over targets in the G-buffer's formats, with the frame
+    /// group and the baked pages, and ends it. <paramref name="frameSet"/> is a frame group whose uniforms hold that
+    /// pass's camera.
+    /// </summary>
+    public void RecordBegun(CommandList list, BindGroupId frameSet, in SceneGeometry scene, in SceneDrawOptions options)
+    {
         var into = _list.Begin(list);
-        GBufferTargets.Begin(into.Commands, targets, clear: pass != ScenePass.OpaqueAfterDecals);
         into.Commands.SetBindGroup(0, frameSet);
         if (_resources.Baked is { } baked)
         {
@@ -134,14 +147,8 @@ internal sealed class GBufferPass : IDisposable
             into.Commands.SetBindGroup(2, _lightmapPages.Group);
         }
 
-        SceneDraws.Record(
-            into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene,
-            new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : _depthFirst });
+        SceneDraws.Record(into, new ScenePipelines(_pipelines, _resources) { Solids = _solids }, scene, options);
         into.Commands.EndPass();
-        if (pass != ScenePass.OpaqueAfterDecals)
-        {
-            Grass?.RecordBlades(list, frameSet, targets);
-        }
     }
 
     public void Dispose()

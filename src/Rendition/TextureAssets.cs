@@ -145,15 +145,18 @@ internal sealed class TextureAssets(
 /// <summary>Updates a texture that a renderer already owns.</summary>
 public static class RendererTextureWrites
 {
-    /// <summary>Creates an uncompressed RGBA8 texture which compute shaders can write.</summary>
-    public static TextureHandle CreateComputeTexture(this RendererAssets assets, TextureData data)
+    /// <summary>
+    /// Creates an uncompressed texture which compute shaders can write: RGBA8, or RGBA16F for values past 1, such as
+    /// light. <paramref name="edges"/> is what surface shaders read past its edge.
+    /// </summary>
+    public static TextureHandle CreateComputeTexture(this RendererAssets assets, TextureData data, TextureEdges edges = TextureEdges.Clamp)
     {
-        if (data.Kind != TextureKind.Linear || data.Format != TextureFormat.Rgba8 || data.Mips.Length != 1)
+        if (data.Kind != TextureKind.Linear || data.Format is not (TextureFormat.Rgba8 or TextureFormat.Rgba16f) || data.Mips.Length != 1)
         {
-            throw new ArgumentException("Compute textures use one mip of linear RGBA8 pixels.", nameof(data));
+            throw new ArgumentException("Compute textures use one mip of linear RGBA8 or RGBA16F pixels.", nameof(data));
         }
 
-        return assets.Textures.Create(data, TextureEdges.Clamp, storage: true);
+        return assets.Textures.Create(data, edges, storage: true);
     }
 
     /// <summary>Queues an update to complete rows of a single-mip texture before the next frame draws.</summary>
