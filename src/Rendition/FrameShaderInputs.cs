@@ -11,6 +11,9 @@ public readonly ref struct FrameShaderInputs(
     public const int MaxValues = 8;
     public const int MaxTextures = 4;
 
+    /// <summary>The most bytes of <see cref="Data"/> the surface shaders can read.</summary>
+    public const int MaxDataBytes = 1 << 20;
+
     /// <summary>Up to eight values. Remaining slots read zero.</summary>
     public ReadOnlySpan<Vector4> Values { get; } = values;
 
@@ -37,4 +40,11 @@ public readonly ref struct FrameShaderInputs(
     /// and the sun's shadows; headless runs and browsers skip them.
     /// </summary>
     public ReadOnlySpan<PlacedDraw> Placed { get; } = placed;
+
+    /// <summary>
+    /// A storage buffer of up to <see cref="MaxDataBytes"/> whose contents the frame's surface shaders read as
+    /// <c>shaderFrameData</c>, as they are after the compute passes. Without one they read what the last frame that
+    /// gave one left. Headless runs and browsers skip it.
+    /// </summary>
+    public StorageBufferHandle? Data { get; init; }
 }

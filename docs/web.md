@@ -371,6 +371,7 @@ These are planned for the browser:
 - A [toon](rendering.md#toon-shading-and-outlines) `Ramp`. A toon surface with a ramp is fully lit wherever light reaches it. `Steps` work as on the desktop.
 - Clamped material textures. The browser repeats every material texture, so a clamped one can bleed at its edges.
 - Game-defined compute dispatches. The browser skips them.
+- A [buffer for the frame's surface shaders](rendering.md#a-buffer-for-the-frame). `shaderFrameData` reads zeros.
 - Phones, since their GPUs lack the block-compressed texture formats.
 - Fetching a model's textures together. A model's shared textures arrive one after another.
 - Letting go of fetched content. An object that arrived stays in memory until the page closes, even after the game unloads what used it.

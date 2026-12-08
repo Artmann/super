@@ -83,9 +83,7 @@ internal sealed class MaterialAssets(
 
         if (name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal))
         {
-            return vertex is null
-                ? shaders.Glass.AddShader(spirv, name)
-                : throw new ArgumentException($"'{name}' is a glass shader, whose vertices can't be moved yet.", nameof(vertex));
+            return shaders.Glass.AddShader(spirv, name, vertex);
         }
 
         // The shadow maps number their shaders as the G-buffer does, so theirs are made first and added last: code that

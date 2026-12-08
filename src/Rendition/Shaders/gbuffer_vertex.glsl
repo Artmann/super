@@ -115,7 +115,16 @@ void main() {
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     vec4 position = vec4(windSwayPlaced((placed * vec4(swum, 1.0)).xyz, placed, posed, draw.windBase, draw.windSway), 1.0);
 #ifdef SURFACE_VERTEX
-    position.xyz += vertexOffset(SurfaceVertex(position.xyz, inPosition, normalize(outNormal), inUv, inUv2, frame.time));
+    SurfaceVertex moved = SurfaceVertex(position.xyz, inPosition, normalize(outNormal), inUv, inUv2, frame.time);
+    position.xyz += vertexOffset(moved);
+#ifdef SURFACE_VERTEX_UVS
+    // The lightmap's place above keeps the mesh's own second UV.
+    vec2 uv = inUv;
+    vec2 uv2 = inUv2;
+    vertexUvs(moved, uv, uv2);
+    outUv = uv;
+    outUv2 = uv2;
+#endif
 #endif
     outPosition = position.xyz;
     outChunkPosition = chunk >= 0 ? position * chunkData.chunks[chunk].intoChunk : vec3(0.0);

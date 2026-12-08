@@ -12,14 +12,12 @@ public sealed class ViewShaderInputs
 
     private readonly List<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> _compute = [];
 
-    private readonly List<ShaderBuffer> _readBacks = [];
-
     internal ReadOnlySpan<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> Compute =>
         System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_compute);
 
     internal NamedBindings<ShaderBuffer> Buffers { get; } = new(FrameShaderBuffer.MaxPerFrame, "shader buffers");
 
-    internal ReadOnlySpan<ShaderBuffer> ReadBacks => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks);
+    internal ViewBufferUses Uses { get; } = new();
 
     internal NamedBindings<ShaderFrameTexture> Named { get; } = new(FrameShaderImage.MaxPerFrame, "named textures");
 
@@ -108,6 +106,24 @@ public sealed class ViewShaderInputs
     }
 
     /// <summary>
+    /// Gives this frame's surface shaders a buffer to read, as <c>shaderFrameData(index)</c>: its contents as vec4s, as
+    /// they are after the frame's dispatches, so a surface can be drawn from what a compute shader worked out without
+    /// the CPU reading it back. Both a shader's fragment part and its vertex part can read it. One buffer a frame, of at
+    /// most <see cref="FrameShaderInputs.MaxDataBytes"/>; calling again replaces it.
+    /// </summary>
+    public void SurfaceData(ShaderBuffer buffer)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        if (buffer.Size > FrameShaderInputs.MaxDataBytes)
+        {
+            throw new ArgumentException(
+                $"The surface shaders' data can be at most {FrameShaderInputs.MaxDataBytes} bytes, not {buffer.Size}.", nameof(buffer));
+        }
+
+        Uses.Data = buffer;
+    }
+
+    /// <summary>
     /// Copies a readable buffer back to the CPU after this frame's dispatches, for <see cref="ShaderBuffer.TryRead"/> a
     /// few frames later. While an earlier copy is still on its way, the frame doesn't copy it again.
     /// </summary>
@@ -119,10 +135,7 @@ public sealed class ViewShaderInputs
             throw new ArgumentException("Only a buffer made readable can be read back.", nameof(buffer));
         }
 
-        if (!_readBacks.Contains(buffer))
-        {
-            _readBacks.Add(buffer);
-        }
+        Uses.ReadBack(buffer);
     }
 
     /// <summary>
@@ -142,7 +155,7 @@ public sealed class ViewShaderInputs
         Array.Clear(_textures);
         _compute.Clear();
         Buffers.Clear();
-        _readBacks.Clear();
+        Uses.Clear();
         Named.Clear();
         PlacedModels.Clear();
     }

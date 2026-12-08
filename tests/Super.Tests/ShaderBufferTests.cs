@@ -87,6 +87,16 @@ public sealed class ShaderBufferTests
     }
 
     [Fact]
+    public void The_surface_shaders_data_is_at_most_a_mebibyte()
+    {
+        var inputs = new ViewShaderInputs();
+
+        var error = Assert.Throws<ArgumentException>(() => inputs.SurfaceData(new ShaderBuffer(1024 * 1024 + 4)));
+        Assert.StartsWith("The surface shaders' data can be at most 1048576 bytes, not 1048580.", error.Message);
+        inputs.SurfaceData(new ShaderBuffer(1024 * 1024));
+    }
+
+    [Fact]
     public void A_frame_binds_at_most_its_limit_of_buffers_and_a_name_again_replaces_it()
     {
         var inputs = new ViewShaderInputs();

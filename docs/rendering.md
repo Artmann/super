@@ -2916,12 +2916,26 @@ Shadows move with the surface, and motion vectors follow it.
 | `uv`, `uv2` | Both UV sets |
 | `time` | Use this rather than `frame.time`: the engine also asks where the vertex was last frame |
 
-`vertexOffset` can call `shaderParameter`, `shaderTexture`, `shaderLayer`, `shaderFrameValue` and `shaderFrameTexture`.
+`vertexOffset` can call `shaderParameter`, `shaderTexture`, `shaderLayer`, `shaderFrameValue`, `shaderFrameTexture` and [`shaderFrameData`](#a-buffer-for-the-frame).
 Textures are read at their finest level.
+
+A vertex part can also change the two UV sets its fragment part reads, to hand over what it worked out for the vertex.
+Define `SURFACE_VERTEX_UVS` before the include, and `vertexUvs`, which is given the vertex as `vertexOffset` is, before the move:
+
+```glsl
+#define SURFACE_VERTEX_UVS
+#include "surface_vertex.glsl"
+
+void vertexUvs(SurfaceVertex vertex, inout vec2 uv, inout vec2 uv2) {
+    uv2 = vec2(vertex.position.y, 0.0);   // the fragment part reads it as inUv2
+}
+```
+
+A lightmapped surface still finds its baked light by the mesh's own second UV.
 
 What it can't do yet:
 
-- Glass and other transparent surfaces can't move.
+- A transparent surface moves, with a `name.transparent.surface.vert` beside its `name.transparent.frag`, but its shadow stays where the mesh is.
 - Normals stay as the mesh has them, so lighting doesn't follow a bend.
 - Culling still uses the mesh's bounds, so a vertex moved far outside them can vanish with its mesh at the edge of the view, along with its shadow.
 - Ray tracing, baked light, light and reflection probes and planar reflections see the mesh unmoved.
@@ -2965,6 +2979,30 @@ Set them in `Draw` with `view.Effects.ShaderInputs.Value(slot, value)` or `.Text
 Shaders read them with `shaderFrameValue(slot)`, slots 0 to 7, and `shaderFrameTexture(slot, uv)`, slots 0 to 3.
 They reset every frame; unset values read as zero and unset textures as white.
 In the browser the values work, but the texture slots read white.
+
+#### A buffer for the frame
+
+Surface shaders can also read a [storage buffer](#storage-buffers), so a surface is drawn from what a compute shader worked out without the CPU reading it back.
+Give it in `Draw` with `view.Effects.ShaderInputs.SurfaceData(buffer)`.
+A shader reads it as `shaderFrameData(index)`, the buffer's bytes as `vec4`s, in its fragment part and in its [vertex part](#moving-vertices):
+
+```glsl
+vec3 vertexOffset(SurfaceVertex vertex) {
+    int copy = int(vertex.uv2.x);               // which of the buffer's items this vertex belongs to
+    return shaderFrameData(copy).xyz - vertex.position;
+}
+```
+
+The shaders see the buffer as it is after the frame's dispatches.
+A buffer the game only writes from the CPU works too.
+
+Limits:
+
+- One buffer a frame, of at most 1 MiB (65,536 `vec4`s); a larger one throws.
+- An index past the end reads zero.
+- A frame that gives no buffer reads what the last one that did left, and zeros before the first.
+- There is no copy from last frame, so movement it drives leaves no motion vectors.
+- Headless runs and browsers read zeros.
 
 For pixels that change during play, create a `ShaderFrameTexture`.
 Its `Write` method takes the whole image or a rectangle of tightly packed RGBA8 pixels.

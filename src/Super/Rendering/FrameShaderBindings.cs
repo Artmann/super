@@ -34,13 +34,16 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
 
         var buffers = Buffers(inputs);
         _readBacks.Clear();
-        foreach (var buffer in inputs.ReadBacks)
+        foreach (var buffer in inputs.Uses.ReadBacks)
         {
             _readBacks.Add(buffer.Prepare(storage));
         }
 
         return new FrameShaderInputs(inputs.Values, _shaderTextures, Dispatches(inputs), buffers,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content), Images(inputs));
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content), Images(inputs))
+        {
+            Data = inputs.Uses.Data?.Prepare(storage),
+        };
     }
 
     // Each texture bound by name, made on first use, with its writes sent.

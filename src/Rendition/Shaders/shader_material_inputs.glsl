@@ -34,6 +34,22 @@ vec4 shaderFrameValue(int slot) {
     return slot >= 0 && slot < 8 ? frame.shaderFrameValues[slot] : vec4(0.0);
 }
 
+// The game's data for this frame's surface shaders: the storage buffer it gave as the frame's data, as vec4s.
+#ifndef SUPER_WEB
+layout(std430, set = 0, binding = 16) readonly buffer ShaderData {
+    vec4 value[];
+} shaderData;
+#endif
+
+// One vec4 of the frame's data, by its place in the buffer. Past the end, and in the browser, it reads zero.
+vec4 shaderFrameData(int index) {
+#ifdef SUPER_WEB
+    return vec4(0.0);
+#else
+    return index >= 0 && index < shaderData.value.length() ? shaderData.value[index] : vec4(0.0);
+#endif
+}
+
 // A game-defined texture shared by every material in this frame, 0 to 3.
 vec4 shaderFrameTexture(int slot, vec2 uv) {
 #ifdef SUPER_WEB

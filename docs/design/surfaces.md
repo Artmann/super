@@ -382,6 +382,13 @@ A moving material is left out of depth-first drawing, whose depth pipelines are 
 The bindless set is visible to the vertex stage so the function can read its material.
 The shadow variant's vertex attributes are read from its SPIR-V, as the compiler drops the ones the function leaves unused.
 `src/Rendition.Sample/Shaders/wave.surface.vert` is a working example, shown by `--wave 0.25`.
+A vertex part that defines `SURFACE_VERTEX_UVS` also defines `vertexUvs`, which both vertex shaders call after the move to set `outUv` and, in the G-buffer's, `outUv2`.
+A glass shader's vertex part goes to `TransparentPass.AddShader`, which builds its pipeline with it in place of `gbuffer.vert`.
+Its handle doesn't say it moves (`SurfaceShaderHandle.MovesVertices`), so the shadow pass, which numbers only the solid shaders, draws its caster unmoved.
+
+`shaderFrameData` reads binding 16 of the frame group, one buffer of `FrameShaderInputs.MaxDataBytes` that `FrameSlots` owns and every slot's group binds.
+A frame that gives data (`FrameShaderInputs.Data`) copies the game's storage buffer into it after the game's dispatches, so no group is made again when the game's buffer changes.
+One buffer serves every slot because only the GPU writes it, in the order the frames are recorded.
 
 ## Height and detail maps
 
