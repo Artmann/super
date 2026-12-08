@@ -519,6 +519,7 @@ Where the fade is complete the local lights' loop is skipped.
 A surface shader's `lightSurfaceAt(position)` writes the offset to that place into the baked target's rgb, which is free on a pixel that isn't lightmapped.
 `lighting.frag` adds it to the pixel's position for the suns' and the local lights' falloff and shadows only; everything else reads the pixel's own position.
 The shadow filters turn by noise, so pixels lit at one place take their noise from that place (`sharedShadowNoise`) and get one shadow between them.
+That noise holds still from frame to frame: the pixels of a block change together, which anti-aliasing can't average, so moving noise would make the block flicker.
 
 A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 

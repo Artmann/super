@@ -462,6 +462,7 @@ A light's shadow is only redrawn when the light, or something in its reach, move
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
 
 A surface with `SurfaceFeatures.NoLightShadows` casts no shadow from point and spot lights, and still casts the sun's.
+Traced light probes and bakes don't read it, so there the surface still blocks those lights.
 Use it for flat cards such as sprites, which a light beside them would turn into a long wedge of shadow.
 Baked lights still count it as a caster.
 
@@ -2854,6 +2855,7 @@ Unset texture slots read white.
 | `lightSurfaceAt(position)` | Lights the pixel as if it were at another place in the world |
 
 `lightSurfaceAt(position)`, called before `writeSurface`, moves where the suns and the point and spot lights reach the pixel and where their shadows are looked up.
+Keep the place near the pixel: how far off it is is kept to about a thousandth of its length, so a place metres away is only right to a few millimetres.
 Pixels given the same place get the same light and the same shadow, so snapping the place to a grid lights a surface in blocks:
 
 ```glsl

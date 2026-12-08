@@ -64,19 +64,30 @@ float localShadowInAir(LocalLight light, vec3 position) {
 }
 
 #ifndef VOLUMETRIC_WRITER
-// Where the shadow filters take their noise from for a surface lit somewhere other than where it is, in place of the
-// pixel: every pixel lit at that place then turns its filter the same way and gets the same shadow. Places within a
-// few millimetres count as one, since each pixel works the place out from its own depth.
-vec2 sharedShadowNoise(vec3 litPosition) {
-    vec3 cell = floor(litPosition * 256.0 + 0.5);
-    return vec2(cell.x + cell.y * 37.0, cell.z + cell.y * 17.0);
+// Where the shadow filters take their noise from: xy is the place and z the frame, from 0 to 63. A pixel's changes
+// every frame, so temporal anti-aliasing averages the grain away.
+vec3 pixelShadowNoise() {
+    return vec3(gl_FragCoord.xy, float(frame.frameNumber % 64));
+}
+
+// The noise for a surface lit somewhere other than where it is, in place of the pixel's: every pixel lit at that place
+// then turns its filter the same way and gets the same shadow. Places within a few millimetres count as one, since
+// each pixel works the place out from its own depth. It holds still from frame to frame: the pixels of a block change
+// together, which no anti-aliasing averages, so noise that moved would make the block flicker.
+vec3 sharedShadowNoise(vec3 litPosition) {
+    vec3 cell = mod(floor(litPosition * 256.0 + 0.5), 1024.0);
+    return vec3(cell.x + cell.y * 37.0, cell.z + cell.y * 17.0, 0.0);
+}
+
+float shadowNoise(vec3 noiseAt, float offset) {
+    return frameNoise(noiseAt.xy + offset, int(noiseAt.z));
 }
 
 // Soft shadow that is sharp where an object touches the surface and blurs with distance,
 // as the suns' is: blockers are found first, and how far they are from the surface sets
 // the blur. The filter is turned by the noise at noiseAt, the pixel unless the surface is lit elsewhere. Returns 1 for
 // fully lit.
-float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
+float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     int index = localShadowTile(light, position);
     if (index < 0) {
         return 1.0;
@@ -100,7 +111,7 @@ float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec2 noiseAt)
     float lightSize = SHADOW_WIDTH_PER_RADIUS * light.fade.y;
     float uvPerMetre = tile.depth.z * tile.rect.z / (2.0 * receiver);
     float searchRadius = clamp(2.0 * lightSize * uvPerMetre, 1.5 * atlasTexel, 0.05 * tile.rect.z);
-    float rotation = frameNoise(noiseAt, frame.frameNumber) * 2.0 * PI;
+    float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
     float bias = texelMetres * (1.0 + 2.0 * slope);
 
     float blockerSum = 0.0;

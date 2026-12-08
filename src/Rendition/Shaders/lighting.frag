@@ -346,7 +346,7 @@ float cascadeMargin(int c, vec3 position, float inset) {
 // when none does. Near the edge of its map a point hands over to the next cascade, more
 // often the nearer it is, so the line where the sharpness changes melts into noise that
 // anti-aliasing smooths. In the last map, edge says how far into that band it is.
-int shadowCascade(vec3 position, float inset, vec2 noiseAt, out float edge) {
+int shadowCascade(vec3 position, float inset, vec3 noiseAt, out float edge) {
     edge = 0.0;
     float band = frame.shadowFade.z;
     for (int c = 0; c < frame.shadowCascades; c++) {
@@ -361,7 +361,7 @@ int shadowCascade(vec3 position, float inset, vec2 noiseAt, out float edge) {
             return c;
         }
 
-        bool next = handOver > 0.0 && frameNoise(noiseAt + 37.0, frame.frameNumber) < handOver
+        bool next = handOver > 0.0 && shadowNoise(noiseAt, 37.0) < handOver
             && cascadeMargin(c + 1, position, inset) > 0.0;
         return next ? c + 1 : c;
     }
@@ -379,7 +379,7 @@ float shadowFadeOut(vec3 position, float edge) {
 
 // Soft shadow that is sharp where an object touches the surface and blurs with
 // distance, like a real studio light. Returns 1 for fully lit.
-float shadowVisibility(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
+float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     float lightAngle = frame.parameters.z;
     float nDotL = clamp(dot(n, l), 0.05, 1.0);
     float texel = 1.0 / float(textureSize(shadowDepthTexture, 0).x);
@@ -409,7 +409,7 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
     float depthScale = frame.shadowDepthScales[cascade];
     float slope = min(sqrt(1.0 - nDotL * nDotL) / nDotL, 2.0);
     float layer = float(cascade);
-    float rotation = frameNoise(noiseAt, frame.frameNumber) * 2.0 * PI;
+    float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
     float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
 
     // Reversed-Z: blockers sit nearer the light, which means a larger depth.
@@ -449,7 +449,7 @@ vec3 sampleReflection(vec3 position, vec3 direction, float lod) {
 // across it, not something touching, so it doesn't count. Hits near the ray's end fade, as
 // does the whole effect towards the edge of the first cascade, past which it isn't drawn.
 // Returns 1 for fully lit.
-float contactShadow(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
+float contactShadow(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     float reach = frame.shadowFade.w;
     if (reach <= 0.0) {
         return 1.0;
@@ -463,7 +463,7 @@ float contactShadow(vec3 position, vec3 n, vec3 l, vec2 noiseAt) {
     }
 
     float stepLength = reach / float(CONTACT_STEPS);
-    float noise = frameNoise(noiseAt + 71.0, frame.frameNumber);
+    float noise = shadowNoise(noiseAt, 71.0);
     vec3 start = position + n * 0.005;
     for (int i = 0; i < CONTACT_STEPS; i++) {
         float travelled = (float(i) + noise) * stepLength;
@@ -831,7 +831,7 @@ void main() {
     // shadow filters' noise taken from there too. The soft light, reflections, fog and the cluster's lights stay the
     // pixel's own.
     vec3 litPosition = position;
-    vec2 noiseAt = gl_FragCoord.xy;
+    vec3 noiseAt = pixelShadowNoise();
     if (!lightmapped && baked.rgb != vec3(0.0)) {
         litPosition += baked.rgb;
         noiseAt = sharedShadowNoise(litPosition);
