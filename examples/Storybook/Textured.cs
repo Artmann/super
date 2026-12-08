@@ -55,6 +55,7 @@ internal static class Textured
             ThumbArt = new PanelArt(Image(content, 12, 24, (at, size) => Bar(at, size, Vector3.Lerp(Gold, DeepGold, at.X / size.X))), 5f),
             ThumbHoverArt = new PanelArt(Image(content, 12, 24, (at, size) => Bar(at, size, Vector3.Lerp(PaleGold, Gold, at.X / size.X))), 5f),
         },
+        Caret = new ThemeCaret { Width = 3f, Color = Color.Hex("#D9A441"), Snapped = true },
     };
 
     /// <summary>A dark groove, for the thumb to run in.</summary>
