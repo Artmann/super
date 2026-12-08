@@ -20,8 +20,8 @@ public sealed class LightShadowOptOutGpuTests(GpuFixture gpu)
         try
         {
             float open = Brightness(wall.Draws);
-            float shadowed = Brightness([.. wall.Draws, Card(wall, casting)]);
-            float lit = Brightness([.. wall.Draws, Card(wall, optedOut)]);
+            float shadowed = Brightness([.. wall.Draws, wall.Card(casting)]);
+            float lit = Brightness([.. wall.Draws, wall.Card(optedOut)]);
 
             Assert.True(open - shadowed > 10f, $"The card should shadow the wall: {shadowed:F0} against {open:F0} without it.");
             Assert.True(MathF.Abs(open - lit) <= 2f, $"A card that casts no light shadows should leave the wall lit: {lit:F0} against {open:F0}.");
@@ -44,8 +44,8 @@ public sealed class LightShadowOptOutGpuTests(GpuFixture gpu)
         try
         {
             float open = Brightness(wall.Draws);
-            float shadowed = Brightness([.. wall.Draws, Card(wall, casting)]);
-            float lit = Brightness([.. wall.Draws, Card(wall, optedOut)]);
+            float shadowed = Brightness([.. wall.Draws, wall.Card(casting)]);
+            float lit = Brightness([.. wall.Draws, wall.Card(optedOut)]);
 
             Assert.True(open - shadowed > 10f, $"The card should shadow the wall: {shadowed:F0} against {open:F0} without it.");
             Assert.True(MathF.Abs(open - lit) <= 2f, $"A card that casts no shadows should leave the wall lit: {lit:F0} against {open:F0}.");
@@ -70,9 +70,9 @@ public sealed class LightShadowOptOutGpuTests(GpuFixture gpu)
         try
         {
             float open = SunBrightness(wall.Draws);
-            float shadowed = SunBrightness([.. wall.Draws, Card(wall, casting)]);
-            float stillShadowed = SunBrightness([.. wall.Draws, Card(wall, lightsOnly)]);
-            float lit = SunBrightness([.. wall.Draws, Card(wall, optedOut)]);
+            float shadowed = SunBrightness([.. wall.Draws, wall.Card(casting)]);
+            float stillShadowed = SunBrightness([.. wall.Draws, wall.Card(lightsOnly)]);
+            float lit = SunBrightness([.. wall.Draws, wall.Card(optedOut)]);
 
             Assert.True(open - shadowed > 10f, $"The card should shadow the wall: {shadowed:F0} against {open:F0} without it.");
             Assert.True(MathF.Abs(shadowed - stillShadowed) <= 2f, $"A card that casts no light shadows should still cast the sun's: {stillShadowed:F0} against {shadowed:F0}.");
@@ -87,26 +87,8 @@ public sealed class LightShadowOptOutGpuTests(GpuFixture gpu)
         }
     }
 
-    private static DrawItem Card(TestWall wall, MaterialHandle material) => wall.Draws[0] with
-    {
-        Material = material,
-        Transform = Matrix4x4.CreateScale(0.4f, 0.4f, 0.02f) * Matrix4x4.CreateTranslation(-0.5f, 0f, -0.75f),
-    };
-
     // How bright the middle of the wall is under a sun that casts a shadow, and no other light.
-    private float SunBrightness(DrawItem[] draws)
-    {
-        DirectionalLight[] sun =
-        [
-            new() { Direction = Vector3.Normalize(new Vector3(-1f, 0f, 0.5f)), Radiance = new Vector3(3f), CastsShadow = true },
-        ];
-        return TestPixels.BrightnessAround(TestWall.Shade(gpu, draws, [], view =>
-        {
-            view.Lights = sun;
-            view.Shadows = new ShadowSettings { Radius = 4f, LightAngle = 0.01f };
-            return view;
-        }), Size, 0.5f);
-    }
+    private float SunBrightness(DrawItem[] draws) => TestPixels.BrightnessAround(TestWall.ShadeInSun(gpu, draws, 0.01f), Size, 0.5f);
 
     // How bright the middle of the wall is under the light.
     private float Brightness(DrawItem[] draws)

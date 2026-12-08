@@ -115,14 +115,18 @@ internal sealed class FrameMaker
         return 0;
     }
 
-    /// <summary>The sun's shadows as the view asks for them, round its camera's target, for a picture this wide over its height.</summary>
+    /// <summary>
+    /// The sun's shadows as the view asks for them, round its camera's target, for a picture this wide over its height.
+    /// A radius of 0 stays 0, which turns them off, though an orthographic view widens any other to what it shows.
+    /// </summary>
     internal static ShadowSettings FrameShadows(View view, float aspect)
     {
         var shot = view.Shot;
+        float asked = view.Lights.ShadowRadius;
         return new ShadowSettings
         {
             Center = shot.Target,
-            Radius = shot.ShadowRadius(view.Lights.ShadowRadius, aspect),
+            Radius = asked > 0f ? shot.ShadowRadius(asked, aspect) : 0f,
             Cascades = view.Lights.ShadowCascades,
             LightAngle = view.Lights.SunSize,
             ContactLength = view.Lights.ShadowContact,

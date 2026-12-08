@@ -208,6 +208,36 @@ public class ShadowCascadeTests
     }
 
     [Fact]
+    public void A_shadow_radius_of_zero_turns_the_sun_shadows_off_even_for_an_orthographic_view()
+    {
+        // An orthographic view widens any other radius to the 20 metres it shows.
+        var view = new View();
+        view.Begin(0f);
+        view.Camera(Camera.Orthographic(new Vector3(0f, 30f, 0f), Vector3.Zero, 20f));
+        view.Lights.Shadows(1f);
+
+        Assert.True(FrameMaker.FrameShadows(view, 16f / 9f).Radius >= 20f);
+
+        view.Lights.Shadows(0f);
+
+        Assert.Equal(0f, FrameMaker.FrameShadows(view, 16f / 9f).Radius);
+    }
+
+    [Theory]
+    [InlineData(-0.01f)]
+    [InlineData(float.NaN)]
+    public void A_shadow_radius_below_zero_is_refused(float radius)
+    {
+        var view = new View();
+        view.Begin(0f);
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Shadows(radius));
+
+        Assert.StartsWith("The shadow radius must be 0 or more metres, and 0 turns the sun's shadows off.", error.Message);
+        Assert.Equal("radius", error.ParamName);
+    }
+
+    [Fact]
     public void Shadow_strength_reaches_the_frame_and_resets()
     {
         var view = new View();
