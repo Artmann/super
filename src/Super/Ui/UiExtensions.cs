@@ -136,6 +136,14 @@ public static class UiExtensions
     /// <summary>Makes the built-in controls in this view, and in everything inside it, small, regular or large.</summary>
     public static UiView ControlSize(this UiView view, ControlSize size) => new EnvironmentModifier(view, ControlSize: size);
 
+    /// <summary>
+    /// Sets how far one notch of the wheel moves the scroll views in this view, and in everything inside it:
+    /// <see cref="UiEnvironment.DefaultWheelStep"/> unless set. Put it round the whole interface for a scroll speed
+    /// setting; a theme set further in doesn't change it. Less than 0 is 0, and a scroll view that doesn't move
+    /// leaves the wheel to the one around it.
+    /// </summary>
+    public static UiView WheelStep(this UiView view, float step) => new WheelStepModifier(view, step);
+
     /// <summary>Continues the box this view already is, so neighbouring box modifiers make one box.</summary>
     private static BoxModifier Box(UiView view) => view as BoxModifier ?? new BoxModifier(view);
 }

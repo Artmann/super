@@ -68,6 +68,56 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_wheel_step_sets_how_far_a_notch_scrolls()
+    {
+        using var run = Run(_ => Corner(Rows().WheelStep(12f)));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        Assert.Equal(-12f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_theme_set_inside_a_wheel_step_keeps_the_step()
+    {
+        var thick = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 30f } };
+        using var run = Run(_ => Corner(Rows().Theme(thick).Disabled(false).ControlSize(ControlSize.Small)).WheelStep(12f));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        Assert.Equal(-12f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_wheel_step_further_in_wins()
+    {
+        using var run = Run(_ => Corner(Rows().WheelStep(12f)).WheelStep(30f));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        Assert.Equal(-12f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_wheel_step_below_nothing_scrolls_nothing()
+    {
+        using var run = Run(_ => Corner(Rows().WheelStep(-12f)));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        // Without the limit, turning the wheel up would scroll down.
+        run.Input.Scroll(1f);
+        run.Ticks(1);
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
     public void The_wheel_stops_at_the_ends()
     {
         using var run = Run(_ => Corner(Rows()));

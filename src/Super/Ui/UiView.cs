@@ -246,10 +246,13 @@ internal readonly record struct TextLook(
 
 /// <summary>
 /// What flows down the tree to every view inside: how text looks, the theme, whether controls are turned
-/// off, and how big they are. A component reads it in Body through <see cref="UiView.Environment"/>.
+/// off, how big they are, and how far the wheel scrolls. A component reads it in Body through <see cref="UiView.Environment"/>.
 /// </summary>
 public readonly record struct UiEnvironment
 {
+    /// <summary>How far a notch of the wheel moves a scroll view unless <c>.WheelStep(...)</c> says otherwise.</summary>
+    public const float DefaultWheelStep = 48f;
+
     internal UiEnvironment(TextLook text, Theme theme, bool disabled, ControlSize controlSize)
     {
         Text = text;
@@ -282,6 +285,9 @@ public readonly record struct UiEnvironment
     /// <summary>Whose gamepad is plugged in, which decides how gamepad prompts are drawn.</summary>
     public GamepadFamily Gamepad { get; init; } = GamepadFamily.Other;
 
+    /// <summary>How far one notch of the wheel moves a <see cref="ScrollView"/> here, set with <c>.WheelStep(...)</c>.</summary>
+    public float WheelStep { get; init; } = DefaultWheelStep;
+
     internal TextLook Text { get; init; }
 
     /// <summary>Whether motion is off here, so animations jump straight to where they're going.</summary>
@@ -294,7 +300,7 @@ public readonly record struct UiEnvironment
         new(TextLook.Default with { Size = theme.Typography.Body.Size, Weight = theme.Typography.Body.Weight, Color = theme.Colors.Foreground }, theme, false, ControlSize.Regular);
 
     internal UiEnvironment With(Theme? theme = null, bool? disabled = null, ControlSize? controlSize = null) =>
-        new(Text, theme ?? Theme, disabled ?? Disabled, controlSize ?? ControlSize) { Still = Still, Device = Device, Gamepad = Gamepad };
+        new(Text, theme ?? Theme, disabled ?? Disabled, controlSize ?? ControlSize) { Still = Still, Device = Device, Gamepad = Gamepad, WheelStep = WheelStep };
 }
 
 internal static class AlignmentFractions
