@@ -134,6 +134,52 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_theme_with_a_thicker_bar_takes_presses_across_its_width()
+    {
+        var thick = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 30f } };
+        using var run = Run(_ => Corner(Rows().Theme(thick)));
+
+        // 75 is on a 30 wide bar at the right of 100, and on the content beside a 10 wide one.
+        MoveTo(run, new Vector2(75f, 80f));
+        Hold(run);
+
+        Assert.Equal(85f, Y(run, "row 9"), Close);
+    }
+
+    [Fact]
+    public void A_bar_thicker_than_half_the_view_leaves_the_other_half_to_the_content()
+    {
+        var thick = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 80f } };
+        using var run = Run(_ => Corner(Rows().Theme(thick)));
+
+        // The bar is held to the right 50 of 100, so a press at 40 is on the rows and one at 60 is on the bar.
+        MoveTo(run, new Vector2(40f, 80f));
+        Hold(run);
+        Release(run);
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+
+        MoveTo(run, new Vector2(60f, 80f));
+        Hold(run);
+        Assert.Equal(85f, Y(run, "row 9"), Close);
+    }
+
+    [Fact]
+    public void A_bar_thinner_than_nothing_takes_no_room()
+    {
+        var negative = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = -10f } };
+        var scroll = new ScrollView();
+        for (int i = 0; i < 10; i++)
+        {
+            scroll.Add(new Text($"row {i}").Frame(maxWidth: UiExtensions.Infinity, minHeight: RowHeight, alignment: Alignment.TopTrailing));
+        }
+
+        using var run = Run(_ => Corner(scroll.Frame(100f, 100f).Theme(negative)));
+        var row = run.ShownText.Single(shown => shown.Text == "row 0").Frame;
+
+        Assert.Equal(100f, row.X + row.Width, 0.5f);
+    }
+
+    [Fact]
     public void Scrolling_keeps_hover_on_what_is_under_the_cursor_now()
     {
         using var run = Run(_ =>

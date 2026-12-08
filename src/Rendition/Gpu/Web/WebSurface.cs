@@ -20,7 +20,7 @@ internal sealed class WebSurface : GpuSurface
     {
         _canvas = new ViewId(view);
         WebPageCalls.UseCanvas(view);
-        Configure(width, height, vsync: true);
+        Configure(width, height, vsync: true, exclusive: false);
     }
 
     // The canvas is configured as bgra8unorm and drawn through a bgra8unorm-srgb view, as the swapchain is on Vulkan.
@@ -33,8 +33,8 @@ internal sealed class WebSurface : GpuSurface
     /// <summary>Whether the frame being ended copies the canvas for a capture.</summary>
     public bool Capturing { get; private set; }
 
-    // The browser shows a canvas at the display's rate, so vsync is always on.
-    public override void Configure(int width, int height, bool vsync)
+    // The browser shows a canvas at the display's rate, so vsync is always on, and the page owns fullscreen.
+    public override void Configure(int width, int height, bool vsync, bool exclusive)
     {
         (_width, _height) = (Math.Max(width, 1), Math.Max(height, 1));
         WebPageCalls.Configure(_width, _height);

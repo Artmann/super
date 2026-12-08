@@ -38,9 +38,11 @@ internal sealed class ShadowTileCache
     /// <summary>
     /// Whether the tile has to be drawn this frame, given the casters it sees, the frame's <paramref name="wind"/>, and
     /// each material's <see cref="Vulkan.MaterialFacts.ShadowShape"/>. A tile that isn't drawn keeps last frame's
-    /// depths.
+    /// depths. <paramref name="moves"/> says which materials' shaders move vertices.
     /// </summary>
-    public bool NeedsDrawing(in ShadowView view, ReadOnlySpan<DrawItem> casters, WindReach wind, Func<MaterialHandle, int> shape)
+    public bool NeedsDrawing(
+        in ShadowView view, ReadOnlySpan<DrawItem> casters, WindReach wind, Func<MaterialHandle, int> shape,
+        Func<MaterialHandle, bool>? moves = null)
     {
         var hash = _hash;
         hash.Reset();
@@ -49,7 +51,7 @@ internal sealed class ShadowTileCache
         foreach (ref readonly var caster in casters)
         {
             // Not kept, so the tile is drawn again next frame too, and once more when the caster stops.
-            if (MovesByItself(caster, wind))
+            if (MovesByItself(caster, wind) || moves?.Invoke(caster.Material) == true)
             {
                 return true;
             }

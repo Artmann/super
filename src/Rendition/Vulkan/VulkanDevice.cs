@@ -15,8 +15,12 @@ namespace Rendition.Vulkan;
 /// when any part of a triangle touches it. The baker's texel setup uses it; see "Texel setup" in docs/design/lightmaps.md.
 /// </param>
 /// <param name="NoTraceReason">Why the device can't trace rays, such as "no VK_KHR_ray_query", or null when it can.</param>
+/// <param name="ExclusiveFullscreen">
+/// Whether the device was made with VK_EXT_full_screen_exclusive, so a swapchain can take its monitor or never have it.
+/// </param>
 internal sealed record DeviceAbilities(
-    bool StorageImageExtendedFormats, bool Multiview, bool PipelineStatistics, bool ConservativeRasterization, string? NoTraceReason)
+    bool StorageImageExtendedFormats, bool Multiview, bool PipelineStatistics, bool ConservativeRasterization, string? NoTraceReason,
+    bool ExclusiveFullscreen = false)
 {
     /// <summary>Whether the device was made with ray queries on: the three extensions and the features they need.</summary>
     public bool CanTrace => NoTraceReason is null;
@@ -79,10 +83,13 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         GlobalPriorityExtensions.FirstOrDefault(available.Contains);
 
     /// <summary>Makes the device with one queue from <paramref name="queueFamily"/>, and says what it was made with.</summary>
-    public Device Create(uint queueFamily, (bool RayTracing, bool Multiview) disable, GpuPriority priority, out DeviceAbilities abilities)
+    /// <paramref name="surfaceCapabilities2"/> says whether the instance has what exclusive fullscreen needs.
+    public Device Create(uint queueFamily, (bool RayTracing, bool Multiview) disable, GpuPriority priority, bool surfaceCapabilities2,
+        out DeviceAbilities abilities)
     {
         var supported = Query();
         abilities = new DeviceAbilities(
+            ExclusiveFullscreen: surfaceCapabilities2 && _available.Contains(Vulkan.ExclusiveFullscreen.DeviceExtension),
             StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
             Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
             PipelineStatistics: supported.Core.PipelineStatisticsQuery,
@@ -242,6 +249,11 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         if (abilities.CanTrace)
         {
             extensions.AddRange(RayTracingSupport.Extensions);
+        }
+
+        if (abilities.ExclusiveFullscreen)
+        {
+            extensions.Add(Vulkan.ExclusiveFullscreen.DeviceExtension);
         }
 
         return extensions;

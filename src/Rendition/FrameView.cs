@@ -217,6 +217,9 @@ public struct PictureSettings
 
     /// <summary>Big pixels, fewer shades and a pattern of dots, as on an old console. The default changes nothing.</summary>
     public RetroSettings Retro;
+
+    /// <summary>The most light an opaque surface shows, and how point and spot lights fade in daylight.</summary>
+    public LightResponse LightResponse;
 }
 
 /// <summary>What a frame draws besides its draws, for <see cref="FrameView.Extras"/>.</summary>

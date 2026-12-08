@@ -11,7 +11,7 @@ public class VulkanFenceTests
     private const string Vulkan = "Silk.NET.Vulkan";
 
     // Folders, ending in a slash, and files under src/Rendition that stay Vulkan: the layer's Vulkan backend, the
-    // context, device, swapchain and validation, ray tracing and acceleration structures, baking, FSR, the bindless
+    // context, device, swapchain, exclusive fullscreen and validation, ray tracing and acceleration structures, baking, FSR, the bindless
     // table, the shared samplers' and layouts' raw handles, the probe test hooks, which sample the traced probes, the
     // bakers' raw view of the sky, the raw targets the bakers make, and the handles of the layer's targets
     // for the stages that still move them by hand, and the raw work the traced probes and the bake record on the probe
@@ -31,6 +31,7 @@ public class VulkanFenceTests
         "Vulkan/BindlessSet.cs",
         "Vulkan/BottomLevels.cs",
         "Vulkan/Descriptors.cs",
+        "Vulkan/ExclusiveFullscreen.cs",
         "Vulkan/Fsr.cs",
         "Vulkan/GpuBuffer.cs",
         "Vulkan/GpuMemory.cs",

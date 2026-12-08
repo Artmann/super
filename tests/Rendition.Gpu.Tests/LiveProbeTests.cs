@@ -311,6 +311,23 @@ public sealed class LiveProbeTests(GpuFixture shared)
         Assert.True(wet.X < 0.25f * wet.Z, $"In air the probes read {dry}, under water {wet}.");
     }
 
+    // A square held to one side of the floor, which its vertex part moves to hang between it and the sun. Probes see it
+    // where its mesh is, so their sun map must too, and the floor they read stays lit.
+    [Fact]
+    public void A_vertex_part_s_movement_casts_nothing_in_the_probes_sun_map()
+    {
+        var point = new Vector3(0.2f, 0.3f, 0.2f);
+        var (clear, _) = Settled(false, gpu => ProbeScenes.SunlitFloor(gpu, underwater: false, sunShadows: true), point, -Vector3.UnitY);
+        var (moved, _) = Settled(
+            false,
+            gpu => ProbeScenes.WithMovedSquare(gpu, ProbeScenes.SunlitFloor(gpu, underwater: false, sunShadows: true)),
+            point,
+            -Vector3.UnitY);
+
+        Assert.True(clear.X > 0.01f, $"The probes read {clear}.");
+        Assert.True(moved.X > 0.9f * clear.X, $"The probes read {clear} without the square and {moved} with it.");
+    }
+
     [Fact]
     public void Traced_and_rasterized_probes_agree_on_a_simple_room()
     {
@@ -783,7 +800,7 @@ public sealed class LiveProbeTests(GpuFixture shared)
 
     private static FrameView View(ProbeScene scene, Vector3 camera)
     {
-        return new FrameView
+        var view = new FrameView
         {
             Width = Size,
             Height = Size,
@@ -796,6 +813,14 @@ public sealed class LiveProbeTests(GpuFixture shared)
             Background = new BackgroundSettings { Radiance = scene.Background },
             Weather = new WeatherSettings { Water = scene.Water },
         };
+
+        // A sun's shadow needs a radius to reach, and without one casts none.
+        if (scene.Suns is [{ CastsShadow: true }])
+        {
+            view.Shadows.Radius = 8f;
+        }
+
+        return view;
     }
 
     // Writes the eight cascade-0 probes round a point, as the lookup finds them for a normal facing up.

@@ -8,13 +8,19 @@ namespace Rendition.Vulkan;
 /// <summary>The first steps of starting Vulkan: the instance, then the GPU and the queue family to draw and present with.</summary>
 internal static unsafe class VulkanStartup
 {
-    public static Instance CreateInstance(Vk api, RendererOptions options, bool validation)
+    /// <summary>
+    /// Makes the instance. <paramref name="surfaceCapabilities2"/> says whether it has what exclusive fullscreen needs
+    /// (<see cref="ExclusiveFullscreen"/>).
+    /// </summary>
+    public static Instance CreateInstance(Vk api, RendererOptions options, bool validation, out bool surfaceCapabilities2)
     {
         var extensions = new List<string>(WindowSurfaces.Extensions(options.Surface));
         if (validation)
         {
             extensions.Add(ExtDebugUtils.ExtensionName);
         }
+
+        surfaceCapabilities2 = ExclusiveFullscreen.AddInstanceExtension(api, extensions, options.Surface);
 
         var flags = Portability.AddInstanceExtension(api, extensions);
         nint appName = SilkMarshal.StringToPtr("Rendition");
@@ -81,6 +87,31 @@ internal static unsafe class VulkanStartup
         return best is { } found
             ? (found, bestFamily)
             : throw new InvalidOperationException("No GPU supports Vulkan 1.3 with presentation.");
+    }
+
+    /// <summary>The GPU's name, kind and memory, as its driver reports them.</summary>
+    public static GpuInfo Describe(VulkanContext context)
+    {
+        context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var properties);
+        context.Api.GetPhysicalDeviceMemoryProperties(context.PhysicalDevice, out var memory);
+        long largest = 0;
+        for (int i = 0; i < memory.MemoryHeapCount; i++)
+        {
+            if ((memory.MemoryHeaps[i].Flags & MemoryHeapFlags.DeviceLocalBit) != 0)
+            {
+                largest = Math.Max(largest, (long)memory.MemoryHeaps[i].Size);
+            }
+        }
+
+        var kind = properties.DeviceType switch
+        {
+            PhysicalDeviceType.DiscreteGpu => GpuKind.Discrete,
+            PhysicalDeviceType.IntegratedGpu => GpuKind.Integrated,
+            PhysicalDeviceType.VirtualGpu or PhysicalDeviceType.Cpu => GpuKind.Virtual,
+            _ => GpuKind.Unknown,
+        };
+        string name = SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
+        return new GpuInfo(name, kind, largest, context.CanTrace);
     }
 
     private static uint? FindQueueFamily(Vk api, PhysicalDevice device, KhrSurface surfaceApi, SurfaceKHR surface)

@@ -18,8 +18,11 @@ internal abstract class GpuSurface : IDisposable
     /// <summary>The capture the next frame copies, or null when none is asked for.</summary>
     public FrameCapture? Requested => _requested;
 
-    /// <summary>Makes the surface again for the window's size and vsync, once no frame in flight still uses it.</summary>
-    public abstract void Configure(int width, int height, bool vsync);
+    /// <summary>
+    /// Makes the surface again for the window's size and vsync, and with its monitor to itself or not (see
+    /// <see cref="RenderSettings.ExclusiveFullscreen"/>), once no frame in flight still uses it.
+    /// </summary>
+    public abstract void Configure(int width, int height, bool vsync, bool exclusive);
 
     /// <summary>
     /// Takes the image the frame in <paramref name="frame"/>'s slot draws into. False when the surface no longer fits

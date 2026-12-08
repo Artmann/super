@@ -71,11 +71,26 @@ internal sealed partial class ShaderSources
                 if (savedPaths.Contains(stage) || Includes(stage, source).Overlaps(savedPaths))
                 {
                     stages.Add(new Stage(source, stage));
+                    stages.AddRange(Variants(source, stage));
                 }
             }
         }
 
         return stages;
+    }
+
+    // A surface shader's vertex part is compiled twice more, as Shaders.targets does.
+    private static IEnumerable<Stage> Variants(Source source, string path)
+    {
+        if (!path.EndsWith(SurfaceVertexNames.Plain, StringComparison.OrdinalIgnoreCase))
+        {
+            yield break;
+        }
+
+        string file = System.IO.Path.GetFileName(path);
+        string fragment = file[..^SurfaceVertexNames.Plain.Length] + ".frag";
+        yield return new Stage(source, path, "SURFACE_CHANNELS", SurfaceVertexNames.For(fragment, SurfaceVertexNames.Channels));
+        yield return new Stage(source, path, "SURFACE_SHADOW", SurfaceVertexNames.For(fragment, SurfaceVertexNames.Shadow));
     }
 
     /// <summary>
@@ -181,6 +196,11 @@ internal sealed partial class ShaderSources
             }
         }
 
+        if (stage.Define is { } define)
+        {
+            start.ArgumentList.Add("-D" + define);
+        }
+
         start.ArgumentList.Add("-I");
         start.ArgumentList.Add(source.IncludeFolder);
         start.ArgumentList.Add(stage.Path);
@@ -230,10 +250,13 @@ internal sealed partial class ShaderSources
     /// <summary>One project's shaders: the compiler, its flags, where includes are found and where the stage files are.</summary>
     internal sealed record Source(string Glslc, string Flags, string IncludeFolder, string Folder);
 
-    /// <summary>One stage file to compile, such as <c>lighting.frag</c>.</summary>
-    internal sealed record Stage(Source Source, string Path)
+    /// <summary>
+    /// One stage file to compile, such as <c>lighting.frag</c>, with a <paramref name="Define"/> and into a file
+    /// named <paramref name="As"/> for another build of the same source.
+    /// </summary>
+    internal sealed record Stage(Source Source, string Path, string? Define = null, string? As = null)
     {
         /// <summary>The shader's name as <see cref="RendererAssets.ReloadShaders"/> wants it.</summary>
-        public string Name => System.IO.Path.GetFileName(Path);
+        public string Name => As ?? System.IO.Path.GetFileName(Path);
     }
 }

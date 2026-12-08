@@ -97,6 +97,7 @@ Compiled terrain.frag in 0.27 s.
 ```
 
 Saving a file that other shaders include, such as `surface.glsl`, compiles every shader that includes it.
+A [vertex part](rendering.md#moving-vertices) is compiled in all three of its forms, so its shadows change with it.
 Only what uses a compiled shader is rebuilt, so the world, the camera and everything loaded stay as they were.
 
 A shader that doesn't compile is reported with the compiler's own message, and the game keeps drawing with the old one until a save compiles:

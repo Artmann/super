@@ -156,7 +156,9 @@ Inter's kerning is in a form stb doesn't read, so with the built-in font every p
 
 `UiPointer` routes mouse events between the interface and the game.
 `UiGestures` keeps what the buttons hold and drag, `UiHover` how things under the cursor look, and `UiScrolling` moves scroll views.
-`UiScrollBar` is where a scroll view's bar and thumb are.
+`UiScrollBar` is where a scroll view's bar and thumb are, sized by the theme's `ThemeScrollbar`, which the view reads from its node's environment.
+`UiHover` shows only the nearest clickable under the cursor as hovered, so a `Pressable` round other buttons loses its hover to them.
+A `Hoverable` is shown hovered whenever the node under the cursor is at or inside it, so any number of them, nested, are hovered at once, beside the one clickable.
 A press on a `SlideModifier` starts a `SlideHold`.
 Moves only note where the cursor went, and `Deliver` hands the slide over with `TakeSlide` before the clicks, once a tick with the latest place, so a fast drag doesn't call `OnChange` once per mouse event.
 
@@ -270,6 +272,9 @@ So `OsWindow.HasFocus` also asks that the window be `GetForegroundWindow`.
 
 A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes kept off the middle of a surrogate pair) in its `TextFieldMemory` state.
 `UiTextKeys` turns a key into a new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
+The memory also keeps the text the caret was last placed in (`Held`): when the game describes the field with another text, the edit has its caret at the end until the player moves it.
+`UiFocus` takes a key the field used away from the game, unless the field has `SharesKeys`: then the press is used and still not added to the taken keys.
+The caret is drawn by the theme's `ThemeCaret`, which the input views read from their node's environment, and which also sets the room they leave after the text.
 Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run, so tests never touch the system's clipboard.
 
 ### Motion

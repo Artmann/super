@@ -36,6 +36,9 @@ public sealed class ViewLights
     internal float ShadowContact { get; private set; } = ShadowSettings.DefaultContactLength;
     internal float ShadowStrength { get; private set; } = 1f;
 
+    /// <summary>How the frame's surfaces answer to light: the most they show, and how lights fade in daylight.</summary>
+    public ViewLightResponse Response { get; } = new();
+
     /// <summary>
     /// The lens flare set with <see cref="LensFlare"/>, with its lights followed by those named with
     /// <see cref="FlareLight"/>. It allocates nothing.
@@ -161,6 +164,7 @@ public sealed class ViewLights
     /// <summary>Forgets the last frame's lights and puts the shadows back as a frame starts.</summary>
     internal void Clear()
     {
+        Response.Clear();
         _suns.Clear();
         _lights.Clear();
         _flare.Clear();

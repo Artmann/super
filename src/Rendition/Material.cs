@@ -71,6 +71,12 @@ public enum MaterialFlags
 
     /// <summary>Skips scene-color copies for a transparent material whose shader does not read them.</summary>
     NoSceneColorCopy = 2048,
+
+    /// <summary>
+    /// Casts no shadow from point and spot lights, and still casts the sun's. For a flat card, such as a sprite, which
+    /// a light beside it would turn into a long wedge of shadow.
+    /// </summary>
+    NoLightShadows = 4096,
 }
 
 /// <summary>

@@ -15,7 +15,7 @@ internal sealed class VulkanGpu : GpuDevice
     private readonly (VulkanPipelines Made, VulkanImages Images, VulkanBuffers Buffers, VulkanQuerySets Queries) _parts;
 
     public VulkanGpu(VulkanContext context)
-        : base(new GpuAbilities(context.Gpu, context.Abilities.NoTraceReason, context.Abilities.Multiview,
+        : base(new GpuAbilities(VulkanStartup.Describe(context), context.Abilities.NoTraceReason, context.Abilities.Multiview,
             context.Abilities.StorageImageExtendedFormats ? GpuFormat.Rg16Float : null, MaterialTable: true))
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());

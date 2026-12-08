@@ -457,12 +457,7 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
     /// <summary>Compiles a surface shader that draws the material with this much green light added to it.</summary>
     private string CompileSurface(string folder, string glow)
     {
-        return Compile(
-            folder,
-            SurfaceName,
-            "#version 460\n#extension GL_GOOGLE_include_directive : require\n#include \"surface.glsl\"\n"
-            + "void main() {\n    Surface surface = materialSurface();\n"
-            + $"    surface.emissive += vec3(0.0, {glow}, 0.0);\n    writeSurface(surface);\n}}\n");
+        return Compile(folder, SurfaceName, TestShaders.SurfaceText($"surface.emissive += vec3(0.0, {glow}, 0.0);"));
     }
 
     /// <summary>Compiles a shader in a folder of its own the way a saved one is, and returns the compiled file.</summary>

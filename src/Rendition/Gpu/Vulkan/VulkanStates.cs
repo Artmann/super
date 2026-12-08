@@ -57,6 +57,23 @@ internal static class VulkanStates
         }
     }
 
+    /// <summary>
+    /// The attributes a pipeline is built with. For vertex code of its own, only those it reads, worked out at each
+    /// build since a changed file may read others: the compiler leaves the rest out, and an attribute nothing reads
+    /// draws a warning.
+    /// </summary>
+    public static VertexInputAttributeDescription[] Consumed(ReadOnlySpan<VertexInputAttributeDescription> attributes, byte[]? code)
+    {
+        var all = attributes.ToArray();
+        if (code is null)
+        {
+            return all;
+        }
+
+        int[] read = SpirvModule.Read(code).InputLocations();
+        return Array.FindAll(all, attribute => read.Contains((int)attribute.Location));
+    }
+
     public static CullModeFlags Of(CullMode cull) => cull switch
     {
         CullMode.Back => CullModeFlags.BackBit,
