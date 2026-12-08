@@ -42,14 +42,45 @@ public static class BenchHud
     public static UiView Rebuilt(BenchGame game)
     {
         var panel = Panel(game);
+        panel.Add(Orders(game));
+        return panel;
+    }
+
+    /// <summary>
+    /// The same interface with each line a component that reads its own value with <c>Use</c>, so it can be built once
+    /// and handed over every frame.
+    /// </summary>
+    public static UiView Selecting(BenchGame game)
+    {
+        var panel = new VStack(HorizontalAlignment.Leading, Spacing: 2f) { new WoodLine(game) };
+        for (int i = 0; i < BenchGame.Units; i++)
+        {
+            panel.Add(new UnitRow(game, i));
+        }
+
+        panel.Add(Orders(game));
+        return panel;
+    }
+
+    private static HStack Orders(BenchGame game)
+    {
         var buttons = new HStack();
         for (int i = 0; i < Buttons; i++)
         {
             buttons.Add(new Button($"Order {i}", game.Click));
         }
 
-        panel.Add(buttons);
-        return panel;
+        return buttons;
+    }
+
+    private sealed record WoodLine(BenchGame Game) : UiView
+    {
+        public override UiView Body => new Text($"Wood {Use(() => Game.Wood)}");
+    }
+
+    private sealed record UnitRow(BenchGame Game, int Index) : UiView
+    {
+        public override UiView Body => Row(Index, Use(() => Game.Health[Index]));
     }
 
     /// <summary>The same without the buttons, so it holds only primitives and no component's <c>Body</c> runs.</summary>

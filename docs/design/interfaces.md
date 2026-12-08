@@ -8,7 +8,7 @@ These are decided.
 
 | Area | Choice | Why |
 | --- | --- | --- |
-| Virtual tree for interfaces | Yes, with SwiftUI's layout and React's hook-style state | Interfaces are trees that mostly stay the same, so skipping unchanged parts pays. They can allocate a little, and live apart from the render path |
+| Virtual tree for interfaces | Yes, with SwiftUI's layout and React's hook-style state | Interfaces are trees that mostly stay the same, so skipping unchanged parts pays. They can allocate a little, and live apart from the render path. Game state is read through polled selectors, as React's `useSyncExternalStore` does, because game data is plain fields and can't announce its changes |
 | Interface code | CPU only, in `Super.Ui`. Rendition only sees textured quads | Layout and text run for real in headless tests, and Rendition stays usable alone |
 | Interface mouse | Two speeds: hover, press and scrolling follow the mouse each frame, while clicks and drops queue and run just before `Update` | Ticks are too slow to feel right under a cursor, but anything that changes game state has to land on a tick for a seed to replay |
 | Interface clipping | Per pixel in `overlay.frag`, each quad carrying a rounded clip rectangle, not scissor rectangles | One draw call, draw order kept, and rounded corners clip what's inside them |
@@ -65,6 +65,17 @@ What layout needs for a moment, such as a flow stack's lines (`UiFlow`) or a gri
 Layout code loops over `node.Children` and skips nulls itself, since LINQ and `foreach` over an interface both allocate.
 Test a flag with `&`, not `Enum.HasFlag`, which boxes until the JIT's second tier.
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
+`Use(() => ...)` is a hook slot too, a `UiSelection<T>` holding the selector from the last run of Body and the value it gave.
+The first `Use` signs the component's hooks up with the tree's `UiClock`, and `UiClock.Advance` asks every watched component at the start of each update whether a selector's value is no longer equal to the one Body got.
+The watched components are a plain list, `UiSelectors`, which the clock holds, and a component leaves it when its node leaves the tree.
+The poll comes before the clock's check for an unchanged time, since game state can change between two updates at one time.
+One that changed marks its node, so only its Body runs again, and each run swaps in the new selector, so it reads what the component holds now.
+Only the selectors the last run of Body reached are asked, so one behind an early return stops costing anything.
+A selector that throws in the poll counts as changed and the exception is dropped: the poll runs before `UiLayers.Mount`, so the view may be about to leave along with what it read, and a root that's being replaced, as by hot reload's stopped panel, must not throw again.
+If the view stays, Body runs again and `Select` throws with the component's name.
+`Poll` compares and doesn't keep the new value: the run of Body that follows reads it again, and the slot's value stays the one that Body last showed.
+A component stops at its first changed selector, so a poll costs one call and one compare per selector while nothing changes, and no garbage unless the selector makes some.
+It's polled, not pushed, so game state stays plain fields with nothing to raise.
 A scroll view's position is a `UiScrollState` on its node.
 
 `UiSizeMemo` keeps a node's last six measurements, oldest out.
@@ -87,10 +98,12 @@ Each scenario warms up for 200 frames and then averages 2000:
 - `idle-rebuilt` builds the interface again every frame from state that didn't change.
 - `one-change` builds it again after the last unit's health changed.
 - `relayout` hands it the same view while the screen's height changes, so only layout and drawing run.
+- `idle-selectors` hands it the same view, whose parts read the game through `Use`, while nothing changes.
+- `one-change-selectors` does the same after the last unit's health changed, so one row's Body runs.
 
 The build columns are the game's side: making the views.
 The update columns are Super's side, `UiTree.Update`: comparing the views with last frame's, laying out and drawing.
-Bytes in the update column are garbage Super itself makes.
+Bytes in the update column are garbage Super itself makes, except in `one-change-selectors`, where they're the records the row's Body builds, since Body runs inside the update there.
 
 ### Stacks, grids and lazy rows
 

@@ -111,6 +111,18 @@ public sealed class UiAllocationTests
     }
 
     [Fact]
+    public void Checking_selectors_that_did_not_change_allocates_nothing()
+    {
+        var game = new BenchGame();
+        var view = BenchHud.Selecting(game);
+        var tree = new UiTree();
+        UpdateBytes(tree, Frames(20, _ => view));
+
+        Assert.Equal(0, UpdateBytes(tree, Frames(50, _ => view)));
+        Assert.Contains(tree.ShownText, shown => shown.Text == "Wood 0");
+    }
+
+    [Fact]
     public void Bringing_an_equal_rebuilt_interface_up_to_date_allocates_nothing()
     {
         var game = new BenchGame();

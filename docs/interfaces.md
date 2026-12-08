@@ -21,24 +21,34 @@ record StatRow(string Label, string Value) : UiView
     };
 }
 
-record ColonyPanel(int Workers, int Wood) : UiView
+record ColonyPanel(Colony Colony) : UiView
 {
-    public override UiView Body => new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+    public override UiView Body
     {
-        new Text("Colony").Bold().FontSize(16f),
-        new StatRow("Workers", $"{Workers}"),
-        new StatRow("Wood", $"{Wood}"),
+        get
+        {
+            int workers = Use(() => Colony.Workers.Count);
+            int wood = Use(() => Colony.Wood);
+            return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+            {
+                new Text("Colony").Bold().FontSize(16f),
+                new StatRow("Workers", $"{workers}"),
+                new StatRow("Wood", $"{wood}"),
+            }
+            .Padding(12f)
+            .Background(Color.Hex("#06202C", 0.72f))
+            .FixedSize();
+        }
     }
-    .Padding(12f)
-    .Background(Color.Hex("#06202C", 0.72f))
-    .FixedSize();
 }
 
 class MyColony(Colony colony) : IGame
 {
-    public UiView? Ui => new ColonyPanel(colony.Workers.Count, colony.Wood)
+    private readonly UiView _ui = new ColonyPanel(colony)
         .Padding(16f)
         .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+
+    public UiView? Ui => _ui;
 
     // Update and Draw as usual.
 }
@@ -46,9 +56,69 @@ class MyColony(Colony colony) : IGame
 
 A component is a record with a `Body`.
 `ColonyPanel` and `StatRow` are components, and you use your own exactly like the built-in ones.
-Super reads `Ui` every frame, so always describe the whole interface and let Super find the differences.
+`Use` reads a value from the game, and Super runs `Body` again when that value changes.
+You describe the whole interface, and Super finds the differences.
 
 Layout and text work in headless runs too, so [a test can check](testing.md#checking-the-screen) what text is shown and where.
+
+## Reading game state
+
+`Use(() => ...)` in `Body` reads a value from your game.
+The function you give it is called a selector.
+`Body` runs again only when the value it returns changes, so a panel that shows the wood count does no work while the count stays the same.
+
+```csharp
+int wood = Use(() => Colony.Wood);
+bool hungry = Use(() => Colony.Food < Colony.Workers.Count);
+```
+
+Super runs the selector of every view in the tree each frame to see whether its value changed, so keep it a plain read: a number, a bool, an id.
+That includes views you can't see, such as a tab that's hidden.
+Turn the value into text in `Body`, which only runs when there's something new to show.
+Don't change anything in a selector.
+Call `Use` the same number of times and in the same order on each run, as with [`UseState`](#state).
+
+A selector that returns a new list or a new object each time never looks equal to the last one, so that view runs every frame.
+It still shows the right thing, it only isn't cheaper.
+Strings, records and record structs compare by what's in them, so a selector can return one of those.
+A selector that builds a string makes garbage every frame though, so return the number and build the string in `Body`.
+
+A selector can outlive what it reads by a moment: Super checks it before it takes the frame's new views, so a row's selector runs once more after its unit was removed.
+If it throws then, Super counts it as changed and carries on, and the row goes with the new views.
+If the view is still there, `Body` runs again, and the error you get names the view.
+
+Super still reads `Ui` every frame.
+Return one component, or keep the view in a field as `MyColony` does, and let the components inside read what they need.
+Then Super is handed the same view each frame, and only the components whose values changed run.
+
+A game can also own a `State<T>` and hand it to its views.
+Setting its `Value` runs the views that read it, with nothing checked in between:
+
+```csharp
+class MyColony(Colony colony) : IGame
+{
+    private readonly State<string> _notice = new("");
+
+    public UiView? Ui => new NoticeBar(_notice);
+
+    public void Update(GameTime time)
+    {
+        if (colony.Starving)
+        {
+            _notice.Value = "The colony is out of food";
+        }
+    }
+}
+
+record NoticeBar(State<string> Notice) : UiView
+{
+    public override UiView Body => new Text(Notice.Value);
+}
+```
+
+Views built from plain values in `Ui`, such as `new Hud(player.Gold, player.Lives)`, work as they always have.
+Super compares the new record with the last one and skips it when they're equal.
+A selector saves building those records in the first place.
 
 ## Views
 
@@ -1283,7 +1353,8 @@ Each frame, Super compares the new description with those nodes:
 - A view keeps its state while it stays in the same place with the same type. A different type in that place starts fresh.
 - `show ? view : null` keeps its slot when it's null, so what follows doesn't move.
 - In a list that changes, use `.Id(item.Id)`, like a `key` in React, so rows keep their state as they move.
-- A lambda that captures a variable is a new object each run, so a record holding one never equals the last, and that view is measured again every frame. That's fine for a screen of a few hundred views. For something always on screen in a tight budget, keep the delegate in a field.
+- A view that reads the game through [`Use`](#reading-game-state) only runs when what it reads changes. For something always on screen in a tight budget, return the same view from `Ui` and read through selectors, and a frame where nothing changed builds no records at all.
+- A lambda that captures a variable is a new object each run, so a record holding one never equals the last, and that view is measured again every frame. That's fine for a screen of a few hundred views. Under a view that reads through selectors it stops mattering, since the lambda is only made when that view runs.
 
 ## Fonts
 
@@ -1363,6 +1434,7 @@ class DebugMenu
 ### Your own panel
 
 To draw your own panel instead, ask for `GameStats` in your constructor and read `Latest`, which updates twice a second.
+Read it with `Use(() => stats.Latest)` and the panel only runs when the numbers change.
 It holds the frame rate, frame time, bytes allocated per frame, heap size and garbage collections, and in `Render` the renderer's figures above, while `Shown` is on.
 Reef's panel is in [StatsPanel.cs](../examples/Reef/StatsPanel.cs).
 

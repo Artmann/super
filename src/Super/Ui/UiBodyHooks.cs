@@ -13,7 +13,9 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
     private readonly List<object> _slots = [];
     private readonly List<Action> _stopReading = [];
     private int _nextSlot;
+    private int _reached;
     private Type? _component;
+    private bool _selects;
 
     /// <summary>The hooks of the component whose Body is running, which is who reads of state belong to.</summary>
     public static UiBodyHooks? Running => _running;
@@ -41,6 +43,7 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
         finally
         {
             _running = outer;
+            _reached = _nextSlot;
         }
     }
 
@@ -56,10 +59,64 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
         if (_slots[_nextSlot++] is not TSlot slot)
         {
             throw new InvalidOperationException(
-                $"{_component!.Name} called UseState or UseAnimation in a different order than last time. Call them the same way on every run of Body.");
+                $"{_component!.Name} called Use, UseState or UseAnimation in a different order than last time. Call them the same way on every run of Body.");
         }
 
         return slot;
+    }
+
+    /// <summary>
+    /// The next selector slot's value, read now with this run's selector. From its first one on, the component
+    /// is asked each update whether what it selects has changed.
+    /// </summary>
+    public T Select<T>(Func<T> select)
+    {
+        var selection = UseSlot(select, static first => new UiSelection<T>(first));
+        if (!_selects)
+        {
+            _selects = true;
+            clock.Watch(this);
+        }
+
+        try
+        {
+            return selection.Read(select);
+        }
+        catch (Exception thrown)
+        {
+            throw new InvalidOperationException($"A selector in {_component!.Name} threw: {thrown.Message}", thrown);
+        }
+    }
+
+    /// <summary>
+    /// Asks each selector the last run of Body called whether its value changed since, and tells the component at
+    /// the first that did. One that Body no longer calls isn't asked: its value is shown nowhere.
+    /// </summary>
+    public void Poll()
+    {
+        for (int i = 0; i < _reached; i++)
+        {
+            if (_slots[i] is UiSelection selection && Differs(selection))
+            {
+                Changed();
+                return;
+            }
+        }
+    }
+
+    // A selector that throws here counts as changed. The poll runs before the tree takes this update's views, so
+    // the view may be about to go along with what it read, such as a row whose unit was just removed. If it stays,
+    // its Body runs again and the selector throws there, with the component's name.
+    private static bool Differs(UiSelection selection)
+    {
+        try
+        {
+            return selection.Poll();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     /// <summary>

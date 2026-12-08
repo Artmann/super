@@ -14,23 +14,47 @@ internal sealed record StatRow(string Label, string Value) : UiView
     };
 }
 
-/// <summary>How the game is running. Stats only change twice a second, and so does this.</summary>
-internal sealed record StatsPanel(FrameStats Stats, int Fish) : UiView
+/// <summary>
+/// How the game is running. It reads the stats and the fish count through selectors, so its Body only runs when
+/// one of them changes: twice a second, when the stats do.
+/// </summary>
+internal sealed record StatsPanel(GameStats Source, ReefSettings Settings) : UiView
 {
     private const double BytesPerMegabyte = 1024.0 * 1024.0;
 
-    public override UiView Body => new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+    public override UiView Body
     {
-        new Text("Reef").Bold().FontSize(16f),
-        new StatRow("Frame rate", $"{Stats.FramesPerSecond:0} fps"),
-        new StatRow("Frame time", $"{Stats.FrameMilliseconds:0.0} ms"),
-        new StatRow("Allocated", $"{Stats.AllocatedBytesPerFrame:N0} B per frame"),
-        new StatRow("Heap", $"{Stats.HeapBytes / BytesPerMegabyte:0.0} MB"),
-        new StatRow("Collections", $"{Stats.Collections}"),
-        new StatRow("Fish", $"{Fish:N0}"),
+        get
+        {
+            var stats = Use(() => Source.Latest);
+            int fish = Use(Fish);
+            return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+            {
+                new Text("Reef").Bold().FontSize(16f),
+                new StatRow("Frame rate", $"{stats.FramesPerSecond:0} fps"),
+                new StatRow("Frame time", $"{stats.FrameMilliseconds:0.0} ms"),
+                new StatRow("Allocated", $"{stats.AllocatedBytesPerFrame:N0} B per frame"),
+                new StatRow("Heap", $"{stats.HeapBytes / BytesPerMegabyte:0.0} MB"),
+                new StatRow("Collections", $"{stats.Collections}"),
+                new StatRow("Fish", $"{fish:N0}"),
+            }
+            .Padding(12f)
+            .Background(Color.Hex("#06202C", 0.72f))
+            .IgnoresPointer()
+            .FixedSize();
+        }
     }
-    .Padding(12f)
-    .Background(Color.Hex("#06202C", 0.72f))
-    .IgnoresPointer()
-    .FixedSize();
+
+    // Super runs this every frame, so it's a loop: Sum would make an enumerator each time.
+    private int Fish()
+    {
+        var species = Settings.Species;
+        int fish = 0;
+        for (int i = 0; i < species.Count; i++)
+        {
+            fish += species[i].Count;
+        }
+
+        return fish;
+    }
 }
