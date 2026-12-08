@@ -411,6 +411,27 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     float layer = float(cascade);
     float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
     float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
+    float blockerDepth = depth + (2.0 * texel + searchRadius * slope) * depthScale;
+
+    // A sun so small that the search spans only two texels each way, as a sun of size 0 does: every tap below reads a
+    // texel less than two from the point's own, so the 6 x 6 round it hold all they can find. Most of a sunlit picture
+    // has no blocker that near, and nine gathers find that out for less than the sixteen taps would. Where one of the
+    // 36 is a blocker, the search runs as before.
+    if (searchRadius <= 2.0 * texel) {
+        float size = float(textureSize(shadowDepthTexture, 0).x);
+        vec2 first = floor(uv * size) - 2.0;
+        float nearest = 0.0;
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 3; x++) {
+                // Each gather reads the 2 x 2 texels round the corner it is centred on.
+                vec4 four = textureGather(shadowDepthTexture, vec3((first + vec2(2 * x + 1, 2 * y + 1)) / size, layer), 0);
+                nearest = max(nearest, max(max(four.x, four.y), max(four.z, four.w)));
+            }
+        }
+        if (nearest <= blockerDepth) {
+            return 1.0;
+        }
+    }
 
     // Reversed-Z: blockers sit nearer the light, which means a larger depth.
     float blockerSum = 0.0;
@@ -418,7 +439,7 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     for (int i = 0; i < BLOCKER_SAMPLES; i++) {
         vec2 offset = diskSample(i, BLOCKER_SAMPLES, rotation) * searchRadius;
         float stored = texture(shadowDepthTexture, vec3(uv + offset, layer)).r;
-        if (stored > depth + (2.0 * texel + searchRadius * slope) * depthScale) {
+        if (stored > blockerDepth) {
             blockerSum += stored;
             blockers++;
         }

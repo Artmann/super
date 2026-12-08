@@ -94,6 +94,7 @@ A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a ch
 #### Using the occlusion
 
 The overhead occlusion reads the sun's first cascade to see what stands over a point, and takes 8 taps over its disc.
+In a frame with no sun shadow (`shadowCascades` is 0) it reads none, since the map and its matrix still hold the last frame that drew one.
 Taps scattered over a 4096 map rarely share a cache line, so each is costly, and more taps change the picture very little.
 `strength` mixes the visibility towards 1.
 

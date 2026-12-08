@@ -45,5 +45,28 @@ internal sealed class TestWall : IDisposable
         return gpu.Renderer.Capture(change is null ? view : change(view), draws, out _, out _);
     }
 
+    // A card 0.4 metres square, a quarter of a metre in front of a Facing wall and half a metre left of its middle, of
+    // the wall's material unless another is given. The sun of ShadeInSun shadows the wall's middle with it.
+    public DrawItem Card(MaterialHandle? material = null) => Draws[0] with
+    {
+        Material = material ?? Draws[0].Material,
+        Transform = Matrix4x4.CreateScale(0.4f, 0.4f, 0.02f) * Matrix4x4.CreateTranslation(-0.5f, 0f, -0.75f),
+    };
+
+    // The frame's pixels lit by a sun from the left that casts a shadow, sunSize wide, and nothing else.
+    public static byte[] ShadeInSun(GpuFixture gpu, DrawItem[] draws, float sunSize)
+    {
+        DirectionalLight[] sun =
+        [
+            new() { Direction = Vector3.Normalize(new Vector3(-1f, 0f, 0.5f)), Radiance = new Vector3(3f), CastsShadow = true },
+        ];
+        return Shade(gpu, draws, [], view =>
+        {
+            view.Lights = sun;
+            view.Shadows = new ShadowSettings { Radius = 4f, LightAngle = sunSize };
+            return view;
+        });
+    }
+
     public void Dispose() => _gpu.Renderer.Assets.DestroyMesh(_cube);
 }

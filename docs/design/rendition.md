@@ -436,6 +436,9 @@ sharper shadows, so the sample fits it to the model. A wide outdoor scene asks f
 to four cascades, each a ball three times the radius of the one before.
 `Renderer.Settings.MaxShadowCascades` (`Graphics.Shadowing.ShadowCascades`) caps how many are drawn, keeping the
 nearest, so a lower setting gives up the far shadows and keeps the near ones as sharp.
+A radius of 0 draws no map, and `view.Lights.Shadows(0f)` asks for that: `FrameMaker.FrameShadows` keeps it 0, where an orthographic view widens any other radius to what it shows.
+A sun so small that the blocker search spans only two texels each way, as one of size 0 does, has the 6 × 6 texels its taps can reach read first, with nine gathers, and a point none of them blocks is lit without the search's sixteen taps.
+Most of a sunlit picture has no blocker that near, so a hard sun's shadows cost less, and the picture is the same: the search would have found nothing either.
 
 `SunShadows.FitCascades` lays the balls along the view. `ShadowCascades.Spread` reads how far a
 frustum corner leaves the view axis per metre of depth, and `ShadowCascades.FitSlice` finds the
