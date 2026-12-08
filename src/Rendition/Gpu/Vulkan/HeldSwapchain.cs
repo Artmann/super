@@ -1,4 +1,5 @@
 using Rendition.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace Rendition.Gpu.Vulkan;
 
@@ -36,8 +37,25 @@ internal sealed class HeldSwapchain : IDisposable
     public void Remake((int Width, int Height, bool Vsync) window, bool exclusive)
     {
         _wantsExclusive = exclusive && _context.Exclusive is not null;
-        Dispose();
-        Chain = Make(window, _wantsExclusive && Environment.TickCount64 >= _exclusiveAt);
+        bool asksExclusive = _wantsExclusive && Environment.TickCount64 >= _exclusiveAt;
+        if (Chain.WantsExclusive || asksExclusive)
+        {
+            // A swapchain controlling the monitor gives it up before the next one asks for it.
+            Dispose();
+            Chain = Make(window, asksExclusive);
+            return;
+        }
+
+        // The new swapchain takes over from the old one, which a driver does much faster than making one from nothing.
+        var old = Chain;
+        var oldImages = _images;
+        Chain = Make(window, replaces: old.Handle);
+        foreach (var image in oldImages)
+        {
+            image.Dispose();
+        }
+
+        old.Dispose();
     }
 
     /// <summary>
@@ -72,9 +90,9 @@ internal sealed class HeldSwapchain : IDisposable
         Chain.Dispose();
     }
 
-    private Swapchain Make((int Width, int Height, bool Vsync) window, bool exclusive = false)
+    private Swapchain Make((int Width, int Height, bool Vsync) window, bool exclusive = false, SwapchainKHR replaces = default)
     {
-        var swapchain = new Swapchain(_context, (uint)window.Width, (uint)window.Height, !window.Vsync, exclusive);
+        var swapchain = new Swapchain(_context, (uint)window.Width, (uint)window.Height, !window.Vsync, exclusive, replaces);
         _images = new AdoptedTarget[swapchain.Images.Length];
         for (int i = 0; i < _images.Length; i++)
         {

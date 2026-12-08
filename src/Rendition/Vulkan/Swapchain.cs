@@ -32,7 +32,7 @@ internal sealed unsafe class Swapchain : IDisposable
     public readonly bool WantsExclusive;
     public bool HasExclusive { get; private set; }
 
-    public Swapchain(VulkanContext context, uint width, uint height, bool disableVsync, bool exclusive = false)
+    public Swapchain(VulkanContext context, uint width, uint height, bool disableVsync, bool exclusive = false, SwapchainKHR replaces = default)
     {
         _context = context;
         context.SurfaceApi.GetPhysicalDeviceSurfaceCapabilities(context.PhysicalDevice, context.Surface, out var capabilities).Check();
@@ -65,6 +65,7 @@ internal sealed unsafe class Swapchain : IDisposable
             CompositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr,
             PresentMode = disableVsync ? ChoosePresentMode(WindowSurfaces.PresentModes(context)) : PresentModeKHR.FifoKhr,
             Clipped = true,
+            OldSwapchain = replaces,
         };
         context.SwapchainApi.CreateSwapchain(context.Device, &createInfo, null, out Handle).Check();
 
