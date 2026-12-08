@@ -13,10 +13,21 @@ internal sealed class UiScrollPan
 
     public bool Panning => _held.Count > 0;
 
-    /// <summary>Takes hold of the panning scroll views at and above this node. Returns whether there were any.</summary>
-    public bool Grab(UiNode? hit, MouseButton button, Vector2 position)
+    /// <summary>
+    /// A button went down on this node, and no drag took it. The middle button takes hold of the panning scroll
+    /// views at and above the node, unless the left button holds a thumb or a slider, which keeps following the
+    /// cursor (<paramref name="leftFollows"/>). The left button does where there's nothing for it to click or
+    /// slide (<paramref name="leftHolds"/>) and no text field to put the caret in. Returns whether it holds any.
+    /// </summary>
+    public bool Grab(UiNode hit, MouseButton button, Vector2 position, bool leftHolds, bool leftFollows)
     {
-        if (Panning)
+        bool free = button switch
+        {
+            MouseButton.Middle => !leftFollows,
+            MouseButton.Left => !leftHolds && !TakesText(hit),
+            _ => false,
+        };
+        if (Panning || !free)
         {
             return false;
         }
@@ -60,6 +71,10 @@ internal sealed class UiScrollPan
         _held.Clear();
         return true;
     }
+
+    /// <summary>Whether a press here puts the caret in a text field.</summary>
+    private static bool TakesText(UiNode hit) =>
+        UiFocusStops.Outermost(hit) is { View: FocusModifier { Keys: { Text: not null, Disabled: false } }, Environment.Disabled: false };
 
     /// <summary>Lets go of what left the tree.</summary>
     public void ForgetUnmounted() => _held.RemoveAll(held => !held.Node.Mounted);

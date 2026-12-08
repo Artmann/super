@@ -848,4 +848,29 @@ public sealed class ScrollAndDragTests
 
         Assert.Equal(22f, Y(run, "row 2"), Close);
     }
+
+    [Fact]
+    public void A_left_press_on_a_text_field_does_not_pan()
+    {
+        using var run = Run(_ => Corner(PanningRows(i => i == 1
+            ? new TextField("Name", "", _ => { }).Frame(90f, RowHeight)
+            : new Text($"row {i}").Frame(90f, RowHeight, alignment: Alignment.TopLeading))));
+
+        DragTo(run, new Vector2(40f, 60f), new Vector2(40f, 30f));
+
+        Assert.Equal(0f, Y(run, "row 0"), Close);
+    }
+
+    [Fact]
+    public void A_held_thumb_keeps_the_view_when_the_middle_button_goes_down()
+    {
+        using var run = Run(_ => Corner(PanningRows()));
+        DragTo(run, new Vector2(95f, 10f), new Vector2(95f, 28f));
+
+        run.Input.Hold(MouseButton.Middle);
+        run.Ticks(1);
+        MoveTo(run, new Vector2(95f, 46f));
+
+        Assert.Equal(10f, Y(run, "row 4"), Close);
+    }
 }

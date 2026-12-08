@@ -37,7 +37,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     public void Press(UiNode hit, MouseButton button, Vector2 position)
     {
         // One drag at a time: other buttons pressed while it's held do nothing.
-        if (_drag is not null || _scrollPan.Panning)
+        if (_drag is not null)
         {
             return;
         }
@@ -65,7 +65,6 @@ internal sealed class UiGestures(UiTree tree, Input input)
         }
 
         ArmDrag(hit, button, position);
-        GrabScrollPan(hit, button, position);
     }
 
     /// <summary>The cursor moved here: a held thumb follows it, and a drag starts once it's far enough. Returns whether that scrolled.</summary>
@@ -193,26 +192,19 @@ internal sealed class UiGestures(UiTree tree, Input input)
         }
     }
 
-    /// <summary>What a drag carries is settled at the press, by the button and the keys held then.</summary>
+    /// <summary>
+    /// What a drag carries is settled at the press, by the button and the keys held then. A press that carries
+    /// nothing may pan the scroll views round it instead.
+    /// </summary>
     private void ArmDrag(UiNode hit, MouseButton button, Vector2 position)
     {
         if (UiPointerSearch.Find<DragModifier>(hit) is { View: DragModifier drag } source && drag.Grab(Start(button)) is { } payload)
         {
             _drag = new ArmedDrag(source, payload, drag.Preview(payload), button, position);
+            return;
         }
-    }
 
-    /// <summary>
-    /// A press nothing else took pans the scroll views that ask for it: the middle button from anywhere inside
-    /// one, and the left button from where there's nothing to click, slide or carry.
-    /// </summary>
-    private void GrabScrollPan(UiNode hit, MouseButton button, Vector2 position)
-    {
-        bool free = _drag is null && (button == MouseButton.Middle || (button == MouseButton.Left && _hold is null));
-        if (free)
-        {
-            _scrollPan.Grab(hit, button, position);
-        }
+        _scrollPan.Grab(hit, button, position, leftHolds: _hold is not null, leftFollows: _hold is ThumbHold or SlideHold);
     }
 
     private void StartMoving(ArmedDrag armed)
