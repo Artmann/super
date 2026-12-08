@@ -52,11 +52,7 @@ public sealed class UiTree
         get => _draw.Scale;
         set
         {
-            if (!(value > 0f) || !float.IsFinite(value))
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The interface scale must be a number above zero.");
-            }
-
+            InterfaceScale.Check(value);
             if (value != _draw.Scale)
             {
                 _draw.Scale = value;

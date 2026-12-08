@@ -1338,7 +1338,21 @@ Text is drawn at its real size in pixels, not stretched, so it stays sharp.
 `InputScript.MoveMouse(position)` and `input.Mouse.Position` stay in pixels.
 A headless test sets the scale with `run.UiScale`.
 
+To change the scale while the game runs, ask for `GameDisplay` in your constructor and set its `UiScale`.
+The interface lays itself out again for the next frame, and the mouse follows.
+An options screen can offer an interface size this way.
+A game with a pixel font can keep each unit a whole number of pixels as the window is resized, since `input.ScreenSize` stays in pixels:
+
+```csharp
+display.UiScale = MathF.Max(1f, MathF.Round(input.ScreenSize.Y / 1080f)) / display.PixelsPerPoint;
+```
+
+A scale set in the constructor is the one the game starts with, in place of `GameOptions.UiScale`.
+`--ui-scale` still overrides both at the start.
+The starting scale is applied once the game is made, so read `UiScale` from the first tick on: in the constructor and in `Load` it is still 1.
+
 On a Mac's Retina screen the scale is doubled for you, so the interface looks the same size as on any other screen.
+`display.PixelsPerPoint` is that 2, and 1 elsewhere.
 
 ## How it stays cheap
 
