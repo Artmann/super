@@ -32,6 +32,9 @@ internal static class TestPixels
         return Mean(pixels, size, x, y, radius);
     }
 
+    public static float BrightnessAround(byte[] pixels, int size, float across, float down = 0.5f) =>
+        Brightness(Around(pixels, size, across, down));
+
     public static float Brightness(Vector3 colour) => (colour.X + colour.Y + colour.Z) / 3f;
 
     // Fails unless every channel of two colours in 0 to 255 is within steps, naming what was looked at.
