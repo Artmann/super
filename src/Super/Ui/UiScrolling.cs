@@ -5,7 +5,7 @@ internal static class UiScrolling
 {
     /// <summary>
     /// Turns the wheel over this node. A wheel turns up and down, so a sideways strip inside
-    /// a page leaves it to the page. Each view moves by its own theme's <see cref="ThemeScrollbar.WheelStep"/>
+    /// a page leaves it to the page. Each view moves by its environment's <see cref="UiEnvironment.WheelStep"/>
     /// a notch. Returns whether anything scrolled.
     /// </summary>
     public static bool Wheel(UiTree tree, UiNode hit, float notches) =>
@@ -32,7 +32,7 @@ internal static class UiScrolling
     {
         for (var node = UiPointerSearch.Find<ScrollView>(hit); node is not null; node = UiPointerSearch.Find<ScrollView>(node.Parent))
         {
-            if (((ScrollView)node.View).Axis == axis && ScrollTo(tree, node, node.Scroll.Offset - notches * node.Environment.Theme.Scrollbar.WheelDistance))
+            if (((ScrollView)node.View).Axis == axis && ScrollTo(tree, node, node.Scroll.Offset - notches * node.Environment.WheelStep))
             {
                 return true;
             }

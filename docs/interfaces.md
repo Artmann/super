@@ -188,6 +188,7 @@ Modifiers wrap a view, so their order usually matters.
 | `.Theme(theme)` | Gives everything inside [a theme](#themes) |
 | `.Disabled()` | Turns off every control inside: they fade and ignore clicks. `.Disabled(false)` further in can't turn them back on |
 | `.ControlSize(ControlSize.Small)` | Makes the controls inside smaller or larger |
+| `.WheelStep(96f)` | Sets how far one notch of the wheel moves the scroll views inside, 48 unless set. Put it round the whole interface for a scroll speed setting: a `.Theme(...)` further in doesn't change it |
 | `.MonospacedDigit()` | Gives digits one width, so changing numbers don't jiggle |
 | `.LineLimit(lines)` | Keeps text here and everywhere inside to that many lines, ending cut text in "…" |
 | `.Id(key)` | Names a view among its siblings, and lets a test or script [find it on screen](testing.md#finding-a-view) |
@@ -392,7 +393,6 @@ var theme = Theme.Dark with
 The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
 The bar takes at most half the view's width, so the content can still be reached.
 A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
-`WheelStep` is how far one notch of the wheel moves the content, 48 unless you set it, so a game can offer a scroll speed setting.
 A `Tinted` picture takes those colours, so its thumb lights under the pointer.
 `ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
 

@@ -650,6 +650,12 @@ internal sealed record StyleModifier(
     }
 }
 
+/// <summary>Sets how far a notch of the wheel moves the scroll views inside.</summary>
+internal sealed record WheelStepModifier(UiView Child, float Step) : Modifier(Child)
+{
+    internal override UiEnvironment Inherit(UiEnvironment environment) => environment with { WheelStep = Step >= 0f ? Step : 0f };
+}
+
 /// <summary>Changes the theme, whether controls are turned off, or their size, for everything inside.</summary>
 internal sealed record EnvironmentModifier(UiView Child, Theme? Theme = null, bool? Disabled = null, ControlSize? ControlSize = null) : Modifier(Child)
 {
