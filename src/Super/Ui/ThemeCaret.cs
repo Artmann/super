@@ -28,15 +28,16 @@ public sealed record ThemeCaret
     internal void Draw(UiDrawList draw, float x, float y, float height, Color text)
     {
         var area = new UiRect(x, y, Room, height);
-        if (Snapped)
-        {
-            float scale = draw.Scale;
-            float left = MathF.Round(x * scale);
-            float top = MathF.Round(y * scale);
-            float bottom = MathF.Round((y + height) * scale);
-            area = new UiRect(left / scale, top / scale, Math.Max(MathF.Round(Room * scale), 1f) / scale, (bottom - top) / scale);
-        }
+        draw.AddBox(Snapped ? OnPixels(area, draw.Scale) : area, Color ?? text, 0f);
+    }
 
-        draw.AddBox(area, Color ?? text, 0f);
+    /// <summary>The area with its edges on the nearest whole pixels, at least a pixel wide, where a unit is <paramref name="scale"/> pixels.</summary>
+    private static UiRect OnPixels(UiRect area, float scale)
+    {
+        float left = MathF.Round(area.X * scale);
+        float top = MathF.Round(area.Y * scale);
+        float width = Math.Max(MathF.Round(area.Width * scale), 1f);
+        float height = MathF.Round(area.Bottom * scale) - top;
+        return new UiRect(left / scale, top / scale, width / scale, height / scale);
     }
 }

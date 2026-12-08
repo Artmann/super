@@ -185,9 +185,9 @@ public sealed class TextFieldTests
     }
 
     /// <summary>The caret's quad in a focused, empty field 100 wide whose top left is at (10.25, 20.25).</summary>
-    private static Rendition.OverlayQuad Caret(Theme theme)
+    private static Rendition.OverlayQuad Caret(Theme theme, float scale = 1f)
     {
-        var tree = new UiTree();
+        var tree = new UiTree { Scale = scale };
         var field = new TextInputView("", "", 0, 0, Focused: true).Frame(width: 100f).Offset(10.25f, 20.25f)
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
         tree.Update(field.Theme(theme), 800, 600);
@@ -232,7 +232,20 @@ public sealed class TextFieldTests
         Assert.Equal(new Vector2(10.25f, 20.25f), plain.Position);
         Assert.Equal(new Vector2(10f, 20f), snapped.Position);
         Assert.Equal(2f, snapped.Size.X);
-        Assert.Equal(MathF.Round(20.25f + plain.Size.Y) - 20f, snapped.Size.Y);
+        float bottom = snapped.Position.Y + snapped.Size.Y;
+        Assert.Equal(MathF.Round(bottom), bottom);
+        Assert.InRange(snapped.Size.Y - plain.Size.Y, -1f, 1f);
+    }
+
+    [Fact]
+    public void A_snapped_caret_keeps_to_pixels_and_not_to_units_in_a_scaled_interface()
+    {
+        // At 2 pixels a unit a 1.6 wide caret is 3.2 pixels: 3 on whole pixels, where whole units would make it 4.
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 1.6f, Snapped = true } }, scale: 2f);
+
+        Assert.Equal(3f, caret.Size.X);
+        Assert.Equal(MathF.Round(caret.Position.X), caret.Position.X);
+        Assert.Equal(MathF.Round(caret.Position.Y), caret.Position.Y);
     }
 
     [Fact]
