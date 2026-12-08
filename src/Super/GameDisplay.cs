@@ -66,7 +66,7 @@ public sealed class GameDisplay
         get => (Interface?.Scale ?? _uiScale) / PixelsPerPoint;
         set
         {
-            Ui.UiTree.CheckScale(value);
+            Ui.InterfaceScale.Check(value);
             UiScaleSet = true;
             _uiScale = value * PixelsPerPoint;
             Interface?.Scale = _uiScale;

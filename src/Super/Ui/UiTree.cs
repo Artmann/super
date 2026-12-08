@@ -40,15 +40,6 @@ public sealed class UiTree
     /// <summary>The popups open above the tree, and the drag preview and tooltip above those.</summary>
     internal UiLayers Layers => field ??= new UiLayers(this);
 
-    /// <summary>Refuses an interface scale that isn't a number above zero.</summary>
-    internal static void CheckScale(float value)
-    {
-        if (!(value > 0f) || !float.IsFinite(value))
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "The interface scale must be a number above zero.");
-        }
-    }
-
     /// <summary>
     /// How many pixels one unit of the interface covers. At 2, text, padding and frames are
     /// all twice as big, so an interface made for a desktop window can be read in a video
@@ -61,7 +52,7 @@ public sealed class UiTree
         get => _draw.Scale;
         set
         {
-            CheckScale(value);
+            InterfaceScale.Check(value);
             if (value != _draw.Scale)
             {
                 _draw.Scale = value;
