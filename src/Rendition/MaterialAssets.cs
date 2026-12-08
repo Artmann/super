@@ -11,7 +11,7 @@ namespace Rendition;
 internal sealed class MaterialAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
-    (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute) shaders,
+    (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute, ShadowPass Shadows) shaders,
     TextureAssets textures)
 {
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
@@ -73,7 +73,7 @@ internal sealed class MaterialAssets(
     }
 
     /// <summary>See <see cref="RendererAssets.CreateSurfaceShader"/>.</summary>
-    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name)
+    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceVertexCode? vertex = null)
     {
         const uint spirvMagic = 0x07230203;
         if (spirv.Length < 20 || spirv.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(spirv, 0) != spirvMagic)
@@ -81,9 +81,19 @@ internal sealed class MaterialAssets(
             throw new ArgumentException("This is not compiled SPIR-V code.", nameof(spirv));
         }
 
-        return name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal)
-            ? shaders.Glass.AddShader(spirv, name)
-            : shaders.Opaque.AddShader(spirv, name);
+        if (name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal))
+        {
+            return vertex is null
+                ? shaders.Glass.AddShader(spirv, name)
+                : throw new ArgumentException($"'{name}' is a glass shader, whose vertices can't be moved yet.", nameof(vertex));
+        }
+
+        // The shadow maps number their shaders as the G-buffer does, so theirs are made first and added last: code that
+        // can't be built throws before either list has grown.
+        var casters = shaders.Shadows.Casters.Make(vertex?.Shadow, name);
+        var made = shaders.Opaque.AddShader(spirv, name, vertex);
+        shaders.Shadows.Casters.Add(casters);
+        return made;
     }
 
     /// <summary>See <see cref="RendererAssets.ReloadShaders"/>.</summary>

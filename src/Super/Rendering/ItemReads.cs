@@ -14,7 +14,7 @@ internal static class ItemReads
     public static object Prepare(object item, IContentFiles files) => item switch
     {
         string name => PrepareModel(name, files),
-        ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name)),
+        ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name), LoadVertexPart(shader.Name)),
         GameImage image => LoadImage(image),
         GeneratedMesh mesh => PrepareMesh(mesh),
         DynamicMesh mesh => mesh, // Nothing to read: its triangles come with its writes.
@@ -136,7 +136,16 @@ internal static class ItemReads
             }
         }
 
-        return new PreparedModel(model, spirv, textures);
+        var parts = new Dictionary<string, SurfaceVertexCode>();
+        foreach (string shader in spirv.Keys)
+        {
+            if (LoadVertexPart(shader) is { } part)
+            {
+                parts[shader] = part;
+            }
+        }
+
+        return new PreparedModel(model, spirv, textures) { VertexParts = parts };
     }
 
     /// <summary>Reads a surface shader's SPIR-V by name, from the <c>shaders</c> folder beside the program.</summary>
@@ -160,6 +169,35 @@ internal static class ItemReads
         }
 
         return File.ReadAllBytes(path);
+    }
+
+    /// <summary>
+    /// Reads the vertex part of the surface shader <paramref name="name"/>, built from <c>Shaders/name.surface.vert</c>,
+    /// or null when it has none. The browser has none: its shaders aren't built there.
+    /// </summary>
+    internal static SurfaceVertexCode? LoadVertexPart(string name) =>
+        LoadVertexPart(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+
+    /// <summary>The same, from <paramref name="folder"/>'s <c>shaders</c>.</summary>
+    internal static SurfaceVertexCode? LoadVertexPart(string name, string folder, bool web)
+    {
+        string shaders = Path.Combine(folder, "shaders");
+        if (web || !File.Exists(Path.Combine(shaders, name + ".surface.vert.spv")))
+        {
+            return null;
+        }
+
+        return new SurfaceVertexCode(Read(".surface.vert"), Read(".surface.channels.vert"), Read(".surface.shadow.vert"));
+
+        byte[] Read(string kind)
+        {
+            string path = Path.Combine(shaders, name + kind + ".spv");
+            return File.Exists(path)
+                ? File.ReadAllBytes(path)
+                : throw new FileNotFoundException(
+                    $"Could not find the vertex part of the shader {name}: expected {path}. The build writes it from Shaders/{name}.surface.vert.",
+                    path);
+        }
     }
 
     /// <summary>
@@ -214,7 +252,11 @@ internal static class ItemReads
 internal sealed record PreparedMesh(GeneratedMesh Mesh, TextureData? OwnedTexture);
 
 /// <summary>A surface shader's compiled code, and its name so live shader reload can read the file again.</summary>
-internal sealed record PreparedShader(string Name, byte[] Spirv);
+internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCode? Vertex = null);
 
 /// <summary>A model whose materials name surface shaders, with the shaders and textures they read.</summary>
-internal sealed record PreparedModel(ModelData Model, Dictionary<string, byte[]> Shaders, Dictionary<string, TextureData> Textures);
+internal sealed record PreparedModel(ModelData Model, Dictionary<string, byte[]> Shaders, Dictionary<string, TextureData> Textures)
+{
+    /// <summary>The vertex parts of the shaders that have one, by the shader's name.</summary>
+    public Dictionary<string, SurfaceVertexCode> VertexParts { get; init; } = [];
+}

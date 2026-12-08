@@ -22,7 +22,17 @@ public readonly record struct SurfaceShaderHandle(int Index)
     /// made with channels; one without is a caller mistake that isn't checked.
     /// </summary>
     public bool ReadsChannels { get; init; }
+
+    /// <summary>Whether the shader has a vertex part of its own, a <see cref="SurfaceVertexCode"/>.</summary>
+    public bool MovesVertices { get; init; }
 }
+
+/// <summary>
+/// The compiled vertex part of a surface shader, which moves its vertices. Shaders.targets compiles
+/// <c>Shaders/name.surface.vert</c>, which includes surface_vertex.glsl, into the three: <c>name.surface.vert</c>,
+/// <c>name.surface.channels.vert</c> for meshes with channels and <c>name.surface.shadow.vert</c> for the shadow maps.
+/// </summary>
+public sealed record SurfaceVertexCode(byte[] Plain, byte[] Channels, byte[] Shadow);
 
 public readonly record struct ReflectionProbeHandle(int Index);
 

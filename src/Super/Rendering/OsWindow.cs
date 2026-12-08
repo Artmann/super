@@ -36,8 +36,12 @@ internal sealed unsafe class OsWindow : IDisposable
 
         _win32Handle = OperatingSystem.IsWindows() ? new GlfwNativeWindow(GlfwApi, NativeWindow).Win32?.Hwnd ?? 0 : 0;
 
+        TitleBar = _win32Handle != 0 && !Embedded ? new TitleBarFollower(_win32Handle) : null;
+
         if (!hidden)
         {
+            // Before it's shown, so it never flashes a light title bar.
+            TitleBar?.Follow();
             Show(setup.ParentWindow, maximized);
         }
     }
@@ -113,9 +117,9 @@ internal sealed unsafe class OsWindow : IDisposable
     /// window is in front.
     /// </summary>
     public bool HasFocus => Embedded
-        ? ChildWindow.HasKeyboard(_win32Handle) && GetForegroundWindow() == ChildWindow.Root(_win32Handle)
+        ? ChildWindow.HasKeyboard(_win32Handle) && ChildWindow.InFront(ChildWindow.Root(_win32Handle))
         : GlfwApi.GetWindowAttrib(NativeWindow, WindowAttributeGetter.Focused)
-            && (!OperatingSystem.IsWindows() || GetForegroundWindow() == _win32Handle);
+            && (!OperatingSystem.IsWindows() || ChildWindow.InFront(_win32Handle));
 
     /// <summary>
     /// Gives the window the keyboard when it's clicked inside another program's window, where Windows only activates
@@ -129,8 +133,11 @@ internal sealed unsafe class OsWindow : IDisposable
         }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern nint GetForegroundWindow();
+    /// <summary>
+    /// Keeps the title bar as the Windows app theme is. Null elsewhere than Windows, and for a window inside another
+    /// program's, which has no title bar of its own.
+    /// </summary>
+    public TitleBarFollower? TitleBar { get; }
 
     /// <summary>The window's size in pixels, which is what the renderer draws.</summary>
     public (int Width, int Height) FramebufferSize()

@@ -94,6 +94,7 @@ internal sealed unsafe class VulkanPipelines : IDisposable
             VertexShader = vertex.Name,
             FragmentShader = fragment is { Code: null } ? fragment.Name : null,
             FragmentCode = fragment is { Code: { } code } ? (code, fragment.SourceFile) : null,
+            VertexCode = vertex is { Code: { } moving } ? (moving, vertex.SourceFile) : null,
             Layout = layout,
             ColorFormats = formats,
             Blends = blends,

@@ -15,6 +15,15 @@ internal readonly record struct ScenePipelines(List<PipelineVariants> Shaded, Re
 {
     /// <summary>The pipelines for materials without holes, which need no fragment shader to know their depth; or null.</summary>
     public List<PipelineVariants>? Solids { get; init; }
+
+    /// <summary>
+    /// Picks by surface shader only for materials whose shader moves vertices, as the shadow maps do: glass numbers its
+    /// shaders in a table of its own.
+    /// </summary>
+    public bool OnlyMoving { get; init; }
+
+    /// <summary>With <see cref="OnlyMoving"/>, draws moving materials as the rest, so their vertices stay put.</summary>
+    public bool AtRest { get; init; }
 }
 
 /// <summary>

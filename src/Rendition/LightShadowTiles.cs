@@ -19,6 +19,7 @@ internal sealed class LightShadowTiles(
     private readonly ShadowPass.TileDraws[] _ranges = new ShadowPass.TileDraws[LocalLights.MaxTiles];
     private readonly ShadowTileCache _cache = new();
     private readonly Func<MaterialHandle, int> _shapeOf = material => casters.Materials[material].ShadowShape;
+    private readonly Func<MaterialHandle, bool> _movesOf = casters.Materials.MovesOf;
     private DrawItem[] _draws = [];
     private int _drawCount;
     private int _tileCount;

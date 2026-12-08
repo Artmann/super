@@ -103,10 +103,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(host.Graphics.Screen.UploadBudget);
 
         host.Step(clock, step);
-        if (!hidden)
-        {
-            _modes.Update(display);
-        }
+        UpdateDisplay(display);
 
         unsafe
         {
@@ -123,6 +120,20 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         frames.Draw(host, clock.Blend);
         ApplyAutoBake(host);
         frames.Show(host, (float)_played);
+    }
+
+    /// <summary>Applies the game's display requests to a window someone sees, and tells the renderer of the mode.</summary>
+    private void UpdateDisplay(GameDisplay display)
+    {
+        if (hidden)
+        {
+            return;
+        }
+
+        _modes.Update(display);
+
+        // Fullscreen has the monitor to itself through the swapchain, so its frames skip the compositor.
+        scene.Renderer.Settings.ExclusiveFullscreen = display.Mode == WindowMode.Fullscreen;
     }
 
     /// <summary>

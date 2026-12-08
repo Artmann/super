@@ -43,6 +43,19 @@
   <ItemGroup>
     <Shader Include="Shaders\*.vert;Shaders\*.frag;Shaders\*.comp" />
     <ShaderDependency Include="$(ShaderIncludeDir)\*.glsl" />
+    <!--
+      A surface shader's vertex part, name.surface.vert beside name.frag. The build above compiles it for the G-buffer;
+      it's built twice more, for meshes with channels and for the shadow maps.
+    -->
+    <SurfaceVertex Include="Shaders\*.surface.vert" />
+    <None Include="@(SurfaceVertex->'$(ShaderOutputDir)%(Filename).channels.vert.spv')"
+          Link="shaders\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+    <None Include="@(SurfaceVertex->'$(ShaderOutputDir)%(Filename).shadow.vert.spv')"
+          Link="shaders\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
     <None Include="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).spv')"
           Link="shaders\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
@@ -80,6 +93,19 @@
       <_ShaderCommand Include="@(Shader)" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename)%(Extension).spv&quot;" />
     </ItemGroup>
     <RunShaderCommands Commands="@(_ShaderCommand)" />
+  </Target>
+
+  <Target Name="CompileSurfaceVertexShaders"
+          BeforeTargets="AssignTargetPaths"
+          Condition="'@(SurfaceVertex)' != ''"
+          Inputs="@(SurfaceVertex);@(ShaderDependency)"
+          Outputs="@(SurfaceVertex->'$(ShaderOutputDir)%(Filename).channels.vert.spv');@(SurfaceVertex->'$(ShaderOutputDir)%(Filename).shadow.vert.spv')">
+    <MakeDir Directories="$(ShaderOutputDir)" />
+    <ItemGroup>
+      <_SurfaceVertexCommand Include="@(SurfaceVertex->'%(FullPath)-channels')" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -DSURFACE_CHANNELS -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename).channels.vert.spv&quot;" />
+      <_SurfaceVertexCommand Include="@(SurfaceVertex->'%(FullPath)-shadow')" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -DSURFACE_SHADOW -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename).shadow.vert.spv&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_SurfaceVertexCommand)" />
   </Target>
 
   <Target Name="CompileShaderLayouts"
@@ -188,7 +214,7 @@
 
   <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
-      <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderUnoptimized)" WebOptimize="-O" />
+      <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderUnoptimized);@(SurfaceVertex)" WebOptimize="-O" />
       <WebShader Include="@(WebShaderUnoptimized)" WebOptimize="" />
     </ItemGroup>
   </Target>

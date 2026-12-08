@@ -124,7 +124,7 @@ public sealed record Image(GameImage Source, ImageFit Fit = ImageFit.Stretch, Co
         var tint = Tint ?? Color.White;
         if (Slices is { } slices)
         {
-            NineSlice.Draw(draw, node.Frame, this, slices, tint);
+            NineSlice.Draw(draw, node.Frame, Source, new SliceCut(slices, SliceScale), tint);
             return;
         }
 

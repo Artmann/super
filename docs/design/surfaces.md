@@ -373,6 +373,16 @@ They stay out of `Vertex`, so meshes without them, shadows and ray tracing pay n
 Only meshes drawn with such a shader need them, which `ItemUploads` checks through `SurfaceShaderHandle.ReadsChannels`.
 On the web, the four outputs bring the scene's inter-stage variables to 15 of WebGPU's default 16.
 
+A shader's vertex part, `name.surface.vert`, includes `surface_vertex.glsl` and defines `vertexOffset`.
+That include pulls in the engine's own vertex shader, `gbuffer_vertex.glsl` or with `SURFACE_SHADOW` `shadow_vertex.glsl`, which calls the function after skinning, placing and wind, so a moved caster and its surface share one source.
+The build compiles it three times (plain, channels, shadow), and `SurfaceVertexCode` carries the three.
+The G-buffer pass makes its pipelines with them, and the shadow pass numbers its casters' pipelines as the G-buffer numbers shaders, repeating the standard pair for shaders without a vertex part.
+It only picks by number for materials that move (`MaterialFacts.Moves`), since glass numbers its shaders in another table.
+A moving material is left out of depth-first drawing, whose depth pipelines are shared, and its casters redraw their shadow tiles every frame.
+The bindless set is visible to the vertex stage so the function can read its material.
+The shadow variant's vertex attributes are read from its SPIR-V, as the compiler drops the ones the function leaves unused.
+`src/Rendition.Sample/Shaders/wave.surface.vert` is a working example, shown by `--wave 0.25`.
+
 ## Height and detail maps
 
 A height map makes grooves, such as the mortar between bricks, look deep without extra geometry.

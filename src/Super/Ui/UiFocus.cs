@@ -123,7 +123,9 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
                 return true;
         }
 
-        if (!Press(key.Key))
+        // A text field that shares its keys uses the key and still leaves it to the game.
+        bool shared = Current is { View: FocusModifier { Keys.Text.SharesKeys: true } };
+        if (!Press(key.Key) || shared)
         {
             return false;
         }

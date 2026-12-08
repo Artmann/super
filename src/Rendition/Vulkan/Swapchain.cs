@@ -25,17 +25,34 @@ internal sealed unsafe class Swapchain : IDisposable
     /// <summary>One per image: presentation holds it until that same image comes back.</summary>
     public readonly Semaphore[] RenderFinished;
 
-    public Swapchain(VulkanContext context, uint width, uint height, bool disableVsync)
+    /// <summary>
+    /// Whether the swapchain asked for its monitor to itself (<see cref="ExclusiveFullscreen"/>), and whether it has it.
+    /// Windows takes it away when the player switches to another window, and the next present says so.
+    /// </summary>
+    public readonly bool WantsExclusive;
+    public bool HasExclusive { get; private set; }
+
+    public Swapchain(VulkanContext context, uint width, uint height, bool disableVsync, bool exclusive = false)
     {
         _context = context;
         context.SurfaceApi.GetPhysicalDeviceSurfaceCapabilities(context.PhysicalDevice, context.Surface, out var capabilities).Check();
-        var surfaceFormat = Pick(OfferedFormats());
+        var surfaceFormat = Pick(WindowSurfaces.Formats(context));
         Format = VulkanFormats.ToGpu(surfaceFormat.Format);
         Extent = ChooseExtent(capabilities, width, height);
+
+        // Never exclusive unless asked, so a borderless or windowed game switches away at once.
+        WantsExclusive = exclusive && context.Exclusive is not null;
+        ExclusiveFullscreen.Describe(WantsExclusive, WantsExclusive ? ExclusiveFullscreen.MonitorOf(context.Exclusive!.Window) : 0,
+            out var exclusiveInfo, out var exclusiveWin32);
+        if (WantsExclusive)
+        {
+            exclusiveInfo.PNext = &exclusiveWin32;
+        }
 
         var createInfo = new SwapchainCreateInfoKHR
         {
             SType = StructureType.SwapchainCreateInfoKhr,
+            PNext = context.Exclusive is not null ? &exclusiveInfo : null,
             Surface = context.Surface,
             MinImageCount = ImageCount(capabilities),
             ImageFormat = surfaceFormat.Format,
@@ -46,7 +63,7 @@ internal sealed unsafe class Swapchain : IDisposable
             ImageSharingMode = SharingMode.Exclusive,
             PreTransform = capabilities.CurrentTransform,
             CompositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr,
-            PresentMode = disableVsync ? ChoosePresentMode(AvailablePresentModes()) : PresentModeKHR.FifoKhr,
+            PresentMode = disableVsync ? ChoosePresentMode(WindowSurfaces.PresentModes(context)) : PresentModeKHR.FifoKhr,
             Clipped = true,
         };
         context.SwapchainApi.CreateSwapchain(context.Device, &createInfo, null, out Handle).Check();
@@ -55,6 +72,20 @@ internal sealed unsafe class Swapchain : IDisposable
         Views = new ImageView[Images.Length];
         RenderFinished = new Semaphore[Images.Length];
         CreatePerImage();
+    }
+
+    /// <summary>
+    /// Asks Windows for the monitor, for a swapchain that wants it and hasn't it. Windows refuses while the game isn't
+    /// in front; <see cref="Gpu.Vulkan.HeldSwapchain"/> paces the asking. Says whether it has it now.
+    /// </summary>
+    public bool TakeMonitor()
+    {
+        if (WantsExclusive && !HasExclusive)
+        {
+            HasExclusive = ExclusiveFullscreen.Acquire(_context.Exclusive!.Api, _context.Device, Handle);
+        }
+
+        return HasExclusive;
     }
 
     // A current extent of uint.MaxValue means the window lets us choose.
@@ -118,6 +149,11 @@ internal sealed unsafe class Swapchain : IDisposable
             _context.Api.DestroyImageView(_context.Device, Views[i], null);
         }
 
+        if (HasExclusive)
+        {
+            _context.Exclusive!.Api.ReleaseFullScreenExclusiveMode(_context.Device, Handle);
+        }
+
         _context.SwapchainApi.DestroySwapchain(_context.Device, Handle, null);
     }
 
@@ -133,32 +169,6 @@ internal sealed unsafe class Swapchain : IDisposable
         }
 
         return available.Contains(PresentModeKHR.MailboxKhr) ? PresentModeKHR.MailboxKhr : PresentModeKHR.FifoKhr;
-    }
-
-    private PresentModeKHR[] AvailablePresentModes()
-    {
-        uint count = 0;
-        _context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, null).Check();
-        var modes = new PresentModeKHR[count];
-        fixed (PresentModeKHR* ptr = modes)
-        {
-            _context.SurfaceApi.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, ptr).Check();
-        }
-
-        return modes;
-    }
-
-    private SurfaceFormatKHR[] OfferedFormats()
-    {
-        uint count = 0;
-        _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, null).Check();
-        var formats = new SurfaceFormatKHR[count];
-        fixed (SurfaceFormatKHR* ptr = formats)
-        {
-            _context.SurfaceApi.GetPhysicalDeviceSurfaceFormats(_context.PhysicalDevice, _context.Surface, &count, ptr).Check();
-        }
-
-        return formats;
     }
 
     /// <summary>
