@@ -184,6 +184,109 @@ public sealed class TextFieldTests
         Assert.Equal(2, run.Game.Reads);
     }
 
+    /// <summary>A field that shares its keys above a button, with Tab left to the game.</summary>
+    private static HeadlessRun<PointerGame> Shared(Form form)
+    {
+        var run = PointerGame.Show(_ => new VStack
+        {
+            new TextField("Command", form.Name, text => form.Name = text) { SharesKeys = true }.Id("command"),
+            new Button("Run", () => { }).Id("run"),
+        }.Frame(width: 300f));
+        run.Game.Input.TabMovesFocus = false;
+        Focus(run, "command");
+        return run;
+    }
+
+    [Fact]
+    public void A_field_that_shares_its_keys_edits_with_them_and_the_game_sees_them_too()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        Type(run, "sea");
+        run.Game.Watch = input => input.Pressed(Key.Left) || input.Pressed(Key.Backspace);
+
+        Press(run, Key.Left);
+        Press(run, Key.Backspace);
+
+        Assert.Equal("sa", form.Name);
+        Assert.Equal(2, run.Game.Reads);
+    }
+
+    [Fact]
+    public void A_field_that_shares_its_keys_hands_Tab_to_the_game_and_keeps_focus()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+
+        Press(run, Key.Tab);
+
+        Assert.Equal(1, run.Game.Reads);
+        Assert.True(run.Element("command").Focused);
+    }
+
+    [Fact]
+    public void Up_and_Down_reach_the_game_from_a_field_that_shares_its_keys_without_moving_focus()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        run.Game.Watch = input => input.Pressed(Key.Up) || input.Pressed(Key.Down);
+
+        Press(run, Key.Down);
+        Press(run, Key.Up);
+
+        Assert.Equal(2, run.Game.Reads);
+        Assert.True(run.Element("command").Focused);
+    }
+
+    [Fact]
+    public void Tab_stays_from_the_game_in_a_field_that_keeps_its_keys()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        run.Game.Input.TabMovesFocus = false;
+        Focus(run, "name");
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+
+        Press(run, Key.Tab);
+
+        Assert.Equal(0, run.Game.Reads);
+        Assert.True(run.Element("name").Focused);
+    }
+
+    [Fact]
+    public void Text_the_game_puts_in_the_field_has_the_caret_at_its_end()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        Focus(run, "name");
+        Type(run, "s");
+        Press(run, Key.Home);
+
+        form.Name = "season";
+        run.Ticks(2);
+        Type(run, "!");
+
+        Assert.Equal("season!", form.Name);
+    }
+
+    [Fact]
+    public void A_caret_moved_in_text_the_game_put_there_stays_where_it_was_moved()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        Focus(run, "name");
+        Type(run, "s");
+        form.Name = "season";
+        run.Ticks(2);
+
+        Press(run, Key.Left);
+        run.Ticks(2);
+        Type(run, "!");
+
+        Assert.Equal("seaso!n", form.Name);
+    }
+
     [Fact]
     public void Tab_moves_from_a_field_to_the_next_control_with_the_text_kept()
     {
