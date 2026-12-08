@@ -240,7 +240,7 @@ public sealed class TextFieldTests
     }
 
     [Fact]
-    public void Tab_stays_from_the_game_in_a_field_that_keeps_its_keys()
+    public void A_field_that_does_not_share_its_keys_keeps_Tab_from_the_game()
     {
         var form = new Form();
         using var run = Run(form);

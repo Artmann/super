@@ -70,6 +70,8 @@ public sealed record SecureField(string Prompt, string Text, Action<string>? OnC
 /// <summary>
 /// What a text field remembers between descriptions: the caret and selection, and an edit the game hasn't seen yet.
 /// <see cref="Sent"/> counts the edits handed to the game, so a field described before the last one knows its text is old.
+/// <see cref="Held"/> is the text the caret was last placed in, or null before it has been placed, so the field can
+/// tell when the game has put another text in.
 /// </summary>
 internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, int Sent, int Caret, int Anchor, string? Held = null);
 
@@ -102,8 +104,10 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
                 text = text.ReplaceLineEndings("\n");
             }
 
+            // The caret was placed in other text than this, so the game put this in: the caret goes after it.
             bool replaced = !draft && (held.Held ?? "") != text;
-            return replaced ? new UiTextEdit(text, text.Length, text.Length) : new UiTextEdit(text, held.Caret, held.Anchor).On(text);
+            int caret = replaced ? text.Length : held.Caret;
+            return new UiTextEdit(text, caret, replaced ? caret : held.Anchor).On(text);
         }
     }
 
