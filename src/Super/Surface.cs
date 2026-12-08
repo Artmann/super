@@ -109,6 +109,13 @@ public enum SurfaceFeatures
     /// down, such as the ground and the walls a game spreads light over.
     /// </summary>
     OverheadSource = 128,
+
+    /// <summary>
+    /// Casts no shadow at all, from the sun or from point and spot lights. For what has a shadow of another kind, such
+    /// as a blob laid under a character with <see cref="ViewEffects.Decal"/>. Contact shadows, traced light probes and
+    /// bakes still count it, so it is for what moves.
+    /// </summary>
+    NoShadows = 256,
 }
 
 /// <summary>A fragment shader of the game's own for <see cref="Surface.Shader"/>, and what it reads.</summary>

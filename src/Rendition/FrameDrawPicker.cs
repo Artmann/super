@@ -18,6 +18,8 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
 
     // What every view needs of each draw this frame, measured once by Casters before any view picks.
     private readonly DrawBalls _balls = new();
+    private readonly Func<MaterialHandle, bool> _castsNoShadow =
+        material => (parts.SceneStores.Resources.Materials[material].Flags & MaterialFlags.NoShadows) != 0;
 
     // The camera's view as Select made it, which decides whose depth the G-buffer pass draws first.
     private DetailView _cameraView;
@@ -41,7 +43,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     public ReadOnlySpan<Vector4> Casters(ReadOnlySpan<DrawItem> draws)
     {
         var stores = parts.SceneStores;
-        _balls.Measure(draws, stores.Meshes.DetailSlots, stores.Switches.WindReach, stores.Switches.FadeRules);
+        _balls.Measure(draws, stores.Meshes.DetailSlots, stores.Switches.WindReach, stores.Switches.FadeRules, _castsNoShadow);
         return _balls.Casters;
     }
 

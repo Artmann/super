@@ -168,7 +168,8 @@ internal static unsafe class SceneDraws
 
     /// <summary>
     /// Whether a draw belongs in a pass. Glass goes with the transparent pass and casts a
-    /// lighter shadow. A ghost goes where its opacity says, whatever its material, and casts no shadow.
+    /// lighter shadow. A ghost goes where its opacity says, whatever its material, and casts no shadow. Nor does a
+    /// material with <see cref="MaterialFlags.NoShadows"/>.
     /// </summary>
     public static bool Belongs(in DrawItem draw, MaterialFlags flags, ScenePass pass)
     {
@@ -179,7 +180,7 @@ internal static unsafe class SceneDraws
             ScenePass.OpaqueTakingDecals => !transparent && TakesDecals(draw, flags),
             ScenePass.OpaqueAfterDecals => !transparent && !TakesDecals(draw, flags),
             ScenePass.Transparent => transparent,
-            _ => draw.Ghost is null,
+            _ => draw.Ghost is null && (flags & MaterialFlags.NoShadows) == 0,
         };
     }
 
