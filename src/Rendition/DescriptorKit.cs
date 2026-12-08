@@ -92,7 +92,8 @@ internal static class KitEntries
     /// 10 where each copy reads its baked light. 11 holds the frame's suns and placed chunks and 12 the sky projected
     /// by SkySh, as chunks.glsl reads them, to relight every copy of a chunk's bake. 13 holds the reflection probes the
     /// view sees, as light_data.glsl reads them. 14 holds the clouds' shadow map, as cloud_shadow.glsl reads it, and 15
-    /// their picture, which the lighting pass lays over the sky.
+    /// their picture, which the lighting pass lays over the sky. 16 holds the game's data for its surface shaders, as
+    /// shader_material_inputs.glsl reads it.
     /// </summary>
     public static readonly GroupEntry[] Frame =
     [
@@ -112,5 +113,6 @@ internal static class KitEntries
         new("ReflectionProbes", 13, ResourceKind.StorageBuffer, EveryStage),
         new("cloudShadowTexture", 14, ResourceKind.ImageWithSampler, ShaderStages.Fragment | ShaderStages.Compute),
         new("cloudPictureTexture", 15, ResourceKind.ImageWithSampler, ShaderStages.Fragment),
+        new("shaderData", 16, ResourceKind.StorageBuffer, ShaderStages.Vertex | ShaderStages.Fragment),
     ];
 }

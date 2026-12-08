@@ -178,6 +178,11 @@ internal sealed class FrameDrawer
         _parts.FrameStages.Grass.Prepare(view, _parts.SceneStores.Switches.Off, _parts.SceneStores.Settings.GrassDetail);
         BakeIds.CheckStaticDraws(draws);
         _parts.FrameStages.Placed?.Check(view.Extras.ShaderInputs.Placed);
+        if (view.Extras.ShaderInputs.Data is { } data && _parts.FrameStages.StorageBuffers.SizeOf(data) > FrameShaderInputs.MaxDataBytes)
+        {
+            throw new ArgumentException(
+                $"The surface shaders' data can be at most {FrameShaderInputs.MaxDataBytes} bytes, not {_parts.FrameStages.StorageBuffers.SizeOf(data)}.");
+        }
         BakeFiles.CheckChunks(view.Baked.Chunks);
     }
 

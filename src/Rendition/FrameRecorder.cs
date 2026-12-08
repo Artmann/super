@@ -58,6 +58,12 @@ internal sealed unsafe class FrameRecorder(
         var stages = parts.FrameStages;
 
         stages.GameCompute?.Record(list, compute);
+        if (stages.GameCompute is not null && compute.Data is { } data)
+        {
+            // After the dispatches, so the surface shaders read what this frame's compute wrote.
+            list.Copy(stages.StorageBuffers.BufferOf(data), 0, parts.SceneStores.Frames.ShaderData, 0, stages.StorageBuffers.SizeOf(data));
+        }
+
         stages.Placed?.Record(list, parts.SceneStores.Frames[parts.SceneStores.Ring.Index].Instances);
         stages.GpuTimer.Mark(list);
 

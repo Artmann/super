@@ -73,18 +73,30 @@ internal sealed class TransparentPass : IDisposable
 
     public int ShaderCount => _pipelines.Count;
 
-    public SurfaceShaderHandle AddShader(byte[] code, string name)
+    /// <summary>
+    /// Adds a glass shader. <paramref name="vertex"/> moves its vertices; the handle doesn't say so
+    /// (<see cref="SurfaceShaderHandle.MovesVertices"/>), since the shadow maps number only the solid shaders, so its
+    /// shadow stays where the mesh is.
+    /// </summary>
+    public SurfaceShaderHandle AddShader(byte[] code, string name, SurfaceVertexCode? vertex = null)
     {
         bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
-        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels));
+        var moving = default(ShaderId);
+        if (vertex is not null)
+        {
+            moving = _gpu.CreateShader(channels ? vertex.Channels : vertex.Plain, ShaderStages.Vertex,
+                SurfaceVertexNames.For(name, channels ? SurfaceVertexNames.Channels : SurfaceVertexNames.Plain));
+        }
+
+        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels, moving));
         return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true, ReadsChannels = channels };
     }
 
     // Tests reversed depth without writing it and blends over the scene in sorting order. A shader that reads a mesh's
-    // channels gets them from gbuffer_channels.vert.
-    private PipelineVariants Make(ShaderId fragment, bool channels = false) => _list.Make(new RenderPipelineDescription
+    // channels gets them from gbuffer_channels.vert, and one with a vertex part of its own is drawn through that.
+    private PipelineVariants Make(ShaderId fragment, bool channels = false, ShaderId moving = default) => _list.Make(new RenderPipelineDescription
         {
-            VertexShader = _gpu.CreateShader(channels ? "gbuffer_channels.vert" : "gbuffer.vert"),
+            VertexShader = moving.Value != 0 ? moving : _gpu.CreateShader(channels ? "gbuffer_channels.vert" : "gbuffer.vert"),
             FragmentShader = fragment,
             Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,

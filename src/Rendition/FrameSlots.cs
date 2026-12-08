@@ -20,6 +20,13 @@ internal sealed unsafe class FrameSlots
     {
         _kit = kit;
         _gpu = gpu;
+        ShaderData = gpu.CreateBuffer(new BufferDescription(FrameShaderInputs.MaxDataBytes, BufferUsage.Storage | BufferUsage.CopyDestination));
+        // Zeros until a frame gives its data, as an unset frame value reads.
+        var zeros = new byte[64 * 1024];
+        for (int offset = 0; offset < FrameShaderInputs.MaxDataBytes; offset += zeros.Length)
+        {
+            gpu.WriteBuffer(ShaderData, offset, zeros);
+        }
         for (int i = 0; i < FrameRing.Count; i++)
         {
             _slots[i] = CreateFrame();
@@ -27,6 +34,12 @@ internal sealed unsafe class FrameSlots
     }
 
     public ref FrameSlot this[int slot] => ref _slots[slot];
+
+    /// <summary>
+    /// What the game's surface shaders read as <c>shaderFrameData</c>, in every slot's group. One buffer serves every
+    /// slot, since only the GPU writes it, in the order the frames are recorded.
+    /// </summary>
+    public BufferId ShaderData { get; }
 
     /// <summary>The shadow atlas, read once with a depth comparison and once as plain depth, in every slot's group.</summary>
     public void WriteAtlas(ViewId atlas)
@@ -94,6 +107,8 @@ internal sealed unsafe class FrameSlots
             _gpu.Destroy(frame.Clusters);
             frame.Dispose();
         }
+
+        _gpu.Destroy(ShaderData);
     }
 
     // A buffer the CPU writes each frame, which the frame's shaders read.
@@ -162,6 +177,7 @@ internal sealed unsafe class FrameSlots
             Bind.Buffer("ReflectionProbes", frame.ReflectionProbes.Id),
             Bind.Image("cloudShadowTexture", _sources.CloudShadow, linear),
             Bind.Image("cloudPictureTexture", _sources.CloudPicture, linear),
+            Bind.Buffer("shaderData", ShaderData),
         ]);
     }
 

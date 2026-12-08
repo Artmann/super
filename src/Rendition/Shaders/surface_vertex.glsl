@@ -4,8 +4,8 @@
 //
 // which returns how far to move the vertex, in world metres. The build compiles the file for the G-buffer pass, for
 // meshes with channels and for the shadow maps, so shadows follow. It may call shaderParameter, shaderTexture,
-// shaderLayer, shaderFrameValue and shaderFrameTexture, and reads frame as any shader does. Textures are read at
-// their finest level. Include GL_GOOGLE_include_directive in the file that includes this.
+// shaderLayer, shaderFrameValue, shaderFrameTexture and shaderFrameData, and reads frame as any shader does. Textures
+// are read at their finest level. Include GL_GOOGLE_include_directive in the file that includes this.
 #ifndef SURFACE_VERTEX_GLSL
 #define SURFACE_VERTEX_GLSL
 #extension GL_EXT_nonuniform_qualifier : require
