@@ -16,6 +16,7 @@ internal sealed unsafe class SunShadows
     private readonly ShadowPass _pass;
     private readonly MeshStore _meshes;
     private readonly FrameSwitches _switches;
+    private readonly MaterialTable _materials;
     private readonly DrawItem[][] _draws = new DrawItem[ShadowPass.MaxCascades][];
     private readonly int[] _counts = new int[ShadowPass.MaxCascades];
     private readonly Matrix4x4[] _matrices = new Matrix4x4[ShadowPass.MaxCascades];
@@ -24,11 +25,12 @@ internal sealed unsafe class SunShadows
     // Whether a sun casts its shadow this frame, so its maps are drawn.
     private bool _drawn;
 
-    public SunShadows(ShadowPass pass, MeshStore meshes, FrameSwitches switches)
+    public SunShadows(ShadowPass pass, MeshStore meshes, FrameSwitches switches, MaterialTable materials)
     {
         _pass = pass;
         _meshes = meshes;
         _switches = switches;
+        _materials = materials;
         for (int i = 0; i < _draws.Length; i++)
         {
             _draws[i] = [];
@@ -100,7 +102,8 @@ internal sealed unsafe class SunShadows
             float texelsPerUnit = _pass.Resolution / (2f * ShadowCascades.CascadeRadius(view.Shadows, cascade));
             var shadow = new DetailView(
                 _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls);
-            _counts[cascade] = DrawSelection.Select(shadow, draws, measured, _draws[cascade]);
+            _counts[cascade] = ShadowCasters.Keep(
+                _draws[cascade].AsSpan(0, DrawSelection.Select(shadow, draws, measured, _draws[cascade])), _materials, MaterialFlags.NoShadows);
             shadowCount += _counts[cascade];
         }
 

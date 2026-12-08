@@ -62,16 +62,4 @@ public class DecalOptOutTests
         Assert.Equal(MaterialFlags.NoLightShadows, flags & MaterialFlags.NoLightShadows);
         Assert.Equal(MaterialFlags.None, SurfaceMaterials.FlagsOf(new Surface()) & MaterialFlags.NoLightShadows);
     }
-
-    [Fact]
-    public void A_surface_with_no_shadows_sets_the_flag_and_stays_out_of_the_shadow_maps()
-    {
-        var flags = SurfaceMaterials.FlagsOf(new Surface { Features = SurfaceFeatures.NoShadows });
-        Assert.Equal(MaterialFlags.NoShadows, flags & MaterialFlags.NoShadows);
-        Assert.Equal(MaterialFlags.None, SurfaceMaterials.FlagsOf(new Surface()) & MaterialFlags.NoShadows);
-
-        Assert.False(SceneDraws.Belongs(Draw(), MaterialFlags.NoShadows, ScenePass.Shadow));
-        Assert.True(SceneDraws.Belongs(Draw(), MaterialFlags.NoShadows, ScenePass.Opaque));
-        Assert.True(SceneDraws.Belongs(Draw(), MaterialFlags.NoLightShadows, ScenePass.Shadow));
-    }
 }

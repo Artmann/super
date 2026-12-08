@@ -112,7 +112,8 @@ public enum SurfaceFeatures
 
     /// <summary>
     /// Casts no shadow at all, from the sun or from point and spot lights. For what has a shadow of another kind, such
-    /// as a blob laid under a character with <see cref="ViewEffects.Decal"/>.
+    /// as a blob laid under a character with <see cref="ViewEffects.Decal"/>. Contact shadows, traced light probes and
+    /// bakes still count it, so it is for what moves.
     /// </summary>
     NoShadows = 256,
 }

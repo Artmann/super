@@ -26,7 +26,9 @@ internal sealed class DrawBalls
     /// </summary>
     public ReadOnlySpan<Vector4> Balls => _balls.AsSpan(0, _count);
 
-    /// <summary>The balls of the draws that have bounds, which are the ones the sun's shadows are fitted to.</summary>
+    /// <summary>
+    /// The balls of the draws that have bounds and cast a shadow, which are the ones the sun's shadows are fitted to.
+    /// </summary>
     public ReadOnlySpan<Vector4> Casters => _casters.AsSpan(0, _casterCount);
 
     /// <summary>Each draw's radius without the wind's sway, which decides how simple a version a view picks.</summary>
@@ -46,9 +48,12 @@ internal sealed class DrawBalls
 
     /// <summary>
     /// Measures a frame's draws. A draw's ball holds all its sway in <paramref name="wind"/>, and with
-    /// <paramref name="fades"/> a draw fades out with its distance from the camera.
+    /// <paramref name="fades"/> a draw fades out with its distance from the camera. A draw whose material
+    /// <paramref name="castsNoShadow"/> names is left out of <see cref="Casters"/>.
     /// </summary>
-    public void Measure(ReadOnlySpan<DrawItem> draws, List<PartDetail> details, WindReach wind = default, FadeRules? fades = null)
+    public void Measure(
+        ReadOnlySpan<DrawItem> draws, List<PartDetail> details, WindReach wind = default, FadeRules? fades = null,
+        Func<MaterialHandle, bool>? castsNoShadow = null)
     {
         MakeRoom(draws.Length);
         _details = details;
@@ -78,7 +83,11 @@ internal sealed class DrawBalls
             // the wind doesn't change which simpler version is picked.
             var ball = new Vector4(center, radius + wind.Pad(draw.Material));
             _balls[i] = ball;
-            _casters[casters++] = ball;
+            if (castsNoShadow is null || !castsNoShadow(draw.Material))
+            {
+                _casters[casters++] = ball;
+            }
+
             _radii[i] = radius;
             _scales[i] = scale;
             _keeps[i] = FadeRules.Keep(fades, draw, center);

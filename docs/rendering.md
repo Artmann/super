@@ -467,6 +467,7 @@ Use it for flat cards such as sprites, which a light beside them would turn into
 Baked lights still count it as a caster.
 A surface with `SurfaceFeatures.NoShadows` casts no shadow from the sun either, for what has a shadow of another kind, such as a blob decal under a character.
 Contact shadows read the depth on screen, so they still find it.
+Traced light probes and bakes don't read it either, so use it for what moves, not for what a bake holds still.
 
 A frame can have up to 1,024 lights, and one more throws.
 Each part of the screen only works through the lights that reach it, so hundreds of small lights are fine.

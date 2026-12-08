@@ -524,7 +524,11 @@ A surface shader's `lightSurfaceAt(position)` writes the offset to that place in
 The shadow filters turn by noise, so pixels lit at one place take their noise from that place (`sharedShadowNoise`) and get one shadow between them.
 That noise holds still from frame to frame: the pixels of a block change together, which anti-aliasing can't average, so moving noise would make the block flicker.
 
-A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag. `MaterialFlags.NoShadows` is dropped from the tiles the same way, and `SceneDraws.Belongs` keeps it out of every shadow map, the sun's cascades and the probes' sun shadow included.
+A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
+`MaterialFlags.NoShadows` is dropped from the tiles the same way, and from each of the sun's cascades as its draws are picked (`ShadowCasters.Keep`), so the cascades' triangle count leaves it out.
+The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
+`SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
+The traced scene doesn't read the flag, so traced probes, lightmap bakes and the baked shadow mask still count the material as a blocker.
 
 Shadows share one 4096 x 4096 depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of
