@@ -203,6 +203,59 @@ public sealed class ScrollAndDragTests
         Assert.DoesNotContain(run.ShownText, shown => shown.Text == "over 0");
     }
 
+    private static UiView RowsAt(float? offset)
+    {
+        var scroll = new ScrollView(Offset: offset);
+        for (int i = 0; i < 10; i++)
+        {
+            scroll.Add(new Text($"row {i}").Frame(90f, RowHeight, alignment: Alignment.TopLeading));
+        }
+
+        return scroll.Frame(100f, 100f);
+    }
+
+    [Fact]
+    public void A_scroll_view_appears_at_its_offset()
+    {
+        using var run = Run(_ => Corner(RowsAt(80f)));
+
+        Assert.Equal(0f, Y(run, "row 2"), Close);
+    }
+
+    [Fact]
+    public void An_offset_past_the_end_stops_at_the_end()
+    {
+        using var run = Run(_ => Corner(RowsAt(10000f)));
+
+        Assert.Equal(60f, Y(run, "row 9"), Close);
+    }
+
+    [Fact]
+    public void The_wheel_moves_a_scroll_view_away_from_its_offset()
+    {
+        using var run = Run(_ => Corner(RowsAt(80f)));
+        MoveTo(run, new Vector2(40f, 40f));
+
+        run.Input.Scroll(-1f);
+        run.Ticks(2);
+
+        Assert.Equal(32f, Y(run, "row 4"), Close);
+    }
+
+    [Fact]
+    public void A_changed_offset_moves_a_scroll_view_again()
+    {
+        using var run = Run(game => Corner(RowsAt(game.Reads > 0 ? 120f : 80f)));
+        MoveTo(run, new Vector2(40f, 40f));
+        run.Input.Scroll(-1f);
+        run.Ticks(1);
+
+        run.Game.Reads = 1;
+        run.Ticks(1);
+
+        Assert.Equal(0f, Y(run, "row 3"), Close);
+    }
+
     [Fact]
     public void Content_that_shrinks_pulls_the_scroll_back()
     {
