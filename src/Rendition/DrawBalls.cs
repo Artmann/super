@@ -66,11 +66,7 @@ internal sealed class DrawBalls
             ref readonly var draw = ref draws[i];
             if (draw.Detail.Index == 0)
             {
-                var origin = draw.Transform.Translation;
-                _balls[i] = new Vector4(origin, float.PositiveInfinity);
-                _radii[i] = float.PositiveInfinity;
-                _scales[i] = 0f;
-                _keeps[i] = FadeRules.Keep(fades, draw, origin);
+                MeasureUnbounded(i, draw, fades);
                 continue;
             }
 
@@ -94,6 +90,16 @@ internal sealed class DrawBalls
         }
 
         _casterCount = casters;
+    }
+
+    // A draw with no bounds: its origin and an endless radius.
+    private void MeasureUnbounded(int i, in DrawItem draw, FadeRules? fades)
+    {
+        var origin = draw.Transform.Translation;
+        _balls[i] = new Vector4(origin, float.PositiveInfinity);
+        _radii[i] = float.PositiveInfinity;
+        _scales[i] = 0f;
+        _keeps[i] = FadeRules.Keep(fades, draw, origin);
     }
 
     private void MakeRoom(int count)
