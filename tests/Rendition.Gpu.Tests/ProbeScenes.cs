@@ -186,19 +186,36 @@ internal static class ProbeScenes
     /// <summary>
     /// A white floor 8 m square just below y = 0, lit by a sun straight overhead that casts no shadow, under a black
     /// sky. With <paramref name="underwater"/>, the floor lies 5 m under a surface whose water swallows red far faster
-    /// than blue.
+    /// than blue. With <paramref name="sunShadows"/>, the sun casts shadows after all.
     /// </summary>
-    public static ProbeScene SunlitFloor(GpuFixture gpu, bool underwater)
+    public static ProbeScene SunlitFloor(GpuFixture gpu, bool underwater, bool sunShadows = false)
     {
         var quad = Quad(gpu);
         var white = gpu.Renderer.Assets.CreateMaterial(new Material { BaseColor = new Vector4(0.8f, 0.8f, 0.8f, 1f), Roughness = 1f });
         var floor = Face(quad, white, new Vector3(0f, -0.05f, 0f), Vector3.UnitY, -Vector3.UnitZ, 8f, 8f);
-        var sun = new DirectionalLight { Direction = Vector3.UnitY, Radiance = new Vector3(3f) };
+        var sun = new DirectionalLight { Direction = Vector3.UnitY, Radiance = new Vector3(3f), CastsShadow = sunShadows };
         var water = underwater
             ? new UnderwaterSettings { Absorption = new Vector3(0.45f, 0.07f, 0.04f), SurfaceHeight = 5f }
             : default;
 
         return new ProbeScene([floor], [], Vector3.Zero, [sun], water);
+    }
+
+    /// <summary>
+    /// <paramref name="scene"/> with a square 3 m across whose mesh stands 20 m to the side, and whose vertex part moves
+    /// it to 1.5 m above the origin.
+    /// </summary>
+    public static ProbeScene WithMovedSquare(GpuFixture gpu, ProbeScene scene)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "rendition-probe-vertex-" + Guid.NewGuid().ToString("N"));
+        var (fragment, part) = SurfaceVertexGpuTests.Compile(folder, withChannels: false, "shaderParameter(0).xyz");
+        Directory.Delete(folder, recursive: true);
+        var surface = new Material { BaseColor = Vector4.One, Roughness = 1f, Flags = MaterialFlags.TwoSided };
+        surface.Custom.Shader = gpu.Renderer.Assets.CreateSurfaceShader(fragment, null, part);
+        surface.Custom.Parameters[0] = new Vector4(-20f, 0f, 0f, 0f);
+        var material = gpu.Renderer.Assets.CreateMaterial(surface);
+        var square = Face(scene.Draws[0].Mesh, material, new Vector3(20f, 1.5f, 0f), Vector3.UnitY, -Vector3.UnitZ, 3f, 3f);
+        return scene with { Draws = [.. scene.Draws, square] };
     }
 
     /// <summary>A closed white box from -1.1 to 1.1 on every axis, its six faces facing in, under a sky of radiance 4.</summary>

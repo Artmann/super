@@ -188,7 +188,7 @@ internal sealed class CountingSurface(CountingGpu gpu, int width, int height) : 
 
     public override int Height => height;
 
-    public override void Configure(int width, int height, bool vsync)
+    public override void Configure(int width, int height, bool vsync, bool exclusive)
     {
     }
 

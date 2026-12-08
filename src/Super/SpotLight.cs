@@ -27,14 +27,22 @@ public readonly record struct SpotLight(Vector3 Position, Vector3 Direction, Vec
     /// <inheritdoc cref="PointLight.Volumetric"/>
     public float Volumetric { get; init; } = 1f;
 
+    /// <inheritdoc cref="PointLight.Falloff"/>
+    public LightFalloff? Falloff { get; init; }
+
+    /// <inheritdoc cref="PointLight.Wrap"/>
+    public float Wrap { get; init; }
+
     /// <inheritdoc cref="PointLight.Mode"/>
     public LightMode Mode { get; init; } = LightMode.Mixed;
 
     /// <summary>The light as the renderer takes it, named by <paramref name="key"/>.</summary>
     internal LocalLight ToLocal(int key)
     {
-        var light = new PointLight(Position, Color, Range) { Shadows = Shadows, Radius = Radius, Volumetric = Volumetric, Mode = Mode }
-            .ToLocal(key);
+        var light = new PointLight(Position, Color, Range)
+        {
+            Shadows = Shadows, Radius = Radius, Volumetric = Volumetric, Mode = Mode, Falloff = Falloff, Wrap = Wrap,
+        }.ToLocal(key);
         light.Direction = Vector3.Normalize(Direction);
         light.InnerAngle = InnerAngle;
         light.OuterAngle = OuterAngle;

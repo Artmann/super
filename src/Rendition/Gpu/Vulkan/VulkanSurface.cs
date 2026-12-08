@@ -49,18 +49,32 @@ internal sealed unsafe class VulkanSurface : GpuSurface
     /// <summary>What the frame's submit signals, and presenting waits for. One per image, held until it comes back.</summary>
     public Semaphore RenderFinished => _swapchain.Chain.RenderFinished[_image];
 
-    public override void Configure(int width, int height, bool vsync)
+    public override void Configure(int width, int height, bool vsync, bool exclusive)
     {
         _context.WaitIdle();
-        _swapchain.Remake((width, height, vsync));
+        _swapchain.Remake((width, height, vsync), exclusive);
     }
 
     public override bool Acquire(int frame, out ViewId image)
     {
+        // A swapchain made without the monitor after losing it is made again to ask for it, a second later.
+        if (_swapchain.ShouldRetryExclusive)
+        {
+            image = default;
+            return false;
+        }
+
+        // Back in front after the player switched away, a fullscreen game takes its monitor again.
+        _swapchain.TakeMonitor();
         uint index = 0;
         var acquired = _context.SwapchainApi.AcquireNextImage(
             _context.Device, _swapchain.Chain.Handle, ulong.MaxValue, _imageAvailable[frame], default, &index);
-        if (acquired == Result.ErrorOutOfDateKhr)
+        if (acquired == Result.ErrorFullScreenExclusiveModeLostExt)
+        {
+            _swapchain.LostMonitor();
+        }
+
+        if (acquired is Result.ErrorOutOfDateKhr or Result.ErrorFullScreenExclusiveModeLostExt)
         {
             image = default;
             return false;
@@ -115,6 +129,14 @@ internal sealed unsafe class VulkanSurface : GpuSurface
             PImageIndices = &image,
         };
         var presented = _context.SwapchainApi.QueuePresent(_context.Queue, &present);
+        // Losing the monitor to another window makes the swapchain again without it, showing through the compositor,
+        // and HeldSwapchain asks for it again a second later.
+        if (presented == Result.ErrorFullScreenExclusiveModeLostExt)
+        {
+            _swapchain.LostMonitor();
+            return false;
+        }
+
         if (presented is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr)
         {
             return false;

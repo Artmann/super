@@ -101,6 +101,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 mirrorEye;          // xyz: the mirrored camera; w: the mirror picture's last mip
     vec4 shaderFrameValues[8]; // Game-defined values shared by the surface shaders.
     ivec4 shaderFrameTextures; // Indices in the sampled texture table.
+    vec4 lightResponse;         // x: the most light a surface shows, in times its base colour, 0 for no limit; y: the share of it where the limit starts to bend; z, w: the sun and sky light at which local lights start to fade and are gone, w 0 for no fade
 } frame;
 
 // Bits of frame.off. Must match RenderEffects in Types.cs.

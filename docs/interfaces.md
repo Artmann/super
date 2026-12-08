@@ -136,6 +136,7 @@ A selector saves building those records in the first place.
 | `ViewThatFits { ... }` | Shows the first child that fits the room |
 | `LazyVStack<T>(items, row, rowHeight)` | A column that only makes the rows near the screen, for very long lists. See [Lazy lists](#lazy-lists) |
 | `Pressable(look => view, onClick)` | Anything clickable, drawn from whether it's hovered or pressed |
+| `Hoverable(over => view)` | Drawn from whether the mouse is over it or anything inside it, such as a panel whose controls show under the mouse |
 | `Button("Craft", onClick, Disabled: true)` | A ready-made `Pressable` with a label. See [Controls](#controls) |
 | `Toggle("Music", on, set)` | A switch, or a checkbox with `Style = ToggleStyle.Checkbox` |
 | `Slider(value, set, min, max)` | Picks a number by dragging, smoothly or in `Step`s |
@@ -374,6 +375,36 @@ So one pale button picture makes the primary, secondary and destructive buttons,
 Leave a panel null to keep its box.
 `ThemePanels.None`, the default, keeps them all.
 
+A theme's `Scrollbar` sets how scroll views draw their bar: its `Thickness`, the `MinThumb` length, its colours, and pictures for the track and thumb:
+
+```csharp
+var theme = Theme.Dark with
+{
+    Scrollbar = ThemeScrollbar.Default with
+    {
+        Thickness = 16f,
+        TrackArt = new PanelArt(content.UiImages.Image("ui/scroll-track.png"), 4f) { Scale = 2f },
+        ThumbArt = new PanelArt(content.UiImages.Image("ui/scroll-thumb.png"), 3f) { Scale = 2f },
+    },
+};
+```
+
+The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
+The bar takes at most half the view's width, so the content can still be reached.
+A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
+A `Tinted` picture takes those colours, so its thumb lights under the pointer.
+`ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
+
+A theme's `Caret` sets how text fields draw their caret: its `Width`, and its `Color` when it shouldn't take the text's.
+`Snapped` moves its edges to whole pixels, so it's drawn hard-edged beside pixel art:
+
+```csharp
+var theme = Theme.Dark with
+{
+    Caret = new ThemeCaret { Width = 2f, Color = Color.Hex("#A5A1C9"), Snapped = true },
+};
+```
+
 Any `Image` can be drawn the same way, without a theme:
 
 ```csharp
@@ -510,7 +541,7 @@ input.TabMovesFocus = true;
 ```
 
 Tab and Shift+Tab then move focus, and with nothing focused Tab starts on the first control.
-While it's off, a focused text field still keeps them.
+While it's off, a focused text field still keeps them, unless it [shares its keys](#text-fields).
 
 `.Focusable(...)` makes a view of your own a focus stop.
 It takes what Enter does and, for a control with a value, what left and right do, as -1 or 1.
@@ -592,6 +623,10 @@ new SecureField("Password", login.Password, password => login.Password = passwor
 
 A click focuses a field, and so does Tab once it [moves focus](#focus-the-keyboard-and-the-gamepad).
 A focused field takes every key except the modifiers and the function keys, so typing a W doesn't walk the player.
+Set `SharesKeys` on a field whose keys the game reads too, such as a console that completes on Tab and steps through its history with the arrows.
+The field edits with them as before and `input.Pressed` still sees them, and Up and Down stay in the field instead of moving focus.
+Tab reaches the game from it only while Tab doesn't [move focus](#focus-the-keyboard-and-the-gamepad).
+When the game passes a field text it didn't type, such as a completed command, the caret goes to the end of it.
 Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.
 Inside the field:
 
@@ -1185,6 +1220,8 @@ In a headless run they show in `run.Sounds` with names such as `interface/press`
 
 Clicks, drops and list picks run just before `Update`, on the tick they happened, so they can change game state and replay with a seed.
 Hover, press and scrolling follow the mouse every frame, however slowly the game ticks.
+Only the button nearest the mouse looks hovered, so a `Pressable` round other buttons isn't hovered while the mouse is on one of them.
+To show something while the mouse is anywhere over a view, such as a panel's controls, use `Hoverable`: it stays hovered over the buttons inside it, and they look hovered too.
 
 ```csharp
 new Button("Craft", () => bag.Craft(recipe), Disabled: !bag.Has(recipe));

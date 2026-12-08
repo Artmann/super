@@ -184,6 +184,181 @@ public sealed class TextFieldTests
         Assert.Equal(2, run.Game.Reads);
     }
 
+    /// <summary>A field that shares its keys above a button, with Tab left to the game.</summary>
+    private static HeadlessRun<PointerGame> Shared(Form form)
+    {
+        var run = PointerGame.Show(_ => new VStack
+        {
+            new TextField("Command", form.Name, text => form.Name = text) { SharesKeys = true }.Id("command"),
+            new Button("Run", () => { }).Id("run"),
+        }.Frame(width: 300f));
+        run.Game.Input.TabMovesFocus = false;
+        Focus(run, "command");
+        return run;
+    }
+
+    [Fact]
+    public void A_field_that_shares_its_keys_edits_with_them_and_the_game_sees_them_too()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        Type(run, "sea");
+        run.Game.Watch = input => input.Pressed(Key.Left) || input.Pressed(Key.Backspace);
+
+        Press(run, Key.Left);
+        Press(run, Key.Backspace);
+
+        Assert.Equal("sa", form.Name);
+        Assert.Equal(2, run.Game.Reads);
+    }
+
+    [Fact]
+    public void A_field_that_shares_its_keys_hands_Tab_to_the_game_and_keeps_focus()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+
+        Press(run, Key.Tab);
+
+        Assert.Equal(1, run.Game.Reads);
+        Assert.True(run.Element("command").Focused);
+    }
+
+    [Fact]
+    public void Up_and_Down_reach_the_game_from_a_field_that_shares_its_keys_without_moving_focus()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        run.Game.Watch = input => input.Pressed(Key.Up) || input.Pressed(Key.Down);
+
+        Press(run, Key.Down);
+        Press(run, Key.Up);
+
+        Assert.Equal(2, run.Game.Reads);
+        Assert.True(run.Element("command").Focused);
+    }
+
+    [Fact]
+    public void A_field_that_does_not_share_its_keys_keeps_Tab_from_the_game()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        run.Game.Input.TabMovesFocus = false;
+        Focus(run, "name");
+        run.Game.Watch = input => input.Pressed(Key.Tab);
+
+        Press(run, Key.Tab);
+
+        Assert.Equal(0, run.Game.Reads);
+        Assert.True(run.Element("name").Focused);
+    }
+
+    [Fact]
+    public void Text_the_game_puts_in_the_field_has_the_caret_at_its_end()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        Focus(run, "name");
+        Type(run, "s");
+        Press(run, Key.Home);
+
+        form.Name = "season";
+        run.Ticks(2);
+        Type(run, "!");
+
+        Assert.Equal("season!", form.Name);
+    }
+
+    [Fact]
+    public void A_caret_moved_in_text_the_game_put_there_stays_where_it_was_moved()
+    {
+        var form = new Form();
+        using var run = Run(form);
+        Focus(run, "name");
+        Type(run, "s");
+        form.Name = "season";
+        run.Ticks(2);
+
+        Press(run, Key.Left);
+        run.Ticks(2);
+        Type(run, "!");
+
+        Assert.Equal("seaso!n", form.Name);
+    }
+
+    /// <summary>The caret's quad in a focused, empty field 100 wide whose top left is at (10.25, 20.25).</summary>
+    private static Rendition.OverlayQuad Caret(Theme theme, float scale = 1f)
+    {
+        var tree = new UiTree { Scale = scale };
+        var field = new TextInputView("", "", 0, 0, Focused: true).Frame(width: 100f).Offset(10.25f, 20.25f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+        tree.Update(field.Theme(theme), 800, 600);
+        return tree.Quads[^1];
+    }
+
+    /// <summary>A colour as a box filled with it is drawn.</summary>
+    private static Vector4 Drawn(Color color)
+    {
+        var tree = new UiTree();
+        tree.Update(new Spacer().Frame(10f, 10f).Background(color), 800, 600);
+        return tree.Quads[^1].Color;
+    }
+
+    [Fact]
+    public void The_caret_is_a_thin_line_in_the_colour_of_the_text_until_the_theme_says_otherwise()
+    {
+        var caret = Caret(Theme.Dark);
+
+        Assert.Equal(1.5f, caret.Size.X);
+        Assert.Equal(10.25f, caret.Position.X);
+        Assert.Equal(Drawn(Theme.Dark.Colors.Foreground), caret.Color);
+    }
+
+    [Fact]
+    public void A_theme_sets_how_wide_the_caret_is_and_its_colour()
+    {
+        var green = new Color(0f, 1f, 0f, 1f);
+
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 4f, Color = green } });
+
+        Assert.Equal(4f, caret.Size.X);
+        Assert.Equal(Drawn(green), caret.Color);
+    }
+
+    [Fact]
+    public void A_snapped_caret_has_its_edges_on_whole_pixels()
+    {
+        var plain = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 2.4f } });
+        var snapped = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 2.4f, Snapped = true } });
+
+        Assert.Equal(new Vector2(10.25f, 20.25f), plain.Position);
+        Assert.Equal(new Vector2(10f, 20f), snapped.Position);
+        Assert.Equal(2f, snapped.Size.X);
+        float bottom = snapped.Position.Y + snapped.Size.Y;
+        Assert.Equal(MathF.Round(bottom), bottom);
+        Assert.InRange(snapped.Size.Y - plain.Size.Y, -1f, 1f);
+    }
+
+    [Fact]
+    public void A_snapped_caret_keeps_to_pixels_and_not_to_units_in_a_scaled_interface()
+    {
+        // At 2 pixels a unit a 1.6 wide caret is 3.2 pixels: 3 on whole pixels, where whole units would make it 4.
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 1.6f, Snapped = true } }, scale: 2f);
+
+        Assert.Equal(3f, caret.Size.X);
+        Assert.Equal(MathF.Round(caret.Position.X), caret.Position.X);
+        Assert.Equal(MathF.Round(caret.Position.Y), caret.Position.Y);
+    }
+
+    [Fact]
+    public void A_snapped_caret_thinner_than_a_pixel_is_one_pixel_wide()
+    {
+        var caret = Caret(Theme.Dark with { Caret = new ThemeCaret { Width = 0.2f, Snapped = true } });
+
+        Assert.Equal(1f, caret.Size.X);
+    }
+
     [Fact]
     public void Tab_moves_from_a_field_to_the_next_control_with_the_text_kept()
     {

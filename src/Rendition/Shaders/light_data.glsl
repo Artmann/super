@@ -18,6 +18,8 @@ struct LocalLight {
     vec4 fade;           // x: 1 / (cos inner - cos outer); y: the light's radius; z: how strongly it lights the volumetric fog;
                          // w: shadow flags, see GpuLocalLight.ShadowFlags: bit 0 is 1 when it casts a shadow, with a
                          // tile or not; the bits above hold one more than its baked shadow mask channel, 0 for none
+    vec4 falloff;        // x: the exponent of a drawn falloff, 0 to dim by the square of the distance; y: where it starts
+                         // to fade, as a share of the range; z: its core; w: how far the light wraps round a surface
 };
 
 // Whether a local light casts a shadow, with a shadow tile or not. Traced probe updates trace these.
@@ -107,6 +109,10 @@ uvec2 clusterProbeMask(uint cluster) {
 // about 1 / radius² however close a surface is: (1 + r²) / (d² + r²). That is 1 at a
 // metre whatever the radius, so a bigger light calms a wall beside it without dimming
 // the room.
+//
+// A light with a drawn falloff (falloff.x above 0) dims by LightFalloff's curve instead: full to a share of its range,
+// eased to nothing at the range, divided by its core's softened square, and raised to its exponent. It is 1 at the
+// light and never more.
 float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     vec3 toLight = light.positionRange.xyz - position;
     float d2 = dot(toLight, toLight);
@@ -114,8 +120,14 @@ float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     float r2 = light.fade.y * light.fade.y;
     l = toLight * inversesqrt(max(d2, 1e-8));
     float edge = d2 / (range * range);
-    float window = clamp(1.0 - edge * edge, 0.0, 1.0);
-    float reaching = window * window * (1.0 + r2) / (d2 + r2);
+    float reaching;
+    if (light.falloff.x > 0.0) {
+        float fade = 1.0 - smoothstep(light.falloff.y, 1.0, sqrt(edge));
+        reaching = pow(fade / (1.0 + light.falloff.z * edge), light.falloff.x);
+    } else {
+        float window = clamp(1.0 - edge * edge, 0.0, 1.0);
+        reaching = window * window * (1.0 + r2) / (d2 + r2);
+    }
 
     float cosOuter = light.directionCone.w;
     if (cosOuter > -1.5) {
@@ -124,4 +136,11 @@ float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     }
 
     return reaching;
+}
+
+// The share of a light a surface takes for the angle it faces it at, given the cosine of that angle: the cosine, or
+// with wrap above 0 one lifted so that grazing and turned-away surfaces still take some, down to nothing facing
+// straight away at a wrap of 1.
+float wrappedAngle(float facing, float wrap) {
+    return wrap > 0.0 ? clamp((facing + wrap) / (1.0 + wrap), 0.0, 1.0) : max(facing, 0.0);
 }

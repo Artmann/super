@@ -25,6 +25,11 @@ internal static class TestShaders
         return Path.Combine(output, name + ".spv");
     }
 
+    /// <summary>The text of a surface shader that draws the material, after running lines of its own.</summary>
+    public static string SurfaceText(string lines) =>
+        "#version 460\n#extension GL_GOOGLE_include_directive : require\n#include \"surface.glsl\"\n"
+        + $"void main() {{\n    Surface surface = materialSurface();\n    {lines}\n    writeSurface(surface);\n}}\n";
+
     /// <summary>Where this build's shaders came from and how they were compiled.</summary>
     public static string[] RealSources() => File.ReadAllLines(Path.Combine(ShaderWatch.DefaultFolder, "Rendition.sources"));
 }
