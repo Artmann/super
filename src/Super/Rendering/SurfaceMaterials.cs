@@ -36,5 +36,6 @@ internal static class SurfaceMaterials
         | (features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0)
         | (features.HasFlag(SurfaceFeatures.ReflectionSource) ? MaterialFlags.ReflectionSource : 0)
         | (features.HasFlag(SurfaceFeatures.NoLightShadows) ? MaterialFlags.NoLightShadows : 0)
-        | (features.HasFlag(SurfaceFeatures.OverheadSource) ? MaterialFlags.OverheadSource : 0);
+        | (features.HasFlag(SurfaceFeatures.OverheadSource) ? MaterialFlags.OverheadSource : 0)
+        | (features.HasFlag(SurfaceFeatures.NoShadows) ? MaterialFlags.NoShadows : 0);
 }

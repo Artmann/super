@@ -34,6 +34,26 @@ public sealed class LightShadowOptOutGpuTests(GpuFixture gpu)
         }
     }
 
+    [Fact]
+    public void A_card_that_casts_no_shadows_leaves_the_wall_behind_it_lit()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var optedOut = gpu.Renderer.Assets.CreateMaterial(new Material { Flags = MaterialFlags.NoShadows });
+        try
+        {
+            float open = Brightness(wall.Draws);
+            float lit = Brightness([.. wall.Draws, Card(wall, optedOut)]);
+
+            Assert.True(MathF.Abs(open - lit) <= 2f, $"A card that casts no shadows should leave the wall lit: {lit:F0} against {open:F0}.");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(optedOut);
+        }
+    }
+
     private static DrawItem Card(TestWall wall, MaterialHandle material) => wall.Draws[0] with
     {
         Material = material,

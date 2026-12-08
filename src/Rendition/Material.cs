@@ -80,6 +80,12 @@ public enum MaterialFlags
 
     /// <summary>Includes opaque surfaces in the frame's <see cref="OverheadCapture"/>, the lit picture taken straight down.</summary>
     OverheadSource = 8192,
+
+    /// <summary>
+    /// Casts no shadow at all, from the sun or from point and spot lights. For what has a shadow of another kind, such
+    /// as a blob laid under a character. Contact shadows, which read the depth on screen, still find it.
+    /// </summary>
+    NoShadows = 16384,
 }
 
 /// <summary>

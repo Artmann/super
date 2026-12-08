@@ -70,7 +70,7 @@ internal sealed class LightShadowTiles(
         int kept = 0;
         for (int i = 0; i < selected.Length; i++)
         {
-            if ((casters.Materials[selected[i].Material].Flags & MaterialFlags.NoLightShadows) != 0)
+            if ((casters.Materials[selected[i].Material].Flags & (MaterialFlags.NoLightShadows | MaterialFlags.NoShadows)) != 0)
             {
                 continue;
             }
