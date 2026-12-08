@@ -14,6 +14,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     private const float DragThreshold = 4f;
 
     private readonly UiPanZoom _panZoom = new();
+    private readonly UiScrollPan _scrollPan = new();
     private LeftHold? _hold;
     private PointerDrag? _drag;
     private Action? _slide;
@@ -74,6 +75,11 @@ internal sealed class UiGestures(UiTree tree, Input input)
             return true;
         }
 
+        if (_scrollPan.Panning)
+        {
+            return _scrollPan.Follow(tree, position);
+        }
+
         if (_hold is ThumbHold { Bar: { View: ScrollView view } thumb } held)
         {
             return UiScrolling.ScrollTo(tree, thumb, view.BarOf(thumb).OffsetFor(thumb.ToLayout(position), held.Grab));
@@ -99,6 +105,11 @@ internal sealed class UiGestures(UiTree tree, Input input)
     /// </summary>
     public Action? Release(UiNode? hit, MouseButton button)
     {
+        if (_scrollPan.Release(button))
+        {
+            return null;
+        }
+
         Action? callback = null;
         var ending = _drag?.DraggedWith == button ? _drag : null;
         if (ending is MovingDrag moving && UiPointerSearch.DropTargetUnder(hit, moving.Source, moving.Payload) is { View: DropModifier target })
@@ -136,6 +147,8 @@ internal sealed class UiGestures(UiTree tree, Input input)
         {
             _drag = null;
         }
+
+        _scrollPan.ForgetUnmounted();
     }
 
     /// <summary>
@@ -179,13 +192,19 @@ internal sealed class UiGestures(UiTree tree, Input input)
         }
     }
 
-    /// <summary>What a drag carries is settled at the press, by the button and the keys held then.</summary>
+    /// <summary>
+    /// What a drag carries is settled at the press, by the button and the keys held then. A press that carries
+    /// nothing may pan the scroll views round it instead.
+    /// </summary>
     private void ArmDrag(UiNode hit, MouseButton button, Vector2 position)
     {
         if (UiPointerSearch.Find<DragModifier>(hit) is { View: DragModifier drag } source && drag.Grab(Start(button)) is { } payload)
         {
             _drag = new ArmedDrag(source, payload, drag.Preview(payload), button, position);
+            return;
         }
+
+        _scrollPan.Grab(hit, button, position, leftHolds: _hold is not null, leftFollows: _hold is ThumbHold or SlideHold);
     }
 
     private void StartMoving(ArmedDrag armed)
