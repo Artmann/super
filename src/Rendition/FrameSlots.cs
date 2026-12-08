@@ -104,6 +104,7 @@ internal sealed unsafe class FrameSlots
         var frame = new FrameSlot
         {
             Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
+            OverheadUniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
             Bones = Create(2L * MaxBones * sizeof(Matrix4x4)),
             Lights = Create((long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight)),
             ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile)),
@@ -135,10 +136,17 @@ internal sealed unsafe class FrameSlots
     private void Remake(ref FrameSlot frame)
     {
         DestroyGroup(ref frame);
+        frame.Group = MakeGroup(frame, frame.Uniforms.Id);
+        frame.OverheadGroup = MakeGroup(frame, frame.OverheadUniforms.Id);
+    }
+
+    // A frame group reading its uniforms from the given buffer, and everything else from the slot and the shared textures.
+    private BindGroupId MakeGroup(in FrameSlot frame, BufferId uniforms)
+    {
         var (nearest, linear, shadow) = (_kit.Nearest, _kit.Linear, _kit.Shadow);
-        frame.Group = _gpu.CreateBindGroup(_kit.FrameGroup,
+        return _gpu.CreateBindGroup(_kit.FrameGroup,
         [
-            Bind.Buffer("frame", frame.Uniforms.Id),
+            Bind.Buffer("frame", uniforms),
             Bind.Buffer("skin", frame.Bones.Id),
             Bind.Buffer("instances", frame.Instances.Models),
             Bind.Buffer("LocalLights", frame.Lights.Id),
@@ -163,6 +171,12 @@ internal sealed unsafe class FrameSlots
         {
             _gpu.Destroy(frame.Group);
             frame.Group = default;
+        }
+
+        if (frame.OverheadGroup.Value != 0)
+        {
+            _gpu.Destroy(frame.OverheadGroup);
+            frame.OverheadGroup = default;
         }
     }
 

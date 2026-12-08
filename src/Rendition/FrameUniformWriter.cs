@@ -136,6 +136,8 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->ScreenBlock = PostGrade.Screen(post.Screen, canvas);
         uniforms->ScreenBlock.ScreenRetro = view.Picture.Retro.Pack(off) with { W = uniforms->ScreenBlock.ScreenRetro.W };
         uniforms->SurfaceBlock.LightResponse = view.Picture.LightResponse.Pack();
+        // The camera's surfaces aren't the capture's; OverheadStage writes the capture's own uniforms.
+        uniforms->SurfaceBlock.Overhead = default;
         (uniforms->GradeBlock.HazeOrigin, uniforms->GradeBlock.HazeColor) = Haze.Pack(view.CameraPosition, view.Background.FadeOrigin, view.Background.FadeColor);
         uniforms->Occlusion = Occlusion.Pack(view.ScreenSpace.Occlusion, view.ScreenSpace.Bounce, off, historyValid);
         (uniforms->OutlineBlock.Outline, uniforms->OutlineBlock.OutlineFade) = Outlines.Pack(view.ScreenSpace.Outlines, parts.FrameTargets.GBuffer.Extent.Width / (float)Math.Max(view.Width, 1));

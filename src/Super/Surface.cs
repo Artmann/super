@@ -103,6 +103,12 @@ public enum SurfaceFeatures
     /// a light beside it would turn into a long wedge of shadow.
     /// </summary>
     NoLightShadows = 64,
+
+    /// <summary>
+    /// Includes the opaque surface in the lit picture <see cref="ViewSurroundings.CaptureFromAbove"/> takes straight
+    /// down, such as the ground and the walls a game spreads light over.
+    /// </summary>
+    OverheadSource = 128,
 }
 
 /// <summary>A fragment shader of the game's own for <see cref="Surface.Shader"/>, and what it reads.</summary>

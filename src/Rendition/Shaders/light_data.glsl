@@ -113,6 +113,34 @@ uvec2 clusterProbeMask(uint cluster) {
 // A light with a drawn falloff (falloff.x above 0) dims by LightFalloff's curve instead: full to a share of its range,
 // eased to nothing at the range, divided by its core's softened square, and raised to its exponent. It is 1 at the
 // light and never more.
+// What daylight leaves of the local lights and of a surface's own light: all of it up to the fade's start, none from
+// its end. 1 while the frame fades nothing.
+float localLightFade(vec3 daylight) {
+    return frame.lightResponse.w > 0.0
+        ? 1.0 - smoothstep(frame.lightResponse.z, frame.lightResponse.w, max(daylight.r, max(daylight.g, daylight.b)))
+        : 1.0;
+}
+
+// What the light limit keeps of light this bright in its brightest channel: all of it under the knee, and above it
+// what bends it towards the most. 1 while the frame has no limit.
+float lightLimitKept(float brightest) {
+    float most = frame.lightResponse.x;
+    float knee = most * frame.lightResponse.y;
+    if (most <= 0.0 || brightest <= knee) {
+        return 1.0;
+    }
+
+    float room = most - knee;
+    float over = brightest - knee;
+    return (knee + room * over / (over + room)) / brightest;
+}
+
+// The share of a pixel's glow that is the surface's own light, from the G-buffer's baked alpha, where it is kept
+// under 0. See lightSurfaceBy in surface.glsl.
+float ownLightShareOf(float bakedAlpha) {
+    return max(-bakedAlpha, 0.0);
+}
+
 float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     vec3 toLight = light.positionRange.xyz - position;
     float d2 = dot(toLight, toLight);

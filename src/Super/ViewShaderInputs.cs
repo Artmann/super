@@ -12,15 +12,16 @@ public sealed class ViewShaderInputs
 
     private readonly List<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> _compute = [];
 
-    private readonly List<(string Name, ShaderBuffer Buffer)> _buffers = [];
     private readonly List<ShaderBuffer> _readBacks = [];
 
     internal ReadOnlySpan<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> Compute =>
         System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_compute);
 
-    internal ReadOnlySpan<(string Name, ShaderBuffer Buffer)> Buffers => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_buffers);
+    internal NamedBindings<ShaderBuffer> Buffers { get; } = new(FrameShaderBuffer.MaxPerFrame, "shader buffers");
 
     internal ReadOnlySpan<ShaderBuffer> ReadBacks => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks);
+
+    internal NamedBindings<ShaderFrameTexture> Named { get; } = new(FrameShaderImage.MaxPerFrame, "named textures");
 
     internal ViewPlacedModels PlacedModels { get; } = new();
 
@@ -47,9 +48,24 @@ public sealed class ViewShaderInputs
     public void WritableTexture(int slot, ShaderFrameTexture texture)
     {
         ArgumentNullException.ThrowIfNull(texture);
+        ObjectDisposedException.ThrowIf(texture.IsDisposed, texture);
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, _textures.Length);
         _textures[slot] = (null, texture);
+    }
+
+    /// <summary>
+    /// Binds a texture for this frame's compute shaders by the name their GLSL gives it: an <c>image2D</c> they read and
+    /// write texel by texel, which needs a compute-writable texture, or a <c>sampler2D</c> they read smoothed and
+    /// repeating. The texture needs no slot, and keeps what the shaders wrote until it is disposed. Binding a name
+    /// again replaces it.
+    /// </summary>
+    public void Texture(string name, ShaderFrameTexture texture)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(texture);
+        ObjectDisposedException.ThrowIf(texture.IsDisposed, texture);
+        Named.Bind(name, texture);
     }
 
     /// <summary>
@@ -88,19 +104,7 @@ public sealed class ViewShaderInputs
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(buffer);
-        int index = _buffers.FindIndex(bound => bound.Name == name);
-        if (index >= 0)
-        {
-            _buffers[index] = (name, buffer);
-            return;
-        }
-
-        if (_buffers.Count == FrameShaderBuffer.MaxPerFrame)
-        {
-            throw new InvalidOperationException($"At most {FrameShaderBuffer.MaxPerFrame} shader buffers fit in a frame.");
-        }
-
-        _buffers.Add((name, buffer));
+        Buffers.Bind(name, buffer);
     }
 
     /// <summary>
@@ -137,8 +141,9 @@ public sealed class ViewShaderInputs
         Array.Clear(_values);
         Array.Clear(_textures);
         _compute.Clear();
-        _buffers.Clear();
+        Buffers.Clear();
         _readBacks.Clear();
+        Named.Clear();
         PlacedModels.Clear();
     }
 }

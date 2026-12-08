@@ -31,6 +31,8 @@ internal static class TargetDescriptors
         lights.FrameReflectionCapture.Pass.WriteSet(volume.Atlases.IrradianceView, volume.Atlases.DepthView, map.Irradiance);
         lights.Planar.WriteSet(new LitCaptureTextures(volume.Atlases.IrradianceView, volume.Atlases.DepthView, lights.ShadowPass.Target.Id, map.Irradiance));
 
+        stages.Overhead.WriteSet(new LitCaptureTextures(volume.Atlases.IrradianceView, volume.Atlases.DepthView, lights.ShadowPass.Target.Id));
+
         stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.Id, map, lights.Planar.Picture.Color);
     }
 

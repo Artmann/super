@@ -12,8 +12,6 @@ namespace Super;
 public sealed class ViewSurroundings
 {
     // How far a sky image's exposure goes either way, in stops; past it the image's half floats overflow or vanish.
-    private const float MaxSkyExposure = 20f;
-
     internal ViewSurroundings()
     {
     }
@@ -21,6 +19,8 @@ public sealed class ViewSurroundings
     internal UnderwaterSettings WaterSettings { get; private set; }
     internal PuddleSettings? PuddleSettings { get; private set; }
     internal ReflectionPlane? ReflectionPlaneSettings { get; private set; }
+
+    internal OverheadCapture? OverheadCaptureSettings { get; private set; }
     internal WindSettings? WindSettings { get; private set; }
     internal SkySettings? SkySettings { get; private set; }
     internal Vector3? BackgroundRadiance { get; private set; }
@@ -47,10 +47,7 @@ public sealed class ViewSurroundings
     /// </summary>
     public void Sky(in SkySettings settings)
     {
-        CheckSkyLight(settings);
-        CheckSkyBodies(settings);
-        CheckClouds(settings);
-        RefuseBadFog(settings.Fog, nameof(settings));
+        SkyChecks.Check(settings);
         SkySettings = settings;
     }
 
@@ -110,6 +107,20 @@ public sealed class ViewSurroundings
         };
     }
 
+    /// <summary>
+    /// Takes a picture of the lit scene straight down this frame, for the game's compute shaders: the opaque surfaces
+    /// marked <see cref="SurfaceFeatures.OverheadSource"/> inside <paramref name="capture"/>'s rectangle and heights,
+    /// drawn through their own shaders and lit by the suns and the point and spot lights, but not the sky. A compute
+    /// shader reads it the frame after as the <c>sampler2D</c> it names <c>overheadCapture</c>: the colour each surface
+    /// sends up, and in alpha how high it stands over the capture's bottom, 0 where nothing was drawn. Call it in each
+    /// frame that needs a picture. See docs/rendering.md.
+    /// </summary>
+    public void CaptureFromAbove(in OverheadCapture capture)
+    {
+        capture.Check();
+        OverheadCaptureSettings = capture;
+    }
+
     private static void CheckPlaneHeight(float height)
     {
         if (!float.IsFinite(height))
@@ -159,114 +170,11 @@ public sealed class ViewSurroundings
         WaterSettings = default;
         PuddleSettings = null;
         ReflectionPlaneSettings = null;
+        OverheadCaptureSettings = null;
         WindSettings = null;
         SkySettings = null;
         BackgroundRadiance = null;
     }
 
     // The sky's brightness, its haze and how clear a physical sky is.
-    private static void CheckSkyLight(in SkySettings settings)
-    {
-        if (settings.Brightness < 0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(settings), settings.Brightness, "The sky's brightness can't be negative.");
-        }
-
-        if (settings.HazeStart < 0f || settings.HazeEnd < settings.HazeStart)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                $"The haze must start at zero or further and end no nearer than it starts, but it runs from {settings.HazeStart} to {settings.HazeEnd} metres.");
-        }
-
-        float turbidity = settings.Turbidity;
-        if (!(turbidity == 0f || turbidity is >= Super.SkySettings.MinTurbidity and <= Super.SkySettings.MaxTurbidity))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The sky's turbidity must be 0 for the gradient sky, or from {Super.SkySettings.MinTurbidity} to {Super.SkySettings.MaxTurbidity} for a clear one, but it is {turbidity}."));
-        }
-    }
-
-    // The moon, the stars and a photographed sky's turn and exposure.
-    private static void CheckSkyBodies(in SkySettings settings)
-    {
-        if (!(float.IsFinite(settings.Moon.X) && float.IsFinite(settings.Moon.Y) && float.IsFinite(settings.Moon.Z))
-            || !float.IsFinite(settings.StarRotation))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The moon's direction and the stars' rotation must be numbers, but they are {settings.Moon} and {settings.StarRotation}."));
-        }
-
-        if (!float.IsFinite(settings.Rotation) || !(settings.Exposure is >= -MaxSkyExposure and <= MaxSkyExposure))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The sky image's rotation must be a number and its exposure from {-MaxSkyExposure} to {MaxSkyExposure} stops, but they are {settings.Rotation} and {settings.Exposure}."));
-        }
-    }
-
-    // The clouds' cover, thickness, height and wind.
-    private static void CheckClouds(in SkySettings settings)
-    {
-        if (settings.Clouds is not { } clouds)
-        {
-            return;
-        }
-
-        bool fractions = clouds.Coverage is >= 0f and <= 1f && clouds.Cirrus is >= 0f and <= 1f;
-        bool density = clouds.Density is >= 0f and <= CloudSettings.MaxDensity;
-        bool altitude = clouds.Altitude is >= 0f and <= CloudSettings.MaxAltitude;
-        bool thickness = clouds.Thickness == 0f || clouds.Thickness is >= CloudSettings.MinThickness and <= CloudSettings.MaxThickness;
-        bool wind = float.IsFinite(clouds.Wind.X) && float.IsFinite(clouds.Wind.Y);
-        if (!(fractions && density && altitude && thickness && wind))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The clouds' coverage and cirrus must be from 0 to 1, their density from 0 to {CloudSettings.MaxDensity}, their altitude from 0 to {CloudSettings.MaxAltitude} metres, their thickness 0 or from {CloudSettings.MinThickness} to {CloudSettings.MaxThickness} metres and their wind a number, but they are {clouds.Coverage}, {clouds.Cirrus}, {clouds.Density}, {clouds.Altitude}, {clouds.Thickness} and {clouds.Wind}."));
-        }
-    }
-
-    private static void RefuseBadFog(in FogSettings fog, string paramName)
-    {
-        RefuseBelowZero(fog.Density, "density", "per metre");
-        RefuseBelowZero(fog.Falloff, "falloff", "per metre, and 0 is fog of one density at every height");
-        RefuseBelowZero(fog.SunScatter, "sun scatter", "and 0 gives no glow towards the sun");
-        if (!float.IsFinite(fog.Height))
-        {
-            throw new ArgumentOutOfRangeException(
-                paramName,
-                string.Create(CultureInfo.InvariantCulture, $"The fog's height must be a number of metres, but it is {fog.Height}."));
-        }
-
-        if (!(MathF.Abs(fog.Anisotropy) <= FogSettings.MaxAnisotropy))
-        {
-            throw new ArgumentOutOfRangeException(
-                paramName,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The fog's anisotropy must be from -0.9 to 0.9, where 0 scatters light evenly and more scatters it onwards, but it is {fog.Anisotropy}."));
-        }
-
-        RefuseBelowZero(fog.VolumetricDistance, "volumetric distance", "in metres, and 0 is the plain fog only");
-
-        void RefuseBelowZero(float value, string name, string unit)
-        {
-            if (!(float.IsFinite(value) && value >= 0f))
-            {
-                throw new ArgumentOutOfRangeException(
-                    paramName,
-                    string.Create(CultureInfo.InvariantCulture, $"The fog's {name} must be 0 or more, {unit}, but it is {value}."));
-            }
-        }
-    }
 }

@@ -824,7 +824,10 @@ void main() {
     // occlusion and, in maskedVisibility, its shadow mask. Alpha 1 takes the baked rule alone and 0 the live one alone,
     // so a space's lightmap and an unlightmapped pixel are drawn exactly as without the band.
     vec4 baked = texture(bakedTexture, inUv);
-    float bakedWeight = baked.a;
+    // Under 0 it isn't a weight: the surface isn't lightmapped, and that share of its glow is light of its own, which
+    // fades in daylight as the local lights do. See lightSurfaceBy in surface.glsl.
+    float bakedWeight = max(baked.a, 0.0);
+    float ownLightShare = ownLightShareOf(baked.a);
     bool lightmapped = bakedWeight > 0.0;
     // A surface that isn't lightmapped may ask to be lit somewhere else (lightSurfaceAt in surface.glsl), and its baked
     // channel then holds how far off that is. The suns and the lights reach it there and are shadowed there, with the
@@ -954,7 +957,12 @@ void main() {
     vec3 arrived = softDiffuse * diffuseAo + suns;
     float localFade = 1.0;
     if (fading) {
-        localFade = 1.0 - smoothstep(frame.lightResponse.z, frame.lightResponse.w, max(daylight.r, max(daylight.g, daylight.b)));
+        localFade = localLightFade(daylight);
+
+        // A surface's own light went in with its glow, which the limit leaves alone, so what fades comes out of both.
+        vec3 fadedOwnLight = emissiveClearcoat.rgb * (ownLightShare * (1.0 - localFade));
+        color -= fadedOwnLight;
+        unlimited -= fadedOwnLight;
     }
 
     uint cluster = clusterAt(gl_FragCoord.xy, position);
@@ -998,13 +1006,8 @@ void main() {
 
     // The light limit: under its knee the light is left alone, and above it bends towards the most, keeping its colour.
     if (limited) {
-        float most = frame.lightResponse.x;
-        float knee = most * frame.lightResponse.y;
-        float brightest = max(arrived.r, max(arrived.g, arrived.b));
-        if (brightest > knee) {
-            float room = most - knee;
-            float over = brightest - knee;
-            float kept = (knee + room * over / (over + room)) / brightest;
+        float kept = lightLimitKept(max(arrived.r, max(arrived.g, arrived.b)));
+        if (kept < 1.0) {
             color = unlimited + (color - unlimited) * kept;
             scattered *= kept;
         }

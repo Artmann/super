@@ -279,6 +279,12 @@ public ref struct FrameExtras
     /// <see cref="RenderEffects.PlanarReflections"/> is off.
     /// </summary>
     public ReflectionPlane? ReflectionPlane;
+
+    /// <summary>
+    /// The picture of the lit scene this frame takes straight down, for the game's compute shaders to read the frame
+    /// after, or none. See <see cref="Rendition.OverheadCapture"/>.
+    /// </summary>
+    public OverheadCapture? OverheadCapture;
 }
 
 /// <summary>The areas whose lighting is baked, for <see cref="FrameView.Baked"/>.</summary>

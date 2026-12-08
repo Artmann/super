@@ -24,11 +24,16 @@ internal struct FrameSlot
     public CpuBuffer Chunks;
     // The frame group over these buffers, made again when the instance buffers grow.
     public BindGroupId Group;
+    // The frame's uniforms with the capture from above for a camera, and the group that reads them in place of
+    // Uniforms. Written only on frames that capture.
+    public CpuBuffer OverheadUniforms;
+    public BindGroupId OverheadGroup;
 
     /// <summary>Frees what the slot holds. The layer's buffers go too, so this runs before the layer is disposed.</summary>
     public readonly void Dispose()
     {
         Uniforms.Dispose();
+        OverheadUniforms.Dispose();
         Bones.Dispose();
         Instances.Dispose();
         Lights.Dispose();
