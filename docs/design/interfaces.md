@@ -64,6 +64,9 @@ On a steady frame, pairing, layout and drawing allocate nothing, and `UiAllocati
 What layout needs for a moment, such as a flow stack's lines (`UiFlow`) or a grid's column widths (`UiGridRows`), comes from `UiSpare<T>`, a stack of spares per thread: take one, use it, clear it and give it back.
 Layout code loops over `node.Children` and skips nulls itself, since LINQ and `foreach` over an interface both allocate.
 Test a flag with `&`, not `Enum.HasFlag`, which boxes until the JIT's second tier.
+`UiNode` only calls `Body`.
+`UiView.Body` is virtual and calls `Build()`, so a component overrides either one, and one that overrides neither throws from `Build` when it's first drawn.
+`BuildTests` checks every view in Super overrides one.
 `UiBodyHooks` holds a component's states and the states its last Body read: a `State<T>` tells each reader's hooks when it changes.
 `Use(() => ...)` is a hook slot too, a `UiSelection<T>` holding the selector from the last run of Body and the value it gave.
 The first `Use` signs the component's hooks up with the tree's `UiClock`, and `UiClock.Advance` asks every watched component at the start of each update whether a selector's value is no longer equal to the one Body got.

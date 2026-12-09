@@ -281,7 +281,7 @@ public sealed class SelectorTests
     {
         var thrown = Assert.Throws<InvalidOperationException>(() => Outside.Read());
 
-        Assert.Equal("Use only works while Body runs.", thrown.Message);
+        Assert.Equal("Use only works while Body or Build runs.", thrown.Message);
     }
 
     [Fact]

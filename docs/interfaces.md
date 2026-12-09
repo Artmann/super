@@ -23,22 +23,19 @@ record StatRow(string Label, string Value) : UiView
 
 record ColonyPanel(Colony Colony) : UiView
 {
-    public override UiView Body
+    protected override UiView Build()
     {
-        get
+        int workers = Use(() => Colony.Workers.Count);
+        int wood = Use(() => Colony.Wood);
+        return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
         {
-            int workers = Use(() => Colony.Workers.Count);
-            int wood = Use(() => Colony.Wood);
-            return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
-            {
-                new Text("Colony").Bold().FontSize(16f),
-                new StatRow("Workers", $"{workers}"),
-                new StatRow("Wood", $"{wood}"),
-            }
-            .Padding(12f)
-            .Background(Color.Hex("#06202C", 0.72f))
-            .FixedSize();
+            new Text("Colony").Bold().FontSize(16f),
+            new StatRow("Workers", $"{workers}"),
+            new StatRow("Wood", $"{wood}"),
         }
+        .Padding(12f)
+        .Background(Color.Hex("#06202C", 0.72f))
+        .FixedSize();
     }
 }
 
@@ -55,6 +52,9 @@ class MyColony(Colony colony) : IGame
 ```
 
 A component is a record with a `Body`.
+A short one is a property, as `StatRow`'s.
+One with more to it overrides `Build()`, the same thing written as a method, as `ColonyPanel` does.
+Override one of the two: a component that overrides neither throws when it's first drawn.
 `ColonyPanel` and `StatRow` are components, and you use your own exactly like the built-in ones.
 `Use` reads a value from the game, and Super runs `Body` again when that value changes.
 You describe the whole interface, and Super finds the differences.
@@ -923,18 +923,15 @@ Super keeps the value for as long as that view stays in the tree:
 ```csharp
 record Tabs : UiView
 {
-    public override UiView Body
+    protected override UiView Build()
     {
-        get
+        var selected = UseState(0);
+        return new HStack(Spacing: 8f)
         {
-            var selected = UseState(0);
-            return new HStack(Spacing: 8f)
-            {
-                new Button("Items", () => selected.Value = 0),
-                new Button("Recipes", () => selected.Value = 1),
-                new Text($"Tab {selected.Value}"),
-            };
-        }
+            new Button("Items", () => selected.Value = 0),
+            new Button("Recipes", () => selected.Value = 1),
+            new Text($"Tab {selected.Value}"),
+        };
     }
 }
 ```
@@ -958,17 +955,14 @@ Change the target and it sets off from where it is, so a change halfway turns ro
 ```csharp
 record HealthBar(float Health) : UiView
 {
-    public override UiView Body
+    protected override UiView Build()
     {
-        get
+        float shown = UseAnimation(Health / 100f, 0.4f);
+        return new ZStack(Alignment.Leading)
         {
-            float shown = UseAnimation(Health / 100f, 0.4f);
-            return new ZStack(Alignment.Leading)
-            {
-                new Capsule().Fill(Color.Hex("#EF4444", 0.2f)),
-                new Capsule().Fill(Color.Hex("#EF4444")).Frame(width: 320f * shown),
-            }.Frame(320f, 10f);
-        }
+            new Capsule().Fill(Color.Hex("#EF4444", 0.2f)),
+            new Capsule().Fill(Color.Hex("#EF4444")).Frame(width: 320f * shown),
+        }.Frame(320f, 10f);
     }
 }
 ```
