@@ -28,10 +28,11 @@ internal sealed class UploadedItems
     private TextureOnGpu? _clear;
 
     /// <summary>
-    /// The surface shaders cooked models name, by name, which <see cref="ItemUploads"/> makes. They are apart from the
-    /// ones named through <see cref="Content.Shader"/>, so a shader used both ways has one of each.
+    /// The surface shaders <see cref="ItemUploads"/> has made, by name: those named through <see cref="Content.Shader"/>
+    /// and those cooked models name. The two are apart, so a shader used both ways has one of each. Both are kept for
+    /// the renderer's life.
     /// </summary>
-    public Dictionary<string, SurfaceShaderHandle> ModelShaders { get; } = [];
+    public (Dictionary<string, SurfaceShaderHandle> Named, Dictionary<string, SurfaceShaderHandle> OnModels) Shaders { get; } = ([], []);
 
     /// <summary>Makes the built-in shapes, drawn with <paramref name="material"/>, and the cube, item 0.</summary>
     public UploadedItems(Renderer renderer, MaterialHandle material, Func<object, Content, ItemOnGpu> upload)

@@ -53,7 +53,8 @@ public readonly ref struct FrameShaderInputs(
     /// or spot light keeps the shadow tiles of their surfaces from frame to frame, as it does for surfaces that don't
     /// move, where a shader with a vertex part otherwise has its tiles drawn every frame. A tile is drawn once more on
     /// the first frame a shader is named, with the vertices as that frame has them, and every frame again from the
-    /// first frame it isn't. Empty by default.
+    /// first frame it isn't. A transparent shader's shadow never moves, so naming one changes nothing. Empty by
+    /// default.
     /// </summary>
     public ReadOnlySpan<SurfaceShaderHandle> Still { get; init; }
 }

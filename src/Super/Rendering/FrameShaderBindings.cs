@@ -49,15 +49,20 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     }
 
     // The shaders the view holds still, as the renderer numbers them: the one named through the content, and the one
-    // cooked models with a shader of that name draw with.
+    // cooked models with a shader of that name draw with. A shader that hasn't been made yet draws nothing to hold, so
+    // it is left out and not waited for.
     private ReadOnlySpan<SurfaceShaderHandle> Still(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
         _still.Clear();
-        foreach (var named in inputs.StillShaders)
+        foreach (var named in inputs.Held.Items)
         {
-            var shader = items.Require<ShaderOnGpu>(named.Index, content);
-            _still.Add(shader.Handle);
-            if (items.ModelShaders.TryGetValue(shader.Name, out var onModels))
+            string name = ItemChecks.Require<ShaderItem>(content.Store, named.Index, 0, "ViewShaderInputs.Still", "shader").Name;
+            if (items.Shaders.Named.TryGetValue(name, out var shader))
+            {
+                _still.Add(shader);
+            }
+
+            if (items.Shaders.OnModels.TryGetValue(name, out var onModels))
             {
                 _still.Add(onModels);
             }
@@ -146,7 +151,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
 
     private ReadOnlySpan<FrameComputeDispatch> Dispatches(ViewShaderInputs inputs)
     {
-        var compute = inputs.Compute;
+        var compute = inputs.Queued.Items;
         for (int i = 0; i < compute.Length; i++)
         {
             var command = compute[i];

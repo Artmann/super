@@ -27,7 +27,9 @@ internal sealed class MovingShaders
     /// <summary>Whether a material's shader moves its vertices this frame, as a lookup made once.</summary>
     public Func<MaterialHandle, bool> Moves { get; }
 
-    /// <summary>Starts a frame with the shaders it holds still, in place of the last frame's.</summary>
+    /// <summary>
+    /// Starts a frame with the shaders it holds still, in place of the last frame's. Transparent ones are left out.
+    /// </summary>
     public void Hold(ReadOnlySpan<SurfaceShaderHandle> still)
     {
         if (_still.Length < still.Length)
@@ -35,12 +37,16 @@ internal sealed class MovingShaders
             Array.Resize(ref _still, Math.Max(_still.Length * 2, still.Length));
         }
 
-        for (int i = 0; i < still.Length; i++)
+        _count = 0;
+        foreach (var shader in still)
         {
-            _still[i] = still[i].Index;
+            // Glass numbers its shaders in a table of its own, so its index names some other shader here, and its
+            // shadow stays where the mesh is whatever its vertex part does.
+            if (!shader.Transparent)
+            {
+                _still[_count++] = shader.Index;
+            }
         }
-
-        _count = still.Length;
     }
 
     private bool IsHeld(int shader) => Array.IndexOf(_still, shader, 0, _count) >= 0;

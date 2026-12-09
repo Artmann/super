@@ -62,11 +62,23 @@ public sealed class PlacedModelTests
         var view = new View();
         view.Begin(0f);
         view.Effects.ShaderInputs.Still(new ShaderRef(3));
-        Assert.Equal([new ShaderRef(3)], view.Effects.ShaderInputs.StillShaders.ToArray());
+        Assert.Equal([new ShaderRef(3)], view.Effects.ShaderInputs.Held.Items.ToArray());
 
         view.Begin(0.1f);
 
-        Assert.Equal(0, view.Effects.ShaderInputs.StillShaders.Length);
+        Assert.Equal(0, view.Effects.ShaderInputs.Held.Items.Length);
+    }
+
+    [Fact]
+    public void A_shader_held_still_twice_in_a_frame_is_held_once()
+    {
+        var inputs = new View().Effects.ShaderInputs;
+
+        inputs.Still(new ShaderRef(3));
+        inputs.Still(new ShaderRef(4));
+        inputs.Still(new ShaderRef(3));
+
+        Assert.Equal([new ShaderRef(3), new ShaderRef(4)], inputs.Held.Items.ToArray());
     }
 
     [Fact]

@@ -13,14 +13,14 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     private readonly SharedMaterials _meshMaterials = new(renderer.Assets.DestroyMaterial);
 
     /// <summary>Surface shaders named by cooked models, made once for each name and kept for the renderer's life.</summary>
-    private readonly Dictionary<string, SurfaceShaderHandle> _modelShaders = items.ModelShaders;
+    private readonly Dictionary<string, SurfaceShaderHandle> _modelShaders = items.Shaders.OnModels;
 
     public ItemOnGpu Upload(object prepared, Content content) => prepared switch
     {
         ModelData model => new ModelOnGpu(renderer.Assets.CreateModel(model), null, null, model.Skeleton?.Count ?? 0),
         PreparedModel model => UploadModel(model),
         PreparedShader shader => new ShaderOnGpu(
-            renderer.Assets.CreateSurfaceShader(shader.Spirv, shader.Name + ".frag", shader.Vertex), shader.Name),
+            items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(shader.Spirv, shader.Name + ".frag", shader.Vertex)),
         PreparedMesh(var mesh, var owned) => UploadMesh(mesh, owned, content),
         DynamicMesh mesh => UploadDynamic(mesh, content),
         UnloadedItem => ItemLetGo.Instance,

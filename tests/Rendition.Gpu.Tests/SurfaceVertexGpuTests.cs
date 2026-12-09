@@ -213,22 +213,28 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
             gpu.Renderer.Settings.MeasureGpu = false;
         }
 
-        // The tile drawn when the shader stopped holds the vertices as they were then: the shadow still falls where
-        // the cube stands, and leaves with it once the shader moves again.
-        Vector3 Shade(bool held)
+        // The wall where the cube's shadow falls while the cube is where its mesh is, left of the cube.
+        float Shade(bool held)
         {
             var view = Lit(gpu, spots);
             view.Extras.ShaderInputs = new FrameShaderInputs([], []) { Still = held ? still : [] };
             var pixels = TestSky.Capture(gpu, view, draws, 3, out int width);
-            return TestPixels.Around(pixels, width, 0.36f, 0.58f);
+            return TestPixels.Brightness(TestPixels.Around(pixels, width, 0.36f, 0.58f));
         }
 
-        var shaded = Shade(held: true);
+        float shaded = Shade(held: false);
+        // Moved up and out of the light's way, then held there: the tile drawn when the shader stops has the vertices
+        // where the vertex part put them, not where the mesh is.
         move(new Vector3(0f, 3f, 0f));
-        var cleared = Shade(held: false);
+        float heldAway = Shade(held: true);
+        // Back where the mesh is while held: only the parameter changes, so the kept tile still has no cube in it.
+        move(Vector3.Zero);
+        float kept = Shade(held: true);
+        float followed = Shade(held: false);
 
-        Assert.True(TestPixels.Brightness(cleared) - TestPixels.Brightness(shaded) > 10f,
-            $"The shadow should leave with the cube: {cleared} after, {shaded} before.");
+        Assert.True(heldAway - shaded > 10f, $"The shadow should leave with the cube and stay away while held: {heldAway} held, {shaded} before.");
+        Assert.True(kept - shaded > 10f, $"The kept tile shouldn't follow the cube back: {kept} kept, {shaded} with the shadow.");
+        Assert.True(kept - followed > 10f, $"The shadow should follow the cube again once it isn't held: {followed} after, {kept} kept.");
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 

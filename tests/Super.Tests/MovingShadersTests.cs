@@ -49,6 +49,17 @@ public class MovingShadersTests
         Assert.True(moving.Moves(Waving));
     }
 
+    // Glass numbers its shaders apart, so one of them can share an opaque shader's index.
+    [Fact]
+    public void A_transparent_shader_held_still_holds_no_opaque_one_with_its_number()
+    {
+        var moving = Moving();
+
+        moving.Hold([Shake with { Transparent = true }]);
+
+        Assert.True(moving.Moves(Shaking));
+    }
+
     [Fact]
     public void More_shaders_than_it_has_room_for_are_all_held()
     {

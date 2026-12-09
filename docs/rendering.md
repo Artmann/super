@@ -460,6 +460,7 @@ All lights share one shadow atlas, and a light that's bigger on screen gets a sh
 When the atlas is full, the lights smallest on screen lose their shadows.
 A light's shadow is only redrawn when the light, or something in its reach, moves or changes shape, so a flickering torch in a still room costs little.
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
+So does a surface whose [shader moves its vertices](#moving-vertices), unless the game says it is holding still.
 
 A surface with `SurfaceFeatures.NoLightShadows` casts no shadow from point and spot lights, and still casts the sun's.
 Traced light probes and bakes don't read it, so there the surface still blocks those lights.
