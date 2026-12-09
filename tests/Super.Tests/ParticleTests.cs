@@ -90,6 +90,22 @@ public class ParticleTests
         Assert.StartsWith("The start angle must be finite.", thrown.Message);
     }
 
+    [Theory]
+    [InlineData(0, 2, 0f)]
+    [InlineData(2, 0, 0f)]
+    [InlineData(-1, 2, 0f)]
+    [InlineData(65536, 65536, 0f)]
+    [InlineData(2, 2, -1f)]
+    [InlineData(2, 2, float.NaN)]
+    [InlineData(2, 2, float.PositiveInfinity)]
+    public void A_flipbook_without_cells_or_a_usable_rate_is_refused(int columns, int rows, float framesPerSecond)
+    {
+        var sprite = new ParticleSprite(new TextureRef(3)) { Flipbook = new ParticleFlipbook(columns, rows, framesPerSecond) };
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => Single.Sprite(sprite));
+        Assert.StartsWith("The flipbook must have positive dimensions and a finite rate.", thrown.Message);
+    }
+
     [Fact]
     public void Drag_slows_the_start_speed_while_gravity_pulls()
     {
