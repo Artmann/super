@@ -46,7 +46,11 @@ internal sealed class GBuffer : IDisposable
     /// </summary>
     public readonly RenderTarget Baked;
 
-    /// <summary>Each pixel's baked shadow mask, one channel a Mixed light. Cleared to 1, fully lit.</summary>
+    /// <summary>
+    /// Each lightmapped pixel's baked shadow mask, one channel a Mixed light. On any other pixel, red is the share of the
+    /// suns' and the sky's light its surface takes and green the share of the suns' shadows, as a surface shader's
+    /// <c>takeDaylight</c> set them. Cleared to 1: fully lit, and all of the daylight.
+    /// </summary>
     public readonly RenderTarget Mask;
 
     /// <summary>1 where the visible opaque surface opts into custom screen-space reflections, 0 elsewhere.</summary>

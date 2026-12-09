@@ -557,12 +557,29 @@ void lightSurfaceBy(vec3 light) {
     surfaceOwnLight += light;
 }
 
+// How much of the daylight the pixel takes: x of the suns' and the sky's light, and y of the suns' shadows.
+vec2 surfaceDaylight = vec2(1.0);
+
+// Gives this pixel a share of the daylight: `share` of the suns' and the sky's soft light, from 0 for none to 1 for all
+// of it, and `shadows` of the shade the suns' shadows lay on it, from 0 for none to 1. Call it before writeSurface.
+// Ground under an awning can take half the daylight and none of the shadows, and is then evenly dim instead of black
+// where the awning's shadow falls. The point and spot lights, the surface's own light, its glow and its reflections stay
+// whole, and the frame's fade of local lights counts the daylight that is left. A lightmapped surface takes all of both.
+void takeDaylight(float share, float shadows) {
+    surfaceDaylight = clamp(vec2(share, shadows), 0.0, 1.0);
+}
+
+// What a pixel that isn't lightmapped writes in place of baked light and a shadow mask. Alpha is no weight, so under 0
+// it carries the share of the glow that fades in daylight, and the mask carries the daylight the pixel takes.
+void writeUnbaked() {
+    outBaked = vec4(surfaceLitOffset, -surfaceOwnLightShare);
+    outShadowMask = vec4(surfaceDaylight, 1.0, 1.0);
+}
+
 void writeBaked(vec3 normal) {
     int chunk = inLightmap.w;
     if (inLightmap.x < 0 && chunk < 0) {
-        // Not lightmapped: alpha is no weight, so under 0 it carries the share of the glow that fades in daylight.
-        outBaked = vec4(surfaceLitOffset, -surfaceOwnLightShare);
-        outShadowMask = vec4(1.0);
+        writeUnbaked();
         return;
     }
 
@@ -594,9 +611,14 @@ void writeBaked(vec3 normal) {
     }
 
     float turned = (dot(normal, d) * 0.5 + 0.5) / max(LIGHTMAP_LEAST_SHARE, dot(vertexNormal, d) * 0.5 + 0.5);
-    // A weight of 0 is not lightmapped, where the channel holds the lit offset and not light.
+    // A weight of 0 is not lightmapped, where the channels hold the lit offset and the daylight taken, and not light.
     float weight = chunk >= 0 ? chunkEdgeWeight(chunk) * chunkData.chunks[chunk].max.w : frame.bakedFade.x;
-    outBaked = weight > 0.0 ? vec4(irradiance / LIGHTMAP_PI * turned, weight) : vec4(surfaceLitOffset, -surfaceOwnLightShare);
+    if (weight <= 0.0) {
+        writeUnbaked();
+        return;
+    }
+
+    outBaked = vec4(irradiance / LIGHTMAP_PI * turned, weight);
     outShadowMask = chunk >= 0
         ? frameMaskSlots(chunkData.chunks[chunk].pages.y, chunkData.chunks[chunk].maskSlots)
         : frameMaskSlots(inLightmap.z, chunkData.spaceSlots);

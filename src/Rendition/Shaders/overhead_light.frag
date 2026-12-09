@@ -11,7 +11,8 @@
 // Lights the frame's capture from above: the surfaces drawn straight down into a G-buffer of their own, as
 // OverheadStage draws them, with frame the capture's own uniforms. Each pixel is the light its surface sends up: its
 // base colour lit by the suns and by every point and spot light of the frame, with their shadows, their wrap and the
-// frame's light limit and daylight fade, and its glow. The sky's soft light is left out, as light the picture's reader
+// frame's light limit and daylight fade, and its glow. A surface takes the share of the suns' light and shadows it asked
+// for (takeDaylight in surface.glsl). The sky's soft light is left out, as light the picture's reader
 // has yet to spread, so the fade and the limit count the suns and the lights alone. Alpha is how high the surface
 // stands over the capture's bottom, in metres, and 0 where nothing was drawn. See OverheadCapture.cs.
 
@@ -23,6 +24,7 @@ layout(set = 1, binding = 1) uniform sampler2D overheadNormal;
 layout(set = 1, binding = 2) uniform sampler2D overheadEmissive;
 layout(set = 1, binding = 3) uniform sampler2D overheadDepth;
 layout(set = 1, binding = 4) uniform sampler2D overheadBaked;
+layout(set = 1, binding = 5) uniform sampler2D overheadMask;
 
 // The sun's cascades, as the lighting pass reads them. Reversed-Z, so a blocker nearer the sun stores more.
 layout(set = 2, binding = 14) uniform sampler2DArrayShadow overheadSunShadow;
@@ -64,6 +66,10 @@ void main() {
     vec3 normal = octahedralDecode(texelFetch(overheadNormal, texel, 0).xy);
     vec3 emissive = isOff(OFF_EMISSIVE) ? vec3(0.0) : texelFetch(overheadEmissive, texel, 0).rgb;
 
+    // How much of the daylight the surface takes: of the suns' light and of their shadows. See takeDaylight.
+    float bakedAlpha = texelFetch(overheadBaked, texel, 0).a;
+    vec2 daylightTaken = daylightTakenOf(bakedAlpha, texelFetch(overheadMask, texel, 0));
+
     // Light counted as the lighting pass counts it: in times the base colour a white light straight on shows.
     vec3 suns = vec3(0.0);
     for (int i = 0; i < frame.lightCount; i++) {
@@ -74,16 +80,16 @@ void main() {
         }
 
         float visibility = 1.0;
-        if (frame.lights[i].direction.w > 0.5) {
-            visibility = mix(1.0, overheadSunVisibility(position, normal), frame.shadowSettings.x);
+        if (frame.lights[i].direction.w > 0.5 && daylightTaken.y > 0.0) {
+            visibility = mix(1.0, overheadSunVisibility(position, normal), frame.shadowSettings.x * daylightTaken.y);
         }
 
-        suns += frame.lights[i].radiance.rgb * (visibility * facing / PI);
+        suns += frame.lights[i].radiance.rgb * (daylightTaken.x * visibility * facing / PI);
     }
 
     // The share of the glow that is the surface's own light fades with the local lights; see lightSurfaceBy.
     float localFade = localLightFade(suns);
-    emissive *= 1.0 - ownLightShareOf(texelFetch(overheadBaked, texel, 0).a) * (1.0 - localFade);
+    emissive *= 1.0 - ownLightShareOf(bakedAlpha) * (1.0 - localFade);
 
     // Every point and spot light of the frame, not only those the camera sees: the picture reaches past its view.
     vec3 arrived = suns;

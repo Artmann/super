@@ -872,7 +872,11 @@ void main() {
         litPosition += baked.rgb;
         noiseAt = sharedShadowNoise(litPosition);
     }
-    vec4 shadowMask = lightmapped ? textureLod(shadowMaskTexture, inUv, 0.0) : vec4(1.0);
+    // The mask target is a lightmapped pixel's shadow mask. Any other pixel keeps there how much of the daylight it
+    // takes (takeDaylight in surface.glsl): of the suns' and the sky's light, and of the suns' shadows.
+    vec4 maskTexel = textureLod(shadowMaskTexture, inUv, 0.0);
+    vec4 shadowMask = lightmapped ? maskTexel : vec4(1.0);
+    vec2 daylightTaken = daylightTakenOf(baked.a, maskTexel);
     float diffuseAo = ao;
     vec3 softDiffuse;
     // A toon surface takes its soft light as it comes from straight up, the same all over, so its shape is drawn by
@@ -886,7 +890,7 @@ void main() {
             softDiffuse = mix(softLight(position, softNormal, v), baked.rgb, bakedWeight);
         }
     } else {
-        softDiffuse = softLight(position, softNormal, v);
+        softDiffuse = softLight(position, softNormal, v) * daylightTaken.x;
     }
 
     vec3 diffuseColor = baseColor * (1.0 - metallic) * multiBounceOcclusion(diffuseAo, baseColor);
@@ -897,7 +901,7 @@ void main() {
         environmentDiffuse += bounce * baseColor * (1.0 - metallic) * (1.0 - bakedWeight);
     }
     if (translucency > 0.0) {
-        environmentDiffuse += softLight(position, -n, v) * diffuseColor * translucency * transmissionTint;
+        environmentDiffuse += softLight(position, -n, v) * diffuseColor * translucency * transmissionTint * daylightTaken.x;
     }
 
     // Subsurface materials keep their diffuse light apart, for the blur to spread.
@@ -953,15 +957,17 @@ void main() {
         bool shadowed = frame.lights[i].direction.w > 0.5;
         float channel = frame.lights[i].radiance.w;
         float shadow = 1.0;
-        if (shadowed) {
+        // A pixel that takes none of the suns' shadows looks none up.
+        if (shadowed && daylightTaken.y > 0.0) {
             // Where the shadow map already blocks all the light, a contact shadow can take nothing more away.
             shadow = shadowVisibility(litPosition, lightSide, l, noiseAt);
             if (shadow > 0.0 && !foliage) {
                 shadow *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
         }
-        // The shadows' strength lightens the shade of the shadow map and of the baked mask, and not the occlusion.
-        shadow = mix(1.0, shadow, frame.shadowSettings.x);
+        // The shadows' strength lightens the shade of the shadow map and of the baked mask, and not the occlusion. So
+        // does a pixel that takes only a share of the suns' shadows.
+        shadow = mix(1.0, shadow, frame.shadowSettings.x * daylightTaken.y);
         vec4 mask = mix(vec4(1.0), shadowMask, frame.shadowSettings.x);
         // What its shadow leaves of the light, from the shadow map, the baked mask or both, without the screen's
         // occlusion. The fade of the local lights below is measured with this, or a dark crease would let them back in.
@@ -972,7 +978,7 @@ void main() {
         float visibility = shadowed
             ? unblocked * directAo
             : maskedVisibility(bakedWeight, mask * directAo, channel, false, screenAo);
-        vec3 sun = sunlightReaching(litPosition, l, i);
+        vec3 sun = sunlightReaching(litPosition, l, i) * daylightTaken.x;
         float facing = max(dot(n, l), 0.0) / PI;
         if (fading) {
             suns += sun * (unblocked * facing);

@@ -2873,6 +2873,7 @@ Unset texture slots read white.
 | `normalFrom(texel)` | Turns a cooked normal map texel into a normal |
 | `lightSurfaceAt(position)` | Lights the pixel as if it were at another place in the world |
 | `lightSurfaceBy(light)` | Adds light the shader works out itself, which fades in daylight |
+| `takeDaylight(share, shadows)` | Gives the pixel a share of the suns' and the sky's light, and of the suns' shadows |
 | `surfaceSeenFromAbove()` | Whether the pixel is drawn for the frame's capture from above |
 
 `lightSurfaceAt(position)`, called before `writeSurface`, moves where the suns and the point and spot lights reach the pixel and where their shadows are looked up.
@@ -2890,6 +2891,20 @@ The sky's light, reflections, ambient occlusion and fog stay the pixel's own, an
 `lightSurfaceBy(light)`, called before `writeSurface`, lights the pixel with light of the shader's own, such as from a light map the game computes: a white light of 1 shows the surface in its base colour.
 The frame's light limit leaves it alone, and where the view fades its point and spot lights in daylight (`FadeInDaylight`), it fades with them.
 A lightmapped surface doesn't fade it.
+
+`takeDaylight(share, shadows)`, called before `writeSurface`, says how much of the daylight the pixel takes, each from 0 to 1.
+`share` scales the suns' light and the sky's soft light on it.
+`shadows` scales the shade the suns' shadows lay on it, so 0 lights it as if nothing stood between it and the suns.
+Ground under an awning that should be evenly dim, and not black where the awning's shadow falls, takes a share of the light and none of the shadows:
+
+```glsl
+takeDaylight(0.4, 0.0);   // under an awning: dim all over
+```
+
+The point and spot lights, light from `lightSurfaceBy`, glow, reflections and ambient occlusion stay whole.
+Where the view fades its point and spot lights in daylight (`FadeInDaylight`), the fade counts the daylight the pixel is left with, so lights show under the awning at noon.
+The frame's capture from above takes the same share of the suns.
+Each is kept in 256 steps, and a lightmapped surface takes all of both.
 
 A cooked normal map holds only red and green, so its blue is 0.
 Always use `normalFrom(texel)` rather than `texel.xyz * 2.0 - 1.0`, which gives normals pointing into the surface and leaves it dark.
