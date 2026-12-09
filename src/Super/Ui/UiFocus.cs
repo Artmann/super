@@ -142,6 +142,13 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
             return UiTextKeys.Press(key, node, text, input.Keys, callbacks);
         }
 
+        // A hold with this key takes it, wherever focus is, unless a text field has focus.
+        if (!field && HoldModifier.WithKey(_trap.Root, key) is { } hold)
+        {
+            _taken.HoldsWith(hold, key);
+            return true;
+        }
+
         // With Tab left to the game, a text field still keeps it, like any other key typed there.
         if (key == Key.Tab && !input.TabMovesFocus)
         {

@@ -170,4 +170,64 @@ public sealed class HoldTests
         Assert.False(seen[^1].Pressed);
         Assert.Equal(0f, seen[^1].Progress);
     }
+
+    private static UiView Keyed(Action quit, UiView? beside = null) => FocusTests.Corner(new VStack
+    {
+        beside,
+        new HoldButton("Delete", quit, 0.5f) { Key = Key.Delete }.Id("quit"),
+    });
+
+    [Fact]
+    public void Holding_its_key_fills_it_without_focus_and_the_game_does_not_see_the_key()
+    {
+        int quits = 0;
+        using var run = Run(game =>
+        {
+            game.Watch = input => input.Pressed(Key.Delete);
+            return Keyed(() => quits++);
+        });
+        run.Input.Hold(Key.Delete);
+
+        run.Ticks(Needed - 2);
+        Assert.Equal(0, quits);
+
+        run.Ticks(4);
+        Assert.Equal(1, quits);
+        Assert.Equal(0, run.Game.Reads);
+
+        run.Ticks(Needed * 2);
+        Assert.Equal(1, quits);
+    }
+
+    [Fact]
+    public void A_tap_of_its_key_does_nothing_and_empties_it()
+    {
+        int quits = 0;
+        using var run = Run(_ => Keyed(() => quits++));
+        run.Input.Hold(Key.Delete);
+        run.Ticks(Needed / 2);
+        run.Input.Release(Key.Delete);
+        run.Ticks(Needed * 2);
+
+        Assert.Equal(0, quits);
+        Assert.Equal("0", run.Element("quit").Value);
+    }
+
+    [Fact]
+    public void Its_key_goes_to_a_focused_text_field_instead()
+    {
+        int quits = 0;
+        using var run = Run(_ => Keyed(() => quits++, new TextField("Name", "Ada").Frame(width: 200f).Id("name")));
+        var field = run.FrameOf("name");
+        run.Input.MoveMouse(new Vector2(field.X + 10f, field.Y + field.Height / 2f));
+        run.Ticks(1);
+        run.Input.Press(MouseButton.Left);
+        run.Ticks(2);
+
+        run.Input.Hold(Key.Delete);
+        run.Ticks(Needed * 2);
+
+        Assert.Equal(0, quits);
+        Assert.Equal("0", run.Element("quit").Value);
+    }
 }

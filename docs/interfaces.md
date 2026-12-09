@@ -470,6 +470,8 @@ The arrow picker is the console settings row: left and right step through the ch
 A `HoldButton` fills a ring while the mouse, a finger, Enter, Space or South is held on it, and acts once it's full.
 Let go early and it empties.
 To draw a hold your own way, such as a bar filling across a button, use `Holdable`, which hands its view a `HoldState` with the progress from 0 to 1.
+Give either one a `Key`, such as `Key = Key.Delete`, and holding that key fills it too, without focus, from anywhere in its layer.
+A focused text field still gets the key, and the game doesn't see it while it holds.
 Use it for actions that are hard to undo, such as deleting a save or skipping a cutscene, where a stray press shouldn't count.
 
 A `KeyBinder` is one row of a controls screen.
