@@ -251,6 +251,9 @@ The game controls hang their state on modifiers that the input code looks for.
 A `Holdable` is a `HoldModifier` holding its progress `State<float>`, and a `HoldButton` is a `Holdable` with a ring.
 Once a tick `UiPointer.BeforeRoll` hands `UiFocus.Tick` the node held down: the finger's, else the mouse's (`UiGestures.Pressing`, while the press is still over the node it started on).
 When neither holds one, `UiTakenKeys.Holding` gives the focused stop while Enter, Space or South is still down after activating it, and `UiHolds.Tick` gets the result.
+Failing that, it gives the hold a `Key` took: on a key going down, unless a text field has focus, `UiFocus.Press` asks `HoldModifier.ForKey` for the hold with that key inside the focused stop, or else the first in the trapping layer, takes the key and notes the hold with `UiTakenKeys.HoldsWith`, which holds while the key stays down.
+`UiTakenKeys.Remove` forgets the hold when its key comes up, so a later press of that key in a text field doesn't find it again.
+Until then the key holds nothing else: `UiTakenKeys.Holds` keeps its repeats from pressing again once the hold has run, and a layer change in `UiFocus.Tick` drops the hold with `DropKeyedHold` but keeps the key.
 `UiHolds` counts ticks on that node, so a hold replays exactly, empties the progress when the node changes, and queues the action and the `Confirm` cue on the tick it fills.
 A focus repeat doesn't press a hold button again.
 

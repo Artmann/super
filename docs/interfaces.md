@@ -470,6 +470,12 @@ The arrow picker is the console settings row: left and right step through the ch
 A `HoldButton` fills a ring while the mouse, a finger, Enter, Space or South is held on it, and acts once it's full.
 Let go early and it empties.
 To draw a hold your own way, such as a bar filling across a button, use `Holdable`, which hands its view a `HoldState` with the progress from 0 to 1.
+Give either one a `Key`, such as `Key = Key.Delete`, and holding that key fills it too, without focus.
+The key holds the one inside the focused control, or else the first in focus's layer: the top popup that traps focus, such as a dialog, or else the screen.
+A focused text field still gets the key.
+The hold takes the key before focus does, so with Escape, Tab or an arrow as its key, that key no longer closes popups or moves focus.
+The game doesn't see the key go down or repeat while it holds, though a letter key still sends its character as text.
+One press holds one hold: keep the key down after the hold has run, or after a popup opens over it, and nothing else fills.
 Use it for actions that are hard to undo, such as deleting a save or skipping a cutscene, where a stray press shouldn't count.
 
 A `KeyBinder` is one row of a controls screen.
