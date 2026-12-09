@@ -54,6 +54,12 @@ vec3 viewPosition(vec2 uv, float depth) {
     return (frame.view * vec4(worldPosition(uv, depth), 1.0)).xyz;
 }
 
+// From a point in view space towards the viewer, along the ray that sees it. The rays all run through one point: the
+// eye under perspective and, with its w at 0, the way the rays run under an orthographic view. See main.
+vec3 towardsViewer(vec4 rays, vec3 position) {
+    return normalize(rays.xyz - position * rays.w);
+}
+
 // The camera can't see the underside of a car, but the light can. The shadow map's
 // first cascade shows how much stands over a point, which dims the soft light
 // reaching the ground.
@@ -107,7 +113,7 @@ uint sectorBits(float a, float b) {
 // BOUNCE_THICKNESS behind, and lights the point through those of them nothing nearer covers already, with the light
 // it had last frame. Steps go from near to far, so a near surface hides one behind it.
 void gatherBounce(
-    vec2 uv, vec3 sampleWorld, vec3 sampleView, vec3 position, vec3 v, float side, float normalAngle,
+    vec2 uv, vec3 sampleWorld, vec3 sampleView, vec3 position, vec4 rays, vec3 v, float side, float normalAngle,
     float bounceRadius, inout uint occupied, inout vec3 light) {
     vec3 delta = sampleView - position;
     float distance = length(delta);
@@ -115,7 +121,8 @@ void gatherBounce(
         return;
     }
 
-    vec3 back = sampleView * (1.0 + BOUNCE_THICKNESS / max(length(sampleView), 1e-4)) - position;
+    // Its back lies further along the ray that found it.
+    vec3 back = sampleView - towardsViewer(rays, sampleView) * BOUNCE_THICKNESS - position;
     float front = side * acos(clamp(dot(delta / distance, v), -1.0, 1.0)) - normalAngle;
     float behind = side * acos(clamp(dot(normalize(back), v), -1.0, 1.0)) - normalAngle;
     vec2 sectors = sin(clamp(vec2(front, behind), -0.5 * PI, 0.5 * PI)) * 0.5 + 0.5;
@@ -181,11 +188,17 @@ void main() {
     float bounceRadius = frame.occlusion.w;
     bool bouncing = bounceStrength > 0.0;
 
-    vec3 world = worldPosition(inUv, depth);
+    vec4 unprojected = frame.inverseViewProjection * vec4(inUv * 2.0 - 1.0, depth, 1.0);
+    vec3 world = unprojected.xyz / unprojected.w;
     vec3 worldNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
     vec3 position = (frame.view * vec4(world, 1.0)).xyz;
     vec3 n = normalize(mat3(frame.view) * worldNormal);
-    vec3 v = normalize(-position);
+    // Two depths of one pixel differ by a multiple of the projection's depth axis unprojected, so that is the point
+    // every ray runs through, whatever the projection: an orthographic view's rays have no eye to meet at, and a
+    // sheared view's don't run the way the camera faces. A nearer depth is a greater one, and the sign of the pixel's
+    // own w says which way that is.
+    vec4 rays = frame.view * (frame.inverseViewProjection * vec4(0.0, 0.0, 1.0, 0.0)) * sign(unprojected.w);
+    vec3 v = towardsViewer(rays, position);
 
     // How big the radii look on screen at this distance.
     float screenRadius = onScreen(world, inUv, size, radius);
@@ -251,7 +264,7 @@ void main() {
                 vec3 sampleWorld = worldPosition(uv, sampleDepth);
                 vec3 sampleView = (frame.view * vec4(sampleWorld, 1.0)).xyz;
                 if (bouncing) {
-                    gatherBounce(uv, sampleWorld, sampleView, position, v, sideIndex == 0 ? 1.0 : -1.0, normalAngle,
+                    gatherBounce(uv, sampleWorld, sampleView, position, rays, v, sideIndex == 0 ? 1.0 : -1.0, normalAngle,
                         bounceRadius, occupied, sliceBounce);
                 }
                 if (s >= STEPS) {

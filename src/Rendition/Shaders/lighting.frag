@@ -952,19 +952,18 @@ void main() {
                 shadow *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
         }
+        // The shadows' strength lightens the shade of the shadow map and of the baked mask, and not the occlusion.
+        shadow = mix(1.0, shadow, frame.shadowSettings.x);
+        vec4 mask = mix(vec4(1.0), shadowMask, frame.shadowSettings.x);
         // What its shadow leaves of the light, from the shadow map, the baked mask or both, without the screen's
         // occlusion. The fade of the local lights below is measured with this, or a dark crease would let them back in.
-        float unblocked = maskedVisibility(bakedWeight, shadowMask, channel, shadowed, shadow);
+        float unblocked = maskedVisibility(bakedWeight, mask, channel, shadowed, shadow);
         // A light without a shadow map would shine through everything, so nearby surfaces are all that can block it,
         // and it takes all of the occlusion. One with a shadow takes the direct share, and so does the part of the
         // light that the baked mask shadows.
         float visibility = shadowed
             ? unblocked * directAo
-            : maskedVisibility(bakedWeight, shadowMask * directAo, channel, false, screenAo);
-        if (shadowed || (lightmapped && channel >= 0.0)) {
-            unblocked = mix(1.0, unblocked, frame.shadowSettings.x);
-            visibility = mix(1.0, visibility, frame.shadowSettings.x);
-        }
+            : maskedVisibility(bakedWeight, mask * directAo, channel, false, screenAo);
         vec3 sun = sunlightReaching(litPosition, l, i);
         float facing = max(dot(n, l), 0.0) / PI;
         if (fading) {
