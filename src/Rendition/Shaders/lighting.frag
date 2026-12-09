@@ -630,9 +630,9 @@ const float OCCLUSION_DEPTH_FALLOFF = 40.0;
 
 // The ambient occlusion for a pixel: xyz the bent normal in view space and w how much of the sky the point sees. At
 // full resolution it is the pixel's own. At half resolution only one pixel of each block of four was worked out this
-// frame, so the pixel blends the four round it, each weighed by how near it is and how close its depth is, which
-// keeps one object's occlusion from spilling over its edge onto what lies behind. The bounce found with it is read the
-// same way.
+// frame, and at quarter resolution one of each block of sixteen, so the pixel blends the four cells round it, each
+// weighed by how near it is and how close its depth is, which keeps one object's occlusion from spilling over its edge
+// onto what lies behind. The bounce found with it is read the same way.
 vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
     ivec2 size = textureSize(depthTexture, 0);
     ivec2 cells = textureSize(ambientOcclusionTexture, 0);
@@ -642,14 +642,20 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
         return vec4(octahedralDecode(own.xy * 2.0 - 1.0), own.z);
     }
 
+    // The targets are half the screen's size each way, rounded up, or a quarter of it.
+    int scale = cells.x * 2 >= size.x ? 2 : 4;
+
     // One frame's occlusion belongs to the pixel traced that frame. Averaged over the last frames by ao_temporal.frag
-    // it belongs to all four pixels of its block alike, so to the block's middle: read as if it sat on this frame's
+    // it belongs to all the pixels of its block alike, so to the block's middle: read as if it sat on this frame's
     // traced pixel, the shading of a crease would shift by a pixel from frame to frame. The texture's alpha counts
-    // the frames averaged, as a share of eight, and four of them have been round the block once.
-    float averaged = clamp((texelFetch(ambientOcclusionTexture, min(pixel >> 1, cells - 1), 0).a * 8.0 - 1.0) / 3.0, 0.0, 1.0);
-    vec2 fromFirst = vec2(pixel) - mix(vec2(tracedCorner()), vec2(0.5), averaged);
-    ivec2 first = ivec2(floor(fromFirst * 0.5));
-    vec2 between = fromFirst * 0.5 - vec2(first);
+    // the frames averaged, as a share of eight. Four of them have been round a block of four once, and eight, the
+    // most it counts, have been twice round the quarters of a block of sixteen.
+    float settledFrames = float(min(scale * scale, 8));
+    float frames = texelFetch(ambientOcclusionTexture, min(pixel / scale, cells - 1), 0).a * 8.0;
+    float averaged = clamp((frames - 1.0) / (settledFrames - 1.0), 0.0, 1.0);
+    vec2 fromFirst = vec2(pixel) - mix(vec2(tracedCorner(scale)), vec2(0.5 * float(scale - 1)), averaged);
+    ivec2 first = ivec2(floor(fromFirst / float(scale)));
+    vec2 between = fromFirst / float(scale) - vec2(first);
 
     vec3 bent = vec3(0.0);
     float visibility = 0.0;
@@ -662,7 +668,7 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
         // An averaged cell is compared by the pixel that sits in its block where this pixel sits in its own, which is
         // the same every frame. A block across the edge of something in front never gets that far: its history starts
         // over each time the traced pixel changes surface.
-        ivec2 from = averaged > 0.5 ? min(cell * 2 + (pixel & 1), size - 1) : tracedPixel(cell, size);
+        ivec2 from = averaged > 0.5 ? min(cell * scale + (pixel & (scale - 1)), size - 1) : tracedPixel(cell, size, scale);
         float fromDepth = texelFetch(depthTexture, from, 0).r;
         vec2 nearness = mix(1.0 - between, between, vec2(corner));
         // A little weight even at no nearness and across an edge, so the pixel always has something to read.

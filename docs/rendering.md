@@ -92,7 +92,7 @@ A value out of range is refused with an exception.
 | `Shadowing.LightShadows` | Point and spot lights cast no shadows, so they shine through walls |
 | `Lighting.LocalLights` | Point and spot lights give no light, so the sun and sky light the scene alone. Light already in a bake stays |
 | `Lighting.AmbientOcclusion` | Corners and creases are as bright as open ground. The [screen bounce](#light-bounced-across-the-screen) goes off with it. A material's [occlusion map](#occlusion-maps) still works |
-| `Lighting.OcclusionResolution` | How many pixels work out [ambient occlusion](#ambient-occlusion) each frame. `Half`, the default, does one pixel in four and fills in the rest, and is hard to tell from `Full`. Pick `Full` with `AntiAliasing` off |
+| `Lighting.OcclusionResolution` | How many pixels work out [ambient occlusion](#ambient-occlusion) each frame. `Half`, the default, does one pixel in four and fills in the rest, and is hard to tell from `Full`. Pick `Full` with `AntiAliasing` off. `Quarter` does one pixel in sixteen: the cheapest and the softest, for wide, gentle occlusion; thin things lose theirs, and it needs `OcclusionHistory` or `AntiAliasing` on to blend its frames |
 | `Lighting.OcclusionHistory` | Ambient occlusion and the screen bounce are no longer averaged over recent frames. Each frame is blurred on its own instead, so shade turns softer and small detail washes out |
 | `Lighting.ScreenBounce` | Surfaces on screen no longer [light their neighbours](#light-bounced-across-the-screen). The light probes still bounce light |
 | `Lighting.LightProbes` | No [bounced light](#bounced-light): shade takes its soft light from the sky alone. Frees the probes' memory, about 170 MB at `High` |

@@ -44,15 +44,16 @@ public sealed class GraphicsLighting
     /// <see cref="Rendition.OcclusionResolution.Half"/>, the default, works out one pixel in four, a different one each
     /// frame, and anti-aliasing blends the frames into a full picture; <see cref="Rendition.OcclusionResolution.Full"/>
     /// works out every pixel every frame, which keeps the finest creases a little crisper and costs about three times
-    /// as much. A change while the game runs rebuilds the renderer's targets on the next frame, which waits for the
-    /// GPU once. <see cref="GraphicsQuality.Ultra"/> sets Full.
+    /// as much; <see cref="Rendition.OcclusionResolution.Quarter"/> works out one pixel in sixteen, which is softer and
+    /// costs about a third of Half. A change while the game runs rebuilds the renderer's targets on the next frame,
+    /// which waits for the GPU once. <see cref="GraphicsQuality.Ultra"/> sets Full.
     /// </summary>
     public OcclusionResolution OcclusionResolution
     {
         get;
         set => field = Enum.IsDefined(value)
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "Occlusion resolution can be Half or Full.");
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Occlusion resolution can be Quarter, Half or Full.");
     } = OcclusionResolution.Half;
 
     /// <summary>

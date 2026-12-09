@@ -16,14 +16,20 @@ internal sealed unsafe class OcclusionStage : IDisposable
     private readonly FullscreenPass _aoBlurPass;
     private readonly SamplerId _linear;
 
-    // The trace's images, the average's, and the blur's: across from the trace or the average, then down.
+    // The trace's images, and the blur's: across from the trace, then down.
     private readonly ImageGroup[] _groups;
+
+    // The average's images and the blur's across from it, for each of the two pairs of targets the average writes.
+    private readonly ImageGroup[] _steady;
+    private readonly ImageGroup[] _steadyAcross;
 
     public OcclusionStage(GpuDevice gpu, DescriptorKit kit)
     {
         _linear = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _groups = [.. Enumerable.Range(0, (int)Group.Count).Select(_ => new ImageGroup(gpu, nearest))];
+        _steady = [new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest)];
+        _steadyAcross = [new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest)];
 
         // Group 1 is each pass's own, laid out from its shader; the frame's set is lent.
         ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, default];
@@ -35,9 +41,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
     private enum Group
     {
         Trace,
-        Steady,
         Across,
-        SteadyAcross,
         Down,
         Count,
     }
@@ -58,12 +62,12 @@ internal sealed unsafe class OcclusionStage : IDisposable
             return;
         }
 
-        int scale = occlusion.Resolution == OcclusionResolution.Full ? 1 : 2;
+        int scale = occlusion.Scale;
         var frame = frameSet;
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
-        var constants = new AoConstants(scale, AoSlices(scale, averaged));
+        var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged));
         _aoPass.Record(list, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
         timer.Mark(list);
@@ -76,7 +80,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         occlusion.HistoryReady = averaged;
 
         // Blurred across into a second pair of images, then down into the pair the lighting reads.
-        var across = _groups[(int)(averaged ? Group.SteadyAcross : Group.Across)];
+        var across = averaged ? _steadyAcross[occlusion.Steady] : _groups[(int)Group.Across];
         RecordBlur(list, [occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale));
         RecordBlur(list, [occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale));
         timer.Mark(list);
@@ -84,19 +88,16 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
     /// <summary>
     /// Averages this frame's occlusion and bounce with the frames before, where the history still shows the same
-    /// surface, and copies the average to the history for the next frame. <paramref name="scale"/> is screen pixels
-    /// per pixel of occlusion.
+    /// surface, into the pair of targets the last average didn't write, which leaves that one as the history.
+    /// <paramref name="scale"/> is screen pixels per pixel of occlusion.
     /// </summary>
     private void RecordAverage(CommandList list, OcclusionTargets occlusion, BindGroupId frame, int scale)
     {
-        var extent = occlusion.Extent;
+        int written = 1 - occlusion.Steady;
         var steady = new AoSteadyConstants(scale, occlusion.HistoryReady ? 1 : 0);
-        _aoSteadyPass.Record(list, [new ColorTarget(occlusion.AoSteady.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.BounceSteady.Id, LoadOp.DontCare, default)],
-            [frame, _groups[(int)Group.Steady].Id], new ReadOnlySpan<byte>(&steady, sizeof(AoSteadyConstants)));
-
-        // The layer leaves the average ready to sample.
-        HistoryCopier.Record(list, occlusion.AoSteady, occlusion.AoHistory, extent);
-        HistoryCopier.Record(list, occlusion.BounceSteady, occlusion.BounceHistory, extent);
+        _aoSteadyPass.Record(list, [new ColorTarget(occlusion.AoSteady[written].Id, LoadOp.DontCare, default), new ColorTarget(occlusion.BounceSteady[written].Id, LoadOp.DontCare, default)],
+            [frame, _steady[written].Id], new ReadOnlySpan<byte>(&steady, sizeof(AoSteadyConstants)));
+        occlusion.Steady = written;
     }
 
     /// <summary>
@@ -121,22 +122,28 @@ internal sealed unsafe class OcclusionStage : IDisposable
             ("shadowDepthTexture", shadowDepth),
             new GroupImage("historyTexture", targets.Picture.History.Id, _linear),
         ]);
-        _groups[(int)Group.Steady].Make(_aoSteadyPass.Pipeline, 1,
-        [
-            ("occlusionTexture", occlusion.Ao.Id),
-            ("bounceTexture", occlusion.Bounce.Id),
-            ("occlusionHistory", occlusion.AoHistory.Id),
-            ("bounceHistory", occlusion.BounceHistory.Id),
-            ("depthTexture", depth),
-            ("motionTexture", targets.Motion.Id),
-        ]);
-        MakeBlur(Group.Across, (occlusion.Ao, occlusion.Bounce), depth, normal);
-        MakeBlur(Group.SteadyAcross, (occlusion.AoSteady, occlusion.BounceSteady), depth, normal);
-        MakeBlur(Group.Down, (occlusion.AoAcross, occlusion.BounceAcross), depth, normal);
+        // The average that writes one pair of targets reads the other as its history.
+        for (int written = 0; written < _steady.Length; written++)
+        {
+            int history = 1 - written;
+            _steady[written].Make(_aoSteadyPass.Pipeline, 1,
+            [
+                ("occlusionTexture", occlusion.Ao.Id),
+                ("bounceTexture", occlusion.Bounce.Id),
+                ("occlusionHistory", occlusion.AoSteady[history].Id),
+                ("bounceHistory", occlusion.BounceSteady[history].Id),
+                ("depthTexture", depth),
+                ("motionTexture", targets.Motion.Id),
+            ]);
+            MakeBlur(_steadyAcross[written], (occlusion.AoSteady[written], occlusion.BounceSteady[written]), depth, normal);
+        }
+
+        MakeBlur(_groups[(int)Group.Across], (occlusion.Ao, occlusion.Bounce), depth, normal);
+        MakeBlur(_groups[(int)Group.Down], (occlusion.AoAcross, occlusion.BounceAcross), depth, normal);
     }
 
-    private void MakeBlur(Group group, (RenderTarget Occlusion, RenderTarget Bounce) blurred, ViewId depth, ViewId normal) =>
-        _groups[(int)group].Make(_aoBlurPass.Pipeline, 1,
+    private void MakeBlur(ImageGroup group, (RenderTarget Occlusion, RenderTarget Bounce) blurred, ViewId depth, ViewId normal) =>
+        group.Make(_aoBlurPass.Pipeline, 1,
         [
             ("occlusionTexture", blurred.Occlusion.Id),
             ("bounceTexture", blurred.Bounce.Id),
@@ -146,7 +153,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
     public void Dispose()
     {
-        foreach (var group in _groups)
+        foreach (var group in (ImageGroup[])[.. _groups, .. _steady, .. _steadyAcross])
         {
             group.Dispose();
         }
@@ -160,16 +167,27 @@ internal sealed unsafe class OcclusionStage : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct AoBlurStep(int X, int Y, int Scale);
 
-    /// <summary>ao.frag's constants: screen pixels per pixel of occlusion, and how many slices each pixel traces.</summary>
+    /// <summary>
+    /// ao.frag's constants: screen pixels per pixel of occlusion, how many slices each pixel traces, and how many taps
+    /// it takes of the shadow map for what stands overhead.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct AoConstants(int Scale, int Slices);
+    private readonly record struct AoConstants(int Scale, int Slices, int OverheadTaps);
 
     /// <summary>
     /// How many slices round a pixel the occlusion traces a frame. At full size with the frames averaged one does, a
     /// different way each frame, and the average gathers the turns. That is still twice the slices a screen pixel gets
-    /// at half size, where each pixel traces two every fourth frame. Without the average, or at half size, two do.
+    /// at half size, where each pixel traces two every fourth frame. Without the average, or below full size, two do.
     /// </summary>
     private static int AoSlices(int scale, bool averaged) => scale == 1 && averaged ? 1 : 2;
+
+    /// <summary>
+    /// How many taps of the shadow map a pixel takes a frame to see what stands over it, of the 8 points on its disc.
+    /// With the frames averaged it takes 2 at full size and 4 below it, where a pixel is traced every fourth frame or
+    /// less often, from a different part of the disc each frame, and the average gathers the rest. Without the average
+    /// it takes all 8. Each must divide 8.
+    /// </summary>
+    internal static int AoOverheadTaps(int scale, bool averaged) => !averaged ? 8 : scale == 1 ? 2 : 4;
 
     /// <summary>ao_temporal.frag's constants: screen pixels per pixel of occlusion, and 1 when there is a history to read.</summary>
     [StructLayout(LayoutKind.Sequential)]

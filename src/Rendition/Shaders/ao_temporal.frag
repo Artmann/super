@@ -14,7 +14,7 @@ layout(set = 1, binding = 5) uniform sampler2D motionTexture;     // see Passes/
 
 #include "constants.glsl"
 layout(CONSTANTS) uniform Temporal {
-    int scale;        // Screen pixels per pixel of the occlusion, along each axis: 1 or 2.
+    int scale;        // Screen pixels per pixel of the occlusion, along each axis: 1, 2 or 4.
     int historyValid; // 1 when the history holds last frame's occlusion.
 } temporal;
 
@@ -60,10 +60,11 @@ float distanceAlong(ivec2 pixel, ivec2 size) {
 void main() {
     ivec2 own = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(depthTexture, 0);
-    ivec2 pixel = temporal.scale > 1 ? tracedPixel(own, size) : own;
+    ivec2 pixel = temporal.scale > 1 ? tracedPixel(own, size, temporal.scale) : own;
     float depth = texelFetch(depthTexture, pixel, 0).r;
     vec4 traced = texelFetch(occlusionTexture, own, 0);
-    vec3 bounce = texelFetch(bounceTexture, own, 0).rgb;
+    // ao.frag writes black while the bounce is off.
+    vec3 bounce = frame.occlusion.z > 0.0 ? texelFetch(bounceTexture, own, 0).rgb : vec3(0.0);
     // One pixel that isn't a number would stay in the history and spread from it to its neighbours, frame after frame,
     // so it is taken as open and unlit.
     if (!isFinite(traced)) {

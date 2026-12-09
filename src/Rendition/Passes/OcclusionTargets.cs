@@ -5,7 +5,7 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// The ambient occlusion's and screen bounce's targets, at <see cref="Extent"/>: as traced, blurred across and then
-/// down as well, and averaged over the last frames, with last frame's averages.
+/// down as well, and averaged over the last frames, twice over, so one frame's average is the next one's history.
 /// </summary>
 internal sealed class OcclusionTargets : IDisposable
 {
@@ -13,13 +13,11 @@ internal sealed class OcclusionTargets : IDisposable
     public const GpuFormat BounceFormat = GpuFormat.Rg11b10Ufloat;
     public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
 
-    /// <summary>What an image needs to be drawn to and then copied from.</summary>
-    private const TextureUsage DrawnAndCopied = TextureUsage.RenderTarget | TextureUsage.CopySource;
-
     public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
     {
         Resolution = resolution;
-        Extent = resolution == OcclusionResolution.Full ? sceneExtent : HalfSize(sceneExtent);
+        Scale = ScaleOf(resolution);
+        Extent = Smaller(sceneExtent, Scale);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(gpu, format, Extent, usage);
         Ao = Color(AoFormat, TextureUsage.RenderTarget);
         AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
@@ -27,14 +25,15 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce = Color(BounceFormat, TextureUsage.RenderTarget);
         BounceAcross = Color(BounceFormat, TextureUsage.RenderTarget);
         BounceBlurred = Color(BounceFormat, TextureUsage.RenderTarget);
-        AoSteady = Color(AoSteadyFormat, DrawnAndCopied);
-        AoHistory = Color(AoSteadyFormat, TextureUsage.CopyDestination);
-        BounceSteady = Color(AoSteadyFormat, DrawnAndCopied);
-        BounceHistory = Color(AoSteadyFormat, TextureUsage.CopyDestination);
+        AoSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
+        BounceSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
     }
 
-    /// <summary>The size of the targets: the scene's, or half of it each way, rounded up.</summary>
+    /// <summary>The size of the targets: the scene's, or a half or a quarter of it each way, rounded up.</summary>
     public GpuExtent Extent { get; }
+
+    /// <summary>Screen pixels per pixel of the targets, along each axis: 1, 2 or 4.</summary>
+    public int Scale { get; }
 
     /// <summary>What the targets were sized for.</summary>
     public OcclusionResolution Resolution { get; }
@@ -58,21 +57,21 @@ internal sealed class OcclusionTargets : IDisposable
 
     /// <summary>
     /// The occlusion and the bounce averaged over the last frames by ao_temporal.frag, which the blur then reads in
-    /// place of <see cref="Ao"/> and <see cref="Bounce"/>, and last frame's copies of them. The occlusion's alpha is
-    /// how many frames it averages, and the bounce's the depth it was traced at, which is why neither fits the traced
-    /// targets' formats.
+    /// place of <see cref="Ao"/> and <see cref="Bounce"/>. There are two of each: a frame writes the pair at
+    /// <see cref="Steady"/> and reads the other, which the frame before wrote, as its history. The occlusion's alpha
+    /// is how many frames it averages, and the bounce's the depth it was traced at, which is why neither fits the
+    /// traced targets' formats.
     /// </summary>
-    public RenderTarget AoSteady { get; }
+    public RenderTarget[] AoSteady { get; }
 
-    public RenderTarget AoHistory { get; }
+    public RenderTarget[] BounceSteady { get; }
 
-    public RenderTarget BounceSteady { get; }
-
-    public RenderTarget BounceHistory { get; }
+    /// <summary>Which pair of <see cref="AoSteady"/> and <see cref="BounceSteady"/> the last averaged frame wrote, 0 or 1.</summary>
+    public int Steady { get; set; }
 
     /// <summary>
-    /// Whether <see cref="AoHistory"/> and <see cref="BounceHistory"/> hold last frame's occlusion. Until then the
-    /// occlusion is one frame's, blurred wide.
+    /// Whether the pair at <see cref="Steady"/> holds last frame's occlusion, for this frame to read as its history.
+    /// Until then the occlusion is one frame's, blurred wide.
     /// </summary>
     public bool HistoryReady { get; set; }
 
@@ -80,7 +79,19 @@ internal sealed class OcclusionTargets : IDisposable
     /// The size of a half-resolution target for a scene this size. Half rounds up, so the last pixel of an odd row or
     /// column still has a pixel of its own there.
     /// </summary>
-    public static GpuExtent HalfSize(GpuExtent extent) => new((extent.Width + 1) / 2, (extent.Height + 1) / 2);
+    public static GpuExtent HalfSize(GpuExtent extent) => Smaller(extent, 2);
+
+    /// <summary>The size of a target <paramref name="scale"/> times smaller each way than a scene this size, rounded up.</summary>
+    public static GpuExtent Smaller(GpuExtent extent, int scale) =>
+        new((extent.Width + (uint)scale - 1) / (uint)scale, (extent.Height + (uint)scale - 1) / (uint)scale);
+
+    /// <summary>Screen pixels per pixel of occlusion at <paramref name="resolution"/>, along each axis.</summary>
+    public static int ScaleOf(OcclusionResolution resolution) => resolution switch
+    {
+        OcclusionResolution.Full => 1,
+        OcclusionResolution.Half => 2,
+        _ => 4,
+    };
 
     public void Dispose()
     {
@@ -90,9 +101,14 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce.Dispose();
         BounceAcross.Dispose();
         BounceBlurred.Dispose();
-        AoSteady.Dispose();
-        AoHistory.Dispose();
-        BounceSteady.Dispose();
-        BounceHistory.Dispose();
+        foreach (var target in AoSteady)
+        {
+            target.Dispose();
+        }
+
+        foreach (var target in BounceSteady)
+        {
+            target.Dispose();
+        }
     }
 }

@@ -20,6 +20,7 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     private const int OpenWall = 30;
 
     [Theory]
+    [InlineData(OcclusionResolution.Quarter)]
     [InlineData(OcclusionResolution.Half)]
     [InlineData(OcclusionResolution.Full)]
     public void A_corner_is_darker_with_occlusion_and_the_open_wall_is_not(OcclusionResolution resolution)
