@@ -107,7 +107,7 @@ uint sectorBits(float a, float b) {
 // BOUNCE_THICKNESS behind, and lights the point through those of them nothing nearer covers already, with the light
 // it had last frame. Steps go from near to far, so a near surface hides one behind it.
 void gatherBounce(
-    vec2 uv, vec3 sampleWorld, vec3 sampleView, vec3 position, vec3 v, float side, float normalAngle,
+    vec2 uv, vec3 sampleWorld, vec3 sampleView, vec3 position, vec3 eye, vec3 v, float side, float normalAngle,
     float bounceRadius, inout uint occupied, inout vec3 light) {
     vec3 delta = sampleView - position;
     float distance = length(delta);
@@ -115,7 +115,8 @@ void gatherBounce(
         return;
     }
 
-    vec3 back = sampleView * (1.0 + BOUNCE_THICKNESS / max(length(sampleView), 1e-4)) - position;
+    // Its back lies further along the ray from the eye that found it.
+    vec3 back = sampleView + normalize(sampleView - eye) * BOUNCE_THICKNESS - position;
     float front = side * acos(clamp(dot(delta / distance, v), -1.0, 1.0)) - normalAngle;
     float behind = side * acos(clamp(dot(normalize(back), v), -1.0, 1.0)) - normalAngle;
     vec2 sectors = sin(clamp(vec2(front, behind), -0.5 * PI, 0.5 * PI)) * 0.5 + 0.5;
@@ -185,7 +186,10 @@ void main() {
     vec3 worldNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
     vec3 position = (frame.view * vec4(world, 1.0)).xyz;
     vec3 n = normalize(mat3(frame.view) * worldNormal);
-    vec3 v = normalize(-position);
+    // Towards the eye. An orthographic view's eye lies far back along its rays, not at the view's own origin, and a
+    // sheared view's rays don't run along the way the camera faces.
+    vec3 eye = (frame.view * vec4(frame.cameraPosition.xyz, 1.0)).xyz;
+    vec3 v = normalize(eye - position);
 
     // How big the radii look on screen at this distance.
     float screenRadius = onScreen(world, inUv, size, radius);
@@ -251,7 +255,7 @@ void main() {
                 vec3 sampleWorld = worldPosition(uv, sampleDepth);
                 vec3 sampleView = (frame.view * vec4(sampleWorld, 1.0)).xyz;
                 if (bouncing) {
-                    gatherBounce(uv, sampleWorld, sampleView, position, v, sideIndex == 0 ? 1.0 : -1.0, normalAngle,
+                    gatherBounce(uv, sampleWorld, sampleView, position, eye, v, sideIndex == 0 ? 1.0 : -1.0, normalAngle,
                         bounceRadius, occupied, sliceBounce);
                 }
                 if (s >= STEPS) {

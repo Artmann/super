@@ -959,11 +959,15 @@ void main() {
         // and it takes all of the occlusion. One with a shadow takes the direct share, and so does the part of the
         // light that the baked mask shadows.
         float visibility = shadowed
-            ? unblocked * directAo
+            ? unblocked
             : maskedVisibility(bakedWeight, shadowMask * directAo, channel, false, screenAo);
         if (shadowed || (lightmapped && channel >= 0.0)) {
             unblocked = mix(1.0, unblocked, frame.shadowSettings.x);
             visibility = mix(1.0, visibility, frame.shadowSettings.x);
+        }
+        // After the shadows' strength, which lightens the shadow map's shade and not the occlusion's share.
+        if (shadowed) {
+            visibility *= directAo;
         }
         vec3 sun = sunlightReaching(litPosition, l, i);
         float facing = max(dot(n, l), 0.0) / PI;

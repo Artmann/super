@@ -121,6 +121,34 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // Nothing shadows the corner, so how strong the sun's shadows are has nothing to lighten there, and the occlusion
+    // the sun takes must stay as dark.
+    [Fact]
+    public void The_shadows_strength_does_not_weaken_a_suns_direct_share()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+
+            float unoccluded = LineBrightness(Capture(room, RenderEffects.AmbientOcclusion, OcclusionResolution.Full, sunDirect: 1f), BesideTheCorner);
+            float strong = LineBrightness(Capture(room, RenderEffects.None, OcclusionResolution.Full, sunDirect: 1f), BesideTheCorner);
+            float weak = LineBrightness(
+                Capture(room, RenderEffects.None, OcclusionResolution.Full, sunDirect: 1f, sunShadowStrength: 0.5f), BesideTheCorner);
+
+            Assert.True(strong < unoccluded * 0.93f, $"By the corner the sunlit wall reads {strong} with a full direct share and {unoccluded} without occlusion.");
+            Assert.True(MathF.Abs(weak - strong) < (unoccluded - strong) * 0.1f,
+                $"By the corner the sunlit wall reads {weak} with shadows at half strength, {strong} at full and {unoccluded} without occlusion.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // At half resolution one pixel in four works out its occlusion and the rest take theirs from those, so the corner
     // must come out as dark as when every pixel works out its own.
     [Fact]
@@ -370,7 +398,7 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     // Given a shadow radius, a sun shines nearly straight down too, its shadows reaching that far, or none at 0.
     private byte[] Capture(
         DrawItem[] draws, RenderEffects off, OcclusionResolution resolution, int frames = 1, bool carryOn = false, bool bounce = false,
-        float? sunShadowRadius = null, float? sunDirect = null)
+        float? sunShadowRadius = null, float? sunDirect = null, float sunShadowStrength = 1f)
     {
         var view = gpu.View(DebugView.None);
         // No anti-aliasing, so one frame is the whole picture, and no light probes, which shade a corner themselves.
@@ -392,7 +420,7 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
             {
                 new DirectionalLight { Direction = Vector3.Normalize(new Vector3(0f, 1f, 1f)), Radiance = new Vector3(3f), CastsShadow = true },
             };
-            view.Shadows = new ShadowSettings { Radius = 4f, ContactLength = 0f };
+            view.Shadows = new ShadowSettings { Radius = 4f, ContactLength = 0f, Strength = sunShadowStrength };
             view.ScreenSpace.Occlusion = view.ScreenSpace.Occlusion with { Direct = direct };
         }
 

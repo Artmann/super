@@ -11,6 +11,7 @@ Ambient occlusion darkens soft light in creases and under things.
 Rendition uses ground-truth ambient occlusion (GTAO, Jimenez et al., "Practical Real-Time Strategies for Accurate Indirect Occlusion", 2016).
 
 Each pixel cuts the hemisphere above it into two slices, turned by interleaved gradient noise that changes every frame so anti-aliasing averages the grain.
+The slices turn about the direction to the frame's eye, `frame.cameraPosition`, which for an orthographic view lies far back along its rays: a sheared view's rays don't run the way the camera faces, so the view's own origin would give the wrong axis.
 Along each slice it walks 8 steps each way across the depth buffer, within `view.Indirect.AmbientOcclusion`'s radius, to find the highest horizon on either side.
 Surfaces fade out of the search over the last 40% of the radius.
 The visible arc between the horizons is integrated against the cosine of the projected normal, which gives the share of the soft light that reaches the point.
@@ -140,6 +141,7 @@ It isn't added on toon or water pixels.
 `Occlusion.Pack` sets z to 0 when `ScreenBounce` or `AmbientOcclusion` is off, when there is no last frame to read, and when a probe is being photographed.
 `frame.shadowSettings.y` holds the direct share, `OcclusionSettings.Direct` kept within 0 to 1 by `Occlusion.Direct`, and 0 with `AmbientOcclusion` off.
 `lighting.frag` turns it into `directAo`, `mix(1, screenAo, share)`, which multiplies the light of a sun or local light with a shadow map, and the baked mask's part of a lightmapped pixel's light.
+A sun's takes it after the shadows' strength, which lightens only the shadow map's shade.
 A light with neither takes `screenAo` whole.
 The local lights' daylight fade sums the suns without any occlusion, and the light limit sums them with it.
 Both shaders skip the bounce on 0.
