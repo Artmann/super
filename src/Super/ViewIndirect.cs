@@ -36,21 +36,26 @@ public sealed class ViewIndirect
     /// <summary>
     /// Sets how nearby surfaces darken the soft light from the sky in corners, creases and under
     /// things. <paramref name="radius"/> is how far, in metres, a point looks for surfaces that hide
-    /// the sky from it; <paramref name="strength"/>, from 0 to 1, is how dark they make it. The
+    /// the sky from it; <paramref name="strength"/>, from 0 to 4, is how dark they make it: the shade is multiplied
+    /// by it, so above 1 it is darker than the surfaces alone would make it. The
     /// defaults suit rooms and streets seen from head height. <paramref name="direct"/>, from 0 to 1, is how much of
     /// that darkening the light of suns and lights that cast shadows takes too: 0, the default, leaves it to their
-    /// shadows, and more draws the creases in full sunlight as well.
+    /// shadows, and more draws the creases in full sunlight as well. <paramref name="contrast"/>, from 0.25 to 4, is
+    /// the power the shade is raised to: 1, the default, leaves it, and less deepens faint shade more than deep shade,
+    /// for a drawn line where things meet.
     /// </summary>
-    public void AmbientOcclusion(float radius = OcclusionSettings.DefaultRadius, float strength = OcclusionSettings.DefaultStrength, float direct = 0f)
+    public void AmbientOcclusion(
+        float radius = OcclusionSettings.DefaultRadius, float strength = OcclusionSettings.DefaultStrength, float direct = 0f,
+        float contrast = 1f)
     {
         if (!(radius > 0f))
         {
             throw new ArgumentOutOfRangeException(nameof(radius), radius, "The ambient occlusion radius must be more than zero.");
         }
 
-        if (!(strength is >= 0f and <= 1f))
+        if (!(strength is >= 0f and <= OcclusionSettings.MaxStrength))
         {
-            throw new ArgumentOutOfRangeException(nameof(strength), strength, "The ambient occlusion strength must be from 0 to 1.");
+            throw new ArgumentOutOfRangeException(nameof(strength), strength, "The ambient occlusion strength must be from 0 to 4.");
         }
 
         if (!(direct is >= 0f and <= 1f))
@@ -58,7 +63,12 @@ public sealed class ViewIndirect
             throw new ArgumentOutOfRangeException(nameof(direct), direct, "The ambient occlusion direct share must be from 0 to 1.");
         }
 
-        Occlusion = new OcclusionSettings(radius, strength, direct);
+        if (!(contrast is >= OcclusionSettings.MinContrast and <= OcclusionSettings.MaxContrast))
+        {
+            throw new ArgumentOutOfRangeException(nameof(contrast), contrast, "The ambient occlusion contrast must be from 0.25 to 4.");
+        }
+
+        Occlusion = new OcclusionSettings(radius, strength, direct, contrast);
     }
 
     /// <summary>

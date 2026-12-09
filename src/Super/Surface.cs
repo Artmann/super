@@ -116,6 +116,13 @@ public enum SurfaceFeatures
     /// bakes still count it, so it is for what moves.
     /// </summary>
     NoShadows = 256,
+
+    /// <summary>
+    /// Takes no <see cref="ViewIndirect.AmbientOcclusion"/> from the surfaces round it, and still casts it on them.
+    /// Its own <see cref="Surface.Occlusion"/> map still counts. For a flat card, such as a sprite standing on the
+    /// ground, which the ground would shade all over.
+    /// </summary>
+    NoOcclusion = 512,
 }
 
 /// <summary>A fragment shader of the game's own for <see cref="Surface.Shader"/>, and what it reads.</summary>

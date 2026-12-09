@@ -52,6 +52,71 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // A wall whose material takes no occlusion reads by the corner as it does with occlusion off, and the floor it
+    // meets, which does take it, still darkens there.
+    [Fact]
+    public void A_material_that_takes_no_occlusion_is_not_darker_by_the_corner()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        var open = gpu.Renderer.Assets.CreateMaterial(
+            new Material { BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.8f, Flags = MaterialFlags.NoOcclusion });
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+            DrawItem[] openWall = [room[0] with { Material = open }, room[1]];
+
+            float unoccluded = LineBrightness(Capture(room, RenderEffects.AmbientOcclusion, OcclusionResolution.Full), BesideTheCorner);
+            float taking = LineBrightness(Capture(room, RenderEffects.None, OcclusionResolution.Full), BesideTheCorner);
+            float takingNone = LineBrightness(Capture(openWall, RenderEffects.None, OcclusionResolution.Full), BesideTheCorner);
+
+            Assert.True(taking < unoccluded * 0.93f, $"By the corner the wall reads {taking} with occlusion and {unoccluded} without.");
+            Assert.True(MathF.Abs(takingNone - unoccluded) < unoccluded * 0.03f,
+                $"By the corner a wall that takes no occlusion reads {takingNone}, and {unoccluded} with occlusion off.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(open);
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // The shade is multiplied by the strength and raised to the contrast, so a strength above 1 and a contrast below 1
+    // each deepen the corner, and neither touches the open wall, which has no shade to deepen.
+    [Theory]
+    [InlineData(2f, 1f)]
+    [InlineData(1f, 0.5f)]
+    public void A_strength_above_1_or_a_contrast_below_1_deepens_the_corner_and_leaves_the_open_wall(float strength, float contrast)
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+
+            byte[] plain = Capture(room, RenderEffects.None, OcclusionResolution.Full, strength: 1f);
+            byte[] deeper = Capture(room, RenderEffects.None, OcclusionResolution.Full, strength: strength, contrast: contrast);
+            byte[] without = Capture(room, RenderEffects.AmbientOcclusion, OcclusionResolution.Full);
+
+            float corner = LineBrightness(plain, BesideTheCorner);
+            float cornerDeeper = LineBrightness(deeper, BesideTheCorner);
+            float open = LineBrightness(deeper, OpenWall);
+            float openUnoccluded = LineBrightness(without, OpenWall);
+            Assert.True(cornerDeeper < corner * 0.93f,
+                $"By the corner the wall reads {cornerDeeper} at strength {strength} and contrast {contrast}, and {corner} at 1 and 1.");
+            Assert.True(MathF.Abs(open - openUnoccluded) < openUnoccluded * 0.03f,
+                $"The open wall reads {open} at strength {strength} and contrast {contrast}, and {openUnoccluded} without occlusion.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // Every pixel of a line beside the corner is the same distance from it, so each has the same occlusion. What is left
     // between neighbours is the grain of the few directions each pixel looks in, which the blur is there to average
     // away. A level corner shows what it does across the picture, and an upright one what it does down it.
@@ -433,9 +498,15 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     // Given a shadow radius, a sun shines nearly straight down too, its shadows reaching that far, or none at 0.
     private byte[] Capture(
         DrawItem[] draws, RenderEffects off, OcclusionResolution resolution, int frames = 1, bool carryOn = false, bool bounce = false,
-        float? sunShadowRadius = null, float? sunDirect = null, float sunShadowStrength = 1f)
+        float? sunShadowRadius = null, float? sunDirect = null, float sunShadowStrength = 1f, float? strength = null,
+        float contrast = 1f)
     {
         var view = gpu.View(DebugView.None);
+        view.ScreenSpace.Occlusion = view.ScreenSpace.Occlusion with
+        {
+            Strength = strength ?? view.ScreenSpace.Occlusion.Strength,
+            Contrast = contrast,
+        };
         // No anti-aliasing, so one frame is the whole picture, and no light probes, which shade a corner themselves.
         off |= RenderEffects.AntiAliasing | RenderEffects.LightProbes | (bounce ? RenderEffects.None : RenderEffects.ScreenBounce);
         view.Off = off;

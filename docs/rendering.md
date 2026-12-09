@@ -553,17 +553,26 @@ Ambient occlusion darkens corners, creases and the ground under things, where th
 world.Spawn(new AmbientOcclusion(Radius: 1.2f, Strength: 0.7f));
 ```
 
-Drawing by hand, `view.Indirect.AmbientOcclusion(radius, strength, direct)` sets it for one frame.
+Drawing by hand, `view.Indirect.AmbientOcclusion(radius, strength, direct, contrast)` sets it for one frame.
 
 `Radius` is how far, in metres, a point looks for surfaces round it, and must be above 0.
-`Strength`, from 0 to 1, is how dark they make it, and 0 turns it off.
+`Strength`, from 0 to 4, is how dark they make it, and 0 turns it off.
+The shade the surfaces cast is multiplied by it, so 1 is the shade as it would really fall, and more is darker than that, up to none of the light.
 The defaults, a radius of 0.6 and a strength of 0.9, suit rooms and streets seen from head height.
 A wider radius darkens whole alcoves and the space under a cart, but loses fine creases.
 `Direct`, from 0 to 1, is how much of that darkening the light of suns and lights with a shadow takes too, whether the shadow comes from a shadow map or a bake's shadow mask.
 At 0, the default, only their shadows block them, which is how light behaves.
 Raise it for a drawn look, where a wall's foot should stay dark in full sunlight, such as `new AmbientOcclusion(Radius: 0.3f, Strength: 1f, Direct: 0.5f)`.
+`Contrast`, from 0.25 to 4, is the power the shade is raised to, after the strength.
+At 1, the default, it changes nothing.
+Below 1 it deepens faint shade more than deep shade, which draws a firm line where things meet instead of a soft gradient: `new AmbientOcclusion(Radius: 0.2f, Strength: 1.5f, Direct: 0.5f, Contrast: 0.6f)`.
+Above 1 it thins faint shade and keeps the deepest creases.
+A [light limit](#light-limit) flattens bright light, and mild shade with it, so a scene lit above its limit needs a strength above 1 or a contrast below 1 for creases to show in daylight.
 A light without a shadow always takes all of it, since nothing else blocks it.
 A surface lit somewhere else with `lightSurfaceAt` takes the occlusion found at each of its own pixels.
+A surface with `Features = SurfaceFeatures.NoOcclusion` takes none of it, and still shades what stands beside it.
+Use it for a flat card, such as a sprite standing on the ground, which the ground would otherwise shade all over.
+Its own [occlusion map](#occlusion-maps) still counts.
 Reflections fade in the same corners, so a gap behind a barrel doesn't shine.
 It only knows what the camera sees.
 

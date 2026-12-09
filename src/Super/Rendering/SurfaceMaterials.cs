@@ -28,14 +28,32 @@ internal static class SurfaceMaterials
         | (surface.Shader is { CopiesSceneColor: false } ? MaterialFlags.NoSceneColorCopy : 0)
         | FeatureFlags(surface.Features);
 
-    private static MaterialFlags FeatureFlags(SurfaceFeatures features) =>
-        (features.HasFlag(SurfaceFeatures.WorldVariation) ? MaterialFlags.WorldVariation : 0)
-        | (features.HasFlag(SurfaceFeatures.Dithered) ? MaterialFlags.Dithered : 0)
-        | (features.HasFlag(SurfaceFeatures.Puddles) ? MaterialFlags.Puddles : 0)
-        | (features.HasFlag(SurfaceFeatures.Outline) ? MaterialFlags.Outline : 0)
-        | (features.HasFlag(SurfaceFeatures.NoDecals) ? MaterialFlags.NoDecals : 0)
-        | (features.HasFlag(SurfaceFeatures.ReflectionSource) ? MaterialFlags.ReflectionSource : 0)
-        | (features.HasFlag(SurfaceFeatures.NoLightShadows) ? MaterialFlags.NoLightShadows : 0)
-        | (features.HasFlag(SurfaceFeatures.OverheadSource) ? MaterialFlags.OverheadSource : 0)
-        | (features.HasFlag(SurfaceFeatures.NoShadows) ? MaterialFlags.NoShadows : 0);
+    // Each surface feature and the material flag it sets.
+    private static readonly (SurfaceFeatures Feature, MaterialFlags Flag)[] FeatureFlagPairs =
+    [
+        (SurfaceFeatures.WorldVariation, MaterialFlags.WorldVariation),
+        (SurfaceFeatures.Dithered, MaterialFlags.Dithered),
+        (SurfaceFeatures.Puddles, MaterialFlags.Puddles),
+        (SurfaceFeatures.Outline, MaterialFlags.Outline),
+        (SurfaceFeatures.NoDecals, MaterialFlags.NoDecals),
+        (SurfaceFeatures.ReflectionSource, MaterialFlags.ReflectionSource),
+        (SurfaceFeatures.NoLightShadows, MaterialFlags.NoLightShadows),
+        (SurfaceFeatures.OverheadSource, MaterialFlags.OverheadSource),
+        (SurfaceFeatures.NoShadows, MaterialFlags.NoShadows),
+        (SurfaceFeatures.NoOcclusion, MaterialFlags.NoOcclusion),
+    ];
+
+    private static MaterialFlags FeatureFlags(SurfaceFeatures features)
+    {
+        MaterialFlags flags = 0;
+        foreach (var (feature, flag) in FeatureFlagPairs)
+        {
+            if ((features & feature) != 0)
+            {
+                flags |= flag;
+            }
+        }
+
+        return flags;
+    }
 }

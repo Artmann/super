@@ -68,8 +68,53 @@ public class OcclusionTests
         Assert.Contains("direct", error.Message);
     }
 
-    [Theory, InlineData(0f, 1f), InlineData(-1f, 1f), InlineData(0.6f, 1.5f)]
-    public void Refuses_a_radius_that_is_not_above_zero_or_a_strength_outside_0_to_1(float radius, float strength)
+    [Theory, InlineData(0.6f, 0.6f), InlineData(9f, 4f), InlineData(0.1f, 0.25f), InlineData(float.NaN, 1f), InlineData(-1f, 0.25f)]
+    public void Packs_the_contrast_kept_within_a_quarter_to_4_and_1_for_no_number(float contrast, float packed) =>
+        Assert.Equal(packed, Occlusion.Contrast(new OcclusionSettings(Contrast: contrast)));
+
+    [Fact]
+    public void A_surface_that_takes_no_occlusion_sets_the_flag()
+    {
+        var flags = SurfaceMaterials.FlagsOf(new Surface { Features = SurfaceFeatures.NoOcclusion });
+
+        Assert.Equal(MaterialFlags.NoOcclusion, flags & MaterialFlags.NoOcclusion);
+        Assert.Equal(MaterialFlags.None, SurfaceMaterials.FlagsOf(new Surface()) & MaterialFlags.NoOcclusion);
+    }
+
+    [Fact]
+    public void The_frame_carries_the_shadows_strength_the_direct_share_and_the_contrast_to_the_shaders()
+    {
+        var frame = new FrameView();
+        frame.Shadows.Strength = 0.5f;
+        frame.ScreenSpace.Occlusion = new OcclusionSettings(Direct: 0.25f, Contrast: 0.6f);
+
+        Assert.Equal(new Vector4(0.5f, 0.25f, 0.6f, 0f), SunShadows.Settings(frame, RenderEffects.None));
+        Assert.Equal(new Vector4(0.5f, 0f, 0.6f, 0f), SunShadows.Settings(frame, RenderEffects.AmbientOcclusion));
+    }
+
+    [Fact]
+    public void A_frame_that_does_not_set_the_contrast_leaves_the_shade_as_it_is() =>
+        Assert.Equal(1f, Occlusion.Contrast(new View().Indirect.Occlusion));
+
+    [Fact]
+    public void Takes_a_strength_above_1_and_a_contrast()
+    {
+        var view = new View();
+
+        view.Indirect.AmbientOcclusion(0.3f, 2.5f, 0.4f, 0.6f);
+
+        Assert.Equal(new OcclusionSettings(0.3f, 2.5f, 0.4f, 0.6f), view.Indirect.Occlusion);
+    }
+
+    [Theory, InlineData(0.2f), InlineData(4.1f), InlineData(0f), InlineData(float.NaN)]
+    public void Refuses_a_contrast_outside_a_quarter_to_4(float contrast)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new View().Indirect.AmbientOcclusion(contrast: contrast));
+        Assert.Contains("contrast", error.Message);
+    }
+
+    [Theory, InlineData(0f, 1f), InlineData(-1f, 1f), InlineData(0.6f, 4.5f), InlineData(0.6f, -0.1f)]
+    public void Refuses_a_radius_that_is_not_above_zero_or_a_strength_outside_0_to_4(float radius, float strength)
     {
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => new View().Indirect.AmbientOcclusion(radius, strength));
         Assert.Contains(radius <= 0f ? "radius" : "strength", error.Message);
