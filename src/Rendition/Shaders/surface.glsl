@@ -28,7 +28,9 @@ layout(location = 3) out vec2 outMotion;   // see Passes/Motion.cs
 // Baked diffuse light over pi, alpha how much the bake lights it; see writeBaked. With alpha 0 it is how far from the
 // pixel the surface is lit; see lightSurfaceAt.
 layout(location = 4) out vec4 outBaked;
-layout(location = 5) out vec4 outShadowMask; // the baked shadow mask, 1 where nothing is masked
+// The baked shadow mask, 1 where nothing is masked. On a pixel that isn't lightmapped the lighting reads red and green
+// as the daylight it takes (takeDaylight), so anything written there by hand has to leave them 1.
+layout(location = 5) out vec4 outShadowMask;
 layout(location = 6) out float outReflectionSource;
 
 // False in the pipeline for materials without holes (PipelineDescription.Solid), which then never discard, so the GPU
@@ -564,7 +566,8 @@ vec2 surfaceDaylight = vec2(1.0);
 // of it, and `shadows` of the shade the suns' shadows lay on it, from 0 for none to 1. Call it before writeSurface.
 // Ground under an awning can take half the daylight and none of the shadows, and is then evenly dim instead of black
 // where the awning's shadow falls. The point and spot lights, the surface's own light, its glow and its reflections stay
-// whole, and the frame's fade of local lights counts the daylight that is left. A lightmapped surface takes all of both.
+// whole, and the frame's fade of local lights counts the daylight that is left. Where the scene has light probes the
+// soft light is theirs, and the share dims all of it. A lightmapped surface takes all of both.
 void takeDaylight(float share, float shadows) {
     surfaceDaylight = clamp(vec2(share, shadows), 0.0, 1.0);
 }
@@ -613,7 +616,8 @@ void writeBaked(vec3 normal) {
     float turned = (dot(normal, d) * 0.5 + 0.5) / max(LIGHTMAP_LEAST_SHARE, dot(vertexNormal, d) * 0.5 + 0.5);
     // A weight of 0 is not lightmapped, where the channels hold the lit offset and the daylight taken, and not light.
     float weight = chunk >= 0 ? chunkEdgeWeight(chunk) * chunkData.chunks[chunk].max.w : frame.bakedFade.x;
-    if (weight <= 0.0) {
+    // Not "weight <= 0": a weight that isn't a number is not lightmapped either.
+    if (!(weight > 0.0)) {
         writeUnbaked();
         return;
     }
@@ -650,7 +654,7 @@ void writeSurface(Surface surface) {
         outNormalRoughnessAo = vec4(octahedralEncode(surface.normal), 0.7, 1.0);
         outEmissiveClearcoat = vec4(color * GHOST_GLOW, 0.0);
         outBaked = vec4(0.0);
-        outShadowMask = vec4(1.0);
+        outShadowMask = vec4(1.0); // a ghost takes all of the daylight
         return;
     }
 

@@ -72,7 +72,8 @@ void main() {
 
     // Light counted as the lighting pass counts it: in times the base colour a white light straight on shows.
     vec3 suns = vec3(0.0);
-    for (int i = 0; i < frame.lightCount; i++) {
+    int sunCount = daylightTaken.x > 0.0 ? frame.lightCount : 0;
+    for (int i = 0; i < sunCount; i++) {
         vec3 l = frame.lights[i].direction.xyz;
         float facing = dot(normal, l);
         if (facing <= 0.0) {

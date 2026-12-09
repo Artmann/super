@@ -944,7 +944,9 @@ void main() {
     // Subsurface materials keep the diffuse light of every light apart, for the blur.
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
         foliage ? translucency : 0.0);
-    for (int i = 0; i < frame.lightCount; i++) {
+    // A pixel that takes none of the suns' light works none of them out, shadows and all.
+    int sunCount = daylightTaken.x > 0.0 ? frame.lightCount : 0;
+    for (int i = 0; i < sunCount; i++) {
         vec3 l = frame.lights[i].direction.xyz;
         vec3 diffuseLit;
         vec3 specularLit;

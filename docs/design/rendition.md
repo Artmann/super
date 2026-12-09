@@ -523,11 +523,13 @@ With both off no sum is kept and the colour is added up exactly as before.
 Where the fade is complete the local lights' loop is skipped.
 
 A surface shader's `lightSurfaceAt(position)` writes the offset to that place into the baked target's rgb, which is free on a pixel that isn't lightmapped.
-Its `takeDaylight(share, shadows)` writes the two into the mask target's red and green, free on the same pixels, and `daylightTakenOf` in `light_data.glsl` reads them back as 1 for a lightmapped pixel.
-`lighting.frag` scales the suns' light and the soft light by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
 `lighting.frag` adds it to the pixel's position for the suns' and the local lights' falloff and shadows only; everything else reads the pixel's own position.
 The shadow filters turn by noise, so pixels lit at one place take their noise from that place (`sharedShadowNoise`) and get one shadow between them.
 That noise holds still from frame to frame: the pixels of a block change together, which anti-aliasing can't average, so moving noise would make the block flicker.
+
+A surface shader's `takeDaylight(share, shadows)` writes the two into the mask target's red and green, free on such a pixel as well, and `daylightTakenOf` in `light_data.glsl` reads them back as 1 for a lightmapped pixel.
+`lighting.frag` scales the suns' light and the soft light, the probes' as well as the sky's, by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
+The mirror's and the probes' captures light with shaders of their own and don't read it.
 
 A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 `MaterialFlags.NoShadows` is dropped from the tiles the same way, and from each of the sun's cascades as its draws are picked (`ShadowCasters.Keep`), so the cascades' triangle count leaves it out.

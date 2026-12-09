@@ -2893,18 +2893,26 @@ The frame's light limit leaves it alone, and where the view fades its point and 
 A lightmapped surface doesn't fade it.
 
 `takeDaylight(share, shadows)`, called before `writeSurface`, says how much of the daylight the pixel takes, each from 0 to 1.
-`share` scales the suns' light and the sky's soft light on it.
-`shadows` scales the shade the suns' shadows lay on it, so 0 lights it as if nothing stood between it and the suns.
+`share` scales the suns' light and the soft light on it.
+`shadows` scales the shade the suns' shadow maps and contact shadows lay on it, so at 0 nothing drawn shadows it from the suns.
+Clouds' shadows are part of the sunlight and still fall.
 Ground under an awning that should be evenly dim, and not black where the awning's shadow falls, takes a share of the light and none of the shadows:
 
 ```glsl
 takeDaylight(0.4, 0.0);   // under an awning: dim all over
 ```
 
-The point and spot lights, light from `lightSurfaceBy`, glow, reflections and ambient occlusion stay whole.
+The point and spot lights, light from `lightSurfaceBy`, glow, reflections, ambient occlusion and the screen's bounce light stay whole.
 Where the view fades its point and spot lights in daylight (`FadeInDaylight`), the fade counts the daylight the pixel is left with, so lights show under the awning at noon.
 The frame's capture from above takes the same share of the suns.
-Each is kept in 256 steps, and a lightmapped surface takes all of both.
+Each is kept in 256 steps.
+
+What it doesn't reach:
+
+- The soft light is the sky's only where the scene has no light probes. Where it has them, live or baked, the soft light is what they hold, the bounce of point and spot lights and a bake's Baked lights included, and `share` dims all of it.
+- A lightmapped surface takes all of both. One whose lightmap fades in steps from its share to all of the daylight on the first frame the lightmap counts.
+- Planar reflections and the captures of reflection probes and light probes show the surface in all of the daylight, with the suns' shadows.
+- A decal keeps the share of the surface under it, and a transparent shader has no `takeDaylight`.
 
 A cooked normal map holds only red and green, so its blue is 0.
 Always use `normalFrom(texel)` rather than `texel.xyz * 2.0 - 1.0`, which gives normals pointing into the surface and leaves it dark.
