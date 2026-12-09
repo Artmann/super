@@ -2914,6 +2914,7 @@ What it doesn't reach:
 - A lightmapped surface takes all of both. One whose lightmap fades in steps from its share to all of the daylight on the first frame the lightmap counts.
 - Planar reflections and the captures of reflection probes and light probes show the surface in all of the daylight, with the suns' shadows.
 - A decal keeps the share of the surface under it, and a transparent shader has no `takeDaylight`.
+- The share is the surface's own. Grass the engine draws on it, and particles and fog over it, take all of the daylight.
 
 `takeSunlight(share)`, called before `writeSurface`, scales the suns' light on the pixel alone, from 0 for none to 1 for all of it, and leaves the soft light whole.
 It is for shade that nothing in the shadow maps casts, such as a cloud drifting over the ground that the shader reads from a picture:

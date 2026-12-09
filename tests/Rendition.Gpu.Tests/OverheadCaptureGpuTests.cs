@@ -56,6 +56,37 @@ public sealed class OverheadCaptureGpuTests : IDisposable
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    // A surface shader's takeSunlight and takeDaylight; see SurfaceDaylightGpuTests.
+    [Theory]
+    [InlineData("takeSunlight(0.5);")]
+    [InlineData("takeDaylight(0.5, 1.0);")]
+    public void A_surface_that_takes_half_of_the_sun_shows_half_as_bright(string line)
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        string root = Path.Combine(Path.GetTempPath(), "rendition-overhead-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var shader = gpu.Renderer.Assets.CreateSurfaceShader(
+                File.ReadAllBytes(TestShaders.Compile(root, "half_sun.frag", TestShaders.SurfaceText(line))), "half_sun.frag");
+            var painted = gpu.Renderer.Assets.CreateMaterial(new Material
+            {
+                BaseColor = new Vector4(Paint, 1f), Roughness = 0.8f, Flags = MaterialFlags.OverheadSource,
+                Custom = new CustomSurface { Shader = shader },
+            });
+            var seen = Capture(gpu, Scene(gpu, painted, roof: null), [new DirectionalLight { Direction = Vector3.UnitY, Radiance = new Vector3(MathF.PI) }], []);
+
+            AssertNear(new Vector4(Paint * 0.5f, 1f), seen[4 * Size + 4], "the floor in half the sun");
+            Assert.Equal(0, gpu.ValidationErrors);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public void A_surface_that_is_not_marked_is_left_out_and_nothing_drawn_reads_zero()
     {
