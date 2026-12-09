@@ -27,6 +27,12 @@ internal sealed class UploadedItems
     private IContentFiles? _files;
     private TextureOnGpu? _clear;
 
+    /// <summary>
+    /// The surface shaders cooked models name, by name, which <see cref="ItemUploads"/> makes. They are apart from the
+    /// ones named through <see cref="Content.Shader"/>, so a shader used both ways has one of each.
+    /// </summary>
+    public Dictionary<string, SurfaceShaderHandle> ModelShaders { get; } = [];
+
     /// <summary>Makes the built-in shapes, drawn with <paramref name="material"/>, and the cube, item 0.</summary>
     public UploadedItems(Renderer renderer, MaterialHandle material, Func<object, Content, ItemOnGpu> upload)
     {

@@ -240,7 +240,7 @@ internal sealed class FrameDrawer
         FrameCameras.Advance(frame, view, draws, camera);
         _parts.FrameStages.HeldPicture.Take(view.Picture.Transition);
         var (cameraCount, shadowCount) = _picker.Select(view, camera.ViewProjection, draws, castsShadow);
-        int tileDrawCount = _picker.SelectTiles(draws);
+        int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
         var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;
         int placedCount = placed?.Plan(placedDraws) ?? 0;

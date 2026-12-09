@@ -379,6 +379,8 @@ The build compiles it three times (plain, channels, shadow), and `SurfaceVertexC
 The G-buffer pass makes its pipelines with them, and the shadow pass numbers its casters' pipelines as the G-buffer numbers shaders, repeating the standard pair for shaders without a vertex part.
 It only picks by number for materials that move (`MaterialFacts.Moves`), since glass numbers its shaders in another table.
 A moving material is left out of depth-first drawing, whose depth pipelines are shared, and its casters redraw their shadow tiles every frame.
+A frame can hold a shader still (`FrameShaderInputs.Still`, from `ViewShaderInputs.Still`): `MovingShaders` then counts its materials as not moving, so `ShadowTileCache` hashes their casters and keeps their tiles.
+The tile is drawn with the vertex part as before, once when the shader stops, since a tile with a moving caster is never remembered.
 The bindless set is visible to the vertex stage so the function can read its material.
 The shadow variant's vertex attributes are read from its SPIR-V, as the compiler drops the ones the function leaves unused.
 `src/Rendition.Sample/Shaders/wave.surface.vert` is a working example, shown by `--wave 0.25`.

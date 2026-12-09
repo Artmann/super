@@ -11,7 +11,8 @@ internal abstract record ItemOnGpu;
 /// </summary>
 internal sealed record ModelOnGpu(DrawItem[] Parts, MaterialHandle? Material, TextureHandle? OwnedTexture, int JointCount = 0) : ItemOnGpu;
 
-internal sealed record ShaderOnGpu(SurfaceShaderHandle Handle) : ItemOnGpu;
+/// <summary>A surface shader named through <see cref="Content.Shader"/>, with the name it was given.</summary>
+internal sealed record ShaderOnGpu(SurfaceShaderHandle Handle, string Name) : ItemOnGpu;
 
 internal sealed record TextureOnGpu(TextureHandle Handle) : ItemOnGpu;
 

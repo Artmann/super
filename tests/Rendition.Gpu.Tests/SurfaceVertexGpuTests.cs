@@ -178,6 +178,60 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
         }
     }
 
+    // A shader with a vertex part has its casters' tiles drawn every frame, unless the frame holds it still.
+    [Fact]
+    public void A_shadow_tile_is_kept_while_its_caster_s_vertex_part_is_held_still()
+    {
+        int errors = gpu.ValidationErrors;
+        var shader = Shader(withChannels: false);
+        var (spots, draws) = ShadowScene(gpu, shader, out var move);
+        SurfaceShaderHandle[] still = [shader];
+        (int Drawn, int Kept) Frame(bool held)
+        {
+            var view = Lit(gpu, spots);
+            view.Extras.ShaderInputs = new FrameShaderInputs([], []) { Still = held ? still : [] };
+            gpu.Renderer.Render(view, draws);
+            return gpu.Renderer.Stats.ShadowTiles;
+        }
+
+        gpu.Renderer.Settings.MeasureGpu = true;
+        try
+        {
+            Frame(held: false);
+            var moving = Frame(held: false);
+            var stopping = Frame(held: true);
+            var resting = Frame(held: true);
+            var again = Frame(held: false);
+
+            Assert.Equal((1, 0), moving);
+            Assert.Equal((1, 0), stopping);
+            Assert.Equal((0, 1), resting);
+            Assert.Equal((1, 0), again);
+        }
+        finally
+        {
+            gpu.Renderer.Settings.MeasureGpu = false;
+        }
+
+        // The tile drawn when the shader stopped holds the vertices as they were then: the shadow still falls where
+        // the cube stands, and leaves with it once the shader moves again.
+        Vector3 Shade(bool held)
+        {
+            var view = Lit(gpu, spots);
+            view.Extras.ShaderInputs = new FrameShaderInputs([], []) { Still = held ? still : [] };
+            var pixels = TestSky.Capture(gpu, view, draws, 3, out int width);
+            return TestPixels.Around(pixels, width, 0.36f, 0.58f);
+        }
+
+        var shaded = Shade(held: true);
+        move(new Vector3(0f, 3f, 0f));
+        var cleared = Shade(held: false);
+
+        Assert.True(TestPixels.Brightness(cleared) - TestPixels.Brightness(shaded) > 10f,
+            $"The shadow should leave with the cube: {cleared} after, {shaded} before.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     private static FrameView Lit(GpuFixture on, LocalLight[] spots)
     {
         var view = on.View(DebugView.None);

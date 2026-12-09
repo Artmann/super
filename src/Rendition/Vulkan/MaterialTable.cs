@@ -45,7 +45,6 @@ internal sealed unsafe class MaterialTable
         _defaults = defaults;
         SwayOf = material => _facts[material.Index].Wind;
         FadeOf = material => _facts[material.Index].Fade;
-        MovesOf = material => _facts[material.Index].Moves;
     }
 
     /// <summary>The bytes every material takes on the GPU.</summary>
@@ -56,9 +55,6 @@ internal sealed unsafe class MaterialTable
 
     /// <summary>How far each material sways in the wind, as a lookup that passes and culling hold on to, made once.</summary>
     public Func<MaterialHandle, float> SwayOf { get; }
-
-    /// <summary>Whether each material's shader moves vertices, as a lookup made once.</summary>
-    public Func<MaterialHandle, bool> MovesOf { get; }
 
     /// <summary>How each material fades out with distance, null when it never does, as a lookup made once.</summary>
     public Func<MaterialHandle, DistanceFade?> FadeOf { get; }

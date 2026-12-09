@@ -2923,6 +2923,20 @@ vec3 vertexOffset(SurfaceVertex vertex) {
 The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
 Shadows move with the surface, and motion vectors follow it.
 
+The engine can't tell when a vertex part stops moving, so a point or spot light draws the shadows of such surfaces again every frame, where it keeps the shadows of surfaces that stand still.
+For a vertex part that moves only now and then, such as jelly that wobbles when it is poked, say when it rests:
+
+```csharp
+if (!wobbling)
+{
+    view.Effects.ShaderInputs.Still(content.Shader("pulse"));
+}
+```
+
+Call it each frame the vertices are where they were last frame, and leave it out while they move.
+The shadows are drawn once more on the first frame it is called and then kept; from the first frame it is left out, they follow the surface again.
+While a shader is held still, a change to what its vertex part reads, such as a parameter, doesn't reach those shadows.
+
 | In `SurfaceVertex` | |
 | --- | --- |
 | `position` | Where the vertex is in the world, after its skin, its copy's placing and the wind |

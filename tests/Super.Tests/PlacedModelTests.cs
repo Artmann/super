@@ -57,6 +57,19 @@ public sealed class PlacedModelTests
     }
 
     [Fact]
+    public void A_shader_held_still_is_held_for_one_frame()
+    {
+        var view = new View();
+        view.Begin(0f);
+        view.Effects.ShaderInputs.Still(new ShaderRef(3));
+        Assert.Equal([new ShaderRef(3)], view.Effects.ShaderInputs.StillShaders.ToArray());
+
+        view.Begin(0.1f);
+
+        Assert.Equal(0, view.Effects.ShaderInputs.StillShaders.Length);
+    }
+
+    [Fact]
     public void At_most_64_placed_models_fit_in_a_frame()
     {
         var inputs = new View().Effects.ShaderInputs;

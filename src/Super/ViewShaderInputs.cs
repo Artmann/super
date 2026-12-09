@@ -23,6 +23,10 @@ public sealed class ViewShaderInputs
 
     internal ViewPlacedModels PlacedModels { get; } = new();
 
+    private readonly List<ShaderRef> _still = [];
+
+    internal ReadOnlySpan<ShaderRef> StillShaders => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_still);
+
     internal ReadOnlySpan<Vector4> Values => _values;
     internal ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> Textures => _textures;
 
@@ -124,6 +128,17 @@ public sealed class ViewShaderInputs
     }
 
     /// <summary>
+    /// Says that this frame the vertex part of <paramref name="shader"/> holds still: it puts every vertex where it did
+    /// last frame. Point and spot lights then keep the shadows of its surfaces from frame to frame, as they do for
+    /// surfaces that don't move, where a shader with a vertex part otherwise has those shadows drawn again every frame.
+    /// For a vertex part that moves only now and then, such as jelly that wobbles when it is poked: call this each frame
+    /// nothing moves, and leave it out while something does. The shadows are drawn once more on the first frame it is
+    /// called, and follow the vertices again from the first frame it isn't. While held still, a change to what the
+    /// vertex part reads, such as a parameter, doesn't reach the shadows.
+    /// </summary>
+    public void Still(ShaderRef shader) => _still.Add(shader);
+
+    /// <summary>
     /// Copies a readable buffer back to the CPU after this frame's dispatches, for <see cref="ShaderBuffer.TryRead"/> a
     /// few frames later. While an earlier copy is still on its way, the frame doesn't copy it again.
     /// </summary>
@@ -158,5 +173,6 @@ public sealed class ViewShaderInputs
         Uses.Clear();
         Named.Clear();
         PlacedModels.Clear();
+        _still.Clear();
     }
 }

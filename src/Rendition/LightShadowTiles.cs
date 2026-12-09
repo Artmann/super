@@ -19,7 +19,7 @@ internal sealed class LightShadowTiles(
     private readonly ShadowPass.TileDraws[] _ranges = new ShadowPass.TileDraws[LocalLights.MaxTiles];
     private readonly ShadowTileCache _cache = new();
     private readonly Func<MaterialHandle, int> _shapeOf = material => casters.Materials[material].ShadowShape;
-    private readonly Func<MaterialHandle, bool> _movesOf = casters.Materials.MovesOf;
+    private readonly MovingShaders _moving = new(material => casters.Materials[material]);
     private DrawItem[] _draws = [];
     private int _drawCount;
     private int _tileCount;
@@ -33,12 +33,16 @@ internal sealed class LightShadowTiles(
     /// <summary>
     /// Picks what each tile can see, one tile after another, and returns how many draws there are in all. A tile the
     /// atlas still holds as it would be drawn is left out, with no draws. <paramref name="measured"/> is of
-    /// <paramref name="draws"/>.
+    /// <paramref name="draws"/>. <paramref name="still"/> are the shaders whose vertex parts the frame holds still
+    /// (<see cref="FrameShaderInputs.Still"/>), whose casters keep their tiles as casters that don't move do.
     /// </summary>
-    public int Select(ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale)
+    public int Select(
+        ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale,
+        ReadOnlySpan<SurfaceShaderHandle> still = default)
     {
         int total = 0;
         int drawn = 0;
+        _moving.Hold(still);
         _cache.Begin(casters.World.Version);
         for (int tile = 0; tile < tiles.Length; tile++)
         {
@@ -53,7 +57,7 @@ internal sealed class LightShadowTiles(
             int count = ShadowCasters.Keep(
                 _draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))), casters.Materials,
                 MaterialFlags.NoLightShadows | MaterialFlags.NoShadows);
-            bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf, _movesOf);
+            bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf, _moving.Moves);
             _ranges[tile] = new ShadowPass.TileDraws(total, redraw ? count : 0, redraw);
             total += _ranges[tile].Count;
             drawn += redraw ? 1 : 0;

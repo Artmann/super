@@ -69,10 +69,12 @@ internal sealed unsafe class LocalLightShadows
 
     /// <summary>
     /// Picks what each shadow tile of the atlas can see, one after another, and returns how many draws there are in
-    /// all. A tile the atlas still holds as it would be drawn gets none.
+    /// all. A tile the atlas still holds as it would be drawn gets none. <paramref name="still"/> are the shaders whose
+    /// vertex parts the frame holds still.
     /// </summary>
-    public int Select(ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale) =>
-        Tiles.Select(_lights.Tiles, draws, measured, meshDetailScale);
+    public int Select(
+        ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale, ReadOnlySpan<SurfaceShaderHandle> still = default) =>
+        Tiles.Select(_lights.Tiles, draws, measured, meshDetailScale, still);
 
     /// <summary>Draws the shadow tiles of the point and spot lights that need it into the atlas.</summary>
     public void RecordTiles(CommandList list, BindGroupId frameSet, InstanceBuffer instances) =>

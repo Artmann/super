@@ -123,12 +123,12 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     /// <summary>
     /// Picks what each point and spot light's shadow tile draws, after <see cref="Select"/>, and returns how many draws
     /// there are in all. While the GPU is measured, the tiles' triangles join the shadows' and the tiles drawn and kept
-    /// are counted.
+    /// are counted. <paramref name="still"/> are the shaders whose vertex parts the frame holds still.
     /// </summary>
-    public int SelectTiles(ReadOnlySpan<DrawItem> draws)
+    public int SelectTiles(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<SurfaceShaderHandle> still = default)
     {
         var (shadows, settings) = (parts.SceneLighting.LocalLightShadows, parts.SceneStores.Settings);
-        int count = shadows.Select(draws, _balls, settings.MeshDetailScale);
+        int count = shadows.Select(draws, _balls, settings.MeshDetailScale, still);
         if (settings.MeasureGpu)
         {
             stats.DrawnTriangles = (stats.DrawnTriangles.Camera, stats.DrawnTriangles.Shadows + DrawSelection.Triangles(shadows.Tiles.Drawn));
