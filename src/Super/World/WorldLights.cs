@@ -89,7 +89,7 @@ internal static class WorldLights
 
         if (Newest<AmbientOcclusion>(world) is { } occlusion)
         {
-            view.Indirect.AmbientOcclusion(occlusion.Radius, occlusion.Strength, occlusion.Direct);
+            view.Indirect.AmbientOcclusion(occlusion.Radius, occlusion.Strength, occlusion.Direct, occlusion.Contrast);
         }
 
         if (Newest<ScreenBounce>(world) is { } bounce)

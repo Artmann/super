@@ -23,4 +23,11 @@ internal static class Occlusion
     /// </summary>
     public static float Direct(in OcclusionSettings occlusion, RenderEffects off) =>
         off.HasFlag(RenderEffects.AmbientOcclusion) || float.IsNaN(occlusion.Direct) ? 0f : Math.Clamp(occlusion.Direct, 0f, 1f);
+
+    /// <summary>
+    /// The power the shade is raised to, for the frame block's shadowSettings.z, kept within what the settings allow.
+    /// 1, which leaves the shade as it is, for a value that isn't a number.
+    /// </summary>
+    public static float Contrast(in OcclusionSettings occlusion) =>
+        float.IsNaN(occlusion.Contrast) ? 1f : Math.Clamp(occlusion.Contrast, OcclusionSettings.MinContrast, OcclusionSettings.MaxContrast);
 }

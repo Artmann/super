@@ -747,10 +747,11 @@ void main() {
     float screenAo = screenOcclusion.w;
     // Puddle water lies open under the sky. The occlusion pass only saw the hollow beneath it.
     bool water = normalRoughnessAo.w > 0.5 * (1.0 + WATER_SIDE);
-    if (water) {
+    // A surface that takes none of it, such as a flat card the ground it stands on would shade all over.
+    if (water || openSide(normalRoughnessAo.w)) {
         screenAo = 1.0;
     }
-    float ao = min(normalRoughnessAo.w, 1.0) * screenAo;
+    float ao = sideOcclusion(normalRoughnessAo.w) * screenAo;
     // What the screen's occlusion leaves of the light from a sun or a light whose shadow says what blocks it, from a
     // shadow map or the baked shadow mask: by default all of it. It is the pixel's own, as the soft light's is, for a
     // surface lit somewhere else too.
@@ -878,7 +879,7 @@ void main() {
     // its bands alone.
     vec3 softNormal = toon ? vec3(0.0, 1.0, 0.0) : bentNormal;
     if (lightmapped) {
-        diffuseAo = min(normalRoughnessAo.w, 1.0) * mix(1.0, screenAo, LIGHTMAP_OCCLUSION);
+        diffuseAo = sideOcclusion(normalRoughnessAo.w) * mix(1.0, screenAo, LIGHTMAP_OCCLUSION);
         softDiffuse = baked.rgb;
         if (bakedWeight < 1.0) {
             diffuseAo = mix(ao, diffuseAo, bakedWeight);

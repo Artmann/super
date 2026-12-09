@@ -26,7 +26,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 shadowRadii;        // The radius each cascade covers, in metres.
     vec4 shadowFade;         // x, y: distance where shadows start fading and are gone; z: the hand-over band; w: contact shadow length in metres, 0 for none
     vec4 shadowDepthScales;  // depth units per unit across each cascade's map, below 1 when it reaches further sunward
-    vec4 shadowSettings;     // x: sun shadow strength; y: how much of the ambient occlusion lights that cast shadows take, 0 to 1
+    vec4 shadowSettings;     // x: sun shadow strength; y: how much of the ambient occlusion lights that cast shadows take, 0 to 1; z: the ambient occlusion's contrast
     vec4 clusters;           // x, y: nearest and furthest depth a local light reaches; z: 1 for even slices
     vec4 screen;             // xy: the render targets' size in pixels
     vec4 occlusion;          // x: how far ambient occlusion looks, in metres; y: its strength, 0 to 1; z: the screen bounce's strength, 0 when off; w: how far it looks, in metres
@@ -133,6 +133,21 @@ const int OFF_FADES = 1 << 29;
 // WATER_SIDE instead, so the lighting knows to shade it at the water's surface, not on the
 // ground under it, which is all the depth buffer holds.
 const float WATER_SIDE = 2.0;
+
+// A surface that takes no ambient occlusion from the screen (MATERIAL_NO_OCCLUSION) writes its own occlusion there
+// moved up past 1: OPEN_SIDE for none of the soft light to OPEN_SIDE + OPEN_SPAN for all of it.
+const float OPEN_SIDE = 1.125;
+const float OPEN_SPAN = 0.25;
+
+// Whether the normal target's alpha marks a surface that takes no ambient occlusion from the screen.
+bool openSide(float side) {
+    return side > 0.5 * (1.0 + OPEN_SIDE) && side < 0.5 * (1.0 + WATER_SIDE);
+}
+
+// The surface's own occlusion from the normal target's alpha, 1 for water.
+float sideOcclusion(float side) {
+    return openSide(side) ? clamp((side - OPEN_SIDE) / OPEN_SPAN, 0.0, 1.0) : min(side, 1.0);
+}
 
 // How much light puddle water reflects straight on: 2%, for water's refractive index of 1.33.
 // Must match Puddles.WaterF0 in Passes/Puddles.cs.

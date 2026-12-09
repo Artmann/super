@@ -111,20 +111,26 @@ public struct ShadowSettings
 
 /// <summary>
 /// How nearby surfaces hide the soft light from the sky. <see cref="Radius"/> is how far, in
-/// metres, a point looks for them; <see cref="Strength"/>, from 0 to 1, is how dark they make it.
+/// metres, a point looks for them; <see cref="Strength"/>, from 0 to <see cref="MaxStrength"/>, is how dark they make
+/// it: the shade they cast is multiplied by it, so above 1 it is darker than the surfaces alone would make it.
 /// <see cref="Direct"/>, from 0 to 1, is how much of that darkening the light of suns and lights that cast shadows
-/// takes too.
+/// takes too. <see cref="Contrast"/>, from <see cref="MinContrast"/> to <see cref="MaxContrast"/>, is the power the
+/// shade is raised to: 1 leaves it, less deepens faint shade more than deep shade, and more thins it.
 /// </summary>
 public readonly record struct OcclusionSettings(
     float Radius = OcclusionSettings.DefaultRadius,
     float Strength = OcclusionSettings.DefaultStrength,
-    float Direct = 0f)
+    float Direct = 0f,
+    float Contrast = 1f)
 {
     public const float DefaultRadius = 0.6f;
     public const float DefaultStrength = 0.9f;
+    public const float MaxStrength = 4f;
+    public const float MinContrast = 0.25f;
+    public const float MaxContrast = 4f;
 
     /// <summary>The defaults, which suit rooms and streets seen from head height.</summary>
-    public OcclusionSettings() : this(DefaultRadius, DefaultStrength, 0f)
+    public OcclusionSettings() : this(DefaultRadius, DefaultStrength, 0f, 1f)
     {
     }
 }

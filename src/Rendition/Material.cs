@@ -87,6 +87,12 @@ public enum MaterialFlags
     /// traced light probes and bakes, which don't read the flag.
     /// </summary>
     NoShadows = 16384,
+
+    /// <summary>
+    /// Takes no ambient occlusion from the surfaces round it, and still casts it on them. Its own occlusion map
+    /// still counts. For a flat card, such as a sprite standing on the ground, which the ground would shade all over.
+    /// </summary>
+    NoOcclusion = 32768,
 }
 
 /// <summary>

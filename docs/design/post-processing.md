@@ -110,7 +110,11 @@ With the average over time running, a frame takes only some of the 8: 2 at `Full
 The average gathers the rest, as it does the slices.
 The frame that starts the history (`HistoryReady` false) takes all 8, since it has nothing to gather them in.
 A pixel whose history is dropped later, such as ground a figure has just walked off, has only that frame's taps until the average fills again.
-`strength` mixes the visibility towards 1.
+The visible arcs are taken as a share of what the same slices would let through with nothing in the way, `cos(n) + n sin(n)` each for a normal at angle `n` in the slice, so open ground reads 1 on every frame whichever way its slices turned: a slice the normal leans along lets through more than 1 and one across it less, and two of them average to 1 only over many frames.
+Each step reads the depth at its pixel's centre and stands there: read between centres, a slope seen at a slant comes out off its own plane, and flat ground shades itself by a few percent.
+The shade, 1 less the visibility, is multiplied by `strength`, kept at 1 at most, and raised to the contrast from `frame.shadowSettings.z` (`Occlusion.Contrast`, 0.25 to 4, and 1 where the block holds 0).
+At a strength up to 1 and a contrast of 1 that is the visibility mixed towards 1 by the strength.
+The overhead term follows the surface's slope across the shadow map, worked out from two directions along the surface carried through the map's matrix: the map scales its depth and its width apart, so the normal itself can't be carried through.
 
 Lighting reads the environment's irradiance along the bent normal, mixed towards the surface's own normal as far as the point is visible.
 So open surfaces keep their normal map detail, which the blurred bent normal has lost.
@@ -157,6 +161,9 @@ It isn't added on toon or water pixels.
 `lighting.frag` turns it into `directAo`, `mix(1, screenAo, share)`, which multiplies the light of a sun or local light with a shadow map, and the baked mask's part of a lightmapped pixel's light.
 A sun's takes it after the shadows' strength, which lightens the shade of the shadow map and of the baked mask and not the occlusion.
 A light with neither takes `screenAo` whole.
+A material with `MaterialFlags.NoOcclusion` writes its own occlusion in the normal target's alpha moved up past 1, from `OPEN_SIDE` to `OPEN_SIDE + OPEN_SPAN` (`waterSide` in `surface.glsl`), below puddle water's `WATER_SIDE`.
+The lighting reads that as `screenAo` 1 (`openSide`) and takes the occlusion back out with `sideOcclusion`, both in `common.glsl`.
+The occlusion pass doesn't read the mark, so such a surface still shades its neighbours.
 The local lights' daylight fade sums the suns without any occlusion, and the light limit sums them with it.
 Both shaders skip the bounce on 0.
 The frame flags have no bit left, so the switch travels this way.

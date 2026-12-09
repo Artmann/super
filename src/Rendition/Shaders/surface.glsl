@@ -204,9 +204,15 @@ void applyPuddles(inout Surface surface, vec3 worldPos, float height, float heig
 float surfaceOcclusion = 1.0;
 
 // What to write in the normal target's alpha: WATER_SIDE for the front of puddle water, the occlusion for the rest.
-// Water lies open over the hollows, so it has none.
-float waterSide() {
-    return puddleWater >= 0.5 ? WATER_SIDE : clamp(surfaceOcclusion, 0.0, 1.0);
+// Water lies open over the hollows, so it has none. A material that takes no occlusion from the screen writes its own
+// from OPEN_SIDE up, which tells the lighting so.
+float waterSide(uint flags) {
+    if (puddleWater >= 0.5) {
+        return WATER_SIDE;
+    }
+
+    float occlusion = clamp(surfaceOcclusion, 0.0, 1.0);
+    return (flags & MATERIAL_NO_OCCLUSION) != 0u ? OPEN_SIDE + OPEN_SPAN * occlusion : occlusion;
 }
 
 // Whether this pixel's material gets wet and the frame has puddles to wet it.
@@ -659,7 +665,7 @@ void writeSurface(Surface surface) {
         }
 
         outBaseColorMetallic = vec4(plain.baseColor, plain.metallic);
-        outNormalRoughnessAo = vec4(octahedralEncode(plain.normal), plain.roughness, waterSide());
+        outNormalRoughnessAo = vec4(octahedralEncode(plain.normal), plain.roughness, waterSide(material.flags));
         outEmissiveClearcoat = vec4(surface.emissive, foliage ? foliageChannel(material.transmission) : 0.0);
         writeBaked(plain.normal);
         return;
@@ -672,7 +678,7 @@ void writeSurface(Surface surface) {
         channel = SUBSURFACE_MARK + float(draw.material);
     }
     outBaseColorMetallic = vec4(surface.baseColor * draw.tint.rgb, surface.metallic);
-    outNormalRoughnessAo = vec4(octahedralEncode(surface.normal), surface.roughness, waterSide());
+    outNormalRoughnessAo = vec4(octahedralEncode(surface.normal), surface.roughness, waterSide(material.flags));
     outEmissiveClearcoat = vec4(surface.emissive, channel);
     writeBaked(surface.normal);
 }

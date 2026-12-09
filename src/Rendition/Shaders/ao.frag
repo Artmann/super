@@ -80,9 +80,12 @@ float overheadOcclusion(vec3 position, vec3 n, float rotation, float turn) {
     }
 
     // The light rarely looks straight down, so a surface's depth changes across the map.
-    // Following its slope stops a flat floor from counting as its own blocker.
-    vec3 facing = mat3(frame.shadowMatrices[0]) * n;
-    vec2 slope = -facing.xy * 0.5 / (sign(facing.z) * max(abs(facing.z), 0.02));
+    // Following its slope stops a flat floor from counting as its own blocker. The slope comes from two directions
+    // along the surface: the map scales its depth and its width apart, so a normal can't be carried through its matrix.
+    vec3 tangent = normalize(cross(n, abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    mat3 toMap = mat3(frame.shadowMatrices[0]);
+    vec3 facing = normalize(cross(toMap * tangent, toMap * cross(n, tangent)));
+    vec2 slope = -facing.xy * 2.0 / (sign(facing.z) * max(abs(facing.z), 0.02));
 
     int every = OVERHEAD_SAMPLES / occlusion.overheadTaps;
     int first = min(int(turn * float(every)), every - 1);
@@ -219,6 +222,7 @@ void main() {
     float falloffRange = max((1.0 - FALLOFF_START) * radius, 1e-4);
 
     float visibility = 0.0;
+    float open = 0.0;
     vec3 bentNormal = vec3(0.0);
     for (int slice = 0; slice < occlusion.slices; slice++) {
         float angle = (float(slice) + noise) / float(occlusion.slices) * PI;
@@ -263,7 +267,11 @@ void main() {
                     continue;
                 }
 
-                float sampleDepth = texture(depthTexture, uv).r;
+                // At its pixel's centre, where the depth was drawn: read between centres, a slope seen at a slant
+                // comes out a little off its own plane, and flat ground shades itself.
+                ivec2 samplePixel = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - 1);
+                uv = (vec2(samplePixel) + 0.5) / size;
+                float sampleDepth = texelFetch(depthTexture, samplePixel, 0).r;
                 if (sampleDepth == 0.0) {
                     continue;
                 }
@@ -295,6 +303,9 @@ void main() {
         float arc0 = (cosN + 2.0 * h0 * sinN - cos(2.0 * h0 - normalAngle)) * 0.25;
         float arc1 = (cosN + 2.0 * h1 * sinN - cos(2.0 * h1 - normalAngle)) * 0.25;
         visibility += projectedLength * (arc0 + arc1);
+        // What the slice would let through with nothing in the way: more than 1 where the normal leans along it, and
+        // less across it.
+        open += projectedLength * (cosN + normalAngle * sinN);
 
         // The cosine-weighted average direction across the visible arc, within the slice.
         float t0 = (6.0 * sin(h0 - normalAngle) - sin(3.0 * h0 - normalAngle)
@@ -305,10 +316,15 @@ void main() {
         bentNormal += (direction * t0 + v * t1) * projectedLength;
     }
 
-    visibility = clamp(visibility / float(occlusion.slices), 0.0, 1.0);
+    // As a share of what the same slices would let through in the open, so open ground reads 1 whichever way this
+    // frame's slices turned.
+    visibility = open > 1e-4 ? clamp(visibility / open, 0.0, 1.0) : 1.0;
     bentNormal = dot(bentNormal, bentNormal) > 1e-8 ? normalize(bentNormal) : n;
 
-    visibility = mix(1.0, visibility, strength);
+    // The shade times the strength, which may be more than 1, then raised to the contrast: below 1 it deepens faint
+    // shade more than deep shade.
+    float contrast = frame.shadowSettings.z > 0.0 ? frame.shadowSettings.z : 1.0;
+    visibility = 1.0 - pow(clamp((1.0 - visibility) * strength, 0.0, 1.0), contrast);
     visibility *= 1.0 - OVERHEAD_STRENGTH * overheadOcclusion(world, worldNormal, noise * 2.0 * PI, stepNoise);
     // Alpha is how settled the occlusion is, which ao_blur.frag reads: nothing yet, until ao_temporal.frag has
     // gathered frames of it.

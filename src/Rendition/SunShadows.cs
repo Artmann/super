@@ -38,6 +38,16 @@ internal sealed unsafe class SunShadows
     }
 
     /// <summary>
+    /// What the shaders read as <c>frame.shadowSettings</c>: the sun shadows' strength, the share of the ambient
+    /// occlusion a shadowed light takes, and the occlusion's contrast.
+    /// </summary>
+    public static Vector4 Settings(in FrameView view, RenderEffects off) => new(
+        Math.Clamp(view.Shadows.Strength, 0f, 1f),
+        Occlusion.Direct(view.ScreenSpace.Occlusion, off),
+        Occlusion.Contrast(view.ScreenSpace.Occlusion),
+        0f);
+
+    /// <summary>
     /// The suns, and the shadow cascades of the first one that casts a shadow, at most
     /// <paramref name="maxCascades"/> of them. Returns whether one does. The sun in light slot
     /// <paramref name="bakedSun"/> is drawn by the bake instead.
@@ -50,7 +60,7 @@ internal sealed unsafe class SunShadows
         uniforms->CountBlock.ShadowCascades = _cascades;
         bool castsShadow = false;
         uniforms->ShadowBlock.ShadowDepthScales = Vector4.One;
-        uniforms->ShadowBlock.ShadowSettings = new Vector4(Math.Clamp(view.Shadows.Strength, 0f, 1f), Occlusion.Direct(view.ScreenSpace.Occlusion, _switches.Off), 0f, 0f);
+        uniforms->ShadowBlock.ShadowSettings = Settings(view, _switches.Off);
         for (int i = 0; i < count; i++)
         {
             ref readonly var light = ref view.Lights[i];
