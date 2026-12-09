@@ -56,7 +56,7 @@ The report is plain text, so a coding agent can read it and act on it directly.
 The triangles for shadows are those the sun and the point and spot lights drew that frame.
 A light's shadow that stood still is kept from an earlier frame and isn't counted, so a still scene with many shadowed lamps can show far fewer triangles here than you'd expect.
 The next line says how many of the lights' shadow tiles that frame drew and how many it kept.
-A tile is drawn again when something in it moved, and every frame while an animated character or a plant in the wind is in it.
+A tile is drawn again when something in it moved, and every frame while an animated character, a plant in the wind or a surface whose [shader moves its vertices](rendering.md#moving-vertices) is in it.
 
 ## Comparing before and after
 

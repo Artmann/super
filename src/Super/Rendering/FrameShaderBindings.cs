@@ -16,6 +16,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     private readonly FrameShaderBuffer[] _buffers = new FrameShaderBuffer[FrameShaderBuffer.MaxPerFrame];
     private readonly List<StorageBufferHandle> _readBacks = [];
     private readonly List<PlacedDraw> _placed = [];
+    private readonly List<SurfaceShaderHandle> _still = [];
 
     public FrameShaderInputs Resolve(ViewShaderInputs inputs, UploadedItems items, Content content)
     {
@@ -43,7 +44,31 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
             System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_readBacks), Placed(inputs, items, content), Images(inputs))
         {
             Data = inputs.Uses.Data?.Prepare(storage),
+            Still = Still(inputs, items, content),
         };
+    }
+
+    // The shaders the view holds still, as the renderer numbers them: the one named through the content, and the one
+    // cooked models with a shader of that name draw with. A shader that hasn't been made yet draws nothing to hold, so
+    // it is left out and not waited for.
+    private ReadOnlySpan<SurfaceShaderHandle> Still(ViewShaderInputs inputs, UploadedItems items, Content content)
+    {
+        _still.Clear();
+        foreach (var named in inputs.Held.Items)
+        {
+            string name = ItemChecks.Require<ShaderItem>(content.Store, named.Index, 0, "ViewShaderInputs.Still", "shader").Name;
+            if (items.Shaders.Named.TryGetValue(name, out var shader))
+            {
+                _still.Add(shader);
+            }
+
+            if (items.Shaders.OnModels.TryGetValue(name, out var onModels))
+            {
+                _still.Add(onModels);
+            }
+        }
+
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_still);
     }
 
     // Each texture bound by name, made on first use, with its writes sent.
@@ -126,7 +151,7 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
 
     private ReadOnlySpan<FrameComputeDispatch> Dispatches(ViewShaderInputs inputs)
     {
-        var compute = inputs.Compute;
+        var compute = inputs.Queued.Items;
         for (int i = 0; i < compute.Length; i++)
         {
             var command = compute[i];

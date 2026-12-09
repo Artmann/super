@@ -558,7 +558,8 @@ tile's draws and asks the cache, and records the tiles to draw. A tile
 matches the hash that its own place held last frame, and a place no tile used last frame
 is drawn again, since another tile may have drawn over it. A tile with a skinned caster,
 or one that sways in the wind, is drawn every frame, as those move on the GPU with nothing
-in the draw changing. Destroying a mesh, texture or material, or reloading shaders, bumps
+in the draw changing.
+So is a tile with a caster whose shader moves its vertices, unless the frame holds that shader still (`MovingShaders`, see [surfaces](surfaces.md)). Destroying a mesh, texture or material, or reloading shaders, bumps
 a count (`ShadowWorld`, in `SceneStores`) that forgets every tile, as a handle may come back for something else. A drawn
 tile is cleared over its own square by drawing the far plane across it (see [GPU layer](gpu-layer.md#gpu-layer)),
 and the pass loads the rest.

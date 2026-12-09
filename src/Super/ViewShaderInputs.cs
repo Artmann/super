@@ -10,10 +10,7 @@ public sealed class ViewShaderInputs
     private readonly (TextureRef? Texture, ShaderFrameTexture? Writable)[] _textures =
         new (TextureRef?, ShaderFrameTexture?)[FrameShaderInputs.MaxTextures];
 
-    private readonly List<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> _compute = [];
-
-    internal ReadOnlySpan<(string Shader, int Slot, ComputeGroups Groups, Vector4 Parameters)> Compute =>
-        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_compute);
+    internal ViewComputeDispatches Queued { get; } = new();
 
     internal NamedBindings<ShaderBuffer> Buffers { get; } = new(FrameShaderBuffer.MaxPerFrame, "shader buffers");
 
@@ -22,6 +19,8 @@ public sealed class ViewShaderInputs
     internal NamedBindings<ShaderFrameTexture> Named { get; } = new(FrameShaderImage.MaxPerFrame, "named textures");
 
     internal ViewPlacedModels PlacedModels { get; } = new();
+
+    internal ViewStillShaders Held { get; } = new();
 
     internal ReadOnlySpan<Vector4> Values => _values;
     internal ReadOnlySpan<(TextureRef? Texture, ShaderFrameTexture? Writable)> Textures => _textures;
@@ -74,25 +73,14 @@ public sealed class ViewShaderInputs
     {
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, _textures.Length);
-        Queue(shader, slot, groups, parameters);
+        Queued.Add(shader, slot, groups, parameters);
     }
 
     /// <summary>
     /// Queues a compute shader from the Shaders folder that reads and writes only the frame's <see cref="Buffer"/>s it
     /// declares. Dispatches run in the order they are queued, each seeing what the ones before it wrote.
     /// </summary>
-    public void Dispatch(string shader, ComputeGroups groups, Vector4 parameters = default) => Queue(shader, -1, groups, parameters);
-
-    private void Queue(string shader, int slot, ComputeGroups groups, Vector4 parameters)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(shader);
-        if (_compute.Count == FrameComputeDispatch.MaxPerFrame)
-        {
-            throw new InvalidOperationException($"At most {FrameComputeDispatch.MaxPerFrame} compute dispatches fit in a frame.");
-        }
-
-        _compute.Add((shader, slot, groups, parameters));
-    }
+    public void Dispatch(string shader, ComputeGroups groups, Vector4 parameters = default) => Queued.Add(shader, -1, groups, parameters);
 
     /// <summary>
     /// Binds a buffer for this frame's compute shaders by the instance name their GLSL gives it, such as <c>items</c>
@@ -124,6 +112,18 @@ public sealed class ViewShaderInputs
     }
 
     /// <summary>
+    /// Says that this frame the vertex part of <paramref name="shader"/> holds still: it puts every vertex where it did
+    /// last frame. Point and spot lights then keep the shadows of its surfaces from frame to frame, as they do for
+    /// surfaces that don't move, where a shader with a vertex part otherwise has those shadows drawn again every frame.
+    /// For a vertex part that moves only now and then, such as jelly that wobbles when it is poked: call this each frame
+    /// nothing moves, and leave it out while something does. The shadows are drawn once more on the first frame it is
+    /// called, and follow the vertices again from the first frame it isn't. While held still, a change to what the
+    /// vertex part reads, such as a parameter, doesn't reach the shadows. Naming a shader again in the same frame
+    /// changes nothing.
+    /// </summary>
+    public void Still(ShaderRef shader) => Held.Add(shader);
+
+    /// <summary>
     /// Copies a readable buffer back to the CPU after this frame's dispatches, for <see cref="ShaderBuffer.TryRead"/> a
     /// few frames later. While an earlier copy is still on its way, the frame doesn't copy it again.
     /// </summary>
@@ -153,10 +153,11 @@ public sealed class ViewShaderInputs
     {
         Array.Clear(_values);
         Array.Clear(_textures);
-        _compute.Clear();
+        Queued.Clear();
         Buffers.Clear();
         Uses.Clear();
         Named.Clear();
         PlacedModels.Clear();
+        Held.Clear();
     }
 }

@@ -9,7 +9,8 @@ namespace Rendition;
 /// Remembers what each tile of the point and spot lights' shadow atlas was last drawn with, so a frame redraws only the
 /// tiles whose light moved, whose place in the atlas changed, or whose casters changed, a dynamic mesh's rewrite
 /// included. A tile with a caster that moves
-/// by itself, such as a skinned character, or a plant in the wind, is drawn every frame.
+/// by itself, such as a skinned character, a plant in the wind, or a surface whose shader moves its vertices and isn't
+/// held still, is drawn every frame.
 /// </summary>
 internal sealed class ShadowTileCache
 {

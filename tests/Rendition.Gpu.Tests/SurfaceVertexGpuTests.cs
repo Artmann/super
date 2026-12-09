@@ -178,6 +178,66 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
         }
     }
 
+    // A shader with a vertex part has its casters' tiles drawn every frame, unless the frame holds it still.
+    [Fact]
+    public void A_shadow_tile_is_kept_while_its_caster_s_vertex_part_is_held_still()
+    {
+        int errors = gpu.ValidationErrors;
+        var shader = Shader(withChannels: false);
+        var (spots, draws) = ShadowScene(gpu, shader, out var move);
+        SurfaceShaderHandle[] still = [shader];
+        (int Drawn, int Kept) Frame(bool held)
+        {
+            var view = Lit(gpu, spots);
+            view.Extras.ShaderInputs = new FrameShaderInputs([], []) { Still = held ? still : [] };
+            gpu.Renderer.Render(view, draws);
+            return gpu.Renderer.Stats.ShadowTiles;
+        }
+
+        gpu.Renderer.Settings.MeasureGpu = true;
+        try
+        {
+            Frame(held: false);
+            var moving = Frame(held: false);
+            var stopping = Frame(held: true);
+            var resting = Frame(held: true);
+            var again = Frame(held: false);
+
+            Assert.Equal((1, 0), moving);
+            Assert.Equal((1, 0), stopping);
+            Assert.Equal((0, 1), resting);
+            Assert.Equal((1, 0), again);
+        }
+        finally
+        {
+            gpu.Renderer.Settings.MeasureGpu = false;
+        }
+
+        // The wall where the cube's shadow falls while the cube is where its mesh is, left of the cube.
+        float Shade(bool held)
+        {
+            var view = Lit(gpu, spots);
+            view.Extras.ShaderInputs = new FrameShaderInputs([], []) { Still = held ? still : [] };
+            var pixels = TestSky.Capture(gpu, view, draws, 3, out int width);
+            return TestPixels.Brightness(TestPixels.Around(pixels, width, 0.36f, 0.58f));
+        }
+
+        float shaded = Shade(held: false);
+        // Moved up and out of the light's way, then held there: the tile drawn when the shader stops has the vertices
+        // where the vertex part put them, not where the mesh is.
+        move(new Vector3(0f, 3f, 0f));
+        float heldAway = Shade(held: true);
+        // Back where the mesh is while held: only the parameter changes, so the kept tile still has no cube in it.
+        move(Vector3.Zero);
+        float kept = Shade(held: true);
+        float followed = Shade(held: false);
+
+        Assert.True(heldAway - shaded > 10f, $"The shadow should leave with the cube and stay away while held: {heldAway} held, {shaded} before.");
+        Assert.True(kept - shaded > 10f, $"The kept tile shouldn't follow the cube back: {kept} kept, {shaded} with the shadow.");
+        Assert.True(kept - followed > 10f, $"The shadow should follow the cube again once it isn't held: {followed} after, {kept} kept.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     private static FrameView Lit(GpuFixture on, LocalLight[] spots)
     {
         var view = on.View(DebugView.None);

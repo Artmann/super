@@ -460,6 +460,7 @@ All lights share one shadow atlas, and a light that's bigger on screen gets a sh
 When the atlas is full, the lights smallest on screen lose their shadows.
 A light's shadow is only redrawn when the light, or something in its reach, moves or changes shape, so a flickering torch in a still room costs little.
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
+So does a surface whose [shader moves its vertices](#moving-vertices), unless the game says it is holding still.
 
 A surface with `SurfaceFeatures.NoLightShadows` casts no shadow from point and spot lights, and still casts the sun's.
 Traced light probes and bakes don't read it, so there the surface still blocks those lights.
@@ -2922,6 +2923,20 @@ vec3 vertexOffset(SurfaceVertex vertex) {
 
 The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
 Shadows move with the surface, and motion vectors follow it.
+
+The engine can't tell when a vertex part stops moving, so a point or spot light draws the shadows of such surfaces again every frame, where it keeps the shadows of surfaces that stand still.
+For a vertex part that moves only now and then, such as jelly that wobbles when it is poked, say when it rests:
+
+```csharp
+if (!wobbling)
+{
+    view.Effects.ShaderInputs.Still(content.Shader("pulse"));
+}
+```
+
+Call it each frame the vertices are where they were last frame, and leave it out while they move.
+The shadows are drawn once more on the first frame it is called and then kept; from the first frame it is left out, they follow the surface again.
+While a shader is held still, a change to what its vertex part reads, such as a parameter, doesn't reach those shadows.
 
 | In `SurfaceVertex` | |
 | --- | --- |
