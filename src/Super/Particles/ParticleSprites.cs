@@ -28,9 +28,7 @@ public static class ParticleSprites
     /// <summary>Draws a texture instead of the emitter's default soft puff.</summary>
     public static ParticleEmitter Sprite(this ParticleEmitter emitter, ParticleSprite sprite)
     {
-        if (sprite.Flipbook is { } book && (book.Columns <= 0 || book.Rows <= 0
-            || (long)book.Columns * book.Rows > int.MaxValue
-            || !(book.FramesPerSecond >= 0f) || !float.IsFinite(book.FramesPerSecond)))
+        if (sprite.Flipbook is { } book && !Playable(book))
         {
             throw new ArgumentOutOfRangeException(nameof(sprite), "The flipbook must have positive dimensions and a finite rate.");
         }
@@ -47,6 +45,11 @@ public static class ParticleSprites
 
         return emitter.With(emitter.Settings with { Sprite = sprite });
     }
+
+    private static bool Playable(ParticleFlipbook book) =>
+        book.Columns > 0 && book.Rows > 0
+        && (long)book.Columns * book.Rows <= int.MaxValue
+        && book.FramesPerSecond >= 0f && float.IsFinite(book.FramesPerSecond);
 
     internal static void Put(ref Particle particle, ParticleSprite sprite, float age, float lifetime)
     {
