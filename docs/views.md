@@ -375,6 +375,8 @@ Give an emitter a `ParticleSprite` with `.Sprite(...)` to draw a texture instead
 A flipbook divides the texture into equal cells, left to right and top to bottom.
 Give it a frame rate to loop the cells, or zero to play through them once over each particle's life.
 `StretchSeconds` stretches each particle along the way it's moving on screen, like a spark.
+Each particle starts at an angle of its own, which suits smoke and sparks.
+`StartAngle` starts them all at one angle instead, in radians counter-clockwise: zero draws a picture with a top and a bottom the right way up.
 
 ```csharp
 var sparks = new ParticleEmitter(24, 0.6f)

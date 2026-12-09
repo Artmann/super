@@ -15,6 +15,12 @@ public readonly record struct ParticleSprite(TextureRef Texture)
 
     /// <summary>Adds this many seconds of travel to the sprite's length. Zero keeps it square.</summary>
     public float StretchSeconds { get; init; }
+
+    /// <summary>
+    /// Starts every particle turned this many radians counter-clockwise, where each would start at an
+    /// angle of its own. Zero draws the texture the right way up. A spin still turns it.
+    /// </summary>
+    public float? StartAngle { get; init; }
 }
 
 public static class ParticleSprites
@@ -32,6 +38,11 @@ public static class ParticleSprites
         if (!(sprite.StretchSeconds >= 0f) || !float.IsFinite(sprite.StretchSeconds))
         {
             throw new ArgumentOutOfRangeException(nameof(sprite), "Stretch seconds must be finite and nonnegative.");
+        }
+
+        if (sprite.StartAngle is { } angle && !float.IsFinite(angle))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sprite), "The start angle must be finite.");
         }
 
         return emitter.With(emitter.Settings with { Sprite = sprite });

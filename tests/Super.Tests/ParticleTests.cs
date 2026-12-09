@@ -53,6 +53,44 @@ public class ParticleTests
     }
 
     [Fact]
+    public void A_start_angle_turns_every_particle_the_same_way()
+    {
+        var sprite = new ParticleSprite(new TextureRef(3));
+        var scattered = new ParticleEmitter(8, 1f, lifetimeSpread: 0f).Sprite(sprite);
+
+        var angles = Draw(scattered, 0.5f).Select(particle => particle.Rotation).Distinct().Count();
+        Assert.True(angles > 1, "Without a start angle each particle has its own.");
+
+        var upright = Draw(scattered.Sprite(sprite with { StartAngle = 0f }), 0.5f);
+        Assert.Equal(8, upright.Length);
+        Assert.All(upright, particle => Assert.Equal(0f, particle.Rotation));
+
+        var turned = Draw(scattered.Sprite(sprite with { StartAngle = 0.75f }), 0.5f);
+        Assert.Equal(8, turned.Length);
+        Assert.All(turned, particle => Assert.Equal(0.75f, particle.Rotation));
+    }
+
+    [Fact]
+    public void A_spin_still_turns_a_sprite_with_a_start_angle()
+    {
+        var emitter = new ParticleEmitter(8, 1f, lifetimeSpread: 0f)
+            .Spin(2f)
+            .Sprite(new ParticleSprite(new TextureRef(3)) { StartAngle = 0f });
+
+        Assert.All(Draw(emitter, 0f), particle => Assert.Equal(0f, particle.Rotation));
+        Assert.Contains(Draw(emitter, 0.5f), particle => particle.Rotation != 0f);
+    }
+
+    [Fact]
+    public void A_start_angle_must_be_finite()
+    {
+        var sprite = new ParticleSprite(new TextureRef(3)) { StartAngle = float.NaN };
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => Single.Sprite(sprite));
+        Assert.StartsWith("The start angle must be finite.", thrown.Message);
+    }
+
+    [Fact]
     public void Drag_slows_the_start_speed_while_gravity_pulls()
     {
         // With drag ln 2, speed halves every second. After one second the start speed has
