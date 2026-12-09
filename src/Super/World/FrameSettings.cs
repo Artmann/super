@@ -21,12 +21,14 @@ public readonly record struct Shadows(
     float Strength = 1f);
 
 /// <summary>
-/// How nearby surfaces darken the sky's light, as a component, for <see cref="ViewIndirect.AmbientOcclusion"/>. The
-/// newest entity with one wins.
+/// How nearby surfaces darken the sky's light, as a component, for <see cref="ViewIndirect.AmbientOcclusion"/>.
+/// <see cref="Direct"/>, from 0 to 1, is how much of that darkening the light of suns and lights with a shadow takes too.
+/// The newest entity with one wins.
 /// </summary>
 public readonly record struct AmbientOcclusion(
     float Radius = OcclusionSettings.DefaultRadius,
-    float Strength = OcclusionSettings.DefaultStrength);
+    float Strength = OcclusionSettings.DefaultStrength,
+    float Direct = 0f);
 
 /// <summary>The look of the finished picture, as a component, for <see cref="ViewEffects.Finish"/>. The newest entity with one wins.</summary>
 public readonly record struct Finish(PostSettings Settings);

@@ -16,4 +16,11 @@ internal static class Occlusion
         bool bouncing = historyValid && (off & (RenderEffects.AmbientOcclusion | RenderEffects.ScreenBounce)) == 0;
         return new(occlusion.Radius, occlusion.Strength, bouncing ? bounce.Strength : 0f, bounce.Radius);
     }
+
+    /// <summary>
+    /// How much of the occlusion the light of suns and lights that cast shadows takes, from 0 to 1, for the frame
+    /// block's shadowSettings.y. 0 with the occlusion off, since nothing was found to take.
+    /// </summary>
+    public static float Direct(in OcclusionSettings occlusion, RenderEffects off) =>
+        off.HasFlag(RenderEffects.AmbientOcclusion) || float.IsNaN(occlusion.Direct) ? 0f : Math.Clamp(occlusion.Direct, 0f, 1f);
 }

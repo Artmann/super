@@ -37,9 +37,11 @@ public sealed class ViewIndirect
     /// Sets how nearby surfaces darken the soft light from the sky in corners, creases and under
     /// things. <paramref name="radius"/> is how far, in metres, a point looks for surfaces that hide
     /// the sky from it; <paramref name="strength"/>, from 0 to 1, is how dark they make it. The
-    /// defaults suit rooms and streets seen from head height.
+    /// defaults suit rooms and streets seen from head height. <paramref name="direct"/>, from 0 to 1, is how much of
+    /// that darkening the light of suns and lights that cast shadows takes too: 0, the default, leaves it to their
+    /// shadows, and more draws the creases in full sunlight as well.
     /// </summary>
-    public void AmbientOcclusion(float radius = OcclusionSettings.DefaultRadius, float strength = OcclusionSettings.DefaultStrength)
+    public void AmbientOcclusion(float radius = OcclusionSettings.DefaultRadius, float strength = OcclusionSettings.DefaultStrength, float direct = 0f)
     {
         if (!(radius > 0f))
         {
@@ -51,7 +53,12 @@ public sealed class ViewIndirect
             throw new ArgumentOutOfRangeException(nameof(strength), strength, "The ambient occlusion strength must be from 0 to 1.");
         }
 
-        Occlusion = new OcclusionSettings(radius, strength);
+        if (!(direct is >= 0f and <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direct), direct, "The ambient occlusion direct share must be from 0 to 1.");
+        }
+
+        Occlusion = new OcclusionSettings(radius, strength, direct);
     }
 
     /// <summary>

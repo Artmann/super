@@ -744,6 +744,10 @@ void main() {
         screenAo = 1.0;
     }
     float ao = min(normalRoughnessAo.w, 1.0) * screenAo;
+    // What the screen's occlusion leaves of the light from a sun or a light whose shadow says what blocks it, from a
+    // shadow map or the baked shadow mask: by default all of it. It is the pixel's own, as the soft light's is, for a
+    // surface lit somewhere else too.
+    float directAo = mix(1.0, screenAo, frame.shadowSettings.y);
 
     // A point in a crease sees the sky through the opening, so its soft light comes from
     // along the bent normal. The bent normal is blurred, so the more open the point, the more
@@ -923,6 +927,7 @@ void main() {
     bool fading = frame.lightResponse.w > 0.0;
     vec3 unlimited = color - environmentDiffuse;
     vec3 suns = vec3(0.0);
+    vec3 sunsArrived = vec3(0.0);
 
     // Subsurface materials keep the diffuse light of every light apart, for the blur.
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
@@ -935,34 +940,47 @@ void main() {
             continue;
         }
 
-        // A light without a shadow map would shine through everything, so nearby
-        // surfaces are all that can block it. Light from behind is looked up from the
-        // side it arrives on.
+        // Light from behind is looked up from the side it arrives on.
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
-        float visibility = screenAo;
-        if (frame.lights[i].direction.w > 0.5) {
+        bool shadowed = frame.lights[i].direction.w > 0.5;
+        float channel = frame.lights[i].radiance.w;
+        float shadow = 1.0;
+        if (shadowed) {
             // Where the shadow map already blocks all the light, a contact shadow can take nothing more away.
-            visibility = shadowVisibility(litPosition, lightSide, l, noiseAt);
-            if (visibility > 0.0 && !foliage) {
-                visibility *= contactShadow(litPosition, lightSide, l, noiseAt);
+            shadow = shadowVisibility(litPosition, lightSide, l, noiseAt);
+            if (shadow > 0.0 && !foliage) {
+                shadow *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
         }
-        visibility = maskedVisibility(bakedWeight, shadowMask, frame.lights[i].radiance.w, frame.lights[i].direction.w > 0.5, visibility);
-        if (frame.lights[i].direction.w > 0.5 || (lightmapped && frame.lights[i].radiance.w >= 0.0)) {
+        // What its shadow leaves of the light, from the shadow map, the baked mask or both, without the screen's
+        // occlusion. The fade of the local lights below is measured with this, or a dark crease would let them back in.
+        float unblocked = maskedVisibility(bakedWeight, shadowMask, channel, shadowed, shadow);
+        // A light without a shadow map would shine through everything, so nearby surfaces are all that can block it,
+        // and it takes all of the occlusion. One with a shadow takes the direct share, and so does the part of the
+        // light that the baked mask shadows.
+        float visibility = shadowed
+            ? unblocked * directAo
+            : maskedVisibility(bakedWeight, shadowMask * directAo, channel, false, screenAo);
+        if (shadowed || (lightmapped && channel >= 0.0)) {
+            unblocked = mix(1.0, unblocked, frame.shadowSettings.x);
             visibility = mix(1.0, visibility, frame.shadowSettings.x);
         }
-        float unblocked = visibility;
+        vec3 sun = sunlightReaching(litPosition, l, i);
+        float facing = max(dot(n, l), 0.0) / PI;
+        if (fading) {
+            suns += sun * (unblocked * facing);
+        }
+        // The light limit counts what arrives, occlusion and all.
+        if (limited) {
+            sunsArrived += sun * (visibility * facing);
+        }
         // A toon surface's bands take the shadow in with the angle, so a shadow's edge is a band's edge too.
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);
             visibility = 1.0;
         }
 
-        vec3 sun = sunlightReaching(litPosition, l, i);
         vec3 reaching = sun * visibility;
-        if (limited || fading) {
-            suns += sun * (unblocked * max(dot(n, l), 0.0) / PI);
-        }
         if (subsurface) {
             scattered += diffuseLit * reaching;
             color += specularLit * reaching;
@@ -975,7 +993,7 @@ void main() {
     // shadow are blocked by nearby surfaces only, as suns without one are. Where daylight has faded them out
     // altogether, none is worked out.
     vec3 daylight = softDiffuse + suns;
-    vec3 arrived = softDiffuse * diffuseAo + suns;
+    vec3 arrived = softDiffuse * diffuseAo + sunsArrived;
     float localFade = 1.0;
     if (fading) {
         localFade = localLightFade(daylight);
@@ -1005,8 +1023,10 @@ void main() {
 
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
         bool shadowed = light.radianceShadow.w >= 0.0;
-        float visibility = shadowed ? localShadow(light, litPosition, lightSide, l, noiseAt) : screenAo;
-        visibility = maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), shadowed, visibility);
+        // As for a sun: all of the occlusion without a shadow map, and the direct share with one or under the baked mask.
+        float visibility = shadowed
+            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt)) * directAo
+            : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
         vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
         if (limited) {
             arrived += radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);

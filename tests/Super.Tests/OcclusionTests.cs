@@ -25,6 +25,21 @@ public class OcclusionTests
         Assert.Equal(2f, packed.W);
     }
 
+    [Theory, InlineData(0.41f, 0.41f), InlineData(1.5f, 1f), InlineData(-1f, 0f), InlineData(float.NaN, 0f), InlineData(float.PositiveInfinity, 1f)]
+    public void Packs_the_direct_share_kept_within_0_to_1(float direct, float packed) =>
+        Assert.Equal(packed, Occlusion.Direct(new OcclusionSettings(Direct: direct), RenderEffects.None));
+
+    [Fact]
+    public void The_direct_share_is_zero_when_the_occlusion_is_off() =>
+        Assert.Equal(0f, Occlusion.Direct(new OcclusionSettings(Direct: 0.5f), RenderEffects.AmbientOcclusion));
+
+    [Theory, InlineData(-0.1f), InlineData(1.1f), InlineData(float.NaN)]
+    public void Refuses_a_direct_share_outside_0_to_1(float direct)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new View().Indirect.AmbientOcclusion(direct: direct));
+        Assert.Contains("direct", error.Message);
+    }
+
     [Theory, InlineData(0f, 1f), InlineData(-1f, 1f), InlineData(0.6f, 1.5f)]
     public void Refuses_a_radius_that_is_not_above_zero_or_a_strength_outside_0_to_1(float radius, float strength)
     {
@@ -69,8 +84,8 @@ public class OcclusionTests
         var view = new View();
         view.Begin(0f);
 
-        view.Indirect.AmbientOcclusion(1.2f, 0.4f);
-        Assert.Equal(new OcclusionSettings(1.2f, 0.4f), view.Indirect.Occlusion);
+        view.Indirect.AmbientOcclusion(1.2f, 0.4f, 0.3f);
+        Assert.Equal(new OcclusionSettings(1.2f, 0.4f, 0.3f), view.Indirect.Occlusion);
 
         view.Begin(0f);
         Assert.Equal(new OcclusionSettings(), view.Indirect.Occlusion);
