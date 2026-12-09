@@ -28,8 +28,8 @@ layout(location = 3) out vec2 outMotion;   // see Passes/Motion.cs
 // Baked diffuse light over pi, alpha how much the bake lights it; see writeBaked. With alpha 0 it is how far from the
 // pixel the surface is lit; see lightSurfaceAt.
 layout(location = 4) out vec4 outBaked;
-// The baked shadow mask, 1 where nothing is masked. On a pixel that isn't lightmapped the lighting reads red and green
-// as the daylight it takes (takeDaylight), so anything written there by hand has to leave them 1.
+// The baked shadow mask, 1 where nothing is masked. On a pixel that isn't lightmapped the lighting reads red, green and
+// blue as the daylight it takes (takeDaylight, takeSunlight), so anything written there by hand has to leave them 1.
 layout(location = 5) out vec4 outShadowMask;
 layout(location = 6) out float outReflectionSource;
 
@@ -559,8 +559,9 @@ void lightSurfaceBy(vec3 light) {
     surfaceOwnLight += light;
 }
 
-// How much of the daylight the pixel takes: x of the suns' and the sky's light, and y of the suns' shadows.
-vec2 surfaceDaylight = vec2(1.0);
+// How much of the daylight the pixel takes: x of the suns' and the sky's light, y of the suns' shadows, and z of the
+// suns' light alone.
+vec3 surfaceDaylight = vec3(1.0);
 
 // Gives this pixel a share of the daylight: `share` of the suns' and the sky's soft light, from 0 for none to 1 for all
 // of it, and `shadows` of the shade the suns' shadows lay on it, from 0 for none to 1. Call it before writeSurface.
@@ -569,14 +570,23 @@ vec2 surfaceDaylight = vec2(1.0);
 // whole, and the frame's fade of local lights counts the daylight that is left. Where the scene has light probes the
 // soft light is theirs, and the share dims all of it. A lightmapped surface takes all of both.
 void takeDaylight(float share, float shadows) {
-    surfaceDaylight = clamp(vec2(share, shadows), 0.0, 1.0);
+    surfaceDaylight.xy = clamp(vec2(share, shadows), 0.0, 1.0);
+}
+
+// Gives this pixel a share of the suns' light alone, from 0 for none to 1 for all of it, and leaves the soft light
+// whole: shade from something the shadow maps don't hold, such as a cloud the shader reads from a picture. Call it
+// before writeSurface. It counts on top of takeDaylight's share, so half of each leaves a quarter of the suns and half
+// of the soft light, and the frame's fade of local lights counts the suns that are left. A lightmapped surface takes
+// all of the suns.
+void takeSunlight(float share) {
+    surfaceDaylight.z = clamp(share, 0.0, 1.0);
 }
 
 // What a pixel that isn't lightmapped writes in place of baked light and a shadow mask. Alpha is no weight, so under 0
 // it carries the share of the glow that fades in daylight, and the mask carries the daylight the pixel takes.
 void writeUnbaked() {
     outBaked = vec4(surfaceLitOffset, -surfaceOwnLightShare);
-    outShadowMask = vec4(surfaceDaylight, 1.0, 1.0);
+    outShadowMask = vec4(surfaceDaylight, 1.0);
 }
 
 void writeBaked(vec3 normal) {

@@ -2,8 +2,9 @@ using System.Numerics;
 
 namespace Rendition.Gpu.Tests;
 
-// A surface shader can take a share of the suns' and the sky's light, and of the suns' shadows, with takeDaylight. The
-// point and spot lights stay whole, and fade by the daylight that is left. The capture from above isn't tested here.
+// A surface shader can take a share of the suns' and the sky's light, and of the suns' shadows, with takeDaylight, and
+// a share of the suns' light alone with takeSunlight. The point and spot lights stay whole, and fade by the daylight
+// that is left. The capture from above isn't tested here.
 [Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
@@ -102,6 +103,44 @@ public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
             gpu.Renderer.Assets.DestroyMaterial(all);
             gpu.Renderer.Assets.DestroyMaterial(half);
             gpu.Renderer.Assets.DestroyMaterial(none);
+        }
+    }
+
+    [Fact]
+    public void A_surface_takes_the_share_of_the_sun_alone_it_asks_for_and_all_of_the_sky()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var all = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sun-all", "")));
+        var half = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sun-half", "takeSunlight(0.5);")));
+        var none = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sun-none", "takeSunlight(0.0);")));
+        var halfOfHalf = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sun-half-of-half", "takeDaylight(0.5, 1.0); takeSunlight(0.5);")));
+        var quarter = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sun-quarter", "takeDaylight(0.25, 1.0);")));
+        try
+        {
+            DirectionalLight[] sun = [new() { Direction = Vector3.UnitZ, Radiance = new Vector3(2f) }];
+
+            float whole = Brightness(Shade(wall, all, sun, []));
+            float halved = Brightness(Shade(wall, half, sun, []));
+            float dark = Brightness(Shade(wall, all, [], []));
+            Assert.True(whole - halved > 20f, $"Half the sun should be dimmer than all of it: {halved:F0} against {whole:F0}.");
+            Assert.True(halved - dark > 20f, $"Half the sun should still light the wall: {halved:F0} against {dark:F0} unlit.");
+            TestPixels.AssertNear(Middle3(Shade(wall, all, [], [])), Middle3(Shade(wall, none, sun, [])), 2f, "a wall that takes none of the sun, against one with no sun");
+
+            // It counts on top of the share of the daylight.
+            TestPixels.AssertNear(Middle3(Shade(wall, quarter, sun, [])), Middle3(Shade(wall, halfOfHalf, sun, [])), 2f, "half of half the sun, against a quarter of it");
+
+            // The sky's soft light is left whole.
+            TestPixels.AssertNear(Middle3(UnderSky(wall, all)), Middle3(UnderSky(wall, none)), 2f, "a wall under the sky, taking all of the sun and none of it");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(all);
+            gpu.Renderer.Assets.DestroyMaterial(half);
+            gpu.Renderer.Assets.DestroyMaterial(none);
+            gpu.Renderer.Assets.DestroyMaterial(halfOfHalf);
+            gpu.Renderer.Assets.DestroyMaterial(quarter);
         }
     }
 

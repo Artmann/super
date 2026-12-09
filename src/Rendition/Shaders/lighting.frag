@@ -873,10 +873,11 @@ void main() {
         noiseAt = sharedShadowNoise(litPosition);
     }
     // The mask target is a lightmapped pixel's shadow mask. Any other pixel keeps there how much of the daylight it
-    // takes (takeDaylight in surface.glsl): of the suns' and the sky's light, and of the suns' shadows.
+    // takes (takeDaylight and takeSunlight in surface.glsl): of the soft light, of the suns' shadows and of the suns'
+    // light.
     vec4 maskTexel = textureLod(shadowMaskTexture, inUv, 0.0);
     vec4 shadowMask = lightmapped ? maskTexel : vec4(1.0);
-    vec2 daylightTaken = daylightTakenOf(baked.a, maskTexel);
+    vec3 daylightTaken = daylightTakenOf(baked.a, maskTexel);
     float diffuseAo = ao;
     vec3 softDiffuse;
     // A toon surface takes its soft light as it comes from straight up, the same all over, so its shape is drawn by
@@ -945,7 +946,7 @@ void main() {
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
         foliage ? translucency : 0.0);
     // A pixel that takes none of the suns' light works none of them out, shadows and all.
-    int sunCount = daylightTaken.x > 0.0 ? frame.lightCount : 0;
+    int sunCount = daylightTaken.z > 0.0 ? frame.lightCount : 0;
     for (int i = 0; i < sunCount; i++) {
         vec3 l = frame.lights[i].direction.xyz;
         vec3 diffuseLit;
@@ -980,7 +981,7 @@ void main() {
         float visibility = shadowed
             ? unblocked * directAo
             : maskedVisibility(bakedWeight, mask * directAo, channel, false, screenAo);
-        vec3 sun = sunlightReaching(litPosition, l, i) * daylightTaken.x;
+        vec3 sun = sunlightReaching(litPosition, l, i) * daylightTaken.z;
         float facing = max(dot(n, l), 0.0) / PI;
         if (fading) {
             suns += sun * (unblocked * facing);

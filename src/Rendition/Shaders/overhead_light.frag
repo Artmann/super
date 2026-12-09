@@ -12,7 +12,7 @@
 // OverheadStage draws them, with frame the capture's own uniforms. Each pixel is the light its surface sends up: its
 // base colour lit by the suns and by every point and spot light of the frame, with their shadows, their wrap and the
 // frame's light limit and daylight fade, and its glow. A surface takes the share of the suns' light and shadows it asked
-// for (takeDaylight in surface.glsl). The sky's soft light is left out, as light the picture's reader
+// for (takeDaylight and takeSunlight in surface.glsl). The sky's soft light is left out, as light the picture's reader
 // has yet to spread, so the fade and the limit count the suns and the lights alone. Alpha is how high the surface
 // stands over the capture's bottom, in metres, and 0 where nothing was drawn. See OverheadCapture.cs.
 
@@ -66,13 +66,13 @@ void main() {
     vec3 normal = octahedralDecode(texelFetch(overheadNormal, texel, 0).xy);
     vec3 emissive = isOff(OFF_EMISSIVE) ? vec3(0.0) : texelFetch(overheadEmissive, texel, 0).rgb;
 
-    // How much of the daylight the surface takes: of the suns' light and of their shadows. See takeDaylight.
+    // How much of the daylight the surface takes: of the suns' shadows and of their light. See takeDaylight.
     float bakedAlpha = texelFetch(overheadBaked, texel, 0).a;
-    vec2 daylightTaken = daylightTakenOf(bakedAlpha, texelFetch(overheadMask, texel, 0));
+    vec3 daylightTaken = daylightTakenOf(bakedAlpha, texelFetch(overheadMask, texel, 0));
 
     // Light counted as the lighting pass counts it: in times the base colour a white light straight on shows.
     vec3 suns = vec3(0.0);
-    int sunCount = daylightTaken.x > 0.0 ? frame.lightCount : 0;
+    int sunCount = daylightTaken.z > 0.0 ? frame.lightCount : 0;
     for (int i = 0; i < sunCount; i++) {
         vec3 l = frame.lights[i].direction.xyz;
         float facing = dot(normal, l);
@@ -85,7 +85,7 @@ void main() {
             visibility = mix(1.0, overheadSunVisibility(position, normal), frame.shadowSettings.x * daylightTaken.y);
         }
 
-        suns += frame.lights[i].radiance.rgb * (daylightTaken.x * visibility * facing / PI);
+        suns += frame.lights[i].radiance.rgb * (daylightTaken.z * visibility * facing / PI);
     }
 
     // The share of the glow that is the surface's own light fades with the local lights; see lightSurfaceBy.

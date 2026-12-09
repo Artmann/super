@@ -141,11 +141,12 @@ float ownLightShareOf(float bakedAlpha) {
     return max(-bakedAlpha, 0.0);
 }
 
-// How much of the daylight a pixel takes, from the G-buffer's baked alpha and its mask: x of the suns' and the sky's
-// light, and y of the suns' shadows. A lightmapped pixel's mask is its shadow mask, and it takes all of both. See
-// takeDaylight in surface.glsl.
-vec2 daylightTakenOf(float bakedAlpha, vec4 mask) {
-    return bakedAlpha > 0.0 ? vec2(1.0) : mask.rg;
+// How much of the daylight a pixel takes, from the G-buffer's baked alpha and its mask: x of the soft light, y of the
+// suns' shadows, and z of the suns' light, which is the share of the daylight times the share of the suns alone. A
+// lightmapped pixel's mask is its shadow mask, and it takes all of each. See takeDaylight and takeSunlight in
+// surface.glsl.
+vec3 daylightTakenOf(float bakedAlpha, vec4 mask) {
+    return bakedAlpha > 0.0 ? vec3(1.0) : vec3(mask.rg, mask.r * mask.b);
 }
 
 float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
