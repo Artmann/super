@@ -12,13 +12,13 @@ layout(set = 1, binding = 3) uniform sampler2D normalRoughnessAoTexture;
 #include "constants.glsl"
 layout(CONSTANTS) uniform Blur {
     ivec2 step; // One pixel of the occlusion along the way this pass blurs.
-    int scale;  // Screen pixels per pixel of the occlusion, along each axis: 1 or 2.
+    int scale;  // Screen pixels per pixel of the occlusion, along each axis: 1, 2 or 4.
 } blur;
 
 layout(location = 0) out vec4 outOcclusion;
 layout(location = 1) out vec4 outBounce;
 
-// How far each way the blur reaches while the occlusion is one frame's grain, at full and at half resolution.
+// How far each way the blur reaches while the occlusion is one frame's grain, at full and below full resolution.
 const int RADIUS = 3;
 const int HALF_RADIUS = 1;
 
@@ -26,8 +26,8 @@ const int HALF_RADIUS = 1;
 const float SETTLING = 0.25;
 const float SETTLED = 0.75;
 
-// At half resolution the blur always reaches one pixel, which is two on screen, so its neighbours weigh this much
-// once the occlusion has settled.
+// Below full resolution the blur always reaches one pixel, which is two or four on screen, so its neighbours weigh
+// this much once the occlusion has settled.
 const float HALF_SETTLED_WEIGHT = 0.5;
 
 // How far a neighbour may lie off the pixel's own surface and still share its occlusion: this share of the
@@ -41,7 +41,7 @@ const float NORMAL_POWER = 8.0;
 
 // The screen pixel a pixel of the occlusion was traced for this frame.
 ivec2 screenPixel(ivec2 cell, ivec2 size) {
-    return blur.scale > 1 ? tracedPixel(cell, size) : cell;
+    return blur.scale > 1 ? tracedPixel(cell, size, blur.scale) : cell;
 }
 
 vec3 worldAt(ivec2 pixel, float depth, ivec2 size) {
@@ -82,6 +82,8 @@ void main() {
     float tolerance = PLANE_TOLERANCE * frame.occlusion.x;
     float besideWeight = blur.scale > 1 ? mix(1.0, HALF_SETTLED_WEIGHT, settled) : 1.0;
 
+    // With the bounce off its image is black, and the lighting doesn't read what this pass makes of it.
+    bool bouncing = frame.occlusion.z > 0.0;
     ivec2 last = textureSize(occlusionTexture, 0) - 1;
     vec3 direction = vec3(0.0);
     float visibility = 0.0;
@@ -107,7 +109,9 @@ void main() {
         vec4 tap = texelFetch(occlusionTexture, cell, 0);
         direction += octahedralDecode(tap.xy * 2.0 - 1.0) * weight;
         visibility += tap.z * weight;
-        bounce += texelFetch(bounceTexture, cell, 0).rgb * weight;
+        if (bouncing) {
+            bounce += texelFetch(bounceTexture, cell, 0).rgb * weight;
+        }
         weights += weight;
     }
 

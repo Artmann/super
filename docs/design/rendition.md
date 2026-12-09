@@ -76,7 +76,7 @@ DecalPass     decal boxes      -> colour, normal and roughness laid over the G-b
 GBufferPass   no-decal draws   -> the same targets, loaded: skinned draws and NoDecals materials, only when decals and they are both in the frame
 AoPass        fullscreen       -> GTAO from depth and normals: bent normal (view space, octahedral) and visibility, RGBA8;
                                   and the screen bounce from last frame's history, B10G11R11
-AoSteadyPass  fullscreen       -> both averaged with their own history of the last frames, then copied to that history
+AoSteadyPass  fullscreen       -> both averaged with last frame's averages, into the other of two pairs of targets
 AoBlurPass    fullscreen x 2   -> both with what grain is left blurred away along the surface, across and then down
 LightingPass  fullscreen       -> HDR colour (Cook-Torrance GGX PBR, traced reflections, probes), subsurface diffuse apart
 SssBlurPass   fullscreen x 2   -> subsurface diffuse spread across, then down and added to HDR colour

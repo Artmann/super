@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rendition;
+using Rendition.Gpu;
 using Rendition.Passes;
 
 namespace Super.Tests;
@@ -23,6 +24,33 @@ public class OcclusionTests
 
         Assert.Equal(0f, packed.Z);
         Assert.Equal(2f, packed.W);
+    }
+
+    [Theory]
+    [InlineData(OcclusionResolution.Full, 1, 1921u, 1081u)]
+    [InlineData(OcclusionResolution.Half, 2, 961u, 541u)]
+    [InlineData(OcclusionResolution.Quarter, 4, 481u, 271u)]
+    public void Smaller_occlusion_targets_round_up_so_the_last_pixels_have_a_cell(
+        OcclusionResolution resolution, int scale, uint width, uint height)
+    {
+        Assert.Equal(scale, OcclusionTargets.ScaleOf(resolution));
+        Assert.Equal(new GpuExtent(width, height), OcclusionTargets.Smaller(new GpuExtent(1921, 1081), scale));
+    }
+
+    // ao.frag steps through the 8 points of its disc by 8 over the taps, so the taps must divide 8.
+    [Theory]
+    [InlineData(1, true, 2)]
+    [InlineData(2, true, 4)]
+    [InlineData(4, true, 4)]
+    [InlineData(1, false, 8)]
+    [InlineData(2, false, 8)]
+    [InlineData(4, false, 8)]
+    public void A_frame_takes_fewer_overhead_taps_only_when_the_average_gathers_the_rest(int scale, bool gathered, int taps)
+    {
+        int taken = OcclusionStage.AoOverheadTaps(scale, gathered);
+
+        Assert.Equal(taps, taken);
+        Assert.Equal(0, 8 % taken);
     }
 
     [Theory, InlineData(0.41f, 0.41f), InlineData(1.5f, 1f), InlineData(-1f, 0f), InlineData(float.NaN, 0f), InlineData(float.PositiveInfinity, 1f)]

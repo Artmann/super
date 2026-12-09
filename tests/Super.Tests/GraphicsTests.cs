@@ -37,7 +37,7 @@ public class GraphicsTests
     {
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => new Graphics { Lighting = { OcclusionResolution = (OcclusionResolution)7 } });
 
-        Assert.StartsWith("Occlusion resolution can be Half or Full.", error.Message);
+        Assert.StartsWith("Occlusion resolution can be Quarter, Half or Full.", error.Message);
         Assert.Equal("value", error.ParamName);
     }
 
@@ -51,15 +51,15 @@ public class GraphicsTests
         Assert.Equal(OcclusionResolution.Half, Graphics.Fastest().Lighting.OcclusionResolution);
     }
 
-    [Fact]
-    public void A_changed_occlusion_resolution_reaches_the_renderer_next_frame()
+    [Theory, InlineData(OcclusionResolution.Quarter), InlineData(OcclusionResolution.Full)]
+    public void A_changed_occlusion_resolution_reaches_the_renderer_next_frame(OcclusionResolution resolution)
     {
         var given = new Graphics();
         using var host = new GameHost<Settings>(1, 30, null, graphics: given);
 
-        host.Game.Graphics.Lighting.OcclusionResolution = OcclusionResolution.Full;
+        host.Game.Graphics.Lighting.OcclusionResolution = resolution;
 
-        Assert.Equal(OcclusionResolution.Full, WindowFrames.RendererSettings(host.Graphics, hidden: false).OcclusionResolution);
+        Assert.Equal(resolution, WindowFrames.RendererSettings(host.Graphics, hidden: false).OcclusionResolution);
     }
 
     [Fact]

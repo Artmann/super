@@ -77,4 +77,22 @@ ivec2 tracedPixel(ivec2 cell, ivec2 screenSize) {
     return min(cell * 2 + tracedCorner(), screenSize - 1);
 }
 
+// The same for a target scale times smaller than the screen each way, 2 or 4. At 4 a cell stands for a block of
+// sixteen: the frames go round its four quarters as they go round a block of four, and each round takes the next
+// pixel of every quarter. So any four frames in a row are spread over the whole block, and sixteen visit every pixel.
+ivec2 tracedCorner(int scale) {
+    ivec2 corner = tracedCorner();
+    if (scale <= 2) {
+        return corner;
+    }
+
+    int round = (frame.frameNumber >> 2) & 3;
+    return corner * 2 + ivec2(round & 1, (round >> 1) ^ (round & 1));
+}
+
+// The screen pixel that a cell of such a target traces this frame.
+ivec2 tracedPixel(ivec2 cell, ivec2 screenSize, int scale) {
+    return min(cell * scale + tracedCorner(scale), screenSize - 1);
+}
+
 #endif

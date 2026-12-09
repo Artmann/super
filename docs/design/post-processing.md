@@ -29,7 +29,8 @@ At `Half` each pixel already stands for four, and with the history off nothing g
 
 `ao_temporal.frag` (`_aoSteadyPass`) averages the occlusion and the bounce over the last frames.
 It writes `OcclusionTargets.AoSteady` (the G-buffer's `Occlusion`) and `BounceSteady`, both RGBA16F at its `Extent`.
-They're copied to `AoHistory` and `BounceHistory` for the next frame to read.
+There are two of each.
+A frame writes the pair `OcclusionTargets.Steady` names and reads the other as its history, so the next frame finds last frame's average without a copy.
 The occlusion's alpha counts the frames in the average as a share of `MAX_FRAMES` (8), and the bounce's alpha holds the depth of the pixel it was traced for.
 
 Each pixel finds where its surface was last frame the way `taa.frag` does.
@@ -78,16 +79,24 @@ A pixel with nothing drawn in it is written as fully visible without reading any
 At `OcclusionResolution.Half`, the default, the occlusion targets are `OcclusionTargets.Extent`, half the scene's size each way, rounded up.
 The pass works the way the [traced reflections](lighting.md#reflections) do at half resolution.
 Each texel works out the occlusion of one pixel of a 2 × 2 block, the one `tracedPixel` in `screen_trace.glsl` picks from the frame number, with that pixel's own depth and normal.
-The pass is pushed the scale, 1 or 2, and so are the average and the blur.
+The pass is pushed the scale, 1, 2 or 4, and so are the average and the blur.
+At `OcclusionResolution.Quarter` the targets are a quarter of the scene's size each way, rounded up, the scale is 4, and each texel works out one pixel of a 4 × 4 block.
+`tracedPixel` then takes the scale: the frames go round the block's four quarters as they go round a 2 × 2 block, and each round takes the next pixel of every quarter, so any four frames in a row spread over the block and sixteen visit every pixel.
+`OcclusionTargets.Scale` holds the scale, from `ScaleOf`.
+At `Quarter` the passes still read the full-size depth and normals, one texel in sixteen of them, so they touch as much memory as at `Half` and cost more than a sixteenth of `Full`.
+A depth and normal image at the occlusion's own size would bring that down.
 They take the frame's set to know the frame number, and read the depth and normal of the pixels their texels were worked out for.
 At half resolution the blur always reads 3 texels across, since each is two pixels wide and the lighting spreads them once more; a wider blur took too much darkness out of corners.
+At quarter resolution it reads the same 3 texels, which are four pixels wide each.
 Its two neighbours fall to half weight as the history fills.
 
 `screenOcclusionAt` in `lighting.frag` reads its own texel at `Full`, which it tells by comparing the target's size with the depth buffer's.
 At `Half` it blends the four texels round the pixel by how near each one's worked-out pixel is and how close its depth is (`OCCLUSION_DEPTH_FALLOFF`).
+At `Quarter` it does the same with the scale 4, which it tells from the target being less than half the depth buffer's size along either axis.
 It sums the bent normals as directions as the blur does, so occlusion doesn't spill across the edge of something in front.
 
 A texel averaged over four frames or more has been worked out for every pixel of its block, so it belongs to the block's middle and not to this frame's pixel.
+At `Quarter` a block takes sixteen frames to go round and the count stops at 8, so a texel belongs to the middle once the count is full: by then the frames have been twice round the block's quarters.
 `screenOcclusionAt` reads the frame count from the texture's alpha and slides where it takes the texels to sit from one to the other.
 Without that, the shade of a crease would move by a pixel every frame.
 A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a change of render scale does.
@@ -97,6 +106,10 @@ A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a ch
 The overhead occlusion reads the sun's first cascade to see what stands over a point, and takes 8 taps over its disc.
 In a frame with no sun shadow (`shadowCascades` is 0) it reads none, since the map and its matrix still hold the last frame that drew one.
 Taps scattered over a 4096 map rarely share a cache line, so each is costly, and more taps change the picture very little.
+With the average over time running, a frame takes only some of the 8: 2 at `Full` and 4 below it, every fourth or every second point of the disc, starting at a different one each frame, pushed as `overheadTaps` (`AoOverheadTaps` in `OcclusionStage.cs`).
+The average gathers the rest, as it does the slices.
+The frame that starts the history (`HistoryReady` false) takes all 8, since it has nothing to gather them in.
+A pixel whose history is dropped later, such as ground a figure has just walked off, has only that frame's taps until the average fills again.
 `strength` mixes the visibility towards 1.
 
 Lighting reads the environment's irradiance along the bent normal, mixed towards the surface's own normal as far as the point is visible.
@@ -139,6 +152,7 @@ It isn't added on toon or water pixels.
 
 `frame.occlusion` packs the occlusion's radius and strength in x and y, and the bounce's strength and radius in z and w.
 `Occlusion.Pack` sets z to 0 when `ScreenBounce` or `AmbientOcclusion` is off, when there is no last frame to read, and when a probe is being photographed.
+`ao.frag` then writes black, so the average doesn't read the traced bounce and the blur reads none of it; the lighting doesn't use what the blur writes.
 `frame.shadowSettings.y` holds the direct share, `OcclusionSettings.Direct` kept within 0 to 1 by `Occlusion.Direct`, and 0 with `AmbientOcclusion` off.
 `lighting.frag` turns it into `directAo`, `mix(1, screenAo, share)`, which multiplies the light of a sun or local light with a shadow map, and the baked mask's part of a lightmapped pixel's light.
 A sun's takes it after the shadows' strength, which lightens the shade of the shadow map and of the baked mask and not the occlusion.

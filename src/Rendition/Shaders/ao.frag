@@ -14,8 +14,9 @@ layout(set = 1, binding = 3) uniform sampler2D historyTexture;
 
 #include "constants.glsl"
 layout(CONSTANTS) uniform Occlusion {
-    int scale; // Screen pixels per pixel of the target, along each axis: 1 or 2.
-    int slices; // How many slices this frame traces round a pixel, 1 or 2; see AoSlices in Renderer.cs.
+    int scale; // Screen pixels per pixel of the target, along each axis: 1, 2 or 4.
+    int slices; // How many slices this frame traces round a pixel, 1 or 2; see AoSlices in OcclusionStage.cs.
+    int overheadTaps; // How many of OVERHEAD_SAMPLES this frame takes: 2, 4 or 8; see AoOverheadTaps there.
 } occlusion;
 
 // xy: the bent normal in view space, octahedral and moved into 0 to 1; z: visibility.
@@ -43,7 +44,7 @@ const float FALLOFF_START = 0.6;
 const float OVERHEAD_RADIUS = 0.08;
 const float OVERHEAD_BIAS = 0.008;
 const float OVERHEAD_STRENGTH = 0.75;
-const int OVERHEAD_SAMPLES = 8;
+const int OVERHEAD_SAMPLES = 8; // Points over the disc, of which a frame takes occlusion.overheadTaps.
 
 vec3 worldPosition(vec2 uv, float depth) {
     vec4 world = frame.inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
@@ -63,7 +64,10 @@ vec3 towardsViewer(vec4 rays, vec3 position) {
 // The camera can't see the underside of a car, but the light can. The shadow map's
 // first cascade shows how much stands over a point, which dims the soft light
 // reaching the ground.
-float overheadOcclusion(vec3 position, vec3 n, float rotation) {
+//
+// A frame that is averaged with those before it takes only some of the disc's points: every few, starting at a
+// different one each frame, which turn picks from 0 to 1, so the average still gathers all of them.
+float overheadOcclusion(vec3 position, vec3 n, float rotation, float turn) {
     // With no sun shadow this frame, the map and its matrix still hold the last frame that had one.
     if (frame.shadowCascades == 0) {
         return 0.0;
@@ -80,8 +84,10 @@ float overheadOcclusion(vec3 position, vec3 n, float rotation) {
     vec3 facing = mat3(frame.shadowMatrices[0]) * n;
     vec2 slope = -facing.xy * 0.5 / (sign(facing.z) * max(abs(facing.z), 0.02));
 
+    int every = OVERHEAD_SAMPLES / occlusion.overheadTaps;
+    int first = min(int(turn * float(every)), every - 1);
     float blocked = 0.0;
-    for (int i = 0; i < OVERHEAD_SAMPLES; i++) {
+    for (int i = first; i < OVERHEAD_SAMPLES; i += every) {
         vec2 offset = diskSample(i, OVERHEAD_SAMPLES, rotation) * OVERHEAD_RADIUS;
         vec2 sampleUv = uv + offset;
         bool insideMap = all(greaterThan(sampleUv, vec2(0.0))) && all(lessThan(sampleUv, vec2(1.0)));
@@ -93,7 +99,7 @@ float overheadOcclusion(vec3 position, vec3 n, float rotation) {
             blocked += 1.0;
         }
     }
-    return blocked / float(OVERHEAD_SAMPLES) * max(n.y, 0.0);
+    return blocked / float(occlusion.overheadTaps) * max(n.y, 0.0);
 }
 
 // The sectors from a to b, both 0 to 1 across the hemisphere, as bits of a mask of 32. Any sliver gets one.
@@ -164,15 +170,16 @@ float onScreen(vec3 world, vec2 uv, vec2 size, float distance) {
 // normal, is how much of the sky's light reaches the point. The same arcs give the bent
 // normal: the average direction the point still sees the sky in.
 //
-// At half resolution each pixel here stands for a block of four on screen and works out the occlusion of one of
-// them, a different one each frame, exactly as it would at full resolution.
+// At half resolution each pixel here stands for a block of four on screen, and at quarter resolution for a block of
+// sixteen. It works out the occlusion of one of them, a different one each frame, exactly as it would at full
+// resolution.
 //
 // The same slices find the bounce, with gatherBounce(), from the occlusion's steps and BOUNCE_STEPS more out to the
 // bounce's radius.
 void main() {
     vec2 size = vec2(textureSize(depthTexture, 0));
     ivec2 cell = ivec2(gl_FragCoord.xy);
-    ivec2 pixel = occlusion.scale > 1 ? tracedPixel(cell, ivec2(size)) : cell;
+    ivec2 pixel = occlusion.scale > 1 ? tracedPixel(cell, ivec2(size), occlusion.scale) : cell;
     vec2 inUv = (vec2(pixel) + 0.5) / size;
 
     outBounce = vec4(0.0);
@@ -302,7 +309,7 @@ void main() {
     bentNormal = dot(bentNormal, bentNormal) > 1e-8 ? normalize(bentNormal) : n;
 
     visibility = mix(1.0, visibility, strength);
-    visibility *= 1.0 - OVERHEAD_STRENGTH * overheadOcclusion(world, worldNormal, noise * 2.0 * PI);
+    visibility *= 1.0 - OVERHEAD_STRENGTH * overheadOcclusion(world, worldNormal, noise * 2.0 * PI, stepNoise);
     // Alpha is how settled the occlusion is, which ao_blur.frag reads: nothing yet, until ao_temporal.frag has
     // gathered frames of it.
     outOcclusion = vec4(octahedralEncode(bentNormal) * 0.5 + 0.5, visibility, 0.0);

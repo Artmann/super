@@ -20,6 +20,7 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     private const int OpenWall = 30;
 
     [Theory]
+    [InlineData(OcclusionResolution.Quarter)]
     [InlineData(OcclusionResolution.Half)]
     [InlineData(OcclusionResolution.Full)]
     public void A_corner_is_darker_with_occlusion_and_the_open_wall_is_not(OcclusionResolution resolution)
@@ -167,6 +168,40 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
             Assert.True(full < unoccluded * 0.93f, $"By the corner the wall reads {full} at full resolution and {unoccluded} unoccluded.");
             Assert.True(MathF.Abs(half - full) < (unoccluded - full) * 0.1f,
                 $"By the corner the wall reads {half} at half resolution, {full} at full and {unoccluded} unoccluded.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // At quarter resolution a cell is worked out for one pixel in sixteen, and once its history is full the lighting
+    // reads it as its block's middle. The corner is then softer than at half resolution but must still be shaded, by
+    // something like as much, and the open wall must not be.
+    [Fact]
+    public void Settled_quarter_resolution_shades_the_corner_much_as_half_does()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+
+            byte[] without = Capture(room, RenderEffects.AmbientOcclusion, OcclusionResolution.Quarter);
+            float half = LineBrightness(Capture(room, RenderEffects.None, OcclusionResolution.Half, SettledFrames), BesideTheCorner);
+            byte[] settled = Capture(room, RenderEffects.None, OcclusionResolution.Quarter, SettledFrames);
+
+            float unoccluded = LineBrightness(without, BesideTheCorner);
+            float quarter = LineBrightness(settled, BesideTheCorner);
+            float open = LineBrightness(settled, OpenWall);
+            float openUnoccluded = LineBrightness(without, OpenWall);
+            output.WriteLine($"By the corner the wall reads {quarter} at quarter resolution, {half} at half and {unoccluded} unoccluded.");
+            Assert.True(half < unoccluded * 0.93f, $"By the corner the wall reads {half} at half resolution and {unoccluded} unoccluded.");
+            Assert.InRange(unoccluded - quarter, (unoccluded - half) * 0.5f, (unoccluded - half) * 1.5f);
+            Assert.True(MathF.Abs(open - openUnoccluded) < openUnoccluded * 0.03f,
+                $"The open wall reads {open} at quarter resolution and {openUnoccluded} unoccluded.");
         }
         finally
         {

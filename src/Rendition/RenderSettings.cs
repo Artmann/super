@@ -186,7 +186,7 @@ public sealed class RenderSettings
         get;
         set => field = Enum.IsDefined(value)
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "Occlusion resolution can be Half or Full.");
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Occlusion resolution can be Quarter, Half or Full.");
     } = OcclusionResolution.Half;
 
     /// <summary>
