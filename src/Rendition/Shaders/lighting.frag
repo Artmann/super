@@ -642,8 +642,9 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
         return vec4(octahedralDecode(own.xy * 2.0 - 1.0), own.z);
     }
 
-    // The targets are half the screen's size each way, rounded up, or a quarter of it.
-    int scale = cells.x * 2 >= size.x ? 2 : 4;
+    // The targets are half the screen's size each way, rounded up, or a quarter of it. Both ways are asked, since a
+    // screen one or two pixels wide rounds up to the same width at either.
+    int scale = all(greaterThanEqual(cells * 2, size)) ? 2 : 4;
 
     // One frame's occlusion belongs to the pixel traced that frame. Averaged over the last frames by ao_temporal.frag
     // it belongs to all the pixels of its block alike, so to the block's middle: read as if it sat on this frame's

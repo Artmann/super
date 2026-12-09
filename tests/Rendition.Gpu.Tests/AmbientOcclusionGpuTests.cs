@@ -177,6 +177,40 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // At quarter resolution a cell is worked out for one pixel in sixteen, and once its history is full the lighting
+    // reads it as its block's middle. The corner is then softer than at half resolution but must still be shaded, by
+    // something like as much, and the open wall must not be.
+    [Fact]
+    public void Settled_quarter_resolution_shades_the_corner_much_as_half_does()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+
+            byte[] without = Capture(room, RenderEffects.AmbientOcclusion, OcclusionResolution.Quarter);
+            float half = LineBrightness(Capture(room, RenderEffects.None, OcclusionResolution.Half, SettledFrames), BesideTheCorner);
+            byte[] settled = Capture(room, RenderEffects.None, OcclusionResolution.Quarter, SettledFrames);
+
+            float unoccluded = LineBrightness(without, BesideTheCorner);
+            float quarter = LineBrightness(settled, BesideTheCorner);
+            float open = LineBrightness(settled, OpenWall);
+            float openUnoccluded = LineBrightness(without, OpenWall);
+            output.WriteLine($"By the corner the wall reads {quarter} at quarter resolution, {half} at half and {unoccluded} unoccluded.");
+            Assert.True(half < unoccluded * 0.93f, $"By the corner the wall reads {half} at half resolution and {unoccluded} unoccluded.");
+            Assert.InRange(unoccluded - quarter, (unoccluded - half) * 0.5f, (unoccluded - half) * 1.5f);
+            Assert.True(MathF.Abs(open - openUnoccluded) < openUnoccluded * 0.03f,
+                $"The open wall reads {open} at quarter resolution and {openUnoccluded} unoccluded.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // A panel hangs two metres in front of the corner, too far to shade it or be shaded by it, and covers the left half
     // of the picture up to column 128. At half resolution a pixel beside the panel's edge takes its occlusion from the
     // pixels round it that were worked out, some of them across the edge, and those must not count: counting them pulls

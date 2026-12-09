@@ -38,11 +38,19 @@ public class OcclusionTests
     }
 
     // ao.frag steps through the 8 points of its disc by 8 over the taps, so the taps must divide 8.
-    [Theory, InlineData(1, true, 2), InlineData(2, true, 4), InlineData(1, false, 8), InlineData(2, false, 8)]
-    public void A_frame_takes_fewer_overhead_taps_only_when_the_average_gathers_the_rest(int scale, bool averaged, int taps)
+    [Theory]
+    [InlineData(1, true, 2)]
+    [InlineData(2, true, 4)]
+    [InlineData(4, true, 4)]
+    [InlineData(1, false, 8)]
+    [InlineData(2, false, 8)]
+    [InlineData(4, false, 8)]
+    public void A_frame_takes_fewer_overhead_taps_only_when_the_average_gathers_the_rest(int scale, bool gathered, int taps)
     {
-        Assert.Equal(taps, OcclusionStage.AoOverheadTaps(scale, averaged));
-        Assert.Equal(0, 8 % taps);
+        int taken = OcclusionStage.AoOverheadTaps(scale, gathered);
+
+        Assert.Equal(taps, taken);
+        Assert.Equal(0, 8 % taken);
     }
 
     [Theory, InlineData(0.41f, 0.41f), InlineData(1.5f, 1f), InlineData(-1f, 0f), InlineData(float.NaN, 0f), InlineData(float.PositiveInfinity, 1f)]

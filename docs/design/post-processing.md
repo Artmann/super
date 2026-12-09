@@ -79,10 +79,12 @@ A pixel with nothing drawn in it is written as fully visible without reading any
 At `OcclusionResolution.Half`, the default, the occlusion targets are `OcclusionTargets.Extent`, half the scene's size each way, rounded up.
 The pass works the way the [traced reflections](lighting.md#reflections) do at half resolution.
 Each texel works out the occlusion of one pixel of a 2 × 2 block, the one `tracedPixel` in `screen_trace.glsl` picks from the frame number, with that pixel's own depth and normal.
-The pass is pushed the scale, 1 or 2, and so are the average and the blur.
+The pass is pushed the scale, 1, 2 or 4, and so are the average and the blur.
 At `OcclusionResolution.Quarter` the targets are a quarter of the scene's size each way, rounded up, the scale is 4, and each texel works out one pixel of a 4 × 4 block.
 `tracedPixel` then takes the scale: the frames go round the block's four quarters as they go round a 2 × 2 block, and each round takes the next pixel of every quarter, so any four frames in a row spread over the block and sixteen visit every pixel.
 `OcclusionTargets.Scale` holds the scale, from `ScaleOf`.
+At `Quarter` the passes still read the full-size depth and normals, one texel in sixteen of them, so they touch as much memory as at `Half` and cost more than a sixteenth of `Full`.
+A depth and normal image at the occlusion's own size would bring that down.
 They take the frame's set to know the frame number, and read the depth and normal of the pixels their texels were worked out for.
 At half resolution the blur always reads 3 texels across, since each is two pixels wide and the lighting spreads them once more; a wider blur took too much darkness out of corners.
 At quarter resolution it reads the same 3 texels, which are four pixels wide each.
@@ -90,7 +92,7 @@ Its two neighbours fall to half weight as the history fills.
 
 `screenOcclusionAt` in `lighting.frag` reads its own texel at `Full`, which it tells by comparing the target's size with the depth buffer's.
 At `Half` it blends the four texels round the pixel by how near each one's worked-out pixel is and how close its depth is (`OCCLUSION_DEPTH_FALLOFF`).
-At `Quarter` it does the same with the scale 4, which it tells from the target being less than half as wide as the depth buffer.
+At `Quarter` it does the same with the scale 4, which it tells from the target being less than half the depth buffer's size along either axis.
 It sums the bent normals as directions as the blur does, so occlusion doesn't spill across the edge of something in front.
 
 A texel averaged over four frames or more has been worked out for every pixel of its block, so it belongs to the block's middle and not to this frame's pixel.
@@ -104,8 +106,10 @@ A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a ch
 The overhead occlusion reads the sun's first cascade to see what stands over a point, and takes 8 taps over its disc.
 In a frame with no sun shadow (`shadowCascades` is 0) it reads none, since the map and its matrix still hold the last frame that drew one.
 Taps scattered over a 4096 map rarely share a cache line, so each is costly, and more taps change the picture very little.
-With the average over time running, a frame takes only some of the 8: 2 at `Full` and 4 at `Half`, every fourth or every second point of the disc, starting at a different one each frame, pushed as `overheadTaps` (`AoOverheadTaps` in `OcclusionStage.cs`).
+With the average over time running, a frame takes only some of the 8: 2 at `Full` and 4 below it, every fourth or every second point of the disc, starting at a different one each frame, pushed as `overheadTaps` (`AoOverheadTaps` in `OcclusionStage.cs`).
 The average gathers the rest, as it does the slices.
+The frame that starts the history (`HistoryReady` false) takes all 8, since it has nothing to gather them in.
+A pixel whose history is dropped later, such as ground a figure has just walked off, has only that frame's taps until the average fills again.
 `strength` mixes the visibility towards 1.
 
 Lighting reads the environment's irradiance along the bent normal, mixed towards the surface's own normal as far as the point is visible.
@@ -169,7 +173,6 @@ Its limits are those of the screen:
 
 ### Limits of the history
 
-- At `Quarter` the passes still read the full-size depth and normals, one texel in sixteen of them, so they touch as much memory as at `Half` and cost more than a sixteenth of `Full`. A depth and normal image at the occlusion's own size would bring that down.
 - The history is checked by depth alone. After a cut to another scene, surfaces that happen to lie where the old ones did keep the old occlusion for up to 8 frames, held near the new by the clamp.
 - The bent normal is stored in view space with no previous view to turn it by, so it trails by a few frames while the camera turns fast.
 - The bounce has no clamp, so a light that goes out leaves its bounce for about 8 frames.

@@ -67,7 +67,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
-        var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged));
+        var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged && occlusion.HistoryReady));
         _aoPass.Record(list, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
         timer.Mark(list);
@@ -183,11 +183,11 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
     /// <summary>
     /// How many taps of the shadow map a pixel takes a frame to see what stands over it, of the 8 points on its disc.
-    /// With the frames averaged it takes 2 at full size and 4 below it, where a pixel is traced every fourth frame or
-    /// less often, from a different part of the disc each frame, and the average gathers the rest. Without the average
-    /// it takes all 8. Each must divide 8.
+    /// Averaged with a history of the frames before, it takes 2 at full size and 4 below it, where a pixel is traced
+    /// every fourth frame or less often, from a different part of the disc each frame, and the average gathers the
+    /// rest. Without the average, or on the frame that starts its history, it takes all 8. Each must divide 8.
     /// </summary>
-    internal static int AoOverheadTaps(int scale, bool averaged) => !averaged ? 8 : scale == 1 ? 2 : 4;
+    internal static int AoOverheadTaps(int scale, bool gathered) => !gathered ? 8 : scale == 1 ? 2 : 4;
 
     /// <summary>ao_temporal.frag's constants: screen pixels per pixel of occlusion, and 1 when there is a history to read.</summary>
     [StructLayout(LayoutKind.Sequential)]

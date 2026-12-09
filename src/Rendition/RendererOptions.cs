@@ -87,20 +87,21 @@ public enum ReflectionResolution
 public enum OcclusionResolution
 {
     /// <summary>
-    /// One pixel in sixteen works out its occlusion, a different one each frame, and the pixels between take theirs
-    /// from the ones round them at the same depth. The cheapest, and soft: it suits wide, gentle occlusion, and thin
-    /// things lose theirs. It needs the average over the last frames, or anti-aliasing, to blend the frames.
-    /// </summary>
-    Quarter,
-
-    /// <summary>
     /// One pixel in four works out its occlusion, a different one each frame, and the pixels between take theirs from
     /// the ones round them at the same depth. Anti-aliasing blends the frames into a full picture.
     /// </summary>
     Half,
 
     /// <summary>Every pixel works out its own occlusion every frame.</summary>
-    Full
+    Full,
+
+    /// <summary>
+    /// One pixel in sixteen works out its occlusion, a different one each frame, and the pixels between take theirs
+    /// from the ones round them at the same depth. The cheapest, and soft: it suits wide, gentle occlusion, and thin
+    /// things lose theirs. It needs the average over the last frames, or anti-aliasing, to blend the frames. It comes
+    /// last so the others keep their numbers.
+    /// </summary>
+    Quarter
 }
 
 /// <summary>How long one render pass took on the GPU.</summary>
