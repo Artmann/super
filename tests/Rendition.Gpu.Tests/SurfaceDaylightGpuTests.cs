@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Rendition.Gpu.Tests;
 
 // A surface shader can take a share of the suns' and the sky's light, and of the suns' shadows, with takeDaylight. The
-// point and spot lights stay whole.
+// point and spot lights stay whole, and fade by the daylight that is left. The capture from above isn't tested here.
 [Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
@@ -55,6 +55,57 @@ public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
     }
 
     [Fact]
+    public void A_lamp_fades_by_the_daylight_the_surface_is_left_with()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var all = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("fade-all", "")));
+        var none = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("fade-none", "takeDaylight(0.0, 1.0);")));
+        try
+        {
+            DirectionalLight[] sun = [new() { Direction = Vector3.UnitZ, Radiance = new Vector3(2f) }];
+            LocalLight[] lamp = [LightFalloffGpuTests.Light()];
+            var fade = new LightResponse(default, new LocalLightFade(0f, 0.1f));
+
+            // In all of the sun the lamp is faded out. With none of it the lamp shows as it does in the dark.
+            TestPixels.AssertNear(Middle3(Shade(wall, all, sun, [], fade)), Middle3(Shade(wall, all, sun, lamp, fade)), 2f, "a sunlit wall with its lamp faded out");
+            TestPixels.AssertNear(Middle3(Shade(wall, all, [], lamp, fade)), Middle3(Shade(wall, none, sun, lamp, fade)), 2f, "a wall that takes no sun, under a lamp, against the lamp in the dark");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(all);
+            gpu.Renderer.Assets.DestroyMaterial(none);
+        }
+    }
+
+    [Fact]
+    public void A_surface_takes_the_share_of_the_sky_s_soft_light_it_asks_for()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var all = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sky-all", "")));
+        var half = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sky-half", "takeDaylight(0.5, 1.0);")));
+        var none = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("sky-none", "takeDaylight(0.0, 1.0);")));
+        try
+        {
+            // No sun and no lamp: the sky's soft light is all that falls on the wall. Its reflection of the sky stays.
+            float whole = Brightness(UnderSky(wall, all));
+            float halved = Brightness(UnderSky(wall, half));
+            float left = Brightness(UnderSky(wall, none));
+            Assert.True(whole - halved > 8f, $"Half the sky should be dimmer than all of it: {halved:F0} against {whole:F0}.");
+            Assert.True(halved - left > 8f, $"None of the sky should be dimmer than half: {left:F0} against {halved:F0}.");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(all);
+            gpu.Renderer.Assets.DestroyMaterial(half);
+            gpu.Renderer.Assets.DestroyMaterial(none);
+        }
+    }
+
+    [Fact]
     public void A_surface_that_takes_none_of_the_sun_s_shadows_is_lit_where_one_falls()
     {
         int errors = gpu.ValidationErrors;
@@ -95,10 +146,18 @@ public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
 
     private static Vector3 Middle3(byte[] pixels) => TestPixels.Around(pixels, Size, Middle, 0.5f);
 
-    private byte[] Shade(TestWall wall, MaterialHandle material, DirectionalLight[] suns, LocalLight[] lamps) =>
+    private byte[] Shade(TestWall wall, MaterialHandle material, DirectionalLight[] suns, LocalLight[] lamps, LightResponse response = default) =>
         TestWall.Shade(gpu, [wall.Draws[0] with { Material = material }], lamps, view =>
         {
             view.Lights = suns;
+            view.Picture.LightResponse = response;
+            return view;
+        });
+
+    private byte[] UnderSky(TestWall wall, MaterialHandle material) =>
+        TestWall.Shade(gpu, [wall.Draws[0] with { Material = material }], [], view =>
+        {
+            view.Environment.Intensity = 1f;
             return view;
         });
 

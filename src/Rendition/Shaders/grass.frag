@@ -64,6 +64,6 @@ void main() {
     outNormalRoughnessAo = vec4(octahedralEncode(normalize(inNormal)), roughness, occlusion);
     outEmissiveClearcoat = vec4(0.0, 0.0, 0.0, foliageChannel(kind.base.a));
     outBaked = vec4(0.0);
-    outShadowMask = vec4(1.0);
+    outShadowMask = vec4(1.0); // no mask, and all of the daylight; see takeDaylight in surface.glsl
     outReflectionSource = 0.0;
 }
