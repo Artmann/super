@@ -12,7 +12,8 @@ namespace Rendition;
 /// </summary>
 internal sealed class OverheadTargets : IDisposable
 {
-    // Where the baked light and the baked shadow mask are among the colour targets, as surface.glsl writes them.
+    // Where the baked light and the baked shadow mask, or the daylight a surface takes, are among the colour targets, as
+    // surface.glsl writes them.
     private const int BakedTarget = 4;
     private const int MaskTarget = 5;
 
@@ -57,6 +58,7 @@ internal sealed class OverheadTargets : IDisposable
         ("overheadEmissive", _colors[2].Id),
         ("overheadDepth", _depth!.Id),
         ("overheadBaked", _colors[BakedTarget].Id),
+        ("overheadMask", _colors[MaskTarget].Id),
     ]);
 
     /// <summary>Begins the pass the surfaces are drawn in, every target cleared as the G-buffer's are, over the picture's pixels.</summary>
@@ -65,7 +67,7 @@ internal sealed class OverheadTargets : IDisposable
         Span<ColorTarget> colors = stackalloc ColorTarget[_colors.Length];
         for (int i = 0; i < colors.Length; i++)
         {
-            // The baked shadow mask clears to fully lit.
+            // The baked shadow mask clears to fully lit, which is also all of the daylight.
             colors[i] = new ColorTarget(_colors[i].Id, LoadOp.Clear, i == MaskTarget ? Vector4.One : Vector4.Zero);
         }
 
