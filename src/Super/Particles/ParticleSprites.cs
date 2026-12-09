@@ -15,6 +15,12 @@ public readonly record struct ParticleSprite(TextureRef Texture)
 
     /// <summary>Adds this many seconds of travel to the sprite's length. Zero keeps it square.</summary>
     public float StretchSeconds { get; init; }
+
+    /// <summary>
+    /// Starts every particle turned this many radians counter-clockwise, where each would start at an
+    /// angle of its own. Zero draws the texture the right way up. A spin still turns it.
+    /// </summary>
+    public float? StartAngle { get; init; }
 }
 
 public static class ParticleSprites
@@ -22,9 +28,7 @@ public static class ParticleSprites
     /// <summary>Draws a texture instead of the emitter's default soft puff.</summary>
     public static ParticleEmitter Sprite(this ParticleEmitter emitter, ParticleSprite sprite)
     {
-        if (sprite.Flipbook is { } book && (book.Columns <= 0 || book.Rows <= 0
-            || (long)book.Columns * book.Rows > int.MaxValue
-            || !(book.FramesPerSecond >= 0f) || !float.IsFinite(book.FramesPerSecond)))
+        if (sprite.Flipbook is { } book && !Playable(book))
         {
             throw new ArgumentOutOfRangeException(nameof(sprite), "The flipbook must have positive dimensions and a finite rate.");
         }
@@ -34,8 +38,18 @@ public static class ParticleSprites
             throw new ArgumentOutOfRangeException(nameof(sprite), "Stretch seconds must be finite and nonnegative.");
         }
 
+        if (sprite.StartAngle is { } angle && !float.IsFinite(angle))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sprite), "The start angle must be finite.");
+        }
+
         return emitter.With(emitter.Settings with { Sprite = sprite });
     }
+
+    private static bool Playable(ParticleFlipbook book) =>
+        book.Columns > 0 && book.Rows > 0
+        && (long)book.Columns * book.Rows <= int.MaxValue
+        && book.FramesPerSecond >= 0f && float.IsFinite(book.FramesPerSecond);
 
     internal static void Put(ref Particle particle, ParticleSprite sprite, float age, float lifetime)
     {

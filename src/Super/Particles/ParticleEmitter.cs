@@ -131,7 +131,8 @@ public sealed class ParticleEmitter
         var (start, outward) = Settings.Shape.Start(new ParticleDice(particle, ShapeSalt));
         var source = placement.Stretched(start);
         var position = _stages.PositionAt(particle, t, source, outward, placement);
-        var look = _stages.AppearanceAt(particle, t, t / life, core.Roll(2) * MathF.Tau);
+        float turn = Settings.Sprite?.StartAngle ?? core.Roll(2) * MathF.Tau;
+        var look = _stages.AppearanceAt(particle, t, t / life, turn);
         var draw = new Particle
         {
             Position = position,
