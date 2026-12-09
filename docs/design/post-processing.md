@@ -137,6 +137,10 @@ It isn't added on toon or water pixels.
 
 `frame.occlusion` packs the occlusion's radius and strength in x and y, and the bounce's strength and radius in z and w.
 `Occlusion.Pack` sets z to 0 when `ScreenBounce` or `AmbientOcclusion` is off, when there is no last frame to read, and when a probe is being photographed.
+`frame.shadowSettings.y` holds the direct share, `OcclusionSettings.Direct` kept within 0 to 1 by `Occlusion.Direct`, and 0 with `AmbientOcclusion` off.
+`lighting.frag` turns it into `directAo`, `mix(1, screenAo, share)`, which multiplies the light of a sun or local light with a shadow map, and the baked mask's part of a lightmapped pixel's light.
+A light with neither takes `screenAo` whole.
+The local lights' daylight fade sums the suns without any occlusion, and the light limit sums them with it.
 Both shaders skip the bounce on 0.
 The frame flags have no bit left, so the switch travels this way.
 

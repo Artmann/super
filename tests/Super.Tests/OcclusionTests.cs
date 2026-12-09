@@ -25,7 +25,7 @@ public class OcclusionTests
         Assert.Equal(2f, packed.W);
     }
 
-    [Theory, InlineData(0.41f, 0.41f), InlineData(1.5f, 1f), InlineData(-1f, 0f), InlineData(float.NaN, 0f)]
+    [Theory, InlineData(0.41f, 0.41f), InlineData(1.5f, 1f), InlineData(-1f, 0f), InlineData(float.NaN, 0f), InlineData(float.PositiveInfinity, 1f)]
     public void Packs_the_direct_share_kept_within_0_to_1(float direct, float packed) =>
         Assert.Equal(packed, Occlusion.Direct(new OcclusionSettings(Direct: direct), RenderEffects.None));
 

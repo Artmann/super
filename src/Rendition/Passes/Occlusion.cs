@@ -22,5 +22,5 @@ internal static class Occlusion
     /// block's shadowSettings.y. 0 with the occlusion off, since nothing was found to take.
     /// </summary>
     public static float Direct(in OcclusionSettings occlusion, RenderEffects off) =>
-        off.HasFlag(RenderEffects.AmbientOcclusion) || !float.IsFinite(occlusion.Direct) ? 0f : Math.Clamp(occlusion.Direct, 0f, 1f);
+        off.HasFlag(RenderEffects.AmbientOcclusion) || float.IsNaN(occlusion.Direct) ? 0f : Math.Clamp(occlusion.Direct, 0f, 1f);
 }

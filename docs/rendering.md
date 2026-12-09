@@ -558,10 +558,11 @@ Drawing by hand, `view.Indirect.AmbientOcclusion(radius, strength, direct)` sets
 `Strength`, from 0 to 1, is how dark they make it, and 0 turns it off.
 The defaults, a radius of 0.6 and a strength of 0.9, suit rooms and streets seen from head height.
 A wider radius darkens whole alcoves and the space under a cart, but loses fine creases.
-`Direct`, from 0 to 1, is how much of that darkening the light of suns and lights that cast shadows takes too.
+`Direct`, from 0 to 1, is how much of that darkening the light of suns and lights with a shadow takes too, whether the shadow comes from a shadow map or a bake's shadow mask.
 At 0, the default, only their shadows block them, which is how light behaves.
-Raise it for a drawn look, where a wall's foot should stay dark in full sunlight.
+Raise it for a drawn look, where a wall's foot should stay dark in full sunlight, such as `new AmbientOcclusion(Radius: 0.3f, Strength: 1f, Direct: 0.5f)`.
 A light without a shadow always takes all of it, since nothing else blocks it.
+A surface lit somewhere else with `lightSurfaceAt` takes the occlusion found at each of its own pixels.
 Reflections fade in the same corners, so a gap behind a barrel doesn't shine.
 It only knows what the camera sees.
 
