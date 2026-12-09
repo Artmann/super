@@ -133,7 +133,7 @@ G-buffer layout:
 | 2 | `R16G16B16A16_SFLOAT` | emissive colour, clearcoat (or minus the translucency, for foliage, or 2 plus the material index, for subsurface) |
 | 3 | `R16G16_SFLOAT` | motion since last frame, in scene pixels; see "Motion vectors" |
 | 4 | `R16G16B16A16_SFLOAT` | baked diffuse light over pi, turned by the normal, and in alpha how much the lightmap counts: 1 for a lightmapped pixel, less in a chunk's edge band; cleared to 0. With alpha 0, rgb is how far from the pixel the surface asks to be lit, in world metres (`lightSurfaceAt`), 0 for where it is. See [Drawing a bake](bakes.md#drawing-a-bake) and "Edge bands" |
-| 5 | `R8G8B8A8_UNORM` | the baked shadow mask, a channel per Mixed light; cleared to 1, read by the lighting for Mixed lights on lightmapped pixels. On a pixel that isn't lightmapped, red is the share of the suns' and the sky's light it takes and green the share of the suns' shadows (`takeDaylight`) |
+| 5 | `R8G8B8A8_UNORM` | the baked shadow mask, a channel per Mixed light; cleared to 1, read by the lighting for Mixed lights on lightmapped pixels. On a pixel that isn't lightmapped, red is the share of the suns' and the sky's light it takes and green the share of the suns' shadows (`takeDaylight`), and blue the share of the suns' light alone (`takeSunlight`) |
 | depth | `D32_SFLOAT` | reversed-Z, position is reconstructed from it |
 
 A fragment shader that can `discard` has to run before the GPU knows a pixel's depth, so
@@ -528,6 +528,7 @@ The shadow filters turn by noise, so pixels lit at one place take their noise fr
 That noise holds still from frame to frame: the pixels of a block change together, which anti-aliasing can't average, so moving noise would make the block flicker.
 
 A surface shader's `takeDaylight(share, shadows)` writes the two into the mask target's red and green, free on such a pixel as well, and `daylightTakenOf` in `light_data.glsl` reads them back as 1 for a lightmapped pixel.
+Its `takeSunlight(share)` writes the mask's blue, which `daylightTakenOf` multiplies by the red into the share of the suns' light, so the soft light reads the red alone.
 `lighting.frag` scales the suns' light and the soft light, the probes' as well as the sky's, by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
 The mirror's and the probes' captures light with shaders of their own and don't read it.
 
