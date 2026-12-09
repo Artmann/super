@@ -17,9 +17,12 @@ public sealed record Holdable(Func<HoldState, UiView> Content, Action? OnHold = 
     public string Label { get; init; } = string.Empty;
 
     /// <summary>
-    /// A key that holds it too, without focus, such as Delete for a button that deletes a save. It works from anywhere
-    /// in the layer the hold is in, the top popup or else the screen, except while a text field has focus, which gets
-    /// the key instead. The game doesn't see the key while it holds.
+    /// A key that holds it too, without focus, such as Delete for a button that deletes a save. The key holds the one
+    /// inside the focused control, or else the first in focus's layer: the top popup that traps focus, such as a
+    /// dialog, or else the screen. A focused text field gets the key instead. The hold takes the key before focus
+    /// does, so Escape, Tab or an arrow as its key no longer closes popups or moves focus there. The game doesn't see
+    /// the key go down or repeat while it holds, though a letter key still sends its character as text. One press
+    /// holds one hold: holding on after it has run, or after a popup opens over it, holds nothing more.
     /// </summary>
     public Key? Key { get; init; }
 
@@ -81,8 +84,11 @@ internal sealed record HoldModifier(UiView Child, Action? Done, float Seconds, S
     /// <summary>The key that holds it without focus, or null.</summary>
     public Key? Key { get; init; }
 
+    /// <summary>The hold <paramref name="key"/> holds: the one inside <paramref name="focused"/>, or else the first in <paramref name="layer"/>.</summary>
+    public static UiNode? ForKey(UiNode? focused, UiNode? layer, Key key) => WithKey(focused, key) ?? WithKey(layer, key);
+
     /// <summary>The first hold under <paramref name="node"/> that's on and that <paramref name="key"/> holds. A popup is a place of its own, searched only from its top.</summary>
-    public static UiNode? WithKey(UiNode? node, Key key)
+    private static UiNode? WithKey(UiNode? node, Key key)
     {
         if (node is null)
         {
@@ -115,11 +121,21 @@ internal sealed class UiTakenKeys(GamepadInput pad)
     private readonly HashSet<Key> _keys = [];
     private UiNode? _activated;
     private UiNode? _keyed;
-    private Key _keyedBy;
+    private Key? _keyedBy;
 
     public void Add(Key key) => _keys.Add(key);
 
-    public bool Remove(Key key) => _keys.Remove(key);
+    /// <summary>Lets go of a key, and of the hold it held.</summary>
+    public bool Remove(Key key)
+    {
+        if (key == _keyedBy)
+        {
+            _keyed = null;
+            _keyedBy = null;
+        }
+
+        return _keys.Remove(key);
+    }
 
     public bool Contains(Key key) => _keys.Contains(key);
 
@@ -134,6 +150,18 @@ internal sealed class UiTakenKeys(GamepadInput pad)
     }
 
     /// <summary>
+    /// Lets go of the hold a key holds, as when a popup opens over it. The key holds nothing more until it's let go,
+    /// as after its hold has run.
+    /// </summary>
+    public void DropKeyedHold() => _keyed = null;
+
+    /// <summary>
+    /// Whether a repeat of <paramref name="key"/> has a hold to fill, so it presses nothing: the focused hold button it
+    /// activated, or any hold it took by its own key during this press, even one that has run or been let go.
+    /// </summary>
+    public bool Holds(Key key, UiNode? focused) => key == _keyedBy || Holding(focused) is not null;
+
+    /// <summary>
     /// The hold button in <paramref name="focused"/>, while the key or South button that activated it is still held, or
     /// else the hold its own key took, while that key is still held. That's how a <see cref="HoldButton"/> is held
     /// without the mouse.
@@ -142,7 +170,7 @@ internal sealed class UiTakenKeys(GamepadInput pad)
         _activated is { } node && node == focused
         && (_keys.Contains(Key.Enter) || _keys.Contains(Key.KeyPadEnter) || _keys.Contains(Key.Space) || pad.Buttons.Physical((int)GamepadButton.South))
             ? UiFocusStops.Below<HoldModifier>(node)
-            : _keyed is { Mounted: true } keyed && _keys.Contains(_keyedBy) ? keyed : null;
+            : _keyed is { Mounted: true } keyed && _keyedBy is { } by && _keys.Contains(by) ? keyed : null;
 }
 
 /// <summary>

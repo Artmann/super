@@ -60,10 +60,11 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
             Focus(null, false);
         }
 
-        // A popup that opens takes focus, and one that closes gives it back.
+        // A popup that opens takes focus, and one that closes gives it back. Either way a key lets go of its hold.
         if (_trap.Follow(Current) is (true, var to))
         {
             Focus(to, Mark.RingShown);
+            _taken.DropKeyedHold();
         }
 
         FocusDefault();
@@ -115,7 +116,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
                 return Typed(key.Character);
             case KeyEventKind.Repeat:
                 // A held hold button fills, and doesn't press again with each repeat.
-                if (_taken.Contains(key.Key) && _taken.Holding(Current) is null)
+                if (_taken.Contains(key.Key) && !_taken.Holds(key.Key, Current))
                 {
                     Press(key.Key);
                 }
@@ -143,7 +144,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         }
 
         // A hold with this key takes it, wherever focus is, unless a text field has focus.
-        if (!field && HoldModifier.WithKey(_trap.Root, key) is { } hold)
+        if (!field && HoldModifier.ForKey(Current, _trap.Root, key) is { } hold)
         {
             _taken.HoldsWith(hold, key);
             return true;

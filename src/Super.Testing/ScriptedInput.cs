@@ -58,6 +58,9 @@ public sealed class ScriptedInput
 
     public void Release(Key key) => Queue(input => input.KeyUp(key));
 
+    /// <summary>One repeat of a held key, as the system sends while it stays down.</summary>
+    public void Repeat(Key key) => Queue(input => input.Keys.Repeated(key));
+
     public void Press(MouseButton button)
     {
         Hold(button);
