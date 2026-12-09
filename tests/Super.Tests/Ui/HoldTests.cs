@@ -143,4 +143,31 @@ public sealed class HoldTests
         Assert.Equal(0, quits);
         Assert.Equal("0", run.Element("quit").Value);
     }
+
+    [Fact]
+    public void A_holdable_draws_its_own_face_from_how_full_it_is()
+    {
+        int quits = 0;
+        var seen = new List<HoldState>();
+        using var run = Run(_ => FocusTests.Corner(new Holdable(state =>
+        {
+            seen.Add(state);
+            return new Rectangle().Frame(80f, 30f);
+        }, () => quits++, 0.5f) { Label = "Quit" }.Id("quit")));
+        PressMouse(run);
+        run.Ticks(Needed / 2);
+
+        Assert.True(seen[^1].Pressed);
+        Assert.InRange(seen[^1].Progress, 0.2f, 0.6f);
+        Assert.Equal(0, quits);
+
+        run.Ticks(Needed);
+        Assert.Equal(1, quits);
+        Assert.Equal("1", run.Element("quit").Value);
+
+        run.Input.Release(MouseButton.Left);
+        run.Ticks(30);
+        Assert.False(seen[^1].Pressed);
+        Assert.Equal(0f, seen[^1].Progress);
+    }
 }

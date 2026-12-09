@@ -136,6 +136,7 @@ A selector saves building those records in the first place.
 | `ViewThatFits { ... }` | Shows the first child that fits the room |
 | `LazyVStack<T>(items, row, rowHeight)` | A column that only makes the rows near the screen, for very long lists. See [Lazy lists](#lazy-lists) |
 | `Pressable(look => view, onClick)` | Anything clickable, drawn from whether it's hovered or pressed |
+| `Holdable(state => view, onHold, seconds)` | Anything that has to be held, drawn from whether it's hovered or pressed and how full it is |
 | `Hoverable(over => view)` | Drawn from whether the mouse is over it or anything inside it, such as a panel whose controls show under the mouse |
 | `Button("Craft", onClick, Disabled: true)` | A ready-made `Pressable` with a label. See [Controls](#controls) |
 | `Toggle("Music", on, set)` | A switch, or a checkbox with `Style = ToggleStyle.Checkbox` |
@@ -468,6 +469,7 @@ The arrow picker is the console settings row: left and right step through the ch
 
 A `HoldButton` fills a ring while the mouse, a finger, Enter, Space or South is held on it, and acts once it's full.
 Let go early and it empties.
+To draw a hold your own way, such as a bar filling across a button, use `Holdable`, which hands its view a `HoldState` with the progress from 0 to 1.
 Use it for actions that are hard to undo, such as deleting a save or skipping a cutscene, where a stray press shouldn't count.
 
 A `KeyBinder` is one row of a controls screen.
