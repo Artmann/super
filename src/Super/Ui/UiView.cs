@@ -16,8 +16,15 @@ public abstract record UiView
     /// </summary>
     public object? Identity { get; init; }
 
-    /// <summary>What this component is made of.</summary>
-    public abstract UiView Body { get; }
+    /// <summary>What this component is made of. Override this, or <see cref="Build"/> to write it as a method.</summary>
+    public virtual UiView Body => Build();
+
+    /// <summary>
+    /// <see cref="Body"/> written as a method, for a component whose body is more than one expression. Override one
+    /// of the two: a component that overrides neither throws when it's first drawn.
+    /// </summary>
+    protected virtual UiView Build() =>
+        throw new InvalidOperationException($"{GetType().Name} overrides neither Body nor Build.");
 
     /// <summary>
     /// Keeps a value between runs of Body, for as long as this view stays in the tree.
@@ -26,7 +33,7 @@ public abstract record UiView
     /// </summary>
     protected static State<T> UseState<T>(T initial) =>
         UiBodyHooks.Running?.UseSlot(initial, static value => new State<T>(value))
-        ?? throw new InvalidOperationException("UseState only works while Body runs.");
+        ?? throw new InvalidOperationException("UseState only works while Body or Build runs.");
 
     /// <summary>
     /// Reads something from the game for this view to show, such as <c>Use(() => Colony.Wood)</c>, and returns it.
@@ -36,14 +43,14 @@ public abstract record UiView
     /// Call it from Body in the same order each run, as <see cref="UseState"/>.
     /// </summary>
     protected static T Use<T>(Func<T> select) =>
-        UiBodyHooks.Running is { } hooks ? hooks.Select(select) : throw new InvalidOperationException("Use only works while Body runs.");
+        UiBodyHooks.Running is { } hooks ? hooks.Select(select) : throw new InvalidOperationException("Use only works while Body or Build runs.");
 
     /// <summary>
     /// What this component sits in: the theme, whether controls are turned off, and how big they are.
     /// Read it in Body. When it changes, Body runs again.
     /// </summary>
     protected static UiEnvironment Environment =>
-        UiBodyHooks.Running?.Environment ?? throw new InvalidOperationException("Environment only works while Body runs.");
+        UiBodyHooks.Running?.Environment ?? throw new InvalidOperationException("Environment only works while Body or Build runs.");
 
     /// <summary>
     /// A number that eases toward <paramref name="target"/> over <paramref name="seconds"/> whenever the target
@@ -54,14 +61,14 @@ public abstract record UiView
     /// </summary>
     protected static float UseAnimation(float target, float seconds = 0.2f, Easing easing = Easing.Out, float? from = null) =>
         UiBodyHooks.Running?.Animate(target, seconds, easing, from)
-        ?? throw new InvalidOperationException("UseAnimation only works while Body runs.");
+        ?? throw new InvalidOperationException("UseAnimation only works while Body or Build runs.");
 
     /// <summary>
     /// The interface's time in seconds, for something that keeps moving, such as a spinner. Body runs again
     /// every frame while it reads this. Inside <c>.Animations(false)</c> it stays at zero.
     /// </summary>
     protected static double UseTime() =>
-        UiBodyHooks.Running?.Time() ?? throw new InvalidOperationException("UseTime only works while Body runs.");
+        UiBodyHooks.Running?.Time() ?? throw new InvalidOperationException("UseTime only works while Body or Build runs.");
 }
 
 /// <summary>A view Super draws itself, which makes it the end of the line for Body.</summary>
