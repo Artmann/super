@@ -245,7 +245,7 @@ The pad's family comes from its name in `Devices.FamilyOf`.
 
 The game controls hang their state on modifiers that the input code looks for.
 
-A `HoldButton` is a `HoldModifier` holding its progress `State<float>`.
+A `Holdable` is a `HoldModifier` holding its progress `State<float>`, and a `HoldButton` is a `Holdable` with a ring.
 Once a tick `UiPointer.BeforeRoll` hands `UiFocus.Tick` the node held down: the finger's, else the mouse's (`UiGestures.Pressing`, while the press is still over the node it started on).
 When neither holds one, `UiTakenKeys.Holding` gives the focused stop while Enter, Space or South is still down after activating it, and `UiHolds.Tick` gets the result.
 `UiHolds` counts ticks on that node, so a hold replays exactly, empties the progress when the node changes, and queues the action and the `Confirm` cue on the tick it fills.

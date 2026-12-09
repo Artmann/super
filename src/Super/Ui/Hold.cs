@@ -1,10 +1,43 @@
 namespace Super.Ui;
 
+/// <summary>How a hold stands: whether the mouse is over it or holding it, and how full it is, from 0 to 1.</summary>
+public readonly record struct HoldState(bool Hovered, bool Pressed, float Progress);
+
 /// <summary>
-/// A button that has to be held, for what shouldn't happen by accident, such as quitting or skipping a scene. A ring
-/// fills while the mouse, a finger, Enter, Space or the gamepad's South button holds it, and once it's full
-/// <paramref name="OnHold"/> runs on the next tick, with the confirm sound. Letting go before then empties it again and
-/// does nothing. Holding on after it's full doesn't run it again.
+/// Something that has to be held, drawn however a game likes: <paramref name="Content"/> describes it for each
+/// <see cref="HoldState"/>, such as a bar filling across a button. It fills while the mouse, a finger, Enter, Space or
+/// the gamepad's South button holds it, and once it's full <paramref name="OnHold"/> runs on the next tick, with the
+/// confirm sound. Letting go before then empties it again and does nothing. Holding on after it's full doesn't run it
+/// again. The progress <paramref name="Content"/> sees is eased, so it moves smoothly between ticks and drains when
+/// let go.
+/// </summary>
+public sealed record Holdable(Func<HoldState, UiView> Content, Action? OnHold = null, float Seconds = 1f, bool Disabled = false) : UiView
+{
+    /// <summary>What it's called, for tests and anything else that reads the interface by meaning.</summary>
+    public string Label { get; init; } = string.Empty;
+
+    public override UiView Body
+    {
+        get
+        {
+            var held = UseState(0f);
+            var look = UseState(default(PressState));
+            bool off = Disabled || Environment.Disabled;
+            // Quick while it fills, so it keeps up with the hold, and slower as it drains.
+            float shown = UseAnimation(held.Value, held.Value > 0f ? 0.05f : 0.25f);
+            var state = off ? new HoldState(false, false, shown) : new HoldState(look.Value.Hovered, look.Value.Pressed, shown);
+            var hold = new HoldModifier(new ClickModifier(Content(state), null, look, off), OnHold, Seconds, held, off);
+            var meaning = new SemanticsModifier(hold, new UiSemantics(UiRole.Button, Label, UiSemantics.Number(held.Value)) { Disabled = off });
+
+            // Enter and South start the hold, which the hold itself finishes, so pressing them does nothing more.
+            return new FocusModifier(meaning, new FocusKeys { Activate = static () => { }, Disabled = off });
+        }
+    }
+}
+
+/// <summary>
+/// A button that has to be held, for what shouldn't happen by accident, such as quitting or skipping a scene: a
+/// <see cref="Holdable"/> with a label and a ring that fills.
 /// </summary>
 public sealed record HoldButton(string Label, Action? OnHold = null, float Seconds = 1f) : UiView
 {
@@ -17,26 +50,17 @@ public sealed record HoldButton(string Label, Action? OnHold = null, float Secon
             var environment = Environment;
             var theme = environment.Theme;
             var metrics = environment.Metrics;
-            var held = UseState(0f);
-            var look = UseState(default(PressState));
             bool off = Disabled || environment.Disabled;
-            // Quick while it fills, so it keeps up with the hold, and slower as it drains.
-            float shown = UseAnimation(held.Value, held.Value > 0f ? 0.05f : 0.25f);
-            var face = new HStack(Spacing: metrics.Gap)
+            return new Holdable(state => new HStack(Spacing: metrics.Gap)
             {
-                Ring(shown, theme.Colors, metrics.FontSize * 1.25f),
+                Ring(state.Progress, theme.Colors, metrics.FontSize * 1.25f),
                 new Text(Label).FontSize(metrics.FontSize).Weight(FontWeight.Medium).Foreground(theme.Colors.SecondaryForeground).LineLimit(1),
             }
                 .Padding(metrics.Padding, 0f)
                 .Frame(minHeight: metrics.Height)
-                .Background(Button.Shade(theme.Colors.Secondary, theme.Colors, look.Value))
+                .Background(Button.Shade(theme.Colors.Secondary, theme.Colors, new PressState(state.Hovered, state.Pressed)))
                 .CornerRadius(theme.Radius)
-                .Opacity(off ? 0.5f : 1f);
-            var hold = new HoldModifier(new ClickModifier(face, null, look, off), OnHold, Seconds, held, off);
-            var meaning = new SemanticsModifier(hold, new UiSemantics(UiRole.Button, Label, UiSemantics.Number(held.Value)) { Disabled = off });
-
-            // Enter and South start the hold, which the hold itself finishes, so pressing them does nothing more.
-            return new FocusModifier(meaning, new FocusKeys { Activate = static () => { }, Disabled = off });
+                .Opacity(off ? 0.5f : 1f), OnHold, Seconds, Disabled) { Label = Label };
         }
     }
 
