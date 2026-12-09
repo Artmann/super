@@ -58,6 +58,11 @@ vec3 viewPosition(vec2 uv, float depth) {
 // first cascade shows how much stands over a point, which dims the soft light
 // reaching the ground.
 float overheadOcclusion(vec3 position, vec3 n, float rotation) {
+    // With no sun shadow this frame, the map and its matrix still hold the last frame that had one.
+    if (frame.shadowCascades == 0) {
+        return 0.0;
+    }
+
     vec4 projected = frame.shadowMatrices[0] * vec4(position + n * frame.parameters.w, 1.0);
     vec2 uv = projected.xy * 0.5 + 0.5;
     if (projected.z <= 0.0 || projected.z >= 1.0) {

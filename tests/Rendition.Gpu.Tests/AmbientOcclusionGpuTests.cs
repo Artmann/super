@@ -284,6 +284,52 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // A roof two metres over the floor stands in the sun's shadow map for long enough to fill the history, and is then
+    // taken away as the sun's shadows are turned off. The map and its matrix still hold the roof, as nothing draws over
+    // them, and the occlusion, which looks up how much stands over a point, must not read them: the floor must be as
+    // bright as when the roof never stood there.
+    [Fact]
+    public void With_the_sun_shadows_turned_off_the_floor_is_not_darkened_by_the_last_shadow_map()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            DrawItem[] room = Room(quad, upright: false);
+            var roof = quad with
+            {
+                Transform = Matrix4x4.CreateScale(4f) * Matrix4x4.CreateRotationX(-MathF.PI / 2f) * Matrix4x4.CreateTranslation(0f, 1.5f, 0.5f),
+            };
+
+            float never = Floor(Capture(room, RenderEffects.None, OcclusionResolution.Half, SettledFrames, sunShadowRadius: 0f));
+            Capture([.. room, roof], RenderEffects.None, OcclusionResolution.Half, SettledFrames, sunShadowRadius: 4f);
+            float after = Floor(Capture(room, RenderEffects.None, OcclusionResolution.Half, SettledFrames, sunShadowRadius: 0f));
+            output.WriteLine($"The floor reads {after} after the roof's shadows and {never} when the roof never stood there.");
+
+            Assert.True(never > 20f, $"The floor reads {never}, too dark to show a difference.");
+            Assert.True(MathF.Abs(after - never) < never * 0.03f,
+                $"The floor reads {after} after the roof's shadows and {never} when the roof never stood there.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // The mean of the floor's lines nearest the camera, below the corner on line 166.
+    private static float Floor(byte[] pixels)
+    {
+        float sum = 0f;
+        for (int line = 200; line < 240; line++)
+        {
+            sum += LineBrightness(pixels, line);
+        }
+
+        return sum / 40f;
+    }
+
     // How much the pixels of the lines above the corner change between two frames drawn one after the other, on
     // average, once the history has had frames enough to fill. The lines stop short of the corner on line 166: at half
     // resolution a block of four pixels that lies across it is traced for the wall one frame and the floor the next,
@@ -321,9 +367,10 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     // Draws the frames asked for and returns the last. More than one gives the occlusion's history time to fill.
     // The history starts empty unless it is to carry on from the frames drawn before.
     // The bounce is left out unless asked for: its light comes from the last frame's picture, whatever that showed.
+    // Given a shadow radius, a sun shines nearly straight down too, its shadows reaching that far, or none at 0.
     private byte[] Capture(
         DrawItem[] draws, RenderEffects off, OcclusionResolution resolution, int frames = 1, bool carryOn = false, bool bounce = false,
-        float? sunDirect = null)
+        float? sunShadowRadius = null, float? sunDirect = null)
     {
         var view = gpu.View(DebugView.None);
         // No anti-aliasing, so one frame is the whole picture, and no light probes, which shade a corner themselves.
@@ -331,6 +378,11 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         view.Off = off;
         // Lit by the environment alone, which is the light occlusion takes away.
         view.Environment.Intensity = 1f;
+        DirectionalLight[] suns = sunShadowRadius is null
+            ? []
+            : [new DirectionalLight { Direction = Vector3.Normalize(new Vector3(0.2f, 1f, 0.3f)), Radiance = Vector3.One, CastsShadow = true }];
+        view.Lights = suns;
+        view.Shadows = new ShadowSettings { Radius = sunShadowRadius ?? 0f };
         if (sunDirect is { } direct)
         {
             // Lit instead by a sun alone, up behind the camera, which takes that share of the occlusion. No contact

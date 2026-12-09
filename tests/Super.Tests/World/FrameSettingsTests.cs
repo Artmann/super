@@ -57,11 +57,11 @@ public class FrameSettingsTests
     [Fact]
     public void A_bad_shadow_radius_throws_with_the_view_message()
     {
-        _world.Spawn(new Shadows(0f));
+        _world.Spawn(new Shadows(-1f));
 
         var error = Assert.Throws<ArgumentOutOfRangeException>(Describe);
 
-        Assert.StartsWith("The shadow radius must be more than zero.", error.Message);
+        Assert.StartsWith("The shadow radius must be 0 or more metres, and 0 turns the sun's shadows off.", error.Message);
     }
 
     [Fact]

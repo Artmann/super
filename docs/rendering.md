@@ -512,6 +512,7 @@ Put `Shadows` on any entity, such as one made for the level.
 Drawing by hand, `view.Lights.Shadows(40f, cascades: 3)` sets them for one frame.
 
 The first number is the radius of the sharpest map, in metres.
+0 turns the sun's shadows off for the frame, such as at night when the sun gives no light: no map is drawn and nothing looks one up.
 Each extra cascade covers three times the radius of the one before.
 Cascades hand over gradually, so there's no line where sharpness changes, and shadows fade out at the end of the last one instead of stopping at an edge.
 Shadow edges don't shimmer as the camera moves.

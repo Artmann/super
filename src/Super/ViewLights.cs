@@ -116,7 +116,9 @@ public sealed class ViewLights
     /// <summary>
     /// Sets how far around the camera's target the sharpest shadows reach, in metres,
     /// and how many maps to draw, 1 to 4. Each map covers three times the radius of the
-    /// one before, so a wide world keeps sharp shadows near the camera.
+    /// one before, so a wide world keeps sharp shadows near the camera. A radius of 0 turns
+    /// the sun's shadows off for the frame, such as while the sun gives no light: no map is
+    /// drawn and nothing looks one up.
     /// <paramref name="sunSize"/> is how wide the sun looks, in radians, which sets how fast
     /// its shadows blur with distance from what casts them: 0 is hard, the real sun is about
     /// 0.01, and the default of 0.12 is a soft, hazy sun.
@@ -127,9 +129,10 @@ public sealed class ViewLights
     /// </summary>
     public void Shadows(float radius, int cascades = 1, float sunSize = DefaultSunSize, float contact = ShadowSettings.DefaultContactLength, float strength = 1f)
     {
-        if (!(radius > 0f))
+        if (!(radius >= 0f))
         {
-            throw new ArgumentOutOfRangeException(nameof(radius), radius, "The shadow radius must be more than zero.");
+            throw new ArgumentOutOfRangeException(
+                nameof(radius), radius, "The shadow radius must be 0 or more metres, and 0 turns the sun's shadows off.");
         }
 
         if (cascades is < 1 or > 4)
