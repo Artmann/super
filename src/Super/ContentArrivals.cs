@@ -78,14 +78,19 @@ public static class ContentArrivals
             }
         }
 
-        var fetch = store.Files is CookedFolder folder ? folder.Objects.Fetch(names.Select(folder.HashOf)) : Task.CompletedTask;
-        if (fetch.IsCompleted)
+        // The fetches themselves are polled, not a task joining them, which ends a moment after the last of them.
+        var fetches = store.Files is CookedFolder folder ? folder.Objects.Fetches(names.Select(folder.HashOf)) : [];
+        if (fetches.All(fetch => fetch.IsCompleted))
         {
-            return fetch;
+            return Task.WhenAll(fetches);
         }
 
-        return store.Waits.Add(() => fetch.IsCompletedSuccessfully, () => fetch.IsCompleted ? fetch.Exception?.InnerException : null, CancellationToken.None);
+        return store.Waits.Add(() => fetches.All(fetch => fetch.IsCompletedSuccessfully), () => Failure(fetches), CancellationToken.None);
     }
+
+    /// <summary>Why the fetches failed, once all have ended and one failed, as a task joining them would say.</summary>
+    private static Exception? Failure(List<Task<byte[]>> fetches) =>
+        fetches.All(fetch => fetch.IsCompleted) ? fetches.FirstOrDefault(fetch => fetch.IsFaulted)?.Exception?.InnerException : null;
 
     private static ContentException? Problem(ContentItems store) =>
         store.Loading.Problems is { Count: > 0 } problems ? new ContentException(problems) : null;

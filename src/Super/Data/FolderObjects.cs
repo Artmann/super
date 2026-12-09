@@ -67,18 +67,23 @@ internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>
     /// Starts bringing the objects of these hashes that the folder doesn't hold, and is done when all have arrived. It
     /// fails with a <see cref="ContentException"/> when one can't.
     /// </summary>
-    public Task Fetch(IEnumerable<string> hashes)
+    public Task Fetch(IEnumerable<string> hashes) => Task.WhenAll(Fetches(hashes));
+
+    /// <summary>
+    /// Starts bringing the objects of these hashes that the folder doesn't hold, and gives each one's fetch. Whoever
+    /// polls them sees each end as it ends, where a task joining them ends a moment later, on another thread.
+    /// </summary>
+    public List<Task<byte[]>> Fetches(IEnumerable<string> hashes)
     {
         if (Arrivals is null)
         {
-            return Task.CompletedTask;
+            return [];
         }
 
-        var fetches = hashes
+        return hashes
             .Where(hash => !File.Exists(PathOf(hash)))
             .Select(Arrivals.Fetch)
             .ToList();
-        return Task.WhenAll(fetches);
     }
 
     private string PathOf(string hash) => Path.Combine(folder, ContentManifest.ObjectPath(hash));
