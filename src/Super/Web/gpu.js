@@ -42,6 +42,7 @@ const Command = {
   WriteTimestamp: 17,
   CopyTextureToBuffer: 18,
   CopyTextureToTexture: 19,
+  DrawIndexedIndirect: 20,
 };
 
 // LoadOp: Load, Clear, DontCare. WebGPU has no "don't care", and clearing is the cheapest of the two it has.
@@ -726,6 +727,10 @@ class Player {
       case Command.DrawIndirect:
         this.prepare();
         this.pass.drawIndirect(buffers.get(words[at + 1]).buffer, words[at + 2]);
+        return 3;
+      case Command.DrawIndexedIndirect:
+        this.prepare();
+        this.pass.drawIndexedIndirect(buffers.get(words[at + 1]).buffer, words[at + 2]);
         return 3;
       case Command.Dispatch:
         this.prepare();

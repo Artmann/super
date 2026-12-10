@@ -20,4 +20,10 @@ internal readonly record struct GpuAbilities(GpuInfo Info, string? NoTraceReason
 {
     /// <summary>Whether the device can trace rays, for baking light, ray-traced shadows and the probes' rays.</summary>
     public bool CanTrace => NoTraceReason is null;
+
+    /// <summary>
+    /// Whether an indirect draw can start past the first copy, as Vulkan's drawIndirectFirstInstance allows, so placed
+    /// copies can be culled and simplified on the GPU. WebGPU's is an optional feature the page doesn't ask for.
+    /// </summary>
+    public bool IndirectFirstInstance { get; init; }
 }

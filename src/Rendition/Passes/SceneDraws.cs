@@ -304,7 +304,8 @@ internal static unsafe class SceneDraws
         ArrayPool<int>.Shared.Return(pooled);
     }
 
-    // Draws each placed part that belongs in the pass as one instanced draw over the run a compute pass filled.
+    // Draws each placed part that belongs in the pass: a bin of copies a compute pass culled, as an indirect draw, or
+    // where the GPU can't, every copy of the run it filled.
     private static void IssuePlaced(ref Recorder to, in ScenePipelines pipelines, ReadOnlySpan<PlacedCopy> placed, in SceneDrawOptions options)
     {
         var resources = pipelines.Resources;
@@ -313,7 +314,15 @@ internal static unsafe class SceneDraws
             var look = copies.Look;
             if (Belongs(look, resources.Materials[look.Material].Flags, options.Pass))
             {
-                to.Issue(PipelineFor(look, pipelines, pipelines.Solids), look, copies.Count, copies.First, Constants(look, options.Cascade));
+                var pipeline = PipelineFor(look, pipelines, pipelines.Solids);
+                if (copies.Args is { } args)
+                {
+                    to.IssueIndirect(pipeline, look, args, copies.Offset, Constants(look, options.Cascade));
+                }
+                else
+                {
+                    to.Issue(pipeline, look, copies.Count, copies.Offset, Constants(look, options.Cascade));
+                }
             }
         }
     }
@@ -444,6 +453,22 @@ internal static unsafe class SceneDraws
         /// </summary>
         public void Issue(PipelineId pipeline, in DrawItem draw, int copies, int firstInstance, DrawConstants constants)
         {
+            Bind(pipeline, draw, constants);
+            target.Commands.DrawIndexed((int)draw.IndexCount, copies, (int)draw.FirstIndex, 0, firstInstance);
+            DrawCallCount.Add();
+        }
+
+        /// <summary>One draw of a draw's mesh whose instance count and first instance a compute pass wrote into <paramref name="args"/>.</summary>
+        public void IssueIndirect(PipelineId pipeline, in DrawItem draw, BufferId args, int offset, DrawConstants constants)
+        {
+            Bind(pipeline, draw, constants);
+            target.Commands.DrawIndirect(args, offset, indexed: true);
+            DrawCallCount.Add();
+        }
+
+        // Sets the pipeline, the mesh and the material group when they change, and the draw's constants.
+        private void Bind(PipelineId pipeline, in DrawItem draw, DrawConstants constants)
+        {
             var commands = target.Commands;
             if (pipeline != Bound.Pipeline)
             {
@@ -472,8 +497,6 @@ internal static unsafe class SceneDraws
             }
 
             commands.SetConstants(new ReadOnlySpan<byte>(&constants, sizeof(DrawConstants)));
-            commands.DrawIndexed((int)draw.IndexCount, copies, (int)draw.FirstIndex, 0, firstInstance);
-            DrawCallCount.Add();
         }
     }
 
