@@ -3195,6 +3195,9 @@ inputs.Placed(content.Model("fish"), shoal, 256, center: new Vector3(0f, 1f, 0f)
 The copies are drawn after the frame's dispatches, so they stand where this frame put them.
 They are lit, swim as `SwimMotion` makes a model swim, cast the sun's shadow and get motion vectors from where they stood last frame.
 The ball given by `center` and `radius` must hold every copy: the draw is skipped when the camera can't see it.
+Within it, the GPU leaves out each copy the camera or a shadow cascade can't see, and draws far copies with simpler versions of the model, as it does models drawn from the CPU.
+A copy swaps to a simpler version at once, without the CPU's cross-fade.
+On a GPU without Vulkan's `drawIndirectFirstInstance`, every copy is drawn whole.
 `color` tints every copy.
 `first` draws the copies from that placing on, so several calls can each draw a range of one buffer, such as one colour each.
 
@@ -3202,7 +3205,7 @@ Limits:
 
 - Opaque materials only.
 - Placed copies aren't in reflections, light probes, mirrors, bakes, ray tracing or local lights' shadows.
-- No culling or simpler versions per copy, and a rigged model is drawn in its rest pose.
+- A rigged model is drawn in its rest pose.
 - Up to 64 placed parts a frame, a model's parts each counting one.
 - Headless runs and browsers draw nothing.
 

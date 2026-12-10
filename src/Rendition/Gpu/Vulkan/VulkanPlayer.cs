@@ -91,6 +91,10 @@ internal sealed unsafe class VulkanPlayer(
                 BindGroups(cmd);
                 _api.CmdDrawIndirect(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], 1, 16);
                 return 3;
+            case Command.DrawIndexedIndirect:
+                BindGroups(cmd);
+                _api.CmdDrawIndexedIndirect(cmd, resources.Buffers[words[1]].Buffer, (ulong)words[2], 1, 20);
+                return 3;
             case Command.SetViewport:
                 var viewport = new Viewport(
                     BitConverter.Int32BitsToSingle(words[1]), BitConverter.Int32BitsToSingle(words[2]),

@@ -1,0 +1,55 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Writes each copy a view can see into its bin's run of the instance buffer: its matrix and swim, and where it stood
+// last frame, from the placings kept from last frame, for motion vectors. The scene's vertex shaders then read them as
+// any copy's, through instances.glsl.
+#include "placed_cull.glsl"
+
+// Must match GpuInstance in Vulkan/InstanceBuffer.cs.
+struct Instance {
+    mat4 model;
+    vec4 swim;
+};
+
+// Must match PreviousInstance in Passes/Motion.cs.
+struct PreviousInstance {
+    mat4 model;
+    vec3 swim;
+    int firstBone;
+    int history;
+    int pad0;
+    int pad1;
+    int pad2;
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer Placings { Placing copies[]; } placings;
+layout(std430, set = 0, binding = 4) readonly buffer Kept { Placing copies[]; } kept;
+layout(std430, set = 0, binding = 5) buffer Models { Instance copies[]; } models;
+layout(std430, set = 0, binding = 6) buffer Previous { PreviousInstance copies[]; } previous;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    Job job = jobs.items[parameters.value.x + int(gl_WorkGroupID.y)];
+    if (i >= job.range.y) {
+        return;
+    }
+
+    int bin = bins.items[job.range.z + i];
+    if (bin < 0) {
+        return;
+    }
+
+    uint at = args.words[argWord(job, bin, 4)] + atomicAdd(args.words[argWord(job, bin, 1)], 1u);
+    // Member by member, since a whole block struct copied into a local breaks the optimizer's layout rules.
+    int from = job.range.x + i;
+    mat4 model = placings.copies[from].model;
+    vec3 swim = placings.copies[from].swim.xyz;
+    // w is the copy's fade, which a placed copy doesn't have: see instanceFade in instances.glsl.
+    models.copies[at].model = model;
+    models.copies[at].swim = vec4(swim, 0.0);
+    bool history = parameters.value.z != 0;
+    previous.copies[at].model = history ? kept.copies[from].model : model;
+    previous.copies[at].swim = history ? kept.copies[from].swim.xyz : swim;
+    previous.copies[at].firstBone = -1;
+    previous.copies[at].history = history ? 1 : 0;
+}

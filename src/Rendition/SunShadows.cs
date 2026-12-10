@@ -20,7 +20,9 @@ internal sealed unsafe class SunShadows
     private readonly DrawItem[][] _draws = new DrawItem[ShadowPass.MaxCascades][];
     private readonly int[] _counts = new int[ShadowPass.MaxCascades];
     private readonly Matrix4x4[] _matrices = new Matrix4x4[ShadowPass.MaxCascades];
+    private readonly DetailView[] _views = new DetailView[ShadowPass.MaxCascades];
     private int _cascades;
+    private int _viewCount;
 
     // Whether a sun casts its shadow this frame, so its maps are drawn.
     private bool _drawn;
@@ -99,6 +101,7 @@ internal sealed unsafe class SunShadows
     public int Select(in FrameView view, ReadOnlySpan<DrawItem> draws, DrawBalls? measured, float meshDetailScale)
     {
         Array.Clear(_counts);
+        _viewCount = 0;
         if (measured is null)
         {
             return 0;
@@ -112,13 +115,19 @@ internal sealed unsafe class SunShadows
             float texelsPerUnit = _pass.Resolution / (2f * ShadowCascades.CascadeRadius(view.Shadows, cascade));
             var shadow = new DetailView(
                 _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls);
+            _views[cascade] = shadow;
             _counts[cascade] = ShadowCasters.Keep(
                 _draws[cascade].AsSpan(0, DrawSelection.Select(shadow, draws, measured, _draws[cascade])), _materials, MaterialFlags.NoShadows);
             shadowCount += _counts[cascade];
         }
 
+        _viewCount = _cascades;
+
         return shadowCount;
     }
+
+    /// <summary>Each cascade's view this frame, which placed copies are culled by; none while no sun casts a shadow.</summary>
+    public ReadOnlySpan<DetailView> Views => _views.AsSpan(0, _viewCount);
 
     /// <summary>The triangles the cascades draw this frame.</summary>
     public long Triangles()
@@ -135,9 +144,9 @@ internal sealed unsafe class SunShadows
     /// <summary>
     /// Draws the sun's shadow cascades, each cleared first, leaving them to <see cref="Finish"/>. The maps are shared
     /// between frames in flight, and the layer waits for the previous frame's reads before drawing over them. Every
-    /// cascade draws all of <paramref name="placed"/>.
+    /// cascade draws what <paramref name="placed"/> keeps for it.
     /// </summary>
-    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances, ReadOnlyMemory<PlacedCopy> placed = default)
+    public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances, PlacedCopies? placed = null)
     {
         if (!_drawn)
         {
@@ -147,7 +156,7 @@ internal sealed unsafe class SunShadows
         for (int cascade = 0; cascade < _cascades; cascade++)
         {
             var casters = _draws[cascade].AsSpan(0, _counts[cascade]);
-            _pass.Record(list, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = placed }, cascade);
+            _pass.Record(list, frameSet, new SceneGeometry(casters, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = placed?.Shadow(cascade) ?? default }, cascade);
         }
     }
 

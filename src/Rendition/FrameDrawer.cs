@@ -243,10 +243,9 @@ internal sealed class FrameDrawer
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
         var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;
-        int placedCount = placed?.Plan(placedDraws) ?? 0;
+        int placedCount = placed?.Plan(placedDraws, _picker.CameraView, lights.SunShadows.Views) ?? 0;
         stores.Frames.ResetInstances(
             ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount + overheadCount + placedCount, placedCount);
-        placed?.Pick(placedDraws, _picker.CameraView);
         _baking.Frame.Relight.WriteTo(frame.Chunks, _baking.Frame.MaskSlots.SpaceSlots);
         // Last, as a copy of the frame's uniforms once they are whole.
         overhead.WriteUniforms(frame);

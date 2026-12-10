@@ -81,6 +81,21 @@ internal readonly struct DetailView
         return !Vector256.LessThanAny(ahead, Vector256.Create(-ball.W));
     }
 
+    /// <summary>
+    /// The view's six planes as x, y and z of the normal and the distance, a point being in view when it is ahead of
+    /// all of them, for a compute shader to cull with. A view that culls nothing gives planes that see everything.
+    /// </summary>
+    public void Planes(Span<Vector4> into)
+    {
+        for (int i = 0; i < PlaneCount; i++)
+        {
+            into[i] = _cull ? new Vector4(_xs[i], _ys[i], _zs[i], _distances[i]) : new Vector4(0f, 0f, 0f, 1f);
+        }
+    }
+
+    /// <summary>How many planes <see cref="Planes"/> gives.</summary>
+    public const int PlaneCount = 6;
+
     private static Plane Normalized(Vector4 plane) => Plane.Normalize(new Plane(plane));
 }
 

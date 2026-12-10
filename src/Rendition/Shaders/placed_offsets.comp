@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Lays each job's bins one after another from where its copies start, and empties their counts for placed_write.comp
+// to fill again.
+#include "placed_cull.glsl"
+
+void main() {
+    int at = int(gl_GlobalInvocationID.x);
+    if (at >= parameters.value.y) {
+        return;
+    }
+
+    Job job = jobs.items[parameters.value.x + at];
+    uint next = uint(job.range.z);
+    for (int bin = 0; bin < MaxBins && bin <= int(job.center.w); bin++) {
+        args.words[argWord(job, bin, 4)] = next;
+        next += args.words[argWord(job, bin, 1)];
+        args.words[argWord(job, bin, 1)] = 0u;
+    }
+}

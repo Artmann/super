@@ -333,12 +333,19 @@ The game's buffers live in `RendererStorageBuffers`: each is a storage buffer th
 A buffer isn't copied again while its read is on the way, since WebGPU can't copy into a buffer it is mapping.
 The opening barrier costs little at one dispatch a pass.
 
-Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them.
-When the frame empties its `InstanceBuffer`, it keeps a run at the start for each storage buffer of placings, which every placed part of that buffer shares, and gives the run no lightmap.
-After the game's dispatches, `placed_copies.comp` fills each run from its placings: the matrix and swim, and from a copy of last frame's placings, where each copy stood, for motion vectors.
+Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them, culled and simplified copy by copy on the GPU.
+`PlacedPlan` makes a job of each placed part seen from each view that can see its ball: the camera and each sun cascade, with the same planes, eye and allowed error as `DetailView` gives the CPU's draws.
+A job has a run of its own at the start of the frame's `InstanceBuffer`, as many copies long as the part has, with no lightmap, and a bin for the full mesh and for each of its simpler versions, up to four.
+The jobs and each bin's starting arguments, as `VkDrawIndexedIndirectCommand`, are written into buffers of the frame's slot.
+After the game's dispatches, three passes run for each storage buffer of placings:
+`placed_count.comp` tests each copy's ball, the part's scaled by the largest axis of its matrix, against the view's planes and counts it into the bin of the coarsest version within the allowed error, or none;
+`placed_offsets.comp` lays a job's bins one after another in its run;
+and `placed_write.comp` writes each kept copy into its bin: the matrix and swim, and from a copy of last frame's placings, where it stood, for motion vectors.
 Then the placings are copied into that kept buffer for the next frame, and a buffer no placed part used this frame lets its kept copy go.
-The G-buffer pass and the sun's shadow cascades draw each placed part as one instanced draw over its run, so the scene's vertex shaders read them as any copy's.
-The bind group is made each frame and freed with it, since the instance buffer can grow and a kept copy can be made again.
+The G-buffer pass and each cascade draw each bin with one `DrawIndirect(args, offset, indexed: true)`, so the scene's vertex shaders read the copies as any copy's.
+A version swaps at once, where a CPU draw cross-fades.
+An indirect draw that starts past the first copy needs Vulkan's `drawIndirectFirstInstance`; without it each job keeps every copy whole and is drawn directly over its run.
+`PlacedPasses` keeps each slot's bind groups for a buffer and makes them again only when a buffer they bind changes, such as the instance buffer growing.
 `GroupImage` says how a group uses each image with a `GroupImageUse`: `Sampled`, `Depth` for
 read-only depth, `Stored` for an image that rests in `General` and is sampled there, and
 `Written` for a storage image the shader writes. A `Written` view is bound as it is, with no alias. When the
