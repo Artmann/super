@@ -12,7 +12,7 @@ void main() {
 
     Job job = jobs.items[parameters.value.x + at];
     uint next = uint(job.range.z);
-    for (int bin = 0; bin < MaxBins && bin <= int(job.center.w); bin++) {
+    for (int bin = 0; bin < 2 * MaxVersions && bin < binCount(job); bin++) {
         args.words[argWord(job, bin, 4)] = next;
         next += args.words[argWord(job, bin, 1)];
         args.words[argWord(job, bin, 1)] = 0u;

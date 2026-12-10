@@ -17,7 +17,7 @@ internal readonly record struct PlacedCopy(DrawItem Look, BufferId? Args, int Of
 /// Draws parts where the game's compute shaders placed them, culled and simplified copy by copy on the GPU. Each
 /// placed draw seen from each view, the camera and every sun cascade, is a job with a run of its own at the start of
 /// the instance buffer. After the game's dispatches, <c>placed_count.comp</c> puts each copy the view can see in the
-/// bin of the version its size on screen calls for, <c>placed_offsets.comp</c> lays the bins out in the job's run, and
+/// bin of the version its size on screen calls for, whole or fading with distance, <c>placed_offsets.comp</c> lays the bins out in the job's run, and
 /// <c>placed_write.comp</c> writes the copies there; each bin is then one indirect draw. The placings are kept from
 /// frame to frame, so each copy knows where it stood last frame for motion vectors. On a GPU whose indirect draws
 /// can't start past the first copy, every copy is kept whole and drawn directly. See "Placed copies" in
@@ -25,7 +25,7 @@ internal readonly record struct PlacedCopy(DrawItem Look, BufferId? Args, int Of
 /// </summary>
 internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers buffers) : IDisposable
 {
-    private readonly PlacedPlan _plan = new(stores.Meshes, stores.Gpu.Abilities.IndirectFirstInstance);
+    private readonly PlacedPlan _plan = new(stores.Meshes, stores.Resources.Materials.FadeOf, stores.Gpu.Abilities.IndirectFirstInstance);
     private readonly Dictionary<int, Kept> _kept = [];
     private readonly Slot[] _slots = new Slot[FrameRing.Count];
     private readonly PlacedPasses _passes = new(stores.Gpu, stores.Retired);

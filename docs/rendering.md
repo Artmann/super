@@ -3200,6 +3200,8 @@ A copy swaps to a simpler version at once, without the CPU's cross-fade.
 On a GPU without Vulkan's `drawIndirectFirstInstance`, every copy is drawn whole.
 `color` tints every copy.
 `first` draws the copies from that placing on, so several calls can each draw a range of one buffer, such as one colour each.
+`fade` fades each copy out with its distance from the camera, as a model's `Fade` does, and its shadow with it; it defaults to the material's `Fade`.
+Copies past the fade's end cost nothing to draw, which makes it the cheapest way to thin a large crowd far away.
 
 Limits:
 
