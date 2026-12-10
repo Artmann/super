@@ -347,8 +347,9 @@ A setting out of range throws with the reason.
 
 `Bounce(floor, bounce, friction)` gives an emitter a level floor, so chips and sparks land instead of falling through the ground.
 The floor is that many metres above where the emitter is drawn, or below when negative.
+In an [effect](#effects) that is where the effect is drawn, whatever the emitter's offset in it, so every emitter lands on the same ground.
 A particle that lands keeps `bounce` of its speed upwards and loses `friction` of its speed along the floor, both from 0 to 1.
-With no bounce left it lies where it is until it dies.
+With no bounce left it slides along the floor, slowed by the friction times the pull down, and then lies still until it dies.
 
 ```csharp
 static readonly ParticleEmitter Chips = new ParticleEmitter(12, 1.5f)
@@ -358,6 +359,8 @@ static readonly ParticleEmitter Chips = new ParticleEmitter(12, 1.5f)
 ```
 
 - The floor is flat and is all a particle can hit: it isn't the scene, so particles pass through walls and off the edge of a table.
+- A particle born under the floor starts on it, so a burst from a sphere half in the ground is flattened along the floor.
+- No motion, such as `Wobble`, can move a particle under the floor.
 - It's for particles that fall. One pulled upwards that dips under the floor may not be turned back.
 - A particle bounces eight times at most and then stays where it last landed.
 - Every bounce so far is worked out again each frame, so a bouncing emitter costs more than one in free flight. Keep it for bursts of tens of particles, not thousands.
@@ -420,7 +423,7 @@ Three options change that:
 
 | Option | What it does |
 | --- | --- |
-| `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it |
+| `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it. It stays level however the emitter is turned, so it can't lie on a slope, and it can't be seen from below |
 | `Sharp` | Stays whole right up to a surface, where it would thin out over half its width. For small, crisp sprites near the ground, such as a splash |
 | `OnTop` | Draws over whatever solid is in front of it, such as a mark above a character's head. Glass and other particles still sort with it by distance |
 In the browser, particles draw as puffs, without their texture.

@@ -241,11 +241,77 @@ public class ParticleTests
     }
 
     [Fact]
-    public void A_floor_with_no_bounce_stops_a_particle_where_it_lands()
+    public void A_particle_born_under_the_floor_starts_on_it_and_still_flies()
     {
-        var emitter = Single.Velocity(new Vector3(1f, 0f, 0f)).Gravity(2f).Bounce(floor: -1f, bounce: 0f);
+        // Half the sphere is under the floor. Thrown outward, those particles slide away along it.
+        var emitter = new ParticleEmitter(64, 10f, lifetimeSpread: 0f).FromSphere(0.5f).Outward(1f).Gravity(9.8f).Bounce(floor: 0f, bounce: 0.5f, friction: 0f);
 
-        Near(new Vector3(1f, -1f, 0f), Assert.Single(Draw(emitter, 3f)).Position, 1e-3f);
+        var born = Draw(emitter, 0f);
+        var early = Draw(emitter, 0.1f);
+        var later = Draw(emitter, 0.3f);
+
+        Assert.All(born, particle => Assert.True(particle.Position.Y >= 0f, $"Born under the floor at {particle.Position}."));
+        Assert.All(Enumerable.Range(0, 64), i => Assert.NotEqual(early[i].Position, later[i].Position));
+
+        // Half a metre under the floor and thrown up at 1 m/s under a pull of 2, one flies from the
+        // floor itself: after half a second it is 0.5 - 0.25 = 0.25 m above it, where from its own
+        // start it would still be under.
+        var buried = new ParticleEffect().Add(Single.Velocity(new Vector3(1f, 1f, 0f)).Gravity(2f).Bounce(), offset: new Vector3(0f, -0.5f, 0f));
+        Near(new Vector3(0.5f, 0.25f, 0f), Assert.Single(Draw(buried, 0.5f)).Position, 1e-3f);
+    }
+
+    [Fact]
+    public void A_particle_that_leaves_the_floor_too_slowly_lies_still()
+    {
+        // Dropped a metre under a pull of 2, it lands after a second at 2 m/s. Keeping 2% of that
+        // leaves 4 cm a second, under the 5 cm it takes to bounce; keeping 3% leaves 6 cm, so
+        // 0.03 s later it is at the top of a hop of 0.9 mm.
+        var rests = Single.Gravity(2f).Bounce(floor: -1f, bounce: 0.02f);
+        var hops = Single.Gravity(2f).Bounce(floor: -1f, bounce: 0.03f);
+
+        Assert.Equal(-1f, Assert.Single(Draw(rests, 1.03f)).Position.Y);
+        Assert.InRange(Assert.Single(Draw(hops, 1.03f)).Position.Y, -0.9995f, -0.9988f);
+    }
+
+    [Fact]
+    public void A_motion_cannot_move_a_particle_under_the_floor()
+    {
+        var emitter = new ParticleEmitter(16, 10f, lifetimeSpread: 0f).Gravity(2f).Bounce(floor: -1f, bounce: 0f).Wobble(0.5f, 1f);
+
+        for (float age = 1.5f; age < 9f; age += 0.25f)
+        {
+            Assert.All(Draw(emitter, age), particle => Assert.True(particle.Position.Y >= -1f, $"Under the floor at {age} s."));
+        }
+    }
+
+    [Fact]
+    public void A_floor_in_an_effect_is_measured_from_where_the_effect_is_drawn()
+    {
+        var effect = new ParticleEffect().Add(Single.Gravity(2f).Bounce(floor: -1f, bounce: 0f), offset: new Vector3(0f, 4f, 0f));
+
+        var landed = Assert.Single(Draw(effect, 9f, transform: Matrix4x4.CreateTranslation(0f, 10f, 0f))).Position;
+
+        Assert.Equal(9f, landed.Y, 3);
+    }
+
+    [Fact]
+    public void A_particle_with_no_bounce_left_slides_to_a_stop()
+    {
+        // It lands after a second, a metre along, and keeps 0.75 m/s. A quarter of the pull of 2 slows
+        // it by 0.5 m/s each second: 0.75 - 0.25 = 0.5 m after one, and it stops after 1.5 s, 0.5625 m on.
+        var emitter = Single.Velocity(new Vector3(1f, 0f, 0f)).Gravity(2f).Bounce(floor: -1f, bounce: 0f, friction: 0.25f);
+
+        Near(new Vector3(1.5f, -1f, 0f), Assert.Single(Draw(emitter, 2f)).Position, 1e-3f);
+        Near(new Vector3(1.5625f, -1f, 0f), Assert.Single(Draw(emitter, 2.5f)).Position, 1e-3f);
+        Near(new Vector3(1.5625f, -1f, 0f), Assert.Single(Draw(emitter, 6f)).Position, 1e-3f);
+    }
+
+    [Fact]
+    public void A_floor_without_friction_lets_a_particle_slide_on()
+    {
+        var emitter = Single.Velocity(new Vector3(1f, 0f, 0f)).Gravity(2f).Bounce(floor: -1f, bounce: 0f, friction: 0f);
+
+        Near(new Vector3(4f, -1f, 0f), Assert.Single(Draw(emitter, 4f)).Position, 1e-3f);
     }
 
     [Fact]

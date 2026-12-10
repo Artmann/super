@@ -151,6 +151,7 @@ That way dust melts into the ground instead of showing a hard line where it cros
 It also thins puffs the camera is about to pass through.
 A `Sharp` particle is cut where it goes behind the surface instead of thinning towards it, and an `OnTop` one skips the depth read.
 A `Flat` one is built in the vertex shader on the world's x and -z axes instead of the camera's, and lit as a surface facing up.
+The pipeline culls back faces, so it isn't drawn from below.
 It lies on what's behind it, so it is hidden only where the surface is nearer by more than 2 cm plus 0.2% of the distance, which keeps the depth buffer's rounding from eating it.
 
 Lighting is cheap but matches the scene.
@@ -187,7 +188,10 @@ A spread on a pull only scales `g` for each particle, so it still fits.
 A floor (`Bounce`) is the one thing that isn't closed form, and it still keeps nothing between frames.
 A flight that falls is under the floor from the moment it lands, so `ParticleStages.Bounced` finds that moment by halving the time 24 times.
 From there a new flight starts with the speed at landing turned back up, less the bounce and friction, and the rest of the age is spent on it.
-It repeats for up to eight bounces, and a particle leaving the floor slower than 5 cm a second lies still.
+It repeats for up to eight bounces, and a particle leaving the floor slower than 5 cm a second slides instead.
+A slide is closed form too: the friction times the pull down slows it evenly, so it goes `vt - at²/2` and stops after `v/a`.
+The floor's height is taken from the call's transform, not the emitter's offset, so an effect has one ground.
+A start under the floor is lifted onto it, and the finished position is held above it after the motions.
 
 Randomness comes from an integer hash.
 The key and the emitter's place in its `ParticleEffect` make a seed, mixed with the emitter's own `Seed` and the particle's number.

@@ -90,7 +90,20 @@ internal sealed class ParticleStages
         }
 
         var flight = new Flight(Vector3.Transform(local, placement.ToWorld), Vector3.TransformNormal(velocity, placement.ToWorld), pull, _drag);
-        var position = _floor is null ? flight.PositionAfter(age) : Bounced(flight, age, placement.ToWorld.Translation.Y + _floor.Height);
+        if (_floor is null)
+        {
+            return Moved(particle, age, flight.PositionAfter(age), placement);
+        }
+
+        // A particle born under the floor starts on it, and a motion can't push one back under.
+        float floor = placement.ToWorld.Translation.Y + _floor.Height;
+        var position = Moved(particle, age, Bounced(flight with { Start = flight.Start with { Y = Math.Max(flight.Start.Y, floor) } }, age, floor), placement);
+        position.Y = Math.Max(position.Y, floor);
+        return position;
+    }
+
+    private Vector3 Moved(uint particle, float age, Vector3 position, in ParticlePlacement placement)
+    {
         foreach (var (node, salt) in _motions)
         {
             position = node.Move(new ParticleDice(particle, salt), age, position, placement.MotionCentre);
@@ -136,7 +149,7 @@ internal sealed class ParticleStages
             landed.Y = floor;
             if (away.Y < RestSpeed)
             {
-                return landed;
+                return Slid(landed, away, flight.Pull, age - before);
             }
 
             flight = flight with { Start = landed, Velocity = away };
@@ -144,6 +157,25 @@ internal sealed class ParticleStages
         }
 
         return flight.Start;
+    }
+
+    /// <summary>
+    /// Where a particle with no bounce left is after sliding this long from where it landed. The
+    /// floor's friction times the pull down slows it evenly, so it goes v t - a t² / 2 and stops
+    /// after v / a. Without friction or a pull down it never slows.
+    /// </summary>
+    private Vector3 Slid(Vector3 landed, Vector3 away, Vector3 pull, float seconds)
+    {
+        var along = new Vector3(away.X, 0f, away.Z);
+        float speed = along.Length();
+        float slowing = _floor!.Friction * Math.Max(-pull.Y, 0f);
+        if (speed < 1e-6f)
+        {
+            return landed;
+        }
+
+        float time = slowing > 0f ? Math.Min(seconds, speed / slowing) : seconds;
+        return landed + along * ((time - 0.5f * slowing * time * time / speed));
     }
 
     /// <summary>

@@ -57,9 +57,10 @@ public static class ParticleMotion
 
     /// <summary>
     /// A level floor that falling particles bounce off, this many metres above where the emitter is drawn
-    /// (below, when negative). A particle that lands keeps <paramref name="bounce"/> of its speed upwards and
-    /// loses <paramref name="friction"/> of its speed along the floor, both from 0 to 1, and lies still once it
-    /// has no bounce left. The floor is flat and is all a particle can hit: it isn't the scene.
+    /// (below, when negative). In an effect that is where the effect is drawn, whatever the emitter's offset in it.
+    /// A particle born under the floor starts on it. A particle that lands keeps <paramref name="bounce"/> of its speed upwards and
+    /// loses <paramref name="friction"/> of its speed along the floor, both from 0 to 1, and once it
+    /// has no bounce left it slides to a stop, slowed by the friction times the pull down. The floor is flat and is all a particle can hit: it isn't the scene.
     /// </summary>
     public static ParticleEmitter Bounce(this ParticleEmitter emitter, float floor = 0f, float bounce = 0.5f, float friction = 0.25f) =>
         emitter.Then(new FloorNode(

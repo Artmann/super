@@ -28,7 +28,8 @@ public readonly record struct ParticleSprite(TextureRef Texture)
 
     /// <summary>
     /// Lays the particle flat, facing up, with the texture's top towards -z, where it would face the
-    /// camera. It's meant to lie on a surface, so it doesn't melt into what's behind it.
+    /// camera. It's meant to lie on a surface, so it doesn't melt into what's behind it. It stays
+    /// level however the emitter is turned, and it can't be seen from below.
     /// </summary>
     public bool Flat { get; init; }
 
