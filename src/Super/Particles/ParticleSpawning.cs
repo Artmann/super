@@ -49,6 +49,28 @@ public static class ParticleSpawning
         return emitter.WithShape(new BoxNode(size));
     }
 
+    /// <summary>
+    /// Anywhere on a mesh, evenly over its area: three corners for each triangle, in the emitter's space.
+    /// Outward speed throws particles straight off the triangle they start on.
+    /// </summary>
+    public static ParticleEmitter FromTriangles(this ParticleEmitter emitter, params ReadOnlySpan<Vector3> corners)
+    {
+        if (corners.IsEmpty || corners.Length % 3 != 0)
+        {
+            throw new ArgumentException("A mesh needs three corners for each triangle.", nameof(corners));
+        }
+
+        foreach (var corner in corners)
+        {
+            ParticleChecks.Finite(corner, nameof(corners));
+        }
+
+        var shape = new TrianglesNode(corners.ToArray());
+        return shape.Area > 0f && float.IsFinite(shape.Area)
+            ? emitter.WithShape(shape)
+            : throw new ArgumentException("A mesh's triangles need some area to start particles on.", nameof(corners));
+    }
+
     /// <summary>Anywhere on a flat round patch of this radius, such as round the foot of a tree.</summary>
     public static ParticleEmitter FromDisc(this ParticleEmitter emitter, float radius) =>
         emitter.WithShape(new DiscNode(ParticleChecks.NotNegative(radius, nameof(radius))));

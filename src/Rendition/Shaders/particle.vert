@@ -77,7 +77,12 @@ void main() {
     float s = sin(rotation);
     vec2 turned = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
 
-    vec2 stretch = vec2(dot(inStretch, camera.right.xyz), dot(inStretch, camera.up.xyz));
+    // A flat one lies on the ground, facing up, with its top towards -z. Must match Particle.Flat.
+    bool lying = (inSprite.y & 4) != 0;
+    vec3 right = lying ? vec3(1.0, 0.0, 0.0) : camera.right.xyz;
+    vec3 up = lying ? vec3(0.0, 0.0, -1.0) : camera.up.xyz;
+
+    vec2 stretch = vec2(dot(inStretch, right), dot(inStretch, up));
     float travel = length(stretch);
     if (travel > 0.0) {
         vec2 axis = stretch / travel;
@@ -85,7 +90,7 @@ void main() {
     }
 
     float halfWidth = inPositionSize.w * 0.5;
-    vec3 position = inPositionSize.xyz + (camera.right.xyz * turned.x + camera.up.xyz * turned.y) * halfWidth;
+    vec3 position = inPositionSize.xyz + (right * turned.x + up * turned.y) * halfWidth;
 
     outCorner = corner;
     outScreenCorner = turned;

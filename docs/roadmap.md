@@ -25,7 +25,7 @@ This page lists what it can't do yet, so you can plan around it.
 - [Upscaling](rendering.md#upscaling) is AMD FSR or the engine's TAA.
   There's no NVIDIA DLSS or Intel XeSS, and no frame generation.
   FSR works only on Windows and only at a render scale of 1 or less.
-- [Particles](views.md#particles) cast no shadow, and they can't bounce off the ground or react to what they hit.
+- [Particles](views.md#particles) cast no shadow. They can [bounce](views.md#bouncing) off a level floor, but not off the scene, and they can't react to what they hit.
 - A model sidecar's [surface shader](rendering.md#a-surface-shader-on-a-model) texture is only checked to exist when the cook runs, so a source that doesn't cook to a texture fails when the model loads.
 
 ## Material graphs

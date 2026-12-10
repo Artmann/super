@@ -36,6 +36,7 @@ namespace Super;
 public sealed class ParticleEmitter
 {
     private const uint ShapeSalt = 64;
+    private const uint CountSalt = 96;
 
     private readonly ParticleNode[] _nodes;
     private readonly ParticleStages _stages;
@@ -64,7 +65,7 @@ public sealed class ParticleEmitter
         _stages = new ParticleStages(nodes);
     }
 
-    /// <summary>How many particles there are, from 1 to <see cref="Particle.MaxPerFrame"/>.</summary>
+    /// <summary>How many particles there are at most, from 1 to <see cref="Particle.MaxPerFrame"/>.</summary>
     public int Count => Settings.Count;
 
     /// <summary>How long each particle lasts on average, in seconds.</summary>
@@ -83,7 +84,19 @@ public sealed class ParticleEmitter
         emitter._alone ??= new ParticleEffect().Add(emitter);
 
     /// <summary>Changes how many particles there are.</summary>
-    public ParticleEmitter WithCount(int count) => With(Settings with { Count = ParticleChecks.Count(count) });
+    public ParticleEmitter WithCount(int count) => With(Settings with { Count = ParticleChecks.Count(count), Fewest = 0 });
+
+    /// <summary>Gives every key a number of particles of its own, from the first to the second, so two bursts aren't the same size.</summary>
+    public ParticleEmitter WithCount(int from, int to)
+    {
+        ParticleChecks.Count(to);
+        if (from < 1 || from > to)
+        {
+            throw new ArgumentOutOfRangeException(nameof(from), from, $"The fewest particles must be from 1 to the most, {to}.");
+        }
+
+        return With(Settings with { Count = to, Fewest = from });
+    }
 
     /// <summary>Changes how long particles last, and how much that differs, as a fraction from 0 to 0.9.</summary>
     public ParticleEmitter WithLifetime(float lifetime, float spread = 0.3f) =>
@@ -109,11 +122,14 @@ public sealed class ParticleEmitter
 
         var settings = Settings;
         uint emitterSeed = ParticleHash.Mix(seed ^ ParticleHash.Mix(unchecked((uint)settings.Seed + 0x632BE5ABu)));
-        for (int i = 0; i < settings.Count; i++)
+        int count = settings.Fewest > 0
+            ? Math.Min(settings.Fewest + (int)(new ParticleDice(emitterSeed, CountSalt).Roll(0) * (settings.Count - settings.Fewest + 1)), settings.Count)
+            : settings.Count;
+        for (int i = 0; i < count; i++)
         {
             uint particle = ParticleHash.Mix(emitterSeed + unchecked((uint)i * 0x85EBCA6Bu));
             var core = new ParticleDice(particle, 0);
-            float birth = settings.Birth.Birth(i, settings.Count, core.Roll(0));
+            float birth = settings.Birth.Birth(i, count, core.Roll(0));
             float life = settings.Lifetime * (1f + settings.LifetimeSpread * core.Signed(1));
             float t = age - birth;
             if (t < 0f || t >= life)
@@ -144,7 +160,7 @@ public sealed class ParticleEmitter
         };
         if (Settings.Sprite is { } sprite)
         {
-            ParticleSprites.Put(ref draw, sprite, t, life);
+            ParticleSprites.Put(ref draw, sprite, t, life, core.Roll(4));
             if (sprite.StretchSeconds > 0f)
             {
                 const float step = 0.01f;
@@ -167,6 +183,9 @@ public sealed class ParticleEmitter
 internal readonly record struct ParticleSettings
 {
     public required int Count { get; init; }
+
+    /// <summary>The fewest particles a key can get, when the count is a range. Zero when every key gets <see cref="Count"/>.</summary>
+    public int Fewest { get; init; }
 
     public required float Lifetime { get; init; }
 

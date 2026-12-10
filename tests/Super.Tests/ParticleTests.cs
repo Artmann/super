@@ -107,6 +107,213 @@ public class ParticleTests
     }
 
     [Fact]
+    public void A_flipbook_that_picks_one_gives_each_particle_a_frame_for_life()
+    {
+        var emitter = new ParticleEmitter(64, 10f, lifetimeSpread: 0f).Sprite(new ParticleSprite(new TextureRef(3))
+        {
+            Flipbook = new ParticleFlipbook(3, 1) { PickOne = true },
+        });
+
+        var young = Draw(emitter, 1f);
+        var old = Draw(emitter, 9f);
+
+        Assert.Equal(64, young.Length);
+        Assert.Equal(young.Select(particle => particle.SpriteUv), old.Select(particle => particle.SpriteUv));
+        Assert.Equal(
+            [new Vector4(0f, 0f, 1f / 3f, 1f), new Vector4(1f / 3f, 0f, 1f / 3f, 1f), new Vector4(2f / 3f, 0f, 1f / 3f, 1f)],
+            young.Select(particle => particle.SpriteUv).Distinct().OrderBy(uv => uv.X));
+    }
+
+    [Fact]
+    public void Opacity_over_the_life_blends_between_its_points_and_holds_past_them()
+    {
+        // Clear at birth, solid at a tenth, solid to four tenths, clear from six tenths on.
+        var emitter = Single.OpacityOver((0f, 0f), (0.1f, 1f), (0.4f, 1f), (0.6f, 0f));
+
+        Assert.Equal(0.5f, Assert.Single(Draw(emitter, 0.5f)).Color.W, 4);
+        Assert.Equal(1f, Assert.Single(Draw(emitter, 2.5f)).Color.W, 4);
+        Assert.Equal(0.25f, Assert.Single(Draw(emitter, 5.5f)).Color.W, 4);
+        Assert.Equal(0f, Assert.Single(Draw(emitter, 8f)).Color.W, 4);
+
+        // Before the first point and after the last, the nearest one's value holds.
+        var held = Single.OpacityOver((0.2f, 1f), (0.5f, 0.25f));
+        Assert.Equal(1f, Assert.Single(Draw(held, 1f)).Color.W, 4);
+        Assert.Equal(0.25f, Assert.Single(Draw(held, 9f)).Color.W, 4);
+    }
+
+    [Fact]
+    public void Opacity_over_the_life_multiplies_with_the_other_opacities()
+    {
+        var emitter = Single.Opacity(0.5f).OpacityOver((0f, 0.5f), (1f, 0.5f));
+
+        Assert.Equal(0.25f, Assert.Single(Draw(emitter, 3f)).Color.W, 4);
+    }
+
+    [Fact]
+    public void Opacity_over_the_life_refuses_points_out_of_order_or_range()
+    {
+        var empty = Assert.Throws<ArgumentException>(() => Single.OpacityOver());
+        Assert.StartsWith("Opacity over the life needs at least one point.", empty.Message);
+
+        var backwards = Assert.Throws<ArgumentOutOfRangeException>(() => Single.OpacityOver((0.5f, 1f), (0.25f, 0f)));
+        Assert.StartsWith("An opacity's points must go up from 0 to 1.", backwards.Message);
+
+        var late = Assert.Throws<ArgumentOutOfRangeException>(() => Single.OpacityOver((1.5f, 1f)));
+        Assert.StartsWith("An opacity's points must go up from 0 to 1.", late.Message);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => Single.OpacityOver((0f, 1.5f)));
+    }
+
+    [Fact]
+    public void A_speed_spread_makes_each_particle_a_little_faster_or_slower()
+    {
+        var steady = new ParticleEmitter(32, 10f, lifetimeSpread: 0f).Velocity(new Vector3(2f, 0f, 0f));
+        var uneven = new ParticleEmitter(32, 10f, lifetimeSpread: 0f).Velocity(new Vector3(2f, 0f, 0f), spread: 0.25f);
+
+        // After a second every steady particle has gone 2 m; the uneven ones 1.5 to 2.5 m.
+        Assert.All(Draw(steady, 1f), particle => Near(new Vector3(2f, 0f, 0f), particle.Position));
+        var travelled = Draw(uneven, 1f).Select(particle => particle.Position.X).ToArray();
+        Assert.All(travelled, x => Assert.InRange(x, 1.5f, 2.5f));
+        Assert.True(travelled.Max() - travelled.Min() > 0.5f, "The speeds should be spread over the range.");
+    }
+
+    [Fact]
+    public void A_gravity_spread_makes_each_particle_fall_a_little_more_or_less()
+    {
+        var steady = new ParticleEmitter(32, 10f, lifetimeSpread: 0f).Gravity(2f);
+        var uneven = new ParticleEmitter(32, 10f, lifetimeSpread: 0f).Gravity(2f, spread: 0.5f);
+
+        // After two seconds a pull of 2 has dropped a particle 4 m; half as much again either way is 2 to 6 m.
+        Assert.All(Draw(steady, 2f), particle => Near(new Vector3(0f, -4f, 0f), particle.Position));
+        var fallen = Draw(uneven, 2f).Select(particle => -particle.Position.Y).ToArray();
+        Assert.All(fallen, y => Assert.InRange(y, 2f, 6f));
+        Assert.True(fallen.Max() - fallen.Min() > 1f, "The pulls should be spread over the range.");
+    }
+
+    [Fact]
+    public void A_count_range_gives_each_key_its_own_number_of_particles()
+    {
+        var emitter = new ParticleEmitter(1, 10f, lifetimeSpread: 0f).WithCount(3, 6);
+
+        var counts = Enumerable.Range(0, 64).Select(key => Draw(emitter, 1f, key).Length).ToArray();
+
+        Assert.Equal(6, emitter.Count);
+        Assert.Equal([3, 4, 5, 6], counts.Distinct().Order());
+        Assert.Equal(counts[5], Draw(emitter, 4f, key: 5).Length);
+        Assert.All(Enumerable.Range(0, 16), key => Assert.Equal(4, Draw(emitter.WithCount(4), 1f, key).Length));
+    }
+
+    [Fact]
+    public void A_count_range_must_go_up_from_at_least_one()
+    {
+        var none = Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(0, 4));
+        Assert.StartsWith("The fewest particles must be from 1 to the most, 4.", none.Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(5, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(1, Particle.MaxPerFrame + 1));
+    }
+
+    [Fact]
+    public void A_particle_bounces_off_the_floor_and_loses_speed_along_it()
+    {
+        // Thrown sideways at 1 m/s from 1 m up with a pull of 2: it lands after a second, a metre along,
+        // falling at 2 m/s. Half of that turns back up and a quarter of the sideways speed is lost, so
+        // half a second later it is 1 * 0.5 - 0.5 * 2 * 0.25 = 0.25 m up and 1 + 0.75 * 0.5 = 1.375 m along.
+        var emitter = Single.Velocity(new Vector3(1f, 0f, 0f)).Gravity(2f).Bounce(floor: -1f, bounce: 0.5f, friction: 0.25f);
+
+        Near(new Vector3(0.5f, -0.25f, 0f), Assert.Single(Draw(emitter, 0.5f)).Position, 1e-3f);
+        Near(new Vector3(1f, -1f, 0f), Assert.Single(Draw(emitter, 1f)).Position, 1e-3f);
+        Near(new Vector3(1.375f, -0.75f, 0f), Assert.Single(Draw(emitter, 1.5f)).Position, 1e-3f);
+    }
+
+    [Fact]
+    public void A_bouncing_particle_never_goes_under_the_floor_and_comes_to_rest_on_it()
+    {
+        var emitter = Single.Velocity(new Vector3(1f, 3f, 0f)).Drag(0.5f).Gravity(9.8f).Bounce(floor: -0.5f, bounce: 0.6f, friction: 0.5f);
+
+        for (float age = 0f; age < 10f; age += 0.05f)
+        {
+            Assert.True(Assert.Single(Draw(emitter, age)).Position.Y >= -0.5f - 1e-4f, $"Under the floor at {age} s.");
+        }
+
+        var late = Assert.Single(Draw(emitter, 9f)).Position;
+        Assert.Equal(-0.5f, late.Y, 3);
+        Near(late, Assert.Single(Draw(emitter, 9.9f)).Position, 1e-3f);
+    }
+
+    [Fact]
+    public void A_floor_with_no_bounce_stops_a_particle_where_it_lands()
+    {
+        var emitter = Single.Velocity(new Vector3(1f, 0f, 0f)).Gravity(2f).Bounce(floor: -1f, bounce: 0f);
+
+        Near(new Vector3(1f, -1f, 0f), Assert.Single(Draw(emitter, 3f)).Position, 1e-3f);
+    }
+
+    [Fact]
+    public void The_floor_follows_where_the_emitter_is_drawn()
+    {
+        var emitter = Single.Gravity(2f).Bounce(floor: -1f, bounce: 0f);
+
+        var landed = Assert.Single(Draw(emitter, 5f, transform: Matrix4x4.CreateTranslation(3f, 7f, 0f))).Position;
+
+        Near(new Vector3(3f, 6f, 0f), landed, 1e-3f);
+    }
+
+    [Fact]
+    public void Particles_from_triangles_start_on_them_in_proportion_to_their_area()
+    {
+        // A small triangle on the ground by the origin, and one 100 times its area standing ten metres away.
+        var emitter = new ParticleEmitter(400, 10f, lifetimeSpread: 0f).FromTriangles(
+            new Vector3(0f, 0f, 0f), new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f),
+            new Vector3(10f, 0f, 0f), new Vector3(20f, 0f, 0f), new Vector3(10f, 10f, 0f));
+
+        var starts = Draw(emitter, 0f).Select(particle => particle.Position).ToArray();
+        var small = starts.Where(p => p.X < 5f).ToArray();
+        var large = starts.Where(p => p.X >= 5f).ToArray();
+
+        Assert.Equal(400, starts.Length);
+        Assert.All(small, p => Assert.True(p.Y == 0f && p.X >= 0f && p.Z >= 0f && p.X + p.Z <= 1f + 1e-4f, $"{p} is off the small triangle."));
+        Assert.All(large, p => Assert.True(p.Z == 0f && p.X >= 10f && p.Y >= 0f && (p.X - 10f) + p.Y <= 10f + 1e-3f, $"{p} is off the large triangle."));
+        Assert.InRange(small.Length, 1, 16);
+        Assert.True(large.Max(p => p.Y) > 5f && large.Max(p => p.X) > 15f, "The large triangle should be covered.");
+    }
+
+    [Fact]
+    public void Outward_speed_throws_particles_straight_off_their_triangle()
+    {
+        var emitter = new ParticleEmitter(16, 10f, lifetimeSpread: 0f)
+            .FromTriangles(new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(1f, 0f, 0f))
+            .Outward(2f);
+
+        // The corners go round clockwise seen from below, so the triangle faces up: 1 to 3 m after a second.
+        Assert.All(Draw(emitter, 1f), particle => Assert.InRange(particle.Position.Y, 1f, 3f));
+    }
+
+    [Fact]
+    public void Triangles_need_three_corners_each_and_some_area()
+    {
+        var two = Assert.Throws<ArgumentException>(() => Single.FromTriangles(Vector3.Zero, Vector3.UnitX));
+        Assert.StartsWith("A mesh needs three corners for each triangle.", two.Message);
+        Assert.Throws<ArgumentException>(() => Single.FromTriangles());
+
+        var line = Assert.Throws<ArgumentException>(() => Single.FromTriangles(Vector3.Zero, Vector3.UnitX, Vector3.UnitX * 2f));
+        Assert.StartsWith("A mesh's triangles need some area to start particles on.", line.Message);
+    }
+
+    [Fact]
+    public void A_sprite_that_lies_flat_is_sharp_or_drawn_on_top_says_so_to_the_renderer()
+    {
+        static int Flags(ParticleSprite sprite) => Assert.Single(Draw(Single.Sprite(sprite), 1f)).SpriteFlags;
+        var plain = new ParticleSprite(new TextureRef(3));
+
+        Assert.Equal(0, Flags(plain));
+        Assert.Equal(Particle.Flat, Flags(plain with { Flat = true }));
+        Assert.Equal(Particle.Sharp, Flags(plain with { Sharp = true }));
+        Assert.Equal(Particle.OnTop, Flags(plain with { OnTop = true }));
+        Assert.Equal(Particle.Unlit | Particle.OnTop, Flags(plain with { Unlit = true, OnTop = true }));
+        Assert.Equal((4, 8, 16), (Particle.Flat, Particle.Sharp, Particle.OnTop));
+    }
+
+    [Fact]
     public void Drag_slows_the_start_speed_while_gravity_pulls()
     {
         // With drag ln 2, speed halves every second. After one second the start speed has
