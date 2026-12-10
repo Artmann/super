@@ -11,16 +11,29 @@ namespace Rendition;
 /// that can see its bounds, with a run of its own at the start of the instance buffer and a bin for each version of its
 /// part, and the draws each view makes of those bins. See <see cref="PlacedCopies"/>.
 /// </summary>
-internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
+internal sealed class PlacedPlan(MeshStore meshes, Func<MaterialHandle, DistanceFade?> fadeOf, bool indirect)
 {
-    /// <summary>The most bins a job has: the full mesh and up to four simpler versions. MaxBins in placed_cull.glsl.</summary>
-    public const int MaxBins = 5;
+    /// <summary>
+    /// The most versions of a part a job draws: the full mesh and up to four simpler ones. Each has a bin for the copies
+    /// drawn whole and, for a part that fades, one for those fading. MaxVersions in placed_cull.glsl.
+    /// </summary>
+    public const int MaxVersions = 5;
 
     /// <summary>The words of a bin's arguments, as VkDrawIndexedIndirectCommand.</summary>
     public const int ArgsWords = 5;
 
     private const int Views = 1 + ShadowPass.MaxCascades;
     private const int ArgsStride = ArgsWords * sizeof(uint);
+
+    // A job's flags, in its Sizes.w: it culls and simplifies its copies, it writes where they stood last frame, which
+    // only the camera's motion vectors read, and it fades them with distance. Must match placed_cull.glsl.
+    private const int CullsFlag = 1;
+    private const int MovesFlag = 2;
+    private const int FadesFlag = 4;
+
+    // What a fading bin's draws give as their dither: any but 0 draws them with the pipelines that leave pixels out,
+    // and each copy's own share is in its instance (instanceFade in instances.glsl).
+    private const float Fading = 1f;
 
     private readonly List<int> _buffers = [];
     private readonly List<GpuJob> _jobs = [];
@@ -106,7 +119,7 @@ internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
             var from = view == 0 ? camera : cascades[view - 1];
             if (from.CanSee(draw.Bounds))
             {
-                AddJob(draw, from, _views[view], start);
+                AddJob(draw, from, camera.Eye, start, view);
                 start += draw.Count;
             }
         }
@@ -114,41 +127,60 @@ internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
         return start;
     }
 
-    // Adds a job for a placed draw seen from a view, and a copy for each of its bins to the view's draws.
-    private void AddJob(in PlacedDraw draw, in DetailView view, List<PlacedCopy> into, int start)
+    // Adds a job for a placed draw seen from a view, the camera's at 0 and then the cascades', and a copy for each of its
+    // bins to the view's draws. Copies fade with their distance from the camera, which is where `camera` is, so their
+    // shadows fade with them.
+    private void AddJob(in PlacedDraw draw, in DetailView from, Vector3 camera, int start, int view)
     {
-        var look = draw.Part with { Transform = Matrix4x4.Identity, Swim = default, Bones = default, Ghost = null, Dither = 0f };
+        var into = _views[view];
+        var look = draw.Part with { Transform = Matrix4x4.Identity, Swim = default, Bones = default, Ghost = null };
         var detail = meshes.DetailSlots[look.Detail.Index];
         // A part with no ball can't be culled, so it is kept whole, as is every part where indirect draws can't be.
         bool cull = indirect && detail.Radius > 0f;
-        int levels = cull ? Math.Min(detail.Levels.Length, MaxBins - 1) : 0;
+        int levels = cull ? Math.Min(detail.Levels.Length, MaxVersions - 1) : 0;
+        var fade = cull ? look.Fade ?? fadeOf(look.Material) : null;
         int firstBin = _args.Count / ArgsWords;
+        int flags = (cull ? CullsFlag : 0) | (view == 0 ? MovesFlag : 0) | (fade is null ? 0 : FadesFlag);
         var job = new GpuJob
         {
-            Eye = new Vector4(view.Eye, view.PixelsAtOneUnit),
-            Sizes = new Vector4(view.PixelsPerUnit, view.MaxError, detail.Radius, cull ? 1f : 0f),
+            Eye = new Vector4(from.Eye, from.PixelsAtOneUnit),
+            Sizes = new Vector4(from.PixelsPerUnit, from.MaxError, detail.Radius, flags),
             Center = new Vector4(detail.Center, levels),
+            Fade = fade is { } distances ? new Vector4(camera, distances.Start) : default,
+            FadeEnd = new Vector4(fade?.End ?? 0f, 0f, 0f, 0f),
             Range = new Int4(draw.First, draw.Count, start, firstBin),
         };
-        view.Planes(job.Planes);
+        from.Planes(job.Planes);
         for (int level = 0; level < levels; level++)
         {
             job.Errors[level] = detail.Levels[level].Error;
         }
 
         _jobs.Add(job);
-        for (int bin = 0; bin <= levels; bin++)
+        AddBins(into, look, levels + 1, fade is not null, cull ? null : (start, draw.Count));
+    }
+
+    // Adds a copy of a job's bins to a view's draws: the versions drawn whole, then, for a part that fades, the same
+    // versions fading. A part that isn't culled has one bin, drawn directly over its run.
+    private void AddBins(List<PlacedCopy> into, in DrawItem look, int versions, bool fades, (int Start, int Count)? direct)
+    {
+        var detail = meshes.DetailSlots[look.Detail.Index];
+        int firstBin = _args.Count / ArgsWords;
+        for (int bin = 0; bin < versions * (fades ? 2 : 1); bin++)
         {
-            var version = look;
-            if (bin > 0)
+            var version = look with { Dither = bin < versions ? 0f : Fading };
+            int level = bin % versions;
+            if (level > 0)
             {
-                version.FirstIndex = detail.Levels[bin - 1].FirstIndex;
-                version.IndexCount = detail.Levels[bin - 1].IndexCount;
+                version.FirstIndex = detail.Levels[level - 1].FirstIndex;
+                version.IndexCount = detail.Levels[level - 1].IndexCount;
             }
 
             _args.AddRange((ReadOnlySpan<uint>)[version.IndexCount, 0u, version.FirstIndex, 0u, 0u]);
             // The indirect draws are given the slot's arguments once they are planned.
-            into.Add(cull ? new PlacedCopy(version, default(BufferId), (firstBin + bin) * ArgsStride, 0) : new PlacedCopy(version, null, start, draw.Count));
+            into.Add(direct is { } run
+                ? new PlacedCopy(version, null, run.Start, run.Count)
+                : new PlacedCopy(version, default(BufferId), (firstBin + bin) * ArgsStride, 0));
         }
     }
 
@@ -168,7 +200,7 @@ internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Int4(int X, int Y, int Z, int W = 0);
 
-    /// <summary>One placed draw from one view: 176 bytes. Must match Job in Shaders/placed_cull.glsl.</summary>
+    /// <summary>One placed draw from one view: 208 bytes. Must match Job in Shaders/placed_cull.glsl.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct GpuJob
     {
@@ -177,6 +209,8 @@ internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
         public Vector4 Sizes;
         public Vector4 Center;
         public ErrorArray Errors;
+        public Vector4 Fade;
+        public Vector4 FadeEnd;
         public Int4 Range;
     }
 
@@ -186,7 +220,7 @@ internal sealed class PlacedPlan(MeshStore meshes, bool indirect)
         private Vector4 _first;
     }
 
-    [InlineArray(MaxBins - 1)]
+    [InlineArray(MaxVersions - 1)]
     private struct ErrorArray
     {
         private float _first;

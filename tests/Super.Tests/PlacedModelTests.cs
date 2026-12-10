@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rendition;
 
 namespace Super.Tests;
 
@@ -42,6 +43,20 @@ public sealed class PlacedModelTests
         Assert.Throws<ArgumentOutOfRangeException>(() => inputs.Placed(ModelRef.Cube, placings, 1, new Vector3(float.NaN), 1f));
 
         Assert.StartsWith("The bounds need a finite middle and a radius of 0 or more.", negative.Message);
+    }
+
+    [Fact]
+    public void A_placed_model_s_fade_must_end_after_it_starts()
+    {
+        var inputs = new View().Effects.ShaderInputs;
+        var placings = new ShaderBuffer(80);
+
+        var backwards = Assert.Throws<ArgumentOutOfRangeException>(
+            () => inputs.Placed(ModelRef.Cube, placings, 1, Vector3.Zero, 1f, fade: new DistanceFade(60f, 50f)));
+        inputs.Placed(ModelRef.Cube, placings, 1, Vector3.Zero, 1f, fade: new DistanceFade(50f, 60f));
+
+        Assert.StartsWith("A placed model's fade distance end 50 must not be before its start 60.", backwards.Message);
+        Assert.Equal(new DistanceFade(50f, 60f), inputs.PlacedModels.Items[0].Look.Fade);
     }
 
     [Fact]
