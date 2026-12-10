@@ -13,6 +13,7 @@ layout(location = 2) in vec3 inShape;        // x: rotation in radians; y: varia
 layout(location = 3) in vec4 inSpriteUv;
 layout(location = 4) in ivec3 inSprite;
 layout(location = 5) in vec3 inStretch;
+layout(location = 6) in vec4 inFacing;       // a quaternion that turns a flat one from lying level; all zero turns nothing
 
 layout(set = 1, binding = 1) uniform sampler2DArrayShadow shadowCompareTexture;
 
@@ -33,6 +34,7 @@ layout(location = 5) flat out vec3 outPuff;     // x: width; y: variant; z: glow
 
 layout(location = 6) flat out vec4 outSpriteUv;
 layout(location = 7) flat out ivec2 outSprite;
+layout(location = 8) flat out vec3 outFacing;   // the way a flat one faces
 
 const vec2 Corners[6] = vec2[](
     vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
@@ -70,6 +72,11 @@ float sunlightAt(vec3 position) {
     return 1.0;
 }
 
+// A direction turned by a quaternion. One that is all zero leaves it as it is.
+vec3 turnedBy(vec4 q, vec3 v) {
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
 void main() {
     vec2 corner = Corners[gl_VertexIndex];
     float rotation = inShape.x;
@@ -77,7 +84,14 @@ void main() {
     float s = sin(rotation);
     vec2 turned = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
 
-    vec2 stretch = vec2(dot(inStretch, camera.right.xyz), dot(inStretch, camera.up.xyz));
+    // A flat one lies on the ground, facing up, with its top towards -z, then turned by its
+    // facing. Must match Particle.Flat.
+    bool lying = (inSprite.y & 4) != 0;
+    vec3 right = lying ? turnedBy(inFacing, vec3(1.0, 0.0, 0.0)) : camera.right.xyz;
+    vec3 up = lying ? turnedBy(inFacing, vec3(0.0, 0.0, -1.0)) : camera.up.xyz;
+    outFacing = turnedBy(inFacing, vec3(0.0, 1.0, 0.0));
+
+    vec2 stretch = vec2(dot(inStretch, right), dot(inStretch, up));
     float travel = length(stretch);
     if (travel > 0.0) {
         vec2 axis = stretch / travel;
@@ -85,7 +99,7 @@ void main() {
     }
 
     float halfWidth = inPositionSize.w * 0.5;
-    vec3 position = inPositionSize.xyz + (camera.right.xyz * turned.x + camera.up.xyz * turned.y) * halfWidth;
+    vec3 position = inPositionSize.xyz + (right * turned.x + up * turned.y) * halfWidth;
 
     outCorner = corner;
     outScreenCorner = turned;

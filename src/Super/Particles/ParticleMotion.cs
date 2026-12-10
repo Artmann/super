@@ -9,9 +9,9 @@ namespace Super;
 /// </summary>
 public static class ParticleMotion
 {
-    /// <summary>A speed every particle starts with, in metres per second.</summary>
-    public static ParticleEmitter Velocity(this ParticleEmitter emitter, Vector3 velocity) =>
-        emitter.Then(new VelocityNode(ParticleChecks.Finite(velocity, nameof(velocity))));
+    /// <summary>A speed every particle starts with, in metres per second. Spread makes each a little faster or slower, as a fraction: 0.2 gives 80% to 120%.</summary>
+    public static ParticleEmitter Velocity(this ParticleEmitter emitter, Vector3 velocity, float spread = 0f) =>
+        emitter.Then(new VelocityNode(ParticleChecks.Finite(velocity, nameof(velocity)), ParticleChecks.Fraction(spread, nameof(spread), 1f)));
 
     /// <summary>Flings particles out from the middle of the shape at about this many metres per second, from half to one and a half times it.</summary>
     public static ParticleEmitter Outward(this ParticleEmitter emitter, float speed) =>
@@ -44,13 +44,29 @@ public static class ParticleMotion
     public static ParticleEmitter Drag(this ParticleEmitter emitter, float perSecond) =>
         emitter.Then(new DragNode(ParticleChecks.NotNegative(perSecond, nameof(perSecond))));
 
-    /// <summary>A pull in metres per second, per second, in the world. A positive y rises, as warm air does.</summary>
-    public static ParticleEmitter Gravity(this ParticleEmitter emitter, Vector3 pull) =>
-        emitter.Then(new GravityNode(ParticleChecks.Finite(pull, nameof(pull))));
+    /// <summary>
+    /// A pull in metres per second, per second, in the world. A positive y rises, as warm air does.
+    /// Spread makes each particle's pull a little stronger or weaker, as a fraction: 0.2 gives 80% to 120%.
+    /// </summary>
+    public static ParticleEmitter Gravity(this ParticleEmitter emitter, Vector3 pull, float spread = 0f) =>
+        emitter.Then(new GravityNode(ParticleChecks.Finite(pull, nameof(pull)), ParticleChecks.Fraction(spread, nameof(spread), 1f)));
 
     /// <summary>A pull straight down, in metres per second, per second: 9.8 falls as things do on Earth, and a negative one rises.</summary>
-    public static ParticleEmitter Gravity(this ParticleEmitter emitter, float down) =>
-        emitter.Gravity(new Vector3(0f, -down, 0f));
+    public static ParticleEmitter Gravity(this ParticleEmitter emitter, float down, float spread = 0f) =>
+        emitter.Gravity(new Vector3(0f, -down, 0f), spread);
+
+    /// <summary>
+    /// A level floor that falling particles bounce off, this many metres above where the emitter is drawn
+    /// (below, when negative). In an effect that is where the effect is drawn, whatever the emitter's offset in it.
+    /// A particle born under the floor starts on it. A particle that lands keeps <paramref name="bounce"/> of its speed upwards and
+    /// loses <paramref name="friction"/> of its speed along the floor, both from 0 to 1, and once it
+    /// has no bounce left it slides to a stop, slowed by the friction times the pull down. The floor is flat and is all a particle can hit: it isn't the scene.
+    /// </summary>
+    public static ParticleEmitter Bounce(this ParticleEmitter emitter, float floor = 0f, float bounce = 0.5f, float friction = 0.25f) =>
+        emitter.Then(new FloorNode(
+            ParticleChecks.FiniteValue(floor, nameof(floor)),
+            ParticleChecks.Fraction(bounce, nameof(bounce), 1f),
+            ParticleChecks.Fraction(friction, nameof(friction), 1f)));
 
     /// <summary>Air moving this fast in the world. It needs <see cref="Drag"/> to catch particles; the more drag, the sooner they move with it.</summary>
     public static ParticleEmitter Wind(this ParticleEmitter emitter, Vector3 velocity) =>

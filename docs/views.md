@@ -311,20 +311,23 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | Stage | Call | What it does |
 | --- | --- | --- |
 | Settings | `WithCount(n)`, `WithLifetime(seconds, spread)`, `Seed(n)` | Particles from 1 to 32,768; how long each lives and how much that varies, from 0 to 0.9; a different pattern for every key |
+| | `WithCount(from, to)` | A number of particles of its own for every key, so two bursts aren't the same size |
 | Birth | `Burst()` | All born at once. The default |
 | | `Over(seconds)` | Births spread evenly over that long |
 | | `Pulses(times, every)` | Shared between bursts that far apart, like puffs from a chimney |
 | Shape | `FromPoint()` | All from the middle. The default |
 | | `FromLine(length)` | Along the x axis. Outward speed throws them sideways off it |
 | | `FromBox(size)`, `FromDisc(radius)`, `FromSphere(radius)` | Anywhere inside, evenly. A disc lies flat, such as round the foot of a tree |
-| Speed | `Velocity(v)` | A speed every particle starts with, in metres per second |
+| | `FromTriangles(corners)` | Anywhere on a mesh, evenly over its area, such as the surface of a pond. Three corners for each triangle. Outward speed throws them straight off it |
+| Speed | `Velocity(v, spread)` | A speed every particle starts with, in metres per second. A spread of 0.2 gives each 80% to 120% of it |
 | | `Outward(speed)` | Out from the middle of the shape, at 50% to 150% of the speed |
 | | `Scatter(speed)` | Up to that speed in any direction |
 | | `Cone(direction, angle, speed)` | Within a cone that many radians either side of the direction, like a fountain |
 | Force | `Drag(perSecond)` | Slows them. At 2, a particle has lost 86% of its speed after a second |
-| | `Gravity(pull)` | A pull in the world, in metres per second per second. A positive y rises |
-| | `Gravity(down)` | The same with one number, straight down: `Gravity(9.8f)` falls as things do on Earth |
+| | `Gravity(pull, spread)` | A pull in the world, in metres per second per second. A positive y rises. A spread of 0.2 gives each particle 80% to 120% of it |
+| | `Gravity(down, spread)` | The same with one number, straight down: `Gravity(9.8f)` falls as things do on Earth |
 | | `Wind(velocity)` | Moving air. It needs drag to catch them; the more drag, the sooner they go with it |
+| Ground | `Bounce(floor, bounce, friction)` | A level floor that many metres above where the emitter is drawn, which falling particles bounce off. See [Bouncing](#bouncing) |
 | Motion | `Wobble(metres, perSecond)` | A smooth wandering sway, like eddies in the air |
 | | `Swirl(turnsPerSecond)` | Turns them round the upright axis through the middle, like a dust devil |
 | Look | `Size(start, end, easing, spread)` | Width in metres over the life. The default `Easing.Out` grows fast, then slowly |
@@ -332,12 +335,35 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | | `Gradient((0f, a), (0.3f, b), (1f, c))` | Colours at points through the life, blending between them |
 | | `Opacity(amount)` | How solid the middle is at most, from 0 to 1. Overlapping puffs add up |
 | | `Fade(in, out)` | The parts of the life, from 0 to 1, spent fading in and out |
+| | `OpacityOver((0f, 0f), (0.1f, 1f), (0.5f, 0f))` | Opacity at points through the life, blending between them, for what `Fade` can't do: clear long before the end, or a brief flash |
 | | `Flicker(amount, perSecond)` | Dips the opacity, each particle at its own beat |
 | | `Spin(radiansPerSecond)` | Turns each at its own speed, up to that fast either way |
 | | `Glow(strength)` | Shines with its own colour times this, like a flame or a spark. Past 1 it blooms |
 
 A setting out of range throws with the reason.
 `ToString()` lists the nodes in order, which helps when a puff doesn't look as you expected.
+
+### Bouncing
+
+`Bounce(floor, bounce, friction)` gives an emitter a level floor, so chips and sparks land instead of falling through the ground.
+The floor is that many metres above where the emitter is drawn, or below when negative.
+In an [effect](#effects) that is where the effect is drawn, whatever the emitter's offset in it, so every emitter lands on the same ground.
+A particle that lands keeps `bounce` of its speed upwards and loses `friction` of its speed along the floor, both from 0 to 1.
+With no bounce left it slides along the floor, slowed by the friction times the pull down, and then lies still until it dies.
+
+```csharp
+static readonly ParticleEmitter Chips = new ParticleEmitter(12, 1.5f)
+    .Cone(Vector3.UnitY, 0.4f, 3f)
+    .Gravity(9.8f)
+    .Bounce(floor: 0f, bounce: 0.5f, friction: 0.3f);
+```
+
+- The floor is flat and is all a particle can hit: it isn't the scene, so particles pass through walls and off the edge of a table.
+- A particle born under the floor starts on it, so a burst from a sphere half in the ground is flattened along the floor.
+- No motion, such as `Wobble`, can move a particle under the floor.
+- It's for particles that fall. One pulled upwards that dips under the floor may not be turned back.
+- A particle bounces eight times at most and then stays where it last landed.
+- Every bounce so far is worked out again each frame, so a bouncing emitter costs more than one in free flight. Keep it for bursts of tens of particles, not thousands.
 
 ### Effects
 
@@ -374,6 +400,7 @@ Build emitters and effects once, in `static readonly` fields, and drawing them a
 Give an emitter a `ParticleSprite` with `.Sprite(...)` to draw a texture instead of a soft puff.
 A flipbook divides the texture into equal cells, left to right and top to bottom.
 Give it a frame rate to loop the cells, or zero to play through them once over each particle's life.
+With `PickOne` each particle keeps one cell, picked at random, for its whole life: a sheet of three raindrop shapes gives three kinds of drop.
 `StretchSeconds` stretches each particle along the way it's moving on screen, like a spark.
 Each particle starts at an angle of its own, which suits smoke and sparks.
 `StartAngle` starts them all at one angle instead, in radians counter-clockwise: zero draws a picture with a top and a bottom the right way up.
@@ -390,6 +417,15 @@ var sparks = new ParticleEmitter(24, 0.6f)
 ```
 
 A sprite is lit and blended like a puff unless you make it `Unlit` or `Additive`.
+
+A sprite faces the camera and melts into the surface behind it, as a puff does.
+Three options change that:
+
+| Option | What it does |
+| --- | --- |
+| `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it. It turns with the transform the emitter is drawn with, so drawn tilted it lies on a slope or a wall. It can't be seen from behind |
+| `Sharp` | Stays whole right up to a surface, where it would thin out over half its width. For small, crisp sprites near the ground, such as a splash |
+| `OnTop` | Draws over whatever solid is in front of it, such as a mark above a character's head. Glass and other particles still sort with it by distance |
 In the browser, particles draw as puffs, without their texture.
 
 ### Particles that loop

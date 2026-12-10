@@ -5,7 +5,7 @@ namespace Super;
 
 // The nodes an emitter is built from. Each works out its part of a particle from the
 // particle's own dice and its age alone, so nothing is kept from frame to frame. The
-// emitter runs them in stages: birth, shape, start speed, forces, motion, then looks.
+// emitter runs them in stages: birth, shape, start speed, forces and the floor, motion, then looks.
 // Within a stage they run in the order they were added.
 
 /// <summary>Random numbers for one particle and one node. The same particle and node always roll the same.</summary>
@@ -163,6 +163,56 @@ internal sealed record SphereNode(float Radius) : ShapeNode
     }
 }
 
+/// <summary>Anywhere on a mesh's triangles, evenly over their area. Out is straight off the triangle.</summary>
+internal sealed record TrianglesNode : ShapeNode
+{
+    private readonly Vector3[] _corners;
+    private readonly float[] _areaUpTo;
+
+    /// <param name="corners">Three corners for each triangle, with some area between them all.</param>
+    public TrianglesNode(Vector3[] corners)
+    {
+        _corners = corners;
+        _areaUpTo = new float[corners.Length / 3];
+        float area = 0f;
+        for (int i = 0; i < _areaUpTo.Length; i++)
+        {
+            area += 0.5f * Vector3.Cross(corners[i * 3 + 1] - corners[i * 3], corners[i * 3 + 2] - corners[i * 3]).Length();
+            _areaUpTo[i] = area;
+        }
+    }
+
+    /// <summary>The area of all the triangles together.</summary>
+    public float Area => _areaUpTo[^1];
+
+    public override (Vector3 Start, Vector3 Outward) Start(in ParticleDice dice)
+    {
+        // The triangle whose share of the area the roll lands in, then a point in it: a point in
+        // the parallelogram on two edges, folded back over the diagonal when it's past it.
+        int found = Array.BinarySearch(_areaUpTo, dice.Roll(1) * Area);
+        int triangle = Math.Min(found < 0 ? ~found : found, _areaUpTo.Length - 1);
+        var a = _corners[triangle * 3];
+        var ab = _corners[triangle * 3 + 1] - a;
+        var ac = _corners[triangle * 3 + 2] - a;
+        float u = dice.Roll(2);
+        float v = dice.Roll(3);
+        if (u + v > 1f)
+        {
+            u = 1f - u;
+            v = 1f - v;
+        }
+
+        var normal = Vector3.Cross(ab, ac);
+        return (a + ab * u + ac * v, normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Around(dice));
+    }
+
+    protected override bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"Triangles = {_areaUpTo.Length}");
+        return true;
+    }
+}
+
 // Start speed: what each adds to a particle's speed when it's born, in the emitter's space.
 
 internal abstract record SpeedNode : ParticleNode
@@ -170,9 +220,11 @@ internal abstract record SpeedNode : ParticleNode
     public abstract Vector3 Speed(in ParticleDice dice, Vector3 outward);
 }
 
-internal sealed record VelocityNode(Vector3 Velocity) : SpeedNode
+/// <summary>One speed for all, each particle a little faster or slower by the spread.</summary>
+internal sealed record VelocityNode(Vector3 Velocity, float Spread) : SpeedNode
 {
-    public override Vector3 Speed(in ParticleDice dice, Vector3 outward) => Velocity;
+    public override Vector3 Speed(in ParticleDice dice, Vector3 outward) =>
+        Spread > 0f ? Velocity * (1f + Spread * dice.Signed(0)) : Velocity;
 }
 
 /// <summary>Out from the middle of the shape, at 50% to 150% of the speed.</summary>
@@ -219,10 +271,19 @@ internal abstract record ForceNode : ParticleNode;
 
 internal sealed record DragNode(float PerSecond) : ForceNode;
 
-internal sealed record GravityNode(Vector3 Pull) : ForceNode;
+/// <summary>A steady pull, each particle's a little stronger or weaker by the spread.</summary>
+internal sealed record GravityNode(Vector3 Pull, float Spread) : ForceNode;
 
 /// <summary>Air moving at this speed. Drag carries particles along with it.</summary>
 internal sealed record WindNode(Vector3 Velocity) : ForceNode;
+
+// Ground: a level floor the flight bounces off. An emitter has one at most; the last one added counts.
+
+/// <summary>
+/// A floor this high above where the emitter is drawn. A particle that reaches it keeps
+/// <paramref name="Bounce"/> of its speed up and loses <paramref name="Friction"/> of its speed along.
+/// </summary>
+internal sealed record FloorNode(float Height, float Bounce, float Friction) : ParticleNode;
 
 // Motion: moves a particle after its flight is worked out, in the world.
 
@@ -283,22 +344,8 @@ internal sealed record GradientNode(float[] At, Vector3[] Colors) : LookNode
 
     public Vector3 ColorAt(float life)
     {
-        if (life <= At[0])
-        {
-            return Colors[0];
-        }
-
-        for (int i = 1; i < At.Length; i++)
-        {
-            if (life <= At[i])
-            {
-                float span = At[i] - At[i - 1];
-                float amount = span > 0f ? (life - At[i - 1]) / span : 1f;
-                return Vector3.Lerp(Colors[i - 1], Colors[i], amount);
-            }
-        }
-
-        return Colors[^1];
+        var (from, to, amount) = ParticleStops.Between(At, life);
+        return Vector3.Lerp(Colors[from], Colors[to], amount);
     }
 
     protected override bool PrintMembers(StringBuilder builder)
@@ -306,6 +353,57 @@ internal sealed record GradientNode(float[] At, Vector3[] Colors) : LookNode
         builder.AppendJoin(", ", At.Select((at, i) => $"{at}: {Colors[i]}"));
         return true;
     }
+}
+
+/// <summary>Opacity through stops at points in the life, blending evenly between them.</summary>
+internal sealed record OpacityStopsNode(float[] At, float[] Opacities) : LookNode
+{
+    public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) => look.Opacity *= OpacityAt(life);
+
+    public float OpacityAt(float life)
+    {
+        var (from, to, amount) = ParticleStops.Between(At, life);
+        return float.Lerp(Opacities[from], Opacities[to], amount);
+    }
+
+    protected override bool PrintMembers(StringBuilder builder)
+    {
+        builder.AppendJoin(", ", At.Select((at, i) => $"{at}: {Opacities[i]}"));
+        return true;
+    }
+}
+
+/// <summary>Values at points through a particle's life, from 0 at birth to 1 at death.</summary>
+internal static class ParticleStops
+{
+    /// <summary>
+    /// The two stops a point in the life lies between, and how far it is from the first to the
+    /// second. Before the first stop and after the last, both are that stop.
+    /// </summary>
+    public static (int From, int To, float Amount) Between(float[] at, float life)
+    {
+        if (life <= at[0])
+        {
+            return (0, 0, 0f);
+        }
+
+        for (int i = 1; i < at.Length; i++)
+        {
+            if (life <= at[i])
+            {
+                float span = at[i] - at[i - 1];
+                return (i - 1, i, span > 0f ? (life - at[i - 1]) / span : 1f);
+            }
+        }
+
+        return (at.Length - 1, at.Length - 1, 0f);
+    }
+
+    /// <summary>Throws unless a stop is from 0 to 1 and no earlier than the one before it.</summary>
+    public static float Point(float at, float? before, string what) =>
+        at >= 0f && at <= 1f && !(at < before)
+            ? at
+            : throw new ArgumentOutOfRangeException("stops", at, $"{what}'s points must go up from 0 to 1.");
 }
 
 internal sealed record OpacityNode(float Opacity) : LookNode

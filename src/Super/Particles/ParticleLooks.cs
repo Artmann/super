@@ -37,12 +37,7 @@ public static class ParticleLooks
         var colors = new Vector3[stops.Length];
         for (int i = 0; i < stops.Length; i++)
         {
-            if (!(stops[i].At >= 0f && stops[i].At <= 1f) || (i > 0 && stops[i].At < stops[i - 1].At))
-            {
-                throw new ArgumentOutOfRangeException(nameof(stops), stops[i].At, "A gradient's points must go up from 0 to 1.");
-            }
-
-            at[i] = stops[i].At;
+            at[i] = ParticleStops.Point(stops[i].At, i > 0 ? at[i - 1] : null, "A gradient");
             colors[i] = ParticleChecks.NotNegative(stops[i].Color, nameof(stops));
         }
 
@@ -52,6 +47,29 @@ public static class ParticleLooks
     /// <summary>How solid the middle of a particle is at most, from 0 to 1. Overlapping particles add up.</summary>
     public static ParticleEmitter Opacity(this ParticleEmitter emitter, float opacity) =>
         emitter.Then(new OpacityNode(ParticleChecks.Fraction(opacity, nameof(opacity), 1f)));
+
+    /// <summary>
+    /// How solid a particle is at points through its life, from 0 at birth to 1 at death, blending between them.
+    /// The points must go up. Use it where <see cref="Fade"/> isn't enough, such as a puff that is clear, shows
+    /// briefly and is clear again long before it dies.
+    /// </summary>
+    public static ParticleEmitter OpacityOver(this ParticleEmitter emitter, params ReadOnlySpan<(float At, float Opacity)> stops)
+    {
+        if (stops.IsEmpty)
+        {
+            throw new ArgumentException("Opacity over the life needs at least one point.", nameof(stops));
+        }
+
+        var at = new float[stops.Length];
+        var opacities = new float[stops.Length];
+        for (int i = 0; i < stops.Length; i++)
+        {
+            at[i] = ParticleStops.Point(stops[i].At, i > 0 ? at[i - 1] : null, "An opacity");
+            opacities[i] = ParticleChecks.Fraction(stops[i].Opacity, nameof(stops), 1f);
+        }
+
+        return emitter.Then(new OpacityStopsNode(at, opacities));
+    }
 
     /// <summary>
     /// Makes each particle shine with its own colour times this, on top of the light that falls

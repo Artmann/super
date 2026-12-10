@@ -71,7 +71,22 @@ public struct Particle
     /// <summary>The texture handle plus one. Zero draws the default soft puff.</summary>
     public int SpriteIndex;
 
-    /// <summary>Bit 0 is unlit. Bit 1 is additive.</summary>
+    /// <summary>Not lit: drawn in its own colours.</summary>
+    public const int Unlit = 1;
+
+    /// <summary>Added to the picture behind it, where it would cover it.</summary>
+    public const int Additive = 2;
+
+    /// <summary>Lies flat, facing up, where it would face the camera. <see cref="Facing"/> tilts it.</summary>
+    public const int Flat = 4;
+
+    /// <summary>Whole right up to a surface it meets, where it would melt into it.</summary>
+    public const int Sharp = 8;
+
+    /// <summary>Drawn over whatever solid is in front of it.</summary>
+    public const int OnTop = 16;
+
+    /// <summary>Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/> and <see cref="OnTop"/>.</summary>
     public int SpriteFlags;
 
     /// <summary>Generation supplied by the engine when a content handle is still unresolved.</summary>
@@ -79,6 +94,12 @@ public struct Particle
 
     /// <summary>Additional length along the particle's velocity, as a world-space vector.</summary>
     public Vector3 Stretch;
+
+    /// <summary>
+    /// Turns a <see cref="Flat"/> particle from lying level, facing up with its top towards -z, so it
+    /// can lie on a slope or a wall. The default leaves it level.
+    /// </summary>
+    public Quaternion Facing;
 }
 
 /// <summary>

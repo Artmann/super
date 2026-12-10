@@ -134,7 +134,8 @@ So a decal shows in no reflection probe and doesn't tint the bounced light.
 
 A `Particle` is a plain struct the renderer draws as a camera-facing square.
 It holds a middle, a width, a linear colour and opacity, a turn, a variant that picks its lumpy outline, and a glow (its own light as a share of its colour).
-It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteUv`, `SpriteFlags` for unlit and additive, and `SpriteGeneration`), and a `Stretch` along its velocity.
+It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteUv`, `SpriteFlags` and `SpriteGeneration`), a `Stretch` along its velocity, and a `Facing` for one that lies flat.
+`SpriteFlags` are `Particle.Unlit`, `Additive`, `Flat`, `Sharp` and `OnTop`, and both particle shaders test the same bits.
 
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
 `ParticlePass` sorts them furthest first along the view direction on the CPU, into the frame's own vertex buffer in `FrameBuffers`.
@@ -148,6 +149,12 @@ The pipeline doesn't depth test them.
 Instead the fragment shader reads the depth buffer and thins a puff over half its width as it nears the surface behind.
 That way dust melts into the ground instead of showing a hard line where it crosses it.
 It also thins puffs the camera is about to pass through.
+A `Sharp` particle is cut where it goes behind the surface instead of thinning towards it, and an `OnTop` one skips the depth read.
+A `Flat` one is built in the vertex shader on the world's x and -z axes instead of the camera's, turned by the particle's `Facing`, and lit as a surface facing that way.
+`Facing` is a quaternion, and all zero turns nothing, so a default particle lies level.
+An emitter fills it with the turn of the transform it's drawn with, without the size.
+The pipeline culls back faces, so it isn't drawn from behind.
+It lies on what's behind it, so it is hidden only where the surface is nearer by more than 2 cm plus 0.2% of the distance, which keeps the depth buffer's rounding from eating it.
 
 Lighting is cheap but matches the scene.
 Each corner of the square looks up the shadow map in the vertex shader, five filtered taps, so a puff is shaded where a tree's shadow falls on it without any per-pixel shadow cost.
@@ -178,6 +185,15 @@ That's why forces can't be arbitrary.
 Drag, gravity and wind fold into one drag `k` and one steady pull `g`, with wind adding `k` times its speed.
 Travel is then `v(1 - e^-kt)/k`, and the pull adds `g(t - that)/k`.
 A new force has to fit that form; anything else goes in as a motion node that moves the finished position.
+A spread on a pull only scales `g` for each particle, so it still fits.
+
+A floor (`Bounce`) is the one thing that isn't closed form, and it still keeps nothing between frames.
+A flight that falls is under the floor from the moment it lands, so `ParticleStages.Bounced` finds that moment by halving the time 24 times.
+From there a new flight starts with the speed at landing turned back up, less the bounce and friction, and the rest of the age is spent on it.
+It repeats for up to eight bounces, and a particle leaving the floor slower than 5 cm a second slides instead.
+A slide is closed form too: the friction times the pull down slows it evenly, so it goes `vt - at²/2` and stops after `v/a`.
+The floor's height is taken from the call's transform, not the emitter's offset, so an effect has one ground.
+A start under the floor is lifted onto it, and the finished position is held above it after the motions.
 
 Randomness comes from an integer hash.
 The key and the emitter's place in its `ParticleEffect` make a seed, mixed with the emitter's own `Seed` and the particle's number.
@@ -189,6 +205,8 @@ The from/to call stretches only the x of shapes and offsets, so speeds keep thei
 A `ParticlePlacement` carries the transform, offset and stretch to each emitter, with the middle and upright axis that motions turn round.
 Gravity, wind, sizes and colours stay in the world.
 An emitter drawn alone turns into an effect once and keeps it, so a frame allocates nothing.
+A count range (`WithCount(from, to)`) rolls the number once from the emitter's seed, so a key always gets the same number.
+`FromTriangles` keeps the running total of the triangles' areas and finds a roll's triangle by binary search.
 
 ## Grass
 

@@ -18,6 +18,7 @@ layout(location = 5) flat in vec3 inPuff; // x: width; y: variant; z: glow
 
 layout(location = 6) flat in vec4 inSpriteUv;
 layout(location = 7) flat in ivec2 inSprite;
+layout(location = 8) flat in vec3 inFacing;
 
 #ifndef SUPER_WEB
 layout(set = 2, binding = 0) uniform sampler2D particleTextures[];
@@ -93,17 +94,30 @@ void main() {
         discard;
     }
 
+    // Must match Particle.Flat, Particle.Sharp and Particle.OnTop.
+    bool lying = (inSprite.y & 4) != 0;
+    bool sharp = (inSprite.y & 8) != 0;
+    bool onTop = (inSprite.y & 16) != 0;
+
     // Melt into the surface behind instead of cutting through it, and thin out as the
-    // camera comes close enough to be inside the puff.
+    // camera comes close enough to be inside the puff. A flat one lies on a surface, so it
+    // is only hidden by what is clearly in front of it; a sharp one is hidden behind a
+    // surface but whole up to it; and one drawn on top isn't hidden at all.
     float width = inPuff.x;
     float along = dot(inPosition - frame.cameraPosition.xyz, camera.forward.xyz);
-    float soft = clamp(along / width - 0.25, 0.0, 1.0);
+    float soft = lying ? 1.0 : clamp(along / width - 0.25, 0.0, 1.0);
     vec2 uv = gl_FragCoord.xy / vec2(textureSize(depthTexture, 0));
     float depth = texture(depthTexture, uv).r;
-    if (depth > 0.0) {
+    if (depth > 0.0 && !onTop) {
         vec4 behind = frame.inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
-        float sceneDistance = dot(behind.xyz / behind.w - frame.cameraPosition.xyz, camera.forward.xyz);
-        soft *= clamp((sceneDistance - along) / (0.5 * width), 0.0, 1.0);
+        float gap = dot(behind.xyz / behind.w - frame.cameraPosition.xyz, camera.forward.xyz) - along;
+        if (lying) {
+            soft *= step(-(0.02 + 0.002 * along), gap);
+        } else if (sharp) {
+            soft *= step(0.0, gap);
+        } else {
+            soft *= clamp(gap / (0.5 * width), 0.0, 1.0);
+        }
     }
 
     float alpha = inColor.a * sprite.a * soft;
@@ -115,6 +129,9 @@ void main() {
     vec3 n = normalize(camera.right.xyz * across.x + camera.up.xyz * across.y
         - camera.forward.xyz * sqrt(max(1.0 - r2, 0.0)));
     n = normalize(mix(-camera.forward.xyz, n, ROUNDNESS));
+    if (lying) {
+        n = inFacing;
+    }
 
     vec3 light = skyIrradiance(irradianceTexture, n) * frame.backgroundRadiance.a;
     for (int i = 0; i < frame.lightCount; i++) {
