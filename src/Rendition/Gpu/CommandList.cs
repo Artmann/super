@@ -22,6 +22,7 @@ internal enum Command
     WriteTimestamp,
     CopyTextureToBuffer,
     CopyTextureToTexture,
+    DrawIndexedIndirect,
 }
 
 /// <summary>
@@ -141,12 +142,14 @@ internal sealed class CommandList
 
     /// <summary>
     /// Draws with the vertex count, instance count, first vertex and first instance that four uints of
-    /// <paramref name="buffer"/> hold from <paramref name="offset"/>, as a dispatch before the pass wrote them.
+    /// <paramref name="buffer"/> hold from <paramref name="offset"/>, as a dispatch before the pass wrote them. An
+    /// <paramref name="indexed"/> draw reads five: the index count, instance count, first index, base vertex and first
+    /// instance.
     /// </summary>
-    public void DrawIndirect(BufferId buffer, int offset)
+    public void DrawIndirect(BufferId buffer, int offset, bool indexed = false)
     {
         _words.Require(PassKind.Render, "DrawIndirect was called outside a render pass.");
-        _words.Write(Command.DrawIndirect, [buffer.Value, offset]);
+        _words.Write(indexed ? Command.DrawIndexedIndirect : Command.DrawIndirect, [buffer.Value, offset]);
     }
 
     public void Dispatch(int x, int y, int z) => _words.Write(Command.Dispatch, [x, y, z]);
@@ -258,6 +261,7 @@ internal static class CommandListExtensions
         3, // WriteTimestamp
         12, // CopyTextureToBuffer
         14, // CopyTextureToTexture
+        3, // DrawIndexedIndirect
     ];
 
     /// <summary>Sets each of <paramref name="bindGroups"/> at its index, where an id of 0 leaves that group unset.</summary>
