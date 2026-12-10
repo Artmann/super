@@ -77,7 +77,7 @@ public struct Particle
     /// <summary>Added to the picture behind it, where it would cover it.</summary>
     public const int Additive = 2;
 
-    /// <summary>Lies flat, facing up, where it would face the camera.</summary>
+    /// <summary>Lies flat, facing up, where it would face the camera. <see cref="Facing"/> tilts it.</summary>
     public const int Flat = 4;
 
     /// <summary>Whole right up to a surface it meets, where it would melt into it.</summary>
@@ -94,6 +94,12 @@ public struct Particle
 
     /// <summary>Additional length along the particle's velocity, as a world-space vector.</summary>
     public Vector3 Stretch;
+
+    /// <summary>
+    /// Turns a <see cref="Flat"/> particle from lying level, facing up with its top towards -z, so it
+    /// can lie on a slope or a wall. The default leaves it level.
+    /// </summary>
+    public Quaternion Facing;
 }
 
 /// <summary>

@@ -366,6 +366,22 @@ public class ParticleTests
     }
 
     [Fact]
+    public void A_flat_sprite_turns_with_the_transform_it_is_drawn_with()
+    {
+        var plain = new ParticleSprite(new TextureRef(3));
+        var flat = Single.Sprite(plain with { Flat = true });
+        var tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.5f);
+        var slope = Matrix4x4.CreateScale(3f, 0.5f, 2f) * Matrix4x4.CreateFromQuaternion(tilt) * Matrix4x4.CreateTranslation(1f, 2f, 3f);
+
+        var level = Assert.Single(Draw(flat, 1f)).Facing;
+        var tilted = Assert.Single(Draw(flat, 1f, transform: slope)).Facing;
+
+        Assert.Equal(1f, MathF.Abs(Quaternion.Dot(Quaternion.Identity, level)), 4);
+        Assert.Equal(1f, MathF.Abs(Quaternion.Dot(tilt, tilted)), 4);
+        Assert.Equal(default, Assert.Single(Draw(Single.Sprite(plain), 1f, transform: slope)).Facing);
+    }
+
+    [Fact]
     public void A_sprite_that_lies_flat_is_sharp_or_drawn_on_top_says_so_to_the_renderer()
     {
         static int Flags(ParticleSprite sprite) => Assert.Single(Draw(Single.Sprite(sprite), 1f)).SpriteFlags;
@@ -848,7 +864,8 @@ public class ParticleTests
     [Fact]
     public void Particle_matches_the_vertex_layout_the_shader_reads()
     {
-        Assert.Equal(84, Marshal.SizeOf<Particle>());
+        Assert.Equal(100, Marshal.SizeOf<Particle>());
+        Assert.Equal(84, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Facing)));
         Assert.Equal(44, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteUv)));
         Assert.Equal(60, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteIndex)));
         Assert.Equal(64, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteFlags)));

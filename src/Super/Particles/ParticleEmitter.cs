@@ -161,6 +161,11 @@ public sealed class ParticleEmitter
         if (Settings.Sprite is { } sprite)
         {
             ParticleSprites.Put(ref draw, sprite, t, life, core.Roll(4));
+            if (sprite.Flat)
+            {
+                draw.Facing = placement.Facing;
+            }
+
             if (sprite.StretchSeconds > 0f)
             {
                 const float step = 0.01f;

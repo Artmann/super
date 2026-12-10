@@ -18,6 +18,7 @@ layout(location = 5) flat in vec3 inPuff; // x: width; y: variant; z: glow
 
 layout(location = 6) flat in vec4 inSpriteUv;
 layout(location = 7) flat in ivec2 inSprite;
+layout(location = 8) flat in vec3 inFacing;
 
 #ifndef SUPER_WEB
 layout(set = 2, binding = 0) uniform sampler2D particleTextures[];
@@ -129,7 +130,7 @@ void main() {
         - camera.forward.xyz * sqrt(max(1.0 - r2, 0.0)));
     n = normalize(mix(-camera.forward.xyz, n, ROUNDNESS));
     if (lying) {
-        n = vec3(0.0, 1.0, 0.0);
+        n = inFacing;
     }
 
     vec3 light = skyIrradiance(irradianceTexture, n) * frame.backgroundRadiance.a;

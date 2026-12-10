@@ -66,6 +66,7 @@ internal sealed unsafe class ParticlePass : IDisposable
             new(3, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteUv))),
             new(4, VertexFormat.Sint32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.SpriteIndex))),
             new(5, VertexFormat.Float32x3, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Stretch))),
+            new(6, VertexFormat.Float32x4, (int)Marshal.OffsetOf<Particle>(nameof(Particle.Facing))),
         ];
         return gpu.CreateRenderPipeline(new RenderPipelineDescription
         {

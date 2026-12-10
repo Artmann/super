@@ -134,7 +134,7 @@ So a decal shows in no reflection probe and doesn't tint the bounced light.
 
 A `Particle` is a plain struct the renderer draws as a camera-facing square.
 It holds a middle, a width, a linear colour and opacity, a turn, a variant that picks its lumpy outline, and a glow (its own light as a share of its colour).
-It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteUv`, `SpriteFlags` and `SpriteGeneration`), and a `Stretch` along its velocity.
+It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteUv`, `SpriteFlags` and `SpriteGeneration`), a `Stretch` along its velocity, and a `Facing` for one that lies flat.
 `SpriteFlags` are `Particle.Unlit`, `Additive`, `Flat`, `Sharp` and `OnTop`, and both particle shaders test the same bits.
 
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
@@ -150,8 +150,10 @@ Instead the fragment shader reads the depth buffer and thins a puff over half it
 That way dust melts into the ground instead of showing a hard line where it crosses it.
 It also thins puffs the camera is about to pass through.
 A `Sharp` particle is cut where it goes behind the surface instead of thinning towards it, and an `OnTop` one skips the depth read.
-A `Flat` one is built in the vertex shader on the world's x and -z axes instead of the camera's, and lit as a surface facing up.
-The pipeline culls back faces, so it isn't drawn from below.
+A `Flat` one is built in the vertex shader on the world's x and -z axes instead of the camera's, turned by the particle's `Facing`, and lit as a surface facing that way.
+`Facing` is a quaternion, and all zero turns nothing, so a default particle lies level.
+An emitter fills it with the turn of the transform it's drawn with, without the size.
+The pipeline culls back faces, so it isn't drawn from behind.
 It lies on what's behind it, so it is hidden only where the surface is nearer by more than 2 cm plus 0.2% of the distance, which keeps the depth buffer's rounding from eating it.
 
 Lighting is cheap but matches the scene.

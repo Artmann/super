@@ -423,7 +423,7 @@ Three options change that:
 
 | Option | What it does |
 | --- | --- |
-| `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it. It stays level however the emitter is turned, so it can't lie on a slope, and it can't be seen from below |
+| `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it. It turns with the transform the emitter is drawn with, so drawn tilted it lies on a slope or a wall. It can't be seen from behind |
 | `Sharp` | Stays whole right up to a surface, where it would thin out over half its width. For small, crisp sprites near the ground, such as a splash |
 | `OnTop` | Draws over whatever solid is in front of it, such as a mark above a character's head. Glass and other particles still sort with it by distance |
 In the browser, particles draw as puffs, without their texture.
