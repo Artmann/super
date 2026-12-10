@@ -36,6 +36,9 @@ internal class ReefSettings
 
     public virtual string SoftCoral => "reef/softcoral/softcoral.fbx";
 
+    /// <summary>Each species' model, in the order of <see cref="Species"/>.</summary>
+    public ModelRef[] FishModels(Content content) => Species.Select(kind => Model(content, kind.Model)).ToArray();
+
     /// <summary>Loads a model named above. Tests draw built-in shapes, so they don't need the licensed models.</summary>
     public virtual ModelRef Model(Content content, string name) => content.Model(name);
 

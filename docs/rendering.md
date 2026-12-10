@@ -3206,6 +3206,11 @@ Limits:
 - Up to 64 placed parts a frame, a model's parts each counting one.
 - Headless runs and browsers draw nothing.
 
+The [ReefGpu example](../examples/ReefGpu) schools Reef's 6,240 fish this way.
+Three compute shaders run each tick: one empties a grid, one sorts the fish into its cells, and one steers each fish by its neighbours and writes its `Placing`.
+The CPU writes the fish once and then only each school's target.
+Run it with `dotnet run -c Release --project examples/ReefGpu`.
+
 Limits:
 
 - No storage arrays.

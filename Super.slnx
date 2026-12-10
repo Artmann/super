@@ -34,6 +34,7 @@
     <Project Path="examples/Outpost/Outpost.csproj" />
     <Project Path="examples/Skylark/Skylark.csproj" />
     <Project Path="examples/Reef/Reef.csproj" />
+    <Project Path="examples/ReefGpu/ReefGpu.csproj" />
     <Project Path="examples/Rooms/Rooms.csproj" />
     <Project Path="examples/Plots/Plots.csproj" />
     <Project Path="examples/Tiles/Tiles.csproj" />

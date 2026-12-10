@@ -51,10 +51,13 @@ internal sealed class SchoolTargets
         }
     }
 
-    private Vector3 PickTarget()
+    private Vector3 PickTarget() => Pick(_settings, _random);
+
+    /// <summary>A spot in the open water, clear of the seabed and the surface, for a school to head for.</summary>
+    public static Vector3 Pick(ReefSettings settings, RandomStream random)
     {
-        var spot = _random.InsideCircle(_settings.Radius * 0.8f);
+        var spot = random.InsideCircle(settings.Radius * 0.8f);
         float ground = Seabed.Height(spot.X, spot.Y);
-        return new Vector3(spot.X, _random.Between(ground + 4f, _settings.SurfaceHeight - 5f), spot.Y);
+        return new Vector3(spot.X, random.Between(ground + 4f, settings.SurfaceHeight - 5f), spot.Y);
     }
 }

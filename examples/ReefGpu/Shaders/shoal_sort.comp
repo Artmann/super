@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Copies each fish to the snapshot the steering reads, and drops it in its grid cell. A full cell leaves it out.
+#include "shoal_common.glsl"
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= water.count) {
+        return;
+    }
+
+    Fish self = fish.items[i];
+    snapshot.items[i] = Neighbour(vec4(self.position, float(self.school)), vec4(self.velocity, 0.0));
+
+    uint cell = cellIndex(cellOf(self.position));
+    uint slot = atomicAdd(cellCounts.items[cell], 1u);
+    if (slot < uint(water.cellCapacity)) {
+        cells.items[cell * uint(water.cellCapacity) + slot] = i;
+    }
+}

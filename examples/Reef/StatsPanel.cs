@@ -18,9 +18,15 @@ internal sealed record StatRow(string Label, string Value) : UiView
 /// How the game is running. It reads the stats and the fish count through selectors, so its Body only runs when
 /// one of them changes: twice a second, when the stats do.
 /// </summary>
-internal sealed record StatsPanel(GameStats Source, ReefSettings Settings) : UiView
+internal sealed record StatsPanel(GameStats Source, ReefSettings Settings, string Title) : UiView
 {
     private const double BytesPerMegabyte = 1024.0 * 1024.0;
+
+    /// <summary>The panel in the top left corner of the screen.</summary>
+    public static UiView InCorner(GameStats source, ReefSettings settings, string title) =>
+        new StatsPanel(source, settings, title)
+            .Padding(16f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
 
     public override UiView Body
     {
@@ -30,7 +36,7 @@ internal sealed record StatsPanel(GameStats Source, ReefSettings Settings) : UiV
             int fish = Use(Fish);
             return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
             {
-                new Text("Reef").Bold().FontSize(16f),
+                new Text(Title).Bold().FontSize(16f),
                 new StatRow("Frame rate", $"{stats.FramesPerSecond:0} fps"),
                 new StatRow("Frame time", $"{stats.FrameMilliseconds:0.0} ms"),
                 new StatRow("Allocated", $"{stats.AllocatedBytesPerFrame:N0} B per frame"),
