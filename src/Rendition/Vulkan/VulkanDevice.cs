@@ -18,9 +18,13 @@ namespace Rendition.Vulkan;
 /// <param name="ExclusiveFullscreen">
 /// Whether the device was made with VK_EXT_full_screen_exclusive, so a swapchain can take its monitor or never have it.
 /// </param>
+/// <param name="IndirectFirstInstance">
+/// Whether an indirect draw can start past the first copy (drawIndirectFirstInstance), which placed copies are culled
+/// with where the GPU allows it.
+/// </param>
 internal sealed record DeviceAbilities(
     bool StorageImageExtendedFormats, bool Multiview, bool PipelineStatistics, bool ConservativeRasterization, string? NoTraceReason,
-    bool ExclusiveFullscreen = false)
+    bool ExclusiveFullscreen = false, bool IndirectFirstInstance = false)
 {
     /// <summary>Whether the device was made with ray queries on: the three extensions and the features they need.</summary>
     public bool CanTrace => NoTraceReason is null;
@@ -93,6 +97,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
             StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
             Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
             PipelineStatistics: supported.Core.PipelineStatisticsQuery,
+            IndirectFirstInstance: supported.Core.DrawIndirectFirstInstance,
             ConservativeRasterization: _available.Contains(ConservativeRasterizationExtension),
             // Ray queries let a shader ask what a ray hits. Without all of them the device is made exactly as before,
             // and nothing that asks CanTrace traces.
@@ -197,6 +202,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         ShaderStorageImageExtendedFormats = abilities.StorageImageExtendedFormats,
         ShaderInt16 = supported.ShaderInt16,
         PipelineStatisticsQuery = abilities.PipelineStatistics,
+        DrawIndirectFirstInstance = abilities.IndirectFirstInstance,
     };
 
     private static PhysicalDeviceVulkan11Features Vulkan11(in PhysicalDeviceVulkan11Features supported, DeviceAbilities abilities) => new()

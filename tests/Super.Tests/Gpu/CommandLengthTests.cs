@@ -32,6 +32,7 @@ public class CommandLengthTests
         list.Draw(3, 1, 0, 0);
         list.DrawIndexed(3, 1, 0, 0, 0);
         list.DrawIndirect(buffer, 0);
+        list.DrawIndirect(buffer, 0, indexed: true);
         list.EndPass();
         list.BeginComputePass();
         list.Dispatch(1, 1, 1);
@@ -52,7 +53,7 @@ public class CommandLengthTests
                 Command.ClearBuffer, Command.CopyBuffer, Command.CopyTextureToBuffer, Command.CopyTextureToTexture,
                 Command.WriteTimestamp, Command.BeginRenderPass, Command.SetPipeline, Command.SetBindGroup,
                 Command.SetVertexBuffer, Command.SetIndexBuffer, Command.SetViewport, Command.SetScissor,
-                Command.SetConstants, Command.Draw, Command.DrawIndexed, Command.DrawIndirect, Command.EndPass,
+                Command.SetConstants, Command.Draw, Command.DrawIndexed, Command.DrawIndirect, Command.DrawIndexedIndirect, Command.EndPass,
                 Command.BeginComputePass, Command.Dispatch, Command.EndPass,
             ],
             walked);

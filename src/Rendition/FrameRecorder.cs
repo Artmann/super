@@ -120,7 +120,7 @@ internal sealed unsafe class FrameRecorder(
         var gBuffer = parts.FrameTargets.GBuffer;
         var instances = stores.Frames[stores.Ring.Index].Instances;
 
-        lights.SunShadows.Record(list, frameSet, instances, stages.Placed?.All ?? default);
+        lights.SunShadows.Record(list, frameSet, instances, stages.Placed);
         lights.LocalLightShadows.RecordTiles(list, frameSet, instances);
         stages.GpuTimer.Mark(list);
         lights.SunShadows.Finish(list, frameSet, stages.Grass);
@@ -129,7 +129,7 @@ internal sealed unsafe class FrameRecorder(
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView)
             {
-                Placed = stages.Placed?.Seen ?? default,
+                Placed = stages.Placed?.Camera ?? default,
             });
 
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.

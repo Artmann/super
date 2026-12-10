@@ -6,33 +6,37 @@ using Rendition.Vulkan;
 
 namespace Rendition;
 
-/// <summary>A placed draw as a pass draws it: the part, and its run of copies in the frame's instance buffer.</summary>
-internal readonly record struct PlacedCopy(DrawItem Look, int First, int Count);
+/// <summary>
+/// A placed draw as a pass draws it: the part, at the version of one bin, and where its copies are. With
+/// <paramref name="Args"/>, an indirect draw whose arguments sit at <paramref name="Offset"/> bytes into it; without,
+/// a direct draw of <paramref name="Count"/> copies from <paramref name="Offset"/> in the instance buffer.
+/// </summary>
+internal readonly record struct PlacedCopy(DrawItem Look, BufferId? Args, int Offset, int Count);
 
 /// <summary>
-/// Draws parts where the game's compute shaders placed them. Each frame keeps a run at the start of the instance buffer
-/// for each storage buffer of placings, which every placed draw of that buffer shares, and fills it on the GPU, after the
-/// game's dispatches, with <c>placed_copies.comp</c>. The placings are kept from frame to frame, so each copy knows
-/// where it stood last frame for motion vectors. See "Placed copies" in docs/design/gpu-layer.md.
+/// Draws parts where the game's compute shaders placed them, culled and simplified copy by copy on the GPU. Each
+/// placed draw seen from each view, the camera and every sun cascade, is a job with a run of its own at the start of
+/// the instance buffer. After the game's dispatches, <c>placed_count.comp</c> puts each copy the view can see in the
+/// bin of the version its size on screen calls for, whole or fading with distance, <c>placed_offsets.comp</c> lays the bins out in the job's run, and
+/// <c>placed_write.comp</c> writes the copies there; each bin is then one indirect draw. The placings are kept from
+/// frame to frame, so each copy knows where it stood last frame for motion vectors. On a GPU whose indirect draws
+/// can't start past the first copy, every copy is kept whole and drawn directly. See "Placed copies" in
+/// docs/design/gpu-layer.md.
 /// </summary>
 internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers buffers) : IDisposable
 {
-    private const string Shader = "placed_copies.comp";
-    private const int GroupSize = 64;
-
-    private readonly List<(StorageBufferHandle Handle, int First, int Count)> _runs = [];
+    private readonly PlacedPlan _plan = new(stores.Meshes, stores.Resources.Materials.FadeOf, stores.Gpu.Abilities.IndirectFirstInstance);
     private readonly Dictionary<int, Kept> _kept = [];
-    private PlacedCopy[] _all = [];
-    private PlacedCopy[] _seen = [];
-    private int _seenCount;
-    private ComputePass? _pass;
+    private readonly Slot[] _slots = new Slot[FrameRing.Count];
+    private readonly PlacedPasses _passes = new(stores.Gpu, stores.Retired);
+    private Func<int, BufferId>? _argsOfSize;
     private long _frame;
 
-    /// <summary>Every placed draw this frame, for the sun's shadows.</summary>
-    public ReadOnlyMemory<PlacedCopy> All => _all;
+    /// <summary>The placed draws the camera draws this frame.</summary>
+    public ReadOnlyMemory<PlacedCopy> Camera => _plan.Camera;
 
-    /// <summary>The placed draws the camera can see this frame.</summary>
-    public ReadOnlyMemory<PlacedCopy> Seen => _seen.AsMemory(0, _seenCount);
+    /// <summary>The placed draws the sun's <paramref name="cascade"/> draws this frame.</summary>
+    public ReadOnlyMemory<PlacedCopy> Shadow(int cascade) => _plan.Shadow(cascade);
 
     /// <summary>Throws for a placed draw that can't be drawn, before anything of the frame is touched.</summary>
     public void Check(ReadOnlySpan<PlacedDraw> placed)
@@ -45,91 +49,32 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
     }
 
     /// <summary>
-    /// Works out the runs the frame's placed draws share, which <see cref="Check"/> passed, and returns how many copies
-    /// they hold, for the instance buffer to keep at its start.
+    /// Plans the frame's jobs: each placed draw, which <see cref="Check"/> passed, from the <paramref name="camera"/> and
+    /// each of the sun's <paramref name="cascades"/> that can see its bounds. Writes them into this frame's slot, and
+    /// returns how many copies their runs hold, for the instance buffer to keep at its start. Call it once the GPU is
+    /// done with this frame's slot.
     /// </summary>
-    public int Plan(ReadOnlySpan<PlacedDraw> placed)
+    public int Plan(ReadOnlySpan<PlacedDraw> placed, in DetailView camera, ReadOnlySpan<DetailView> cascades)
     {
         _frame++;
-        _runs.Clear();
-        int total = 0;
-        foreach (ref readonly var draw in placed)
-        {
-            // A run holds a buffer's placings from its start to the end of the furthest range drawn.
-            int end = draw.First + draw.Count;
-            int run = RunOf(draw.Placings);
-            if (run < 0)
-            {
-                _runs.Add((draw.Placings, 0, end));
-            }
-            else if (end > _runs[run].Count)
-            {
-                _runs[run] = _runs[run] with { Count = end };
-            }
-        }
-
-        for (int i = 0; i < _runs.Count; i++)
-        {
-            _runs[i] = _runs[i] with { First = total };
-            total += _runs[i].Count;
-        }
-
+        int total = _plan.Plan(placed, camera, cascades, _argsOfSize ??= ArgsOfSize);
+        Upload(total);
         return total;
     }
 
     /// <summary>
-    /// Gives each placed draw its run, which the instance buffer has kept at its start, and picks the ones the camera's
-    /// <paramref name="view"/> can see.
-    /// </summary>
-    public void Pick(ReadOnlySpan<PlacedDraw> placed, in DetailView view)
-    {
-        if (_all.Length != placed.Length)
-        {
-            _all = new PlacedCopy[placed.Length];
-            _seen = new PlacedCopy[placed.Length];
-        }
-
-        _seenCount = 0;
-        for (int i = 0; i < placed.Length; i++)
-        {
-            ref readonly var draw = ref placed[i];
-            var look = draw.Part with { Transform = Matrix4x4.Identity, Swim = default, Bones = default, Ghost = null, Dither = 0f };
-            _all[i] = new PlacedCopy(look, _runs[RunOf(draw.Placings)].First + draw.First, draw.Count);
-            if (view.CanSee(draw.Bounds))
-            {
-                _seen[_seenCount++] = _all[i];
-            }
-        }
-    }
-
-    /// <summary>
-    /// Fills each run from its placings, after the game's dispatches, then keeps the placings for the next frame. A
-    /// buffer no placed draw used this frame lets go of what was kept of it.
+    /// Culls and writes the copies of every job, after the game's dispatches, then keeps the placings for the next
+    /// frame. A buffer no placed draw used this frame lets go of what was kept of it.
     /// </summary>
     public void Record(CommandList list, InstanceBuffer instances)
     {
-        foreach (var (handle, first, count) in _runs)
+        var slot = _slots[stores.Ring.Index];
+        foreach (var run in _plan.Runs)
         {
-            if (!_kept.TryGetValue(handle.Index, out var kept))
+            if (run.Jobs > 0)
             {
-                var made = stores.Gpu.CreateBuffer(new BufferDescription(buffers.SizeOf(handle), BufferUsage.Storage | BufferUsage.CopyDestination));
-                kept = new Kept(stores.Gpu, made);
-                _kept.Add(handle.Index, kept);
+                RecordRun(list, instances, slot, run);
             }
-
-            bool history = kept.Frame == _frame - 1 && kept.Count >= count;
-            var placings = buffers.BufferOf(handle);
-            var pass = _pass ??= new ComputePass(stores.Gpu, Shader);
-            var group = new ImageGroup(stores.Gpu, default);
-            // Made for this frame alone, since a buffer, the instance buffer or the kept copy may be new next frame.
-            stores.Retired.AfterRecording.FreedOthers.Add(group);
-            group.Make(pass.Pipeline, 0, [],
-                [("placings", placings), ("kept", kept.Buffer), ("models", instances.Models), ("previous", instances.Previous)]);
-            var parameters = new Int4(first, count, history ? 1 : 0);
-            pass.Record(list, [group.Id], MemoryMarshal.AsBytes(new ReadOnlySpan<Int4>(in parameters)), ((count + GroupSize - 1) / GroupSize, 1, 1));
-            list.Copy(placings, 0, kept.Buffer, 0, count * PlacedDraw.PlacingSize);
-            kept.Frame = _frame;
-            kept.Count = count;
         }
 
         foreach (var (index, kept) in _kept)
@@ -137,23 +82,78 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
             if (kept.Frame != _frame)
             {
                 _kept.Remove(index);
+                _passes.Forget(index);
                 stores.Retired.AfterLastSubmitted.FreedOthers.Add(kept);
             }
         }
     }
 
-    // Which of this frame's runs is a buffer's, or -1 before it has one.
-    private int RunOf(StorageBufferHandle handle)
+    private void RecordRun(CommandList list, InstanceBuffer instances, in Slot slot, PlacedRun run)
     {
-        for (int i = 0; i < _runs.Count; i++)
+        if (!_kept.TryGetValue(run.Handle.Index, out var kept))
         {
-            if (_runs[i].Handle == handle)
-            {
-                return i;
-            }
+            var made = stores.Gpu.CreateBuffer(new BufferDescription(buffers.SizeOf(run.Handle), BufferUsage.Storage | BufferUsage.CopyDestination));
+            kept = new Kept(stores.Gpu, made);
+            _kept.Add(run.Handle.Index, kept);
         }
 
-        return -1;
+        bool history = kept.Frame == _frame - 1 && kept.Count >= run.Placings;
+        var placings = buffers.BufferOf(run.Handle);
+        var parameters = new Int4(run.FirstJob, run.Jobs, history ? 1 : 0);
+        var binds = new PlacedBinds(slot.Jobs.Id, slot.Args.Id, slot.Bins, placings, kept.Buffer, instances.Models, instances.Previous);
+        _passes.Record(list, stores.Ring.Index, run, binds, MemoryMarshal.AsBytes(new ReadOnlySpan<Int4>(in parameters)));
+        list.Copy(placings, 0, kept.Buffer, 0, run.Placings * PlacedDraw.PlacingSize);
+        kept.Frame = _frame;
+        kept.Count = run.Placings;
+    }
+
+    // This frame's slot's arguments buffer, grown to hold `size` bytes.
+    private BufferId ArgsOfSize(int size)
+    {
+        ref var slot = ref _slots[stores.Ring.Index];
+        slot.Args = Grown(slot.Args, size, BufferUsage.Storage | BufferUsage.Indirect);
+        return slot.Args.Id;
+    }
+
+    // Writes the jobs and the bins' starting arguments into this frame's slot, growing its buffers to fit first.
+    private void Upload(int copies)
+    {
+        ref var slot = ref _slots[stores.Ring.Index];
+        slot.Jobs = Grown(slot.Jobs, _plan.Jobs.Length, BufferUsage.Storage);
+        if (slot.BinsSize < Math.Max(copies, 1))
+        {
+            if (slot.BinsSize > 0)
+            {
+                stores.Gpu.Destroy(slot.Bins);
+            }
+
+            slot.BinsSize = Math.Max(Math.Max(copies, 16), slot.BinsSize * 2);
+            slot.Bins = stores.Gpu.CreateBuffer(new BufferDescription(slot.BinsSize * sizeof(int), BufferUsage.Storage));
+        }
+
+        if (!_plan.Jobs.IsEmpty)
+        {
+            slot.Jobs.Write(0, _plan.Jobs);
+            slot.Args.Write(0, _plan.Args);
+        }
+    }
+
+    // A buffer of at least `size` bytes: the one given when it's big enough. A slot only grows while the GPU is done
+    // with it, so the old one goes at once.
+    private CpuBuffer Grown(CpuBuffer buffer, int size, BufferUsage usage)
+    {
+        size = Math.Max(size, 16);
+        if (buffer.Size >= size)
+        {
+            return buffer;
+        }
+
+        if (buffer.Size > 0)
+        {
+            buffer.Dispose();
+        }
+
+        return CpuBuffer.Create(stores.Gpu, Math.Max(size, buffer.Size * 2), usage);
     }
 
     private void CheckOne(in PlacedDraw draw)
@@ -180,15 +180,47 @@ internal sealed class PlacedCopies(SceneStores stores, RendererStorageBuffers bu
 
     public void Dispose()
     {
-        _pass?.Dispose();
+        _passes.Dispose();
         foreach (var kept in _kept.Values)
         {
             kept.Dispose();
+        }
+
+        foreach (var slot in _slots)
+        {
+            slot.Dispose(stores.Gpu);
         }
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Int4(int X, int Y, int Z, int W = 0);
+
+    // What one frame in flight writes its jobs into, so a frame never writes what the one before is still reading.
+    private struct Slot
+    {
+        public CpuBuffer Jobs;
+        public CpuBuffer Args;
+        public BufferId Bins;
+        public int BinsSize;
+
+        public readonly void Dispose(GpuDevice gpu)
+        {
+            if (Jobs.Size > 0)
+            {
+                Jobs.Dispose();
+            }
+
+            if (Args.Size > 0)
+            {
+                Args.Dispose();
+            }
+
+            if (BinsSize > 0)
+            {
+                gpu.Destroy(Bins);
+            }
+        }
+    }
 
     // The placings of a buffer as they were at the end of the frame that last drew them.
     private sealed class Kept(GpuDevice gpu, BufferId buffer) : IDisposable

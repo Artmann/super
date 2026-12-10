@@ -173,6 +173,7 @@ The examples are the best place to see it running:
 | [Terrain](examples/Terrain) | Endless generated hills at sunset with GPU grass and a custom surface shader, a road built along a spline with a cart driving it, and a flyover on F |
 | [Toon](examples/Toon) | A cartoon garden in flat bands of light with ink outlines, under a low sun, a lantern and fog, beside a physically based chrome ball; T and O turn them off |
 | [Reef](examples/Reef) | 6,240 schooling fish as entities, water and a stats panel |
+| [ReefGpu](examples/ReefGpu) | The same reef with its fish schooling in compute shaders and drawn as placed models, never read back |
 | [Fox](examples/Fox) | A skinned character blending walk into run, with a head turn played over it and footsteps from its clips |
 | [Glass](examples/Glass) | Clear, frosted and tinted panes and glass balls that bend the room, with dust between them |
 | [Archer](examples/Archer) | A short film: a cutscene with slow motion, root motion, a sky and a forest clearing |

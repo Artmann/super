@@ -16,7 +16,10 @@ internal sealed class VulkanGpu : GpuDevice
 
     public VulkanGpu(VulkanContext context)
         : base(new GpuAbilities(VulkanStartup.Describe(context), context.Abilities.NoTraceReason, context.Abilities.Multiview,
-            context.Abilities.StorageImageExtendedFormats ? GpuFormat.Rg16Float : null, MaterialTable: true))
+            context.Abilities.StorageImageExtendedFormats ? GpuFormat.Rg16Float : null, MaterialTable: true)
+        {
+            IndirectFirstInstance = context.Abilities.IndirectFirstInstance,
+        })
     {
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);

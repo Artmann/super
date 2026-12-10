@@ -113,6 +113,40 @@ public sealed class PlacedCopiesGpuTests : IDisposable
     }
 
     [Fact]
+    public void A_scaled_copy_whose_middle_is_out_of_view_but_whose_body_reaches_in_is_drawn()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var (red, cube) = RedCube(gpu);
+        var placings = gpu.Renderer.StorageBuffers().Create(PlacedDraw.PlacingSize);
+
+        // A cube 2.4 m wide whose middle is past the left edge, x = -2, reaching in to x = -0.8. Its own ball, unscaled,
+        // would end left of the edge. Culling is on, copy by copy.
+        byte[] pixels = Capture(gpu, Steady & ~RenderEffects.Culling, [], new PlacedDraw(cube, placings, 1, new Vector4(0f, 0f, 0f, 4f)), new Vector4(-2f, 2.4f, 0f, 0f));
+
+        var edge = Pixel(gpu, pixels, 0.08f, 0.5f);
+        Assert.True(edge.R > edge.G + 40, $"The left edge reads {edge}, which isn't the red cube reaching into view.");
+        Assert.Equal(0, gpu.ValidationErrors);
+        gpu.Renderer.Assets.DestroyMaterial(red);
+    }
+
+    [Fact]
+    public void Copies_past_their_fade_s_end_are_not_drawn()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var (red, cube) = RedCube(gpu);
+        var placings = gpu.Renderer.StorageBuffers().Create(2 * PlacedDraw.PlacingSize);
+
+        // The camera is 3 m from the copies, and they fade out by 2 m. Culling is on, copy by copy.
+        var faded = new PlacedDraw(cube with { Fade = new DistanceFade(1f, 2f) }, placings, 2, new Vector4(0f, 0f, 0f, 2f));
+        byte[] pixels = Capture(gpu, Steady & ~RenderEffects.Culling, [], faded, new Vector4(-0.7f, 0.4f, 0f, 1.4f));
+
+        var left = Pixel(gpu, pixels, 0.22f, 0.5f);
+        Assert.False(left.R > left.G + 40, $"Left of the middle reads {left}, but the copies had faded away.");
+        Assert.Equal(0, gpu.ValidationErrors);
+        gpu.Renderer.Assets.DestroyMaterial(red);
+    }
+
+    [Fact]
     public void Placed_copies_cast_the_sun_s_shadow()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);

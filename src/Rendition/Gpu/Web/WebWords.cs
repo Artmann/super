@@ -66,7 +66,7 @@ internal sealed class WebWords(Func<int, int> groupsOf, Func<int, int, int, int>
                 }
 
                 break;
-            case Command.Draw or Command.DrawIndexed or Command.DrawIndirect or Command.Dispatch:
+            case Command.Draw or Command.DrawIndexed or Command.DrawIndirect or Command.DrawIndexedIndirect or Command.Dispatch:
                 if (_changed)
                 {
                     SendGroups();

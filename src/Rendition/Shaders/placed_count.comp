@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Puts each copy of each job in its bin, and counts the bins. A workgroup row is a job.
+#include "placed_cull.glsl"
+
+layout(std430, set = 0, binding = 3) readonly buffer Placings { Placing copies[]; } placings;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    Job job = jobs.items[parameters.value.x + int(gl_WorkGroupID.y)];
+    if (i >= job.range.y) {
+        return;
+    }
+
+    int bin = binOf(job, placings.copies[job.range.x + i].model);
+    bins.items[job.range.z + i] = bin;
+    if (bin >= 0) {
+        atomicAdd(args.words[argWord(job, bin, 1)], 1u);
+    }
+}
