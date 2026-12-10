@@ -1,0 +1,137 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Steers each fish as Reef's Boids does: away from those too close, towards its schoolmates' heading and middle, on to
+// its school's target and back from the edges of the water. Then it moves the fish and writes where it's drawn.
+#include "shoal_common.glsl"
+
+// Reef's ReefBounds.AvoidEdges.
+vec3 avoidEdges(vec3 position) {
+    vec3 push = vec3(0.0);
+    float sideways = length(position.xz);
+    float outside = sideways - (water.radius - 8.0);
+    if (outside > 0.0) {
+        push.xz -= position.xz / sideways * outside * BoundsWeight;
+    }
+
+    if (position.y < SeabedHighest + GroundClearance) {
+        float ground = seabedHeight(position.x, position.z) + GroundClearance;
+        if (position.y < ground) {
+            push.y += (ground - position.y) * BoundsWeight * 2.0;
+        }
+    }
+
+    float ceiling = water.surface - SurfaceClearance;
+    if (position.y > ceiling) {
+        push.y -= (position.y - ceiling) * BoundsWeight * 2.0;
+    }
+
+    return push;
+}
+
+// Reef's ReefBounds.Keep.
+vec3 keepInside(vec3 position) {
+    float sideways = length(position.xz);
+    if (sideways > water.radius) {
+        position.xz *= water.radius / sideways;
+    }
+
+    if (position.y < SeabedHighest + 0.3) {
+        position.y = max(position.y, seabedHeight(position.x, position.z) + 0.3);
+    }
+
+    position.y = min(position.y, water.surface - 0.5);
+    return position;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= water.count) {
+        return;
+    }
+
+    float seconds = computeParameters.value.x;
+    Neighbour self = snapshot.items[i];
+    Kind kind = species.items[fish.items[i].species];
+    uint school = fish.items[i].school;
+
+    vec3 away = vec3(0.0);
+    vec3 heading = vec3(0.0);
+    vec3 middle = vec3(0.0);
+    uint schoolmates = 0u;
+    uint seen = 0u;
+    float sightSquared = kind.sight * kind.sight;
+    float personalSquared = kind.personal * kind.personal;
+
+    // The cells its sight reaches; past them are no fish it could see.
+    ivec3 low = cellOf(self.position.xyz - vec3(kind.sight));
+    ivec3 high = cellOf(self.position.xyz + vec3(kind.sight));
+    for (int z = low.z; z <= high.z && seen < MaxNeighbours; z++) {
+        for (int y = low.y; y <= high.y && seen < MaxNeighbours; y++) {
+            for (int x = low.x; x <= high.x && seen < MaxNeighbours; x++) {
+                uint cell = cellIndex(ivec3(x, y, z));
+                uint count = min(cellCounts.items[cell], uint(water.cellCapacity));
+                for (uint n = 0u; n < count && seen < MaxNeighbours; n++) {
+                    uint other = cells.items[cell * uint(water.cellCapacity) + n];
+                    Neighbour near = snapshot.items[other];
+                    vec3 offset = self.position.xyz - near.position.xyz;
+                    float squared = dot(offset, offset);
+                    if (other == i || squared >= sightSquared || squared == 0.0) {
+                        continue;
+                    }
+
+                    seen++;
+                    if (squared < personalSquared) {
+                        away += offset / squared;
+                    }
+
+                    if (near.position.w == self.position.w) {
+                        heading += near.velocity.xyz;
+                        middle += near.position.xyz;
+                        schoolmates++;
+                    }
+                }
+            }
+        }
+    }
+
+    vec3 push = away * SeparationWeight;
+    if (schoolmates > 0u) {
+        push += (heading / float(schoolmates) - self.velocity.xyz) * AlignmentWeight;
+        push += (middle / float(schoolmates) - self.position.xyz) * CohesionWeight;
+    }
+
+    vec3 toTarget = schools.targets[school].xyz - self.position.xyz;
+    float targetDistance = length(toTarget);
+    if (targetDistance > 0.001) {
+        push += toTarget / targetDistance * kind.maxSpeed * TargetWeight;
+    }
+
+    push += avoidEdges(self.position.xyz);
+    float pushLength = length(push);
+    if (pushLength > MaxTurn) {
+        push *= MaxTurn / pushLength;
+    }
+
+    vec3 velocity = self.velocity.xyz + push * seconds;
+    float speed = length(velocity);
+    float limited = clamp(speed, kind.minSpeed, kind.maxSpeed);
+    velocity = speed > 0.0 ? velocity * (limited / speed) : vec3(0.0, 0.0, limited);
+    vec3 position = keepInside(self.position.xyz + velocity * seconds);
+    float phase = fish.items[i].phase.x + limited * seconds * StrokesPerMetre / kind.bodyLength;
+
+    fish.items[i].position = position;
+    fish.items[i].velocity = velocity;
+    fish.items[i].phase.x = phase;
+
+    // Facing along its velocity, upright, scaled to its length, as Super's Transform.Facing.
+    vec3 forward = velocity / limited;
+    vec3 side = cross(vec3(0.0, 1.0, 0.0), forward);
+    side = dot(side, side) > 1e-10 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+    vec3 up = cross(forward, side);
+    placings.copies[i].model = mat4(
+        vec4(side * kind.bodyLength, 0.0),
+        vec4(up * kind.bodyLength, 0.0),
+        vec4(forward * kind.bodyLength, 0.0),
+        vec4(position, 1.0));
+    placings.copies[i].swim = vec4(SwimAmplitude, 1.0, phase, 0.0);
+}

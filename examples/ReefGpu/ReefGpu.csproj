@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Super\Super.csproj" />
+  </ItemGroup>
+
+  <!-- The reef itself is Reef's: the same seabed, coral, camera and fish. Only how the fish swim is this example's. -->
+  <ItemGroup>
+    <Compile Include="..\Reef\Boulders.cs" Link="Reef\Boulders.cs" />
+    <Compile Include="..\Reef\Components.cs" Link="Reef\Components.cs" />
+    <Compile Include="..\Reef\Corals.cs" Link="Reef\Corals.cs" />
+    <Compile Include="..\Reef\MeshParts.cs" Link="Reef\MeshParts.cs" />
+    <Compile Include="..\Reef\ReefScene.cs" Link="Reef\ReefScene.cs" />
+    <Compile Include="..\Reef\ReefSettings.cs" Link="Reef\ReefSettings.cs" />
+    <Compile Include="..\Reef\SchoolTargets.cs" Link="Reef\SchoolTargets.cs" />
+    <Compile Include="..\Reef\Seabed.cs" Link="Reef\Seabed.cs" />
+    <Compile Include="..\Reef\StartingFish.cs" Link="Reef\StartingFish.cs" />
+    <Compile Include="..\Reef\StatsPanel.cs" Link="Reef\StatsPanel.cs" />
+  </ItemGroup>
+
+  <!-- The schooling runs in compute shaders, which browsers skip. -->
+  <ItemGroup>
+    <DesktopOnlyShader Include="Shaders\*.comp" />
+    <ShaderDependency Include="Shaders\*.glsl" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\Super.Build\Super.targets" />
+  <Import Project="..\..\src\Shaders.targets" />
+  <ItemGroup>
+    <SuperContent Include="..\Reef\content" />
+    <SuperContent Include="..\..\assets" Only="reef/**" />
+  </ItemGroup>
+
+</Project>

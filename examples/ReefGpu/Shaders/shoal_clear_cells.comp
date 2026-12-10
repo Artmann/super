@@ -1,0 +1,11 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Empties every grid cell before the fish are sorted into them.
+#include "shoal_common.glsl"
+
+void main() {
+    uint cell = gl_GlobalInvocationID.x;
+    if (cell < uint(water.columns * water.columns * water.layers)) {
+        cellCounts.items[cell] = 0u;
+    }
+}
