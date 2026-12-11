@@ -316,10 +316,18 @@ public enum RenderEffects : long
     /// <summary>Final quantization dither, including in debug views. Film grain has its own switch.</summary>
     Dither = 1L << 55,
 
+    /// <summary>
+    /// Shadows that are sharp where things touch and blur with distance, found by searching the shadow maps for what
+    /// blocks the light. Without them the sun's and the lights' shadows are filtered over a fixed texel or so, with
+    /// four reads where the soft filter takes up to fifty. Unlike most switches this changes the look rather than
+    /// leaving something out: shadows that are already sharp, such as from a small sun, look much the same.
+    /// </summary>
+    SoftShadows = 1L << 56,
+
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
         | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
         | Culling | SimplerModels | DepthFirst | Subsurface | Particles | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
-        | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither,
+        | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows,
 }

@@ -27,7 +27,8 @@ internal enum LightingParts : uint
     Air = 1u << 14,
     Clouds = 1u << 15,
     Underwater = 1u << 16,
-    All = (1u << 17) - 1,
+    SoftShadows = 1u << 17,
+    All = (1u << 18) - 1,
 }
 
 /// <summary>
@@ -39,7 +40,7 @@ internal enum LightingParts : uint
 internal static class LightingCuts
 {
     /// <summary>How many parts there are, one specialization constant each.</summary>
-    public const int Count = 17;
+    public const int Count = 18;
 
     /// <summary>
     /// The parts a frame that leaves out <paramref name="off"/> needs, with materials that have
@@ -66,6 +67,8 @@ internal static class LightingCuts
         Cut(ref kept, LightingParts.Air, off.HasFlag(RenderEffects.AerialPerspective));
         Cut(ref kept, LightingParts.Clouds, off.HasFlag(RenderEffects.Clouds));
         Cut(ref kept, LightingParts.Underwater, off.HasFlag(RenderEffects.Underwater));
+        // The one part that changes the look when cut: the shadows take the fixed filter instead.
+        Cut(ref kept, LightingParts.SoftShadows, off.HasFlag(RenderEffects.SoftShadows));
         return kept;
     }
 

@@ -439,6 +439,7 @@ nearest, so a lower setting gives up the far shadows and keeps the near ones as 
 A radius of 0 draws no map, and `view.Lights.Shadows(0f)` asks for that: `FrameMaker.FrameShadows` keeps it 0, where an orthographic view widens any other radius to what it shows.
 A sun so small that the blocker search spans only two texels each way, as one of size 0 does, has the 6 × 6 texels its taps can reach read first, with nine gathers, and a point none of them blocks is lit without the search's sixteen taps.
 Most of a sunlit picture has no blocker that near, so a hard sun's shadows cost less, and the picture is the same: the search would have found nothing either.
+With `Graphics.Shadowing.SoftShadows` off (`RenderEffects.SoftShadows`) there is no search: four hardware-filtered compares half a texel each way, against the point lifted two texels and half a texel's slope, so every edge blurs over a texel or so. The lights' shadows take the same filter in `localShadow`.
 
 `SunShadows.FitCascades` lays the balls along the view. `ShadowCascades.Spread` reads how far a
 frustum corner leaves the view axis per metre of depth, and `ShadowCascades.FitSlice` finds the

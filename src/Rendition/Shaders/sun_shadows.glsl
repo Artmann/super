@@ -57,8 +57,9 @@ float shadowFadeOut(vec3 position, float edge) {
 }
 
 // Soft shadow that is sharp where an object touches the surface and blurs with
-// distance, like a real studio light. Returns 1 for fully lit.
-float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
+// distance, like a real studio light. Without soft (RenderEffects.SoftShadows), four compares half a texel each way,
+// each filtered by the hardware, so the edge blurs over a texel or so. Returns 1 for fully lit.
+float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt, bool soft) {
     float lightAngle = frame.parameters.z;
     float nDotL = clamp(dot(n, l), 0.05, 1.0);
     float texel = 1.0 / float(textureSize(shadowDepthTexture, 0).x);
@@ -88,6 +89,16 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
     float depthScale = frame.shadowDepthScales[cascade];
     float slope = min(sqrt(1.0 - nDotL * nDotL) / nDotL, 2.0);
     float layer = float(cascade);
+    if (!soft) {
+        float near = depth + (2.0 + 0.5 * slope) * texel * depthScale;
+        float lit = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec2 offset = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * texel;
+            lit += texture(shadowCompareTexture, vec4(uv + offset, layer, near));
+        }
+        return mix(lit * 0.25, 1.0, fadeOut);
+    }
+
     float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
     float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
     float blockerDepth = depth + (2.0 * texel + searchRadius * slope) * depthScale;

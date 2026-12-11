@@ -517,7 +517,7 @@ void main() {
         // A pixel that takes none of the suns' shadows looks none up.
         if (shadowed && daylightTaken.y > 0.0) {
             // Where the shadow map already blocks all the light, a contact shadow can take nothing more away.
-            shadow = shadowVisibility(litPosition, lightSide, l, noiseAt);
+            shadow = shadowVisibility(litPosition, lightSide, l, noiseAt, SOFT_SHADOWS);
             if (CONTACT_SHADOWS && shadow > 0.0 && !foliage) {
                 shadow *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
@@ -595,7 +595,7 @@ void main() {
         bool shadowed = LIGHT_SHADOWS && light.radianceShadow.w >= 0.0;
         // As for a sun: all of the occlusion without a shadow map, and the direct share with one or under the baked mask.
         float visibility = shadowed
-            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt)) * directAo
+            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS)) * directAo
             : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
         vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
         if (limited) {
