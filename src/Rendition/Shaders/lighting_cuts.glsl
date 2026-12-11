@@ -4,7 +4,8 @@
 // (LightingCuts.cs), and their order there must match the ids here.
 //
 // Each one only ever goes false where the frame's own values already leave that part doing nothing, so every
-// branch it guards keeps the runtime check it had: a pipeline with all of them true lights exactly as before.
+// branch it guards keeps the runtime check it had: a pipeline with all of them true lights exactly as before. The
+// exception is SOFT_SHADOWS, which picks between two shadow filters (RenderEffects.SoftShadows).
 //
 // Use them only beside a value the shader works out as it runs, as in CONSTANT && check or CONSTANT ? a : b, never
 // alone in an expression such as !CONSTANT: that becomes an OpSpecConstantOp, which naga can't turn into WGSL.
@@ -35,3 +36,5 @@ layout(constant_id = 13) const bool HAZE = true;
 layout(constant_id = 14) const bool AIR = true;
 layout(constant_id = 15) const bool CLOUDS = true;
 layout(constant_id = 16) const bool UNDERWATER = true;
+// The soft shadow filter, or the fixed one (SoftShadows), for the suns' and the lights' shadows.
+layout(constant_id = 17) const bool SOFT_SHADOWS = true;

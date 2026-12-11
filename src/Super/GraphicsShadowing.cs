@@ -46,6 +46,12 @@ public sealed class GraphicsShadowing
     /// <summary>Point and spot light shadows. Off, those lights are blocked only by nearby surfaces, as the sun is without its shadows.</summary>
     public bool LightShadows { get; set; } = true;
 
+    /// <summary>
+    /// Shadows that are sharp where things touch and blur with distance. Off, the sun's and the lights' shadows are
+    /// filtered over a fixed texel or so, which is much cheaper and looks the same where shadows are sharp anyway.
+    /// </summary>
+    public bool SoftShadows { get; set; } = true;
+
     /// <summary>Takes every setting from <paramref name="other"/>.</summary>
     internal void CopyFrom(GraphicsShadowing other)
     {
@@ -54,5 +60,6 @@ public sealed class GraphicsShadowing
         ShadowCascades = other.ShadowCascades;
         ContactShadows = other.ContactShadows;
         LightShadows = other.LightShadows;
+        SoftShadows = other.SoftShadows;
     }
 }

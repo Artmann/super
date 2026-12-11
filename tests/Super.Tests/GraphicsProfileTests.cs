@@ -12,7 +12,7 @@ public class GraphicsProfileTests
     private static Graphics Unusual() => new()
     {
         Screen = { Vsync = true, MaxFramesPerSecond = 90, UnfocusedMaxFramesPerSecond = 15, RenderScale = 0.75f, Upscaler = Upscaler.Fsr, UploadBudget = 5f, AntiAliasing = false },
-        Shadowing = { SunShadows = false, ShadowResolution = 4096, ShadowCascades = 2, ContactShadows = false, LightShadows = false },
+        Shadowing = { SunShadows = false, ShadowResolution = 4096, ShadowCascades = 2, ContactShadows = false, LightShadows = false, SoftShadows = false },
         Lighting =
         {
             LightProbes = false,
@@ -100,7 +100,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(72, Settings().Length);
+        Assert.Equal(73, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

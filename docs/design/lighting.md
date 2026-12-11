@@ -13,6 +13,7 @@ So `lighting_cuts.glsl` declares one specialization constant per part, and `Ligh
 `LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds` and `Underwater` each drop their own, and the fog goes when both `Fog` and `VolumetricFog` are off.
 Subsurface, toon shading and outlines are dropped while no live material has them (`MaterialTable.Looks`).
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.
+The one exception is `SoftShadows`: without it the suns' and the lights' shadows take a fixed filter instead of the soft one (see [Shadows](rendition.md)), passed to `shadowVisibility` and `localShadow` as their `soft` argument, since the other shaders that include `local_shadows.glsl` have no constants.
 The first frame with a new mix waits while its pipeline is built, whether a switch or a material brought it.
 The pipelines are kept until the renderer goes: a game sees only a few mixes, so none is let go.
 

@@ -85,9 +85,9 @@ float shadowNoise(vec3 noiseAt, float offset) {
 
 // Soft shadow that is sharp where an object touches the surface and blurs with distance,
 // as the suns' is: blockers are found first, and how far they are from the surface sets
-// the blur. The filter is turned by the noise at noiseAt, the pixel unless the surface is lit elsewhere. Returns 1 for
-// fully lit.
-float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
+// the blur. The filter is turned by the noise at noiseAt, the pixel unless the surface is lit elsewhere. Without soft,
+// four compares half a texel each way, as the suns' fixed filter. Returns 1 for fully lit.
+float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt, bool soft) {
     int index = localShadowTile(light, position);
     if (index < 0) {
         return 1.0;
@@ -108,11 +108,21 @@ float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt)
     vec2 low = tile.rect.xy + 0.5 * atlasTexel;
     vec2 high = tile.rect.xy + tile.rect.zw - 0.5 * atlasTexel;
 
-    float lightSize = SHADOW_WIDTH_PER_RADIUS * light.fade.y;
     float uvPerMetre = tile.depth.z * tile.rect.z / (2.0 * receiver);
+    float bias = texelMetres * (1.0 + 2.0 * slope);
+    if (!soft) {
+        float near = tileDepth(max(receiver - bias - 0.5 * atlasTexel / uvPerMetre * slope, tile.depth.x), tile);
+        float lit = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec2 offset = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * atlasTexel;
+            lit += texture(shadowAtlasCompare, vec3(clamp(uv + offset, low, high), near));
+        }
+        return lit * 0.25;
+    }
+
+    float lightSize = SHADOW_WIDTH_PER_RADIUS * light.fade.y;
     float searchRadius = clamp(2.0 * lightSize * uvPerMetre, 1.5 * atlasTexel, 0.05 * tile.rect.z);
     float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
-    float bias = texelMetres * (1.0 + 2.0 * slope);
 
     float blockerSum = 0.0;
     int blockers = 0;

@@ -65,8 +65,8 @@ public class LightingCutsTests
     {
         uint[] constants = LightingCuts.Constants(LightingParts.SunShadows | LightingParts.LightShadows | LightingParts.Underwater);
 
-        Assert.Equal(17, constants.Length);
-        Assert.Equal([1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u], constants);
+        Assert.Equal(18, constants.Length);
+        Assert.Equal([1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u], constants);
     }
 
     // The shader's constant ids follow the bits of LightingParts: constant_id i is the part at bit i, named the same in

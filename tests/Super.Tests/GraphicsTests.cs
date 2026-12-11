@@ -299,6 +299,7 @@ public class GraphicsTests
     [Theory]
     [InlineData(nameof(Graphics.Shadowing), nameof(GraphicsShadowing.SunShadows), RenderEffects.SunShadows)]
     [InlineData(nameof(Graphics.Shadowing), nameof(GraphicsShadowing.LightShadows), RenderEffects.LightShadows)]
+    [InlineData(nameof(Graphics.Shadowing), nameof(GraphicsShadowing.SoftShadows), RenderEffects.SoftShadows)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.AmbientOcclusion), RenderEffects.AmbientOcclusion)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.Reflections), RenderEffects.Reflections)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.PlanarReflections), RenderEffects.PlanarReflections)]

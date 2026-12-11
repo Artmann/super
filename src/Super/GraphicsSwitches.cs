@@ -12,6 +12,7 @@ internal static class GraphicsSwitches
         (graphics => graphics.Shadowing.ContactShadows, RenderEffects.ContactShadows),
         (graphics => graphics.Lighting.LightProbes, RenderEffects.LightProbes),
         (graphics => graphics.Shadowing.LightShadows, RenderEffects.LightShadows),
+        (graphics => graphics.Shadowing.SoftShadows, RenderEffects.SoftShadows),
         (graphics => graphics.Lighting.AmbientOcclusion, RenderEffects.AmbientOcclusion),
         (graphics => graphics.Lighting.ScreenBounce, RenderEffects.ScreenBounce),
         (graphics => graphics.Lighting.OcclusionHistory, RenderEffects.OcclusionHistory),
