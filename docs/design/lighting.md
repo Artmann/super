@@ -3,6 +3,18 @@
 How Rendition lights a surface: the BRDF, the environment and sky, fog, clouds and reflections.
 Light probes, lightmaps and ray tracing have pages of their own: [probes](probes.md), [lightmaps](lightmaps.md) and [ray tracing](ray-tracing.md).
 
+## The lighting pass and its parts
+
+`lighting.frag` lights every pixel of the G-buffer in one full-screen pass.
+Its larger parts live in files of their own: `sun_shadows.glsl` (the cascades, the soft shadow and the contact shadow), `lighting_reflections.glsl` (the probes', the planar mirror's and the traced reflection), `screen_occlusion.glsl` (reading back the ambient occlusion and its bounce) and `toon.glsl` (cel shading and outlines).
+
+Every part also checks at run time whether the frame uses it, but a branch that is never taken still costs registers, so fewer pixels are lit at once.
+So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`.
+`LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds` and `Underwater` each drop their own, and the fog goes when both `Fog` and `VolumetricFog` are off.
+Subsurface, toon shading and outlines are dropped while no live material has them (`MaterialTable.Looks`).
+Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.
+The first frame with a new mix waits while its pipeline is built; the pipelines are kept until the renderer goes.
+
 ## The BRDF
 
 The BRDF is the formula for how much light a surface sends towards the eye.
@@ -605,7 +617,7 @@ When the plane goes away, the capture's targets are kept, so panning water out o
 
 #### Reading the mirror
 
-`planarReflection` in `lighting.frag` reads the picture at set 1 binding 18.
+`planarReflection` in `lighting_reflections.glsl` reads the picture at set 1 binding 18.
 A surface takes it within `PLANAR_NEAR` (1 cm) of the plane, fading out by `PLANAR_FAR` (5 cm), facing up and with roughness under 0.8, and it fades towards the picture's edges.
 The point is projected with the mirror's view-projection; a bumpy normal moves it by the difference between its reflected ray and the flat plane's, times `PLANAR_BEND`.
 

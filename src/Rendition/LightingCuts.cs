@@ -1,0 +1,91 @@
+using Rendition.Vulkan;
+
+namespace Rendition;
+
+/// <summary>
+/// The parts of the lighting pass, which a frame keeps or leaves out of the pipeline it lights with. Each is a
+/// specialization constant in Shaders/lighting_cuts.glsl, whose ids follow the bits here.
+/// </summary>
+[Flags]
+internal enum LightingParts : uint
+{
+    None = 0,
+    SunShadows = 1u << 0,
+    ContactShadows = 1u << 1,
+    LocalLights = 1u << 2,
+    LightShadows = 1u << 3,
+    AmbientOcclusion = 1u << 4,
+    Specular = 1u << 5,
+    MultiscatterSpecular = 1u << 6,
+    ScreenReflections = 1u << 7,
+    PlanarReflections = 1u << 8,
+    Subsurface = 1u << 9,
+    Toon = 1u << 10,
+    Outlines = 1u << 11,
+    Fog = 1u << 12,
+    Haze = 1u << 13,
+    Air = 1u << 14,
+    Clouds = 1u << 15,
+    Underwater = 1u << 16,
+    All = (1u << 17) - 1,
+}
+
+/// <summary>
+/// Which parts of the lighting pass a frame builds in. The shader branches on every part as it runs, but a branch never
+/// taken still costs the GPU the registers it would need, and fewer pixels are lit at once. So a part is left out where
+/// the frame's switched-off effects, or the live materials, leave it nothing to do: only there, so the pipeline without
+/// it lights exactly as the one with it.
+/// </summary>
+internal static class LightingCuts
+{
+    /// <summary>How many parts there are, one specialization constant each.</summary>
+    public const int Count = 17;
+
+    /// <summary>
+    /// The parts a frame that leaves out <paramref name="off"/> needs, with materials that have
+    /// <paramref name="looks"/>. Subsurface, toon and outlines are kept only while a live material has them.
+    /// </summary>
+    public static LightingParts Kept(RenderEffects off, MaterialLooks looks)
+    {
+        var kept = LightingParts.All;
+        Cut(ref kept, LightingParts.SunShadows, off.HasFlag(RenderEffects.SunShadows));
+        Cut(ref kept, LightingParts.ContactShadows, off.HasFlag(RenderEffects.ContactShadows));
+        Cut(ref kept, LightingParts.LocalLights, off.HasFlag(RenderEffects.LocalLights));
+        Cut(ref kept, LightingParts.LightShadows, off.HasFlag(RenderEffects.LightShadows));
+        Cut(ref kept, LightingParts.AmbientOcclusion, off.HasFlag(RenderEffects.AmbientOcclusion));
+        Cut(ref kept, LightingParts.Specular, off.HasFlag(RenderEffects.Specular));
+        Cut(ref kept, LightingParts.MultiscatterSpecular, off.HasFlag(RenderEffects.MultiscatterSpecular));
+        Cut(ref kept, LightingParts.ScreenReflections, off.HasFlag(RenderEffects.Reflections));
+        Cut(ref kept, LightingParts.PlanarReflections, off.HasFlag(RenderEffects.PlanarReflections));
+        Cut(ref kept, LightingParts.Subsurface, off.HasFlag(RenderEffects.Subsurface) || !looks.HasFlag(MaterialLooks.Subsurface));
+        Cut(ref kept, LightingParts.Toon, !looks.HasFlag(MaterialLooks.Toon));
+        Cut(ref kept, LightingParts.Outlines, !looks.HasFlag(MaterialLooks.Outline));
+        // The height fog and the volumetric fog are both read through fogInFront, so it goes only with both.
+        Cut(ref kept, LightingParts.Fog, off.HasFlag(RenderEffects.Fog) && off.HasFlag(RenderEffects.VolumetricFog));
+        Cut(ref kept, LightingParts.Haze, off.HasFlag(RenderEffects.Haze));
+        Cut(ref kept, LightingParts.Air, off.HasFlag(RenderEffects.AerialPerspective));
+        Cut(ref kept, LightingParts.Clouds, off.HasFlag(RenderEffects.Clouds));
+        Cut(ref kept, LightingParts.Underwater, off.HasFlag(RenderEffects.Underwater));
+        return kept;
+    }
+
+    /// <summary>The specialization constants for <paramref name="kept"/>: 1 for a part kept and 0 for one left out, by id.</summary>
+    public static uint[] Constants(LightingParts kept)
+    {
+        var constants = new uint[Count];
+        for (int i = 0; i < Count; i++)
+        {
+            constants[i] = ((uint)kept >> i) & 1u;
+        }
+
+        return constants;
+    }
+
+    private static void Cut(ref LightingParts kept, LightingParts part, bool cut)
+    {
+        if (cut)
+        {
+            kept &= ~part;
+        }
+    }
+}

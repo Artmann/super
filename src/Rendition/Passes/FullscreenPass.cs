@@ -15,13 +15,15 @@ internal sealed class FullscreenPass : IDisposable
     /// A pass writing one output per format in <paramref name="targetFormats"/>. With <paramref name="blend"/> it adds
     /// premultiplied colour over what the targets hold. <paramref name="layouts"/> gives the shared group layouts, by
     /// group, for groups whose bind groups other pipelines bind too; see <see cref="RenderPipelineDescription.Groups"/>.
+    /// <paramref name="overrides"/> are the fragment shader's specialization constants, value i for constant_id i.
     /// </summary>
     public FullscreenPass(
         GpuDevice device,
         string fragmentShader,
         ReadOnlySpan<GpuFormat> targetFormats,
         bool blend = false,
-        ReadOnlySpan<GroupLayoutId> layouts = default)
+        ReadOnlySpan<GroupLayoutId> layouts = default,
+        ReadOnlySpan<uint> overrides = default)
     {
         _device = device;
         _targetCount = targetFormats.Length;
@@ -37,6 +39,7 @@ internal sealed class FullscreenPass : IDisposable
             FragmentShader = device.CreateShader(fragmentShader),
             Targets = targets,
             Groups = layouts,
+            Overrides = overrides,
         };
         Pipeline = device.CreateRenderPipeline(description);
     }

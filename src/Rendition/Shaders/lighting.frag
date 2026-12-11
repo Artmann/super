@@ -21,6 +21,7 @@ layout(set = 1, binding = 21) uniform samplerShadow shadowSampler;
 #include "fog.glsl"
 #include "screen_trace.glsl"
 #include "cloud_layer.glsl"
+#include "lighting_cuts.glsl"
 
 layout(location = 0) in vec2 inUv;
 
@@ -89,7 +90,7 @@ layout(set = 0, binding = 15) uniform sampler3D cloudPictureTexture;
 // The clouds laid over what lies along the pixel's ray: the sky, at no distance, or a surface this far off. They
 // were marched without the scene's depth, so they cover only what lies past where the ray enters their layer.
 vec3 underClouds(vec3 color, vec3 direction, float distance) {
-    if (frame.cloudLight.w < 0.5) {
+    if (!CLOUDS || frame.cloudLight.w < 0.5) {
         return color;
     }
 
@@ -149,17 +150,6 @@ layout(location = 0) out vec4 outColor;
 // The diffuse light of subsurface materials, which sss_blur.frag spreads and adds to
 // outColor. Alpha holds the material's index plus one, or 0 for every other pixel.
 layout(location = 1) out vec4 outScatter;
-
-const int BLOCKER_SAMPLES = 16;
-const int SHADOW_SAMPLES = 24;
-
-// Contact shadows walk this many steps towards the sun, and count a surface as in the way
-// when the ray passes more than this many metres behind it.
-const int CONTACT_STEPS = 12;
-const float CONTACT_THICKNESS = 0.02;
-// A surface more than this far in front of the ray is a nearer object passing in front, not
-// something touching, and the shadow maps already cover it.
-const float CONTACT_DEPTH_LIMIT = 0.15;
 
 // Light that bounces between the walls of a crease before it escapes, which plain
 // occlusion leaves out. Pale surfaces pass most of it on, so their creases darken less
@@ -242,449 +232,10 @@ bool shade(Surface s, vec3 l, float wrap, out vec3 diffuseLit, out vec3 specular
     return true;
 }
 
-// How soft the step from one toon band to the next is, as a share of a band.
-const float TOON_EDGE = 0.04;
-
-// How much light, as a share of one band, must arrive before a toon surface's first band lights it: a little, so the
-// line where light gives way to shade sits near where the surface turns from the light.
-const float TOON_FIRST_BAND = 0.1;
-
-// A toon highlight shows where the GGX highlight is past half its peak, on surfaces smoother than this roughness.
-const float TOON_ROUGHEST = 0.75;
-
-// Cel shading for one light, in place of shade()'s: the light that arrives, its angle times what the shadow lets
-// through, falls into the material's bands or is read across its ramp, and shine is a hard spot as bright as the lit
-// colour, white or, for metal, the metal's own. Both are for each unit of the light's brightness, as shade()'s are,
-// with the shadow already taken.
-void toonLight(Surface s, vec3 l, float visibility, Material m, out vec3 diffuseLit, out vec3 specularLit) {
-    float arriving = max(dot(s.n, l), 0.0) * visibility;
-    vec3 band;
-    if (m.toonSteps > 0.0) {
-        // One step up just past each whole band, softened over TOON_EDGE so its edge doesn't crawl.
-        float k = arriving * m.toonSteps + (1.0 - TOON_FIRST_BAND);
-        float steps = floor(k) - 1.0 + smoothstep(0.0, TOON_EDGE, fract(k));
-        band = vec3(clamp(steps, 0.0, m.toonSteps) / m.toonSteps);
-    } else {
-        // Kept inside the first and last texels, so a ramp that repeats doesn't blend its two ends.
-#ifdef SUPER_WEB
-        float texel = 0.5 / float(textureSize(sampler2DArray(toonRampTexture_image, mipSampler), 0).x);
-        band = textureLod(sampler2DArray(toonRampTexture_image, mipSampler),
-            vec3(clamp(arriving, texel, 1.0 - texel), 0.5, float(m.toonRamp)), 0.0).rgb;
-#else
-        float texel = 0.5 / float(textureSize(textures[m.toonRamp], 0).x);
-        band = textureLod(textures[m.toonRamp], vec2(clamp(arriving, texel, 1.0 - texel), 0.5), 0.0).rgb;
-#endif
-    }
-
-    diffuseLit = (1.0 - s.metallic) * s.baseColor / PI * band;
-
-    vec3 h = normalize(s.v + l);
-    float alpha2 = s.alpha * s.alpha;
-    float peak = distributionGgx(max(dot(s.n, h), 0.0), s.alpha) * PI * alpha2;
-    float glossy = 1.0 - smoothstep(TOON_ROUGHEST - 0.1, TOON_ROUGHEST, sqrt(s.alpha));
-    float spot = smoothstep(0.5 - TOON_EDGE, 0.5 + TOON_EDGE, peak * arriving) * glossy;
-    specularLit = mix(vec3(1.0), s.baseColor, s.metallic) * spot / PI;
-}
-
-// The rim of light a toon material adds where its surface turns away from the camera, a band along the outline.
-vec3 toonRim(Material m, float nDotV) {
-    return m.toonRim.rgb * smoothstep(0.65, 0.75, 1.0 - nDotV);
-}
-
-// The eight directions an outline looks for an edge in, a thickness away.
-const vec2 OUTLINE_DIRECTIONS[8] = vec2[8](
-    vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
-    vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071), vec2(-0.7071, -0.7071));
-
-// A neighbour this much further from the camera than the pixel, as a share of the pixel's distance, is behind an edge.
-const float OUTLINE_DEPTH_STEP = 0.06;
-
-// Normals that turn more than this from the pixel's, as the cosine between them, are across a crease.
-const float OUTLINE_CREASE = 0.75;
-
-// How much of an outline covers a pixel of an outlined surface at this distance from the camera: all of it where a
-// pixel a thickness away lies well behind, or nothing was drawn there, as along the shape's silhouette, or faces
-// another way, as across a crease, faded out over frame.outlineFade. The line falls on the surface's own side of the
-// silhouette, so it never covers what's behind.
-float outlineCoverage(vec3 n, float away) {
-    float fade = 1.0 - smoothstep(frame.outlineFade.x, frame.outlineFade.y, away);
-    if (fade <= 0.0) {
-        return 0.0;
-    }
-
-    ivec2 here = ivec2(gl_FragCoord.xy);
-    ivec2 last = ivec2(frame.screen.xy) - 1;
-    for (int i = 0; i < 8; i++) {
-        ivec2 at = clamp(here + ivec2(round(OUTLINE_DIRECTIONS[i] * frame.outline.w)), ivec2(0), last);
-        float depth = texelFetch(depthTexture, at, 0).r;
-        if (depth == 0.0) {
-            return fade;
-        }
-
-        vec2 uv = (vec2(at) + 0.5) * frame.screen.zw;
-        vec4 world = frame.inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
-        float there = length(world.xyz / world.w - frame.cameraPosition.xyz);
-        vec3 facing = octahedralDecode(texelFetch(normalRoughnessAoTexture, at, 0).xy);
-        if (there > away * (1.0 + OUTLINE_DEPTH_STEP) || dot(facing, n) < OUTLINE_CREASE) {
-            return fade;
-        }
-    }
-
-    return 0.0;
-}
-
-// How far inside a cascade's map the point is, as a share of the map from its nearest
-// edge, leaving room for the filter: below 0 is outside.
-float cascadeMargin(int c, vec3 position, float inset) {
-    vec4 projected = frame.shadowMatrices[c] * vec4(position, 1.0);
-    vec2 uv = projected.xy * 0.5 + 0.5;
-    vec2 margins = min(uv - inset, 1.0 - inset - uv);
-    return projected.z > 0.0 && projected.z < 1.0 ? min(margins.x, margins.y) : -1.0;
-}
-
-// The first cascade whose map holds the point with room for the filter around it, or -1
-// when none does. Near the edge of its map a point hands over to the next cascade, more
-// often the nearer it is, so the line where the sharpness changes melts into noise that
-// anti-aliasing smooths. In the last map, edge says how far into that band it is.
-int shadowCascade(vec3 position, float inset, vec3 noiseAt, out float edge) {
-    edge = 0.0;
-    float band = frame.shadowFade.z;
-    for (int c = 0; c < frame.shadowCascades; c++) {
-        float margin = cascadeMargin(c, position, inset);
-        if (margin <= 0.0) {
-            continue;
-        }
-
-        float handOver = 1.0 - clamp(margin / band, 0.0, 1.0);
-        if (c + 1 == frame.shadowCascades) {
-            edge = handOver;
-            return c;
-        }
-
-        bool next = handOver > 0.0 && shadowNoise(noiseAt, 37.0) < handOver
-            && cascadeMargin(c + 1, position, inset) > 0.0;
-        return next ? c + 1 : c;
-    }
-    return -1;
-}
-
-// How far shadows have faded out at a point, from 0 to 1: with distance from the camera,
-// so they end smoothly rather than at a line, and at the edge of the last map.
-float shadowFadeOut(vec3 position, float edge) {
-    float distance = length(position - frame.cameraPosition.xyz);
-    float far = frame.shadowFade.x < frame.shadowFade.y
-        ? smoothstep(frame.shadowFade.x, frame.shadowFade.y, distance) : 0.0;
-    return max(far, smoothstep(0.0, 1.0, edge));
-}
-
-// Soft shadow that is sharp where an object touches the surface and blurs with
-// distance, like a real studio light. Returns 1 for fully lit.
-float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
-    float lightAngle = frame.parameters.z;
-    float nDotL = clamp(dot(n, l), 0.05, 1.0);
-    float texel = 1.0 / float(textureSize(shadowDepthTexture, 0).x);
-
-    float edge;
-    int cascade = shadowCascade(position, 2.0 * texel, noiseAt, edge);
-    if (cascade < 0) {
-        return 1.0;
-    }
-
-    float fadeOut = shadowFadeOut(position, edge);
-    if (fadeOut >= 1.0) {
-        return 1.0;
-    }
-
-    // Moving the point two texels off its surface stops it shadowing itself.
-    float normalOffset = 4.0 * frame.shadowRadii[cascade] * texel;
-    vec4 projected = frame.shadowMatrices[cascade] * vec4(position + n * normalOffset * (1.0 - nDotL), 1.0);
-    vec2 uv = projected.xy * 0.5 + 0.5;
-    float depth = projected.z;
-    if (depth <= 0.0 || depth >= 1.0) {
-        return 1.0;
-    }
-
-    // One unit across the map covers as far as depthScale units of depth do, so a slope's
-    // bias is the sample offset times the slope, times depthScale.
-    float depthScale = frame.shadowDepthScales[cascade];
-    float slope = min(sqrt(1.0 - nDotL * nDotL) / nDotL, 2.0);
-    float layer = float(cascade);
-    float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
-    float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
-    float blockerDepth = depth + (2.0 * texel + searchRadius * slope) * depthScale;
-
-    // A sun so small that the search spans only two texels each way, as a sun of size 0 does: every tap below reads a
-    // texel less than two from the point's own, so the 6 x 6 round it hold all they can find. Most of a sunlit picture
-    // has no blocker that near, and nine gathers find that out for less than the sixteen taps would. Where one of the
-    // 36 is a blocker, the search runs as before.
-    if (searchRadius <= 2.0 * texel) {
-        float size = float(textureSize(shadowDepthTexture, 0).x);
-        vec2 first = floor(uv * size) - 2.0;
-        float nearest = 0.0;
-        for (int y = 0; y < 3; y++) {
-            for (int x = 0; x < 3; x++) {
-                // Each gather reads the 2 x 2 texels round the corner it is centred on.
-                vec4 four = textureGather(shadowDepthTexture, vec3((first + vec2(2 * x + 1, 2 * y + 1)) / size, layer), 0);
-                nearest = max(nearest, max(max(four.x, four.y), max(four.z, four.w)));
-            }
-        }
-        if (nearest <= blockerDepth) {
-            return 1.0;
-        }
-    }
-
-    // Reversed-Z: blockers sit nearer the light, which means a larger depth.
-    float blockerSum = 0.0;
-    int blockers = 0;
-    for (int i = 0; i < BLOCKER_SAMPLES; i++) {
-        vec2 offset = diskSample(i, BLOCKER_SAMPLES, rotation) * searchRadius;
-        float stored = texture(shadowDepthTexture, vec3(uv + offset, layer)).r;
-        if (stored > blockerDepth) {
-            blockerSum += stored;
-            blockers++;
-        }
-    }
-    if (blockers == 0) {
-        return 1.0;
-    }
-
-    float penumbra = clamp((blockerSum / float(blockers) - depth) / depthScale * lightAngle, 1.5 * texel, searchRadius);
-    float reference = depth + (2.0 * texel + penumbra * slope) * depthScale;
-    float visibility = 0.0;
-    for (int i = 0; i < SHADOW_SAMPLES; i++) {
-        vec2 offset = diskSample(i, SHADOW_SAMPLES, rotation) * penumbra;
-        visibility += texture(shadowCompareTexture, vec4(uv + offset, layer, reference));
-    }
-    return mix(visibility / float(SHADOW_SAMPLES), 1.0, fadeOut);
-}
-
-// What the reflection probes, or the studio where there are none, show in a direction.
-vec3 sampleReflection(vec3 position, vec3 direction, float lod) {
-    return probeReflection(probeTexture, reflectionTexture, gl_FragCoord.xy, position, direction, lod);
-}
-
-// Light blocked by something touching the surface, nearer than the shadow maps' texels can
-// tell: walks frame.shadowFade.w metres towards the light, seeing each step where the camera
-// sees it, and darkens the light where the step is behind what the camera sees there. A
-// surface far more in front of the ray than the ray is long is a nearer object passing
-// across it, not something touching, so it doesn't count. Hits near the ray's end fade, as
-// does the whole effect towards the edge of the first cascade, past which it isn't drawn.
-// Returns 1 for fully lit.
-float contactShadow(vec3 position, vec3 n, vec3 l, vec3 noiseAt) {
-    float reach = frame.shadowFade.w;
-    if (reach <= 0.0) {
-        return 1.0;
-    }
-
-    // The first cascade's map spans its radius each way from its centre.
-    vec4 inFirst = frame.shadowMatrices[0] * vec4(position, 1.0);
-    float strength = 1.0 - smoothstep(0.9, 1.0, length(inFirst.xy));
-    if (strength <= 0.0) {
-        return 1.0;
-    }
-
-    float stepLength = reach / float(CONTACT_STEPS);
-    float noise = shadowNoise(noiseAt, 71.0);
-    vec3 start = position + n * 0.005;
-    for (int i = 0; i < CONTACT_STEPS; i++) {
-        float travelled = (float(i) + noise) * stepLength;
-        vec4 clip = frame.viewProjection * vec4(start + l * travelled, 1.0);
-        if (clip.w <= 0.0) {
-            break;
-        }
-
-        vec2 uv;
-        float gap = depthGap(depthTexture, clip, uv);
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-            break;
-        }
-
-        if (gap > CONTACT_THICKNESS && gap < CONTACT_DEPTH_LIMIT) {
-            float blocked = 1.0 - smoothstep(0.75, 1.0, travelled / reach);
-            return 1.0 - blocked * strength;
-        }
-    }
-    return 1.0;
-}
-
-// How far from the plane a surface still takes the planar reflection, in metres: it fades out from the first to the
-// second. The plane's own surfaces sit on it, give or take how they were modelled.
-const float PLANAR_NEAR = 0.01;
-const float PLANAR_FAR = 0.05;
-// The mip the planar reflection's height is read at: blurred enough that an edge of what is reflected doesn't snap the
-// blur from sharp to soft.
-const float PLANAR_HEIGHT_LOD = 3.0;
-// How far a bumpy normal bends the reflection across the picture, in metres along the bent ray.
-const float PLANAR_BEND = 0.5;
-
-// The planar reflection for a point on its plane: rgb the light the mirror saw there and a how far to trust it. A
-// rough surface spreads its reflection, and the spread grows with how far the ray goes past the plane before it
-// meets something, so what stands on the plane reflects sharp at its foot and softer up its height. The trust fades
-// off the plane, on surfaces that don't face up, on rough ones, where nothing was drawn and towards the edge of the
-// picture, and there the probes and the traced reflection show through.
-vec4 planarReflection(vec3 position, vec3 n, vec3 v, float roughness) {
-    if (frame.mirrorPlane.y < 0.5) {
-        return vec4(0.0);
-    }
-
-    float onPlane = 1.0 - smoothstep(PLANAR_NEAR, PLANAR_FAR, abs(position.y - frame.mirrorPlane.x));
-    float facing = smoothstep(0.7, 0.9, n.y);
-    float smooth_ = 1.0 - smoothstep(0.5, 0.8, roughness);
-    float weight = onPlane * facing * smooth_;
-    if (weight <= 0.0) {
-        return vec4(0.0);
-    }
-
-    // The flat plane's reflection of a point on it is where the mirrored camera sees that point. A bumpy normal bends
-    // the ray off the flat one, which moves where it is read.
-    vec3 bent = reflect(-v, n) - reflect(-v, vec3(0.0, 1.0, 0.0));
-    vec4 clip = frame.mirrorViewProjection * vec4(position + bent * PLANAR_BEND, 1.0);
-    if (clip.w <= 0.0) {
-        return vec4(0.0);
-    }
-
-    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-    vec2 edge = min(uv, 1.0 - uv);
-    weight *= smoothstep(0.0, 0.05, min(edge.x, edge.y));
-    if (weight <= 0.0) {
-        return vec4(0.0);
-    }
-
-    // The ray spreads by about alpha for each metre it goes, and it goes as far past the plane as what it meets
-    // stands over it. Seen from the mirrored camera, which is the camera's height on the other side, that spread
-    // covers h / (h + camera height) of the picture's pixels per unit tangent. The height is read as wide as the
-    // widest blur could reach, so a point beside what is reflected, where nothing was drawn, still blurs it over. That
-    // wide read takes in the tall parts too, so it is read again only as wide as the blur it gave, which lets the foot
-    // of what stands on the plane come back sharp.
-    float alpha = roughness * roughness;
-    float pixels = frame.mirrorPlane.w * alpha;
-    for (int pass = 0; pass < 2; pass++) {
-        float reach = clamp(log2(max(2.0 * pixels, 1.0)) + 1.0, PLANAR_HEIGHT_LOD, frame.mirrorEye.w);
-        vec4 heights = textureLod(planarTexture, vec3(uv, 1.0), reach);
-        float height = heights.r / max(heights.a, 1e-3);
-        // An orthographic camera's rays don't spread from an eye, so the blur is the spread itself, in metres.
-        float spread = frame.mirrorPlane.z < 0.0 ? height : height / max(height + frame.mirrorPlane.z, 1e-3);
-        pixels = frame.mirrorPlane.w * alpha * spread;
-    }
-
-    float lod = clamp(log2(max(2.0 * pixels, 1.0)), 0.0, frame.mirrorEye.w);
-
-    // Cleared to nothing, so a blurred texel's light is weighed by what was drawn in it.
-    vec4 seen = textureLod(planarTexture, vec3(uv, 0.0), lod);
-    vec3 light = seen.rgb / max(seen.a, 1e-3) / max(frame.backgroundRadiance.a, 1e-3);
-    return vec4(light, weight * clamp(seen.a, 0.0, 1.0));
-}
-
-// How much a half-resolution reflection counts for a pixel it wasn't traced from. Two surfaces at different distances
-// or facing different ways reflect different things, so one's ray says little about the other.
-const float TRACED_DEPTH_FALLOFF = 40.0;
-const float TRACED_NORMAL_POWER = 16.0;
-
-// The screen-space reflection traced for a pixel: rgb the colour and a how far to trust it. At full resolution it is
-// the pixel's own ray. At half resolution only one pixel of each block of four was traced this frame, so the pixel
-// blends the four traced round it, each weighed by how near it is and how alike its surface: the same depth and the
-// same normal count in full, and a ray from across an edge counts for almost nothing.
-vec4 tracedReflection(ivec2 pixel, float depth, vec3 n) {
-    ivec2 size = textureSize(depthTexture, 0);
-    ivec2 cells = textureSize(tracedTexture, 0);
-    if (cells == size) {
-        vec4 own = texelFetch(tracedTexture, pixel, 0);
-        return own.a < 0.0 ? vec4(0.0) : own;
-    }
-
-    // Where the pixel sits among the traced ones, which are two pixels apart: on one, or halfway between two.
-    ivec2 fromFirst = pixel - tracedCorner();
-    ivec2 first = fromFirst >> 1;
-    vec2 between = vec2(fromFirst & 1) * 0.5;
-
-    vec3 color = vec3(0.0);
-    float trust = 0.0;
-    float total = 0.0;
-    for (int i = 0; i < 4; i++) {
-        ivec2 corner = ivec2(i & 1, i >> 1);
-        ivec2 cell = clamp(first + corner, ivec2(0), cells - 1);
-        vec4 tap = texelFetch(tracedTexture, cell, 0);
-        if (tap.a < 0.0) {
-            continue;
-        }
-
-        ivec2 from = tracedPixel(cell, size);
-        float fromDepth = texelFetch(depthTexture, from, 0).r;
-        vec3 fromNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, from, 0).xy);
-        vec2 nearness = mix(1.0 - between, between, vec2(corner));
-        // A little weight even at no nearness, so a pixel on a traced one still has neighbours to fall back on.
-        float weight = (nearness.x * nearness.y + 0.02)
-            * exp(-abs(fromDepth / depth - 1.0) * TRACED_DEPTH_FALLOFF)
-            * pow(max(dot(n, fromNormal), 0.0), TRACED_NORMAL_POWER);
-        color += tap.rgb * tap.a * weight;
-        trust += tap.a * weight;
-        total += weight;
-    }
-
-    // A ray that found nothing has no colour, so the colour is the average of those that did.
-    return total > 1e-6 ? vec4(color / max(trust, 1e-6), trust / total) : vec4(0.0);
-}
-
-// How fast a half-resolution pixel of occlusion stops counting as its depth leaves the pixel's own.
-const float OCCLUSION_DEPTH_FALLOFF = 40.0;
-
-// The ambient occlusion for a pixel: xyz the bent normal in view space and w how much of the sky the point sees. At
-// full resolution it is the pixel's own. At half resolution only one pixel of each block of four was worked out this
-// frame, and at quarter resolution one of each block of sixteen, so the pixel blends the four cells round it, each
-// weighed by how near it is and how close its depth is, which keeps one object's occlusion from spilling over its edge
-// onto what lies behind. The bounce found with it is read the same way.
-vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
-    ivec2 size = textureSize(depthTexture, 0);
-    ivec2 cells = textureSize(ambientOcclusionTexture, 0);
-    if (cells == size) {
-        vec4 own = texelFetch(ambientOcclusionTexture, pixel, 0);
-        bounce = texelFetch(bounceTexture, pixel, 0).rgb;
-        return vec4(octahedralDecode(own.xy * 2.0 - 1.0), own.z);
-    }
-
-    // The targets are half the screen's size each way, rounded up, or a quarter of it. Both ways are asked, since a
-    // screen one or two pixels wide rounds up to the same width at either.
-    int scale = all(greaterThanEqual(cells * 2, size)) ? 2 : 4;
-
-    // One frame's occlusion belongs to the pixel traced that frame. Averaged over the last frames by ao_temporal.frag
-    // it belongs to all the pixels of its block alike, so to the block's middle: read as if it sat on this frame's
-    // traced pixel, the shading of a crease would shift by a pixel from frame to frame. The texture's alpha counts
-    // the frames averaged, as a share of eight. Four of them have been round a block of four once, and eight, the
-    // most it counts, have been twice round the quarters of a block of sixteen.
-    float settledFrames = float(min(scale * scale, 8));
-    float frames = texelFetch(ambientOcclusionTexture, min(pixel / scale, cells - 1), 0).a * 8.0;
-    float averaged = clamp((frames - 1.0) / (settledFrames - 1.0), 0.0, 1.0);
-    vec2 fromFirst = vec2(pixel) - mix(vec2(tracedCorner(scale)), vec2(0.5 * float(scale - 1)), averaged);
-    ivec2 first = ivec2(floor(fromFirst / float(scale)));
-    vec2 between = fromFirst / float(scale) - vec2(first);
-
-    vec3 bent = vec3(0.0);
-    float visibility = 0.0;
-    float total = 0.0;
-    bounce = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        ivec2 corner = ivec2(i & 1, i >> 1);
-        ivec2 cell = clamp(first + corner, ivec2(0), cells - 1);
-        vec4 tap = texelFetch(ambientOcclusionTexture, cell, 0);
-        // An averaged cell is compared by the pixel that sits in its block where this pixel sits in its own, which is
-        // the same every frame. A block across the edge of something in front never gets that far: its history starts
-        // over each time the traced pixel changes surface.
-        ivec2 from = averaged > 0.5 ? min(cell * scale + (pixel & (scale - 1)), size - 1) : tracedPixel(cell, size, scale);
-        float fromDepth = texelFetch(depthTexture, from, 0).r;
-        vec2 nearness = mix(1.0 - between, between, vec2(corner));
-        // A little weight even at no nearness and across an edge, so the pixel always has something to read.
-        float weight = (nearness.x * nearness.y + 0.02)
-            * (exp(-abs(fromDepth / depth - 1.0) * OCCLUSION_DEPTH_FALLOFF) + 1e-4);
-        bent += octahedralDecode(tap.xy * 2.0 - 1.0) * weight;
-        visibility += tap.z * weight;
-        bounce += texelFetch(bounceTexture, cell, 0).rgb * weight;
-        total += weight;
-    }
-    bounce /= total;
-
-    // Directions that cancel leave no bent normal. A zero one tells the caller to keep the surface's own.
-    return vec4(dot(bent, bent) > 1e-12 ? normalize(bent) : vec3(0.0), visibility / total);
-}
+#include "sun_shadows.glsl"
+#include "lighting_reflections.glsl"
+#include "screen_occlusion.glsl"
+#include "toon.glsl"
 
 void main() {
     float depth = texture(depthTexture, inUv).r;
@@ -693,7 +244,7 @@ void main() {
 
     // Reversed-Z: a depth of 0 is the far plane, so nothing was drawn here.
     if (depth == 0.0) {
-        if (isUnderwater()) {
+        if (UNDERWATER && isUnderwater()) {
             vec4 ahead = frame.inverseViewProjection * vec4(inUv * 2.0 - 1.0, 1.0, 1.0);
             vec3 direction = normalize(ahead.xyz / ahead.w - frame.cameraPosition.xyz);
             outColor = vec4(throughWater(vec3(0.0), frame.cameraPosition.xyz + direction * NOTHING_DRAWN_DISTANCE), 1.0);
@@ -725,11 +276,12 @@ void main() {
                 background += moon.rgb * moon.a + stars * (1.0 - moon.a);
             }
 
-            outColor = vec4(fogOverSky(underClouds(background * frame.backgroundRadiance.a, direction, 0.0), inUv), 1.0);
+            vec3 sky = underClouds(background * frame.backgroundRadiance.a, direction, 0.0);
+            outColor = vec4(FOG ? fogOverSky(sky, inUv) : sky, 1.0);
             return;
         }
 
-        outColor = vec4(fogOverSky(frame.backgroundRadiance.rgb, inUv), 1.0);
+        outColor = vec4(FOG ? fogOverSky(frame.backgroundRadiance.rgb, inUv) : frame.backgroundRadiance.rgb, 1.0);
         return;
     }
 
@@ -741,7 +293,7 @@ void main() {
     vec3 n = octahedralDecode(normalRoughnessAo.xy);
     float roughness = clamp(normalRoughnessAo.z, 0.045, 1.0);
     // Left out, the occlusion pass never ran, so its target holds nothing to read.
-    bool occlusionOff = isOff(OFF_AMBIENT_OCCLUSION);
+    bool occlusionOff = !AMBIENT_OCCLUSION || isOff(OFF_AMBIENT_OCCLUSION);
     vec3 bounce = vec3(0.0);
     vec4 screenOcclusion = occlusionOff ? vec4(0.0, 0.0, 0.0, 1.0) : screenOcclusionAt(ivec2(gl_FragCoord.xy), depth, bounce);
     float screenAo = screenOcclusion.w;
@@ -773,8 +325,8 @@ void main() {
     int materialIndex = marked ? int(emissiveClearcoat.a - SUBSURFACE_MARK + 0.5) : 0;
     uint markedFlags = marked ? materials[materialIndex].flags : 0u;
     // Toon wins over subsurface, which it can't be combined with.
-    bool toon = (markedFlags & MATERIAL_TOON) != 0u;
-    bool subsurface = marked && !toon && materials[materialIndex].subsurface.w > 0.0 && !isOff(OFF_SUBSURFACE);
+    bool toon = TOON && (markedFlags & MATERIAL_TOON) != 0u;
+    bool subsurface = SUBSURFACE && marked && !toon && materials[materialIndex].subsurface.w > 0.0 && !isOff(OFF_SUBSURFACE);
     float clearcoat = marked ? 0.0 : max(emissiveClearcoat.a, 0.0);
     float translucency = max(-emissiveClearcoat.a, 0.0);
     // Foliage is marked by a negative channel. Its cut-out leaves are too thin for the depth
@@ -812,7 +364,7 @@ void main() {
     // With Graphics.Lighting.Specular off every surface is plain diffuse: metals in their base colour, no coat, and a
     // zero f0, so shade() lights only the diffuse part. A toon surface is drawn so too, its reflections being too busy for a
     // flat look; its shine is toonLight()'s hard spot.
-    bool specular = !isOff(OFF_SPECULAR) && !toon;
+    bool specular = SPECULAR && !isOff(OFF_SPECULAR) && !toon;
     if (!specular) {
         metallic = 0.0;
         clearcoat = 0.0;
@@ -826,7 +378,7 @@ void main() {
     vec3 reflectedLight = vec3(0.0);
     if (specular) {
         brdf = environmentBrdf(roughness, nDotV);
-        if (!isOff(OFF_MULTISCATTER_SPECULAR)) {
+        if (MULTISCATTER_SPECULAR && !isOff(OFF_MULTISCATTER_SPECULAR)) {
             multiscatter = multiscatterCompensation(f0, nDotV, roughness);
         }
         reflectedLight = sampleReflection(position, reflect(-v, n), roughness * REFLECTION_LODS);
@@ -834,7 +386,7 @@ void main() {
 
     // What reflections.frag traced on screen for this pixel, weighed by how much of its reflection is traced. With
     // specular off the coat is already 0 and traceStrength is too.
-    float strength = traceStrength(roughness, clearcoat);
+    float strength = SCREEN_REFLECTIONS ? traceStrength(roughness, clearcoat) : 0.0;
     vec4 traced = vec4(0.0);
     if (strength > 0.0) {
         traced = tracedReflection(ivec2(gl_FragCoord.xy), depth, n);
@@ -847,7 +399,7 @@ void main() {
     reflectedLight *= specularOcclusion(nDotV, ao, roughness);
     reflectedLight = mix(reflectedLight, traced.rgb, traced.a);
     // The planar reflection sees what the screen can't, so on its plane it wins over both.
-    vec4 planar = specular ? planarReflection(position, n, v, roughness) : vec4(0.0);
+    vec4 planar = PLANAR_REFLECTIONS && specular ? planarReflection(position, n, v, roughness) : vec4(0.0);
     reflectedLight = mix(reflectedLight, planar.rgb, planar.a);
     vec3 environmentSpecular = specular ? reflectedLight * (f0 * brdf.x + brdf.y) * multiscatter : vec3(0.0);
     // Soft light already carries the environment's intensity; the reflections don't yet.
@@ -957,14 +509,14 @@ void main() {
 
         // Light from behind is looked up from the side it arrives on.
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
-        bool shadowed = frame.lights[i].direction.w > 0.5;
+        bool shadowed = SUN_SHADOWS && frame.lights[i].direction.w > 0.5;
         float channel = frame.lights[i].radiance.w;
         float shadow = 1.0;
         // A pixel that takes none of the suns' shadows looks none up.
         if (shadowed && daylightTaken.y > 0.0) {
             // Where the shadow map already blocks all the light, a contact shadow can take nothing more away.
             shadow = shadowVisibility(litPosition, lightSide, l, noiseAt);
-            if (shadow > 0.0 && !foliage) {
+            if (CONTACT_SHADOWS && shadow > 0.0 && !foliage) {
                 shadow *= contactShadow(litPosition, lightSide, l, noiseAt);
             }
         }
@@ -1021,7 +573,7 @@ void main() {
     }
 
     uint cluster = clusterAt(gl_FragCoord.xy, position);
-    uint localCount = localFade > 0.0 ? clusterLightCount(cluster) : 0u;
+    uint localCount = LOCAL_LIGHTS && localFade > 0.0 ? clusterLightCount(cluster) : 0u;
     for (uint i = 0; i < localCount; i++) {
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;
@@ -1038,7 +590,7 @@ void main() {
         }
 
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
-        bool shadowed = light.radianceShadow.w >= 0.0;
+        bool shadowed = LIGHT_SHADOWS && light.radianceShadow.w >= 0.0;
         // As for a sun: all of the occlusion without a shadow map, and the direct share with one or under the baked mask.
         float visibility = shadowed
             ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt)) * directAo
@@ -1071,7 +623,7 @@ void main() {
     }
 
     // An outline is ink on the surface, so it's drawn over the lit colour and then fogged and tinted like the rest.
-    if ((markedFlags & MATERIAL_OUTLINE) != 0u && frame.outline.w > 0.0) {
+    if (OUTLINES && (markedFlags & MATERIAL_OUTLINE) != 0u && frame.outline.w > 0.0) {
         float ink = outlineCoverage(n, length(position - frame.cameraPosition.xyz));
         color = mix(color, frame.outline.rgb, ink);
         scattered *= 1.0 - ink;
@@ -1079,24 +631,26 @@ void main() {
 
     // Water tints everything on its way to the camera, which the blur can't redo, so
     // under water the light isn't spread.
-    if (isUnderwater()) {
+    if (UNDERWATER && isUnderwater()) {
         outColor = vec4(throughWater(color + scattered, position), 1.0);
         return;
     }
 
     // The fog between the surface and the camera dims it and adds its own light. The light kept
     // apart for the subsurface blur is dimmed alike, and the fog's light goes with the rest.
-    vec4 fog = fogInFront(position, backgroundTexture);
-    if (fog.a < 1.0) {
-        color = color * fog.a + fog.rgb;
-        scattered *= fog.a;
+    if (FOG) {
+        vec4 fog = fogInFront(position, backgroundTexture);
+        if (fog.a < 1.0) {
+            color = color * fog.a + fog.rgb;
+            scattered *= fog.a;
+        }
     }
 
     // Distant surfaces melt into the background, which hides the horizon of a studio floor.
     // When the environment is the background, each one melts into the sky behind it.
     float fadeStart = frame.parameters.x;
     float fadeEnd = frame.parameters.y;
-    if (fadeEnd > fadeStart) {
+    if (HAZE && fadeEnd > fadeStart) {
         vec3 away = position - frame.cameraPosition.xyz;
         vec3 behind = frame.backgroundRadiance.rgb;
         if (frame.hazeColor.a > 0.5) {
@@ -1108,7 +662,7 @@ void main() {
         float fade = smoothstep(fadeStart, fadeEnd, hazeDistance(position));
         color = mix(color, behind, fade);
         scattered *= 1.0 - fade;
-    } else if (frame.airSun.a > 0.5) {
+    } else if (AIR && frame.airSun.a > 0.5) {
         // Without a haze of its own, the physical sky's air dims far surfaces and adds its light.
         vec3 away = position - frame.cameraPosition.xyz;
         float distance = length(away);
