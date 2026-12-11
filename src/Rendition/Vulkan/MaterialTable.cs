@@ -15,9 +15,20 @@ namespace Rendition.Vulkan;
 /// material that only changes colour keeps the shadows it casts.
 /// </param>
 /// <param name="Moves">Whether its surface shader moves vertices.</param>
+/// <param name="Toon">Whether it is cel shaded.</param>
 internal readonly record struct MaterialFacts(
     MaterialFlags Flags, int Shader, bool Cutouts, float Wind, DistanceFade? Fade, bool Glows, bool Subsurface, int ShadowShape,
-    bool Moves);
+    bool Moves, bool Toon);
+
+/// <summary>The looks the lighting pass draws only for materials that have them.</summary>
+[Flags]
+internal enum MaterialLooks
+{
+    None = 0,
+    Subsurface = 1,
+    Toon = 2,
+    Outline = 4,
+}
 
 /// <summary>
 /// Every material, in a buffer the shaders index by <see cref="MaterialHandle"/>, binding 1 of the
@@ -59,22 +70,32 @@ internal sealed unsafe class MaterialTable
     /// <summary>How each material fades out with distance, null when it never does, as a lookup made once.</summary>
     public Func<MaterialHandle, DistanceFade?> FadeOf { get; }
 
-    /// <summary>True when a live material scatters light under its surface, so the frame needs the subsurface blur.</summary>
-    public bool AnySubsurface
+    /// <summary>
+    /// The looks some live material has: subsurface, which the frame needs the subsurface blur for, toon shading and an
+    /// outline. The lighting pass leaves out those no material has.
+    /// </summary>
+    public MaterialLooks Looks
     {
         get
         {
-            for (int i = 0; i < _count; i++)
+            const MaterialLooks every = MaterialLooks.Subsurface | MaterialLooks.Toon | MaterialLooks.Outline;
+            var looks = MaterialLooks.None;
+            for (int i = 0; i < _count && looks != every; i++)
             {
-                if (_live[i] && _facts[i].Subsurface)
+                if (_live[i])
                 {
-                    return true;
+                    looks |= LooksOf(_facts[i]);
                 }
             }
 
-            return false;
+            return looks;
         }
     }
+
+    private static MaterialLooks LooksOf(in MaterialFacts facts) =>
+        (facts.Subsurface ? MaterialLooks.Subsurface : MaterialLooks.None)
+        | (facts.Toon ? MaterialLooks.Toon : MaterialLooks.None)
+        | (facts.Flags.HasFlag(MaterialFlags.Outline) ? MaterialLooks.Outline : MaterialLooks.None);
 
     /// <summary>Whether a handle names a material that hasn't been destroyed.</summary>
     public bool IsLive(MaterialHandle material) => material.Index >= 0 && material.Index < _count && _live[material.Index];
@@ -136,7 +157,8 @@ internal sealed unsafe class MaterialTable
             material.Emissive.X > 0f || material.Emissive.Y > 0f || material.Emissive.Z > 0f,
             material.Subsurface.IsOn,
             HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags),
-            material.Custom.Shader is { MovesVertices: true });
+            material.Custom.Shader is { MovesVertices: true },
+            material.Toon is not null);
 
         Slots.Write(index, material);
     }

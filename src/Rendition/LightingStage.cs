@@ -14,7 +14,8 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly DescriptorKit _kit;
     private readonly LightingStage.Sources _sources;
     private readonly FullscreenPass _reflectionPass;
-    private readonly FullscreenPass _lightingPass;
+    // One lighting pipeline for each mix of parts the frames have kept, made the first time a frame needs it.
+    private readonly Dictionary<LightingParts, FullscreenPass> _lightingPasses = [];
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
 
@@ -41,7 +42,6 @@ internal sealed unsafe class LightingStage : IDisposable
         var hdr = GBuffer.HdrFormat;
         var materials = sources.Resources.Group.Layout;
         _reflectionPass = new FullscreenPass(gpu, "reflections.frag", [hdr], layouts: [kit.FrameGroup, default]);
-        _lightingPass = new FullscreenPass(gpu, "lighting.frag", [hdr, hdr], layouts: [kit.FrameGroup, kit.LightingGroup, materials]);
         _scatterAcrossPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], layouts: [kit.FrameGroup, default, materials]);
         _scatterDownPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], blend: true, layouts: [kit.FrameGroup, default, materials]);
     }
@@ -72,17 +72,21 @@ internal sealed unsafe class LightingStage : IDisposable
     /// <summary>
     /// Lights the G-buffer into Hdr, and spreads the diffuse light of skin and wax across the screen, then down it and
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
-    /// sample, as the layer leaves every target.
+    /// sample, as the layer leaves every target. The lighting runs without the parts <paramref name="off"/> and the
+    /// materials leave nothing to do (<see cref="LightingCuts"/>); the first frame that needs a new mix of them waits
+    /// while its pipeline is built.
     /// </summary>
     public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
         var frame = frameSet;
-        _lightingPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
-            [frame, _lighting.Id, resources.GroupFor(_lightingPass.Pipeline, 2)], []);
+        var looks = resources.Materials.Looks;
+        var lighting = LightingPass(LightingCuts.Kept(off, looks));
+        lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
+            [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
 
-        if (resources.Materials.AnySubsurface && !off.HasFlag(RenderEffects.Subsurface))
+        if (looks.HasFlag(MaterialLooks.Subsurface) && !off.HasFlag(RenderEffects.Subsurface))
         {
             var across = BlurConstants.Across;
             var down = BlurConstants.Down;
@@ -93,6 +97,21 @@ internal sealed unsafe class LightingStage : IDisposable
         }
 
         timer.Mark(list);
+    }
+
+    /// <summary>The lighting pass with only the <paramref name="kept"/> parts built in, made the first time it is asked for.</summary>
+    private FullscreenPass LightingPass(LightingParts kept)
+    {
+        if (!_lightingPasses.TryGetValue(kept, out var pass))
+        {
+            var hdr = GBuffer.HdrFormat;
+            pass = new FullscreenPass(_gpu, "lighting.frag", [hdr, hdr],
+                layouts: [_kit.FrameGroup, _kit.LightingGroup, _sources.Resources.Group.Layout],
+                overrides: LightingCuts.Constants(kept));
+            _lightingPasses.Add(kept, pass);
+        }
+
+        return pass;
     }
 
     /// <summary>
@@ -148,7 +167,11 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();
-        _lightingPass.Dispose();
+        foreach (var pass in _lightingPasses.Values)
+        {
+            pass.Dispose();
+        }
+
         _reflectionPass.Dispose();
         _scatterAcrossPass.Dispose();
         _scatterDownPass.Dispose();

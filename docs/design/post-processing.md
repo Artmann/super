@@ -90,7 +90,7 @@ At half resolution the blur always reads 3 texels across, since each is two pixe
 At quarter resolution it reads the same 3 texels, which are four pixels wide each.
 Its two neighbours fall to half weight as the history fills.
 
-`screenOcclusionAt` in `lighting.frag` reads its own texel at `Full`, which it tells by comparing the target's size with the depth buffer's.
+`screenOcclusionAt` in `screen_occlusion.glsl` reads its own texel at `Full`, which it tells by comparing the target's size with the depth buffer's.
 At `Half` it blends the four texels round the pixel by how near each one's worked-out pixel is and how close its depth is (`OCCLUSION_DEPTH_FALLOFF`).
 At `Quarter` it does the same with the scale 4, which it tells from the target being less than half the depth buffer's size along either axis.
 It sums the bent normals as directions as the blur does, so occlusion doesn't spill across the edge of something in front.

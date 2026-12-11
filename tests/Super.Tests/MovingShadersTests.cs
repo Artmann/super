@@ -137,7 +137,7 @@ public class MovingShadersTests
     }
 
     private static MaterialFacts Facts(int shader, bool moves) =>
-        new(MaterialFlags.None, shader, Cutouts: false, Wind: 0f, Fade: null, Glows: false, Subsurface: false, ShadowShape: 0, Moves: moves);
+        new(MaterialFlags.None, shader, Cutouts: false, Wind: 0f, Fade: null, Glows: false, Subsurface: false, ShadowShape: 0, Moves: moves, Toon: false);
 
     private static DrawItem Caster(MaterialHandle material) => new()
     {
