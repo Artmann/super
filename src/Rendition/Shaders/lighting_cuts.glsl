@@ -5,6 +5,9 @@
 //
 // Each one only ever goes false where the frame's own values already leave that part doing nothing, so every
 // branch it guards keeps the runtime check it had: a pipeline with all of them true lights exactly as before.
+//
+// Use them only beside a value the shader works out as it runs, as in CONSTANT && check or CONSTANT ? a : b, never
+// alone in an expression such as !CONSTANT: that becomes an OpSpecConstantOp, which naga can't turn into WGSL.
 
 // The sun's shadow map (RenderEffects.SunShadows) and the contact shadows (ContactShadows).
 layout(constant_id = 0) const bool SUN_SHADOWS = true;

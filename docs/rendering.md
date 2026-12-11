@@ -155,7 +155,8 @@ A few settings rebuild GPU resources when changed, so the next frame waits for t
 Change them from a menu, not every frame.
 
 A switch that is off also leaves its part out of the lighting pass, which then runs faster than it would with the part only skipped.
-The first frame with a new mix of switches waits while the lighting pass is built for it, once.
+Subsurface, toon shading and outlines are left out the same way while no material has them.
+The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, or when the first material with one of those looks is made or the last one goes.
 
 Tone mapping and glass have no switch.
 Without tone mapping bright light clips to flat white, and without glass windows would vanish, so neither would show anything useful.

@@ -78,8 +78,9 @@ internal sealed unsafe class MaterialTable
     {
         get
         {
+            const MaterialLooks every = MaterialLooks.Subsurface | MaterialLooks.Toon | MaterialLooks.Outline;
             var looks = MaterialLooks.None;
-            for (int i = 0; i < _count; i++)
+            for (int i = 0; i < _count && looks != every; i++)
             {
                 if (_live[i])
                 {

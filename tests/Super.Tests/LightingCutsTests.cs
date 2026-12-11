@@ -87,6 +87,23 @@ public class LightingCutsTests
         }
     }
 
+    // !CONSTANT becomes an OpSpecConstantOp, which naga can't turn into WGSL, so the web build would fail.
+    [Theory]
+    [InlineData("lighting.frag")]
+    [InlineData("sun_shadows.glsl")]
+    [InlineData("lighting_reflections.glsl")]
+    [InlineData("screen_occlusion.glsl")]
+    [InlineData("toon.glsl")]
+    public void No_lighting_part_is_negated_on_its_own(string file)
+    {
+        var names = Regex.Matches(Shader("lighting_cuts.glsl"), @"const bool (\w+) = true;").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(LightingCuts.Count, names.Length);
+
+        var negated = Regex.Matches(Shader(file), $@"!\s*\(?\s*({string.Join("|", names)})\b").Select(m => m.Value).ToArray();
+
+        Assert.Empty(negated);
+    }
+
     private static string SnakeCase(string name) => Regex.Replace(name, "(?<=[a-z])([A-Z])", "_$1").ToUpperInvariant();
 
     private static string Shader(string name)

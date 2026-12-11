@@ -90,7 +90,9 @@ layout(set = 0, binding = 15) uniform sampler3D cloudPictureTexture;
 // The clouds laid over what lies along the pixel's ray: the sky, at no distance, or a surface this far off. They
 // were marched without the scene's depth, so they cover only what lies past where the ray enters their layer.
 vec3 underClouds(vec3 color, vec3 direction, float distance) {
-    if (!CLOUDS || frame.cloudLight.w < 0.5) {
+    // CLOUDS beside a runtime value: a specialization constant negated alone is an expression naga cannot take.
+    bool drawn = CLOUDS && frame.cloudLight.w >= 0.5;
+    if (!drawn) {
         return color;
     }
 
@@ -293,7 +295,7 @@ void main() {
     vec3 n = octahedralDecode(normalRoughnessAo.xy);
     float roughness = clamp(normalRoughnessAo.z, 0.045, 1.0);
     // Left out, the occlusion pass never ran, so its target holds nothing to read.
-    bool occlusionOff = !AMBIENT_OCCLUSION || isOff(OFF_AMBIENT_OCCLUSION);
+    bool occlusionOff = AMBIENT_OCCLUSION ? isOff(OFF_AMBIENT_OCCLUSION) : true;
     vec3 bounce = vec3(0.0);
     vec4 screenOcclusion = occlusionOff ? vec4(0.0, 0.0, 0.0, 1.0) : screenOcclusionAt(ivec2(gl_FragCoord.xy), depth, bounce);
     float screenAo = screenOcclusion.w;

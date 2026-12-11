@@ -471,7 +471,7 @@ lighting and particle sets at it. That rewrite also drops a held transition pict
 window resize does. The texel size feeds `CreateMatrix`'s snapping, the normal offset and the
 shadow passes' detail choice.
 
-Contact shadows (`contactShadow` in `lighting.frag`) cover the centimetres the maps can't.
+Contact shadows (`contactShadow` in `sun_shadows.glsl`) cover the centimetres the maps can't.
 For the sun with the shadow, the lighting pass walks 12 steps along the light over
 `ShadowSettings.ContactLength` metres (`FrameUniforms.ShadowBlock.ShadowFade.w`), from a random offset
 per pixel and frame that anti-aliasing averages. Each step is projected with the camera's
