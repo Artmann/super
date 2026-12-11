@@ -18,9 +18,9 @@ public readonly record struct ReflectionPlane(float Height)
     public int RefreshInterval { get; init; }
 
     /// <summary>
-    /// The part of the screen whose reflection is drawn; null draws all of it. A point on the plane shows in the
-    /// mirror's picture where it shows on screen, so a surface in the plane inside this region finds its reflection.
-    /// The rest of the picture stays empty.
+    /// The part of the screen whose reflection a capture with a <see cref="SourceCaptureHeight"/> draws; null draws all
+    /// of it, as the standard mirror always does. A point on the plane shows in the mirror's picture where it shows on
+    /// screen, so a surface in the plane inside this region finds its reflection. The rest of the picture stays empty.
     /// </summary>
     public PlanarRegion? Region { get; init; }
 }

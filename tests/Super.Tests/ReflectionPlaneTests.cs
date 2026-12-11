@@ -40,6 +40,21 @@ public class ReflectionPlaneTests
     }
 
     [Fact]
+    public void Only_a_reflection_source_capture_keeps_its_region()
+    {
+        var region = new PlanarRegion(0.25f, 0.5f, 0.5f, 0.25f);
+        var capture = new FrameView
+        {
+            Extras = new FrameExtras { ReflectionPlane = new ReflectionPlane(1.5f) { SourceCaptureHeight = 96, Region = region } },
+        };
+        var mirror = new FrameView { Extras = new FrameExtras { ReflectionPlane = new ReflectionPlane(1.5f) { Region = region } } };
+
+        Assert.Equal(region, PlanarStage.Plane(capture, RenderEffects.None)?.Region);
+        Assert.Null(PlanarStage.Plane(mirror, RenderEffects.None)?.Region);
+        Assert.Equal(1.5f, PlanarStage.Plane(mirror, RenderEffects.None)?.Height);
+    }
+
+    [Fact]
     public void Planar_reflections_switched_off_mirror_nothing_even_with_a_plane()
     {
         Assert.Null(PlanarStage.Plane(Frame(1.5f, -0.045f), RenderEffects.PlanarReflections));

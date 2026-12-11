@@ -55,7 +55,8 @@ internal sealed class PlanarStage : IDisposable
 
         if (view.Extras.ReflectionPlane is { } plane)
         {
-            return plane;
+            // Only a reflection-source capture takes a region: the standard mirror's blur reads around each point.
+            return plane.SourceCaptureHeight > 0 ? plane : plane with { Region = null };
         }
 
         return view.Weather.Puddles is { } puddles && (off & RenderEffects.Puddles) == 0 ? new ReflectionPlane(puddles.Level) : null;

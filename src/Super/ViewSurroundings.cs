@@ -94,8 +94,8 @@ public sealed class ViewSurroundings
     /// Captures only opaque materials marked <see cref="SurfaceFeatures.ReflectionSource"/> into a planar reflection
     /// for custom transparent shaders. The texture keeps the viewport aspect ratio and is refreshed whenever the
     /// camera moves or zooms. Call each frame the capture is needed. This takes over from the standard mirror.
-    /// <paramref name="region"/>, when given, draws only the part of the screen the surfaces that read it cover, which
-    /// costs that share of a whole capture; see <see cref="Rendition.PlanarRegion"/>.
+    /// <paramref name="region"/>, when given, draws only the part of the screen the surfaces that read it cover, and
+    /// leaves out what reflects outside it; see <see cref="Rendition.PlanarRegion"/>.
     /// </summary>
     public void CaptureReflectionSources(float height, int textureHeight, int refreshInterval = 1,
         Rendition.PlanarRegion? region = null)

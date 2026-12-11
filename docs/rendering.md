@@ -967,7 +967,7 @@ The capture is `textureHeight` pixels high, keeps the viewport's aspect ratio, a
 It refreshes whenever the mirrored view moves, and every `refreshInterval` frames while it is still.
 A refresh with no marked surface in view draws nothing, so a capture with nothing to reflect costs next to nothing.
 Pass a `PlanarRegion` as `region`, the part of the screen the surfaces that read it cover, in fractions of the viewport from its top-left corner.
-The capture then draws only there and skips what reflects outside it, so a pool at the edge of the screen costs a sliver of a whole capture.
+The capture then draws only there and skips what reflects outside it, so a pool at the edge of the screen draws only the reflections that land on it.
 A point on the plane shows in the capture where it shows on screen, so a surface in the plane reads it inside its own region.
 Call it only while the surfaces that read it are on screen, so other frames don't draw it.
 Like the standard mirror, it covers one level plane per frame.

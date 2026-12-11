@@ -597,6 +597,7 @@ A `ReflectionPlane` with a `SourceCaptureHeight` asks for a capture for custom t
 `PlanarStage.Plan` redraws it when the mirrored view changes, and otherwise every `RefreshInterval` frames; between them the picture keeps the last capture, which still lines up because the view hasn't moved.
 `PlanarStage.Record` skips a redraw with no draws while `MirrorTargets.Empty` says the picture already holds nothing, since an empty redraw of a full-screen picture measured about 3 ms on a mid-range GPU.
 A `ReflectionPlane.Region` limits the capture to a part of the screen.
+`PlanarStage.Plane` drops it from a standard mirror, whose blur reads around each point.
 `MirrorView` flips clip x, so the region is turned left for right (`PlanarRegion.Mirrored`) before it becomes the scissor rectangle `MirrorPipeline.Draw` sets.
 `PlanarStage.Select` also multiplies the mirror's view-projection by `PlanarRegion.Crop`, which stretches the region over clip space, so the frustum planes cull what reflects outside it.
 `PlanarStage.Write` sets `frame.mirrorPlane.y` to -1, so the lighting pass leaves it out and `transparentPlanarReflection` reads it, at set 2 binding 7.
