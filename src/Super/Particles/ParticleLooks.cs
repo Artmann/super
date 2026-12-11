@@ -26,11 +26,22 @@ public static class ParticleLooks
     public static ParticleEmitter Color(this ParticleEmitter emitter, Vector3 start, Vector3 end) => emitter.Gradient((0f, start), (1f, end));
 
     /// <summary>Colors at points through the life, from 0 at birth to 1 at death, blending between them. The points must go up.</summary>
-    public static ParticleEmitter Gradient(this ParticleEmitter emitter, params ReadOnlySpan<(float At, Vector3 Color)> stops)
+    public static ParticleEmitter Gradient(this ParticleEmitter emitter, params ReadOnlySpan<(float At, Vector3 Color)> stops) =>
+        emitter.Then(GradientOf(stops, nameof(stops)));
+
+    /// <summary>
+    /// Two gradients, with each particle its own blend of them all its life, so no two are quite alike: sparks from
+    /// white-hot to dull red, or leaves from green to brown. Each is as <see cref="Gradient"/> takes, with points of its own.
+    /// </summary>
+    public static ParticleEmitter GradientBetween(this ParticleEmitter emitter, ReadOnlySpan<(float At, Vector3 Color)> first,
+        ReadOnlySpan<(float At, Vector3 Color)> second) =>
+        emitter.Then(new GradientBetweenNode(GradientOf(first, nameof(first)), GradientOf(second, nameof(second))));
+
+    private static GradientNode GradientOf(ReadOnlySpan<(float At, Vector3 Color)> stops, string name)
     {
         if (stops.IsEmpty)
         {
-            throw new ArgumentException("A gradient needs at least one color.", nameof(stops));
+            throw new ArgumentException("A gradient needs at least one color.", name);
         }
 
         var at = new float[stops.Length];
@@ -38,10 +49,10 @@ public static class ParticleLooks
         for (int i = 0; i < stops.Length; i++)
         {
             at[i] = ParticleStops.Point(stops[i].At, i > 0 ? at[i - 1] : null, "A gradient");
-            colors[i] = ParticleChecks.NotNegative(stops[i].Color, nameof(stops));
+            colors[i] = ParticleChecks.NotNegative(stops[i].Color, name);
         }
 
-        return emitter.Then(new GradientNode(at, colors));
+        return new GradientNode(at, colors);
     }
 
     /// <summary>How solid the middle of a particle is at most, from 0 to 1. Overlapping particles add up.</summary>

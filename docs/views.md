@@ -333,6 +333,7 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | Look | `Size(start, end, easing, spread)` | Width in metres over the life. The default `Easing.Out` grows fast, then slowly |
 | | `Color(color)`, `Color(start, end)` | Linear colour like a model's, lit by the sun, the sky and point and spot lights |
 | | `Gradient((0f, a), (0.3f, b), (1f, c))` | Colours at points through the life, blending between them |
+| | `GradientBetween([(0f, a), (1f, b)], [(0f, c), (1f, d)])` | Two gradients; each particle keeps its own blend of them all its life |
 | | `Opacity(amount)` | How solid the middle is at most, from 0 to 1. Overlapping puffs add up |
 | | `Fade(in, out)` | The parts of the life, from 0 to 1, spent fading in and out |
 | | `OpacityOver((0f, 0f), (0.1f, 1f), (0.5f, 0f))` | Opacity at points through the life, blending between them, for what `Fade` can't do: clear long before the end, or a brief flash |

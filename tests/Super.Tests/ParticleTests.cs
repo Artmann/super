@@ -569,6 +569,39 @@ public class ParticleTests
     }
 
     [Fact]
+    public void Particles_between_two_gradients_each_take_their_own_blend()
+    {
+        // Red to green against blue all the way: every particle's colour lies on the line between the two at its age.
+        var emitter = new ParticleEmitter(count: 64, lifetime: 4f, lifetimeSpread: 0f).GradientBetween(
+            [(0f, new Vector3(1f, 0f, 0f)), (1f, new Vector3(0f, 1f, 0f))],
+            [(0f, new Vector3(0f, 0f, 1f))]);
+
+        var particles = Draw(emitter, 2f);
+
+        foreach (var particle in particles)
+        {
+            var rgb = Rgb(particle);
+            float blend = rgb.Z;
+            Near(new Vector3(0.5f, 0.5f, 0f) * (1f - blend) + new Vector3(0f, 0f, 1f) * blend, rgb);
+        }
+
+        Assert.True(particles.Select(particle => particle.Color.Z).Distinct().Count() > 32);
+    }
+
+    [Fact]
+    public void A_particle_keeps_its_blend_of_two_gradients_all_its_life()
+    {
+        var emitter = Single.WithLifetime(4f, spread: 0f).GradientBetween(
+            [(0f, new Vector3(1f, 0f, 0f))],
+            [(0f, new Vector3(0f, 0f, 1f))]);
+
+        float early = Assert.Single(Draw(emitter, 0.5f)).Color.Z;
+        float late = Assert.Single(Draw(emitter, 3.5f)).Color.Z;
+
+        Assert.Equal(early, late, 5);
+    }
+
+    [Fact]
     public void Looks_multiply()
     {
         var emitter = Single.Opacity(0.5f).Opacity(0.5f).Color(new Vector3(0.5f)).Color(new Vector3(0.5f, 1f, 1f));
@@ -850,6 +883,14 @@ public class ParticleTests
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => Single.Gradient((0.5f, Vector3.One), (0.2f, Vector3.One)));
 
         Assert.Contains("A gradient's points must go up from 0 to 1.", error.Message);
+    }
+
+    [Fact]
+    public void An_empty_gradient_between_is_explained()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Single.GradientBetween([(0f, Vector3.One)], []));
+
+        Assert.Equal("second", error.ParamName);
     }
 
     [Fact]
