@@ -105,10 +105,12 @@ internal static class ProfileReport
         Formatted(text, $"{run.Title}: seed {run.Seed}, from tick {run.Tick:N0}, {run.Width}x{run.Height}, {frames.Count} frames");
         Line(text);
         Formatted(text, $"Frame: {total:0.0} ms on average ({1000.0 / total:0} fps), fastest {sorted[0]:0.0}, slowest {sorted[^1]:0.0}");
-        Formatted(text, $"  Update    {frames.Average(frame => frame.Update),7:0.00} ms  ({frames.Sum(frame => frame.Ticks)} ticks in all)");
-        Formatted(text, $"  Draw      {frames.Average(frame => frame.Draw),7:0.00} ms  (the game's Draw, and the interface)");
-        Formatted(text, $"  Render    {frames.Average(frame => frame.Render),7:0.00} ms  (of which {waiting:0.00} ms waiting for the GPU and the display)");
-        Formatted(text, $"  Allocated {frames.Average(frame => frame.AllocatedBytes),7:N0} bytes per frame");
+        Formatted(text, $"  CPU busy    {total - waiting,7:0.00} ms");
+        Formatted(text, $"    Update    {frames.Average(frame => frame.Update),7:0.00} ms  ({frames.Sum(frame => frame.Ticks)} ticks in all)");
+        Formatted(text, $"    Draw      {frames.Average(frame => frame.Draw),7:0.00} ms  (the game's Draw, and the interface)");
+        Formatted(text, $"    Render    {frames.Average(frame => frame.Render) - waiting,7:0.00} ms  (recording and sending the frame to the GPU)");
+        Formatted(text, $"  Waiting     {waiting,7:0.00} ms  (for the GPU and the display)");
+        Formatted(text, $"  Allocated   {frames.Average(frame => frame.AllocatedBytes),7:N0} bytes per frame");
         Line(text);
         WriteLimit(text, total - waiting, run.GpuMilliseconds.Values.Sum());
         Line(text);

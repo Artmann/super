@@ -5,7 +5,7 @@ using Super.Ui;
 namespace Super;
 
 /// <summary>
-/// The engine's stats panel at the top right: the frame rate, where the frame's time goes on the CPU and the GPU, the
+/// The engine's stats panel at the top right: the frame rate, where the frame's time goes on the CPU and the GPU and how long it waited for them, the
 /// slowest GPU passes, the draw calls and triangles, and the memory. <see cref="GameStats.ToggleKey"/> shows and hides it. See "Showing how the game
 /// runs" in docs/interfaces.md.
 /// </summary>
@@ -35,6 +35,7 @@ internal static class StatsOverlay
         if (render.Measured)
         {
             rows.Add(new Row("CPU", Format($"{stats.BusyMilliseconds:0.0} ms")));
+            rows.Add(new Row("Waiting", Format($"{render.WaitMilliseconds:0.0} ms")));
             AddRenderer(rows, render);
         }
 
