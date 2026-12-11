@@ -296,7 +296,7 @@ internal abstract record MotionNode : ParticleNode
 /// A smooth, wandering sway, like eddies in the air. Two waves on each axis with their own
 /// phases, less the value at birth so a particle still starts where its shape put it.
 /// </summary>
-internal sealed record WobbleNode(float Metres, float PerSecond) : MotionNode
+internal sealed record WobbleNode(Vector3 Metres, float PerSecond) : MotionNode
 {
     public override Vector3 Move(in ParticleDice dice, float age, Vector3 position, in ParticleFrame frame)
     {

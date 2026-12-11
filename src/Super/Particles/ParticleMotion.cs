@@ -74,7 +74,21 @@ public static class ParticleMotion
 
     /// <summary>A smooth, wandering sway of up to about this many metres, changing about this many times a second.</summary>
     public static ParticleEmitter Wobble(this ParticleEmitter emitter, float metres, float perSecond = 1f) =>
-        emitter.Then(new WobbleNode(ParticleChecks.NotNegative(metres, nameof(metres)), ParticleChecks.NotNegative(perSecond, nameof(perSecond))));
+        emitter.Wobble(new Vector3(ParticleChecks.NotNegative(metres, nameof(metres))), perSecond);
+
+    /// <summary>
+    /// A smooth, wandering sway of up to about this many metres on each axis of the world, changing about this many times
+    /// a second. A zero keeps particles still on that axis, such as a drift across water that never rises off it.
+    /// </summary>
+    public static ParticleEmitter Wobble(this ParticleEmitter emitter, Vector3 metres, float perSecond = 1f)
+    {
+        if (!(metres.X >= 0f && metres.Y >= 0f && metres.Z >= 0f) || !float.IsFinite(metres.X + metres.Y + metres.Z))
+        {
+            throw new ArgumentOutOfRangeException(nameof(metres), metres, "A wobble can't be negative on any axis.");
+        }
+
+        return emitter.Then(new WobbleNode(metres, ParticleChecks.NotNegative(perSecond, nameof(perSecond))));
+    }
 
     /// <summary>Turns particles round the effect's upright axis through its middle, this many times a second. Negative turns the other way.</summary>
     public static ParticleEmitter Swirl(this ParticleEmitter emitter, float turnsPerSecond) =>

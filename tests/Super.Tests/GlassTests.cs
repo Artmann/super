@@ -51,6 +51,16 @@ public class GlassTests
     }
 
     [Fact]
+    public void Particles_over_glass_are_drawn_after_all_the_glass()
+    {
+        // A particle at 6 between panes at 7 and 2, then one over glass at 10, sorted after it.
+        var over = ParticleAt(10f) with { SpriteFlags = Particle.OverGlass };
+        var steps = Plan([Glass(0, 7f, Corner), Glass(1, 2f, new ScreenRect(-0.9f, -0.9f, -0.8f, -0.8f))], ParticleAt(6f), over);
+
+        Assert.Equal([Copy, Drawn(0, true), Particles(0, 1), Drawn(1, true), Particles(1, 1)], steps);
+    }
+
+    [Fact]
     public void Particles_are_drawn_between_the_glass_in_front_and_behind_them()
     {
         // Particles at depths 10, 6, 3 and 1, already furthest first. Panes at 7 and 2.
