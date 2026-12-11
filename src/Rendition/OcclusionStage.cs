@@ -67,7 +67,9 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
         // Averaged with the frames before, where there are any to keep, and that average kept for the next frame.
         bool averaged = !off.HasFlag(RenderEffects.OcclusionHistory);
-        var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged && occlusion.HistoryReady));
+        bool detailed = !off.HasFlag(RenderEffects.DetailedOcclusion);
+        var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged && occlusion.HistoryReady),
+            detailed ? DetailedSteps : PlainSteps);
         _aoPass.Record(list, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
         timer.Mark(list);
@@ -81,8 +83,9 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
         // Blurred across into a second pair of images, then down into the pair the lighting reads.
         var across = averaged ? _steadyAcross[occlusion.Steady] : _groups[(int)Group.Across];
-        RecordBlur(list, [occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale));
-        RecordBlur(list, [occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale));
+        int normals = detailed ? 1 : 0;
+        RecordBlur(list, [occlusion.AoAcross, occlusion.BounceAcross], [frame, across.Id], new AoBlurStep(1, 0, scale, normals));
+        RecordBlur(list, [occlusion.AoBlurred, occlusion.BounceBlurred], [frame, _groups[(int)Group.Down].Id], new AoBlurStep(0, 1, scale, normals));
         timer.Mark(list);
     }
 
@@ -165,14 +168,18 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
     /// <summary>ao_blur.frag's constants: one pixel along the way a pass blurs, and screen pixels per pixel of occlusion.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct AoBlurStep(int X, int Y, int Scale);
+    private readonly record struct AoBlurStep(int X, int Y, int Scale, int Normals);
 
     /// <summary>
     /// ao.frag's constants: screen pixels per pixel of occlusion, how many slices each pixel traces, and how many taps
     /// it takes of the shadow map for what stands overhead.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct AoConstants(int Scale, int Slices, int OverheadTaps);
+    private readonly record struct AoConstants(int Scale, int Slices, int OverheadTaps, int Steps);
+
+    /// <summary>The occlusion's steps each way along a slice, with <see cref="RenderEffects.DetailedOcclusion"/> and without.</summary>
+    private const int DetailedSteps = 8;
+    private const int PlainSteps = 4;
 
     /// <summary>
     /// How many slices round a pixel the occlusion traces a frame. At full size with the frames averaged one does, a

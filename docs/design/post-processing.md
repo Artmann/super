@@ -66,6 +66,7 @@ The motion vectors are drawn with the G-buffer, before the occlusion.
 A tap counts by how near it lies to the plane through the pixel, along the pixel's G-buffer normal.
 The tolerance is `PLANE_TOLERANCE`, 5% of the radius, plus `PLANE_SLOPE` for each metre between the two, which forgives a normal map's tilt and a curve.
 A tap also counts by how alike the two normals are (`NORMAL_POWER`).
+With `RenderEffects.DetailedOcclusion` off (`Graphics.Lighting.DetailedOcclusion`) the blur skips that and reads no normals, and the trace takes four steps each way along a slice instead of eight (`AoConstants.Steps`), about a third cheaper between them.
 Testing against the plane, rather than comparing depths, tells a stair's tread from its riser even when the stair is small on screen.
 
 The blur decodes each tap's bent normal and sums the directions, since averaging the octahedral form itself gives a wrong direction where it folds.

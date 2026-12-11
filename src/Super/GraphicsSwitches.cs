@@ -16,6 +16,7 @@ internal static class GraphicsSwitches
         (graphics => graphics.Lighting.AmbientOcclusion, RenderEffects.AmbientOcclusion),
         (graphics => graphics.Lighting.ScreenBounce, RenderEffects.ScreenBounce),
         (graphics => graphics.Lighting.OcclusionHistory, RenderEffects.OcclusionHistory),
+        (graphics => graphics.Lighting.DetailedOcclusion, RenderEffects.DetailedOcclusion),
         (graphics => graphics.Lighting.MultiscatterSpecular, RenderEffects.MultiscatterSpecular),
         (graphics => graphics.Lighting.Reflections, RenderEffects.Reflections),
         (graphics => graphics.Lighting.PlanarReflections, RenderEffects.PlanarReflections),

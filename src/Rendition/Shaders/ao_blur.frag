@@ -13,6 +13,7 @@ layout(set = 1, binding = 3) uniform sampler2D normalRoughnessAoTexture;
 layout(CONSTANTS) uniform Blur {
     ivec2 step; // One pixel of the occlusion along the way this pass blurs.
     int scale;  // Screen pixels per pixel of the occlusion, along each axis: 1, 2 or 4.
+    int normals; // 1 to weigh a neighbour by its normal too; 0 without RenderEffects.DetailedOcclusion, by depth alone.
 } blur;
 
 layout(location = 0) out vec4 outOcclusion;
@@ -100,8 +101,11 @@ void main() {
 
         vec3 offset = worldAt(pixel, tapDepth, size) - position;
         float off = dot(offset, normal) / (tolerance + PLANE_SLOPE * length(offset));
-        vec3 tapNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
-        float weight = exp(-off * off) * pow(max(dot(normal, tapNormal), 0.0), NORMAL_POWER);
+        float weight = exp(-off * off);
+        if (blur.normals != 0) {
+            vec3 tapNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
+            weight *= pow(max(dot(normal, tapNormal), 0.0), NORMAL_POWER);
+        }
         if (i != 0) {
             weight *= besideWeight;
         }

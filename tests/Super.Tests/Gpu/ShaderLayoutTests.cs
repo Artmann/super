@@ -54,8 +54,8 @@ public partial class ShaderLayoutTests
     [Fact]
     public void The_constants_size_is_the_end_of_the_last_push_constant()
     {
-        // ivec2 step at 0 and int scale at 8.
-        Assert.Equal(12, Load("ao_blur.frag").ConstantsSize);
+        // ivec2 step at 0, int scale at 8 and int normals at 12.
+        Assert.Equal(16, Load("ao_blur.frag").ConstantsSize);
         Assert.Equal(0, Load("tonemap.frag").ConstantsSize);
     }
 
