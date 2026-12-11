@@ -39,6 +39,13 @@ public readonly record struct ParticleSprite(TextureRef Texture)
 
     /// <summary>Draws the particle over whatever solid is in front of it, such as a mark above a character's head.</summary>
     public bool OnTop { get; init; }
+
+    /// <summary>
+    /// Draws the particle after all glass and the other particles, where it would be sorted with them by distance.
+    /// For particles on a large pane, such as glints on water, which would otherwise be covered by the pane wherever
+    /// they are further away than its middle.
+    /// </summary>
+    public bool OverGlass { get; init; }
 }
 
 public static class ParticleSprites
@@ -75,7 +82,8 @@ public static class ParticleSprites
         particle.SpriteIndex = checked(sprite.Texture.Index + 1);
         particle.SpriteGeneration = sprite.Texture.Generation;
         particle.SpriteFlags = (sprite.Unlit ? Particle.Unlit : 0) | (sprite.Additive ? Particle.Additive : 0)
-            | (sprite.Flat ? Particle.Flat : 0) | (sprite.Sharp ? Particle.Sharp : 0) | (sprite.OnTop ? Particle.OnTop : 0);
+            | (sprite.Flat ? Particle.Flat : 0) | (sprite.Sharp ? Particle.Sharp : 0) | (sprite.OnTop ? Particle.OnTop : 0)
+            | (sprite.OverGlass ? Particle.OverGlass : 0);
         particle.SpriteUv = sprite.Flipbook is { } book ? Uv(book, Frame(book, age, lifetime, roll)) : new Vector4(0f, 0f, 1f, 1f);
     }
 

@@ -63,7 +63,8 @@ internal readonly record struct TransparentStep(TransparentStepKind Kind, int Fi
 /// Puts glass and particles in one order, furthest first, so each blends over what's
 /// behind it. Glass sees the scene through a copy of the picture, so the copy is made
 /// again before a pane that something drawn since the last copy overlaps. A frame makes
-/// at most <see cref="MaxCopies"/>; glass after that blends without bending.
+/// at most <see cref="MaxCopies"/>; glass after that blends without bending. Particles drawn
+/// <see cref="Particle.OverGlass"/> come after all the glass.
 /// </summary>
 internal static class TransparentPlan
 {
@@ -153,7 +154,9 @@ internal static class TransparentPlan
     /// <summary>How far a point is from the eye along the view, as particles are sorted.</summary>
     public static float Depth(Vector3 point, Vector3 eye, Vector3 forward) => Vector3.Dot(point - eye, forward);
 
-    private static float Depth(in Particle particle, Vector3 eye, Vector3 forward) => Depth(particle.Position, eye, forward);
+    // Over-glass particles come last in the sorted list and count as nearer than any glass.
+    private static float Depth(in Particle particle, Vector3 eye, Vector3 forward) =>
+        ParticleOrder.IsOverGlass(particle) ? float.NegativeInfinity : Depth(particle.Position, eye, forward);
 
     private static ScreenRect Bounds(ReadOnlySpan<Particle> particles, in Matrix4x4 viewProjection)
     {

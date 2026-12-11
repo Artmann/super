@@ -382,7 +382,7 @@ public class ParticleTests
     }
 
     [Fact]
-    public void A_sprite_that_lies_flat_is_sharp_or_drawn_on_top_says_so_to_the_renderer()
+    public void A_sprite_that_lies_flat_is_sharp_or_drawn_on_top_or_over_glass_says_so_to_the_renderer()
     {
         static int Flags(ParticleSprite sprite) => Assert.Single(Draw(Single.Sprite(sprite), 1f)).SpriteFlags;
         var plain = new ParticleSprite(new TextureRef(3));
@@ -392,7 +392,8 @@ public class ParticleTests
         Assert.Equal(Particle.Sharp, Flags(plain with { Sharp = true }));
         Assert.Equal(Particle.OnTop, Flags(plain with { OnTop = true }));
         Assert.Equal(Particle.Unlit | Particle.OnTop, Flags(plain with { Unlit = true, OnTop = true }));
-        Assert.Equal((4, 8, 16), (Particle.Flat, Particle.Sharp, Particle.OnTop));
+        Assert.Equal(Particle.OverGlass, Flags(plain with { OverGlass = true }));
+        Assert.Equal((4, 8, 16, 32), (Particle.Flat, Particle.Sharp, Particle.OnTop, Particle.OverGlass));
     }
 
     [Fact]
@@ -500,6 +501,25 @@ public class ParticleTests
 
         Near(Vector3.Zero, born.Position);
         Assert.True(later.Position.Length() > 0.01f, $"{later.Position} hasn't moved.");
+    }
+
+    [Fact]
+    public void Wobble_on_some_axes_leaves_the_others_still()
+    {
+        var emitter = Single.Wobble(new Vector3(1f, 0f, 0.5f), 1f);
+
+        var later = Assert.Single(Draw(emitter, 0.3f));
+
+        Assert.Equal(0f, later.Position.Y);
+        Assert.True(MathF.Abs(later.Position.X) > 0.001f && MathF.Abs(later.Position.Z) > 0.001f, $"{later.Position} hasn't swayed on x and z.");
+    }
+
+    [Fact]
+    public void Wobble_cannot_be_negative_on_an_axis()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => Single.Wobble(new Vector3(1f, -0.1f, 0f)));
+
+        Assert.Contains("A wobble can't be negative on any axis.", error.Message);
     }
 
     [Fact]
@@ -859,6 +879,18 @@ public class ParticleTests
         ParticleOrder.SortBackToFront(particles, (Vector3.Zero, -Vector3.UnitZ), new float[3], new int[3], sorted);
 
         Assert.Equal([-5f, -3f, -1f], sorted.Select(p => p.Position.Z));
+    }
+
+    [Fact]
+    public void Particles_over_glass_are_sorted_after_the_rest_furthest_first()
+    {
+        Particle At(float z, int flags = 0) => new() { Position = new Vector3(0f, 0f, z), SpriteFlags = flags };
+        Particle[] particles = [At(-2f, Particle.OverGlass), At(-1f), At(-6f, Particle.OverGlass), At(-5f)];
+        var sorted = new Particle[4];
+
+        ParticleOrder.SortBackToFront(particles, (Vector3.Zero, -Vector3.UnitZ), new float[4], new int[4], sorted);
+
+        Assert.Equal([-5f, -1f, -6f, -2f], sorted.Select(p => p.Position.Z));
     }
 
     [Fact]

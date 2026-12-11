@@ -2392,6 +2392,7 @@ var marble = new Surface { Color = new Vector3(0.95f), Roughness = 0.02f, Opacit
 A cooked model's material is glass with `"transparent": true` and an `opacity` in its [material rule](#models), and it bends with `"ior": 1.5`.
 
 Glass and particles are drawn together, furthest first, so dust in front of a pane covers it and a pane in front of dust covers that.
+A particle sprite made `OverGlass` is drawn after all glass instead; see [textured particles](views.md#textured-particles).
 Glass casts a lighter shadow, by how much light it lets through.
 It reflects [reflection probes](#reflections) where they cover it and the sky elsewhere, but not what's on screen.
 The `Glass` example shows each kind, and `--flat` draws glass without bending or frosting.

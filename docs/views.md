@@ -328,7 +328,7 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | | `Gravity(down, spread)` | The same with one number, straight down: `Gravity(9.8f)` falls as things do on Earth |
 | | `Wind(velocity)` | Moving air. It needs drag to catch them; the more drag, the sooner they go with it |
 | Ground | `Bounce(floor, bounce, friction)` | A level floor that many metres above where the emitter is drawn, which falling particles bounce off. See [Bouncing](#bouncing) |
-| Motion | `Wobble(metres, perSecond)` | A smooth wandering sway, like eddies in the air |
+| Motion | `Wobble(metres, perSecond)` | A smooth wandering sway, like eddies in the air. Give metres as a `Vector3` for a sway of its own on each world axis, or none on one |
 | | `Swirl(turnsPerSecond)` | Turns them round the upright axis through the middle, like a dust devil |
 | Look | `Size(start, end, easing, spread)` | Width in metres over the life. The default `Easing.Out` grows fast, then slowly |
 | | `Color(color)`, `Color(start, end)` | Linear colour like a model's, lit by the sun, the sky and point and spot lights |
@@ -418,14 +418,15 @@ var sparks = new ParticleEmitter(24, 0.6f)
 
 A sprite is lit and blended like a puff unless you make it `Unlit` or `Additive`.
 
-A sprite faces the camera and melts into the surface behind it, as a puff does.
-Three options change that:
+A sprite faces the camera, melts into the surface behind it and sorts with glass by distance, as a puff does.
+Four options change that:
 
 | Option | What it does |
 | --- | --- |
 | `Flat` | Lies flat, facing up, with the texture's top towards -z, such as a ripple on water or a glint on a floor. It's hidden only by what is clearly in front of it. It turns with the transform the emitter is drawn with, so drawn tilted it lies on a slope or a wall. It can't be seen from behind |
 | `Sharp` | Stays whole right up to a surface, where it would thin out over half its width. For small, crisp sprites near the ground, such as a splash |
 | `OnTop` | Draws over whatever solid is in front of it, such as a mark above a character's head. Glass and other particles still sort with it by distance |
+| `OverGlass` | Draws after all glass and the other particles, so glass never covers it, such as glints on a lake. Glass sorts by its middle, so on a pane bigger than they are, sprites further away than its middle would be drawn under it |
 In the browser, particles draw as puffs, without their texture.
 
 ### Particles that loop
@@ -466,6 +467,7 @@ Spawn it through the [scene](ecs.md#scenes) and it's cleared with the scene too.
 Particles are lit by the sun, the sky and point and spot lights, shaded by the sun's shadows, sit in the fog and melt softly into anything they touch.
 A glowing particle doesn't light what's round it, so put a `PointLight` entity at a fire for that.
 Particles are sorted with [glass](rendering.md#glass), so a puff in front of a pane covers it and one behind is seen through it.
+`OverGlass` sprites are drawn after all of it.
 `Graphics.Surfaces.Particles` turns them off; see [graphics settings](rendering.md#graphics-settings).
 The `Dust` example drops trees in a clearing.
 

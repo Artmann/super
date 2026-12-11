@@ -25,7 +25,8 @@ internal sealed class ParticleOrder
     /// <summary>
     /// Writes particles into a buffer furthest from the camera first, so each blends over
     /// the ones behind it. Distance is measured along the view, which suits both kinds of
-    /// camera. Keys and order are scratch space at least as long as the particles.
+    /// camera. Those drawn <see cref="Particle.OverGlass"/> come after the rest, furthest first
+    /// among themselves. Keys and order are scratch space at least as long as the particles.
     /// </summary>
     internal static void SortBackToFront(
         ReadOnlySpan<Particle> particles, (Vector3 Camera, Vector3 Forward) view, Span<float> keys, Span<int> order, Span<Particle> into)
@@ -42,9 +43,23 @@ internal sealed class ParticleOrder
         }
 
         sortKeys.Sort(sortOrder);
+        int at = 0;
         for (int i = 0; i < count; i++)
         {
-            into[i] = particles[sortOrder[i]];
+            if (!IsOverGlass(particles[sortOrder[i]]))
+            {
+                into[at++] = particles[sortOrder[i]];
+            }
+        }
+
+        for (int i = 0; at < count; i++)
+        {
+            if (IsOverGlass(particles[sortOrder[i]]))
+            {
+                into[at++] = particles[sortOrder[i]];
+            }
         }
     }
+
+    internal static bool IsOverGlass(in Particle particle) => (particle.SpriteFlags & Particle.OverGlass) != 0;
 }

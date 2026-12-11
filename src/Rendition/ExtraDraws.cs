@@ -86,7 +86,13 @@ public struct Particle
     /// <summary>Drawn over whatever solid is in front of it.</summary>
     public const int OnTop = 16;
 
-    /// <summary>Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/> and <see cref="OnTop"/>.</summary>
+    /// <summary>Drawn after all glass and the other particles, so glass never covers it.</summary>
+    public const int OverGlass = 32;
+
+    /// <summary>
+    /// Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/>, <see cref="OnTop"/>
+    /// and <see cref="OverGlass"/>.
+    /// </summary>
     public int SpriteFlags;
 
     /// <summary>Generation supplied by the engine when a content handle is still unresolved.</summary>

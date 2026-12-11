@@ -15,6 +15,7 @@ The reflection stays at full strength however clear the glass is, and only the g
 
 `TransparentPass` draws glass and particles in one render pass, in the order `TransparentPlan` gives.
 Glass is sorted furthest first by the middle of its bounds along the view, with runs of the already sorted particles between.
+`OverGlass` particles are sorted after the rest and count as nearer than any glass, so they come in one run after it all.
 Particles do their own depth test in their shader, so their pipeline keeps the depth attachment format but always passes the test (`CompareFunction.Always`, without writes).
 Depth stays in `DepthReadOnlyOptimal` through each pass, both attached and sampled.
 Between passes the GPU layer leaves it ready to sample, so later passes read it like any other texture.
@@ -135,10 +136,10 @@ So a decal shows in no reflection probe and doesn't tint the bounced light.
 A `Particle` is a plain struct the renderer draws as a camera-facing square.
 It holds a middle, a width, a linear colour and opacity, a turn, a variant that picks its lumpy outline, and a glow (its own light as a share of its colour).
 It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteUv`, `SpriteFlags` and `SpriteGeneration`), a `Stretch` along its velocity, and a `Facing` for one that lies flat.
-`SpriteFlags` are `Particle.Unlit`, `Additive`, `Flat`, `Sharp` and `OnTop`, and both particle shaders test the same bits.
+`SpriteFlags` are `Particle.Unlit`, `Additive`, `Flat`, `Sharp`, `OnTop` and `OverGlass`, and both particle shaders test the same bits. Only the sort reads `OverGlass`.
 
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
-`ParticlePass` sorts them furthest first along the view direction on the CPU, into the frame's own vertex buffer in `FrameBuffers`.
+`ParticlePass` sorts them furthest first along the view direction on the CPU, `OverGlass` ones after the rest, into the frame's own vertex buffer in `FrameBuffers`.
 Its scratch arrays are made once, so nothing allocates.
 Each particle is one instance of a six-vertex square.
 With `RenderEffects.Particles` off, `Upload` gets an empty span, so none is drawn.
