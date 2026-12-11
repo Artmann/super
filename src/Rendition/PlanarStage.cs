@@ -155,7 +155,11 @@ internal sealed class PlanarStage : IDisposable
         // A draw near swapping to a finer version is drawn twice, cross-fading.
         ReusedArrays.Grow(ref _draws, draws.Length * 2);
 
-        _drawn = picker.SelectMirror(capture.View, view.Projection, (int)_targets.Extent.Height, draws, _draws);
+        // A region culls what lies outside it as well as leaving its pixels undrawn.
+        var mirror = capture.Plane.Region is { } region
+            ? capture.View with { ViewProjection = capture.View.ViewProjection * region.Mirrored.Crop() }
+            : capture.View;
+        _drawn = picker.SelectMirror(mirror, view.Projection, (int)_targets.Extent.Height, draws, _draws);
         if (_sourceTargets)
         {
             _drawn = picker.KeepReflectionSources(_draws.AsSpan(0, _drawn));
@@ -175,12 +179,15 @@ internal sealed class PlanarStage : IDisposable
     /// </summary>
     public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances)
     {
-        if (_mirror is not { Refresh: true })
+        // A redraw with nothing to draw leaves a picture that is already empty as it is.
+        if (_mirror is not { Refresh: true } || (_drawn == 0 && _targets.Empty))
         {
             return;
         }
 
-        _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets);
+        _targets.Empty = _drawn == 0;
+        _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets,
+            _mirror.Value.Plane.Region);
         _targets.Finish(list);
     }
 

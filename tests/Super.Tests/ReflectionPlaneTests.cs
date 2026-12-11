@@ -101,6 +101,38 @@ public class ReflectionPlaneTests
     }
 
     [Fact]
+    public void A_reflection_source_capture_reaches_the_view_with_its_region()
+    {
+        var view = new View();
+        view.Begin(0f);
+
+        view.Surroundings.CaptureReflectionSources(-0.5f, 96, region: new PlanarRegion(0.25f, 0.5f, 0.5f, 0.25f));
+
+        Assert.Equal(new PlanarRegion(0.25f, 0.5f, 0.5f, 0.25f), view.Surroundings.ReflectionPlaneSettings?.Region);
+    }
+
+    [Theory]
+    [InlineData(0f, 0f, 0f, 0.5f)]
+    [InlineData(0f, 0f, 0.5f, 0f)]
+    [InlineData(-0.1f, 0f, 0.5f, 0.5f)]
+    [InlineData(0.75f, 0f, 0.5f, 0.5f)]
+    [InlineData(0f, 0.6f, 0.5f, 0.5f)]
+    [InlineData(float.NaN, 0f, 0.5f, 0.5f)]
+    public void A_reflection_source_capture_refuses_a_region_off_the_screen_or_without_a_size(
+        float x, float y, float width, float height)
+    {
+        var view = new View();
+        view.Begin(0f);
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => view.Surroundings.CaptureReflectionSources(0f, 96, region: new PlanarRegion(x, y, width, height)));
+
+        Assert.StartsWith("The region must lie inside the screen, in fractions from 0 to 1, and have a size.", error.Message);
+        Assert.Equal("region", error.ParamName);
+        Assert.Null(view.Surroundings.ReflectionPlaneSettings);
+    }
+
+    [Fact]
     public void A_reflection_source_capture_refuses_a_height_that_is_not_a_finite_number()
     {
         var view = new View();
