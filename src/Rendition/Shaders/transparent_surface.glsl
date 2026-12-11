@@ -12,7 +12,7 @@ layout(location = 10) flat in float inFade;
 layout(set = 2, binding = 1) uniform samplerCube irradianceTexture;
 layout(set = 2, binding = 2) uniform sampler2D sceneColor;
 layout(set = 2, binding = 3) uniform sampler2D sceneDepth;
-layout(set = 2, binding = 6) uniform sampler2D reflectionSourceTexture;
+layout(set = 2, binding = 6) uniform sampler2D sceneNormalTexture;
 layout(set = 2, binding = 7) uniform sampler2D planarReflectionTexture;
 layout(location = 0) out vec4 outColor;
 
@@ -36,9 +36,10 @@ vec4 transparentSceneColor(vec2 uv) {
     return textureLod(sceneColor, uv, 0.0);
 }
 
-// Whether the opaque surface at this scene pixel may appear in a custom reflection.
+// Whether the opaque surface at this scene pixel may appear in a custom reflection: 1 or 0, from the mark on the
+// normal target's alpha (markReflectionSource).
 float transparentReflectionSource(vec2 uv) {
-    return texture(reflectionSourceTexture, uv).r;
+    return reflectionSourceOf(texture(sceneNormalTexture, uv).a) ? 1.0 : 0.0;
 }
 // Reversed depth at this pixel. Zero represents the background.
 float transparentSceneDepth() {

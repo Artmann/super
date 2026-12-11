@@ -13,7 +13,7 @@ internal sealed class GBufferPass : IDisposable
     internal static readonly GpuFormat[] ColorFormats =
     [
         GBuffer.BaseColorFormat, GBuffer.NormalFormat, GBuffer.EmissiveFormat, GBuffer.MotionFormat,
-        GBuffer.BakedFormat, GBuffer.MaskFormat, GBuffer.ReflectionSourceFormat,
+        GBuffer.BakedFormat, GBuffer.MaskFormat,
     ];
 
     private static readonly ColorTargetState[] Targets = [.. ColorFormats.Select(format => new ColorTargetState(format))];

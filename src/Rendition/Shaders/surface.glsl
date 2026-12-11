@@ -31,7 +31,6 @@ layout(location = 4) out vec4 outBaked;
 // The baked shadow mask, 1 where nothing is masked. On a pixel that isn't lightmapped the lighting reads red, green and
 // blue as the daylight it takes (takeDaylight, takeSunlight), so anything written there by hand has to leave them 1.
 layout(location = 5) out vec4 outShadowMask;
-layout(location = 6) out float outReflectionSource;
 
 // False in the pipeline for materials without holes (PipelineDescription.Solid), which then never discard, so the GPU
 // can reject a hidden pixel by depth before shading it. A shader that may discard has to be shaded first.
@@ -207,14 +206,17 @@ float surfaceOcclusion = 1.0;
 
 // What to write in the normal target's alpha: WATER_SIDE for the front of puddle water, the occlusion for the rest.
 // Water lies open over the hollows, so it has none. A material that takes no occlusion from the screen writes its own
-// from OPEN_SIDE up, which tells the lighting so.
+// from OPEN_SIDE up, which tells the lighting so. A reflection source marks it (markReflectionSource).
 float waterSide(uint flags) {
+    float side;
     if (puddleWater >= 0.5) {
-        return WATER_SIDE;
+        side = WATER_SIDE;
+    } else {
+        float occlusion = clamp(surfaceOcclusion, 0.0, 1.0);
+        side = (flags & MATERIAL_NO_OCCLUSION) != 0u ? OPEN_SIDE + OPEN_SPAN * occlusion : occlusion;
     }
 
-    float occlusion = clamp(surfaceOcclusion, 0.0, 1.0);
-    return (flags & MATERIAL_NO_OCCLUSION) != 0u ? OPEN_SIDE + OPEN_SPAN * occlusion : occlusion;
+    return (flags & MATERIAL_REFLECTION_SOURCE) != 0u ? markReflectionSource(side) : side;
 }
 
 // Whether this pixel's material gets wet and the frame has puddles to wet it.
@@ -645,7 +647,6 @@ void writeBaked(vec3 normal) {
 // whatever the material.
 // Every surface also writes its motion: in scene pixels, from where it is now back to where it was, as Motion.Pack does.
 void writeSurface(Surface surface) {
-    outReflectionSource = 0.0;
     // A copy fading out with distance, or cross-fading into a finer version of itself, keeps only its
     // share of the pixels. Fading copies are drawn with the cut-out pipelines, so CUT_OUTS is on.
     if (CUT_OUTS && !fadeKeeps(inFade, frameNoise())) {
@@ -667,8 +668,6 @@ void writeSurface(Surface surface) {
         outShadowMask = vec4(1.0); // a ghost takes all of the daylight
         return;
     }
-
-    outReflectionSource = (material.flags & MATERIAL_REFLECTION_SOURCE) != 0u ? 1.0 : 0.0;
 
     bool foliage = (material.flags & MATERIAL_FOLIAGE) != 0u;
     if (isOff(OFF_EMISSIVE)) {

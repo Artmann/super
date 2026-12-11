@@ -89,7 +89,7 @@ internal sealed class BlendStage
     /// </summary>
     public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment, ViewId planarReflection)
     {
-        Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest), targets.ReflectionSource.Id, planarReflection);
+        Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest), targets.Normal.Id, planarReflection);
         _particlePass.WriteTargets(
         [
             new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),

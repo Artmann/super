@@ -18,7 +18,6 @@ internal sealed class GBuffer : IDisposable
     public const GpuFormat MotionFormat = GpuFormat.Rg16Float;
     public const GpuFormat BakedFormat = GpuFormat.Rgba16Float;
     public const GpuFormat MaskFormat = GpuFormat.Rgba8Unorm;
-    public const GpuFormat ReflectionSourceFormat = GpuFormat.R8Unorm;
 
     /// <summary>Mip levels of <see cref="SceneColor"/>, each half the last, for frosted glass to blur by.</summary>
     public const uint SceneColorMips = 7;
@@ -53,9 +52,6 @@ internal sealed class GBuffer : IDisposable
     /// Cleared to 1: fully lit, and all of the daylight.
     /// </summary>
     public readonly RenderTarget Mask;
-
-    /// <summary>1 where the visible opaque surface opts into custom screen-space reflections, 0 elsewhere.</summary>
-    public readonly RenderTarget ReflectionSource;
 
     public readonly RenderTarget Depth;
     public readonly RenderTarget Hdr;
@@ -101,7 +97,6 @@ internal sealed class GBuffer : IDisposable
         Motion = Color(MotionFormat, TextureUsage.RenderTarget);
         Baked = Color(BakedFormat, TextureUsage.RenderTarget);
         Mask = Color(MaskFormat, TextureUsage.RenderTarget);
-        ReflectionSource = Color(ReflectionSourceFormat, TextureUsage.RenderTarget | TextureUsage.Sampled);
         Depth = new RenderTarget(device, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
@@ -127,7 +122,6 @@ internal sealed class GBuffer : IDisposable
         Motion.Dispose();
         Baked.Dispose();
         Mask.Dispose();
-        ReflectionSource.Dispose();
         Depth.Dispose();
         Hdr.Dispose();
         Scatter.Dispose();

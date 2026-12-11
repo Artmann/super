@@ -383,10 +383,10 @@ Alpha is 1.
 Target 5 gets the mask page, or 1.
 A copy without a lightmap, and a ghost, writes 0 and a mask of 1.
 
-Target 6 stores the reflection-source mask in `R8Unorm`.
-The pass clears it to 0.
-Opaque shaders write 1 for visible geometry that opts in through `MATERIAL_REFLECTION_SOURCE`, and 0 otherwise.
-Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
+The reflection-source mark has no target of its own: an opaque surface that opts in through `MATERIAL_REFLECTION_SOURCE`
+writes target 1's alpha negated and less 1 (`markReflectionSource` in `common.glsl`), so the sign is the mark and
+`sideOf` gives the side back. The pass clears the alpha to 0, unmarked.
+Custom transparent shaders read target 1 at set 2 binding 6 through `transparentReflectionSource`.
 They read the [reflection-source capture](lighting.md#the-reflection-source-capture) at binding 7 through `transparentPlanarReflection`.
 A material with `MaterialFlags.NoSceneColorCopy` is drawn without a copy of the scene behind it.
 

@@ -169,7 +169,7 @@ public class WebShaderLayoutTests
     [Fact]
     public void A_fragment_shader_counts_the_colour_targets_it_writes()
     {
-        Assert.Equal(7, Load("gbuffer.frag").ColourTargets);
+        Assert.Equal(6, Load("gbuffer.frag").ColourTargets);
         Assert.Equal(1, Load("tonemap.frag").ColourTargets);
         Assert.Equal(0, Load("fullscreen.vert").ColourTargets);
     }

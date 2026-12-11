@@ -796,8 +796,8 @@ The reflection is only about a quarter of the light from a standing eye (nDotV n
 
 The G-buffer gets the wet surface, so screen-space reflections, the reflection probes and the sky give the water its mirror with no extra pass.
 The depth buffer holds the ground under the water, though, and a reflection traced from there runs into the sides of its own hollow and comes back as dark wet mud.
-So a pixel that is at least half water sets `puddleWater`, and `writeSurface` writes `WATER_SIDE` (2) in RT1's w, where 1 or -1 says which side faces the camera.
-The lighting pass reads w above 1.5 as water.
+So a pixel that is at least half water sets `puddleWater`, and `writeSurface` writes `WATER_SIDE` (2) in RT1's w.
+The lighting pass reads a side (`sideOf` of w) above 1.5 as water.
 It moves the pixel's position up its view ray to the level (`onWaterSurface`, which unprojects a second, nearer point at the same uv so it works under any projection).
 It also takes the screen-space occlusion and bent normal as open, since the occlusion pass also saw only the hollow.
 Shadows, lights, the trace, the probe's parallax and fog then all work from the water's surface.

@@ -129,7 +129,7 @@ G-buffer layout:
 | Target | Format | Contents |
 | --- | --- | --- |
 | 0 | `R8G8B8A8_SRGB` | base colour, metallic |
-| 1 | `R16G16B16A16_SFLOAT` | octahedral normal (xy), roughness, the material's occlusion (or `WATER_SIDE` for puddle water); see [Occlusion maps](surfaces.md#occlusion-maps) |
+| 1 | `R16G16B16A16_SFLOAT` | octahedral normal (xy), roughness, the material's occlusion (or `WATER_SIDE` for puddle water), negated and less 1 for a reflection source (`markReflectionSource`); see [Occlusion maps](surfaces.md#occlusion-maps) |
 | 2 | `R16G16B16A16_SFLOAT` | emissive colour, clearcoat (or minus the translucency, for foliage, or 2 plus the material index, for subsurface) |
 | 3 | `R16G16_SFLOAT` | motion since last frame, in scene pixels; see "Motion vectors" |
 | 4 | `R16G16B16A16_SFLOAT` | baked diffuse light over pi, turned by the normal, and in alpha how much the lightmap counts: 1 for a lightmapped pixel, less in a chunk's edge band; cleared to 0. With alpha 0, rgb is how far from the pixel the surface asks to be lit, in world metres (`lightSurfaceAt`), 0 for where it is. See [Drawing a bake](bakes.md#drawing-a-bake) and "Edge bands" |

@@ -32,7 +32,7 @@ internal sealed class TransparentPass : IDisposable
 {
     // What glass reads in its group 2, one to a binding from 0, as transparent.frag names them.
     private static readonly string[] EnvironmentNames =
-        ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture", "reflectionSourceTexture", "planarReflectionTexture"];
+        ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture", "sceneNormalTexture", "planarReflectionTexture"];
 
     private readonly GpuDevice _gpu;
     private readonly ResourceTable _resources;
@@ -107,11 +107,11 @@ internal sealed class TransparentPass : IDisposable
     /// Points glass at the copy of the scene, read through <paramref name="sceneColor"/>'s mips, and at depth, which it
     /// reads nearest while depth is also attached for testing. Call again after a resize, while the GPU is idle.
     /// </summary>
-    public void WriteTargets(ViewId sceneColor, (ViewId View, SamplerId Nearest) depth, ViewId reflectionSource, ViewId planarReflection)
+    public void WriteTargets(ViewId sceneColor, (ViewId View, SamplerId Nearest) depth, ViewId sceneNormal, ViewId planarReflection)
     {
         _images[2] = (EnvironmentNames[2], sceneColor);
         _images[3] = new GroupImage(EnvironmentNames[3], depth.View, depth.Nearest, GroupImageUse.Depth);
-        _images[6] = new GroupImage(EnvironmentNames[6], reflectionSource, depth.Nearest);
+        _images[6] = new GroupImage(EnvironmentNames[6], sceneNormal, depth.Nearest);
         _images[7] = new GroupImage(EnvironmentNames[7], planarReflection, depth.Nearest);
         _environment.Make(_environmentLayout, _images);
     }

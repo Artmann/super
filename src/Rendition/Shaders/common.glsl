@@ -144,6 +144,20 @@ bool openSide(float side) {
     return side > 0.5 * (1.0 + OPEN_SIDE) && side < 0.5 * (1.0 + WATER_SIDE);
 }
 
+// A surface that may show in a custom reflection (MATERIAL_REFLECTION_SOURCE) writes its side negated and less 1, so the
+// alpha's sign carries the mark and the side keeps its precision. sideOf takes the mark back off.
+float markReflectionSource(float side) {
+    return -1.0 - side;
+}
+
+float sideOf(float alpha) {
+    return alpha < 0.0 ? -1.0 - alpha : alpha;
+}
+
+bool reflectionSourceOf(float alpha) {
+    return alpha < 0.0;
+}
+
 // The surface's own occlusion from the normal target's alpha, 1 for water.
 float sideOcclusion(float side) {
     return openSide(side) ? clamp((side - OPEN_SIDE) / OPEN_SPAN, 0.0, 1.0) : min(side, 1.0);

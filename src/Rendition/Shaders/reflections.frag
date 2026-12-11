@@ -127,7 +127,7 @@ void main() {
     vec4 clip = vec4(centre / vec2(size) * 2.0 - 1.0, depth, 1.0);
     vec4 world = frame.inverseViewProjection * clip;
     vec3 position = world.xyz / world.w;
-    if (normalRoughnessAo.w > 0.5 * (1.0 + WATER_SIDE)) {
+    if (sideOf(normalRoughnessAo.w) > 0.5 * (1.0 + WATER_SIDE)) {
         position = onWaterSurface(clip, position);
     }
 
