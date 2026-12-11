@@ -396,7 +396,7 @@
       <_SuperCookOldCopy Include="$(_SuperCookCopies)*\.used" Exclude="$(_SuperCookCopy).used" />
       <!-- The age is worked out on each item, as a condition over the items would also be read with none. -->
       <_SuperCookOldCopy>
-        <Days>$([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('%(ModifiedTime)'))).TotalDays)</Days>
+        <Days>$([System.Math]::Floor($([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('%(ModifiedTime)'))).TotalDays)))</Days>
       </_SuperCookOldCopy>
       <_SuperCookOldCopy Remove="@(_SuperCookOldCopy)" Condition="'%(_SuperCookOldCopy.Days)' != '' and '%(_SuperCookOldCopy.Days)' &lt; '7'" />
     </ItemGroup>
