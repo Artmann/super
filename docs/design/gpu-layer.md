@@ -915,6 +915,13 @@ block's arena has handed out and the allocations of their own, and `ReservedByte
 every block whole, for the stats panel's GPU memory. Both walk the pools, which number a
 handful, so they are read once a frame at most.
 
+Where the device has `VK_EXT_memory_priority` and `VK_EXT_pageable_device_local_memory`, every allocation carries a priority.
+Images drawn to or written by compute, render targets, get 1, and everything else Vulkan's default of 0.5, each in pools of their own.
+When other programs crowd the GPU's memory, the system moves what a program holds past its budget out to system memory, and without priorities that is whatever was made last, often a render target a pass then writes over the bus every frame.
+With them the driver moves textures and buffers out first.
+Where the device has `VK_EXT_memory_budget`, `DeviceBudget` reads the largest device-local heap's use, budget and size for the stats panel and `--profile`.
+The driver's use counts only what is still in the GPU's memory, so a budget well below the heap's size is the sign that memory has moved out, not use above the budget.
+
 Where `VulkanContext.CanTrace` is true, every device memory allocation, block or dedicated,
 carries `MemoryAllocateFlagsInfo` with `DeviceAddressBit`, so any buffer made later can have a
 device address. A `GpuBuffer` made with `ShaderDeviceAddressBit` reads its address once after

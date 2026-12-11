@@ -18,9 +18,14 @@ namespace Rendition.Vulkan;
 /// <param name="ExclusiveFullscreen">
 /// Whether the device was made with VK_EXT_full_screen_exclusive, so a swapchain can take its monitor or never have it.
 /// </param>
+/// <param name="MemoryPriority">
+/// Whether the device was made with VK_EXT_memory_priority and VK_EXT_pageable_device_local_memory, so when GPU memory runs
+/// short the driver moves the memory with the lowest priority out to system memory first, and can move it back.
+/// </param>
+/// <param name="MemoryBudget">Whether the device was made with VK_EXT_memory_budget, so it can say how much GPU memory it may use.</param>
 internal sealed record DeviceAbilities(
     bool StorageImageExtendedFormats, bool Multiview, bool PipelineStatistics, bool ConservativeRasterization, string? NoTraceReason,
-    bool ExclusiveFullscreen = false)
+    bool ExclusiveFullscreen = false, bool MemoryPriority = false, bool MemoryBudget = false)
 {
     /// <summary>Whether the device was made with ray queries on: the three extensions and the features they need.</summary>
     public bool CanTrace => NoTraceReason is null;
@@ -34,6 +39,10 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
 {
     private const string MemoryRequirements2Extension = "VK_KHR_get_memory_requirements2";
     private const string ConservativeRasterizationExtension = "VK_EXT_conservative_rasterization";
+    private const string MemoryBudgetExtension = "VK_EXT_memory_budget";
+
+    // Priorities only steer where memory goes when it's made; the pageable extension lets the driver move it later too.
+    private static readonly string[] MemoryPriorityExtensions = ["VK_EXT_memory_priority", "VK_EXT_pageable_device_local_memory"];
 
     // What raises a queue's priority: the KHR extension, or the EXT one it came from on older drivers.
     private static readonly string[] GlobalPriorityExtensions = ["VK_KHR_global_priority", "VK_EXT_global_priority"];
@@ -50,6 +59,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         public bool AccelerationStructure;
         public bool RayQuery;
         public uint MaxMultiviewViews;
+        public bool MemoryPriority;
     }
 
     /// <summary>
@@ -88,19 +98,8 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         out DeviceAbilities abilities)
     {
         var supported = Query();
-        abilities = new DeviceAbilities(
-            ExclusiveFullscreen: surfaceCapabilities2 && _available.Contains(Vulkan.ExclusiveFullscreen.DeviceExtension),
-            StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
-            Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
-            PipelineStatistics: supported.Core.PipelineStatisticsQuery,
-            ConservativeRasterization: _available.Contains(ConservativeRasterizationExtension),
-            // Ray queries let a shader ask what a ray hits. Without all of them the device is made exactly as before,
-            // and nothing that asks CanTrace traces.
-            NoTraceReason: RayTracingSupport.Missing(
-                _available, supported.Vulkan12.BufferDeviceAddress, supported.AccelerationStructure,
-                supported.RayQuery, disable.RayTracing));
-
-        var features = Core(supported.Core, abilities);
+        abilities = Abilities(supported, disable, surfaceCapabilities2);
+        var core = Core(supported.Core, abilities);
         var features11 = Vulkan11(supported.Vulkan11, abilities);
         var features12 = Vulkan12(supported.Vulkan12, abilities);
         var features13 = Vulkan13(supported.Vulkan13);
@@ -118,11 +117,39 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
             features11.PNext = &accelerationStructure;
         }
 
+        var pageable = new PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT
+        {
+            SType = StructureType.PhysicalDevicePageableDeviceLocalMemoryFeaturesExt,
+            PNext = &features13,
+            PageableDeviceLocalMemory = true,
+        };
+        var memoryPriority = new PhysicalDeviceMemoryPriorityFeaturesEXT
+        {
+            SType = StructureType.PhysicalDeviceMemoryPriorityFeaturesExt,
+            PNext = &pageable,
+            MemoryPriority = true,
+        };
+        void* features = abilities.MemoryPriority ? &memoryPriority : &features13;
+
         var extensions = Extensions(abilities);
-        var portability = new PhysicalDevicePortabilitySubsetFeaturesKHR { SType = StructureType.PhysicalDevicePortabilitySubsetFeaturesKhr, PNext = &features13 };
+        var portability = new PhysicalDevicePortabilitySubsetFeaturesKHR { SType = StructureType.PhysicalDevicePortabilitySubsetFeaturesKhr, PNext = features };
         bool portable = Portability.TurnOn(api, physical, _available, extensions, ref portability);
-        return Create(queueFamily, extensions, portable ? &portability : &features13, &features, priority);
+        return Create(queueFamily, extensions, portable ? &portability : features, &core, priority);
     }
+
+    private DeviceAbilities Abilities(in Supported supported, (bool RayTracing, bool Multiview) disable, bool surfaceCapabilities2) => new(
+            ExclusiveFullscreen: surfaceCapabilities2 && _available.Contains(Vulkan.ExclusiveFullscreen.DeviceExtension),
+            MemoryPriority: supported.MemoryPriority,
+            MemoryBudget: _available.Contains(MemoryBudgetExtension),
+            StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
+            Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
+            PipelineStatistics: supported.Core.PipelineStatisticsQuery,
+            ConservativeRasterization: _available.Contains(ConservativeRasterizationExtension),
+            // Ray queries let a shader ask what a ray hits. Without all of them the device is made exactly as before,
+            // and nothing that asks CanTrace traces.
+            NoTraceReason: RayTracingSupport.Missing(
+                _available, supported.Vulkan12.BufferDeviceAddress, supported.AccelerationStructure,
+                supported.RayQuery, disable.RayTracing));
 
     // A driver may keep a raised priority for processes with the right to it, and then refuses the device. It's made
     // again at normal priority, as it would be on a driver without the extension.
@@ -183,7 +210,23 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
             AccelerationStructure = accelerationStructure.AccelerationStructure,
             RayQuery = rayQuery.RayQuery,
             MaxMultiviewViews = multiviewProperties.MaxMultiviewViewCount,
+            MemoryPriority = SupportsMemoryPriority(),
         };
+    }
+
+    // Like the ray tracing features, these belong to their extensions, so they're only asked about where the GPU lists them.
+    private bool SupportsMemoryPriority()
+    {
+        if (!MemoryPriorityExtensions.All(_available.Contains))
+        {
+            return false;
+        }
+
+        var pageable = new PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT { SType = StructureType.PhysicalDevicePageableDeviceLocalMemoryFeaturesExt };
+        var priority = new PhysicalDeviceMemoryPriorityFeaturesEXT { SType = StructureType.PhysicalDeviceMemoryPriorityFeaturesExt, PNext = &pageable };
+        var features = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &priority };
+        api.GetPhysicalDeviceFeatures2(physical, &features);
+        return priority.MemoryPriority && pageable.PageableDeviceLocalMemory;
     }
 
     private static PhysicalDeviceFeatures Core(in PhysicalDeviceFeatures supported, DeviceAbilities abilities) => new()
@@ -254,6 +297,16 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         if (abilities.ExclusiveFullscreen)
         {
             extensions.Add(Vulkan.ExclusiveFullscreen.DeviceExtension);
+        }
+
+        if (abilities.MemoryPriority)
+        {
+            extensions.AddRange(MemoryPriorityExtensions);
+        }
+
+        if (abilities.MemoryBudget)
+        {
+            extensions.Add(MemoryBudgetExtension);
         }
 
         return extensions;

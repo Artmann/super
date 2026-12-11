@@ -3,17 +3,34 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
+/// The GPU's own memory, in bytes, all zero where the GPU can't tell. The system lets each program use a share of it, its
+/// <see cref="Budget"/>, and moves what a program holds past that out to system memory, where passes that read it are slow.
+/// Other programs' GPU memory shrinks the budget.
+/// </summary>
+/// <param name="Used">What this program holds in the GPU's memory now, the renderer's and the driver's.</param>
+/// <param name="Budget">How much the system lets this program hold there.</param>
+/// <param name="Size">How much the GPU has.</param>
+public readonly record struct GpuMemoryBudget(long Used, long Budget, long Size)
+{
+    /// <summary>
+    /// Whether other programs hold so much of the GPU's memory that the budget is under three quarters of it. The game's
+    /// memory may then be moved out, and its GPU times are slower than they should be.
+    /// </summary>
+    public bool Crowded => Budget > 0 && Budget < Size * 3 / 4;
+}
+
+/// <summary>
 /// What the renderer measured of its last frames: the GPU's times and work, the waits, the triangles, shadow tiles and
 /// draw calls drawn, the GPU memory held and the upscaler in use. Read through <see cref="Renderer.Stats"/>.
 /// </summary>
 public sealed class RendererStats
 {
-    private readonly (Func<(long Used, long Reserved)> Memory, Func<int> IdleWaits) _device;
+    private readonly (Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits) _device;
     private readonly GpuTimer _gpuTimer;
     private readonly GpuWorkCounter? _gpuWork;
     private readonly Func<string?> _upscalerVersion;
 
-    internal RendererStats((Func<(long Used, long Reserved)> Memory, Func<int> IdleWaits) device, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
+    internal RendererStats((Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits) device, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
     {
         _device = device;
         _gpuTimer = gpuTimer;
@@ -60,6 +77,9 @@ public sealed class RendererStats
     /// free room in its memory blocks.
     /// </summary>
     public (long Used, long Reserved) GpuMemoryBytes => _device.Memory();
+
+    /// <summary>The GPU's own memory: what the game uses, what the system lets it use, and what the GPU has.</summary>
+    public GpuMemoryBudget GpuMemoryBudget => _device.Budget();
 
     /// <summary>
     /// How many times the renderer has stopped until the GPU had nothing left to do, as it must to swap out

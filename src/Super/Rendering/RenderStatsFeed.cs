@@ -33,7 +33,7 @@ internal sealed class RenderStatsFeed(SceneRenderer scene)
         var memory = rendered.GpuMemoryBytes;
         var counts = new RenderStats(
             0.0, 0.0, null, rendered.DrawCalls, triangles.Camera, triangles.Shadows, tiles.Drawn, tiles.Kept,
-            memory.Used, memory.Reserved, width, height);
+            memory.Used, memory.Reserved, width, height, rendered.GpuMemoryBudget);
         stats.AddRender(rendered.GpuTimes, rendered.WaitMilliseconds, counts);
     }
 }

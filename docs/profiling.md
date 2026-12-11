@@ -53,6 +53,11 @@ The report is plain text, so a coding agent can read it and act on it directly.
 - A profile run differs a little from a normal one.
   It runs in a hidden window with Vulkan validation off, and it asks the GPU for timings.
 
+After the GPU's passes comes its memory: what the game uses, what the system lets it use, and how much the GPU has.
+Other programs' GPU memory shrinks the game's share.
+When it falls under three quarters of the GPU's memory, the report says so, because some of the game's memory may then be in system memory and every pass that reads it is slower than it should be.
+Close the other programs before comparing times.
+
 The triangles for shadows are those the sun and the point and spot lights drew that frame.
 A light's shadow that stood still is kept from an earlier frame and isn't counted, so a still scene with many shadowed lamps can show far fewer triangles here than you'd expect.
 The next line says how many of the lights' shadow tiles that frame drew and how many it kept.

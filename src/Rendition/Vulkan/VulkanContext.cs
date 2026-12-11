@@ -63,7 +63,7 @@ internal sealed unsafe class VulkanContext : IDisposable
 
         Exclusive = ExclusiveFullscreen.Open(Api, Instance, Device, abilities.ExclusiveFullscreen, options.Surface);
         Waits = new GpuWaits(Api, Device, Queue, QueueFamily);
-        Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace);
+        Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace, abilities);
         Pipelines = new PipelineStore(Api, PhysicalDevice, Device, options.PipelineCacheFile, options.LiveShaders);
     }
 

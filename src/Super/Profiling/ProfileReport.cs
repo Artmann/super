@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Rendition;
 
 namespace Super.Profiling;
 
@@ -32,7 +33,8 @@ internal sealed record ProfileRun(
     IReadOnlyList<string[]> Stacks,
     IReadOnlyList<ModelCost>? Models = null,
     (long Camera, long Shadows) DrawnTriangles = default,
-    (int Drawn, int Kept) ShadowTiles = default);
+    (int Drawn, int Kept) ShadowTiles = default,
+    GpuMemoryBudget GpuMemoryBudget = default);
 
 /// <summary>Writes a profile as plain text, short enough to read in one go, by a person or an agent.</summary>
 internal static class ProfileReport
@@ -168,6 +170,27 @@ internal static class ProfileReport
         foreach (var (name, milliseconds) in run.GpuMilliseconds.OrderByDescending(pass => pass.Value))
         {
             Formatted(text, $"  {name,-18} {milliseconds,7:0.00} ms  {milliseconds / total,4:0%}");
+        }
+
+        Line(text);
+        WriteBudget(text, run.GpuMemoryBudget);
+    }
+
+    /// <summary>The GPU's memory and the game's budget of it, which, when crowded, makes every pass's time suspect.</summary>
+    private static void WriteBudget(StringBuilder text, GpuMemoryBudget memory)
+    {
+        if (memory.Budget <= 0)
+        {
+            return;
+        }
+
+        const long megabyte = 1024 * 1024;
+        Formatted(text,
+            $"GPU memory: the game uses {memory.Used / megabyte:N0} MB, of the {memory.Budget / megabyte:N0} MB the system lets it use. The GPU has {memory.Size / megabyte:N0} MB.");
+        if (memory.Crowded)
+        {
+            Line(text, "Other programs hold much of the GPU's memory, so some of the game's may be in system memory, where passes that read it are slow.");
+            Line(text, "Close them before comparing times.");
         }
 
         Line(text);

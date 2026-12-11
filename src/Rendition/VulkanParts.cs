@@ -27,6 +27,9 @@ internal sealed class VulkanParts(VulkanGpu gpu)
     /// <summary>The GPU memory the renderer's allocations use, and what the allocator reserved for them, in bytes.</summary>
     public (long Used, long Reserved) Memory => ((long)Context.Memory.UsedBytes, (long)Context.Memory.ReservedBytes);
 
+    /// <summary>The device-local memory this process uses, how much the system lets it use, and the GPU's size.</summary>
+    public GpuMemoryBudget Budget => Context.Memory.DeviceBudget();
+
     /// <summary>How many times the CPU waited for the whole GPU to go idle.</summary>
     public int IdleWaits => Context.Waits.WaitIdleCount;
 

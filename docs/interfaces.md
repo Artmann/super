@@ -1417,6 +1417,8 @@ From the top, the panel shows:
 - Triangles: what the camera drew, and under it what the shadows drew.
 - Shadow tiles: the point and spot light shadows drawn this frame and those kept from earlier ones, when the scene has any.
 - GPU memory: what the renderer uses of what it has taken from the device.
+  Under it, where the GPU can tell, what the game holds in the GPU's memory, what the system lets it hold, and how much the GPU has.
+  It says "crowded" when other programs hold so much that the game's budget is under three quarters of the GPU's memory: the game's memory may then be in system memory, and the GPU times are slower than they should be.
 - Heap: the size of the garbage collected heap and the bytes allocated a frame on the game's thread.
 - Collections: garbage collections since the game started.
 - The frame's size and the GPU's name.

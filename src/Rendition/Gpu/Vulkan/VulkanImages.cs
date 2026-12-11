@@ -43,7 +43,8 @@ internal sealed unsafe class VulkanImages(VulkanContext context, IdTable<Adopted
         var api = context.Api;
         api.CreateImage(context.Device, &info, null, out var image).Check();
         api.GetImageMemoryRequirements(context.Device, image, out var requirements);
-        var allocation = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit);
+        var target = (description.Usage & (TextureUsage.RenderTarget | TextureUsage.Storage)) != 0;
+        var allocation = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit, target);
         api.BindImageMemory(context.Device, image, allocation.Memory, allocation.Offset).Check();
 
         var texture = new VulkanTexture(image, allocation, description, format, []) { Rests = rests };
