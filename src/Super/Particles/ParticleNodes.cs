@@ -355,6 +355,13 @@ internal sealed record GradientNode(float[] At, Vector3[] Colors) : LookNode
     }
 }
 
+/// <summary>Each particle's own blend of two gradients, the same all its life.</summary>
+internal sealed record GradientBetweenNode(GradientNode First, GradientNode Second) : LookNode
+{
+    public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) =>
+        look.Color *= Vector3.Lerp(First.ColorAt(life), Second.ColorAt(life), dice.Roll(0));
+}
+
 /// <summary>Opacity through stops at points in the life, blending evenly between them.</summary>
 internal sealed record OpacityStopsNode(float[] At, float[] Opacities) : LookNode
 {
