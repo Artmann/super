@@ -29,6 +29,7 @@ public class GraphicsProfileTests
             LocalLights = false,
             ScreenBounce = false,
             OcclusionHistory = false,
+            DetailedOcclusion = false,
         },
         Atmosphere =
         {
@@ -100,7 +101,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(73, Settings().Length);
+        Assert.Equal(74, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

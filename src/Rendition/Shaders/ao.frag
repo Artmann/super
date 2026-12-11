@@ -17,14 +17,13 @@ layout(CONSTANTS) uniform Occlusion {
     int scale; // Screen pixels per pixel of the target, along each axis: 1, 2 or 4.
     int slices; // How many slices this frame traces round a pixel, 1 or 2; see AoSlices in OcclusionStage.cs.
     int overheadTaps; // How many of OVERHEAD_SAMPLES this frame takes: 2, 4 or 8; see AoOverheadTaps there.
+    int steps; // Each way along a slice: 8, or 4 without RenderEffects.DetailedOcclusion.
 } occlusion;
 
 // xy: the bent normal in view space, octahedral and moved into 0 to 1; z: visibility.
 layout(location = 0) out vec4 outOcclusion;
 // rgb: the light nearby surfaces bounce onto the point, as the average over its hemisphere, cosine weighted.
 layout(location = 1) out vec4 outBounce;
-
-const int STEPS = 8; // Each way along a slice.
 
 // Steps each way past the occlusion's radius, out to the bounce's.
 const int BOUNCE_STEPS = 4;
@@ -249,15 +248,15 @@ void main() {
         vec2 horizonCos = lowest;
         uint occupied = 0u;
         vec3 sliceBounce = vec3(0.0);
-        for (int s = 0; s < STEPS + bounceSteps; s++) {
+        for (int s = 0; s < occlusion.steps + bounceSteps; s++) {
             // Steps bunch up near the point, where small creases matter most, but each
             // moves at least a pixel further. The bounce's go on from the occlusion's radius to its own.
             float reach;
-            if (s < STEPS) {
-                float t = (float(s) + stepNoise) / float(STEPS);
+            if (s < occlusion.steps) {
+                float t = (float(s) + stepNoise) / float(occlusion.steps);
                 reach = max(t * t * screenRadius, float(s) + 1.0);
             } else {
-                float t = (float(s - STEPS) + stepNoise) / float(bounceSteps);
+                float t = (float(s - occlusion.steps) + stepNoise) / float(bounceSteps);
                 reach = mix(screenRadius, bounceScreenRadius, t * t);
             }
             vec2 offset = omega * reach / size;
@@ -282,7 +281,7 @@ void main() {
                     gatherBounce(uv, sampleWorld, sampleView, position, rays, v, sideIndex == 0 ? 1.0 : -1.0, normalAngle,
                         bounceRadius, occupied, sliceBounce);
                 }
-                if (s >= STEPS) {
+                if (s >= occlusion.steps) {
                     continue;
                 }
 

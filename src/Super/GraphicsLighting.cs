@@ -72,6 +72,12 @@ public sealed class GraphicsLighting
     /// </summary>
     public bool OcclusionHistory { get; set; } = true;
 
+    /// <summary>
+    /// The ambient occlusion's full detail. Off, it searches half as far between the same ends and blurs by depth
+    /// alone, about a third cheaper, and a little coarser in small creases. It needs <see cref="AmbientOcclusion"/>.
+    /// </summary>
+    public bool DetailedOcclusion { get; set; } = true;
+
     /// <summary>Shiny surfaces and water mirroring what's on screen, and reflection probes. Off, they and glass reflect only the sky.</summary>
     public bool Reflections { get; set; } = true;
 
@@ -138,6 +144,7 @@ public sealed class GraphicsLighting
         OcclusionResolution = other.OcclusionResolution;
         ScreenBounce = other.ScreenBounce;
         OcclusionHistory = other.OcclusionHistory;
+        DetailedOcclusion = other.DetailedOcclusion;
         Reflections = other.Reflections;
         PlanarReflections = other.PlanarReflections;
         ReflectionResolution = other.ReflectionResolution;

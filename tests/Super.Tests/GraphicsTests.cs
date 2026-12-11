@@ -346,6 +346,7 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.FogVolumes), RenderEffects.FogVolumes)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.ScreenBounce), RenderEffects.ScreenBounce)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.OcclusionHistory), RenderEffects.OcclusionHistory)]
+    [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.DetailedOcclusion), RenderEffects.DetailedOcclusion)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.AerialPerspective), RenderEffects.AerialPerspective)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Stars), RenderEffects.Stars)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Clouds), RenderEffects.Clouds)]
