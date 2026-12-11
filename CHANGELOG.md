@@ -1,5 +1,47 @@
 # Changelog
 
+## [4.1.0](https://github.com/Artmann/super/compare/v4.0.0...v4.1.0) (2026-12-11)
+
+
+### Features
+
+* let a particle sprite start at a set angle ([1a0ef0b](https://github.com/Artmann/super/commit/1a0ef0bdc0a8197140d3250e4cba07a3a3a9ab4f))
+* let a particle sprite start at a set angle ([#417](https://github.com/Artmann/super/issues/417)) ([fdfacb8](https://github.com/Artmann/super/commit/fdfacb8146de9604e6bbfedb9b99363c6aef47c6))
+* let a surface shader take a share of the suns' light alone ([6f25bea](https://github.com/Artmann/super/commit/6f25beae1e20e049bd207ccdae0f753e1378d523))
+* let a surface shader take a share of the suns' light alone ([#416](https://github.com/Artmann/super/issues/416)) ([9476944](https://github.com/Artmann/super/commit/947694494b90e74ee7aae8bf27358098f07a01f8))
+* **particles:** bounce, mesh emission, opacity keys, random ranges and flat, sharp and on-top sprites ([70f1c1a](https://github.com/Artmann/super/commit/70f1c1ac47034021e4e175f32aa1dabfa89a1a20))
+* **particles:** bounce, mesh emission, opacity keys, random ranges and flat, sharp and on-top sprites ([#418](https://github.com/Artmann/super/issues/418)) ([1893e43](https://github.com/Artmann/super/commit/1893e4338eb8b06318902cbf76fe8b8235bbb15c))
+* **particles:** draw sprites over glass, and wobble each axis on its own ([9956fcc](https://github.com/Artmann/super/commit/9956fccb3ffbc8817ab25df187c0e5951f755813))
+* **particles:** draw sprites over glass, and wobble each axis on its own ([#425](https://github.com/Artmann/super/issues/425)) ([b53dbdb](https://github.com/Artmann/super/commit/b53dbdbd6891ce2c78a0d497dff348abda3d5f4c))
+* **particles:** each particle its own blend of two gradients ([f3f235f](https://github.com/Artmann/super/commit/f3f235fa6aec3077a154fbbe47ebe4467a3c4d6a))
+* **particles:** each particle its own blend of two gradients ([#429](https://github.com/Artmann/super/issues/429)) ([9c577ba](https://github.com/Artmann/super/commit/9c577ba7312d28fb11c996bb0505fcf2afbb350f))
+* **particles:** flat sprites turn with the emitter's transform, and GPU tests for flat, sharp and on-top ([e1f19b6](https://github.com/Artmann/super/commit/e1f19b6d6a2e76492e505147b93f66400f14acaa))
+* **profiling:** show CPU busy time and the wait for the GPU and display separately ([0ae48bf](https://github.com/Artmann/super/commit/0ae48bfda03c6b96467df6d901e58b08daee7335))
+* **profiling:** show CPU busy time and the wait for the GPU and display separately ([#422](https://github.com/Artmann/super/issues/422)) ([52c9281](https://github.com/Artmann/super/commit/52c92810767265054638cc3b614c4cda6d90948f))
+* **rendering:** keep render targets in GPU memory when other programs crowd it, and show the memory budget ([edf9979](https://github.com/Artmann/super/commit/edf9979ad36d204c75dcda9e190d52c827e7ce2b))
+* **rendering:** keep render targets in GPU memory when other programs crowd it, and show the memory budget ([#421](https://github.com/Artmann/super/issues/421)) ([c39684a](https://github.com/Artmann/super/commit/c39684adc215567064b817c9a568f102e988dc05))
+* **rendering:** limit a reflection-source capture to a screen region, and skip redrawing an empty mirror ([812c7f8](https://github.com/Artmann/super/commit/812c7f8509732770acc52b870a7a467a339f3192))
+* **rendering:** limit a reflection-source capture to a screen region, and skip redrawing an empty mirror ([#420](https://github.com/Artmann/super/issues/420)) ([3f7b277](https://github.com/Artmann/super/commit/3f7b277986c2d362f154bdb9c9ff21f2bd7d832a))
+
+
+### Bug Fixes
+
+* compare cook copy ages in whole days ([8ed61f5](https://github.com/Artmann/super/commit/8ed61f5cfc53c5c980a7a4f847347eeec89cc219))
+* compare cook copy ages in whole days ([#428](https://github.com/Artmann/super/issues/428)) ([f1c8e5a](https://github.com/Artmann/super/commit/f1c8e5a5c4b4ee29f3b15805298d84ce11e69030))
+* **particles:** start on the floor when born under it, slide to a stop, and stay above the floor ([f8045b0](https://github.com/Artmann/super/commit/f8045b08d4ccd72d2178d7a219a04344c95fbd22))
+* **rendering:** keep lighting constants out of constant-only expressions for the web, and review fixes ([9faf350](https://github.com/Artmann/super/commit/9faf350e4874d77da72349bc4773692806ac5638))
+* **rendering:** only a reflection-source capture takes a region, and its docs no longer promise a cost in proportion ([f37f9e1](https://github.com/Artmann/super/commit/f37f9e1d464b20ebba6593c899645bba67e7b3ec))
+
+
+### Performance Improvements
+
+* **rendering:** a switch for a fixed four-tap shadow filter ([8dc22be](https://github.com/Artmann/super/commit/8dc22be9fa90f875f3dc97b98c126bf8affd77e1))
+* **rendering:** a switch for a fixed four-tap shadow filter ([#426](https://github.com/Artmann/super/issues/426)) ([f82021d](https://github.com/Artmann/super/commit/f82021d871b8f8d360cfd4c4ea3e13f2443ae720))
+* **rendering:** a switch for cheaper ambient occlusion ([5947126](https://github.com/Artmann/super/commit/59471265ab0cdd5cf45da84aacf5b8a0f3a6ea40))
+* **rendering:** a switch for cheaper ambient occlusion ([#427](https://github.com/Artmann/super/issues/427)) ([2c2c3eb](https://github.com/Artmann/super/commit/2c2c3eb31c1d4744a9007417a1566ea8dbf0bca6))
+* **rendering:** build the lighting pass without the parts a frame leaves nothing to do ([cc9b8d8](https://github.com/Artmann/super/commit/cc9b8d84dd785dceed63e2f279aa2c9e01a5a034))
+* **rendering:** build the lighting pass without the parts a frame leaves nothing to do ([#423](https://github.com/Artmann/super/issues/423)) ([bdc032d](https://github.com/Artmann/super/commit/bdc032d213d95c0f82709e5634420cc078baa505))
+
 ## [4.0.0](https://github.com/Artmann/super/compare/v3.0.0...v4.0.0) (2026-12-09)
 
 
