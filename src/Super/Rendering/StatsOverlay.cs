@@ -69,6 +69,13 @@ internal static class StatsOverlay
 
         rows.Add(new Row("GPU memory", Format(
             $"{render.GpuMemoryUsedBytes / Megabyte:N0} of {render.GpuMemoryReservedBytes / Megabyte:N0} MB")));
+        if (render.GpuMemoryBudget is { Budget: > 0 } budget)
+        {
+            // A budget well under the GPU's size means other programs hold its memory, and the game's may be moved out.
+            string crowded = budget.Crowded ? ", crowded" : "";
+            rows.Add(new Row("  On the GPU", Format(
+                $"{budget.Used / Megabyte:N0} of {budget.Budget / Megabyte:N0} MB allowed, {budget.Size / Megabyte:N0} MB in all{crowded}")));
+        }
     }
 
     /// <summary>The panel, which the pointer passes through.</summary>

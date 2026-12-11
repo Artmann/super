@@ -19,13 +19,20 @@ internal readonly unsafe struct GpuAllocation
 
 /// <summary>
 /// Sub-allocates all device memory from 64 MB blocks, one set of pools per memory type and
-/// kept apart for buffers and images. Anything larger than a block gets its own allocation.
+/// kept apart for buffers, images and render targets. Anything larger than a block gets its own allocation.
 /// Host-visible blocks are mapped once for their whole life. See "GPU layer" in docs/design/gpu-layer.md. With canTrace, every allocation
-/// allows a device address.
+/// allows a device address. With the device's <see cref="DeviceAbilities.MemoryPriority"/>, render targets' blocks have the
+/// highest priority, so they are the last to be moved to system memory when GPU memory runs short.
 /// </summary>
-internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, Device device, bool canTrace) : IDisposable
+internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, Device device, bool canTrace, DeviceAbilities? abilities = null) : IDisposable
 {
     public const ulong BlockSize = 64 * 1024 * 1024;
+
+    /// <summary>The priority of render targets' memory, which every frame reads and writes, out of 0 to 1.</summary>
+    public const float TargetPriority = 1f;
+
+    /// <summary>The priority of all other memory: Vulkan's default, which memory made without one has.</summary>
+    public const float DefaultPriority = 0.5f;
 
     private sealed class Block(DeviceMemory memory, ulong size, byte* mapped)
     {
@@ -34,11 +41,12 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         public readonly byte* Mapped = mapped;
     }
 
-    private sealed class Pool(uint memoryType, bool images, bool hostVisible)
+    private sealed class Pool(uint memoryType, bool images, bool hostVisible, float priority)
     {
         public readonly uint MemoryType = memoryType;
         public readonly bool Images = images;
         public readonly bool HostVisible = hostVisible;
+        public readonly float Priority = priority;
         public readonly List<Block> Blocks = [];
     }
 
@@ -80,11 +88,39 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         }
     }
 
-    public GpuAllocation AllocateBuffer(in MemoryRequirements requirements, MemoryPropertyFlags properties) =>
-        Allocate(requirements, properties, images: false);
+    /// <summary>
+    /// The device-local memory this process uses, its budget and its size, in the largest device-local heap. A discrete
+    /// GPU's small device-local heap the CPU can write is a window onto the same memory, so it isn't counted again.
+    /// </summary>
+    public GpuMemoryBudget DeviceBudget()
+    {
+        if (abilities is not { MemoryBudget: true })
+        {
+            return default;
+        }
 
-    public GpuAllocation AllocateImage(in MemoryRequirements requirements, MemoryPropertyFlags properties) =>
-        Allocate(requirements, properties, images: true);
+        var budget = new PhysicalDeviceMemoryBudgetPropertiesEXT { SType = StructureType.PhysicalDeviceMemoryBudgetPropertiesExt };
+        var properties = new PhysicalDeviceMemoryProperties2 { SType = StructureType.PhysicalDeviceMemoryProperties2, PNext = &budget };
+        api.GetPhysicalDeviceMemoryProperties2(physicalDevice, &properties);
+        var largest = default(GpuMemoryBudget);
+        for (int i = 0; i < properties.MemoryProperties.MemoryHeapCount; i++)
+        {
+            var heap = properties.MemoryProperties.MemoryHeaps[i];
+            if ((heap.Flags & MemoryHeapFlags.DeviceLocalBit) != 0 && (long)heap.Size > largest.Size)
+            {
+                largest = new GpuMemoryBudget((long)budget.HeapUsage[i], (long)budget.HeapBudget[i], (long)heap.Size);
+            }
+        }
+
+        return largest;
+    }
+
+    public GpuAllocation AllocateBuffer(in MemoryRequirements requirements, MemoryPropertyFlags properties) =>
+        Allocate(requirements, properties, images: false, DefaultPriority);
+
+    /// <summary>Memory for an image; a <paramref name="target"/>, drawn to or written by compute, gets <see cref="TargetPriority"/>.</summary>
+    public GpuAllocation AllocateImage(in MemoryRequirements requirements, MemoryPropertyFlags properties, bool target = false) =>
+        Allocate(requirements, properties, images: true, target ? TargetPriority : DefaultPriority);
 
     public void Free(in GpuAllocation allocation)
     {
@@ -111,19 +147,19 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         _pools.Clear();
     }
 
-    private GpuAllocation Allocate(in MemoryRequirements requirements, MemoryPropertyFlags properties, bool images)
+    private GpuAllocation Allocate(in MemoryRequirements requirements, MemoryPropertyFlags properties, bool images, float priority)
     {
         uint memoryType = FindMemoryType(requirements.MemoryTypeBits, properties);
         bool hostVisible = (properties & MemoryPropertyFlags.HostVisibleBit) != 0;
 
         if (requirements.Size > BlockSize)
         {
-            var memory = AllocateRaw(requirements.Size, memoryType, hostVisible, out byte* mapped);
+            var memory = AllocateRaw(requirements.Size, memoryType, hostVisible, priority, out byte* mapped);
             _dedicated += requirements.Size;
             return new GpuAllocation { Memory = memory, Size = requirements.Size, Mapped = mapped, Pool = -1, Block = -1 };
         }
 
-        int poolIndex = FindPool(memoryType, images, hostVisible);
+        int poolIndex = FindPool(memoryType, images, hostVisible, priority);
         var pool = _pools[poolIndex];
         for (int i = 0; i < pool.Blocks.Count; i++)
         {
@@ -133,7 +169,7 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
             }
         }
 
-        var blockMemory = AllocateRaw(BlockSize, memoryType, hostVisible, out byte* blockMapped);
+        var blockMemory = AllocateRaw(BlockSize, memoryType, hostVisible, priority, out byte* blockMapped);
         var block = new Block(blockMemory, BlockSize, blockMapped);
         pool.Blocks.Add(block);
         if (!block.Arena.TryAllocate(requirements.Size, requirements.Alignment, out ulong fresh))
@@ -168,34 +204,40 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         throw new InvalidOperationException($"No GPU memory type supports {required}.");
     }
 
-    private int FindPool(uint memoryType, bool images, bool hostVisible)
+    private int FindPool(uint memoryType, bool images, bool hostVisible, float priority)
     {
         for (int i = 0; i < _pools.Count; i++)
         {
-            if (_pools[i].MemoryType == memoryType && _pools[i].Images == images && _pools[i].HostVisible == hostVisible)
+            var pool = _pools[i];
+            if (pool.MemoryType == memoryType && pool.Images == images && pool.HostVisible == hostVisible && pool.Priority == priority)
             {
                 return i;
             }
         }
 
-        _pools.Add(new Pool(memoryType, images, hostVisible));
+        _pools.Add(new Pool(memoryType, images, hostVisible, priority));
         return _pools.Count - 1;
     }
 
-    private DeviceMemory AllocateRaw(ulong size, uint memoryType, bool hostVisible, out byte* mapped)
+    private DeviceMemory AllocateRaw(ulong size, uint memoryType, bool hostVisible, float priority, out byte* mapped)
     {
+        // Without the device's memory priorities the allocation is exactly what it always was.
+        var priorityInfo = new MemoryPriorityAllocateInfoEXT { SType = StructureType.MemoryPriorityAllocateInfoExt, Priority = priority };
+        void* next = abilities is { MemoryPriority: true } ? &priorityInfo : null;
+
         // A buffer can only have a device address if its memory was allocated to allow one. That is asked of every
         // allocation where the device can trace, so a mesh made later for tracing never needs its own block. A device
         // without bufferDeviceAddress must not be asked, so there the allocation is exactly what it always was.
         var addressFlags = new MemoryAllocateFlagsInfo
         {
             SType = StructureType.MemoryAllocateFlagsInfo,
+            PNext = next,
             Flags = MemoryAllocateFlags.DeviceAddressBit,
         };
         var allocInfo = new MemoryAllocateInfo
         {
             SType = StructureType.MemoryAllocateInfo,
-            PNext = canTrace ? &addressFlags : null,
+            PNext = canTrace ? &addressFlags : next,
             AllocationSize = size,
             MemoryTypeIndex = memoryType,
         };

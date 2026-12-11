@@ -18,7 +18,8 @@ public class StatsOverlayTests
         GpuMemoryUsedBytes: 812L * 1024 * 1024,
         GpuMemoryReservedBytes: 1088L * 1024 * 1024,
         Width: 1920,
-        Height: 1080);
+        Height: 1080,
+        GpuMemoryBudget: new(900L * 1024 * 1024, 3_500L * 1024 * 1024, 4_096L * 1024 * 1024));
 
     [Fact]
     public void Lists_the_renderers_figures_the_same_way_in_every_language()
@@ -40,6 +41,7 @@ public class StatsOverlayTests
                     new("  Shadows", "42.1 k"),
                     new("Shadow tiles", "25 drawn, 71 kept"),
                     new("GPU memory", "812 of 1,088 MB"),
+                    new("  On the GPU", "900 of 3,500 MB allowed, 4,096 MB in all"),
                     new("Heap", "34.5 MB, 1,792 B a frame"),
                     new("Collections", "12"),
                     new("1920x1080", "Test GPU"),
@@ -79,6 +81,28 @@ public class StatsOverlayTests
         Assert.Contains("Draw calls", labels);
         Assert.DoesNotContain("GPU", labels);
         Assert.DoesNotContain("Shadow tiles", labels);
+    }
+
+    [Fact]
+    public void The_gpu_memory_budget_says_when_other_programs_crowd_it_and_is_left_out_when_unknown()
+    {
+        var crowded = new FrameStats(60.0, 16.7, 0, 0, 0, Measured with
+        {
+            GpuMemoryBudget = new(900L * 1024 * 1024, 1_000L * 1024 * 1024, 4_096L * 1024 * 1024),
+        });
+        var unknown = new FrameStats(60.0, 16.7, 0, 0, 0, Measured with { GpuMemoryBudget = default });
+
+        Assert.Contains(new StatsOverlay.Row("  On the GPU", "900 of 1,000 MB allowed, 4,096 MB in all, crowded"), StatsOverlay.Rows(crowded, "Test GPU"));
+        Assert.DoesNotContain("  On the GPU", StatsOverlay.Rows(unknown, "Test GPU").Select(row => row.Label));
+    }
+
+    [Theory]
+    [InlineData(3_072L, false)]
+    [InlineData(3_071L, true)]
+    [InlineData(0L, false)]
+    public void A_budget_under_three_quarters_of_the_gpus_memory_is_crowded(long budget, bool crowded)
+    {
+        Assert.Equal(crowded, new GpuMemoryBudget(0, budget, 4_096L).Crowded);
     }
 
     [Theory]

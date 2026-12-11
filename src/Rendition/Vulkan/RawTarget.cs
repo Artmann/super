@@ -79,7 +79,7 @@ internal sealed unsafe class RawTarget : IDisposable
     private static GpuAllocation BindMemory(VulkanContext context, Image image)
     {
         context.Api.GetImageMemoryRequirements(context.Device, image, out var requirements);
-        var allocation = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit);
+        var allocation = context.Memory.AllocateImage(requirements, MemoryPropertyFlags.DeviceLocalBit, target: true);
         context.Api.BindImageMemory(context.Device, image, allocation.Memory, allocation.Offset).Check();
         return allocation;
     }

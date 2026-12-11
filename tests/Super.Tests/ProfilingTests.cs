@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Rendition;
 using Super.Profiling;
 
 namespace Super.Tests;
@@ -101,6 +102,20 @@ public sealed class ProfilingTests
 
         Assert.Contains("Light shadow tiles: 3 drawn, 1,200 kept from earlier frames", withTiles);
         Assert.DoesNotContain("Light shadow tiles", without);
+    }
+
+    [Fact]
+    public void The_report_gives_the_gpu_memory_budget_and_warns_only_when_other_programs_crowd_it()
+    {
+        const long megabyte = 1024 * 1024;
+        string roomy = ProfileReport.Write(Run([]) with { GpuMemoryBudget = new(900 * megabyte, 3_500 * megabyte, 4_096 * megabyte) });
+        string crowded = ProfileReport.Write(Run([]) with { GpuMemoryBudget = new(900 * megabyte, 1_000 * megabyte, 4_096 * megabyte) });
+        string unknown = ProfileReport.Write(Run([]));
+
+        Assert.Contains("GPU memory: the game uses 900 MB, of the 3,500 MB the system lets it use. The GPU has 4,096 MB.", roomy);
+        Assert.DoesNotContain("Other programs", roomy);
+        Assert.Contains("Other programs hold much of the GPU's memory", crowded);
+        Assert.DoesNotContain("GPU memory", unknown);
     }
 
     [Fact]

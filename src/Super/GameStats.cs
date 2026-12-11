@@ -40,6 +40,7 @@ public readonly record struct FrameStats(
 /// <param name="GpuMemoryReservedBytes">GPU memory the renderer has taken from the device, free room in its blocks included.</param>
 /// <param name="Width">The width of the frame in pixels.</param>
 /// <param name="Height">The height of the frame in pixels.</param>
+/// <param name="GpuMemoryBudget">The GPU's own memory: what the game uses, what the system lets it use, and what the GPU has.</param>
 public readonly record struct RenderStats(
     double GpuMilliseconds,
     double WaitMilliseconds,
@@ -52,7 +53,8 @@ public readonly record struct RenderStats(
     long GpuMemoryUsedBytes,
     long GpuMemoryReservedBytes,
     int Width,
-    int Height)
+    int Height,
+    GpuMemoryBudget GpuMemoryBudget = default)
 {
     /// <summary>Whether the renderer was measured at all.</summary>
     public bool Measured => SlowestPasses is not null;
