@@ -16,6 +16,51 @@ public readonly record struct ReflectionPlane(float Height)
 
     /// <summary>Frames between captures while the reflected view is still. Motion always refreshes it.</summary>
     public int RefreshInterval { get; init; }
+
+    /// <summary>
+    /// The part of the screen whose reflection a capture with a <see cref="SourceCaptureHeight"/> draws; null draws all
+    /// of it, as the standard mirror always does. A point on the plane shows in the mirror's picture where it shows on
+    /// screen, so a surface in the plane inside this region finds its reflection. The rest of the picture stays empty.
+    /// </summary>
+    public PlanarRegion? Region { get; init; }
+}
+
+/// <summary>
+/// A rectangle of the screen, in fractions of the viewport from its top-left corner: <see cref="X"/> and
+/// <see cref="Y"/> its corner, <see cref="Width"/> and <see cref="Height"/> its size, each from 0 to 1.
+/// </summary>
+public readonly record struct PlanarRegion(float X, float Y, float Width, float Height)
+{
+    /// <summary>The region in pixels of a picture this many pixels across, rounded outwards and at least one pixel.</summary>
+    public (int X, int Y, int Width, int Height) Pixels(int width, int height)
+    {
+        int minX = Math.Clamp((int)MathF.Floor(X * width), 0, width - 1);
+        int minY = Math.Clamp((int)MathF.Floor(Y * height), 0, height - 1);
+        int maxX = Math.Clamp((int)MathF.Ceiling((X + Width) * width), minX + 1, width);
+        int maxY = Math.Clamp((int)MathF.Ceiling((Y + Height) * height), minY + 1, height);
+        return (minX, minY, maxX - minX, maxY - minY);
+    }
+
+    /// <summary>The same part of the mirror's picture, which is the screen turned left to right (<see cref="MirrorView"/>).</summary>
+    internal PlanarRegion Mirrored => this with { X = 1f - X - Width };
+
+    /// <summary>
+    /// Turns clip space so the region fills it, as if the view were only this part: multiplied after a
+    /// view-projection, its planes cull what lies outside the region.
+    /// </summary>
+    internal Matrix4x4 Crop()
+    {
+        float halfWidth = MathF.Max(Width, 1e-4f);
+        float halfHeight = MathF.Max(Height, 1e-4f);
+        float centreX = 2f * X + halfWidth - 1f;
+        float centreY = 2f * Y + halfHeight - 1f;
+        var crop = Matrix4x4.Identity;
+        crop.M11 = 1f / halfWidth;
+        crop.M22 = 1f / halfHeight;
+        crop.M41 = -centreX / halfWidth;
+        crop.M42 = -centreY / halfHeight;
+        return crop;
+    }
 }
 
 /// <summary>

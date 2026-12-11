@@ -57,6 +57,9 @@ internal sealed class MirrorTargets : IDisposable
     /// <summary>The depth the mirror tests against while it draws.</summary>
     public ViewId Depth { get; }
 
+    /// <summary>Whether the picture was last drawn with nothing in it. New targets hold no picture yet.</summary>
+    public bool Empty { get; set; }
+
     /// <summary>Halves both layers down their mips once drawing has ended, leaving the picture ready to sample.</summary>
     public void Finish(CommandList list) => _mips?.Record(list);
 

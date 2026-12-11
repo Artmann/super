@@ -45,9 +45,10 @@ internal sealed unsafe class MirrorPipeline : IDisposable
 
     /// <summary>
     /// Draws the scene's solid surfaces into the mirror's targets, both layers cleared to nothing drawn and the depth to
-    /// the far plane.
+    /// the far plane. With a <paramref name="region"/>, only inside it, on the picture's side.
     /// </summary>
-    public void Draw(CommandList list, BindGroupId frameSet, in SceneGeometry geometry, MirrorTargets targets)
+    public void Draw(CommandList list, BindGroupId frameSet, in SceneGeometry geometry, MirrorTargets targets,
+        PlanarRegion? region)
     {
         var into = _list.Begin(list);
         into.Commands.SetBindGroup(0, frameSet);
@@ -58,6 +59,12 @@ internal sealed unsafe class MirrorPipeline : IDisposable
             new(targets.LayerViews[1], LoadOp.Clear, default),
         ];
         into.Commands.BeginRenderPass(layers, new DepthTarget(targets.Depth, LoadOp.Clear, 0f, ReadOnly: false));
+        if (region is { } part)
+        {
+            var (x, y, width, height) = part.Mirrored.Pixels((int)targets.Extent.Width, (int)targets.Extent.Height);
+            into.Commands.SetScissor(x, y, width, height);
+        }
+
         SceneDraws.Record(into, new ScenePipelines(_pipelines, _resources), geometry, new SceneDrawOptions(ScenePass.Opaque));
         into.Commands.EndPass();
     }
