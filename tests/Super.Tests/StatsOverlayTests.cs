@@ -33,6 +33,7 @@ public class StatsOverlayTests
                 [
                     new("Frame", "76 fps, 13.1 ms"),
                     new("CPU", "8.6 ms"),
+                    new("Waiting", "4.5 ms"),
                     new("GPU", "7.0 ms"),
                     new("  Shadows", "2.62 ms"),
                     new("  G-buffer", "2.57 ms"),

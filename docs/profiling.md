@@ -14,10 +14,12 @@ dotnet run -c Release --project examples/Reef -- --seed 7 --ticks 360 --profile 
 Reef: seed 7, from tick 360, 1280x720, 60 frames
 
 Frame: 13.1 ms on average (76 fps), fastest 1.1, slowest 27.9
-  Update       2.47 ms  (30 ticks in all)
-  Draw         0.19 ms  (the game's Draw, and the interface)
-  Render      10.49 ms  (of which 9.47 ms waiting for the GPU and the display)
-  Allocated     792 bytes per frame
+  CPU busy       3.68 ms
+    Update       2.47 ms  (30 ticks in all)
+    Draw         0.19 ms  (the game's Draw, and the interface)
+    Render       1.02 ms  (recording and sending the frame to the GPU)
+  Waiting        9.47 ms  (for the GPU and the display)
+  Allocated       792 bytes per frame
 
 Limited by the GPU: CPU busy 3.7 ms, GPU busy 7.0 ms per frame, enough for about 143 fps.
 
@@ -44,7 +46,7 @@ The report is plain text, so a coding agent can read it and act on it directly.
 ## Reading it
 
 - Trust the busy times.
-  The frame time includes waiting for the display, so it can stay near the screen's refresh rate however light the game is.
+  The frame time is CPU busy plus waiting, and waiting for the GPU and the display can keep it near the screen's refresh rate however light the game is.
 - The verdict line says what to fix.
   "Limited by the GPU" means draw less or draw it more cheaply, and "limited by the CPU" means look at `Update`, `Draw` and the function table.
 - Waiting counts as time in the function table.

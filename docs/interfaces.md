@@ -1412,6 +1412,7 @@ From the top, the panel shows:
 
 - The frame rate and how long a frame takes.
 - CPU: how long a frame kept the game's thread busy, not counting time spent waiting for the GPU and the display.
+- Waiting: how long a frame's thread waited for the GPU and the display, which the frame time includes.
 - GPU: how long a frame kept the GPU busy, with the five slowest passes under it, when the GPU can time them.
 - Draw calls: the models drawn in the newest frame, over every pass, shadows included.
 - Triangles: what the camera drew, and under it what the shadows drew.
