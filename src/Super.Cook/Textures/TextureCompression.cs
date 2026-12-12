@@ -62,7 +62,9 @@ internal static class TextureCompression
         var formats = Formats(textures.Length, materials, extra);
         var coverage = CoverageClaims.Of(textures, materials, warn);
         var forms = formats.Select((format, i) => format is { } known ? Form(known, coverage[i]) : default).ToArray();
-        int[] wanted = [.. Enumerable.Range(0, textures.Length).Where(i => formats[i] is not null && textures[i].Format == TextureFormat.Rgba8)];
+        // A nearest texture is pixel art, kept exactly as the texture cooker keeps one.
+        int[] wanted = [.. Enumerable.Range(0, textures.Length)
+            .Where(i => formats[i] is not null && textures[i].Format == TextureFormat.Rgba8 && textures[i].Filter != TextureFilter.Nearest)];
         var keys = input is { StepResults.HasCache: true } ? Recall(textures, wanted, forms, input) : new string?[textures.Length];
 
         var made = new ConcurrentBag<int>();

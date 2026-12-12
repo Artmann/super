@@ -13,12 +13,13 @@ internal sealed record TextureRecipe(
     bool IsNormalMap = false,
     bool IsGltfSurface = false,
     float AlphaCutoff = 0f,
-    CoveragePartner? Partner = null)
+    CoveragePartner? Partner = null,
+    bool Nearest = false)
 {
     /// <summary>What the recipe makes the same texture as: the hashes of the bytes and how they're cooked.</summary>
     public string SharedKey => string.Join('|', Convert.ToHexString(SHA256.HashData(Encoded)),
         AlphaEncoded is null ? "" : Convert.ToHexString(SHA256.HashData(AlphaEncoded)), Kind, IsNormalMap, IsGltfSurface,
-        CutoffKey(AlphaCutoff), Partner?.Key);
+        CutoffKey(AlphaCutoff), Partner?.Key, Nearest);
 
     /// <summary>The cutoff as it goes in a key: empty for none, and the exact number otherwise.</summary>
     public static string CutoffKey(float alphaCutoff) =>
@@ -102,6 +103,15 @@ internal static class DecodedTextures
                 var alpha = ImageResult.FromMemory(recipe.AlphaEncoded, ColorComponents.RedGreenBlueAlpha);
                 TakeAlpha(image, alpha);
             }
+        }
+
+        if (recipe.Nearest)
+        {
+            // Pixel art keeps its pixels: one level, sampled nearest.
+            return new TextureData
+            {
+                Width = image.Width, Height = image.Height, Kind = recipe.Kind, Mips = [image.Data], Filter = TextureFilter.Nearest,
+            };
         }
 
         using (input.Time("build mips"))

@@ -7,7 +7,7 @@ namespace Super.Cook.Models;
 /// Decodes a model's images, builds their mip chains, and removes duplicates. Images are
 /// read through <see cref="CookInput"/>, so a change to one cooks the model again.
 /// </summary>
-internal sealed class ModelTextures(CookInput input, CookOutput output, string prefix)
+internal sealed class ModelTextures(CookInput input, CookOutput output, string prefix, bool nearest = false)
 {
     private readonly List<TextureData> _textures = [];
     private readonly Dictionary<string, int> _indices = new(StringComparer.OrdinalIgnoreCase);
@@ -45,7 +45,7 @@ internal sealed class ModelTextures(CookInput input, CookOutput output, string p
             return -1;
         }
 
-        string key = $"{fileName}|{kind}|{isGltfSurface}|{alphaFile}|{TextureRecipe.CutoffKey(alphaCutoff)}|{partner?.Key}";
+        string key = $"{fileName}|{kind}|{isGltfSurface}|{alphaFile}|{TextureRecipe.CutoffKey(alphaCutoff)}|{partner?.Key}|{nearest}";
         if (_indices.TryGetValue(key, out int existing))
         {
             return existing;
@@ -56,7 +56,7 @@ internal sealed class ModelTextures(CookInput input, CookOutput output, string p
             return -1;
         }
 
-        var recipe = new TextureRecipe(files.Encoded, files.AlphaEncoded, kind, isNormalMap, isGltfSurface, alphaCutoff, partner);
+        var recipe = new TextureRecipe(files.Encoded, files.AlphaEncoded, kind, isNormalMap, isGltfSurface, alphaCutoff, partner, nearest);
         _textures.Add(DecodedTextures.Get(recipe, input));
         _indices[key] = _textures.Count - 1;
         return _textures.Count - 1;
@@ -86,13 +86,13 @@ internal sealed class ModelTextures(CookInput input, CookOutput output, string p
             return null;
         }
 
-        var surfaceTexture = DecodedTextures.Get(new TextureRecipe(surface, null, TextureKind.Linear), input);
+        var surfaceTexture = DecodedTextures.Get(new TextureRecipe(surface, null, TextureKind.Linear, Nearest: nearest), input);
         if (surfaceTexture.AlphaRange().Lowest >= 1f)
         {
             return null;
         }
 
-        var colorTexture = DecodedTextures.Get(new TextureRecipe(color, alpha, TextureKind.Color), input);
+        var colorTexture = DecodedTextures.Get(new TextureRecipe(color, alpha, TextureKind.Color, Nearest: nearest), input);
         if (colorTexture.AlphaRange().Lowest >= 1f)
         {
             return null;

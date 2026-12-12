@@ -662,6 +662,7 @@ It runs block rows in parallel and is deterministic, at about 1 dB below BCnEnco
 The material and texture cookers build the full mip chain with `TextureData.FromPixels` and compress each level.
 A graph's `#color` (sRGB) and `#surface` go as BC7, `#normal` as BC5 and `#height` as BC4, red only.
 A plain texture goes as BC7, or BC5 for a normal map.
+A plain texture cooked with `filter` set to `nearest` stays one uncompressed level marked nearest, and so do a model's textures when the model is cooked so: `DecodedTextures` builds no mip chain for them, and `TextureCompression` leaves them alone.
 Neither keeps cut-out coverage nor widens roughness as the models cooker does, since neither knows a cutoff or a normal map to widen by.
 Their versions fold in `Bc7Encoder.Version`, and their `compressTextures` setting is in the cook key like any other.
 

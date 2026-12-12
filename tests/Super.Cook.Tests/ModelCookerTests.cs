@@ -427,6 +427,38 @@ public sealed class ModelCookerTests : IDisposable
     }
 
     [Fact]
+    public void Nearest_filter_keeps_the_pixels_with_no_mips_or_compression()
+    {
+        string src = Temp();
+        TinyGltf.Write(src, "a.gltf", "wall", ["a"]);
+        File.WriteAllBytes(Path.Combine(src, "shared.png"), Png([200, 255, 0, 255, 100, 255, 0, 128]));
+        File.WriteAllText(Path.Combine(src, "cook.json"),
+            "{ \"rules\": [ { \"match\": \"**/*.png\", \"cook\": false } ] }");
+        File.WriteAllText(Path.Combine(src, "a.gltf.cook.json"),
+            "{ \"filter\": \"nearest\", \"materials\": [ { \"match\": \"wall\", \"baseColor\": \"shared.png\" } ] }");
+
+        var (result, store) = Cook(new FolderRoot(src));
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+        var texture = Assert.Single(Model(store, "a.gltf").Textures);
+        Assert.Equal((TextureFilter.Nearest, TextureFormat.Rgba8), (texture.Filter, texture.Format));
+        Assert.Equal(new byte[] { 200, 255, 0, 255, 100, 255, 0, 128 }, Assert.Single(texture.Mips));
+    }
+
+    [Fact]
+    public void Unknown_filter_fails_the_cook()
+    {
+        string src = Temp();
+        TinyGltf.Write(src, "a.gltf", "wall", ["a"]);
+        File.WriteAllText(Path.Combine(src, "a.gltf.cook.json"), "{ \"filter\": \"bilinear\" }");
+
+        var (result, _) = Cook(new FolderRoot(src));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Problems, problem => problem.ToString().Contains("bilinear", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Two_models_using_one_image_the_same_way_share_one_texture_object()
     {
         string src = Temp();

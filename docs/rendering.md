@@ -2034,6 +2034,7 @@ These settings apply to the whole model:
 | `keepMeshes` | Keeps each mesh of a static model as its own named part instead of merging meshes that share a material, so you can [show some of them](#showing-some-meshes-of-a-model). Each kept mesh is its own draw call. Off by default; rigged models always keep their meshes |
 | `keepOrigin` | Keeps the file's own origin instead of centring the model and standing it on the ground. Use it when the origin means something, such as a character whose file also holds spare weapons spread around |
 | `compressTextures` | Block-compresses the textures to a quarter of the memory or less. On by default; set `false` to keep every pixel exactly |
+| `filter` | `"linear"`, the default, or `"nearest"`, which keeps the textures' original pixels in one mip, uncompressed, and samples them without smoothing, for pixel art on the desktop |
 | `materials` | Rules for materials, below |
 | `parts` | Named pieces of one file, each cooked as its own model, below |
 | `animations`, `events` | See [animation](animation.md) |

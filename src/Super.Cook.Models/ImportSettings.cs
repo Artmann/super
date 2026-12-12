@@ -51,6 +51,13 @@ public class ImportSettings
     /// </summary>
     public bool CompressTextures { get; set; } = true;
 
+    /// <summary>
+    /// How the model's textures are sampled: <c>linear</c> (the default) or <c>nearest</c>. Use nearest for pixel art:
+    /// it keeps each texture's original pixels with no mip chain and no compression, so texels stay sharp and an edge
+    /// never takes colour from the texels beside it.
+    /// </summary>
+    public string Filter { get; set; } = "linear";
+
     public List<MaterialRule> Materials { get; set; } = [];
 
     /// <summary>
