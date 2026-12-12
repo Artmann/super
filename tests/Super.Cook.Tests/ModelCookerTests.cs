@@ -427,7 +427,7 @@ public sealed class ModelCookerTests : IDisposable
     }
 
     [Fact]
-    public void Nearest_filter_keeps_the_pixels_with_no_mips_or_compression()
+    public void Nearest_filter_keeps_the_pixels_with_no_mips_or_compression_even_on_a_cut_out()
     {
         string src = Temp();
         TinyGltf.Write(src, "a.gltf", "wall", ["a"]);
@@ -435,7 +435,7 @@ public sealed class ModelCookerTests : IDisposable
         File.WriteAllText(Path.Combine(src, "cook.json"),
             "{ \"rules\": [ { \"match\": \"**/*.png\", \"cook\": false } ] }");
         File.WriteAllText(Path.Combine(src, "a.gltf.cook.json"),
-            "{ \"filter\": \"nearest\", \"materials\": [ { \"match\": \"wall\", \"baseColor\": \"shared.png\" } ] }");
+            "{ \"filter\": \"nearest\", \"materials\": [ { \"match\": \"wall\", \"baseColor\": \"shared.png\", \"alphaCutoff\": 0.6 } ] }");
 
         var (result, store) = Cook(new FolderRoot(src));
 

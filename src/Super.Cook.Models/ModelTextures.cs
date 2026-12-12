@@ -4,10 +4,10 @@ using Rendition;
 namespace Super.Cook.Models;
 
 /// <summary>
-/// Decodes a model's images, builds their mip chains, and removes duplicates. Images are
+/// Decodes a model's images, builds their mip chains (none when <paramref name="nearest"/>), and removes duplicates. Images are
 /// read through <see cref="CookInput"/>, so a change to one cooks the model again.
 /// </summary>
-internal sealed class ModelTextures(CookInput input, CookOutput output, string prefix, bool nearest = false)
+internal sealed class ModelTextures(CookInput input, CookOutput output, string prefix, bool nearest)
 {
     private readonly List<TextureData> _textures = [];
     private readonly Dictionary<string, int> _indices = new(StringComparer.OrdinalIgnoreCase);
@@ -45,7 +45,7 @@ internal sealed class ModelTextures(CookInput input, CookOutput output, string p
             return -1;
         }
 
-        string key = $"{fileName}|{kind}|{isGltfSurface}|{alphaFile}|{TextureRecipe.CutoffKey(alphaCutoff)}|{partner?.Key}|{nearest}";
+        string key = $"{fileName}|{kind}|{isGltfSurface}|{alphaFile}|{TextureRecipe.CutoffKey(alphaCutoff)}|{partner?.Key}";
         if (_indices.TryGetValue(key, out int existing))
         {
             return existing;
