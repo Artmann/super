@@ -154,18 +154,8 @@ internal sealed class FrameDrawer
 
         // Grows its own targets, which nothing else reads but the game's compute passes, bound as the frame is recorded.
         _parts.FrameStages.Overhead.Plan(view);
-        TakePost(targets.Main, view);
-    }
-
-    /// <summary>Takes what a view's lens, grade, flare and paint do this frame.</summary>
-    private void TakePost(ViewState target, in FrameView view)
-    {
-        var (stores, post, gBuffer) = (_parts.SceneStores, target.Stages.PostStage, target.GBuffer);
-        post.TakeLens(view, stores.Switches.Off, (int)gBuffer.Extent.Width);
-        post.Grade.Take(PostGrade.Without(view.Picture.Post, stores.Switches.Off), stores.Ring.Index);
-        var fog = Fog.Pack(view.Weather.Fog, stores.Switches.Off, underwater: stores.Switches.Underwater(view));
-        post.Flare.Take(view, stores.Switches.Off, fog, (stores.Ring.Index, gBuffer.Picture.HistoryReady, gBuffer.Extent));
-        post.Paint.Take(view, stores.Switches.Off, (int)gBuffer.Picture.Display.Height);
+        targets.Main.TakePost(view, stores.Switches.Off);
+        targets.Pictures.Plan(view);
     }
 
     /// <summary>
@@ -239,6 +229,7 @@ internal sealed class FrameDrawer
         int mirrorCount = lights.Planar.Select(_picker, view, draws);
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
+        int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, draws);
         FrameSlots.WriteBones(frame, view.Bones);
         target.Cameras.Advance(frame, view, draws, camera);
         target.Stages.HeldPicture.Take(view.Picture.Transition);
@@ -248,11 +239,12 @@ internal sealed class FrameDrawer
         var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;
         int placedCount = placed?.Plan(placedDraws) ?? 0;
         stores.Frames.ResetInstances(
-            ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount + overheadCount + placedCount, placedCount);
+            ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount + overheadCount + pictureCount + placedCount, placedCount);
         placed?.Pick(placedDraws, _picker.CameraView);
         _baking.Frame.Relight.WriteTo(frame.Chunks, _baking.Frame.MaskSlots.SpaceSlots);
         // Last, as a copy of the frame's uniforms once they are whole.
         overhead.WriteUniforms(frame);
+        _parts.FrameTargets.Pictures.WriteUniforms(frame, view);
         return cameraCount;
     }
 }

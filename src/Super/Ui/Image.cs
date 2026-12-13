@@ -27,7 +27,19 @@ public sealed class GameImage
         Index = index;
     }
 
-    /// <summary>The name of the cooked texture, such as <c>icons/axe.png</c>, or <c>painted</c> for one made in code.</summary>
+    /// <summary>A camera's picture, which shares the place of its texture and has no pixels of its own.</summary>
+    internal GameImage(int width, int height, int index)
+    {
+        Path = "picture";
+        Width = width;
+        Height = height;
+        Index = index;
+    }
+
+    /// <summary>
+    /// The name of the cooked texture, such as <c>icons/axe.png</c>, <c>painted</c> for one made in code, or
+    /// <c>picture</c> for one a camera draws.
+    /// </summary>
     public string Path { get; }
 
     public int Width { get; }
@@ -47,11 +59,23 @@ public sealed class GameImage
     /// straight alpha. A cooked image is read afresh each time, so keep what's returned rather
     /// than asking every frame; it's for painting new images from, not for drawing. An image
     /// cooked compressed, as images are unless <c>compressTextures</c> is off, gives its decoded
-    /// pixels, which are close to the file's but not the same.
+    /// pixels, which are close to the file's but not the same. A camera's picture lives on the GPU and can't be read:
+    /// asking throws.
     /// </summary>
-    public byte[] ReadPixels() => Pixels is { } painted
-        ? (byte[])painted.Clone()
-        : CookedTexture.Read(Cooked!, Path).DecodePixels();
+    public byte[] ReadPixels()
+    {
+        if (Pixels is { } painted)
+        {
+            return (byte[])painted.Clone();
+        }
+
+        if (Cooked is null)
+        {
+            throw new InvalidOperationException("A camera's picture is drawn on the GPU, so it has no pixels to read.");
+        }
+
+        return CookedTexture.Read(Cooked, Path).DecodePixels();
+    }
 
     /// <summary>Its place among everything <see cref="Content"/> has named.</summary>
     internal int Index { get; }

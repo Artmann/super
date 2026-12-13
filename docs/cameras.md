@@ -30,6 +30,7 @@ To cut instead of swinging, such as between rooms, place the camera with `world.
 When several entities have a `Camera`, the newest one is used.
 Remove its `Camera` or destroy it and the one before it is used again, so a close-up can come and go over the main camera.
 Give a camera a `Parent` and it rides along: its position and target count from the parent, so a camera on a car follows the car.
+A camera with `DrawsTo` draws into a [picture](#picture-cameras) instead and is never the one used for the window.
 
 `world.ActiveCamera()` gives the camera in use, or null when there is none.
 Pass it to `input.Mouse.Ray` to click with the camera the player sees.
@@ -314,6 +315,63 @@ An upright screen then shows everything a widescreen one shows from side to side
 On a screen as wide as `WideAs` or wider, nothing changes.
 It works with orthographic cameras too, where it grows `Size`, and every camera helper has the setting.
 It's off unless you set it.
+
+## Picture cameras
+
+A camera can draw into a picture of its own in place of the window.
+Show the picture on a surface for a security monitor or a rear-view mirror, or in the interface for a portrait or a map.
+
+Make the picture with `content.Picture(width, height)`, in pixels, and give a camera a `DrawsTo` with it:
+
+```csharp
+CameraPicture feed = content.Picture(512, 288);
+
+world.Spawn(new Camera(new Vector3(4, 3, -2), new Vector3(0, 1, 0)), new DrawsTo(feed));
+```
+
+The camera is an entity like the window's, so it follows its `Transform` and its `Parent` and blends between ticks.
+The picture's shape sets the view's shape, so a wide picture gives a wide view whatever the window's size.
+A camera with `DrawsTo` is never the window's camera, and `world.ActiveCamera()` passes it over.
+
+To show the picture in the world, put `feed.Texture` in a surface's `EmissiveTexture`, so the screen glows with it and shows in a dark room:
+
+```csharp
+var screen = new Surface { Color = Vector3.Zero, Roughness = 0.2f, EmissiveTexture = feed.Texture };
+world.Spawn(Transform.At(new Vector3(0, 2, 5)), new Model(content.Mesh(Shapes.Quad(new Vector2(1.6f, 0.9f), screen))));
+```
+
+`feed.Texture` works wherever a texture does, so `ColorTexture` gives a picture that is lit like a painting instead.
+To show it in the [interface](interfaces.md), use `feed.Image` as you would any image:
+
+```csharp
+new Image(feed.Image, ImageFit.Contain).Frame(256f, 144f)
+```
+
+The picture is drawn each frame before the window's, so a screen shows this frame's.
+A screen its own camera can see shows the frame before, so it repeats into itself like a monitor filming itself.
+The picture is black until its camera first draws.
+
+Give the camera a `Hidden` to stop it, and the picture keeps what it last showed.
+When two cameras draw into one picture, the one told last wins, as with the window's.
+`content.Unload(feed)` frees the picture once no mesh's surface names it, and a camera still told to draw into it then draws nothing.
+
+A picture is drawn with less than the window to stay cheap: lit surfaces, lights, the sky, the sun's shadow, bloom and the tonemap.
+It has no ambient occlusion, reflections, volumetric fog, depth of field or anti-aliasing.
+Each picture a camera draws costs about what a small window would, so keep them as small as they show and hide the cameras nobody is looking at.
+
+Not yet:
+
+- A quality or a look per camera, such as scan lines and noise for a monitor.
+- Drawing a picture less often than every frame, or only when asked.
+- Decals, glass, particles and reflections don't show in a picture.
+- A picture is shadowed by the sun as far as the window's shadows reach, and by lamps only where the window sees them too. Light probes, reflection probes and grass follow the window's camera as well.
+- A picture has the window's colour grade and its own exposure.
+- A screen showing a picture is exposed, bloomed and graded again by the window, so it looks a little different from the picture in the interface.
+- A see-through background, for a portrait over the interface.
+- Picture cameras need a [world](ecs.md): a game that only fills the `view` has none.
+- A picture can't be a layer of a texture array, and `feed.Image.ReadPixels()` throws.
+- Making a picture waits for the GPU, so make them while loading. Each has its own full set of targets and pipelines.
+- The trace debug view draws no pictures.
 
 ## Limits
 

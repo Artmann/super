@@ -16,7 +16,7 @@ internal sealed class GpuTimer : IDisposable
     internal static readonly string[] FramePasses =
     [
         "Game compute", "Sky", "Grass scatter", "Shadows", "Grass shadows", "Light probes", "Reflection probes", "Planar reflection",
-        "Light clusters", "Clouds", "Volumetric fog", "G-buffer", "Grass blades", "Decals", "Ambient occlusion", "AO blur",
+        "Light clusters", "Clouds", "Volumetric fog", "Picture cameras", "G-buffer", "Grass blades", "Decals", "Ambient occlusion", "AO blur",
         "Reflections", "Lighting", "Subsurface", "Glass and particles",
         "Anti-aliasing", "Depth of field", "Bloom", "Paint", "Tonemap", "Finish", "Overlay",
     ];
@@ -56,6 +56,12 @@ internal sealed class GpuTimer : IDisposable
     /// <summary>Whether the GPU can time passes at all. Without it, <see cref="Begin"/> times nothing.</summary>
     public bool IsSupported => _slots.Sets[0].Value != 0;
 
+    /// <summary>
+    /// Whether <see cref="Mark"/> does nothing for now. Set while the picture cameras record through stages that mark
+    /// the window's passes, so all of their work counts as one pass, marked once after them.
+    /// </summary>
+    public bool Paused { get; set; }
+
     /// <summary>The newest finished frame's passes. Empty until one has finished.</summary>
     public ReadOnlySpan<GpuPassTime> Times => _collected ? _times : default;
 
@@ -87,7 +93,7 @@ internal sealed class GpuTimer : IDisposable
     /// </summary>
     public void Mark(CommandList list)
     {
-        if (_frame >= 0)
+        if (_frame >= 0 && !Paused)
         {
             if (_counter is { } counter)
             {

@@ -24,6 +24,8 @@ internal struct FrameSlot
     public CpuBuffer Chunks;
     // The frame group over these buffers, made again when the instance buffers grow.
     public BindGroupId Group;
+    // How many times the groups have been made. A group another view made over this slot's buffers is stale once this moves on.
+    public int GroupsMade;
     // The frame's uniforms with the capture from above for a camera, and the group that reads them in place of
     // Uniforms. Written only on frames that capture.
     public CpuBuffer OverheadUniforms;

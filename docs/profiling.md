@@ -91,6 +91,7 @@ Most passes in the GPU list have a switch:
 | Sky | Rebuilding the sky's lighting, only on frames where the sky, its sun or its colours changed | Keep the sky still |
 | Light probes | Updating the [bounced light](rendering.md#bounced-light)'s probes | Lower `Graphics.Lighting.ProbeQuality`, or turn `Graphics.Lighting.LightProbes` off |
 | Reflection probes | Photographing [reflection probes](rendering.md#reflections), one a frame at most | Turn `Graphics.Lighting.Reflections` off |
+| Picture cameras | Drawing every [camera's picture](cameras.md#picture-cameras), all of them as one pass | Make the pictures smaller, or give a camera nobody is watching a `Hidden` |
 | Planar reflection | Drawing the scene from under the [mirror plane](rendering.md#planar-reflections), only when there is one | Turn `Graphics.Lighting.PlanarReflections` off |
 | Clouds | The [clouds](rendering.md#clouds) and their shadow | Turn `Graphics.Atmosphere.VolumetricClouds` off for the cheaper flat layer, or `Clouds` off to drop them |
 | Grass scatter, Grass shadows, Grass blades | Growing the frame's [grass](rendering.md#grass) blades, drawing their shadows and drawing them | Lower `Graphics.Drawing.GrassDetail`, or turn `Graphics.Surfaces.Grass` off |

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Rendition;
 
 namespace Super;
@@ -14,6 +15,7 @@ internal sealed class Newest
     public Newest(ArchetypeTable types)
     {
         Track<Camera>(types);
+        Track<DrawsTo>(types);
         Track<Sky>(types);
         Track<Shadows>(types);
         Track<AmbientOcclusion>(types);
@@ -39,22 +41,58 @@ internal sealed class Newest
         return type < 0 ? null : world.Archetypes.Newest.Holder(world, type);
     }
 
-    private Entity? Holder(World world, int type)
+    /// <summary>
+    /// The entity that got a <typeparamref name="T"/> most recently and still has it, passing over those that also
+    /// have a <typeparamref name="TWithout"/>, or null.
+    /// </summary>
+    public static Entity? Of<T, TWithout>(World world)
+        where T : struct
+        where TWithout : struct
     {
-        if (_holders[type] is not { } holders)
+        int type = world.Archetypes.TypeIdOrMissing<T>();
+        return type < 0 ? null : world.Archetypes.Newest.Holder(world, type, world.Archetypes.TypeIdOrMissing<TWithout>());
+    }
+
+    /// <summary>Every entity that has a <typeparamref name="T"/>, from the one that has had it longest to the newest.</summary>
+    public static ReadOnlySpan<Entity> Holders<T>(World world)
+        where T : struct
+    {
+        int type = world.Archetypes.TypeIdOrMissing<T>();
+        if (type < 0)
         {
-            throw new InvalidOperationException($"Component type {type} isn't one the world keeps the newest of.");
+            return default;
         }
 
+        var holders = world.Archetypes.Newest.Tracked(type);
+        // A loop, since a lambda that reads the world would be made anew every frame.
+        for (int i = holders.Count - 1; i >= 0; i--)
+        {
+            if (!(world.IsAlive(holders[i]) && world.Has(holders[i], type)))
+            {
+                holders.RemoveAt(i);
+            }
+        }
+
+        return CollectionsMarshal.AsSpan(holders);
+    }
+
+    private List<Entity> Tracked(int type) =>
+        _holders[type] ?? throw new InvalidOperationException($"Component type {type} isn't one the world keeps the newest of.");
+
+    private Entity? Holder(World world, int type, int without = -1)
+    {
+        var holders = Tracked(type);
         for (int i = holders.Count - 1; i >= 0; i--)
         {
             var entity = holders[i];
-            if (world.IsAlive(entity) && world.Has(entity, type))
+            if (!(world.IsAlive(entity) && world.Has(entity, type)))
+            {
+                holders.RemoveAt(i);
+            }
+            else if (without < 0 || !world.Has(entity, without))
             {
                 return entity;
             }
-
-            holders.RemoveAt(i);
         }
 
         return null;

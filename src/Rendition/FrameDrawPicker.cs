@@ -12,9 +12,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     // How far a simpler model may stray from the camera's view. Shadows, which are soft, afford more.
     private const float CameraDetailError = 1f;
 
-    private DrawItem[] _cameraDraws = [];
-    // Which draw each camera draw came from. Only filled on frames that relight a chunk.
-    private int[] _cameraSources = [];
+    private readonly PickedDraws _camera = new();
 
     // What every view needs of each draw this frame, measured once by Casters before any view picks.
     private readonly DrawBalls _balls = new();
@@ -25,7 +23,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     private DetailView _cameraView;
 
     /// <summary>The placed chunk each camera draw is relit as, -1 for none. Only filled on frames that relight a chunk.</summary>
-    public int[] CameraChunks { get; private set; } = [];
+    public int[] CameraChunks => _camera.Chunks;
 
     /// <summary>The camera's view of this frame, which decides what it can see.</summary>
     public DetailView CameraView => _cameraView;
@@ -34,7 +32,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     public DetailView? DepthFirstView => parts.SceneStores.Switches.Off.HasFlag(RenderEffects.DepthFirst) ? null : _cameraView;
 
     /// <summary>The camera's first <paramref name="count"/> picked draws.</summary>
-    public ReadOnlySpan<DrawItem> CameraDraws(int count) => _cameraDraws.AsSpan(0, count);
+    public ReadOnlySpan<DrawItem> CameraDraws(int count) => _camera.Items[..count];
 
     /// <summary>
     /// Measures the frame's draws, which <see cref="Select"/> and <see cref="SelectTiles"/> then go by, and returns the
@@ -54,20 +52,17 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     public (int Camera, int Shadows) Select(
         in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
     {
-        // A draw near swapping to a finer version is drawn twice, cross-fading, so every view has room for two of each.
-        ReusedArrays.Grow(ref _cameraDraws, draws.Length * 2);
-
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var sunShadows = parts.SceneLighting.SunShadows;
         var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, seen.SceneHeight);
         var camera = new DetailView(seen.ViewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
             switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
         _cameraView = camera;
-        int cameraCount = SelectCamera(camera, draws);
+        int cameraCount = _camera.Pick(camera, draws, _balls, bakes.Relight);
         int shadowCount = sunShadows.Select(view, draws, castsShadow ? _balls : null, settings.MeshDetailScale);
         if (settings.MeasureGpu)
         {
-            stats.DrawnTriangles = (DrawSelection.Triangles(_cameraDraws.AsSpan(0, cameraCount)), sunShadows.Triangles());
+            stats.DrawnTriangles = (DrawSelection.Triangles(_camera.Items), sunShadows.Triangles());
         }
 
         return (cameraCount, shadowCount);
@@ -139,27 +134,15 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     }
 
     /// <summary>
-    /// Picks the camera's draws. While chunks are relit, each picked draw also keeps the chunk its source is relit as.
+    /// Picks what a picture camera sees into <paramref name="into"/>, with models as simple as its picture,
+    /// <paramref name="height"/> pixels high, allows. After <see cref="Casters"/>, with the same draws.
     /// </summary>
-    private int SelectCamera(in DetailView camera, ReadOnlySpan<DrawItem> draws)
+    public int SelectPicture(in PictureCamera camera, int height, ReadOnlySpan<DrawItem> draws, PickedDraws into)
     {
-        if (!bakes.Relight.Active)
-        {
-            return DrawSelection.Select(camera, draws, _balls, _cameraDraws);
-        }
-
-        if (_cameraSources.Length < _cameraDraws.Length)
-        {
-            _cameraSources = new int[_cameraDraws.Length];
-            CameraChunks = new int[_cameraDraws.Length];
-        }
-
-        int cameraCount = DrawSelection.Select(camera, draws, _balls, _cameraDraws, _cameraSources);
-        for (int i = 0; i < cameraCount; i++)
-        {
-            CameraChunks[i] = bakes.Relight.DrawChunks[_cameraSources[i]];
-        }
-
-        return cameraCount;
+        var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
+        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(camera.Projection, height);
+        var view = new DetailView(camera.View * camera.Projection, camera.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
+        return into.Pick(view, draws, _balls, bakes.Relight);
     }
 }

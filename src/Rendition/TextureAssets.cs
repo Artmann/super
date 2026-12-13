@@ -11,8 +11,12 @@ namespace Rendition;
 internal sealed class TextureAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
-    FinishStage finish)
+    FinishStage finish,
+    PictureCameras pictures)
 {
+    /// <summary>See <see cref="RendererPictures.CreatePicture"/>.</summary>
+    public TextureHandle CreatePicture(int width, int height) => pictures.Create(width, height);
+
     /// <summary>See <see cref="RendererAssets.CreateTexture"/>.</summary>
     public TextureHandle Create(TextureData data, TextureEdges edges, bool storage = false)
     {
@@ -114,6 +118,8 @@ internal sealed class TextureAssets(
         stores.ShadowWorld.Changed();
         // A background bake whose materials read it would trace a freed image.
         stopBakesThat(job => BakeReads(job, slot));
+        // A picture's targets and stages go now, and the texture that shows it with the others.
+        pictures.Drop(slot);
 
         stores.Resources.Textures.MarkDying(slot).DropWrites();
         stores.Retired.AfterLastSubmitted.FreedTextures.Add(slot);
@@ -162,4 +168,18 @@ public static class RendererTextureWrites
     /// <summary>Queues an update to complete rows of a single-mip texture before the next frame draws.</summary>
     public static void WriteTextureRows(this RendererAssets assets, TextureHandle texture, int firstRow, int rows, ReadOnlySpan<byte> bytes) =>
         assets.Textures.WriteRows(texture, firstRow, rows, bytes);
+}
+
+/// <summary>Makes the pictures that cameras besides the window's draw into.</summary>
+public static class RendererPictures
+{
+    /// <summary>
+    /// Makes a picture of a size in pixels and returns the texture that shows it: black until a frame gives a
+    /// <see cref="PictureCamera"/> that draws into it, and after that whatever the camera last drew. Use it wherever
+    /// a texture goes, such as a material's emissive texture or an overlay image. A picture keeps its size when the
+    /// window changes. Making one waits for the GPU, so make it while loading. Free it with
+    /// <see cref="RendererAssets.DestroyTexture"/>.
+    /// </summary>
+    public static TextureHandle CreatePicture(this RendererAssets assets, int width, int height) =>
+        assets.Textures.CreatePicture(width, height);
 }
