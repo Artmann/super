@@ -6,8 +6,8 @@ namespace Rendition;
 
 /// <summary>
 /// What one picture keeps from frame to frame: a view of its own, the texture its finished picture is copied into,
-/// which is what materials and the overlay sample, and for each frame in flight its uniforms, its light clusters and
-/// a frame group over them.
+/// which is what materials and the overlay sample, what its finish reads, and for each frame in flight its uniforms,
+/// its light clusters and a frame group over them.
 /// </summary>
 internal sealed unsafe class PictureCameraState
 {
@@ -16,19 +16,19 @@ internal sealed unsafe class PictureCameraState
     private readonly BufferId[] _clusters = new BufferId[FrameRing.Count];
     // Each slot's group, and the slot's count of groups made when it was.
     private readonly (BindGroupId Group, int Made)[] _groups = new (BindGroupId, int)[FrameRing.Count];
+    private readonly ImageGroup _finishSources;
 
     /// <summary>
     /// Makes the picture's targets, as big as <paramref name="output"/>, and the stages bound to them. Waits for the GPU.
     /// </summary>
-    public PictureCameraState(SceneStores stores, SceneLighting lights, GpuTimer timer, GpuTexture output)
+    public PictureCameraState(SceneStores stores, SceneLighting lights, (GpuTimer Timer, FinishPass Finish) passes, GpuTexture output)
     {
         _stores = stores;
         Output = output;
         var gpu = stores.Gpu;
-        View = new ViewState(stores, lights, timer, new GBuffer(gpu, new GpuExtent((uint)output.Width, (uint)output.Height)));
-        // A picture has no anti-aliasing, so bloom and tonemapping read the lit image.
-        View.KeepDisplaySource(antiAliased: false);
+        View = new ViewState(stores, lights, passes.Timer, new GBuffer(gpu, new GpuExtent((uint)output.Width, (uint)output.Height)));
         WriteSets(lights);
+        _finishSources = passes.Finish.SourcesFor(View.GBuffer.Picture.Ldr.Id);
         for (int slot = 0; slot < FrameRing.Count; slot++)
         {
             _uniforms[slot] = CpuBuffer.Create(gpu, sizeof(FrameUniforms), BufferUsage.Uniform);
@@ -36,7 +36,7 @@ internal sealed unsafe class PictureCameraState
         }
     }
 
-    /// <summary>The picture's targets, its stages and its exposure.</summary>
+    /// <summary>The picture's targets, its stages and its camera's history.</summary>
     public ViewState View { get; }
 
     /// <summary>The texture the finished picture is copied into each frame it is drawn. The texture table owns it.</summary>
@@ -47,6 +47,24 @@ internal sealed unsafe class PictureCameraState
 
     /// <summary>This frame's camera, when one draws the picture.</summary>
     public PictureCamera Camera { get; set; }
+
+    /// <summary>What the picture leaves out this frame: the frame's switches, what a picture never draws and its camera's.</summary>
+    public RenderEffects Off { get; set; }
+
+    /// <summary>The picture's grade, retro pixels and paint this frame.</summary>
+    public PictureSettings Settings { get; set; }
+
+    /// <summary>This frame's camera with its shift and last frame's, once the uniforms are written.</summary>
+    public FrameCamera Shot { get; set; }
+
+    /// <summary>The count of recorded frames when the picture was last drawn, to tell whether it was last frame.</summary>
+    public long LastDrawn { get; set; } = -1;
+
+    /// <summary>The renderer's textures, which the finish's paper is read from.</summary>
+    public ResourceTable Resources => _stores.Resources;
+
+    /// <summary>What the finish reads: the picture's tonemapped image.</summary>
+    public BindGroupId FinishSources => _finishSources.Id;
 
     /// <summary>The picture's uniforms for a frame slot.</summary>
     public CpuBuffer Uniforms(int slot) => _uniforms[slot];
@@ -94,6 +112,7 @@ internal sealed unsafe class PictureCameraState
             gpu.Destroy(_clusters[slot]);
         }
 
+        _finishSources.Dispose();
         View.Stages.Dispose();
         View.GBuffer.Dispose();
     }

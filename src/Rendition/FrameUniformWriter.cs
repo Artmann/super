@@ -13,7 +13,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
     // How much sharper a mip level material textures are read at while anti-aliasing shifts the
     // view. Each frame alone would shimmer, but the frames blended together settle, and the
     // picture keeps detail the blend would otherwise soften.
-    private const float TemporalMipBias = -0.75f;
+    public const float TemporalMipBias = -0.75f;
 
     /// <summary>OFF_DEBUG_VIEW in common.glsl: tonemapping and the finish pass pass colours through untouched.</summary>
     private const int DebugViewBit = 1 << 30;
@@ -127,17 +127,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         var (off, settings) = (parts.SceneStores.Switches.Off, parts.SceneStores.Settings);
         bool historyValid = target.GBuffer.Picture.HistoryReady;
         WriteShaderInputs(uniforms, view.Extras.ShaderInputs);
-        var post = PostGrade.Without(view.Picture.Post, off);
-        uniforms->GradeBlock.Grade= new Vector4(MathF.Pow(2f, post.Exposure), 1f + post.Contrast, 1f + post.Saturation, post.Vignette);
-        uniforms->GradeBlock.Finish = new Vector4(post.Sharpen, post.Grain, shift.X, shift.Y);
-        var (lift, gain) = PostGrade.Tint(post);
-        uniforms->GradeBlock.Lift = lift;
-        uniforms->GradeBlock.Gain = gain with { W = off.HasFlag(RenderEffects.Dither) ? 1f : 0f };
-        uniforms->ToneBlock = PostGrade.Tone(post);
-        // A paper whose texture is gone, or never was, reads as none rather than a slot the table no longer fills.
-        int canvas = post.Screen.Canvas is { } paper && parts.SceneStores.Resources.Textures.IsLive(paper.Index) ? paper.Index : -1;
-        uniforms->ScreenBlock = PostGrade.Screen(post.Screen, canvas);
-        uniforms->ScreenBlock.ScreenRetro = view.Picture.Retro.Pack(off) with { W = uniforms->ScreenBlock.ScreenRetro.W };
+        GradeUniforms.Write(ref *uniforms, view.Picture, off, shift, parts.SceneStores.Resources);
         uniforms->SurfaceBlock.LightResponse = view.Picture.LightResponse.Pack();
         // The camera's surfaces aren't the capture's; OverheadStage writes the capture's own uniforms.
         uniforms->SurfaceBlock.Overhead = default;

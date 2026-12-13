@@ -44,6 +44,50 @@ public sealed class PictureCameraGpuTests
     }
 
     [Fact]
+    public void A_picture_cameras_own_finish_fades_its_picture_to_green()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        var green = new PictureFinish { Post = new PostSettings { Screen = new ScreenEffects { Fade = 1f, FadeColor = new Vector3(0f, 1f, 0f) } } };
+
+        var faded = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, green));
+
+        Assert.True(faded.Y > 80f && faded.Y > 4f * faded.X, $"With a green fade as its finish, the screen shows {TestPixels.Show(faded)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_picture_without_a_finish_of_its_own_leaves_out_the_windows_screen_fade()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        var half = new ScreenEffects { Fade = 0.5f, FadeColor = new Vector3(0f, 0f, 1f) };
+
+        var shown = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, windowScreen: half));
+
+        // Faded once, by the window, the screen is about as red as it is blue. Faded again by its picture, it is
+        // little more than half as red.
+        Assert.True(shown.X > 0.8f * shown.Z,$"Under the window's half blue fade, the screen shows {TestPixels.Show(shown)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_picture_drawn_frame_after_frame_with_anti_aliasing_keeps_its_colour()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+
+        var shown = Vector3.Zero;
+        for (int frame = 0; frame < 6; frame++)
+        {
+            shown = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ));
+        }
+
+        Assert.True(shown.X > 80f && shown.X > 4f * shown.Y, $"After six frames, the screen shows {TestPixels.Show(shown)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_destroyed_picture_frees_what_drew_it_without_a_validation_message()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -152,18 +196,20 @@ public sealed class PictureCameraGpuTests
         }
 
         // The window's picture after a frame whose picture camera stands in front of the red wall looking along
-        // towards, or a frame with no picture camera.
-        public byte[] Shoot(Vector3? towards)
+        // towards, with its own finish or none, or a frame with no picture camera. The window's own picture takes
+        // windowScreen's effects.
+        public byte[] Shoot(Vector3? towards, PictureFinish? finish = null, ScreenEffects windowScreen = default)
         {
             var view = _gpu.View(DebugView.None);
             view.Lights = [];
+            view.Picture.Post.Screen = windowScreen;
             if (towards is { } direction)
             {
                 var eye = Aside + new Vector3(0f, 0f, 3f);
                 PictureCamera[] cameras =
                 [
                     new PictureCamera(_picture, Matrix4x4.CreateLookAt(eye, eye + direction, Vector3.UnitY),
-                        Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f), eye),
+                        Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f), eye) { Finish = finish },
                 ];
                 view.Extras.Pictures = cameras;
             }

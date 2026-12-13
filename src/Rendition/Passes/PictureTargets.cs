@@ -23,7 +23,9 @@ internal sealed class PictureTargets : IDisposable
         History = new RenderTarget(gpu, HdrFormat, extent, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
             gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
-        Held = new RenderTarget(gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopyDestination);
+        // A picture camera finishes its picture into Held and copies it out from there.
+        Held = new RenderTarget(
+            gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopyDestination | TextureUsage.CopySource);
     }
 
     /// <summary>

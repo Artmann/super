@@ -1,52 +1,63 @@
 using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Passes;
+using Rendition.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
-/// A picture camera's frame uniforms: the frame's, once those are whole, with the picture's camera, size and light
-/// clusters, no history, and only the effects a picture is drawn with.
+/// A picture camera's frame uniforms: the frame's, once those are whole, with the picture's camera and its history,
+/// size, light clusters, finish and only the effects the picture is drawn with.
 /// </summary>
 internal static class PictureUniforms
 {
     /// <summary>
-    /// What a picture leaves out besides what the frame does: everything that needs last frame's picture, a pass of
-    /// its own or the window's depth. What is left is lit surfaces, the sky, the sun's shadow, bloom and the tonemap.
+    /// What a picture never draws, whatever its camera asks: what needs a pass the window's camera owns, the window's
+    /// depth or its lens.
     /// </summary>
-    public const RenderEffects Light =
-        RenderEffects.AmbientOcclusion | RenderEffects.ScreenBounce | RenderEffects.OcclusionHistory | RenderEffects.Reflections
-        | RenderEffects.AntiAliasing | RenderEffects.DepthOfField | RenderEffects.VolumetricFog | RenderEffects.FogVolumes
-        | RenderEffects.VolumetricClouds | RenderEffects.PlanarReflections | RenderEffects.LensFlare | RenderEffects.Paint
-        | RenderEffects.Decals | RenderEffects.Underwater;
+    public const RenderEffects Never =
+        RenderEffects.DepthOfField | RenderEffects.VolumetricFog | RenderEffects.FogVolumes | RenderEffects.VolumetricClouds
+        | RenderEffects.PlanarReflections | RenderEffects.LensFlare | RenderEffects.Decals | RenderEffects.Underwater;
 
     /// <summary>
-    /// Turns <paramref name="uniforms"/>, a copy of the frame's, into the picture's, for a <paramref name="picture"/>
-    /// of a size that leaves some effects out. <paramref name="lights"/> is how many
-    /// point and spot lights the frame's list holds and the depths the picture's clusters span.
+    /// The picture's own settings from the frame's: its camera's finish, or the frame's with no vignette, grain or
+    /// screen effects, which belong to the window's lens. No transition, debug view or flare.
+    /// </summary>
+    public static PictureSettings Settings(in PictureSettings frame, PictureFinish? finish)
+    {
+        var own = finish ?? new PictureFinish { Post = frame.Post with { Vignette = 0f, Grain = 0f, Screen = default } };
+        return new PictureSettings { Post = own.Post, Paint = own.Paint, Retro = own.Retro, LightResponse = frame.LightResponse };
+    }
+
+    /// <summary>
+    /// Turns <paramref name="uniforms"/>, a copy of the frame's, into the picture's, seen by <paramref name="camera"/>
+    /// from <paramref name="picture"/>'s targets. <paramref name="lights"/> is how many point and spot lights the frame's
+    /// list holds and the depths the picture's clusters span.
     /// </summary>
     public static void Write(
-        ref FrameUniforms uniforms, in PictureCamera camera, in FrameView view, (GpuExtent Extent, RenderEffects Off) picture,
+        ref FrameUniforms uniforms, in FrameView view, in FrameCamera camera, PictureCameraState picture,
         (int Count, float Near, float Far, bool Parallel) lights)
     {
-        var (extent, off) = picture;
-        var viewProjection = camera.View * camera.Projection;
+        var (gBuffer, off, position) = (picture.View.GBuffer, picture.Off, picture.Camera.CameraPosition);
+        var extent = gBuffer.Extent;
+        var viewProjection = camera.ViewProjection * Matrix4x4.CreateTranslation(camera.Shift.X, camera.Shift.Y, 0f);
         Matrix4x4.Invert(viewProjection, out var inverse);
+        bool historyValid = gBuffer.Picture.HistoryReady;
         uniforms.CameraBlock.ViewProjection = viewProjection;
-        uniforms.CameraBlock.View = camera.View;
+        uniforms.CameraBlock.View = picture.Camera.View;
         uniforms.CameraBlock.InverseViewProjection = inverse;
-        // The picture keeps no history: nothing moved, and nothing is read from last frame.
-        uniforms.CameraBlock.PreviousViewProjection = viewProjection;
-        uniforms.CameraBlock.CameraPosition = new Vector4(camera.CameraPosition, 1f);
-        uniforms.CountBlock.HistoryValid = 0;
-        uniforms.CountBlock.PreviousTime = uniforms.CountBlock.Time;
-        uniforms.CountBlock.MipBias = 0f;
+        uniforms.CameraBlock.PreviousViewProjection = camera.Previous;
+        uniforms.CameraBlock.CameraPosition = new Vector4(position, 1f);
+        uniforms.CountBlock.FrameNumber = picture.View.Cameras.FrameNumber;
+        uniforms.CountBlock.HistoryValid = historyValid ? 1 : 0;
+        uniforms.CountBlock.PreviousTime = historyValid ? picture.View.Cameras.PreviousTime : view.Time;
+        uniforms.CountBlock.MipBias = off.HasFlag(RenderEffects.AntiAliasing) ? 0f : FrameUniformWriter.TemporalMipBias;
         uniforms.CountBlock.Off = FrameUniformWriter.OffBits(off);
-        uniforms.GradeBlock.Finish = uniforms.GradeBlock.Finish with { Z = 0f, W = 0f };
+        GradeUniforms.Write(ref uniforms, picture.Settings, off, camera.Shift, picture.Resources);
 
         (uniforms.GradeBlock.HazeOrigin, uniforms.GradeBlock.HazeColor) =
-            Haze.Pack(camera.CameraPosition, view.Background.FadeOrigin, view.Background.FadeColor);
-        uniforms.Occlusion = Occlusion.Pack(view.ScreenSpace.Occlusion, view.ScreenSpace.Bounce, off, historyValid: false);
+            Haze.Pack(position, view.Background.FadeOrigin, view.Background.FadeColor);
+        uniforms.Occlusion = Occlusion.Pack(view.ScreenSpace.Occlusion, view.ScreenSpace.Bounce, off, gBuffer.Occlusion.HistoryReady);
         uniforms.SkyBlock.Fog = Fog.Pack(view.Weather.Fog, off, underwater: false);
         (uniforms.OutlineBlock.Outline, uniforms.OutlineBlock.OutlineFade) = Outlines.Pack(view.ScreenSpace.Outlines, 1f);
         // The lens belongs to the window's camera.

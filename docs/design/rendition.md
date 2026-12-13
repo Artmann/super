@@ -45,9 +45,14 @@ A view's stages make their own pipelines, so two views compile them twice.
 A picture camera (`FrameExtras.Pictures`, a `PictureCamera` each) is such a second view.
 `PictureCameras` keeps a `PictureCameraState` per picture: a `ViewState` at the picture's size, the list its draws are picked into, a bind group and uniform buffer per frame slot, and the output texture, an `Rgba8UnormSrgb` image in the bindless table that `renderer.Assets.CreatePicture` returns as a `TextureHandle`.
 Each frame `FrameDrawer` has it plan, pick and write uniforms beside the window's, and `FrameRecorder` has it record after the shadow maps, the light tiles and the light probes and before the window's G-buffer, so a surface sampling a picture reads this frame's.
-A picture's uniforms are a copy of the frame's with its own camera, size and no history (`PictureUniforms`), and with `PictureUniforms.Light` added to the switches that are off, which leaves lit surfaces, lights, the sky, the sun's shadow, bloom and the tonemap.
+A picture's uniforms are written by `PictureUniforms` with its own camera, jitter, size and history, and with `PictureUniforms.Never` and the camera's `Off` added to the switches that are off.
+`Never` holds the effects a picture can't draw because their passes or targets are the window's alone, such as volumetric fog, planar reflections and decals.
+The grade, finish and screen blocks of the uniforms are written by `GradeUniforms`, shared with the window, from the picture's own `PictureSettings` (`PictureUniforms.Settings`): the camera's `PictureFinish`, or else the window's finish without its vignette, grain and screen effects.
+A picture's previous transforms come from the window's `MotionHistory`, which keeps them in world space for every draw of the frame, so its motion vectors and TAA work as the window's do.
+A picture whose camera was skipped for a frame drops its history before it is next drawn.
 Its light clusters span the depths the frame's lights and reflection probes reach in its view (`PictureClusters`).
-The picture's stages draw into its own targets, and its tonemapped picture is then copied into the output texture, so a surface inside its own camera's view samples last frame's copy and never an image being drawn.
+The picture's stages draw into its own targets, and `FinishPass` then finishes its tonemapped picture (retro pixels, sharpening, vignette, grain, dither and screen effects) into its `Held` target, which is copied into the output texture, so a surface inside its own camera's view samples last frame's copy and never an image being drawn.
+On the engine's side `PictureShots` turns `DrawsTo.Quality` into the camera's `Off` and builds its `PictureFinish` from the game's grade and `DrawsTo.Look`.
 The stages mark the window's timed passes, so `GpuTimer` is paused while pictures record and reports them as one pass, "Picture cameras".
 `DestroyTexture` frees a picture's state with its texture, after a device wait.
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
