@@ -38,6 +38,7 @@
     <Project Path="examples/Plots/Plots.csproj" />
     <Project Path="examples/Tiles/Tiles.csproj" />
     <Project Path="examples/Shapes/Shapes.csproj" />
+    <Project Path="examples/Showroom/Showroom.csproj" />
     <Project Path="examples/Storybook/Storybook.csproj" />
     <Project Path="examples/Terrain/Terrain.csproj" />
     <Project Path="examples/Toon/Toon.csproj" />

@@ -1,12 +1,12 @@
 # Shared assets
 
 The source models for the examples live here.
-Archer, Cannonball, Crypt, Fox and Reef list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
+Archer, Cannonball, Crypt, Fox, Reef and Showroom list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
 
 `cook.json` says what isn't cooked, and one `<file>.cook.json` sidecar beside each model sets its size, fixes its materials and lists its animations or parts.
 A game names a model by its path in this folder, such as `fox/fox.glb`.
 
-The Fox, the Reef's fish and corals, and the Poly Haven plants, rocks and props are in git, under CC0 or CC BY (see [CREDITS.md](../CREDITS.md)).
+The Fox, the Reef's fish and corals, the Showroom's car, and the Poly Haven plants, rocks and props are in git, under CC0 or CC BY (see [CREDITS.md](../CREDITS.md)).
 They were made smaller to fit in git:
 
 - The JPEGs are saved again at about quality 90, a third of their download size, and look the same.
@@ -136,6 +136,20 @@ The candleholders' sidecar makes their flames glow and splits the set into its t
 The lantern's makes its glass clear and lit from inside.
 
 The stone textures are the Crypt example's own; see its [README](../examples/Crypt/README.md#the-assets).
+
+## Showroom
+
+The Showroom's car is `concept-car/concept-car.glb`, Unity Fan's [FREE Concept Car 004](https://sketchfab.com/unityfan777) under CC0, and it's in git.
+It came as an FBX, and `concept-car/convert.py` turned it into the GLB in Blender 4.3, because the cooker reads material values only from glTF:
+
+```
+blender -b --factory-startup --python convert.py -- FC_04.fbx concept-car.glb
+```
+
+The script keeps the rig and the five clips that open the doors and panels, named `LeftDoor`, `Boot`, `RightDoor`, `Bonnet` and `Roof`, and drops the file's other takes.
+It adds a still `Parked` clip of the car shut, taken from the first frame of a take, since the struts that hold the panels up don't rest straight.
+It takes out the flat ground shadow under the car, which the renderer's shadows replace.
+It also drops the tyres' sidewall normal map, because it spells out a real tyre maker's brand.
 
 ## Rendition sample
 

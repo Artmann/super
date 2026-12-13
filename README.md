@@ -175,6 +175,7 @@ The examples are the best place to see it running:
 | [Reef](examples/Reef) | 6,240 schooling fish as entities, water and a stats panel |
 | [Fox](examples/Fox) | A skinned character blending walk into run, with a head turn played over it and footsteps from its clips |
 | [Glass](examples/Glass) | Clear, frosted and tinted panes and glass balls that bend the room, with dust between them |
+| [Showroom](examples/Showroom) | A bright car showroom: a red concept car opening its doors and panels as it turns on a raised turntable of rubber and brushed steel over a polished marble chequer floor with Poly Haven textures, under baked downlights, a glowing cove strip and frosted windows |
 | [Archer](examples/Archer) | A short film: a cutscene with slow motion, root motion, a sky and a forest clearing |
 | [Transitions](examples/Transitions) | Fades, dissolves, wipes, irises and camera blends: a showreel cutscene, then each one on a key |
 | [Crypt](examples/Crypt) | A stone hall lit only by fire: torches casting shadows, brass candelabras, a lantern's beam and 126 candles, about 150 lights in all |

@@ -2557,6 +2557,15 @@ var mesh = new GeneratedMesh(vertices, indices, new Surface
 ModelRef rock = content.Mesh(mesh);
 ```
 
+A surface's `Emissive` makes it glow, such as a lamp's shade or a strip light in a ceiling.
+It's a linear colour added on top of the light that falls on it, and above 1 it's brighter than white, so it blooms.
+It's zero by default, so nothing glows.
+A glow lights nothing around it unless the mesh is [baked](#baked-lighting), so put a light beside a glow that should light the room live.
+
+```csharp
+var strip = new Surface { Color = new Vector3(1f), Emissive = new Vector3(14f, 13.2f, 12f) };
+```
+
 Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 1024 materials.
 Surfaces match by value, so a surface built again with the same values shares too.
 Changing a surface's array in place gives meshes loaded after that a new material, and leaves the ones already loaded as they were.

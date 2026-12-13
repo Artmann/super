@@ -12,6 +12,7 @@ internal static class SurfaceMaterials
         BaseColor = new Vector4(surface.Color, Math.Clamp(surface.Opacity, 0f, 1f)),
         Roughness = surface.Roughness,
         Metallic = surface.Metallic,
+        Emissive = surface.Emissive,
         Flags = FlagsOf(surface),
         Glass = new MaterialGlass { Ior = surface.Ior, SoftEdge = surface.SoftEdge },
         Translucency = (surface.Foliage ?? new Foliage()).Translucency,

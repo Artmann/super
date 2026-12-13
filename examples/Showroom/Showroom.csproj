@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Super\Super.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\Super.Build\Super.targets" />
+  <ItemGroup>
+    <!-- The floor, plaster and oak textures, and the bake. The hall itself is built in code. -->
+    <SuperContent Include="content" />
+    <!-- The shared folder holds every example's models; this one only uses the car. -->
+    <SuperContent Include="..\..\assets" Only="concept-car/**" />
+  </ItemGroup>
+
+</Project>

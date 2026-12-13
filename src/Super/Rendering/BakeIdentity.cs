@@ -193,6 +193,12 @@ internal static class BakeIdentity
         hasher.Add(surface.Features.HasFlag(SurfaceFeatures.Puddles) ? 1 : 0).Add(surface.Foliage is null ? 0 : 1);
         hasher.Add((surface.Foliage ?? new Foliage()).Translucency).Add(surface.Wind);
         hasher.Add(surface.Subsurface.Radius).Add(surface.Subsurface.Color).Add(surface.Subsurface.Transmission);
+
+        // Only a surface that glows adds its glow, so the bakes made before surfaces could glow stay fresh.
+        if (surface.Emissive != Vector3.Zero)
+        {
+            hasher.Add(surface.Emissive);
+        }
     }
 
     // The surface shader, by the hash of its compiled desktop bytes, and the parameters, textures and texture arrays it reads.

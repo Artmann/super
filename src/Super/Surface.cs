@@ -159,6 +159,13 @@ public sealed record Surface
     public TextureRef? SurfaceTexture { get; init; }
 
     /// <summary>
+    /// Light the surface gives off, linear, so a lamp panel goes well past 1. It shows in reflection probes and the
+    /// planar mirror, and bounces through the light probes, but lights nothing directly: put a light beside it for that.
+    /// Zero, the default, gives off none.
+    /// </summary>
+    public Vector3 Emissive { get; init; }
+
+    /// <summary>
     /// How many metres the textures cover before they repeat, from a material graph's width.
     /// Shapes tile at this size unless given <c>uvPerMetre</c>. Null when the surface isn't from a graph.
     /// </summary>

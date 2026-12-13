@@ -1,0 +1,12 @@
+{
+  "targetLength": 4.36,
+  "materials": [
+    { "match": "body", "metallic": 0.8, "roughness": 0.45, "clearcoat": 1 },
+    { "match": "glass", "color": [0.02, 0.025, 0.03], "opacity": 0.35, "roughness": 0.03, "transparent": true, "twoSided": true },
+    { "match": "taillight_cover", "color": [0.5, 0.01, 0.01], "opacity": 0.7, "roughness": 0.05, "transparent": true },
+    { "match": "taillight_chrome", "emissiveColor": [3, 0.05, 0.02] },
+    { "match": "grill", "alphaCutoff": 0.5, "twoSided": true },
+    { "match": "rubber_tires", "color": [0.025, 0.025, 0.025], "roughness": 0.85 },
+    { "match": "tire_protector", "color": [0.025, 0.025, 0.025], "roughness": 0.85 }
+  ]
+}

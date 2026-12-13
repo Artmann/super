@@ -108,6 +108,18 @@ The low-poly coral pack is not used, because its author and license are unknown.
   - the old_stone_wall texture by Charlotte Baglioni;
   - the large_sandstone_blocks texture by Rob Tuytel.
 
+## Showroom example
+
+- From [Poly Haven](https://polyhaven.com), all under
+  [CC0](https://creativecommons.org/publicdomain/zero/1.0/):
+  - the floor_tiles_06 texture by Rob Tuytel;
+  - the white_stucco texture by Amal Kumar;
+  - the granite_tile texture by Charlotte Baglioni;
+  - the oak_veneer_01 texture by Jenelle van Heerden;
+  - the rubberized_track texture by Charlotte Baglioni.
+- "FREE Concept Car 004" by [Unity Fan](https://sketchfab.com/unityfan777), under
+  [CC0](https://creativecommons.org/publicdomain/zero/1.0/), in `assets/concept-car`.
+
 ## Gallery example
 
 - From [Poly Haven](https://polyhaven.com), under
