@@ -355,17 +355,39 @@ Give the camera a `Hidden` to stop it, and the picture keeps what it last showed
 When two cameras draw into one picture, the one told last wins, as with the window's.
 `content.Unload(feed)` frees the picture once no mesh's surface names it, and a camera still told to draw into it then draws nothing.
 
-A picture is drawn with less than the window to stay cheap: lit surfaces, lights, the sky, the sun's shadow, bloom and the tonemap.
-It has no ambient occlusion, reflections, volumetric fog, depth of field or anti-aliasing.
+A picture draws what the window's [graphics settings](rendering.md) draw: ambient occlusion, bounced light, reflections, anti-aliasing, bloom and the rest.
+It never has volumetric fog, fog volumes, volumetric clouds, depth of field, decals, planar reflections, lens flare or the underwater look.
 Each picture a camera draws costs about what a small window would, so keep them as small as they show and hide the cameras nobody is looking at.
+
+`Quality` draws less in a picture than the window does, for a small screen or many of them:
+
+```csharp
+new DrawsTo(feed) { Quality = PictureQuality.Low }
+```
+
+| Quality | What the picture leaves out |
+| --- | --- |
+| `High` | Nothing the window draws. The default |
+| `Medium` | Bounced light, reflections, soft shadow edges and the finest ambient occlusion |
+| `Low` | Medium, and ambient occlusion, contact shadows and light bounced inside rough metal |
+| `Lowest` | Low, and anti-aliasing, glow, lamp shadows and light through skin |
+
+A picture is graded with the game's grade and paint, without the vignette, grain and screen effects such as a fade, which belong to the window.
+The window's [look](rendering.md#looks) stays with the window.
+`Look` gives the picture one of its own, laid over the game's grade, such as the grey-green, grainy feed of `Looks.SecurityCamera`:
+
+```csharp
+new DrawsTo(feed) { Look = Looks.SecurityCamera }
+```
+
+A look's `Light` changes the scene's sun and sky, so a picture leaves that part out.
 
 Not yet:
 
-- A quality or a look per camera, such as scan lines and noise for a monitor.
 - Drawing a picture less often than every frame, or only when asked.
-- Decals, glass, particles and reflections don't show in a picture.
+- Glass and particles don't show in a picture.
 - A picture is shadowed by the sun as far as the window's shadows reach, and by lamps only where the window sees them too. Light probes, reflection probes and grass follow the window's camera as well.
-- A picture has the window's colour grade and its own exposure.
+- Scan lines and other screen effects in a picture's own look.
 - A screen showing a picture is exposed, bloomed and graded again by the window, so it looks a little different from the picture in the interface.
 - A see-through background, for a portrait over the interface.
 - Picture cameras need a [world](ecs.md): a game that only fills the `view` has none.

@@ -29,7 +29,41 @@ public readonly record struct CameraPicture
 /// not the window's, sets how wide it sees. A <see cref="Hidden"/> camera stops drawing and its picture keeps what it
 /// showed last. When several cameras draw into one picture, the newest entity's wins.
 /// </summary>
-public record struct DrawsTo(CameraPicture Picture);
+public record struct DrawsTo(CameraPicture Picture)
+{
+    /// <summary>
+    /// What the picture draws, at most what the window does. The default, <see cref="PictureQuality.High"/>, draws
+    /// everything the window's graphics settings draw that a picture can.
+    /// </summary>
+    public PictureQuality Quality { get; init; }
+
+    /// <summary>
+    /// The picture's own look: its grade, retro pixels and paint, laid over the game's grade without its vignette,
+    /// grain and screen effects, which belong to the window. The window's own look doesn't reach the picture, and a
+    /// look's light changes the scene's suns and sky, so a picture leaves that part out.
+    /// <see cref="Looks.SecurityCamera"/> makes a monitor's picture. The default leaves the game's grade as it is.
+    /// </summary>
+    public ArtLook Look { get; init; }
+}
+
+/// <summary>How much a picture camera draws, for <see cref="DrawsTo.Quality"/>, from everything the window does down.</summary>
+public enum PictureQuality
+{
+    /// <summary>Everything the window's graphics settings draw that a picture can.</summary>
+    High,
+
+    /// <summary>High without bounced light, reflections, soft shadow edges or the finest ambient occlusion.</summary>
+    Medium,
+
+    /// <summary>Medium without ambient occlusion, contact shadows or light bounced inside rough metal.</summary>
+    Low,
+
+    /// <summary>
+    /// Low without anti-aliasing, glow, lamp shadows or light through skin: lit surfaces, the sun's shadow and the
+    /// sky, for a small picture or many of them.
+    /// </summary>
+    Lowest,
+}
 
 /// <summary>Makes the pictures cameras draw into, and lets go of them.</summary>
 public static class CameraPictures

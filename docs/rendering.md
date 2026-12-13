@@ -1279,6 +1279,7 @@ Here is each on the same frame of Hamlet:
 | `Looks.Horror` | Dark and sickly green but readable, under heavy cloud and a low fog |
 | `Looks.Vhs` | A worn home video: faded warm colour, grey blacks, colour bleeding, noise and soft big pixels |
 | `Looks.Psx` | A 1990s console: big square pixels and few shades with a dither between them |
+| `Looks.SecurityCamera` | A monitor's feed: grey-green, grainy, soft and a little blocky, with dark corners. Made for a [camera's picture](cameras.md), and not in the picture above |
 
 A look is a plain value, so make your own or change one with `with`:
 
@@ -1301,6 +1302,7 @@ The parts are:
 - `Light` is a `LookLight`. `Sun`, `Sky` and `Flare` make the sun, sky and [lens flare](#lens-flare) that many stops brighter. `SunWarmth`, from -1 to 1, turns the sun from cold blue to low orange. `Fog` adds fog density, where 0.01 is a light haze. `Clouds` adds cloud cover, and grows fair-weather clouds on a [physical sky](#clouds) that has none.
 
 `ArtLook.Lerp(from, to, t)` gives a look part of the way between two.
+A camera that draws into a picture takes its own look from `DrawsTo.Look`, and leaves out the window's; see [cameras](cameras.md).
 Graphics switches still win: `Picture.Paint`, `Picture.Retro`, `Atmosphere.Clouds` and `Atmosphere.Fog` turn off those parts of a look.
 A look that changes the sun's colour or brightness lights a baked scene live while it blends, and goes back to the bake a second after.
 

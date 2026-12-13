@@ -144,8 +144,30 @@ public static class Looks
         Retro = new RetroSettings { PixelSize = 4f, Levels = 32, Dither = 1f },
     };
 
+    /// <summary>
+    /// A security camera's monitor: washed-out green, coarse pixels, few shades, heavy noise and dark corners. Made for
+    /// a picture camera's <see cref="DrawsTo.Look"/>, and it works on the window too.
+    /// </summary>
+    public static ArtLook SecurityCamera { get; } = new()
+    {
+        Name = "Security Camera",
+        Finish = new PostSettings
+        {
+            Saturation = -0.85f,
+            Contrast = 0.15f,
+            Tint = -0.35f,
+            Gain = new Vector3(-0.08f, 0.06f, -0.08f),
+            Lift = new Vector3(0.01f, 0.03f, 0.01f),
+            Grain = 0.18f,
+            Sharpen = -0.5f,
+            Vignette = 0.45f,
+        },
+        Retro = new RetroSettings { PixelSize = 2f, Levels = 48 },
+        Light = new LookLight { Flare = -10f },
+    };
+
     /// <summary>Every look above, in order, for a menu or a key that steps through them.</summary>
-    public static IReadOnlyList<ArtLook> All { get; } = [Natural, Painterly, Candy, GoldenHour, Noir, Horror, Vhs, Psx];
+    public static IReadOnlyList<ArtLook> All { get; } = [Natural, Painterly, Candy, GoldenHour, Noir, Horror, Vhs, Psx, SecurityCamera];
 
     /// <summary>
     /// The look called <paramref name="name"/>, ignoring case, spaces and dashes, so <c>golden-hour</c> finds

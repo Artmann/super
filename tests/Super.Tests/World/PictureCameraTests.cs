@@ -11,9 +11,9 @@ public class PictureCameraTests
 
     private static Camera At(float x) => new(new Vector3(x, 2f, -5f), new Vector3(x, 0f, 0f));
 
-    private (CameraPicture Picture, Camera Shot)[] Shots()
+    private (DrawsTo To, Camera Shot)[] Shots()
     {
-        var shots = new (CameraPicture, Camera)[1];
+        var shots = new (DrawsTo, Camera)[1];
         int count = PictureShots.Collect(_world, _content, (Blend: 1f, PoseAhead: 0f), ref shots);
         return shots[..count];
     }
@@ -50,8 +50,8 @@ public class PictureCameraTests
         var shots = Shots().OrderBy(shot => shot.Shot.Position.X).ToArray();
 
         Assert.Equal(2, shots.Length);
-        Assert.Equal((left, 1f), (shots[0].Picture, shots[0].Shot.Position.X));
-        Assert.Equal((right, 12f), (shots[1].Picture, shots[1].Shot.Position.X));
+        Assert.Equal((left, 1f), (shots[0].To.Picture, shots[0].Shot.Position.X));
+        Assert.Equal((right, 12f), (shots[1].To.Picture, shots[1].Shot.Position.X));
     }
 
     [Fact]
@@ -200,6 +200,19 @@ public class PictureCameraRenderTests
         DisableRayTracing = true,
     });
 
+    // The window looks at a screen showing a new 64 by 32 picture. A red glowing wall stands 100 m aside, where only
+    // a camera drawing into the picture can see it.
+    private CameraPicture ScreenBesideARedWall()
+    {
+        var feed = _content.Picture(64, 32);
+        _world.Spawn(new Camera(new Vector3(0f, 0f, 3f), Vector3.Zero));
+        _world.Spawn(Transform.At(Vector3.Zero), new Model(_content.Mesh(Shapes.Quad(new Vector2(6f, 6f), Dark with { EmissiveTexture = feed.Texture }))));
+        _world.Spawn(
+            Transform.At(new Vector3(100f, 0f, 0f)),
+            new Model(_content.Mesh(Shapes.Quad(new Vector2(20f, 20f), Dark with { Emissive = new Vector3(1f, 0f, 0f) }))));
+        return feed;
+    }
+
     private static OsWindow? Window() =>
         OperatingSystem.IsMacOS() ? null : new OsWindow(new WindowSetup("Picture camera test", 64, 64) { Hidden = true });
 
@@ -210,14 +223,7 @@ public class PictureCameraRenderTests
     [InlineData(false)]
     public void A_screen_glows_with_what_its_camera_faces(bool facesTheWall)
     {
-        var feed = _content.Picture(64, 32);
-
-        // The window looks at a screen. A red glowing wall stands 100 m aside, where only the feed's camera can see it.
-        _world.Spawn(new Camera(new Vector3(0f, 0f, 3f), Vector3.Zero));
-        _world.Spawn(Transform.At(Vector3.Zero), new Model(_content.Mesh(Shapes.Quad(new Vector2(6f, 6f), Dark with { EmissiveTexture = feed.Texture }))));
-        _world.Spawn(
-            Transform.At(new Vector3(100f, 0f, 0f)),
-            new Model(_content.Mesh(Shapes.Quad(new Vector2(20f, 20f), Dark with { Emissive = new Vector3(1f, 0f, 0f) }))));
+        var feed = ScreenBesideARedWall();
         _world.Spawn(
             new Camera(new Vector3(100f, 0f, 3f), new Vector3(100f, 0f, facesTheWall ? 0f : 6f)),
             new DrawsTo(feed));
@@ -235,6 +241,25 @@ public class PictureCameraRenderTests
         {
             Assert.False(red > 60 && red > green * 3, $"The screen shows ({red}, {green}, {blue}).");
         }
+    }
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    [Trait("Speed", "Slow")]
+    public void A_pictures_own_look_greys_what_its_camera_sees_at_its_lowest_quality()
+    {
+        var feed = ScreenBesideARedWall();
+        var grey = new ArtLook { Name = "Grey", Finish = new PostSettings { Saturation = -1f } };
+        _world.Spawn(
+            new Camera(new Vector3(100f, 0f, 3f), new Vector3(100f, 0f, 0f)),
+            new DrawsTo(feed) { Look = grey, Quality = PictureQuality.Lowest });
+        using var window = Window();
+        using var scene = Scene(window);
+
+        var ((red, green, blue), messages) = Draw(scene, frames: 4);
+
+        Assert.Equal(0, messages);
+        Assert.True(red > 30 && Math.Abs(red - green) < 8 && Math.Abs(red - blue) < 8, $"The screen shows ({red}, {green}, {blue}).");
     }
 
     [Fact]

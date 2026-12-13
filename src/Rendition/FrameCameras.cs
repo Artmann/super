@@ -74,8 +74,17 @@ internal sealed unsafe class FrameCameras(ViewState targets)
         int written = Motion.Begin(draws, view.Bones, camera.LastFrameKnown,
             frame.Bones.Items<Matrix4x4>(previous, 2 * FrameSlots.MaxBones - view.Bones.Length));
         frame.Bones.Mark(previous, (long)written * sizeof(Matrix4x4));
+        Step(camera, view.Time);
+    }
+
+    /// <summary>
+    /// Moves on to the next frame without keeping where the draws stand: this frame's view and time become last
+    /// frame's. For a picture camera's view, whose draws move as the window's do.
+    /// </summary>
+    public void Step(in FrameCamera camera, float time)
+    {
         _previousViewProjection = camera.ViewProjection;
-        PreviousTime = view.Time;
+        PreviousTime = time;
         FrameNumber++;
     }
 

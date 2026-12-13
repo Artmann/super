@@ -91,12 +91,16 @@ internal sealed class OpaqueStage
 
     /// <summary>
     /// Draws a picture camera's opaque draws into its own targets through <paramref name="frameSet"/>, the frame group
-    /// over its uniforms. They read the bakes as the window's do, but stand still, and take no decals.
+    /// over its uniforms. They read the bakes as the window's do, and take no decals. Where each stood last frame comes
+    /// from <paramref name="inputs"/>' motion, the window's, which knows every draw of the frame wherever it is seen.
     /// </summary>
-    public void RecordPicture(CommandList list, GBuffer targets, BindGroupId frameSet, PickedDraws draws, in (InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky) inputs)
+    public void RecordPicture(
+        CommandList list, GBuffer targets, BindGroupId frameSet, PickedDraws draws,
+        in (InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky, MotionHistory Motion) inputs)
     {
         var instances = inputs.Instances;
         ReadBakes(list, instances, (inputs.Bakes, inputs.Sky), draws.Chunks);
+        instances.History = inputs.Motion;
         Pass.Record(list, targets, frameSet, new SceneGeometry(draws.Items, _meshes.MeshSlots, _meshes.DetailSlots, instances));
         ForgetBakes(instances);
     }

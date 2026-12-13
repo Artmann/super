@@ -131,7 +131,7 @@ internal sealed unsafe class FrameRecorder(
         RecordLightSetup(list, frameSet, draws, instances);
 
         // The picture cameras' pictures, before the window's, whose surfaces show them. Timed as one pass.
-        parts.FrameTargets.Pictures.Record(list, baking.Frame);
+        parts.FrameTargets.Pictures.Record(list, baking.Frame, view.Cameras.Motion);
         stages.GpuTimer.Mark(list);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, view.Cameras.Motion, picker.CameraChunks, picker.DepthFirstView)

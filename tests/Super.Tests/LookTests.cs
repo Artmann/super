@@ -209,7 +209,7 @@ public class LookTests
         var error = Assert.Throws<ArgumentException>(() => Looks.Named("sepia"));
 
         Assert.Equal(
-            "There is no look called 'sepia'. The looks are natural, painterly, candy, golden-hour, noir, horror, vhs, psx. (Parameter 'name')",
+            "There is no look called 'sepia'. The looks are natural, painterly, candy, golden-hour, noir, horror, vhs, psx, security-camera. (Parameter 'name')",
             error.Message);
     }
 
@@ -238,7 +238,7 @@ public class LookTests
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--look", "sepia"]));
 
-        Assert.Equal("--look needs one of natural, painterly, candy, golden-hour, noir, horror, vhs, psx, not 'sepia'.", error.Message);
+        Assert.Equal("--look needs one of natural, painterly, candy, golden-hour, noir, horror, vhs, psx, security-camera, not 'sepia'.", error.Message);
     }
 
     [Fact]
