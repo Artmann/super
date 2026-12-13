@@ -11,9 +11,9 @@ public class PictureCameraTests
 
     private static Camera At(float x) => new(new Vector3(x, 2f, -5f), new Vector3(x, 0f, 0f));
 
-    private (DrawsTo To, Camera Shot)[] Shots()
+    private (Entity Camera, DrawsTo To, Camera Shot)[] Shots()
     {
-        var shots = new (DrawsTo, Camera)[1];
+        var shots = new (Entity, DrawsTo, Camera)[1];
         int count = PictureShots.Collect(_world, _content, (Blend: 1f, PoseAhead: 0f), ref shots);
         return shots[..count];
     }
@@ -260,6 +260,30 @@ public class PictureCameraRenderTests
 
         Assert.Equal(0, messages);
         Assert.True(red > 30 && Math.Abs(red - green) < 8 && Math.Abs(red - blue) < 8, $"The screen shows ({red}, {green}, {blue}).");
+    }
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    [Trait("Speed", "Slow")]
+    public void A_picture_drawn_on_demand_keeps_what_it_showed_until_it_is_asked_again()
+    {
+        var feed = ScreenBesideARedWall();
+        var camera = _world.Spawn(
+            new Camera(new Vector3(100f, 0f, 3f), new Vector3(100f, 0f, 6f)),
+            new DrawsTo(feed) { OnDemand = true });
+        using var window = Window();
+        using var scene = Scene(window);
+        Draw(scene, frames: 2);
+
+        // Turned to the wall, it still shows the sky it drew first, until asked.
+        _world.Get<Camera>(camera) = new Camera(new Vector3(100f, 0f, 3f), new Vector3(100f, 0f, 0f));
+        var (before, _) = Draw(scene, frames: 3);
+        _world.Redraw(camera);
+        var (after, messages) = Draw(scene, frames: 2);
+
+        Assert.Equal(0, messages);
+        Assert.False(before.Red > 60 && before.Red > before.Green * 3, $"Before it was asked, the screen shows {before}.");
+        Assert.True(after.Red > 60 && after.Red > after.Green * 3, $"Once asked, the screen shows {after}.");
     }
 
     [Fact]

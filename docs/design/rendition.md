@@ -53,6 +53,9 @@ A picture whose camera was skipped for a frame drops its history before it is ne
 Its light clusters span the depths the frame's lights and reflection probes reach in its view (`PictureClusters`).
 The picture's stages draw into its own targets, and `FinishPass` then finishes its tonemapped picture (retro pixels, sharpening, vignette, grain, dither and screen effects) into its `Held` target, which is copied into the output texture, so a surface inside its own camera's view samples last frame's copy and never an image being drawn.
 On the engine's side `PictureShots` turns `DrawsTo.Quality` into the camera's `Off` and builds its `PictureFinish` from the game's grade and `DrawsTo.Look`.
+`PictureTurns` chooses which cameras draw each frame: it remembers, by picture, the frame each was drawn in and the asks (`world.Redraw`) that met, so a camera drawn `Every` few frames or `OnDemand` is left out of the frame's list until its turn, and the renderer keeps its output as it was.
+A camera's first turn is backdated by its entity id, so cameras made together draw on different frames.
+Past `Drawing.PictureCameras` it sorts the due ones by how long they waited.
 The stages mark the window's timed passes, so `GpuTimer` is paused while pictures record and reports them as one pass, "Picture cameras".
 `DestroyTexture` frees a picture's state with its texture, after a device wait.
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.

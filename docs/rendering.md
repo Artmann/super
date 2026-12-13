@@ -152,6 +152,7 @@ A value out of range is refused with an exception.
 | `Drawing.SimplerModels` | Every model is drawn at full detail at any distance. Only for seeing what the simpler versions change |
 | `Drawing.DepthFirst` | Large surfaces are no longer drawn depth first, so hidden surfaces get shaded for nothing. Only for measuring what it saves |
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |
+| `Drawing.PictureCameras` | The most [cameras that draw into pictures](cameras.md#picture-cameras) in one frame, from 0 to 64. 4 is the default and Low sets 2. Past it, the ones that have waited longest draw first. 0 turns them off, and every picture keeps what it showed last |
 
 A few settings rebuild GPU resources when changed, so the next frame waits for the GPU once: `ShadowResolution`, `RenderScale`, `Upscaler`, `ProbeQuality`, `ReflectionResolution`, `OcclusionResolution` and the volumetric fog grid.
 Change them from a menu, not every frame.

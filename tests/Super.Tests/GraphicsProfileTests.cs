@@ -78,7 +78,7 @@ public class GraphicsProfileTests
             Retro = false,
         },
         Baking = { BakedLighting = false, BakeOnArrival = false, BakeBudget = 3f },
-        Drawing = { MeshDetail = 1.5f, GrassDetail = 0.5f, Culling = false, SimplerModels = false, DepthFirst = false, Fades = false },
+        Drawing = { MeshDetail = 1.5f, GrassDetail = 0.5f, Culling = false, SimplerModels = false, DepthFirst = false, Fades = false, PictureCameras = 1 },
         DebugView = DebugView.Probes,
     };
 
@@ -101,7 +101,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(74, Settings().Length);
+        Assert.Equal(75, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 
@@ -307,6 +307,7 @@ public class GraphicsProfileTests
             Assert.True(higher.Shadowing.ShadowCascades >= lower.Shadowing.ShadowCascades, pair);
             Assert.True(higher.Drawing.MeshDetail >= lower.Drawing.MeshDetail, pair);
             Assert.True(higher.Drawing.GrassDetail >= lower.Drawing.GrassDetail, pair);
+            Assert.True(higher.Drawing.PictureCameras >= lower.Drawing.PictureCameras, pair);
             Assert.True(higher.Screen.RenderScale >= lower.Screen.RenderScale, pair);
             Assert.True(higher.Lighting.ProbeQuality >= lower.Lighting.ProbeQuality, pair);
             Assert.True(higher.Lighting.ReflectionResolution >= lower.Lighting.ReflectionResolution, pair);
