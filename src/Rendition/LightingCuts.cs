@@ -73,22 +73,7 @@ internal static class LightingCuts
     }
 
     /// <summary>The specialization constants for <paramref name="kept"/>: 1 for a part kept and 0 for one left out, by id.</summary>
-    public static uint[] Constants(LightingParts kept)
-    {
-        var constants = new uint[Count];
-        for (int i = 0; i < Count; i++)
-        {
-            constants[i] = ((uint)kept >> i) & 1u;
-        }
+    public static uint[] Constants(LightingParts kept) => ShaderParts.Constants((uint)kept, Count);
 
-        return constants;
-    }
-
-    private static void Cut(ref LightingParts kept, LightingParts part, bool cut)
-    {
-        if (cut)
-        {
-            kept &= ~part;
-        }
-    }
+    private static void Cut(ref LightingParts kept, LightingParts part, bool cut) => ShaderParts.Cut(ref kept, part, cut);
 }

@@ -9,7 +9,7 @@ Light probes, lightmaps and ray tracing have pages of their own: [probes](probes
 Its larger parts live in files of their own: `sun_shadows.glsl` (the cascades, the soft shadow and the contact shadow), `lighting_reflections.glsl` (the probes', the planar mirror's and the traced reflection), `screen_occlusion.glsl` (reading back the ambient occlusion and its bounce) and `toon.glsl` (cel shading and outlines).
 
 Every part also checks at run time whether the frame uses it, but a branch that is never taken still costs registers, so fewer pixels are lit at once.
-So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`.
+So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`, through the shared [shader parts](rendition.md#shader-parts).
 `LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds` and `Underwater` each drop their own, and the fog goes when both `Fog` and `VolumetricFog` are off.
 Subsurface, toon shading and outlines are dropped while no live material has them (`MaterialTable.Looks`).
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.

@@ -15,7 +15,7 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly LightingStage.Sources _sources;
     private readonly FullscreenPass _reflectionPass;
     // One lighting pipeline for each mix of parts the frames have kept, made the first time a frame needs it.
-    private readonly Dictionary<LightingParts, FullscreenPass> _lightingPasses = [];
+    private readonly PartPipelines<LightingParts, FullscreenPass> _lightingPasses;
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
 
@@ -34,6 +34,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
+        _lightingPasses = new(MakeLightingPass, pass => pass.Dispose());
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _lighting = new ImageGroup(gpu, kit.Nearest);
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
@@ -81,7 +82,7 @@ internal sealed unsafe class LightingStage : IDisposable
         var resources = _sources.Resources;
         var frame = frameSet;
         var looks = resources.Materials.Looks;
-        var lighting = LightingPass(LightingCuts.Kept(off, looks));
+        var lighting = _lightingPasses.For(LightingCuts.Kept(off, looks));
         lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
             [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
@@ -99,19 +100,13 @@ internal sealed unsafe class LightingStage : IDisposable
         timer.Mark(list);
     }
 
-    /// <summary>The lighting pass with only the <paramref name="kept"/> parts built in, made the first time it is asked for.</summary>
-    private FullscreenPass LightingPass(LightingParts kept)
+    /// <summary>Makes the lighting pass with only the <paramref name="kept"/> parts built in.</summary>
+    private FullscreenPass MakeLightingPass(LightingParts kept)
     {
-        if (!_lightingPasses.TryGetValue(kept, out var pass))
-        {
-            var hdr = GBuffer.HdrFormat;
-            pass = new FullscreenPass(_gpu, "lighting.frag", [hdr, hdr],
-                layouts: [_kit.FrameGroup, _kit.LightingGroup, _sources.Resources.Group.Layout],
-                overrides: LightingCuts.Constants(kept));
-            _lightingPasses.Add(kept, pass);
-        }
-
-        return pass;
+        var hdr = GBuffer.HdrFormat;
+        return new FullscreenPass(_gpu, "lighting.frag", [hdr, hdr],
+            layouts: [_kit.FrameGroup, _kit.LightingGroup, _sources.Resources.Group.Layout],
+            overrides: LightingCuts.Constants(kept));
     }
 
     /// <summary>
@@ -167,11 +162,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();
-        foreach (var pass in _lightingPasses.Values)
-        {
-            pass.Dispose();
-        }
-
+        _lightingPasses.Dispose();
         _reflectionPass.Dispose();
         _scatterAcrossPass.Dispose();
         _scatterDownPass.Dispose();
