@@ -119,7 +119,7 @@ A bake made on the desktop then has the same ids in the browser and is drawn rat
 A game that draws nothing static never hashes a model.
 
 Every custom surface shader, `glow.frag` among them, includes `surface.glsl`.
-So any change to `surface.glsl` changes those models' bake ids and makes a space bake that draws them stale until it's baked again.
+So any change to `surface.glsl`, or a `surface_*.glsl` file it includes, changes those models' bake ids and makes a space bake that draws them stale until it's baked again.
 
 A mesh made in code gets its lightmap UVs once, in `Content.Mesh(mesh, isStatic: true)`, through `GeneratedMesh.WithLightmapUvs`, before it's added.
 The stored mesh is then both what the window uploads and what `IdentityOf` hashes.
@@ -373,7 +373,7 @@ The shadow passes see no rects.
 `gbuffer.vert` reads the rect by `gl_InstanceIndex`.
 It passes on the lightmap uv, `Uv2` times the scale plus the offset, at location 7, and the three texture indices, flat, at location 8, with the copy's chunk in w.
 
-`writeBaked` in `surface.glsl` samples the pages at level 0 and writes G-buffer target 4.
+`writeBaked` in `surface_baked.glsl` samples the pages at level 0 and writes G-buffer target 4.
 That's the irradiance over pi, turned by `(n·d * 0.5 + 0.5) / max(0.5, v·d * 0.5 + 0.5)`.
 Here `n` is the shaded normal, `v` the vertex normal and `d` the direction page unpacked to -1..1.
 So a normal map still shows under baked light, and an even sky (`d` near 0) leaves it unchanged.
@@ -573,7 +573,7 @@ So two copies of one chunk side by side, whose lights are both channel 0 in the 
 A light left with no slot keeps only its real-time shadow, and its key goes in `BakeFrame.UnslottedLights`, ascending.
 
 A light's channel in the lighting pass (`GpuLocalLight.Fade.w`) is its frame slot.
-Each bake's surfaces translate when they write the G-buffer: `writeBaked` writes `outShadowMask[s]` from the bake's channel `table[s]`, or 1 where the table is -1 (`frameMaskSlots` in `surface.glsl`).
+Each bake's surfaces translate when they write the G-buffer: `writeBaked` writes `outShadowMask[s]` from the bake's channel `table[s]`, or 1 where the table is -1 (`frameMaskSlots` in `surface_baked.glsl`).
 A chunk's table is `ChunkData.maskSlots` (`GpuChunk.Mask0` to `Mask3`) and its mask page `ChunkData.pages.y`.
 The space's table is `spaceSlots` in the chunk buffer's header: the identity, with -1 in each slot a chunk light took, so a space surface never reads its own channel for another bake's light.
 
@@ -886,7 +886,7 @@ So neither band is in a bake's hash, and a chunk's `EdgeBlend` can change while 
 
 A chunk's band runs `EdgeBlend` metres (0.5 by default, `BakedChunk.DefaultEdgeBlend`) in from its box's ±x and ±z sides.
 The top and bottom have none, since floors and roofs don't meet the world there.
-`chunkEdgeWeight` in `surface.glsl` takes the pixel's chunk-space position (location 9), the distance to the nearest of the four sides, and `smoothstep(0, EdgeBlend, distance)`.
+`chunkEdgeWeight` in `surface_baked.glsl` takes the pixel's chunk-space position (location 9), the distance to the nearest of the four sides, and `smoothstep(0, EdgeBlend, distance)`.
 `EdgeBlend` 0 gives 1 everywhere.
 `writeBaked` puts the weight in `outBaked.a`, leaving the rgb unweighted.
 A space's lightmap and every pixel of a chunk with no relight write exactly 1 once their bake has faded in, and a pixel with no lightmap writes 0.

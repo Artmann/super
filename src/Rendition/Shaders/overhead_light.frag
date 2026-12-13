@@ -12,7 +12,7 @@
 // OverheadStage draws them, with frame the capture's own uniforms. Each pixel is the light its surface sends up: its
 // base colour lit by the suns and by every point and spot light of the frame, with their shadows, their wrap and the
 // frame's light limit and daylight fade, and its glow. A surface takes the share of the suns' light and shadows it asked
-// for (takeDaylight and takeSunlight in surface.glsl). The sky's soft light is left out, as light the picture's reader
+// for (takeDaylight and takeSunlight in surface_light.glsl). The sky's soft light is left out, as light the picture's reader
 // has yet to spread, so the fade and the limit count the suns and the lights alone. Alpha is how high the surface
 // stands over the capture's bottom, in metres, and 0 where nothing was drawn. See OverheadCapture.cs.
 

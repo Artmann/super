@@ -12,7 +12,7 @@ layout(location = 2) in vec4 inTangent;
 layout(location = 3) in vec2 inUv;
 layout(location = 4) in uvec4 inJoints;
 layout(location = 5) in vec4 inWeights;
-layout(location = 6) in vec2 inUv2; // For baked masks; see applyLayers in surface.glsl.
+layout(location = 6) in vec2 inUv2; // For baked masks; see applyLayers in surface_layers.glsl.
 #ifdef SURFACE_CHANNELS
 // A generated mesh's own numbers, from its second vertex buffer, passed on to the surface shader unchanged. See
 // channels.glsl and SceneDraws.ChannelVertices.

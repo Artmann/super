@@ -136,7 +136,7 @@ float lightLimitKept(float brightest) {
 }
 
 // The share of a pixel's glow that is the surface's own light, from the G-buffer's baked alpha, where it is kept
-// under 0. See lightSurfaceBy in surface.glsl.
+// under 0. See lightSurfaceBy in surface_light.glsl.
 float ownLightShareOf(float bakedAlpha) {
     return max(-bakedAlpha, 0.0);
 }

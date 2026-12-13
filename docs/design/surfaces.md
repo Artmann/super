@@ -309,7 +309,7 @@ The root's colour is darkened by up to `GRASS_ROOT_DARK`, and its occlusion lowe
 
 The translucency goes, negated, into the clearcoat channel through the same `foliageChannel` foliage uses, from `gbuffer_marks.glsl`.
 So the lighting lets a low sun behind the grass shine through it.
-For foliage, `lighting.frag` adds a forward-scattering term: `FOLIAGE_SCATTER` times the view's alignment with the sun to the power `FOLIAGE_SCATTER_POWER`.
+For foliage, `shade()` in `lighting_shade.glsl` adds a forward-scattering term: `FOLIAGE_SCATTER` times the view's alignment with the sun to the power `FOLIAGE_SCATTER_POWER`.
 That makes leaves and blades seen against a low sun glow most.
 
 The blades draw two-sided, in a pass of their own over the G-buffer right after its own draws, loading what they left, so the ground is already in the depth buffer.
@@ -366,6 +366,14 @@ void main() {
 `materialSurface()` gives the surface the material's textures and values describe, so a shader only changes what it cares about.
 A shader can also read `inUv`, `inPosition` and `frame`.
 
+`surface.glsl` holds `materialSurface()` and `writeSurface()`, and includes the rest, so a shader only ever includes it:
+
+- `surface_layers.glsl`: world variation, and the wear and dirt from a material's baked masks.
+- `surface_puddles.glsl`: the frame's puddles and their ripples.
+- `surface_parallax.glsl`: parallax through a height map.
+- `surface_light.glsl`: what a shader can ask of the lighting, such as `lightSurfaceAt` and `takeDaylight`.
+- `surface_baked.glsl`: the baked light and shadow mask a lightmapped or chunked surface writes.
+
 Each material carries:
 
 - Eight `vec4`s in `shaderParameters`.
@@ -420,7 +428,7 @@ Grazing views take more steps, from 8 looking straight on to 32 edge on.
 The view's slope is clamped at 0.1 so the slide can't run off to infinity at the horizon.
 
 `HeightDepth` is in metres.
-The shader turns it into UV units with the surface's UV density, found from the screen derivatives of `inPosition` and `inUv` (`uvPerMetre` in `surface.glsl`).
+The shader turns it into UV units with the surface's UV density, found from the screen derivatives of `inPosition` and `inUv` (`uvPerMetre` in `surface_parallax.glsl`).
 So a box and a plane with the same texture density sink the same depth whatever their size.
 
 Every texture read after the shift uses `textureGrad` with the derivatives of the original UV.
@@ -473,7 +481,7 @@ The sampler belongs to the texture, not the material.
 
 ### Applying the masks
 
-`applyLayers()` in `surface.glsl` runs inside `materialSurface()` after world variation, and returns at once when `RenderEffects.WearAndDirt` is off.
+`applyLayers()` in `surface_layers.glsl` runs inside `materialSurface()` after world variation, and returns at once when `RenderEffects.WearAndDirt` is off.
 Wear is `smoothstep(0.55, 0.8, red)` times alpha and its amount.
 Dirt is the larger of the hollowness, `smoothstep(0.25, 0.75, 1 - green)`, and the nearness to the foot, `1 - blue`, times its amount and `1 - wear`.
 The hollowness threshold keeps a face that only stands beside a wall, such as the barrel's back, from greying all over.
@@ -794,7 +802,7 @@ The direct light's own `1 - F(v·h)` then stands for the light getting in.
 The reflection is only about a quarter of the light from a standing eye (nDotV near 0.25), so the body has to be this dark, or sunlit silt outshines the mirror and the puddle reads as a grey lid.
 
 `Passes/Puddles.cs` does the height and wetness sums, plus `WaterFresnel` and `WaterBody`, for the tests.
-`PuddleTests` reads `surface.glsl`, `common.glsl` and `lighting.frag` to check the shader's constants and sums match it.
+`PuddleTests` reads `surface_puddles.glsl`, `common.glsl` and `lighting.frag` to check the shader's constants and sums match it.
 
 The G-buffer gets the wet surface, so screen-space reflections, the reflection probes and the sky give the water its mirror with no extra pass.
 The depth buffer holds the ground under the water, though, and a reflection traced from there runs into the sides of its own hollow and comes back as dark wet mud.
