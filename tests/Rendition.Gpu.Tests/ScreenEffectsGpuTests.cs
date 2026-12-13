@@ -220,7 +220,7 @@ public sealed class ScreenEffectsGpuTests(GpuFixture gpu, ITestOutputHelper outp
     [Fact]
     public void Changing_the_screen_effects_never_bakes_the_grade_again()
     {
-        var grade = gpu.Renderer.FrameParts.FrameStages.PostStage.Grade;
+        var grade = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Grade;
         Render(default);
 
         int before = grade.Bakes;

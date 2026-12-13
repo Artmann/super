@@ -57,7 +57,7 @@ public sealed class GradeLutGpuTests(GpuFixture gpu, ITestOutputHelper output)
     [Fact]
     public void The_table_is_baked_again_only_when_the_grade_changes()
     {
-        var grade = gpu.Renderer.FrameParts.FrameStages.PostStage.Grade;
+        var grade = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Grade;
         var settings = new PostSettings { Contrast = 0.1f };
         Render(settings);
 
@@ -112,7 +112,7 @@ public sealed class GradeLutGpuTests(GpuFixture gpu, ITestOutputHelper output)
     public void A_destroyed_table_is_let_go_and_its_slot_holds_the_next_one()
     {
         int errors = gpu.ValidationErrors;
-        var luts = gpu.Renderer.FrameParts.FrameStages.PostStage.Grade.Luts;
+        var luts = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Grade.Luts;
         var plain = Mean(new PostSettings());
         var redOnly = gpu.Renderer.Luts.Create(ColorLutData.From(8, color => color with { Y = 0f, Z = 0f }));
         var red = Mean(new PostSettings { Grade = new() { Lut = redOnly, LutBlend = 1f } });

@@ -36,9 +36,14 @@ rendering. Game-facing features belong in Super, which has the audio (see
 `Renderer` is a thin public face over a few parts. `SceneStores` holds what assets, bakes and frames share: the
 GPU device and, on Vulkan, its Vulkan-only parts, the settings, the meshes, the bindless table, the GPU layer, what waits to be freed, the frame slots and the
 ray tracing structures. `SceneLighting` holds the shadow maps, the sky, the reflection and light probes and the fog,
-and `FrameStages` the stages below, from the G-buffer to the finish. `FrameTargets` keeps the swapchain and the
-scene's targets and makes them again when the window or a resolution changes, and `TargetDescriptors` points the
-passes at them. `FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
+and `FrameStages` the stages every view shares, from the G-buffer to the finish. `FrameTargets` keeps the swapchain and the
+window's view and makes its targets again when the window or a resolution changes, and `TargetDescriptors` points the
+passes at them.
+What belongs to one view of the scene is kept in a `ViewState`: its G-buffer, its `FrameCameras` with the jitter and last frame's matrices, and its `ViewStages`, the stages that hold a picture or a history of their own (occlusion, lighting, the resolve, post-processing and the held picture).
+The window's is `FrameTargets.Main`, and the steps of a frame are handed a `ViewState` in place of reaching for the one in `FrameParts`, so a second view can be drawn by the same code.
+A view's stages make their own pipelines, so two views compile them twice.
+FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
+`FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and

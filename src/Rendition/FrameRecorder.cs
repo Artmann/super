@@ -10,13 +10,13 @@ namespace Rendition;
 /// sky, and then the frame itself, from the shadow maps to the window.
 /// </summary>
 internal sealed unsafe class FrameRecorder(
-    FrameParts parts, RendererBaking baking, (FrameDrawPicker Picker, FrameCameras Cameras) steps, RendererStats stats)
+    FrameParts parts, RendererBaking baking, FrameDrawPicker picker, RendererStats stats)
 {
     /// <summary>
     /// Records the frame's command list: the uploads, a bake slice, the sky, and then the frame itself. Counts its
     /// draw calls while the GPU is measured.
     /// </summary>
-    public void Record(in FrameSlot frame, in FrameView view, ViewId image, in FrameDraws draws, bool timed)
+    public void Record(in FrameSlot frame, (ViewState View, ViewId Image) into, in FrameView view, in FrameDraws draws, bool timed)
     {
         var (stores, stages) = (parts.SceneStores, parts.FrameStages);
         stages.GameCompute?.Prepare(view.Extras.ShaderInputs);
@@ -46,8 +46,8 @@ internal sealed unsafe class FrameRecorder(
         RecordBeforePasses(list, frame.Group, view.Extras.ShaderInputs);
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
-        stages.PostStage.StepExposure(view, stores.Switches.Off);
-        RecordFrame(list, frame.Group, image, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
+        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
@@ -94,19 +94,19 @@ internal sealed unsafe class FrameRecorder(
         return list;
     }
 
-    private void RecordFrame(CommandList list, BindGroupId frameSet, ViewId image, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws, int overlayQuads)
     {
-        var (stages, targets) = (parts.FrameStages, parts.FrameTargets);
-        var gBuffer = targets.GBuffer;
+        var (stages, targets, view) = (parts.FrameStages, parts.FrameTargets, into.View);
+        var (gBuffer, own) = (view.GBuffer, view.Stages);
 
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
-        stages.HeldPicture.Record(list, gBuffer);
-        RecordScene(list, frameSet, draws);
-        var display = (targets.ReadsAntiAliased, parts.SceneStores.Switches.Off);
-        stages.ResolveStage.Record(list, frameSet, gBuffer, targets.Upscaling ? (stages.FsrPass!, steps.Cameras.FsrFrame, stages.PostStage.Meter.Group) : null, display);
+        own.HeldPicture.Record(list, gBuffer);
+        RecordScene(list, frameSet, view, draws);
+        var display = (view.ReadsAntiAliased, parts.SceneStores.Switches.Off);
+        own.ResolveStage.Record(list, frameSet, gBuffer, view.Upscaling ? (targets.Fsr!, view.Cameras.FsrFrame, own.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
-        stages.PostStage.Record(list, frameSet, gBuffer, display);
-        stages.FinishStage.Record(list, frameSet, (targets.Surface, image), (gBuffer, stages.HeldPicture.Transition), overlayQuads);
+        own.PostStage.Record(list, frameSet, gBuffer, display);
+        stages.FinishStage.Record(list, frameSet, (targets.Surface, into.Image), (gBuffer, own.HeldPicture.Transition), overlayQuads);
     }
 
     /// <summary>
@@ -114,10 +114,10 @@ internal sealed unsafe class FrameRecorder(
     /// <see cref="FrameDrawPicker.Select"/>. The whole scene's draws update this frame's batch of light probes and its
     /// reflection probe capture.
     /// </summary>
-    private void RecordScene(CommandList list, BindGroupId frameSet, in FrameDraws draws)
+    private void RecordScene(CommandList list, BindGroupId frameSet, ViewState view, in FrameDraws draws)
     {
         var (stores, lights, stages) = (parts.SceneStores, parts.SceneLighting, parts.FrameStages);
-        var gBuffer = parts.FrameTargets.GBuffer;
+        var (gBuffer, own) = (view.GBuffer, view.Stages);
         var instances = stores.Frames[stores.Ring.Index].Instances;
 
         lights.SunShadows.Record(list, frameSet, instances, stages.Placed?.All ?? default);
@@ -127,7 +127,7 @@ internal sealed unsafe class FrameRecorder(
         stages.GpuTimer.Mark(list);
         RecordLightSetup(list, frameSet, draws, instances);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
-            new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, steps.Cameras.Motion, steps.Picker.CameraChunks, steps.Picker.DepthFirstView)
+            new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, view.Cameras.Motion, picker.CameraChunks, picker.DepthFirstView)
             {
                 Placed = stages.Placed?.Seen ?? default,
             });
@@ -135,7 +135,7 @@ internal sealed unsafe class FrameRecorder(
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
         stages.GpuTimer.Mark(list);
 
-        stages.OcclusionStage.Record(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        own.OcclusionStage.Record(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
 
         if (stores.Switches.TraceView && draws.Traced is { } scene)
         {
@@ -143,9 +143,9 @@ internal sealed unsafe class FrameRecorder(
             return;
         }
 
-        stages.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, stages.LightingStage.LightingGroup));
+        own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
     }
 
     /// <summary>

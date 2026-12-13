@@ -780,7 +780,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
     // same frame of it however many frames came between them.
     private byte[] Capture(FrameView view, params DrawItem[] draws)
     {
-        for (int i = 0; i < NoisePeriod - 1 || gpu.Renderer.FrameDrawer.FrameCameras.FrameNumber % NoisePeriod != 0; i++)
+        for (int i = 0; i < NoisePeriod - 1 || gpu.Renderer.FrameParts.FrameTargets.Main.Cameras.FrameNumber % NoisePeriod != 0; i++)
         {
             gpu.Renderer.Render(view, draws);
         }

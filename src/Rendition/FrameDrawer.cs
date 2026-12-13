@@ -24,15 +24,11 @@ internal sealed class FrameDrawer
     {
         _parts = parts;
         _baking = baking;
-        FrameCameras = new FrameCameras(parts.FrameTargets);
         _picker = new FrameDrawPicker(parts, baking.Frame, stats);
-        FrameUniformWriter = new FrameUniformWriter(parts, baking.Frame, FrameCameras);
-        _recorder = new FrameRecorder(parts, baking, (_picker, FrameCameras), stats);
+        FrameUniformWriter = new FrameUniformWriter(parts, baking.Frame);
+        _recorder = new FrameRecorder(parts, baking, _picker, stats);
         _presenter = new FramePresenter(parts, baking.Background, stats);
     }
-
-    /// <summary>The camera from frame to frame, and which frame this is.</summary>
-    public FrameCameras FrameCameras { get; }
 
     /// <summary>Writes each frame's uniforms, and keeps what the last frame's gave, for tests.</summary>
     public FrameUniformWriter FrameUniformWriter { get; }
@@ -104,7 +100,7 @@ internal sealed class FrameDrawer
         targets.Keep(view, viewOff);
         TakeEffects(view, viewOff);
         bool antiAliased = !stores.Switches.Off.HasFlag(RenderEffects.AntiAliasing);
-        targets.KeepDisplaySource(antiAliased);
+        targets.Main.KeepDisplaySource(antiAliased);
 
         CheckDraws(view, draws);
         if (!_drawingWithoutBakedLights && DrewWithoutBakedLights(view, draws))
@@ -124,10 +120,8 @@ internal sealed class FrameDrawer
         }
 
         bool timed = _presenter.Reset();
-        var camera = FrameCameras.Of(view, antiAliased);
-        _parts.FrameStages.FinishStage.SetDepthShift(camera.Shift);
-        int cameraCount = WriteFrameData(ref frame, view, draws, camera);
-        _recorder.Record(frame, view, image, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
+        int cameraCount = WriteFrameData(ref frame, targets.Main, view, draws);
+        _recorder.Record(frame, (targets.Main, image), view, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
         _presenter.Submit();
         _presenter.Present(view);
         stores.Ring.MoveToNextSlot();
@@ -141,30 +135,37 @@ internal sealed class FrameDrawer
     {
         var (stores, targets) = (_parts.SceneStores, _parts.FrameTargets);
         var settings = stores.Settings;
+        var scene = targets.Main.GBuffer.Extent;
         stores.Switches.Take(view, viewOff, stores.Resources.Materials);
-        if (_parts.SceneLighting.FogStage.KeepTargets(view, targets.GBuffer.Extent, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices)))
+        if (_parts.SceneLighting.FogStage.KeepTargets(view, scene, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices)))
         {
             targets.WriteDescriptors();
         }
 
-        if (_parts.SceneLighting.CloudStage.KeepTargets(view, targets.GBuffer.Extent))
+        if (_parts.SceneLighting.CloudStage.KeepTargets(view, scene))
         {
             targets.WriteDescriptors();
         }
 
-        if (_parts.SceneLighting.Planar.KeepTargets(view, targets.GBuffer.Extent))
+        if (_parts.SceneLighting.Planar.KeepTargets(view, scene))
         {
             targets.WriteDescriptors();
         }
 
         // Grows its own targets, which nothing else reads but the game's compute passes, bound as the frame is recorded.
         _parts.FrameStages.Overhead.Plan(view);
-        _parts.FrameStages.PostStage.TakeLens(view, stores.Switches.Off, (int)targets.GBuffer.Extent.Width);
-        _parts.FrameStages.PostStage.Grade.Take(PostGrade.Without(view.Picture.Post, stores.Switches.Off), stores.Ring.Index);
+        TakePost(targets.Main, view);
+    }
+
+    /// <summary>Takes what a view's lens, grade, flare and paint do this frame.</summary>
+    private void TakePost(ViewState target, in FrameView view)
+    {
+        var (stores, post, gBuffer) = (_parts.SceneStores, target.Stages.PostStage, target.GBuffer);
+        post.TakeLens(view, stores.Switches.Off, (int)gBuffer.Extent.Width);
+        post.Grade.Take(PostGrade.Without(view.Picture.Post, stores.Switches.Off), stores.Ring.Index);
         var fog = Fog.Pack(view.Weather.Fog, stores.Switches.Off, underwater: stores.Switches.Underwater(view));
-        _parts.FrameStages.PostStage.Flare.Take(
-            view, stores.Switches.Off, fog, (stores.Ring.Index, targets.GBuffer.Picture.HistoryReady, targets.GBuffer.Extent));
-        _parts.FrameStages.PostStage.Paint.Take(view, stores.Switches.Off, (int)targets.GBuffer.Picture.Display.Height);
+        post.Flare.Take(view, stores.Switches.Off, fog, (stores.Ring.Index, gBuffer.Picture.HistoryReady, gBuffer.Extent));
+        post.Paint.Take(view, stores.Switches.Off, (int)gBuffer.Picture.Display.Height);
     }
 
     /// <summary>
@@ -221,25 +222,27 @@ internal sealed class FrameDrawer
     }
 
     /// <summary>
-    /// Plans the probes, writes the frame's uniforms, bones and chunks, and picks what each view draws. Returns how
+    /// Works out the camera, plans the probes, writes the frame's uniforms, bones and chunks, and picks what each view draws. Returns how
     /// many draws the camera has, at the head of <see cref="FrameDrawPicker.CameraDraws"/>.
     /// </summary>
-    private int WriteFrameData(ref FrameSlot frame, in FrameView view, ReadOnlySpan<DrawItem> draws, in FrameCamera camera)
+    private int WriteFrameData(ref FrameSlot frame, ViewState target, in FrameView view, ReadOnlySpan<DrawItem> draws)
     {
         var (stores, lights) = (_parts.SceneStores, _parts.SceneLighting);
+        var camera = target.Cameras.Of(view, !stores.Switches.Off.HasFlag(RenderEffects.AntiAliasing));
+        _parts.FrameStages.FinishStage.SetDepthShift(camera.Shift);
         // Before the uniforms, which carry the probes' sun shadow maps and whether surfaces read the probes.
-        int frameNumber = FrameCameras.FrameNumber;
+        int frameNumber = target.Cameras.FrameNumber;
         int probeInstances = lights.PlanProbes(view, draws, frameNumber) + lights.FrameReflectionCapture.Plan(view, draws, frameNumber);
         lights.Planar.Plan(view);
 
-        bool castsShadow = FrameUniformWriter.Write(frame, view, camera, _picker.Casters(draws));
+        bool castsShadow = FrameUniformWriter.Write(frame, target, view, camera, _picker.Casters(draws));
         int mirrorCount = lights.Planar.Select(_picker, view, draws);
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
         FrameSlots.WriteBones(frame, view.Bones);
-        FrameCameras.Advance(frame, view, draws, camera);
-        _parts.FrameStages.HeldPicture.Take(view.Picture.Transition);
-        var (cameraCount, shadowCount) = _picker.Select(view, camera.ViewProjection, draws, castsShadow);
+        target.Cameras.Advance(frame, view, draws, camera);
+        target.Stages.HeldPicture.Take(view.Picture.Transition);
+        var (cameraCount, shadowCount) = _picker.Select(view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height), draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
         var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;

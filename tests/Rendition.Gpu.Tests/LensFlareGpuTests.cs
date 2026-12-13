@@ -32,14 +32,14 @@ public sealed class LensFlareGpuTests(GpuFixture gpu, ITestOutputHelper output)
         using var wall = Wall();
 
         float seen = Ghosted(Flare, []);
-        int sources = gpu.Renderer.FrameParts.FrameStages.PostStage.Flare.SourceCount;
+        int sources = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Flare.SourceCount;
         float covered = Ghosted(Flare, wall.Draws);
         output.WriteLine($"The ghost brightens its place by {seen:F1} steps with the sun in sight and {covered:F1} with it behind the wall.");
 
         Assert.True(seen > 25f, $"The ghost brightened its place by only {seen:F1} steps with the sun in sight.");
         Assert.Equal(1, sources);
         // Still a flaring light to the CPU: only the GPU's depth taps see the wall.
-        Assert.Equal(1, gpu.Renderer.FrameParts.FrameStages.PostStage.Flare.SourceCount);
+        Assert.Equal(1, gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Flare.SourceCount);
         Assert.True(covered <= 1f, $"The ghost brightened its place by {covered:F1} steps with the sun behind the wall.");
         Assert.Equal(errors, gpu.ValidationErrors);
     }
@@ -50,7 +50,7 @@ public sealed class LensFlareGpuTests(GpuFixture gpu, ITestOutputHelper output)
         int errors = gpu.ValidationErrors;
 
         float none = Ghosted(Flare with { Intensity = 0f }, []);
-        int noneSources = gpu.Renderer.FrameParts.FrameStages.PostStage.Flare.SourceCount;
+        int noneSources = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Flare.SourceCount;
         float off = Difference(Render(Flare, [], RenderEffects.LensFlare), Render(default, [], RenderEffects.LensFlare));
         float doubled = Ghosted(Flare with { Intensity = 2f }, []);
         float once = Ghosted(Flare, []);

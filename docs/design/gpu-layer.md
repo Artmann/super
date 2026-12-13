@@ -48,7 +48,7 @@ it. `RendererSurface.On` takes a `GpuStart`: the device, a function that makes t
 largest image side. `SceneStores` then makes no `VulkanParts` and no `RayTracing`, so what only
 Vulkan does is left out. Nothing is baked: `RendererBaking.Background` is null, `AutoBake` is
 ignored, `Progress` stays null and `Bake` and `BakeChunk` throw. Bakes are still read and drawn,
-since `ChunkBakePool` makes its pages on any device. `FrameStages.FsrPass` is null and TAA draws
+since `ChunkBakePool` makes its pages on any device. `FrameTargets.Fsr` is null and TAA draws
 instead. The probe test hooks need Vulkan and are only made when a test asks for them.
 
 The `ResourceTable` keeps its slots, defaults and materials' buffer the same way on every device.
