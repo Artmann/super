@@ -46,7 +46,8 @@ vec2 parallaxUvIn(uint heightMap, vec2 uv, float depth, mat3 basis, vec2 uvX, ve
     float distance = length(toEye);
     float fade = 1.0 - smoothstep(PARALLAX_FADE_START, PARALLAX_FADE_END, distance);
     vec3 view = transpose(basis) * (toEye / max(distance, 1e-6));
-    if (depth <= 0.0 || fade <= 0.0 || view.z <= 0.0 || isOff(OFF_HEIGHT_MAPS)) {
+    bool heights = HEIGHT_MAPS && !isOff(OFF_HEIGHT_MAPS);
+    if (depth <= 0.0 || fade <= 0.0 || view.z <= 0.0 || !heights) {
         return uv;
     }
 

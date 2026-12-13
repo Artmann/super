@@ -37,6 +37,8 @@ internal sealed unsafe class FrameRecorder(
         stages.BlendStage.Upload(view);
 
         stages.OpaqueStage.UploadDecals();
+        // Before anything draws surfaces, so the overhead capture and the camera use the same pipelines.
+        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off));
         stages.Grass.Upload();
         if (timed)
         {
