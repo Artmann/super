@@ -4,13 +4,19 @@ using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
+/// <summary>
+/// What the transparent pass needs of the frame: its descriptor set, the view, how far the wind reaches, and the effects
+/// switched off, which plain glass is built without.
+/// </summary>
+internal readonly record struct TransparentFrame(BindGroupId FrameSet, TransparentView View, WindReach Wind, RenderEffects Off);
+
+/// <summary>
+/// The frame's particles: the pass that holds them sorted, the frame's slot, how many there are, the camera, and the
+/// parts of the lighting they are built with (<see cref="LightingCuts.ForParticles"/>).
+/// </summary>
+internal readonly record struct ParticleDraws(ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera, LightingParts Kept);
+
 /// <summary>Where glass is seen from: to sort it, and to tell where on screen it lands.</summary>
-/// <summary>What the transparent pass needs of the frame: its descriptor set, the view, and how far the wind reaches.</summary>
-internal readonly record struct TransparentFrame(BindGroupId FrameSet, TransparentView View, WindReach Wind);
-
-/// <summary>The frame's particles: the pass that holds them sorted, the frame's slot, how many there are and the camera.</summary>
-internal readonly record struct ParticleDraws(ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera);
-
 internal readonly record struct TransparentView(Vector3 Eye, Vector3 Forward, Matrix4x4 ViewProjection)
 {
     public static TransparentView From(in Matrix4x4 view, in Matrix4x4 projection)
@@ -35,14 +41,18 @@ internal sealed class TransparentPass : IDisposable
         ["reflectionTexture", "irradianceTexture", "sceneColor", "sceneDepth", "probeTexture", "backgroundTexture", "reflectionSourceTexture", "planarReflectionTexture"];
 
     private readonly GpuDevice _gpu;
-    private readonly ResourceTable _resources;
     private readonly GroupLayoutId _environmentLayout;
     private readonly ImageGroup _environment;
 
     // The images of the group, kept so a change to some makes it again with the rest.
     private readonly GroupImage[] _images = new GroupImage[EnvironmentNames.Length];
     private readonly SceneList _list;
-    private readonly List<PipelineVariants> _pipelines = [];
+
+    // The shaders' pipelines, shader 0 the plain glass, and the materials they draw.
+    private readonly ScenePipelines _scene;
+
+    // Plain glass, shader 0, for each mix of the lighting's parts it is built with. The list destroys them.
+    private readonly PartPipelines<LightingParts, PipelineVariants> _plainGlass;
     private readonly List<TransparentStep> _steps = [];
     private readonly TransparentRuns _runs;
     private GlassItem[] _glass = new GlassItem[64];
@@ -55,7 +65,7 @@ internal sealed class TransparentPass : IDisposable
         DescriptorKit kit)
     {
         _gpu = device;
-        _resources = resources;
+        _scene = new ScenePipelines([], resources);
 
         // The studio's reflections and light, the copy of the scene, depth, the reflection probes and the background.
         _environmentLayout = _gpu.CreateGroupLayout(KitEntries.Textures(EnvironmentNames));
@@ -67,11 +77,13 @@ internal sealed class TransparentPass : IDisposable
 
         _list = new SceneList(device, frame, resources, _environmentLayout);
 
-        _pipelines.Add(Make(_gpu.CreateShader("transparent.frag")));
-        _runs = new TransparentRuns(device, _list, new ScenePipelines(_pipelines, resources), _environment);
+        var plain = _gpu.CreateShader("transparent.frag");
+        _plainGlass = new(kept => Make(plain, overrides: LightingCuts.Constants(kept)), _ => { });
+        _scene.Shaded.Add(_plainGlass.For(LightingParts.All));
+        _runs = new TransparentRuns(device, _list, _scene, _environment);
     }
 
-    public int ShaderCount => _pipelines.Count;
+    public int ShaderCount => _scene.Shaded.Count;
 
     /// <summary>
     /// Adds a glass shader. <paramref name="vertex"/> moves its vertices; the handle doesn't say so
@@ -88,16 +100,19 @@ internal sealed class TransparentPass : IDisposable
                 SurfaceVertexNames.For(name, channels ? SurfaceVertexNames.Channels : SurfaceVertexNames.Plain));
         }
 
-        _pipelines.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels, moving));
+        _scene.Shaded.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels, moving));
         return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true, ReadsChannels = channels };
     }
 
     // Tests reversed depth without writing it and blends over the scene in sorting order. A shader that reads a mesh's
     // channels gets them from gbuffer_channels.vert, and one with a vertex part of its own is drawn through that.
-    private PipelineVariants Make(ShaderId fragment, bool channels = false, ShaderId moving = default) => _list.Make(new RenderPipelineDescription
+    // Plain glass is built with overrides, its parts of the lighting's.
+    private PipelineVariants Make(ShaderId fragment, bool channels = false, ShaderId moving = default, ReadOnlySpan<uint> overrides = default) =>
+        _list.Make(new RenderPipelineDescription
         {
             VertexShader = moving.Value != 0 ? moving : _gpu.CreateShader(channels ? "gbuffer_channels.vert" : "gbuffer.vert"),
             FragmentShader = fragment,
+            Overrides = overrides,
             Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: false),
@@ -141,6 +156,7 @@ internal sealed class TransparentPass : IDisposable
             return;
         }
 
+        _scene.Shaded[0] = _plainGlass.For(LightingCuts.ForGlass(frame.Off));
         _runs.Record(list, (targets, frameSet), _steps, scene, particles);
     }
 
@@ -151,7 +167,7 @@ internal sealed class TransparentPass : IDisposable
         for (int i = 0; i < draws.Length; i++)
         {
             ref readonly var draw = ref draws[i];
-            var material = _resources.Materials[draw.Material];
+            var material = _scene.Resources.Materials[draw.Material];
             if (!SceneDraws.Belongs(draw, material.Flags, ScenePass.Transparent))
             {
                 continue;

@@ -64,7 +64,8 @@ internal sealed class BlendStage
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
         Glass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
-            new TransparentFrame(frameSet, _transparentView, _switches.WindReach), new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera));
+            new TransparentFrame(frameSet, _transparentView, _switches.WindReach, _switches.Off),
+            new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera, LightingCuts.ForParticles(_switches.Off)));
 
         // With the probes off there are no spheres, and no atlases to read.
         var probes = lit.Probes;

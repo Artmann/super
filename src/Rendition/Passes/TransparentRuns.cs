@@ -45,7 +45,7 @@ internal sealed class TransparentRuns(GpuDevice gpu, SceneList list, ScenePipeli
             {
                 if (bound != Binding.Particles)
                 {
-                    particles.Pass.Bind(run.Commands, frame, particles.FrameIndex, particles.Camera);
+                    particles.Pass.Bind(run.Commands, frame, particles.FrameIndex, particles.Camera, particles.Kept);
                     bound = Binding.Particles;
                 }
 

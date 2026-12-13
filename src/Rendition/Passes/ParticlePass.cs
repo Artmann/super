@@ -25,8 +25,8 @@ internal sealed unsafe class ParticlePass : IDisposable
     private readonly GpuDevice _gpu;
     private readonly GroupLayoutId _groupLayout;
 
-    // The pipeline, the group of what it reads and each frame's buffer; see Bind.
-    private readonly PipelineId _pipeline;
+    // A pipeline for each mix of the lighting's parts, the group of what they read and each frame's buffer; see Bind.
+    private readonly PartPipelines<LightingParts, PipelineId> _pipelines;
     private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
     private readonly BindlessSet? _textures;
@@ -49,13 +49,14 @@ internal sealed unsafe class ParticlePass : IDisposable
 
         _groupLayout = _gpu.CreateGroupLayout(
             [.. ImageNames.Select((name, binding) => new GroupEntry(name, binding, ResourceKind.ImageWithSampler, ShaderStages.Vertex | ShaderStages.Fragment))]);
-        _pipeline = CreatePipeline(_gpu, textures is null ? [frame, _groupLayout] : [frame, _groupLayout, textures.Group.Layout]);
+        GroupLayoutId[] groups = textures is null ? [frame, _groupLayout] : [frame, _groupLayout, textures.Group.Layout];
+        _pipelines = new(kept => CreatePipeline(_gpu, groups, LightingCuts.Constants(kept)), _gpu.Destroy);
         _group = new ImageGroup(_gpu, sampler);
     }
 
     // Each particle is one instance of the vertex buffer, blended over the lit picture. Depth is attached, for glass,
-    // but never tested: the fragment shader fades a puff near surfaces itself.
-    private static PipelineId CreatePipeline(GpuDevice gpu, GroupLayoutId[] groups)
+    // but never tested: the fragment shader fades a puff near surfaces itself. The overrides are its parts of the lighting's.
+    private static PipelineId CreatePipeline(GpuDevice gpu, GroupLayoutId[] groups, ReadOnlySpan<uint> overrides)
     {
         VertexAttribute[] attributes =
         [
@@ -72,6 +73,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         {
             VertexShader = gpu.CreateShader("particle.vert"),
             FragmentShader = gpu.CreateShader("particle.frag"),
+            Overrides = overrides,
             Targets = [new ColorTargetState(GBuffer.HdrFormat, BlendState.Premultiplied)],
             Vertices = [new VertexLayout(sizeof(Particle), PerInstance: true, attributes)],
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Always, Write: false),
@@ -100,18 +102,18 @@ internal sealed unsafe class ParticlePass : IDisposable
 
     /// <summary>
     /// Readies drawing particles inside a render pass another list began, with the frame's set as group 0. It sets
-    /// every group the particles read, since what was drawn before may have used another layout.
+    /// every group the particles read, since what was drawn before may have used another layout. The pipeline is the one
+    /// built with <paramref name="kept"/> of the lighting's parts.
     /// </summary>
-    public void Bind(CommandList commands, BindGroupId frame, int frameIndex, in CameraConstants camera)
+    public void Bind(CommandList commands, BindGroupId frame, int frameIndex, in CameraConstants camera, LightingParts kept)
     {
-        commands.SetPipeline(_pipeline);
+        commands.SetPipeline(_pipelines.For(kept));
         commands.SetBindGroup(0, frame);
         commands.SetBindGroup(1, _group.Id);
         if (_textures is not null)
         {
             commands.SetBindGroup(2, _textures.Group.Group);
         }
-
 
         commands.SetConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<CameraConstants>(in camera)));
         commands.SetVertexBuffer(0, _vertices[frameIndex], 0);
@@ -123,7 +125,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     public void Dispose()
     {
         _vertices.Dispose();
-        _gpu.Destroy(_pipeline);
+        _pipelines.Dispose();
         _group.Dispose();
         _gpu.Destroy(_groupLayout);
     }

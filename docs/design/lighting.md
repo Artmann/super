@@ -25,6 +25,12 @@ The one exception is `SoftShadows`: without it the suns' and the lights' shadows
 The first frame with a new mix waits while its pipeline is built, whether a switch or a material brought it.
 The pipelines are kept until the renderer goes: a game sees only a few mixes, so none is let go.
 
+Plain glass (`transparent.frag`) and particles (`particle.frag`) include `lighting_cuts.glsl` too, and guard the parts of it they have.
+Glass has the local lights, specular light, multiscatter, fog and air; particles have the local lights, the view from under water, fog, haze and air.
+`LightingCuts.ForGlass` and `ForParticles` keep every other part, so frames that differ only in parts a shader hasn't share its pipeline.
+`TransparentPass` swaps the plain glass pipeline, shader 0, for the frame's mix before it draws, and `ParticlePass.Bind` takes the mix to pick its own.
+Glass shaders a game adds have no constants, so they are built once.
+
 ## The BRDF
 
 The BRDF is the formula for how much light a surface sends towards the eye.

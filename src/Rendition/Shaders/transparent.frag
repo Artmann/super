@@ -8,6 +8,9 @@
 #include "reflection_probes.glsl"
 #include "sky.glsl"
 #include "fog.glsl"
+// Of the lighting pass's parts, the glass is built without the local lights, specular light, multiscatter, fog and air
+// as the frame leaves them out (TransparentPass.cs).
+#include "lighting_cuts.glsl"
 
 layout(location = 0) in vec3 inNormal;
 layout(location = 2) in vec2 inUv;
@@ -121,14 +124,14 @@ void main() {
     float roughness = clamp(roughnessOfSurface, 0.045, 1.0);
     float alpha = roughness * roughness;
     // With Graphics.Lighting.Specular off a zero f0 leaves no highlight and no reflection, only the diffuse light.
-    bool specularOn = !isOff(OFF_SPECULAR);
+    bool specularOn = SPECULAR && !isOff(OFF_SPECULAR);
     vec3 f0 = specularOn ? vec3(0.04) : vec3(0.0);
 
     vec3 multiscatter = vec3(1.0);
     vec3 specular = vec3(0.0);
     if (specularOn) {
         vec2 brdf = environmentBrdf(roughness, nDotV);
-        if (!isOff(OFF_MULTISCATTER_SPECULAR)) {
+        if (MULTISCATTER_SPECULAR && !isOff(OFF_MULTISCATTER_SPECULAR)) {
             multiscatter = multiscatterCompensation(f0, nDotV, roughness);
         }
         // Glass reflects the yard or room round it where a reflection probe sees it, as lit surfaces do.
@@ -153,7 +156,7 @@ void main() {
 
     // Point and spot lights from this pixel's cluster, without their shadows.
     uint cluster = clusterAt(gl_FragCoord.xy, inPosition);
-    uint localCount = clusterLightCount(cluster);
+    uint localCount = LOCAL_LIGHTS ? clusterLightCount(cluster) : 0u;
     for (uint i = 0; i < localCount; i++) {
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;
@@ -178,14 +181,16 @@ void main() {
 
     // The fog in front dims the glass's own light and adds its own over the part the glass
     // covers. What shows through already has the fog all the way to it.
-    vec4 fog = fogInFront(inPosition, backgroundTexture);
-    if (fog.a < 1.0) {
-        own = own * fog.a + fog.rgb * coverage;
+    if (FOG) {
+        vec4 fog = fogInFront(inPosition, backgroundTexture);
+        if (fog.a < 1.0) {
+            own = own * fog.a + fog.rgb * coverage;
+        }
     }
 
     // Without a haze of its own, the physical sky's air dims the glass alike and adds its light over the part the
     // glass covers.
-    if (frame.parameters.y <= frame.parameters.x && frame.airSun.a > 0.5) {
+    if (AIR && frame.parameters.y <= frame.parameters.x && frame.airSun.a > 0.5) {
         vec3 away = inPosition - frame.cameraPosition.xyz;
         float distance = length(away);
         vec3 air = throughAir(vec3(0.0), away / max(distance, 1e-4), distance, frame.airExtinction, frame.airSun,

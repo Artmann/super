@@ -59,6 +59,37 @@ public class LightingCutsTests
         Assert.Equal(kept, LightingCuts.Kept(off, MaterialLooks.None).HasFlag(LightingParts.Fog));
     }
 
+    [Theory]
+    [InlineData(RenderEffects.LocalLights, (uint)LightingParts.LocalLights)]
+    [InlineData(RenderEffects.Specular, (uint)LightingParts.Specular)]
+    [InlineData(RenderEffects.MultiscatterSpecular, (uint)LightingParts.MultiscatterSpecular)]
+    [InlineData(RenderEffects.Fog | RenderEffects.VolumetricFog, (uint)LightingParts.Fog)]
+    [InlineData(RenderEffects.AerialPerspective, (uint)LightingParts.Air)]
+    public void Glass_leaves_out_a_part_it_has_when_its_switch_is_off(RenderEffects off, uint part)
+    {
+        Assert.Equal(LightingParts.All & ~(LightingParts)part, LightingCuts.ForGlass(off));
+    }
+
+    [Theory]
+    [InlineData(RenderEffects.LocalLights, (uint)LightingParts.LocalLights)]
+    [InlineData(RenderEffects.Underwater, (uint)LightingParts.Underwater)]
+    [InlineData(RenderEffects.Fog | RenderEffects.VolumetricFog, (uint)LightingParts.Fog)]
+    [InlineData(RenderEffects.Haze, (uint)LightingParts.Haze)]
+    [InlineData(RenderEffects.AerialPerspective, (uint)LightingParts.Air)]
+    public void Particles_leave_out_a_part_they_have_when_its_switch_is_off(RenderEffects off, uint part)
+    {
+        Assert.Equal(LightingParts.All & ~(LightingParts)part, LightingCuts.ForParticles(off));
+    }
+
+    [Fact]
+    public void Glass_and_particles_keep_every_part_they_do_not_have_whatever_is_switched_off()
+    {
+        var off = RenderEffects.SunShadows | RenderEffects.SoftShadows | RenderEffects.Subsurface | RenderEffects.Clouds | RenderEffects.Reflections;
+
+        Assert.Equal(LightingParts.All, LightingCuts.ForGlass(off | RenderEffects.Haze | RenderEffects.Underwater));
+        Assert.Equal(LightingParts.All, LightingCuts.ForParticles(off | RenderEffects.Specular | RenderEffects.MultiscatterSpecular));
+    }
+
     [Fact]
     public void The_constants_are_1_for_a_part_kept_and_0_for_one_left_out_by_id()
     {
