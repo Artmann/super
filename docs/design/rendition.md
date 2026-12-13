@@ -146,6 +146,17 @@ compiles both discards in `materialSurface` away and lets the depth test run fir
 `Transparent` nor the `Dithered` flag, the same test that picks the shadow pass's depth-only
 pipeline.
 
+### Shader parts
+
+A branch that a frame never takes still costs a shader its registers, so fewer pixels run at once.
+A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool` specialization constant per part, and a uint flags enum in C# names the same parts bit by bit: constant_id i is the part at bit i, named the same in upper snake case.
+`LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
+`ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
+`PartPipelines` makes a pipeline for each mix of parts the first time a frame asks for it and keeps them all until the renderer goes.
+Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and dropping a part never changes the picture.
+A shader never writes `!PART` on its own: naga can't turn the `OpSpecConstantOp` that makes into WGSL.
+`ShaderPartsTests` checks that every cuts file matches its enum and that no shader negates a part.
+
 ### Debug lines
 
 Debug shapes ([debugging.md](../debugging.md)) reach the renderer as `FrameExtras.Lines`, a span

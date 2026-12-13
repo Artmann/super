@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Rendition;
 using Rendition.Vulkan;
 
@@ -67,56 +66,5 @@ public class LightingCutsTests
 
         Assert.Equal(18, constants.Length);
         Assert.Equal([1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u], constants);
-    }
-
-    // The shader's constant ids follow the bits of LightingParts: constant_id i is the part at bit i, named the same in
-    // upper snake case.
-    [Fact]
-    public void The_shaders_constant_ids_match_the_parts_bits()
-    {
-        var source = Shader("lighting_cuts.glsl");
-        var declared = Regex.Matches(source, @"layout\(constant_id = (\d+)\) const bool (\w+) = true;")
-            .ToDictionary(m => int.Parse(m.Groups[1].Value), m => m.Groups[2].Value);
-
-        Assert.Equal(LightingCuts.Count, declared.Count);
-        for (int i = 0; i < LightingCuts.Count; i++)
-        {
-            var part = (LightingParts)(1u << i);
-            Assert.True(declared.TryGetValue(i, out string? name), $"lighting_cuts.glsl has no constant_id {i}.");
-            Assert.Equal(SnakeCase(part.ToString()), name);
-        }
-    }
-
-    // !CONSTANT becomes an OpSpecConstantOp, which naga can't turn into WGSL, so the web build would fail.
-    [Theory]
-    [InlineData("lighting.frag")]
-    [InlineData("sun_shadows.glsl")]
-    [InlineData("lighting_reflections.glsl")]
-    [InlineData("screen_occlusion.glsl")]
-    [InlineData("toon.glsl")]
-    public void No_lighting_part_is_negated_on_its_own(string file)
-    {
-        var names = Regex.Matches(Shader("lighting_cuts.glsl"), @"const bool (\w+) = true;").Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(LightingCuts.Count, names.Length);
-
-        var negated = Regex.Matches(Shader(file), $@"!\s*\(?\s*({string.Join("|", names)})\b").Select(m => m.Value).ToArray();
-
-        Assert.Empty(negated);
-    }
-
-    private static string SnakeCase(string name) => Regex.Replace(name, "(?<=[a-z])([A-Z])", "_$1").ToUpperInvariant();
-
-    private static string Shader(string name)
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            string path = Path.Combine(folder.FullName, "src", "Rendition", "Shaders", name);
-            if (File.Exists(path))
-            {
-                return File.ReadAllText(path);
-            }
-        }
-
-        throw new FileNotFoundException($"No {name} above {AppContext.BaseDirectory}.");
     }
 }
