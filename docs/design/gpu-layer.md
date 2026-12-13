@@ -266,8 +266,8 @@ one, its `SceneTarget`, and the `PipelineVariants` it made, a culled and a two-s
 destroys when disposed. `SceneList.Make` makes both from one `RenderPipelineDescription`, or
 only the two-sided one when the pass doesn't cull. Surface shaders are compiled at run time, so
 the G-buffer makes each one's fragment shader from its bytes with `CreateShader(code, ...)`, and
-its solid and depth-drawn variants are the same shader with constant 0 of its `Overrides` 0, turning
-`CUT_OUTS` off, and the depth-drawn one tests `Equal` without writing. Every scene draw sets
+its solid and depth-drawn variants are the same shader with `CUT_OUTS` (constant 0) turned off in
+their `Overrides`, and the depth-drawn one tests `Equal` without writing. Every scene draw sets
 `SceneDraws.ConstantsSize` bytes of constants, more than some shaders read, such as the
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
