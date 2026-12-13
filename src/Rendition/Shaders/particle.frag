@@ -8,6 +8,9 @@
 #include "light_data.glsl"
 #include "sky.glsl"
 #include "fog.glsl"
+// Of the lighting pass's parts, particles are built without the local lights, the view from under water, fog, haze
+// and air as the frame leaves them out (ParticlePass.cs).
+#include "lighting_cuts.glsl"
 
 layout(location = 0) in vec2 inCorner;
 layout(location = 1) in vec2 inScreenCorner;
@@ -143,7 +146,7 @@ void main() {
 
     // Point and spot lights from this pixel's cluster, without their shadows.
     uint cluster = clusterAt(gl_FragCoord.xy, inPosition);
-    uint localCount = clusterLightCount(cluster);
+    uint localCount = LOCAL_LIGHTS ? clusterLightCount(cluster) : 0u;
     for (uint i = 0; i < localCount; i++) {
         LocalLight local = localLights[clusterLight(cluster, i)];
         vec3 l;
@@ -156,20 +159,22 @@ void main() {
     bool unlit = (inSprite.y & 1) != 0;
     vec3 color = sprite.rgb * inColor.rgb * ((unlit ? vec3(1.0) : light) + inPuff.z);
     vec3 away = inPosition - frame.cameraPosition.xyz;
-    if (isUnderwater()) {
+    if (UNDERWATER && isUnderwater()) {
         // The shafts of light are left out: they'd be added once per puff.
         vec3 kept = waterAbsorbed(length(away));
         color = color * kept + waterColor(normalize(away)) * (1.0 - kept);
     } else {
         // The same fog and haze as surfaces, so distant dust melts into the air and the sky.
-        vec4 fog = fogInFront(inPosition, backgroundTexture);
-        if (fog.a < 1.0) {
-            color = color * fog.a + fog.rgb;
+        if (FOG) {
+            vec4 fog = fogInFront(inPosition, backgroundTexture);
+            if (fog.a < 1.0) {
+                color = color * fog.a + fog.rgb;
+            }
         }
 
         float fadeStart = frame.parameters.x;
         float fadeEnd = frame.parameters.y;
-        if (fadeEnd > fadeStart) {
+        if (HAZE && fadeEnd > fadeStart) {
             vec3 beyond = frame.backgroundRadiance.rgb;
             if (frame.hazeColor.a > 0.5) {
                 beyond = frame.hazeColor.rgb;
@@ -178,7 +183,7 @@ void main() {
             }
 
             color = mix(color, beyond, smoothstep(fadeStart, fadeEnd, hazeDistance(inPosition)));
-        } else if (frame.airSun.a > 0.5) {
+        } else if (AIR && frame.airSun.a > 0.5) {
             float distance = length(away);
             color = throughAir(color, away / max(distance, 1e-4), distance, frame.airExtinction, frame.airSun,
                 frame.skySun.xyz, frame.flatIrradiance.rgb * frame.backgroundRadiance.a);
