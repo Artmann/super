@@ -46,7 +46,8 @@ const float DIRT_FULL = 0.75;
 // over wear, which rubs it off. Each tints rather than paints: the colour is multiplied by
 // twice the layer's, so the grain underneath still shows. Graphics.Surfaces.WearAndDirt turns it off.
 void applyLayers(Material material, inout vec3 color, inout float roughness) {
-    if (isOff(OFF_WEAR_AND_DIRT) || (material.wear.a <= 0.0 && material.dirt.a <= 0.0)) {
+    bool layered = WEAR_AND_DIRT && !isOff(OFF_WEAR_AND_DIRT);
+    if (!layered || (material.wear.a <= 0.0 && material.dirt.a <= 0.0)) {
         return;
     }
 

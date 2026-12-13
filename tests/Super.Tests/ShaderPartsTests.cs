@@ -11,6 +11,7 @@ public class ShaderPartsTests
     {
         ["ao_cuts.glsl"] = typeof(OcclusionParts),
         ["lighting_cuts.glsl"] = typeof(LightingParts),
+        ["surface_cuts.glsl"] = typeof(SurfaceParts),
     };
 
     public static TheoryData<string> CutsFiles() => [.. Cuts.Keys];

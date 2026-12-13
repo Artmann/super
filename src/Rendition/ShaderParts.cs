@@ -56,6 +56,9 @@ internal sealed class PartPipelines<TParts, TMade>(Func<TParts, TMade> make, Act
     /// <summary>How many mixes have been made.</summary>
     public int Count => _made.Count;
 
+    /// <summary>What has been made so far, one for each mix.</summary>
+    public IEnumerable<TMade> Made => _made.Values;
+
     /// <summary>What was made for <paramref name="kept"/>, made now if it hasn't been yet.</summary>
     public TMade For(TParts kept)
     {
