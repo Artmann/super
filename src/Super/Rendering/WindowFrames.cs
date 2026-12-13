@@ -253,6 +253,7 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
             settings.RenderScale, settings.Upscaler, settings.ProbeQuality, settings.ReflectionResolution,
             settings.OcclusionResolution, settings.VolumetricFogCellSize, settings.VolumetricFogSlices, scene.DebugView) =
             RendererSettings(graphics, hidden, _takingShot, CommandLineDebugView, scene.Renderer.Gpu.CanTrace);
+        scene.PictureCameras = graphics.Drawing.PictureCameras;
     }
 
     /// <summary>

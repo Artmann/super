@@ -108,7 +108,7 @@ public sealed partial class Graphics
             LensFlare = false,
             Paint = false,
         },
-        Drawing = { MeshDetail = 0.5f },
+        Drawing = { MeshDetail = 0.5f, PictureCameras = 2 },
     };
 
     /// <summary>
@@ -167,7 +167,7 @@ public sealed partial class Graphics
         Surfaces = { Decals = false, HeightMaps = false },
         Picture = { AutoExposure = false, DepthOfField = false, Paint = false },
         Baking = { BakeBudget = 1f },
-        Drawing = { MeshDetail = 0.5f, GrassDetail = 0.5f },
+        Drawing = { MeshDetail = 0.5f, GrassDetail = 0.5f, PictureCameras = 2 },
     };
 
     private static Graphics Medium() => new()

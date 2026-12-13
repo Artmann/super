@@ -52,7 +52,7 @@ internal sealed class FrameMaker
     }
 
     /// <summary>The frame the view asks for, at the request's size and time.</summary>
-    public FrameView Create(View view, Content content, FrameRequest request, RenderEffects off, DebugView debugView)
+    public FrameView Create(View view, Content content, FrameRequest request, RenderEffects off, (DebugView View, int PictureCameras) show)
     {
         var shot = view.Shot;
         var look = view.Effects.Look.Style;
@@ -67,7 +67,7 @@ internal sealed class FrameMaker
             Time = request.Time,
             Picture = new PictureSettings
             {
-                DebugView = debugView,
+                DebugView = show.View,
                 Post = _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content),
                 Transition = view.Effects.Transition,
                 LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
@@ -86,7 +86,7 @@ internal sealed class FrameMaker
             },
             LightProbes = view.Indirect.LightProbeVolume,
             Baked = new BakedAreas { Space = view.Indirect.BakedSpace, Chunks = view.Indirect.PlacedBakedChunks },
-            Extras = Extras(view, off, content),
+            Extras = Extras(view, off, content, show.PictureCameras),
             Off = off,
             LocalLights = view.Lights.DrawnLights,
         };
@@ -166,7 +166,7 @@ internal sealed class FrameMaker
     }
 
     /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane, shader inputs and picture cameras.</summary>
-    private FrameExtras Extras(View view, RenderEffects off, Content content) => new()
+    private FrameExtras Extras(View view, RenderEffects off, Content content, int pictureCameras) => new()
     {
         Overlay = view.Effects.Ui is { } ui ? ui.Quads : [],
         Lines = view.Debug.Draws,
@@ -179,7 +179,7 @@ internal sealed class FrameMaker
         ReflectionPlane = view.Surroundings.ReflectionPlaneSettings,
         OverheadCapture = view.Surroundings.OverheadCaptureSettings,
         ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content),
-        Pictures = _pictures.Resolve(view, _items, content),
+        Pictures = _pictures.Resolve(view, _items, content, pictureCameras),
     };
 
     private void SetEnvironment(SkyBands bands) => _renderer.SetEnvironment(new EnvironmentDescription

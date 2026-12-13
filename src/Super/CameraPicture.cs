@@ -44,6 +44,31 @@ public record struct DrawsTo(CameraPicture Picture)
     /// <see cref="Looks.SecurityCamera"/> makes a monitor's picture. The default leaves the game's grade as it is.
     /// </summary>
     public ArtLook Look { get; init; }
+
+    /// <summary>
+    /// Draws the picture once every this many frames, for a screen that can show a slower feed. Cameras with the same
+    /// <see cref="Every"/> take turns, so four cameras drawn every fourth frame cost one a frame. 0 and 1 draw it each
+    /// frame, the default. A picture drawn less often than each frame has no anti-aliasing, which needs the frame
+    /// before.
+    /// </summary>
+    public int Every
+    {
+        get;
+        init => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "A picture can't be drawn every fewer than 0 frames.");
+    }
+
+    /// <summary>
+    /// Draws the picture only when asked with <see cref="CameraPictures.Redraw"/>, and once when its camera first
+    /// draws, for a portrait or an item that doesn't move. It costs nothing in between. It has no anti-aliasing, as
+    /// <see cref="Every"/>.
+    /// </summary>
+    public bool OnDemand { get; init; }
+
+    /// <summary>How many times the game asked for the picture with <see cref="CameraPictures.Redraw"/>.</summary>
+    internal int Asks { get; set; }
+
+    /// <summary>Whether the picture is drawn each frame, so its anti-aliasing can lean on the frame before.</summary>
+    internal readonly bool EachFrame => !OnDemand && Every <= 1;
 }
 
 /// <summary>How much a picture camera draws, for <see cref="DrawsTo.Quality"/>, from everything the window does down.</summary>
@@ -87,4 +112,19 @@ public static class CameraPictures
     /// stops drawing. A mesh whose surface names it must be unloaded first, as for any texture.
     /// </summary>
     public static void Unload(this Content content, CameraPicture picture) => content.Unload(picture.Texture);
+
+    /// <summary>
+    /// Asks a camera that draws <see cref="DrawsTo.OnDemand"/>, or less often than each frame, to draw its picture in
+    /// the next frame, such as when a portrait's character changes clothes. Asking several times before then draws it
+    /// once.
+    /// </summary>
+    public static void Redraw(this World world, Entity camera)
+    {
+        if (!world.Has<DrawsTo>(camera))
+        {
+            throw new ArgumentException($"Entity {camera.Id} has no DrawsTo, so it has no picture to draw.", nameof(camera));
+        }
+
+        world.Get<DrawsTo>(camera).Asks++;
+    }
 }

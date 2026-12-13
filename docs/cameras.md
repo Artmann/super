@@ -382,9 +382,26 @@ new DrawsTo(feed) { Look = Looks.SecurityCamera }
 
 A look's `Light` changes the scene's sun and sky, so a picture leaves that part out.
 
+A picture doesn't have to be drawn every frame.
+`Every` draws it once every so many frames, and cameras with the same `Every` take turns, so four monitors drawn every fourth frame cost one picture a frame.
+`OnDemand` draws it once, then only when you call `world.Redraw(camera)`, for a portrait or an item that only changes when the game says so:
+
+```csharp
+var portrait = world.Spawn(new Camera(new Vector3(0, 1.6f, 1), new Vector3(0, 1.5f, 0)), new DrawsTo(face) { OnDemand = true });
+
+// Later, after the hero changes hats:
+world.Redraw(portrait);
+```
+
+A picture between draws keeps what it last showed and costs nothing.
+It has no anti-aliasing, which leans on the frame before.
+
+At most four cameras draw pictures in one frame, or the number in the [graphics setting](rendering.md) `Drawing.PictureCameras`.
+When more are due, the ones that have waited longest go first and the rest wait a frame.
+
 Not yet:
 
-- Drawing a picture less often than every frame, or only when asked.
+- Skipping a picture nobody can see, such as a monitor behind the player. Hide its camera, or draw it `OnDemand`, until the player is near.
 - Glass and particles don't show in a picture.
 - A picture is shadowed by the sun as far as the window's shadows reach, and by lamps only where the window sees them too. Light probes, reflection probes and grass follow the window's camera as well.
 - Scan lines and other screen effects in a picture's own look.

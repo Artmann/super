@@ -66,6 +66,25 @@ public sealed class GraphicsDrawing
     /// </summary>
     public bool Fades { get; set; } = true;
 
+    /// <summary>
+    /// The most cameras that draw into pictures in one frame, from 0 to 64, with <see cref="DrawsTo"/>. When more are
+    /// due, the ones that have waited longest draw and the rest keep what their pictures show until a later frame.
+    /// 0 turns picture cameras off, and every picture keeps what it showed last. <see cref="Graphics.Fastest"/> and
+    /// <see cref="GraphicsQuality.Low"/> set 2.
+    /// </summary>
+    public int PictureCameras
+    {
+        get;
+        set => field = value is >= 0 and <= MaxPictureCameras
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, $"Picture cameras can be from 0 to {MaxPictureCameras} a frame.");
+    } = DefaultPictureCameras;
+
+    /// <summary>How many cameras draw into pictures in one frame unless the settings say otherwise.</summary>
+    internal const int DefaultPictureCameras = 4;
+
+    private const int MaxPictureCameras = 64;
+
     /// <summary>Takes every setting from <paramref name="other"/>.</summary>
     internal void CopyFrom(GraphicsDrawing other)
     {
@@ -75,5 +94,6 @@ public sealed class GraphicsDrawing
         SimplerModels = other.SimplerModels;
         DepthFirst = other.DepthFirst;
         Fades = other.Fades;
+        PictureCameras = other.PictureCameras;
     }
 }

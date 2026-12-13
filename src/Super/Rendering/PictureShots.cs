@@ -5,22 +5,28 @@ namespace Super;
 
 /// <summary>
 /// The frame's picture cameras: every entity with a <see cref="Camera"/> and a <see cref="DrawsTo"/> that isn't
-/// hidden, placed and blended as the window's camera is, with its picture as the renderer numbers it.
+/// hidden and whose turn it is, placed and blended as the window's camera is, with its picture as the renderer numbers
+/// it.
 /// </summary>
 internal sealed class PictureShots
 {
-    private (DrawsTo To, Camera Shot)[] _shots = new (DrawsTo, Camera)[4];
+    private readonly PictureTurns _turns = new();
+    private (Entity Camera, DrawsTo To, Camera Shot)[] _shots = new (Entity, DrawsTo, Camera)[4];
     private PictureCamera[] _cameras = new PictureCamera[4];
 
-    /// <summary>The picture cameras of the view's world, as <see cref="Collect"/> chose them, for the renderer.</summary>
-    public ReadOnlySpan<PictureCamera> Resolve(View view, UploadedItems items, Content content)
+    /// <summary>
+    /// The picture cameras of the view's world that draw this frame, at most <paramref name="most"/>, for the renderer.
+    /// See <see cref="Collect"/> and <see cref="PictureTurns"/>.
+    /// </summary>
+    public ReadOnlySpan<PictureCamera> Resolve(View view, UploadedItems items, Content content, int most)
     {
-        if (view.Sources.World is not { } world)
+        if (view.Sources.World is not { } world || most == 0)
         {
             return default;
         }
 
         int count = Collect(world, content, (view.Blend, view.Clock.PoseAhead), ref _shots);
+        count = _turns.Choose(_shots.AsSpan(0, count), most, content);
         if (_cameras.Length < count)
         {
             Array.Resize(ref _cameras, _shots.Length);
@@ -28,7 +34,7 @@ internal sealed class PictureShots
 
         for (int i = 0; i < count; i++)
         {
-            var (to, shot) = _shots[i];
+            var (_, to, shot) = _shots[i];
             var picture = to.Picture;
             var finish = Finish(view.Effects.Look, to.Look);
             finish.Post = items.WithPostTextures(finish.Post, content);
@@ -38,13 +44,21 @@ internal sealed class PictureShots
                 shot.Matrix(picture.Image.Width / (float)picture.Image.Height),
                 shot.Eye)
             {
-                Off = Leaves(to.Quality),
+                Off = Leaves(to),
                 Finish = finish,
             };
         }
 
         return _cameras.AsSpan(0, count);
     }
+
+    /// <summary>
+    /// The effects a picture camera leaves out, on top of what the window's graphics settings already turn off: those
+    /// its quality leaves out, and anti-aliasing and the occlusion's history when it skips frames, as they lean on the
+    /// frame before.
+    /// </summary>
+    internal static RenderEffects Leaves(in DrawsTo to) =>
+        Leaves(to.Quality) | (to.EachFrame ? RenderEffects.None : RenderEffects.AntiAliasing | RenderEffects.OcclusionHistory);
 
     /// <summary>
     /// The effects a picture of this quality leaves out, on top of what the window's graphics settings already turn
@@ -85,7 +99,7 @@ internal sealed class PictureShots
     /// goes to the one given its <see cref="DrawsTo"/> last. A hidden camera, and one whose picture was unloaded, is
     /// left out.
     /// </summary>
-    internal static int Collect(World world, Content content, (float Blend, float PoseAhead) time, ref (DrawsTo To, Camera Shot)[] into)
+    internal static int Collect(World world, Content content, (float Blend, float PoseAhead) time, ref (Entity Camera, DrawsTo To, Camera Shot)[] into)
     {
         var holders = Newest.Holders<DrawsTo>(world);
         int count = 0;
@@ -114,13 +128,13 @@ internal sealed class PictureShots
                 Array.Resize(ref into, count * 2);
             }
 
-            into[count++] = (to, WorldCameras.Placed(world, entity, time.Blend, time.PoseAhead));
+            into[count++] = (entity, to, WorldCameras.Placed(world, entity, time.Blend, time.PoseAhead));
         }
 
         return count;
     }
 
-    private static bool Holds(ReadOnlySpan<(DrawsTo To, Camera Shot)> shots, CameraPicture picture)
+    private static bool Holds(ReadOnlySpan<(Entity Camera, DrawsTo To, Camera Shot)> shots, CameraPicture picture)
     {
         foreach (var shot in shots)
         {

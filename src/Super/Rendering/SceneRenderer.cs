@@ -51,6 +51,9 @@ internal sealed class SceneRenderer : IDisposable
     /// <summary>What every frame shows: the lit scene, or a look inside the renderer. See <see cref="Rendition.DebugView"/>.</summary>
     public DebugView DebugView { get; set; }
 
+    /// <summary>The most cameras that draw into pictures in one frame. See <see cref="GraphicsDrawing.PictureCameras"/>.</summary>
+    public int PictureCameras { get; set; } = GraphicsDrawing.DefaultPictureCameras;
+
     /// <summary>
     /// Draws the view. In a browser, a frame that needs content that hasn't arrived yet, other than a model, isn't drawn,
     /// and the page keeps showing the last one. Nothing has reached the GPU by then, as the frame is made ready first.
@@ -142,6 +145,6 @@ internal sealed class SceneRenderer : IDisposable
         _overlay.Update(view, content);
         _draws.Fill(view, content);
         _decals.Fill(view, content, Off);
-        return _frames.Create(view, content, request, Off, DebugView);
+        return _frames.Create(view, content, request, Off, (DebugView, PictureCameras));
     }
 }
