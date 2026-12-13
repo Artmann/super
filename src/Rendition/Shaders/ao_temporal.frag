@@ -18,13 +18,10 @@ layout(CONSTANTS) uniform Temporal {
     int historyValid; // 1 when the history holds last frame's occlusion.
 } temporal;
 
-// xy: the bent normal; z: visibility; a: how many frames it is the average of, as a share of MAX_FRAMES.
+// xy: the bent normal; z: visibility; a: how many frames it is the average of, as a share of occlusionFrames().
 layout(location = 0) out vec4 outOcclusion;
 // rgb: the bounced light; a: the depth of the pixel it was traced for, which next frame checks its history by.
 layout(location = 1) out vec4 outBounce;
-
-// How many frames are averaged. More is smoother, and slower to follow a light or a figure that moves.
-const float MAX_FRAMES = 8.0;
 
 // How far history may lie in front of or behind the surface and still be the same surface: this share of the
 // occlusion's radius, and this many times what the surface's distance changes by from one pixel to the next.
@@ -104,6 +101,7 @@ void main() {
     vec2 shift = previous.xy / previous.w * 0.5 + 0.5 - uv;
     bool lost = temporal.historyValid == 0 || previous.w <= 0.0;
     mat4 camera = frame.previousViewProjection;
+    bool moved = false;
 
     // A surface that moved by itself follows its motion vector, and is taken to be as far away as it is now.
     vec2 motion = texelFetch(motionTexture, pixel, 0).xy;
@@ -113,10 +111,34 @@ void main() {
         shift = motion / vec2(size);
         previous = now;
         camera = frame.viewProjection;
+        moved = true;
         lost = temporal.historyValid == 0;
     }
 
-    // The four pixels of history around where the surface was, each counted only if it was this surface.
+    // Below full resolution a pixel of the occlusion stands for a block of the screen, and traces a different pixel of
+    // it each frame. Where the block takes in the edge of something in front, those pixels lie on two surfaces, and
+    // the history holds whichever the last frame traced. It still counts while that surface is anywhere in the block:
+    // dropped each time the traced pixel changed surface, such a block would never average, and where everything is
+    // small on screen its occlusion would flicker with the frames. The block's other pixels are followed back the way
+    // its traced pixel was. A block is at most 4 by 4.
+    vec4 blockPrevious[16];
+    int blockPixels = 0;
+    for (int y = 0; y < temporal.scale; y++) {
+        for (int x = 0; x < temporal.scale; x++) {
+            ivec2 other = min(own * temporal.scale + ivec2(x, y), size - 1);
+            float otherDepth = texelFetch(depthTexture, other, 0).r;
+            if (other == pixel || otherDepth == 0.0) {
+                continue;
+            }
+
+            vec2 otherNdc = (vec2(other) + 0.5) / vec2(size) * 2.0 - 1.0;
+            vec4 otherWorld = frame.inverseViewProjection * vec4(otherNdc + (moved ? vec2(0.0) : frame.finish.zw), otherDepth, 1.0);
+            blockPrevious[blockPixels++] = moved ? frame.viewProjection * (otherWorld / otherWorld.w) : frame.previousViewProjection * otherWorld;
+        }
+    }
+
+    // The four pixels of history around where the surface was, each counted only if it was this surface, or below full
+    // resolution another in the block.
     ivec2 historySize = textureSize(occlusionHistory, 0);
     vec2 spot = (vec2(own) + 0.5) + shift * vec2(historySize) - 0.5;
     ivec2 corner = ivec2(floor(spot));
@@ -137,7 +159,15 @@ void main() {
 
             vec4 old = texelFetch(bounceHistory, cell, 0);
             vec4 occlusion = texelFetch(occlusionHistory, cell, 0);
-            if (old.a <= 0.0 || abs(gapBehind(camera, previous, old.a)) > tolerance || !isFinite(old) || !isFinite(occlusion)) {
+            if (old.a <= 0.0 || !isFinite(old) || !isFinite(occlusion)) {
+                continue;
+            }
+
+            bool same = abs(gapBehind(camera, previous, old.a)) <= tolerance;
+            for (int k = 0; k < blockPixels && !same; k++) {
+                same = abs(gapBehind(camera, blockPrevious[k], old.a)) <= tolerance;
+            }
+            if (!same) {
                 continue;
             }
 
@@ -170,7 +200,9 @@ void main() {
         float remembered = visibilityAndFrames.x / weights;
         float kept = clamp(remembered, lowest - VISIBILITY_MARGIN, highest + VISIBILITY_MARGIN);
 
-        frames = min(visibilityAndFrames.y / weights * MAX_FRAMES + 1.0, MAX_FRAMES);
+        // More is smoother, and slower to follow a light or a figure that moves.
+        float most = occlusionFrames(temporal.scale);
+        frames = min(visibilityAndFrames.y / weights * most + 1.0, most);
         float share = 1.0 / frames;
         visibility = mix(kept, visibility, share);
         bounce = mix(bounced / weights, bounce, share);
@@ -180,6 +212,6 @@ void main() {
         }
     }
 
-    outOcclusion = vec4(octahedralEncode(bent) * 0.5 + 0.5, visibility, frames / MAX_FRAMES);
+    outOcclusion = vec4(octahedralEncode(bent) * 0.5 + 0.5, visibility, frames / occlusionFrames(temporal.scale));
     outBounce = vec4(bounce, depth);
 }

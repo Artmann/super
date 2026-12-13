@@ -25,10 +25,10 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
     // One frame's occlusion belongs to the pixel traced that frame. Averaged over the last frames by ao_temporal.frag
     // it belongs to all the pixels of its block alike, so to the block's middle: read as if it sat on this frame's
     // traced pixel, the shading of a crease would shift by a pixel from frame to frame. The texture's alpha counts
-    // the frames averaged, as a share of eight. Four of them have been round a block of four once, and eight, the
-    // most it counts, have been twice round the quarters of a block of sixteen.
-    float settledFrames = float(min(scale * scale, 8));
-    float frames = texelFetch(ambientOcclusionTexture, min(pixel / scale, cells - 1), 0).a * 8.0;
+    // the frames averaged, as a share of occlusionFrames(). Four of them have been round a block of four once, and
+    // sixteen round a block of sixteen.
+    float settledFrames = float(scale * scale);
+    float frames = texelFetch(ambientOcclusionTexture, min(pixel / scale, cells - 1), 0).a * occlusionFrames(scale);
     float averaged = clamp((frames - 1.0) / (settledFrames - 1.0), 0.0, 1.0);
     vec2 fromFirst = vec2(pixel) - mix(vec2(tracedCorner(scale)), vec2(0.5 * float(scale - 1)), averaged);
     ivec2 first = ivec2(floor(fromFirst / float(scale)));
@@ -43,8 +43,8 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
         ivec2 cell = clamp(first + corner, ivec2(0), cells - 1);
         vec4 tap = texelFetch(ambientOcclusionTexture, cell, 0);
         // An averaged cell is compared by the pixel that sits in its block where this pixel sits in its own, which is
-        // the same every frame. A block across the edge of something in front never gets that far: its history starts
-        // over each time the traced pixel changes surface.
+        // the same every frame. A block across the edge of something in front averages both its surfaces, which
+        // ao_temporal.frag keeps while each is still in the block.
         ivec2 from = averaged > 0.5 ? min(cell * scale + (pixel & (scale - 1)), size - 1) : tracedPixel(cell, size, scale);
         float fromDepth = texelFetch(depthTexture, from, 0).r;
         vec2 nearness = mix(1.0 - between, between, vec2(corner));

@@ -95,4 +95,11 @@ ivec2 tracedPixel(ivec2 cell, ivec2 screenSize, int scale) {
     return min(cell * scale + tracedCorner(scale), screenSize - 1);
 }
 
+// How many frames ao_temporal.frag averages the occlusion over at a scale: 8, or as many as tracedPixel takes to visit
+// every pixel of a block where that is more, 16 at a scale of 4. With fewer, something smaller than a block, such as a
+// crease seen from far off, is traced in only some of the frames averaged, and the average swings with which.
+float occlusionFrames(int scale) {
+    return float(max(scale * scale, 8));
+}
+
 #endif

@@ -31,11 +31,13 @@ At `Half` each pixel already stands for four, and with the history off nothing g
 It writes `OcclusionTargets.AoSteady` (the G-buffer's `Occlusion`) and `BounceSteady`, both RGBA16F at its `Extent`.
 There are two of each.
 A frame writes the pair `OcclusionTargets.Steady` names and reads the other as its history, so the next frame finds last frame's average without a copy.
-The occlusion's alpha counts the frames in the average as a share of `MAX_FRAMES` (8), and the bounce's alpha holds the depth of the pixel it was traced for.
+The occlusion's alpha counts the frames in the average as a share of the most it averages, `occlusionFrames` in `screen_trace.glsl`, and the bounce's alpha holds the depth of the pixel it was traced for.
+That is 8 frames, or 16 at `Quarter`: as many as `tracedPixel` takes to visit every pixel of a block. With 8 there, something smaller than a block, such as a crease seen from far off, was traced in only some of the frames averaged, and the average swung with which, so the occlusion flickered as the camera zoomed out.
 
 Each pixel finds where its surface was last frame the way `taa.frag` does.
 It uses the camera's reprojection, or the motion vector where that differs from the camera's own motion, with the anti-aliasing shift taken out so a still camera reads its own texel exactly.
 It reads the four history texels round that spot and keeps each only if the depth stored with it puts it within a tolerance of the surface.
+Below full resolution a texel stands for a block of pixels and traces a different one each frame, so where the block takes in the edge of something in front it traces two surfaces in turn. A history texel counts there while its surface is anywhere in the block, each of the block's pixels followed back the way the traced one was. Dropped each time the traced pixel changed surface, as it once was, such a block never averaged, and where everything was small on screen nearly all the occlusion lay in such blocks and flickered with `tracedPixel`'s round. The block's occlusion then mixes its two surfaces, which reaches no further than the block.
 That distance is measured along the view by `gapBehind` in `screen_trace.glsl`, which works for both projections.
 The tolerance is 5% of the occlusion's radius plus twice what the surface's distance changes by from one occlusion pixel to the next.
 That slope is the smaller of the changes to either side, so a pixel on an object's edge measures the object and not the drop behind it.
@@ -72,7 +74,7 @@ Testing against the plane, rather than comparing depths, tells a stair's tread f
 The blur decodes each tap's bent normal and sums the directions, since averaging the octahedral form itself gives a wrong direction where it folds.
 It averages the visibility as it is.
 It runs twice, across into `OcclusionTargets.AoAcross` and then down into `AoBlurred`, with the step pushed as a constant, and carries the frame count through in alpha.
-It reaches 3 pixels each way while the count is below a quarter of `MAX_FRAMES` (as it is with the history off), 2 below three quarters, and 1 after that.
+It reaches 3 pixels each way while the count is below a quarter of the most (as it is with the history off), 2 below three quarters, and 1 after that.
 A pixel with nothing drawn in it is written as fully visible without reading any taps.
 
 #### Half resolution
@@ -97,7 +99,7 @@ At `Quarter` it does the same with the scale 4, which it tells from the target b
 It sums the bent normals as directions as the blur does, so occlusion doesn't spill across the edge of something in front.
 
 A texel averaged over four frames or more has been worked out for every pixel of its block, so it belongs to the block's middle and not to this frame's pixel.
-At `Quarter` a block takes sixteen frames to go round and the count stops at 8, so a texel belongs to the middle once the count is full: by then the frames have been twice round the block's quarters.
+At `Quarter` a block takes sixteen frames to go round, and the count goes up to 16, so a texel belongs to the middle once the count is full.
 `screenOcclusionAt` reads the frame count from the texture's alpha and slides where it takes the texels to sit from one to the other.
 Without that, the shade of a crease would move by a pixel every frame.
 A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a change of render scale does.
@@ -181,7 +183,7 @@ Its limits are those of the screen:
 
 ### Limits of the history
 
-- The history is checked by depth alone. After a cut to another scene, surfaces that happen to lie where the old ones did keep the old occlusion for up to 8 frames, held near the new by the clamp.
+- The history is checked by depth alone. After a cut to another scene, surfaces that happen to lie where the old ones did keep the old occlusion for up to 8 frames, 16 at `Quarter`, held near the new by the clamp.
 - The bent normal is stored in view space with no previous view to turn it by, so it trails by a few frames while the camera turns fast.
 - The bounce has no clamp, so a light that goes out leaves its bounce for about 8 frames.
 - A 2 × 2 block that lies across the edge of something in front is traced for one surface in one frame and the other in the next. The depth check starts its history over each time, so it keeps one frame's grain.
