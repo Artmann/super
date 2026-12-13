@@ -20,6 +20,24 @@ public static class WorldCameras
     public static Camera? ActiveCamera(this World world) =>
         Newest.Of<Camera>(world) is { } entity ? Placed(world, entity, blend: 1f) : null;
 
+    /// <summary>
+    /// An entity's camera as it stands on this tick, placed in the world by its <see cref="Transform"/> and
+    /// <see cref="Parent"/>, whether or not it's the one the frame is taken from. Use it to ask what a guard's or a
+    /// security camera sees.
+    /// </summary>
+    public static Camera CameraOf(this World world, Entity camera) => Placed(world, camera, blend: 1f);
+
+    /// <summary>
+    /// Whether an entity is inside a camera entity's picture on a screen of this size, as both stand on this tick.
+    /// It tests a ball of this radius round the entity's place in the world, so give the radius of what should count:
+    /// zero asks about its origin alone. It doesn't know about walls: for that, cast a physics ray.
+    /// </summary>
+    public static bool InView(this World world, Entity camera, Entity entity, Vector2 screen, float radius = 0f)
+    {
+        var center = PlaceOf(world, entity, blend: 1f) is { } place ? place.Translation : Vector3.Zero;
+        return world.CameraOf(camera).CanSee(center, radius, screen);
+    }
+
     /// <summary>The newest camera blended between its last two ticks, or null when there's none.</summary>
     internal static Camera? FrameCamera(World world, float blend, float poseAhead) =>
         Newest.Of<Camera>(world) is { } entity ? Placed(world, entity, blend, poseAhead) : null;
@@ -57,16 +75,7 @@ public static class WorldCameras
             camera = Camera.Lerp(in last.Previous, in camera, blend);
         }
 
-        Matrix4x4 matrix;
-        if (world.Has<Transform>(entity))
-        {
-            matrix = WorldFrame.WorldMatrix(world, entity, blend, poseAhead);
-        }
-        else if (world.Has<Parent>(entity))
-        {
-            matrix = WorldFrame.ParentMatrix(world, entity, world.ParentOf(entity), blend, poseAhead);
-        }
-        else
+        if (PlaceOf(world, entity, blend, poseAhead) is not { } matrix)
         {
             return camera;
         }
@@ -76,5 +85,21 @@ public static class WorldCameras
             Position = Vector3.Transform(camera.Position, matrix),
             Target = Vector3.Transform(camera.Target, matrix),
         };
+    }
+
+    // Where an entity's own transform and parents put it, or null when it has neither and so sits in the world as is.
+    private static Matrix4x4? PlaceOf(World world, Entity entity, float blend, float? poseAhead = null)
+    {
+        if (world.Has<Transform>(entity))
+        {
+            return WorldFrame.WorldMatrix(world, entity, blend, poseAhead);
+        }
+
+        if (world.Has<Parent>(entity))
+        {
+            return WorldFrame.ParentMatrix(world, entity, world.ParentOf(entity), blend, poseAhead);
+        }
+
+        return null;
     }
 }

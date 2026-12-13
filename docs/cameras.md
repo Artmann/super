@@ -82,6 +82,38 @@ These calls test simple shapes, not a model's triangles.
 With the ECS, give entities a `Collider` and [`Super.Physics`](physics.md) finds the nearest one for you.
 `input.Mouse.OverUi` is true while the cursor is over the [interface](interfaces.md#the-mouse), so your game can leave those clicks alone.
 
+## Is it in view?
+
+A camera can tell you whether something is inside its picture, so a guard's camera can spot the player or an enemy can wait until it's on screen.
+The calls are plain maths on the `Camera`, so they work in `Update` and in headless tests.
+Like `camera.Pixel`, they take the screen's size, since the view's shape depends on it.
+
+```csharp
+if (world.InView(securityCamera, player, screen, radius: 0.5f))
+{
+    alarm.Raise();
+}
+```
+
+`world.InView(camera, entity, screen, radius)` asks a camera entity about another entity, with both placed by their `Transform` and `Parent` as they stand on this tick.
+It tests a ball of that radius round the entity's place, so pass roughly half the thing's size; zero asks about its origin alone.
+The camera can be any entity with a `Camera`, not only the one the frame is taken from, and `world.CameraOf(entity)` gives that camera placed in the world.
+
+| Call | Gives |
+| --- | --- |
+| `camera.CanSee(point, screen)` | Whether a point is inside the picture |
+| `camera.CanSee(center, radius, screen)` | Whether any of a ball is inside the picture |
+| `camera.CanSee(min, max, screen)` | Whether any of a box lined up with the axes is inside the picture |
+| `camera.ScreenBox(center, radius, screen)` | The square a ball covers on screen, in pixels from the top left, or `null` when it's out of view. Use it to put a frame round something |
+| `camera.PixelsAcross(center, radius, screen)` | How many pixels wide a ball shows, to tell when something is too small to matter |
+| `camera.Facing(point)` | The angle in radians between where the camera looks and a point, for a cone of sight narrower than the picture |
+
+The ball and box tests err towards seen: one just past a corner of the view can still count.
+`ScreenBox` isn't cut off at the screen's edges, and a ball the camera is inside covers the whole screen.
+
+None of these know about walls.
+For "the guard has a clear line to the player", test the view first and then cast a [physics](physics.md) ray between the two.
+
 ## Camera helpers
 
 Six helpers cover the usual kinds of game.

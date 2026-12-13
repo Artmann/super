@@ -81,7 +81,7 @@ All take the screen's size the way `Ray` and `Pixel` do, since the view's shape 
 - `camera.ScreenBox(center, radius, screen)`: the rectangle a ball covers in pixels, or null when out of view, for pinning a frame or a marker round something.
 - `camera.PixelsAcross(center, radius, screen)`: how big it shows, for "is it large enough to matter".
 - `camera.Facing(point)`: the angle between the view's direction and the point, for cones of sight narrower than the picture.
-- `world.InView(cameraEntity, entity)`: the same test with the entity's drawn bounds and the camera as placed in the world. An entity with no model uses its position.
+- `world.InView(cameraEntity, entity, screen, radius)`: the same test with a ball round the entity's place and the camera as placed in the world. The world holds no model bounds, which live in the renderer, so the game gives the radius; `WasSeen` is the answer that uses what was drawn.
 - `world.WasSeen(cameraEntity, entity)`: whether that camera drew the entity in the last frame it drew, after every kind of culling. See part 6.
 
 For "not behind a wall" in gameplay that must be exact and the same on every machine, the docs point to a physics ray, as clicking does today.
