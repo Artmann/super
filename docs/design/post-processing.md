@@ -108,6 +108,7 @@ A change of `Renderer.Settings.OcclusionResolution` rebuilds the targets as a ch
 
 The overhead occlusion reads the sun's first cascade to see what stands over a point, and takes 8 taps over its disc.
 In a frame with no sun shadow (`shadowCascades` is 0) it reads none, since the map and its matrix still hold the last frame that drew one.
+It is `overheadOcclusion` in `ao_overhead.glsl`, which `ao.frag` includes.
 Taps scattered over a 4096 map rarely share a cache line, so each is costly, and more taps change the picture very little.
 With the average over time running, a frame takes only some of the 8: 2 at `Full` and 4 below it, every fourth or every second point of the disc, starting at a different one each frame, pushed as `overheadTaps` (`AoOverheadTaps` in `OcclusionStage.cs`).
 The average gathers the rest, as it does the slices.
@@ -140,7 +141,7 @@ It applies to environment light only; the direct lights that use occlusion in pl
 
 The multi-bounce fit only guesses at the walls' light from the point's own colour.
 The screen bounce reads it from the screen.
-It's screen-space indirect lighting with visibility bitmasks (Therrien et al., "Screen Space Indirect Lighting with Visibility Bitmask", 2023), found by `gatherBounce` in `ao.frag` from the same slices as the occlusion.
+It's screen-space indirect lighting with visibility bitmasks (Therrien et al., "Screen Space Indirect Lighting with Visibility Bitmask", 2023), found by `gatherBounce` in `ao_bounce.glsl`, which `ao.frag` includes, from the same slices as the occlusion.
 
 Each slice's half circle above the point is cut into 32 sectors of a `uint`, spaced by `sin(angle) * 0.5 + 0.5` so each holds the same share of the cosine.
 A surface the walk finds covers the sectors from its front to a back guessed 0.4 m behind it (`BOUNCE_THICKNESS`), since the depth buffer holds only fronts.
@@ -160,6 +161,8 @@ It isn't added on toon or water pixels.
 `frame.occlusion` packs the occlusion's radius and strength in x and y, and the bounce's strength and radius in z and w.
 `Occlusion.Pack` sets z to 0 when `ScreenBounce` or `AmbientOcclusion` is off, when there is no last frame to read, and when a probe is being photographed.
 `ao.frag` then writes black, so the average doesn't read the traced bounce and the blur reads none of it; the lighting doesn't use what the blur writes.
+With `ScreenBounce` off, `OcclusionStage` also traces with a pipeline that has the bounce compiled out, and with `SunShadows` off one without the overhead occlusion (`OcclusionCuts` and `ao_cuts.glsl`, see [Shader parts](rendition.md#shader-parts)).
+All of them share one layout for the trace's images, so one bind group serves any.
 `frame.shadowSettings.y` holds the direct share, `OcclusionSettings.Direct` kept within 0 to 1 by `Occlusion.Direct`, and 0 with `AmbientOcclusion` off.
 `lighting.frag` turns it into `directAo`, `mix(1, screenAo, share)`, which multiplies the light of a sun or local light with a shadow map, and the baked mask's part of a lightmapped pixel's light.
 A sun's takes it after the shadows' strength, which lightens the shade of the shadow map and of the baked mask and not the occlusion.
