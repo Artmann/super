@@ -10,14 +10,13 @@ namespace Super;
 /// </summary>
 internal sealed class FrameMaker
 {
-    private const int MaxLights = 8;
-
     private readonly Renderer _renderer;
     private readonly DressedDraws _draws;
     private readonly DecalMaterials _decals;
     private readonly FrameShaderBindings _shaderInputs;
     private readonly ParticleTextureBindings _particles = new();
-    private readonly DirectionalLight[] _lights = new DirectionalLight[MaxLights];
+    private readonly PictureShots _pictures = new();
+    private readonly FrameSuns _suns = new();
 
     /// <summary>Kept, since asking for a new one each frame would be garbage.</summary>
     private readonly Func<SkyImage, SkyImageHandle> _skyOf;
@@ -76,7 +75,7 @@ internal sealed class FrameMaker
                 Retro = look.Retro,
                 LightResponse = view.Lights.Response.Value,
             },
-            Lights = Lights(view.Lights.Suns, look.Light),
+            Lights = _suns.Lights(view.Lights.Suns, look.Light),
             Bones = _draws.Bones,
             Shadows = FrameShadows(view, aspect),
             ScreenSpace = new ScreenSpaceSettings
@@ -166,7 +165,7 @@ internal sealed class FrameMaker
         };
     }
 
-    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane and shader inputs.</summary>
+    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane, shader inputs and picture cameras.</summary>
     private FrameExtras Extras(View view, RenderEffects off, Content content) => new()
     {
         Overlay = view.Effects.Ui is { } ui ? ui.Quads : [],
@@ -180,26 +179,8 @@ internal sealed class FrameMaker
         ReflectionPlane = view.Surroundings.ReflectionPlaneSettings,
         OverheadCapture = view.Surroundings.OverheadCaptureSettings,
         ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content),
+        Pictures = _pictures.Resolve(view, _items, content),
     };
-
-    /// <summary>The view's suns as the frame's lights, at most <see cref="MaxLights"/>, with one casting the shadows.</summary>
-    private ReadOnlySpan<DirectionalLight> Lights(ReadOnlySpan<Sun> suns, in LookLight look)
-    {
-        int count = Math.Min(suns.Length, MaxLights);
-        int shadowSun = ShadowSun(suns);
-        for (int i = 0; i < count; i++)
-        {
-            _lights[i] = new DirectionalLight
-            {
-                Direction = suns[i].Direction,
-                Radiance = LookLayer.Sun(suns[i].Color, look),
-                CastsShadow = i == shadowSun,
-                Mode = suns[i].Mode,
-            };
-        }
-
-        return _lights.AsSpan(0, count);
-    }
 
     private void SetEnvironment(SkyBands bands) => _renderer.SetEnvironment(new EnvironmentDescription
     {

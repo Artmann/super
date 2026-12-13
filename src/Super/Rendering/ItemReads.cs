@@ -25,6 +25,7 @@ internal static class ItemReads
     /// <summary>Reads a texture, a texture array, a sky's picture or a colour table.</summary>
     private static object ReadPicture(object item) => item switch
     {
+        TextureItem { Picture: { } size } => new PreparedPicture(size.Width, size.Height), // Nothing to read: a camera draws it.
         TextureItem texture => LoadTexture(texture),
         TextureArrayItem array => Array.ConvertAll(array.Layers, LoadTexture),
         SkyItem sky => LoadSky(sky),
@@ -250,6 +251,9 @@ internal static class ItemReads
 
 /// <summary>A generated mesh, and the texture it owns when it has one.</summary>
 internal sealed record PreparedMesh(GeneratedMesh Mesh, TextureData? OwnedTexture);
+
+/// <summary>A picture a camera draws into, which the window makes at this size.</summary>
+internal sealed record PreparedPicture(int Width, int Height);
 
 /// <summary>A surface shader's compiled code, and its name so live shader reload can read the file again.</summary>
 internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCode? Vertex = null);

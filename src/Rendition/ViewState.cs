@@ -52,6 +52,17 @@ internal sealed class ViewState
         Stages.PostStage.Resize(DisplaySource, GBuffer);
     }
 
+    /// <summary>Takes what the view's lens, grade, flare and paint do this frame, leaving <paramref name="off"/> out.</summary>
+    public void TakePost(in FrameView view, RenderEffects off)
+    {
+        var (post, ring) = (Stages.PostStage, _stores.Ring.Index);
+        post.TakeLens(view, off, (int)GBuffer.Extent.Width);
+        post.Grade.Take(PostGrade.Without(view.Picture.Post, off), ring);
+        var fog = Fog.Pack(view.Weather.Fog, off, underwater: _stores.Switches.Underwater(view) && !off.HasFlag(RenderEffects.Underwater));
+        post.Flare.Take(view, off, fog, (ring, GBuffer.Picture.HistoryReady, GBuffer.Extent));
+        post.Paint.Take(view, off, (int)GBuffer.Picture.Display.Height);
+    }
+
     /// <summary>Points bloom, tonemapping, the meter and depth of field at the anti-aliased image or the lit one.</summary>
     public void KeepDisplaySource(bool antiAliased)
     {

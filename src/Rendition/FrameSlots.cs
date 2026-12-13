@@ -151,12 +151,17 @@ internal sealed unsafe class FrameSlots
     private void Remake(ref FrameSlot frame)
     {
         DestroyGroup(ref frame);
-        frame.Group = MakeGroup(frame, frame.Uniforms.Id);
-        frame.OverheadGroup = MakeGroup(frame, frame.OverheadUniforms.Id);
+        frame.Group = MakeGroup(frame, frame.Uniforms.Id, frame.Clusters);
+        frame.OverheadGroup = MakeGroup(frame, frame.OverheadUniforms.Id, frame.Clusters);
+        frame.GroupsMade++;
     }
 
-    // A frame group reading its uniforms from the given buffer, and everything else from the slot and the shared textures.
-    private BindGroupId MakeGroup(in FrameSlot frame, BufferId uniforms)
+    /// <summary>
+    /// A frame group reading its uniforms and its light lists from the given buffers, and everything else from the slot
+    /// and the shared textures. One made for another view, such as a picture camera's, is stale once the slot's
+    /// <see cref="FrameSlot.GroupsMade"/> moves on.
+    /// </summary>
+    public BindGroupId MakeGroup(in FrameSlot frame, BufferId uniforms, BufferId clusters)
     {
         var (nearest, linear, shadow) = (_kit.Nearest, _kit.Linear, _kit.Shadow);
         return _gpu.CreateBindGroup(_kit.FrameGroup,
@@ -166,7 +171,7 @@ internal sealed unsafe class FrameSlots
             Bind.Buffer("instances", frame.Instances.Models),
             Bind.Buffer("LocalLights", frame.Lights.Id),
             Bind.Buffer("ShadowTiles", frame.ShadowTiles.Id),
-            Bind.Buffer("Clusters", frame.Clusters),
+            Bind.Buffer("Clusters", clusters),
             Bind.Image("shadowAtlasCompare", _sources.Atlas, shadow),
             Bind.Image("shadowAtlasDepth", _sources.Atlas, nearest),
             Bind.Image("volumetricFogTexture", _sources.Volumetric, linear),

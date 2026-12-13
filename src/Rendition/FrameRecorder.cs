@@ -49,6 +49,7 @@ internal sealed unsafe class FrameRecorder(
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
+        parts.FrameTargets.Pictures.StepExposure(view);
         RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
@@ -128,6 +129,10 @@ internal sealed unsafe class FrameRecorder(
         lights.SunShadows.Finish(list, frameSet, stages.Grass);
         stages.GpuTimer.Mark(list);
         RecordLightSetup(list, frameSet, draws, instances);
+
+        // The picture cameras' pictures, before the window's, whose surfaces show them. Timed as one pass.
+        parts.FrameTargets.Pictures.Record(list, baking.Frame);
+        stages.GpuTimer.Mark(list);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, view.Cameras.Motion, picker.CameraChunks, picker.DepthFirstView)
             {

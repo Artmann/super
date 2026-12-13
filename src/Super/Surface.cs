@@ -166,6 +166,13 @@ public sealed record Surface
     public Vector3 Emissive { get; init; }
 
     /// <summary>
+    /// A texture of the light the surface gives off, such as a screen's picture or the lit windows of a tower. It
+    /// multiplies <see cref="Emissive"/>, and shows as it is when that is left at zero. A camera's picture goes here
+    /// to show on a screen: see <see cref="CameraPicture.Texture"/>. Null, the default, is none.
+    /// </summary>
+    public TextureRef? EmissiveTexture { get; init; }
+
+    /// <summary>
     /// How many metres the textures cover before they repeat, from a material graph's width.
     /// Shapes tile at this size unless given <c>uvPerMetre</c>. Null when the surface isn't from a graph.
     /// </summary>

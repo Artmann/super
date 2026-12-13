@@ -52,6 +52,7 @@ internal static class ItemChecks
         RequireTexture(items, surface.ColorTexture, nameof(surface.ColorTexture));
         RequireTexture(items, surface.NormalTexture, nameof(surface.NormalTexture));
         RequireTexture(items, surface.SurfaceTexture, nameof(surface.SurfaceTexture));
+        RequireTexture(items, surface.EmissiveTexture, nameof(surface.EmissiveTexture));
         RequireTexture(items, surface.Height?.Map, "Height.Map");
         RequireTexture(items, surface.Detail?.ColorTexture, "Detail.ColorTexture");
         RequireTexture(items, surface.Detail?.NormalTexture, "Detail.NormalTexture");
@@ -76,7 +77,7 @@ internal static class ItemChecks
     {
         TextureRef?[] own =
         [
-            surface.ColorTexture, surface.NormalTexture, surface.SurfaceTexture, surface.Height?.Map,
+            surface.ColorTexture, surface.NormalTexture, surface.SurfaceTexture, surface.EmissiveTexture, surface.Height?.Map,
             surface.Detail?.ColorTexture, surface.Detail?.NormalTexture, surface.Occlusion?.Map, surface.Toon?.Ramp,
         ];
         return own.Contains(texture) || (surface.Shader?.Textures.Contains(texture) ?? false);

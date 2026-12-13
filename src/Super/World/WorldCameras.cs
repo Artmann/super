@@ -9,16 +9,19 @@ internal struct LastCamera
     internal bool HasPrevious;
 }
 
-/// <summary>The camera the world's frame is taken from: the newest entity with a <see cref="Camera"/>.</summary>
+/// <summary>
+/// The camera the world's frame is taken from: the newest entity with a <see cref="Camera"/> that doesn't draw into a
+/// picture with <see cref="DrawsTo"/>.
+/// </summary>
 public static class WorldCameras
 {
     /// <summary>
     /// The newest camera as it stands on this tick, placed in the world by its entity's <see cref="Transform"/> and
-    /// <see cref="Parent"/>, with no blend, so Update can pick with the camera the player sees. Null when no entity has
-    /// one.
+    /// <see cref="Parent"/>, with no blend, so Update can pick with the camera the player sees. A camera that
+    /// <see cref="DrawsTo"/> a picture isn't the window's, so it's passed over. Null when no entity has one.
     /// </summary>
     public static Camera? ActiveCamera(this World world) =>
-        Newest.Of<Camera>(world) is { } entity ? Placed(world, entity, blend: 1f) : null;
+        Newest.Of<Camera, DrawsTo>(world) is { } entity ? Placed(world, entity, blend: 1f) : null;
 
     /// <summary>
     /// An entity's camera as it stands on this tick, placed in the world by its <see cref="Transform"/> and
@@ -40,7 +43,7 @@ public static class WorldCameras
 
     /// <summary>The newest camera blended between its last two ticks, or null when there's none.</summary>
     internal static Camera? FrameCamera(World world, float blend, float poseAhead) =>
-        Newest.Of<Camera>(world) is { } entity ? Placed(world, entity, blend, poseAhead) : null;
+        Newest.Of<Camera, DrawsTo>(world) is { } entity ? Placed(world, entity, blend, poseAhead) : null;
 
     /// <summary>Copies every camera into its <see cref="LastCamera"/>, before each Update.</summary>
     internal static void Remember(World world)
@@ -67,7 +70,7 @@ public static class WorldCameras
     }
 
     // A blend of 1 is the camera as it is now, which is all a camera with no last tick has.
-    private static Camera Placed(World world, Entity entity, float blend, float? poseAhead = null)
+    internal static Camera Placed(World world, Entity entity, float blend, float? poseAhead = null)
     {
         var camera = world.Get<Camera>(entity);
         if (blend < 1f && world.Has<LastCamera>(entity) && world.Get<LastCamera>(entity) is { HasPrevious: true } last)

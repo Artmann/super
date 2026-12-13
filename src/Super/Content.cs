@@ -31,7 +31,11 @@ internal sealed record ShaderItem(string Name);
 /// A texture the game named: a cooked texture, or pixels made in code. A cooked texture's kind and
 /// normal-map flag come from its header, so <see cref="Kind"/> and <see cref="NormalMap"/> only matter for pixels made in code.
 /// </summary>
-internal sealed record TextureItem(string? Name, GeneratedTexture? Generated, IContentFiles Files, TextureKind Kind, bool NormalMap);
+internal sealed record TextureItem(string? Name, GeneratedTexture? Generated, IContentFiles Files, TextureKind Kind, bool NormalMap)
+{
+    /// <summary>Set when it's a picture a camera draws into, of this many pixels, with no file and no pixels of its own.</summary>
+    public (int Width, int Height)? Picture { get; init; }
+}
 
 /// <summary>A texture array the game named, from textures named before it.</summary>
 internal sealed record TextureArrayItem(TextureItem[] Layers);
@@ -333,6 +337,10 @@ public sealed class Content
         for (int i = 0; i < layers.Length; i++)
         {
             items[i] = ItemChecks.Require<TextureItem>(Store, layers[i].Index, layers[i].Generation, $"{nameof(layers)}[{i}]", "texture");
+            if (items[i].Picture is not null)
+            {
+                throw new ArgumentException($"{nameof(layers)}[{i}] is a camera's picture, which can't be a layer of a texture array.", nameof(layers));
+            }
         }
 
         return new TextureArrayRef(Store.Add(new TextureArrayItem(items)).Index);

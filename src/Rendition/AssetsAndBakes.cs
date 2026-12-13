@@ -19,7 +19,7 @@ internal static class AssetsAndBakes
         // made there is no bake to stop.
         BackgroundBakes? background = null;
         void StopBakesThat(Func<BakeJob, bool> reads) => background?.StopIfReads(reads);
-        var textures = new TextureAssets(stores, StopBakesThat, stages.FinishStage);
+        var textures = new TextureAssets(stores, StopBakesThat, stages.FinishStage, parts.FrameTargets.Pictures);
 
         // Bakes are asked through this, so a bake that can't be read counts as missing until the store reloads.
         var readableBakes = new ReadableBakes();

@@ -42,6 +42,16 @@ passes at them.
 What belongs to one view of the scene is kept in a `ViewState`: its G-buffer, its `FrameCameras` with the jitter and last frame's matrices, and its `ViewStages`, the stages that hold a picture or a history of their own (occlusion, lighting, the resolve, post-processing and the held picture).
 The window's is `FrameTargets.Main`, and the steps of a frame are handed a `ViewState` in place of reaching for the one in `FrameParts`, so a second view can be drawn by the same code.
 A view's stages make their own pipelines, so two views compile them twice.
+A picture camera (`FrameExtras.Pictures`, a `PictureCamera` each) is such a second view.
+`PictureCameras` keeps a `PictureCameraState` per picture: a `ViewState` at the picture's size, the list its draws are picked into, a bind group and uniform buffer per frame slot, and the output texture, an `Rgba8UnormSrgb` image in the bindless table that `renderer.Assets.CreatePicture` returns as a `TextureHandle`.
+Each frame `FrameDrawer` has it plan, pick and write uniforms beside the window's, and `FrameRecorder` has it record after the shadow maps, the light tiles and the light probes and before the window's G-buffer, so a surface sampling a picture reads this frame's.
+A picture's uniforms are a copy of the frame's with its own camera, size and no history (`PictureUniforms`), and with `PictureUniforms.Light` added to the switches that are off, which leaves lit surfaces, lights, the sky, the sun's shadow, bloom and the tonemap.
+Its light clusters span the depths the frame's lights and reflection probes reach in its view (`PictureClusters`).
+The picture's stages draw into its own targets, and its tonemapped picture is then copied into the output texture, so a surface inside its own camera's view samples last frame's copy and never an image being drawn.
+The stages mark the window's timed passes, so `GpuTimer` is paused while pictures record and reports them as one pass, "Picture cameras".
+`DestroyTexture` frees a picture's state with its texture, after a device wait.
+On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
+Its interface image shares the texture's index and generation, so the overlay finds the same GPU texture.
 FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
 `FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,

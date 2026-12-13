@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition;
 
 namespace Super;
@@ -31,6 +32,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     private ItemOnGpu UploadImage(object prepared) => prepared switch
     {
         TextureData texture => new TextureOnGpu(renderer.Assets.CreateTexture(texture)),
+        PreparedPicture picture => new TextureOnGpu(renderer.Assets.CreatePicture(picture.Width, picture.Height)),
         TextureData[] layers => new TextureArrayOnGpu(renderer.Assets.CreateTextureArray(layers)),
         SkyImageData sky => new SkyOnGpu(renderer.CreateSkyImage(sky)),
         ColorLutData lut => new LutOnGpu(renderer.Luts.Create(lut)),
@@ -211,6 +213,9 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
         var material = SurfaceMaterials.MaterialOf(surface) with
         {
             Textures = TexturesOf(surface, ownedTexture, content),
+
+            // The texture multiplies the glow, so one with no glow of its own shows as it is.
+            Emissive = surface.EmissiveTexture is not null && surface.Emissive == Vector3.Zero ? Vector3.One : surface.Emissive,
             Height = new MaterialHeight { Texture = items.TextureFor(surface.Height?.Map, content), Depth = surface.Height?.Depth ?? 0f },
             Detail = new MaterialDetail
             {
@@ -248,6 +253,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
         BaseColor = ownedTexture ?? items.TextureFor(surface.ColorTexture, content),
         Normal = items.TextureFor(surface.NormalTexture, content),
         Surface = items.TextureFor(surface.SurfaceTexture, content),
+        Emissive = items.TextureFor(surface.EmissiveTexture, content),
         Occlusion = items.TextureFor(surface.Occlusion?.Map, content),
     };
 

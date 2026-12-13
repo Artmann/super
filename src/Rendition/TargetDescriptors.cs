@@ -18,6 +18,8 @@ internal static class TargetDescriptors
         stages.OpaqueStage.WriteTargets(gBuffer);
 
         view.Stages.WriteSets(gBuffer, lights.ShadowPass.Target.Id, view.DisplaySource);
+        // Their targets are their own, but the shadow maps and the clouds are everyone's.
+        targets.Pictures.WriteSets();
         WriteBlendSets(stores, passes, gBuffer);
         WriteDisplaySets(stores, passes, targets);
     }

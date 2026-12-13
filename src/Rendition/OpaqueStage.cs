@@ -74,17 +74,8 @@ internal sealed class OpaqueStage
     public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, in OpaqueInputs inputs)
     {
         var instances = inputs.Instances;
-
-        // A chunk's bake is relit by the frame's sky and suns: its sky is projected first, for writeBaked.
-        if (inputs.Bakes.Relight.Active)
-        {
-            inputs.Sky.Record(list);
-            instances.Chunks = inputs.CameraChunks;
-            instances.ChunkLightmaps = inputs.Bakes.Relight.Lightmaps;
-        }
-
+        ReadBakes(list, instances, (inputs.Bakes, inputs.Sky), inputs.CameraChunks);
         instances.History = inputs.Motion;
-        instances.Lightmaps = inputs.Bakes.SpaceLightmaps;
         bool late = _decalPass.Count > 0 && SceneDraws.AnyIn(draws, _resources, ScenePass.OpaqueAfterDecals);
         Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = inputs.Placed },
             late ? ScenePass.OpaqueTakingDecals : ScenePass.Opaque, inputs.DepthFirst);
@@ -95,6 +86,37 @@ internal sealed class OpaqueStage
             Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances), ScenePass.OpaqueAfterDecals);
         }
 
+        ForgetBakes(instances);
+    }
+
+    /// <summary>
+    /// Draws a picture camera's opaque draws into its own targets through <paramref name="frameSet"/>, the frame group
+    /// over its uniforms. They read the bakes as the window's do, but stand still, and take no decals.
+    /// </summary>
+    public void RecordPicture(CommandList list, GBuffer targets, BindGroupId frameSet, PickedDraws draws, in (InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky) inputs)
+    {
+        var instances = inputs.Instances;
+        ReadBakes(list, instances, (inputs.Bakes, inputs.Sky), draws.Chunks);
+        Pass.Record(list, targets, frameSet, new SceneGeometry(draws.Items, _meshes.MeshSlots, _meshes.DetailSlots, instances));
+        ForgetBakes(instances);
+    }
+
+    // Points the instances at the space's lightmaps and, for draws that know their chunk, a relit chunk's bake.
+    private static void ReadBakes(CommandList list, InstanceBuffer instances, (FrameBakes Bakes, SkySh Sky) from, int[] chunks)
+    {
+        // A chunk's bake is relit by the frame's sky and suns: its sky is projected first, for writeBaked.
+        if (from.Bakes.Relight.Active)
+        {
+            from.Sky.Record(list);
+            instances.Chunks = chunks;
+            instances.ChunkLightmaps = from.Bakes.Relight.Lightmaps;
+        }
+
+        instances.Lightmaps = from.Bakes.SpaceLightmaps;
+    }
+
+    private static void ForgetBakes(InstanceBuffer instances)
+    {
         instances.History = null;
         instances.Lightmaps = null;
         instances.Chunks = null;

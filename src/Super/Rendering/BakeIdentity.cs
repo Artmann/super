@@ -199,6 +199,11 @@ internal static class BakeIdentity
         {
             hasher.Add(surface.Emissive);
         }
+
+        if (surface.EmissiveTexture is not null)
+        {
+            AddTexture(hasher, surface.EmissiveTexture, items);
+        }
     }
 
     // The surface shader, by the hash of its compiled desktop bytes, and the parameters, textures and texture arrays it reads.

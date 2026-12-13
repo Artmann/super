@@ -285,6 +285,13 @@ public ref struct FrameExtras
     /// after, or none. See <see cref="Rendition.OverheadCapture"/>.
     /// </summary>
     public OverheadCapture? OverheadCapture;
+
+    /// <summary>
+    /// The cameras besides the frame's own, each drawing the scene into a picture made by
+    /// <see cref="RendererPictures.CreatePicture"/>, which materials and the overlay then show as any texture. Each
+    /// picture takes one camera a frame; two for the same one throws. See <see cref="PictureCamera"/>.
+    /// </summary>
+    public ReadOnlySpan<PictureCamera> Pictures;
 }
 
 /// <summary>The areas whose lighting is baked, for <see cref="FrameView.Baked"/>.</summary>

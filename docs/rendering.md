@@ -2566,6 +2566,10 @@ A glow lights nothing around it unless the mesh is [baked](#baked-lighting), so 
 var strip = new Surface { Color = new Vector3(1f), Emissive = new Vector3(14f, 13.2f, 12f) };
 ```
 
+`EmissiveTexture` gives the glow a pattern, such as a sign's letters or a screen.
+The texture multiplies `Emissive`, and shows as it is when `Emissive` is left at zero.
+A [camera's picture](cameras.md#picture-cameras) goes here to make a screen that shows what the camera sees.
+
 Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 1024 materials.
 Surfaces match by value, so a surface built again with the same values shares too.
 Changing a surface's array in place gives meshes loaded after that a new material, and leaves the ones already loaded as they were.

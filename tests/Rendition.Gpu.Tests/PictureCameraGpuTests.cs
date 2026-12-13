@@ -1,0 +1,195 @@
+using System.Numerics;
+
+namespace Rendition.Gpu.Tests;
+
+// A picture camera draws the scene into a picture, which a screen in front of the window's camera shows as its glow.
+// The window looks at the screen, four metres across. A red glowing wall stands a hundred metres to the side, where
+// only the picture's camera looks.
+[Collection(GpuCollection.Name)]
+[Trait("Needs", "GPU")]
+public sealed class PictureCameraGpuTests
+{
+    private const int Size = 64;
+
+    private static readonly Vector3 Aside = new(100f, 0f, 0f);
+
+    [Fact]
+    public void A_screen_shows_what_its_picture_camera_faces()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+
+        var facing = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ));
+        var away = Middle(gpu, scene.Shoot(towards: Vector3.UnitZ));
+
+        Assert.True(facing.X > 80f && facing.X > 4f * facing.Y && facing.X > 4f * facing.Z,
+            $"Facing the red wall, the screen shows {TestPixels.Show(facing)}.");
+        Assert.False(away.X > 2f * away.Y, $"Facing away from the red wall, the screen shows {TestPixels.Show(away)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_picture_is_black_until_a_camera_draws_it_and_keeps_what_was_last_drawn()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+
+        var before = Middle(gpu, scene.Shoot(towards: null));
+        scene.Shoot(towards: -Vector3.UnitZ);
+        var after = Middle(gpu, scene.Shoot(towards: null));
+
+        Assert.True(TestPixels.Brightness(before) < 4f, $"Before any camera drew it, the screen shows {TestPixels.Show(before)}.");
+        Assert.True(after.X > 80f, $"After the camera stopped, the screen shows {TestPixels.Show(after)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_destroyed_picture_frees_what_drew_it_without_a_validation_message()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        scene.Shoot(towards: -Vector3.UnitZ);
+
+        scene.DestroyPicture();
+        gpu.RenderOneFrame();
+        gpu.RenderOneFrame();
+        gpu.RenderOneFrame();
+
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_camera_that_draws_into_an_ordinary_texture_is_refused()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var view = gpu.View(DebugView.None);
+        var plain = gpu.Renderer.Assets.CreateTexture(new TextureData { Width = 1, Height = 1, Kind = TextureKind.Linear, Mips = [new byte[4]] });
+        PictureCamera[] cameras = [new PictureCamera(plain, Matrix4x4.Identity, Matrix4x4.Identity, default)];
+        view.Extras.Pictures = cameras;
+
+        string message = Throws(gpu, view);
+
+        Assert.Equal("Picture camera 0 draws into a texture that isn't a picture. Make one with CreatePicture. (Parameter 'view')", message);
+    }
+
+    [Fact]
+    public void Two_cameras_that_draw_into_one_picture_are_refused()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var picture = gpu.Renderer.Assets.CreatePicture(Size, Size);
+        var camera = new PictureCamera(picture, Matrix4x4.Identity, Matrix4x4.Identity, default);
+        var view = gpu.View(DebugView.None);
+        PictureCamera[] cameras = [camera, camera];
+        view.Extras.Pictures = cameras;
+
+        string message = Throws(gpu, view);
+
+        Assert.Equal("Picture camera 1 draws into a picture another camera draws into this frame. (Parameter 'view')", message);
+    }
+
+    [Theory]
+    [InlineData(0, 64, "A picture is from 1x1 to")]
+    [InlineData(64, -1, "A picture is from 1x1 to")]
+    [InlineData(1 << 20, 64, "pixels, not 1048576x64.")]
+    public void A_picture_of_an_impossible_size_is_refused(int width, int height, string says)
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+
+        var thrown = Assert.Throws<ArgumentException>(() => gpu.Renderer.Assets.CreatePicture(width, height));
+
+        Assert.Contains(says, thrown.Message);
+    }
+
+    // FrameView holds spans, so a lambda can't capture it.
+    private static string Throws(GpuFixture gpu, in FrameView view)
+    {
+        try
+        {
+            gpu.Renderer.Render(view, []);
+        }
+        catch (ArgumentException thrown)
+        {
+            return thrown.Message;
+        }
+
+        return "Nothing was thrown.";
+    }
+
+    // The mean colour of the middle of the window's picture, where the screen is.
+    private static Vector3 Middle(GpuFixture gpu, byte[] pixels)
+    {
+        int size = (int)MathF.Sqrt(pixels.Length / 4);
+        return TestPixels.Around(pixels, size, 0.5f, 0.5f);
+    }
+
+    private sealed class Scene : IDisposable
+    {
+        private readonly GpuFixture _gpu;
+        private readonly TestWall _wall;
+        private readonly TextureHandle _picture;
+        private readonly MaterialHandle _screen;
+        private readonly MaterialHandle _red;
+        private readonly DrawItem[] _draws;
+        private bool _pictureGone;
+
+        public Scene(GpuFixture gpu)
+        {
+            _gpu = gpu;
+            var assets = gpu.Renderer.Assets;
+            _picture = assets.CreatePicture(Size, Size);
+            var black = new Vector4(0f, 0f, 0f, 1f);
+            _screen = assets.CreateMaterial(new Material
+            {
+                BaseColor = black, Roughness = 1f, Emissive = Vector3.One, Textures = new MaterialTextures { Emissive = _picture },
+            });
+            _red = assets.CreateMaterial(new Material { BaseColor = black, Roughness = 1f, Emissive = new Vector3(1f, 0f, 0f) });
+            _wall = TestWall.Facing(gpu);
+            _draws =
+            [
+                _wall.Draws[0] with { Material = _screen },
+                _wall.Draws[0] with { Material = _red, Transform = _wall.Draws[0].Transform * Matrix4x4.CreateTranslation(Aside) },
+            ];
+        }
+
+        // The window's picture after a frame whose picture camera stands in front of the red wall looking along
+        // towards, or a frame with no picture camera.
+        public byte[] Shoot(Vector3? towards)
+        {
+            var view = _gpu.View(DebugView.None);
+            view.Lights = [];
+            if (towards is { } direction)
+            {
+                var eye = Aside + new Vector3(0f, 0f, 3f);
+                PictureCamera[] cameras =
+                [
+                    new PictureCamera(_picture, Matrix4x4.CreateLookAt(eye, eye + direction, Vector3.UnitY),
+                        Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f), eye),
+                ];
+                view.Extras.Pictures = cameras;
+            }
+
+            return _gpu.Renderer.Capture(view, _draws, out _, out _);
+        }
+
+        public void DestroyPicture()
+        {
+            // The screen's material names the picture, so it goes first.
+            _gpu.Renderer.Assets.DestroyMaterial(_screen);
+            _gpu.Renderer.Assets.DestroyTexture(_picture);
+            _pictureGone = true;
+        }
+
+        public void Dispose()
+        {
+            var assets = _gpu.Renderer.Assets;
+            if (!_pictureGone)
+            {
+                assets.DestroyMaterial(_screen);
+                assets.DestroyTexture(_picture);
+            }
+
+            assets.DestroyMaterial(_red);
+            _wall.Dispose();
+        }
+    }
+}

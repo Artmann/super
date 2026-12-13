@@ -69,9 +69,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->CountBlock.Time = view.Time;
         uniforms->CountBlock.PreviousTime = historyValid ? target.Cameras.PreviousTime : view.Time;
         bool castsShadow = lights.SunShadows.Write(uniforms, view, casters, stores.Settings.MaxShadowCascades, bakes.MaskSlots.Sun);
-        uniforms->CountBlock.Off = unchecked((int)(switches.Off & ShadedEffects & ~RenderEffects.DepthFirst))
-            | (switches.Off.HasFlag(RenderEffects.Fades) ? FadesOffBit : 0)
-            | (switches.TraceView ? DebugViewBit : 0);
+        uniforms->CountBlock.Off = OffBits(switches.Off) | (switches.TraceView ? DebugViewBit : 0);
         uniforms->CountBlock.MipBias = switches.Off.HasFlag(RenderEffects.AntiAliasing) ? 0f
             : target.Upscaling ? FsrMipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width)
             : TemporalMipBias;
@@ -85,6 +83,10 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         LastSlot = stores.Ring.Index;
         return castsShadow;
     }
+
+    /// <summary>What the shaders read as <c>frame.off</c> for a view that leaves <paramref name="off"/> out.</summary>
+    public static int OffBits(RenderEffects off) =>
+        unchecked((int)(off & ShadedEffects & ~RenderEffects.DepthFirst)) | (off.HasFlag(RenderEffects.Fades) ? FadesOffBit : 0);
 
     private void WriteShaderInputs(FrameUniforms* uniforms, FrameShaderInputs inputs)
     {

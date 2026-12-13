@@ -22,7 +22,11 @@ internal sealed class FrameTargets
         Surface = first.Window;
         Main = new ViewState(stores, _lights, _stages.GpuTimer, first.Scene);
         Fsr = stores.Vulkan is null ? null : new FsrPass(stores.Vulkan, stores.Kit.FrameGroup, Main.Stages.PostStage.Meter.Layout);
+        Pictures = new PictureCameras(stores, _lights, _stages);
     }
+
+    /// <summary>The pictures cameras draw into besides the window. Their sizes are their own.</summary>
+    public PictureCameras Pictures { get; }
 
     /// <summary>The window's surface: what the frame draws into and shows.</summary>
     public GpuSurface Surface { get; }
@@ -105,10 +109,11 @@ internal sealed class FrameTargets
     /// <summary>Points the fullscreen passes at the current render targets.</summary>
     public void WriteDescriptors() => TargetDescriptors.Write(_stores, (_lights, _stages), this);
 
-    /// <summary>Frees FSR and the window's view's stages, before the stages every view shares.</summary>
+    /// <summary>Frees FSR, the pictures and the window's view's stages, before the stages every view shares.</summary>
     public void DisposeStages()
     {
         Fsr?.Dispose();
+        Pictures.Dispose();
         Main.Stages.Dispose();
     }
 
