@@ -6,7 +6,15 @@ Light probes, lightmaps and ray tracing have pages of their own: [probes](probes
 ## The lighting pass and its parts
 
 `lighting.frag` lights every pixel of the G-buffer in one full-screen pass.
-Its larger parts live in files of their own: `sun_shadows.glsl` (the cascades, the soft shadow and the contact shadow), `lighting_reflections.glsl` (the probes', the planar mirror's and the traced reflection), `screen_occlusion.glsl` (reading back the ambient occlusion and its bounce) and `toon.glsl` (cel shading and outlines).
+`main()` reads the G-buffer and adds up the light; its larger parts live in files of their own:
+
+- `lighting_bindings.glsl`: the G-buffer, frame and material bindings and the outputs.
+- `lighting_shade.glsl`: the `Surface` the pass lights, occlusion helpers and `shade()`, one light's share.
+- `lighting_atmosphere.glsl`: `nothingDrawn()` for the background, `throughAtmosphere()` for fog, haze and clouds over a lit pixel, and `underClouds()`.
+- `sun_shadows.glsl`: the cascades, the soft shadow and the contact shadow.
+- `lighting_reflections.glsl`: the probes', the planar mirror's and the traced reflection.
+- `screen_occlusion.glsl`: reading back the ambient occlusion and its bounce.
+- `toon.glsl`: cel shading and outlines.
 
 Every part also checks at run time whether the frame uses it, but a branch that is never taken still costs registers, so fewer pixels are lit at once.
 So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`, through the shared [shader parts](rendition.md#shader-parts).
@@ -160,7 +168,7 @@ The uniforms take `skySun` and `sunDisc` from the baked `SkySun`, not from the v
 
 #### The moon and stars
 
-The moon and the stars are drawn only in the background, per pixel in `lighting.frag`'s nothing-drawn branch next to the disc.
+The moon and the stars are drawn only in the background, per pixel in `nothingDrawn()` (`lighting_atmosphere.glsl`) next to the disc.
 They are never baked into the environment's cubes, so they cost nothing in reflections or probes and changing them rebuilds nothing.
 
 `SkyModel.Night` fills three frame uniforms after `airSun`:
@@ -201,7 +209,7 @@ Swapping the image rewrites that binding, so `EnvironmentSky.Follow` waits for t
 Turning or brightening the image is an ordinary sky change.
 
 `photographed()` turns the direction, reads the mip whose texels are about as wide as the target's, and adds the disc only where `draw.disc` is 1.
-So the sun shows in the sharp level and, through `lighting.frag`'s nothing-drawn branch, behind the scene, while the direct light gives everything else.
+So the sun shows in the sharp level and, through `nothingDrawn()`, behind the scene, while the direct light gives everything else.
 `EnvironmentHash`, `Reflections.LightingHash` and `ProbeLightingKey` include the content hash or handle, the rotation and the exposure, so the bakes and probes see a new picture.
 
 ### Height fog
@@ -428,7 +436,7 @@ The picture is written twice, once for this frame's readers and once as the next
 rgb is the clouds' light, and alpha how much of what lies behind shows through.
 
 The frame group holds the shadow map at binding 14 and the picture at binding 15; until the clouds are drawn, both are stand-in texels that let all the light through.
-`lighting.frag`'s `underClouds()` puts the picture over the sky, and over a surface farther than where its ray enters the layer, so mountains standing in the clouds are hidden by them.
+`underClouds()` in `lighting_atmosphere.glsl` puts the picture over the sky, and over a surface farther than where its ray enters the layer, so mountains standing in the clouds are hidden by them.
 `GpuTimer` reports the shadow, march and resolve together as "Clouds".
 
 #### Shadows

@@ -6,13 +6,13 @@ namespace Super.Tests;
 
 /// <summary>
 /// Puddles: which surfaces are under the water, which are damp above it, and how the view's
-/// water level reaches the frame block that surface.glsl reads.
+/// water level reaches the frame block that surface_puddles.glsl reads.
 /// </summary>
 public class PuddleTests
 {
     private const float Tolerance = 1e-5f;
 
-    // The tests of Wetness and SurfaceHeight only hold for the game if surface.glsl does the
+    // The tests of Wetness and SurfaceHeight only hold for the game if surface_puddles.glsl does the
     // same sums, and there is no GPU in the tests to run it on. So these read the shader's
     // source and check its sums and constants are the ones Puddles.cs works with.
     [Fact]
@@ -84,7 +84,7 @@ public class PuddleTests
         Assert.Equal(0f, Rendition.Passes.Puddles.WaterBody(0f), Tolerance);
     }
 
-    private static string SurfaceShader() => Shader("surface.glsl");
+    private static string SurfaceShader() => Shader("surface_puddles.glsl");
 
     private static string Shader(string name)
     {
@@ -111,9 +111,9 @@ public class PuddleTests
     private static string ShaderFunction(string shader, string signature)
     {
         int start = shader.IndexOf(signature, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"surface.glsl has no {signature}.");
+        Assert.True(start >= 0, $"surface_puddles.glsl has no {signature}.");
         int end = shader.IndexOf("\n}", start, StringComparison.Ordinal);
-        Assert.True(end > start, $"{signature} in surface.glsl never closes.");
+        Assert.True(end > start, $"{signature} in surface_puddles.glsl never closes.");
         return shader[start..end];
     }
 

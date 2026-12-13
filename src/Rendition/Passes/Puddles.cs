@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Rendition.Passes;
 
 /// <summary>
-/// Puddles worked out the way surface.glsl's applyPuddles does, so they can be tested here. A surface whose
+/// Puddles worked out the way surface_puddles.glsl's applyPuddles does, so they can be tested here. A surface whose
 /// material has <see cref="MaterialFlags.Puddles"/> is water where it lies below the level, and damp for a band
 /// above it. Its height map counts: the bottom of a groove lies its depth below the face.
 /// </summary>
@@ -12,7 +12,7 @@ internal static class Puddles
     /// <summary>How far below the level, in metres, a surface goes from dry of water to all water, so the shore is soft.</summary>
     public const float Shore = 0.003f;
 
-    /// <summary>How high, in metres, each of the water's two layers of ripples is, as surface.glsl's RIPPLE_AMPLITUDE.</summary>
+    /// <summary>How high, in metres, each of the water's two layers of ripples is, as surface_puddles.glsl's RIPPLE_AMPLITUDE.</summary>
     public const float RippleAmplitude = 0.001f;
 
     /// <summary>

@@ -524,7 +524,7 @@ wall out.
 
 A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `light_data.glsl` is its exponent, and 0 there means the physical falloff, so a light that sets nothing takes the path above unchanged.
 `localLightReaching()` holds both, so the lighting pass, glass, particles, the probes and the volumetric fog agree; the baker has its own copy of the physical one and doesn't read the curve.
-`Wrap` is `falloff.w`, and only `lighting.frag` reads it: `shade()` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
+`Wrap` is `falloff.w`, and only the lighting pass reads it: `shade()` in `lighting_shade.glsl` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
 
 The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
 At the end, so no other offset moved.
@@ -630,7 +630,7 @@ updates no probe.
 
 Bits 19 to 28 skip no pass either; each is read where its effect is made:
 
-- `HeightMaps` (bit 19, `OFF_HEIGHT_MAPS`): `parallaxUvIn` in `surface.glsl` returns the uv as
+- `HeightMaps` (bit 19, `OFF_HEIGHT_MAPS`): `parallaxUvIn` in `surface_parallax.glsl` returns the uv as
   it is, after taking the screen derivatives, so custom shaders that call `parallaxUv` are covered
   too. Puddles still read the height texture to sink into grooves.
 - `Specular` (bit 20, `OFF_SPECULAR`): `lighting.frag` sets metallic, the clear coat and f0 to 0
@@ -788,7 +788,7 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   would turn off early depth testing for every G-buffer draw), the grooves cast no
   shadow of their own, and the surface's outline and its shadow map stay flat.
   Transparent materials and the shadow pass ignore height and detail maps.
-- `uvPerMetre` in `surface.glsl` assumes UVs stretch the same both ways. On a texture
+- `uvPerMetre` in `surface_parallax.glsl` assumes UVs stretch the same both ways. On a texture
   stretched more one way, the depth is right along one axis only.
 - `DetailMask` reads the surface texture's blue channel, which glTF conversion leaves
   holding the metalness. A glTF model that wants a detail mask needs a surface texture
