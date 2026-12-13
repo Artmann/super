@@ -156,7 +156,7 @@ public static class CutoutCoverage
             mips[level] = scaled;
         }
 
-        return new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Mips = mips };
+        return new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Filter = texture.Filter, Mips = mips };
     }
 
     // For each alpha byte, how many pixels with it need at most each threshold, 0 to 256, to pass: a running count, so

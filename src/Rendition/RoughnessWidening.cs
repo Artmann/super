@@ -46,7 +46,7 @@ public static class RoughnessWidening
             mips[level] = pixels;
         }
 
-        return new TextureData { Width = surface.Width, Height = surface.Height, Kind = surface.Kind, Mips = mips };
+        return new TextureData { Width = surface.Width, Height = surface.Height, Kind = surface.Kind, Filter = surface.Filter, Mips = mips };
     }
 
     /// <summary>

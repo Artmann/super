@@ -80,6 +80,24 @@ public class TextureDataTests
         Assert.InRange(widened.Mips[1][1], 225, 229);
     }
 
+    [Fact]
+    public void A_nearest_texture_stays_nearest_through_roughness_widening_and_cut_out_coverage()
+    {
+        static TextureData Nearest(byte[] rgba) => new()
+        {
+            Width = 2, Height = 1, Kind = TextureKind.Linear, Filter = TextureFilter.Nearest, Mips = [rgba],
+        };
+
+        var surface = Nearest([0, 128, 0, 255, 0, 128, 0, 255]);
+        var normal = Nearest([218, 128, 218, 255, 37, 128, 218, 255]);
+        // Alpha 255 passes a 0.6 cutoff and 128 doesn't, so coverage is kept rather than returned early.
+        var cutout = Nearest([255, 255, 255, 255, 255, 255, 255, 128]);
+
+        Assert.Equal(TextureFilter.Nearest, RoughnessWidening.Widen(surface, normal).Filter);
+        Assert.Equal(TextureFilter.Nearest, CutoutCoverage.Keep(cutout, 0.6f).Filter);
+        Assert.Equal(TextureFilter.Nearest, CutoutCoverage.Keep(cutout, 0.6f, surface).Filter);
+    }
+
     // A 128x128 cut-out of white threads a pixel wide on clear: a wave across the middle and a ring, like a cobweb's.
     private static byte[] Threads()
     {
