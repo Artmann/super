@@ -151,6 +151,7 @@ pipeline.
 A branch that a frame never takes still costs a shader its registers, so fewer pixels run at once.
 A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool` specialization constant per part, and a uint flags enum in C# names the same parts bit by bit: constant_id i is the part at bit i, named the same in upper snake case.
 `LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
+Plain glass and particles reuse them for the parts of the lighting they have.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
 `PartPipelines` makes a pipeline for each mix of parts the first time a frame asks for it and keeps them all until the renderer goes.

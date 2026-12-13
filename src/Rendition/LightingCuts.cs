@@ -72,8 +72,26 @@ internal static class LightingCuts
         return kept;
     }
 
+    /// <summary>
+    /// The parts glass of the plain kind (Shaders/transparent.frag) is built with for a frame that leaves out
+    /// <paramref name="off"/>. It has only the local lights, specular light, multiscatter, fog and air of them; every
+    /// other part stays kept, so frames that differ only there share one pipeline.
+    /// </summary>
+    public static LightingParts ForGlass(RenderEffects off) => Within(off,
+        LightingParts.LocalLights | LightingParts.Specular | LightingParts.MultiscatterSpecular | LightingParts.Fog | LightingParts.Air);
+
+    /// <summary>
+    /// The parts particles (Shaders/particle.frag) are built with for a frame that leaves out <paramref name="off"/>:
+    /// the local lights, the view from under water, fog, haze and air, with every other part kept.
+    /// </summary>
+    public static LightingParts ForParticles(RenderEffects off) => Within(off,
+        LightingParts.LocalLights | LightingParts.Underwater | LightingParts.Fog | LightingParts.Haze | LightingParts.Air);
+
     /// <summary>The specialization constants for <paramref name="kept"/>: 1 for a part kept and 0 for one left out, by id.</summary>
     public static uint[] Constants(LightingParts kept) => ShaderParts.Constants((uint)kept, Count);
+
+    // The parts a frame that leaves out off keeps of those a shader has, with every part it hasn't kept.
+    private static LightingParts Within(RenderEffects off, LightingParts has) => Kept(off, MaterialLooks.None) | (LightingParts.All & ~has);
 
     private static void Cut(ref LightingParts kept, LightingParts part, bool cut) => ShaderParts.Cut(ref kept, part, cut);
 }
