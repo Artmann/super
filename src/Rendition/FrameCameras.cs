@@ -13,7 +13,7 @@ internal readonly record struct FrameCamera(Matrix4x4 ViewProjection, Matrix4x4 
 /// The camera from frame to frame: which frame this is, last frame's view and time, where last frame's keyed draws
 /// stood, and the shift of less than a pixel that anti-aliasing and FSR gather detail with.
 /// </summary>
-internal sealed unsafe class FrameCameras(FrameTargets targets)
+internal sealed unsafe class FrameCameras(ViewState targets)
 {
     private const int JitterSteps = 16;
 

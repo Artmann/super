@@ -14,14 +14,14 @@ public sealed class Renderer : IDisposable
         var stores = new SceneStores(options);
         var first = FrameTargets.Start(stores, options);
         var lights = new SceneLighting(stores);
-        var stages = new FrameStages(stores, lights, first.Scene, first.Window.Format);
+        var stages = new FrameStages(stores, lights, first.Window.Format);
         var targets = new FrameTargets(stores, (lights, stages), first);
         FrameParts = new FrameParts(stores, lights, stages, targets);
         Stats = new RendererStats((() => stores.Vulkan?.Memory ?? (0, 0), () => stores.Vulkan?.Budget ?? default, () => stores.Vulkan?.IdleWaits ?? 0), stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
         targets.WriteDescriptors();
 
         (Baking, Assets) = AssetsAndBakes.Make(FrameParts);
-        Luts = new RendererLuts(stages.PostStage.Grade, stores.Retired);
+        Luts = new RendererLuts(targets.Main.Stages.PostStage.Grade, stores.Retired);
         FrameDrawer = new FrameDrawer(FrameParts, Baking, Stats);
         Reflections = new RendererReflections(
             (lights.ReflectionProbes, lights.FrameReflectionCapture), (lights.EnvironmentSky, lights.LightProbes, Baking.Frame), () =>
@@ -151,6 +151,7 @@ public sealed class Renderer : IDisposable
         stores.Tracing?.Dispose();
         stages.GpuTimer.Dispose();
         Baking.Background?.Dispose();
+        FrameParts.FrameTargets.DisposeStages();
         stages.Dispose();
         FrameParts.SceneLighting.Dispose();
         // Before the stores, since the targets are textures the GPU layer made.

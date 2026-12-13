@@ -52,15 +52,15 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     /// <see cref="Casters"/>, with the same draws.
     /// </summary>
     public (int Camera, int Shadows) Select(
-        in FrameView view, in Matrix4x4 viewProjection, ReadOnlySpan<DrawItem> draws, bool castsShadow)
+        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
     {
         // A draw near swapping to a finer version is drawn twice, cross-fading, so every view has room for two of each.
         ReusedArrays.Grow(ref _cameraDraws, draws.Length * 2);
 
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var sunShadows = parts.SceneLighting.SunShadows;
-        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, (int)parts.FrameTargets.GBuffer.Extent.Height);
-        var camera = new DetailView(viewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
+        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, seen.SceneHeight);
+        var camera = new DetailView(seen.ViewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
             switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
         _cameraView = camera;
         int cameraCount = SelectCamera(camera, draws);

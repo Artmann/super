@@ -6,8 +6,8 @@ using GpuSurface = Rendition.Gpu.GpuSurface;
 namespace Rendition;
 
 /// <summary>
-/// The window's surface and the scene's targets at the render scale, made again when the window, the render scale,
-/// the upscaler or a resolution changes, and what tonemapping and bloom read.
+/// The window's surface and the window's view, whose targets are at the render scale and made again when the window,
+/// the render scale, the upscaler or a resolution changes, with FSR, which only the window's picture is drawn by.
 /// </summary>
 internal sealed class FrameTargets
 {
@@ -19,29 +19,22 @@ internal sealed class FrameTargets
     {
         _stores = stores;
         (_lights, _stages) = passes;
-        (Surface, GBuffer) = first;
+        Surface = first.Window;
+        Main = new ViewState(stores, _lights, _stages.GpuTimer, first.Scene);
+        Fsr = stores.Vulkan is null ? null : new FsrPass(stores.Vulkan, stores.Kit.FrameGroup, Main.Stages.PostStage.Meter.Layout);
     }
 
     /// <summary>The window's surface: what the frame draws into and shows.</summary>
     public GpuSurface Surface { get; }
 
-    /// <summary>The scene's targets.</summary>
-    public GBuffer GBuffer { get; private set; }
+    /// <summary>The window's view: the scene's targets, the stages bound to them and the camera's history.</summary>
+    public ViewState Main { get; }
 
-    /// <summary>Whether FSR draws the picture now: only with anti-aliasing on and the scene no larger than the window.</summary>
-    public bool Upscaling { get; private set; }
-
-    /// <summary>
-    /// Whether tonemapping and bloom are bound to the anti-aliased image or, with anti-aliasing left out, straight to
-    /// the lit one.
-    /// </summary>
-    public bool ReadsAntiAliased { get; private set; } = true;
-
-    /// <summary>What tonemapping and bloom read: the anti-aliased image, or the lit one when anti-aliasing is left out.</summary>
-    public ViewId DisplaySource => ReadsAntiAliased ? GBuffer.Picture.Resolved.Id : GBuffer.Hdr.Id;
+    /// <summary>FSR, while it draws the window's picture, or null without Vulkan.</summary>
+    public FsrPass? Fsr { get; }
 
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
-    public string? UpscalerVersion => Upscaling ? _stages.FsrPass!.Version : null;
+    public string? UpscalerVersion => Main.Upscaling ? Fsr!.Version : null;
 
     /// <summary>The window's surface, for its size and vsync, and the first scene targets.</summary>
     public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
@@ -52,7 +45,7 @@ internal sealed class FrameTargets
 
     // Whether FSR draws this frame. Without Vulkan there is no FSR, and TAA draws.
     private bool Upscales(RenderSettings settings, RenderEffects viewOff) =>
-        _stages.FsrPass is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f
+        Fsr is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f
         && !viewOff.HasFlag(RenderEffects.AntiAliasing);
 
     /// <summary>
@@ -64,8 +57,8 @@ internal sealed class FrameTargets
         var settings = _stores.Settings;
         // FSR draws the picture at the window's size, so starting or stopping it changes the targets.
         bool upscaling = Upscales(settings, viewOff);
-        bool upscalingChanged = upscaling != Upscaling;
-        Upscaling = upscaling;
+        bool upscalingChanged = upscaling != Main.Upscaling;
+        Main.Upscaling = upscaling;
         bool rebuilt = false;
         if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
         {
@@ -90,20 +83,6 @@ internal sealed class FrameTargets
         }
     }
 
-    /// <summary>Points bloom, tonemapping, the meter and depth of field at the anti-aliased image or the lit one.</summary>
-    public void KeepDisplaySource(bool antiAliased)
-    {
-        if (antiAliased == ReadsAntiAliased)
-        {
-            return;
-        }
-
-        // Frames in flight still read the sets being rewritten. Changing this is rare.
-        _stores.Gpu.Queue.WaitIdle();
-        ReadsAntiAliased = antiAliased;
-        _stages.PostStage.SetSource(DisplaySource, GBuffer);
-    }
-
     /// <summary>
     /// Configures the surface for the window's size, vsync and exclusive fullscreen. The scene's targets are only made
     /// again when the size changed, so switching vsync keeps the anti-aliasing history and the next picture is the
@@ -126,20 +105,27 @@ internal sealed class FrameTargets
     /// <summary>Points the fullscreen passes at the current render targets.</summary>
     public void WriteDescriptors() => TargetDescriptors.Write(_stores, (_lights, _stages), this);
 
+    /// <summary>Frees FSR and the window's view's stages, before the stages every view shares.</summary>
+    public void DisposeStages()
+    {
+        Fsr?.Dispose();
+        Main.Stages.Dispose();
+    }
+
     /// <summary>Frees the scene's targets and the surface.</summary>
     public void Dispose()
     {
-        GBuffer.Dispose();
+        Main.GBuffer.Dispose();
         Surface.Dispose();
     }
 
     // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets'.
     private bool TargetsChanged()
     {
-        var settings = _stores.Settings;
+        var (settings, targets) = (_stores.Settings, Main.GBuffer);
         var scene = SceneExtent(_stores, Surface.Extent);
-        return settings.ReflectionResolution != GBuffer.Reflections || settings.OcclusionResolution != GBuffer.Occlusion.Resolution
-            || scene.Width != GBuffer.Extent.Width || scene.Height != GBuffer.Extent.Height;
+        return settings.ReflectionResolution != targets.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
+            || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height;
     }
 
     /// <summary>
@@ -149,33 +135,33 @@ internal sealed class FrameTargets
     /// </summary>
     private void Rebuild()
     {
-        GBuffer.Dispose();
+        Main.GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
-        GBuffer = new GBuffer(_stores.Gpu, scene, Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
-        if (Upscaling)
+        var targets = new GBuffer(_stores.Gpu, scene, Main.Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
+        if (Main.Upscaling)
         {
             try
             {
-                _stages.FsrPass!.SetTargets(scene, Surface.Extent, GBuffer.Depth.Id, GBuffer.Motion.Id);
+                Fsr!.SetTargets(scene, Surface.Extent, targets.Depth.Id, targets.Motion.Id);
             }
             catch (InvalidOperationException e)
             {
                 // TAA draws instead, at the scene's size, until the upscaler is asked for again.
                 Console.Error.WriteLine($"{e.Message} Anti-aliasing uses TAA instead.");
                 settings.UpscalerUsed = Upscaler.Taa;
-                Upscaling = false;
-                GBuffer.Dispose();
-                GBuffer = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
+                Main.Upscaling = false;
+                targets.Dispose();
+                targets = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
             }
         }
         else
         {
-            _stages.FsrPass?.Release();
+            Fsr?.Release();
         }
 
-        _stages.PostStage.Resize(DisplaySource, GBuffer);
-        _lights.FogStage.Resize(GBuffer.Extent, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices));
+        Main.Take(targets);
+        _lights.FogStage.Resize(targets.Extent, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices));
         WriteDescriptors();
     }
 

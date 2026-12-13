@@ -13,11 +13,11 @@ internal static class TargetDescriptors
     public static void Write(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
-        var gBuffer = targets.GBuffer;
+        var view = targets.Main;
+        var gBuffer = view.GBuffer;
         stages.OpaqueStage.WriteTargets(gBuffer);
 
-        stages.OcclusionStage.WriteSets(gBuffer, gBuffer.Depth.Id, gBuffer.Normal.Id, lights.ShadowPass.Target.Id);
-        stages.LightingStage.WriteSets(gBuffer, lights.ShadowPass.Target.Id);
+        view.Stages.WriteSets(gBuffer, lights.ShadowPass.Target.Id, view.DisplaySource);
         WriteBlendSets(stores, passes, gBuffer);
         WriteDisplaySets(stores, passes, targets);
     }
@@ -36,14 +36,12 @@ internal static class TargetDescriptors
         stages.BlendStage.WriteTargets(gBuffer, lights.ShadowPass.Target.Id, map, lights.Planar.Picture.Color);
     }
 
-    // From anti-aliasing to the window: anti-aliasing, tonemapping, the meter and the finish, the volumetric fog and the clouds.
+    // The finish into the window, the volumetric fog and the clouds.
     private static void WriteDisplaySets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, FrameTargets targets)
     {
         var (lights, stages) = passes;
         var map = lights.EnvironmentSky.Map;
-        stages.ResolveStage.WriteSet(targets.GBuffer);
-        stages.PostStage.WriteSets(targets.DisplaySource, targets.GBuffer);
-        stages.FinishStage.WriteSet(targets.GBuffer);
+        stages.FinishStage.WriteSet(targets.Main.GBuffer);
 
         var probes = lights.LightProbes.Volume.Atlases;
         lights.FogStage.SetSources(new FogSources(lights.ShadowPass.Target.Id, map.Background, probes.IrradianceView, probes.DepthView));
@@ -51,6 +49,6 @@ internal static class TargetDescriptors
 
         lights.CloudStage.SetSources(map.SkyView);
         stores.Frames.WriteClouds(lights.CloudStage.Shadow, lights.CloudStage.Picture);
-        stages.PostStage.Flare.SetClouds(lights.CloudStage.Picture);
+        targets.Main.Stages.PostStage.Flare.SetClouds(lights.CloudStage.Picture);
     }
 }

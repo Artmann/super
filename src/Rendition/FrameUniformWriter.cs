@@ -8,7 +8,7 @@ namespace Rendition;
 /// Writes a frame's uniforms: the camera, this frame's and last frame's, the picture's grade and the view's effects,
 /// the probes, the sky, the shadows and the lights.
 /// </summary>
-internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bakes, FrameCameras cameras)
+internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bakes)
 {
     // How much sharper a mip level material textures are read at while anti-aliasing shifts the
     // view. Each frame alone would shimmer, but the frames blended together settle, and the
@@ -44,16 +44,16 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
     /// Writes the frame's uniforms, with the camera's view shifted by the camera's shift, and last frame's. Returns
     /// whether a light casts a shadow this frame.
     /// </summary>
-    public bool Write(in FrameSlot frame, in FrameView view, in FrameCamera camera, ReadOnlySpan<Vector4> casters)
+    public bool Write(in FrameSlot frame, ViewState target, in FrameView view, in FrameCamera camera, ReadOnlySpan<Vector4> casters)
     {
-        var (stores, lights, gBuffer) = (parts.SceneStores, parts.SceneLighting, parts.FrameTargets.GBuffer);
+        var (stores, lights, gBuffer) = (parts.SceneStores, parts.SceneLighting, target.GBuffer);
         var switches = stores.Switches;
         bool historyValid = gBuffer.Picture.HistoryReady;
         // Every frame writes all of its uniforms, here and by the passes it hands them to, so all of them are marked.
         var uniforms = (FrameUniforms*)Unsafe.AsPointer(ref frame.Uniforms.Items<FrameUniforms>(0, 1)[0]);
         frame.Uniforms.Mark(0, sizeof(FrameUniforms));
-        WriteCamera(uniforms, view, camera);
-        WriteEffects(uniforms, view, camera.Shift, historyValid);
+        WriteCamera(uniforms, target, view, camera);
+        WriteEffects(uniforms, target, view, camera.Shift);
         int probes = lights.ReflectionProbes.Prepare(
             view.View, view.Projection, frame.ReflectionProbes.Items<GpuReflectionProbe>(0, ReflectionProbeOrder.MaxProbes));
         frame.ReflectionProbes.Mark(0, (long)probes * sizeof(GpuReflectionProbe));
@@ -67,13 +67,13 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         lights.Planar.Write(uniforms, view);
 
         uniforms->CountBlock.Time = view.Time;
-        uniforms->CountBlock.PreviousTime = historyValid ? cameras.PreviousTime : view.Time;
+        uniforms->CountBlock.PreviousTime = historyValid ? target.Cameras.PreviousTime : view.Time;
         bool castsShadow = lights.SunShadows.Write(uniforms, view, casters, stores.Settings.MaxShadowCascades, bakes.MaskSlots.Sun);
         uniforms->CountBlock.Off = unchecked((int)(switches.Off & ShadedEffects & ~RenderEffects.DepthFirst))
             | (switches.Off.HasFlag(RenderEffects.Fades) ? FadesOffBit : 0)
             | (switches.TraceView ? DebugViewBit : 0);
         uniforms->CountBlock.MipBias = switches.Off.HasFlag(RenderEffects.AntiAliasing) ? 0f
-            : parts.FrameTargets.Upscaling ? FsrMipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width)
+            : target.Upscaling ? FsrMipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width)
             : TemporalMipBias;
         lights.LocalLightShadows.Write(frame, uniforms, view, gBuffer.Extent, (bakes.MaskSlots.Channels, lights.ReflectionProbes.Order));
 
@@ -106,7 +106,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
     }
 
     /// <summary>The camera's matrices, this frame's and last frame's, and which frame this is.</summary>
-    private void WriteCamera(FrameUniforms* uniforms, in FrameView view, in FrameCamera camera)
+    private static void WriteCamera(FrameUniforms* uniforms, ViewState target, in FrameView view, in FrameCamera camera)
     {
         var viewProjection = view.View * view.Projection * Matrix4x4.CreateTranslation(camera.Shift.X, camera.Shift.Y, 0f);
         Matrix4x4.Invert(viewProjection, out var inverse);
@@ -114,15 +114,16 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->CameraBlock.View = view.View;
         uniforms->CameraBlock.InverseViewProjection = inverse;
         uniforms->CameraBlock.PreviousViewProjection = camera.Previous;
-        uniforms->CountBlock.FrameNumber = cameras.FrameNumber;
-        uniforms->CountBlock.HistoryValid = parts.FrameTargets.GBuffer.Picture.HistoryReady ? 1 : 0;
+        uniforms->CountBlock.FrameNumber = target.Cameras.FrameNumber;
+        uniforms->CountBlock.HistoryValid = target.GBuffer.Picture.HistoryReady ? 1 : 0;
         uniforms->CountBlock.ShowEnvironment = view.Environment.ShowAsBackground ? 1 : 0;
     }
 
     /// <summary>The picture's grade and the view's haze, occlusion, outlines, fog, puddles and wind.</summary>
-    private void WriteEffects(FrameUniforms* uniforms, in FrameView view, Vector2 shift, bool historyValid)
+    private void WriteEffects(FrameUniforms* uniforms, ViewState target, in FrameView view, Vector2 shift)
     {
         var (off, settings) = (parts.SceneStores.Switches.Off, parts.SceneStores.Settings);
+        bool historyValid = target.GBuffer.Picture.HistoryReady;
         WriteShaderInputs(uniforms, view.Extras.ShaderInputs);
         var post = PostGrade.Without(view.Picture.Post, off);
         uniforms->GradeBlock.Grade= new Vector4(MathF.Pow(2f, post.Exposure), 1f + post.Contrast, 1f + post.Saturation, post.Vignette);
@@ -140,7 +141,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->SurfaceBlock.Overhead = default;
         (uniforms->GradeBlock.HazeOrigin, uniforms->GradeBlock.HazeColor) = Haze.Pack(view.CameraPosition, view.Background.FadeOrigin, view.Background.FadeColor);
         uniforms->Occlusion = Occlusion.Pack(view.ScreenSpace.Occlusion, view.ScreenSpace.Bounce, off, historyValid);
-        (uniforms->OutlineBlock.Outline, uniforms->OutlineBlock.OutlineFade) = Outlines.Pack(view.ScreenSpace.Outlines, parts.FrameTargets.GBuffer.Extent.Width / (float)Math.Max(view.Width, 1));
+        (uniforms->OutlineBlock.Outline, uniforms->OutlineBlock.OutlineFade) = Outlines.Pack(view.ScreenSpace.Outlines, target.GBuffer.Extent.Width / (float)Math.Max(view.Width, 1));
         uniforms->SkyBlock.Fog= Fog.Pack(view.Weather.Fog, off, underwater: parts.SceneStores.Switches.Underwater(view));
         parts.SceneLighting.FogStage.Write(uniforms, view, historyValid, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices));
         uniforms->WeatherBlock.Puddles = Puddles.Pack(view.Weather.Puddles, off);

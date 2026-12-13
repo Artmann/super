@@ -152,7 +152,7 @@ public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable
             Assert.Equal((value, value, value), ((int)pixels[pixel], pixels[pixel + 1], pixels[pixel + 2]));
         }
 
-        Assert.Equal(0, gpu.Renderer.FrameParts.FrameStages.PostStage.Grade.Bakes);
+        Assert.Equal(0, gpu.Renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Grade.Bakes);
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
