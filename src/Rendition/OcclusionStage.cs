@@ -11,7 +11,11 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class OcclusionStage : IDisposable
 {
-    private readonly FullscreenPass _aoPass;
+    private readonly GpuDevice _gpu;
+
+    // One trace for each mix of its parts the frames ask for, all laid out alike, so one group of images binds to any.
+    private readonly GroupLayoutId _traceLayout;
+    private readonly PartPipelines<OcclusionParts, FullscreenPass> _aoPasses;
     private readonly FullscreenPass _aoSteadyPass;
     private readonly FullscreenPass _aoBlurPass;
     private readonly SamplerId _linear;
@@ -31,9 +35,17 @@ internal sealed unsafe class OcclusionStage : IDisposable
         _steady = [new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest)];
         _steadyAcross = [new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest)];
 
-        // Group 1 is each pass's own, laid out from its shader; the frame's set is lent.
+        // Group 1 is each pass's own, laid out from its shader but for the trace's; the frame's set is lent.
+        // The trace's images, one to a binding from 0, as ao.frag has them.
+        _gpu = gpu;
+        var trace = gpu.CreateGroupLayout(KitEntries.Textures(["depthTexture", "normalRoughnessAoTexture", "shadowDepthTexture", "historyTexture"]));
+        _traceLayout = trace;
+        var frameLayout = kit.FrameGroup;
+        _aoPasses = new(
+            kept => new FullscreenPass(gpu, "ao.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: [frameLayout, trace],
+                overrides: OcclusionCuts.Constants(kept)),
+            pass => pass.Dispose());
         ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, default];
-        _aoPass = new FullscreenPass(gpu, "ao.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: layouts);
         _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: layouts);
         _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [GBuffer.AoSteadyFormat, GBuffer.AoSteadyFormat], layouts: layouts);
     }
@@ -70,7 +82,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
         bool detailed = !off.HasFlag(RenderEffects.DetailedOcclusion);
         var constants = new AoConstants(scale, AoSlices(scale, averaged), AoOverheadTaps(scale, averaged && occlusion.HistoryReady),
             detailed ? DetailedSteps : PlainSteps);
-        _aoPass.Record(list, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
+        _aoPasses.For(OcclusionCuts.Kept(off)).Record(list, [new ColorTarget(occlusion.Ao.Id, LoadOp.DontCare, default), new ColorTarget(occlusion.Bounce.Id, LoadOp.DontCare, default)],
             [frame, _groups[(int)Group.Trace].Id], new ReadOnlySpan<byte>(&constants, sizeof(AoConstants)));
         timer.Mark(list);
 
@@ -118,7 +130,7 @@ internal sealed unsafe class OcclusionStage : IDisposable
     public void WriteSets(GBuffer targets, ViewId depth, ViewId normal, ViewId shadowDepth)
     {
         var occlusion = targets.Occlusion;
-        _groups[(int)Group.Trace].Make(_aoPass.Pipeline, 1,
+        _groups[(int)Group.Trace].Make(_traceLayout,
         [
             ("depthTexture", depth),
             ("normalRoughnessAoTexture", normal),
@@ -163,7 +175,8 @@ internal sealed unsafe class OcclusionStage : IDisposable
 
         _aoBlurPass.Dispose();
         _aoSteadyPass.Dispose();
-        _aoPass.Dispose();
+        _aoPasses.Dispose();
+        _gpu.Destroy(_traceLayout);
     }
 
     /// <summary>ao_blur.frag's constants: one pixel along the way a pass blurs, and screen pixels per pixel of occlusion.</summary>

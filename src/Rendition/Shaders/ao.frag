@@ -5,6 +5,7 @@
 #include "sampling.glsl"
 #include "screen_trace.glsl"
 #include "numbers.glsl"
+#include "ao_cuts.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
 layout(set = 1, binding = 1) uniform sampler2D normalRoughnessAoTexture;
@@ -25,25 +26,9 @@ layout(location = 0) out vec4 outOcclusion;
 // rgb: the light nearby surfaces bounce onto the point, as the average over its hemisphere, cosine weighted.
 layout(location = 1) out vec4 outBounce;
 
-// Steps each way past the occlusion's radius, out to the bounce's.
-const int BOUNCE_STEPS = 4;
-// How deep every surface is taken to be, in metres. The depth buffer only holds its front.
-const float BOUNCE_THICKNESS = 0.4;
-// Surfaces fade out of the bounce over the last part of its radius.
-const float BOUNCE_FALLOFF = 0.4;
-// The brightest light a surface bounces, so the sun's glint off one pixel doesn't flash.
-const float BOUNCE_MAX_RADIANCE = 16.0;
-
 // Surfaces fade out of the search over the last part of the radius, so the occlusion
 // doesn't stop at a hard edge.
 const float FALLOFF_START = 0.6;
-
-// Share of the shadow map to search around a point, and how close a blocker can be
-// before it counts as the surface itself.
-const float OVERHEAD_RADIUS = 0.08;
-const float OVERHEAD_BIAS = 0.008;
-const float OVERHEAD_STRENGTH = 0.75;
-const int OVERHEAD_SAMPLES = 8; // Points over the disc, of which a frame takes occlusion.overheadTaps.
 
 vec3 worldPosition(vec2 uv, float depth) {
     vec4 world = frame.inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
@@ -60,102 +45,8 @@ vec3 towardsViewer(vec4 rays, vec3 position) {
     return normalize(rays.xyz - position * rays.w);
 }
 
-// The camera can't see the underside of a car, but the light can. The shadow map's
-// first cascade shows how much stands over a point, which dims the soft light
-// reaching the ground.
-//
-// A frame that is averaged with those before it takes only some of the disc's points: every few, starting at a
-// different one each frame, which turn picks from 0 to 1, so the average still gathers all of them.
-float overheadOcclusion(vec3 position, vec3 n, float rotation, float turn) {
-    // With no sun shadow this frame, the map and its matrix still hold the last frame that had one.
-    if (frame.shadowCascades == 0) {
-        return 0.0;
-    }
-
-    vec4 projected = frame.shadowMatrices[0] * vec4(position + n * frame.parameters.w, 1.0);
-    vec2 uv = projected.xy * 0.5 + 0.5;
-    if (projected.z <= 0.0 || projected.z >= 1.0) {
-        return 0.0;
-    }
-
-    // The light rarely looks straight down, so a surface's depth changes across the map.
-    // Following its slope stops a flat floor from counting as its own blocker. The slope comes from two directions
-    // along the surface: the map scales its depth and its width apart, so a normal can't be carried through its matrix.
-    vec3 tangent = normalize(cross(n, abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-    mat3 toMap = mat3(frame.shadowMatrices[0]);
-    vec3 facing = normalize(cross(toMap * tangent, toMap * cross(n, tangent)));
-    vec2 slope = -facing.xy * 2.0 / (sign(facing.z) * max(abs(facing.z), 0.02));
-
-    int every = OVERHEAD_SAMPLES / occlusion.overheadTaps;
-    int first = min(int(turn * float(every)), every - 1);
-    float blocked = 0.0;
-    for (int i = first; i < OVERHEAD_SAMPLES; i += every) {
-        vec2 offset = diskSample(i, OVERHEAD_SAMPLES, rotation) * OVERHEAD_RADIUS;
-        vec2 sampleUv = uv + offset;
-        bool insideMap = all(greaterThan(sampleUv, vec2(0.0))) && all(lessThan(sampleUv, vec2(1.0)));
-
-        // The map holds 0 where nothing was drawn. Near its far limit the surface's expected
-        // depth can dip below that, and empty space must not count as a blocker.
-        float surfaceDepth = max(projected.z + dot(offset, slope) + OVERHEAD_BIAS * frame.shadowDepthScales.x, 0.0);
-        if (insideMap && texture(shadowDepthTexture, vec3(sampleUv, 0.0)).r > surfaceDepth) {
-            blocked += 1.0;
-        }
-    }
-    return blocked / float(occlusion.overheadTaps) * max(n.y, 0.0);
-}
-
-// The sectors from a to b, both 0 to 1 across the hemisphere, as bits of a mask of 32. Any sliver gets one.
-uint sectorBits(float a, float b) {
-    uint start = uint(clamp(a * 32.0, 0.0, 31.0));
-    uint count = uint(clamp(ceil((b - a) * 32.0), 0.0, 32.0));
-    if (count == 0u) {
-        return 0u;
-    }
-    uint run = count >= 32u ? 0xFFFFFFFFu : (1u << count) - 1u;
-    return run << start;
-}
-
-// Screen-space indirect light with visibility bitmasks (Therrien et al., "Screen Space Indirect Lighting with
-// Visibility Bitmask", 2023). A slice's half circle above the point is cut into 32 sectors, spaced so each gets the
-// same share of the cosine. A surface found along the slice covers the sectors between its front and its back,
-// BOUNCE_THICKNESS behind, and lights the point through those of them nothing nearer covers already, with the light
-// it had last frame. Steps go from near to far, so a near surface hides one behind it.
-void gatherBounce(
-    vec2 uv, vec3 sampleWorld, vec3 sampleView, vec3 position, vec4 rays, vec3 v, float side, float normalAngle,
-    float bounceRadius, inout uint occupied, inout vec3 light) {
-    vec3 delta = sampleView - position;
-    float distance = length(delta);
-    if (distance < 1e-4 || distance > bounceRadius) {
-        return;
-    }
-
-    // Its back lies further along the ray that found it.
-    vec3 back = sampleView - towardsViewer(rays, sampleView) * BOUNCE_THICKNESS - position;
-    float front = side * acos(clamp(dot(delta / distance, v), -1.0, 1.0)) - normalAngle;
-    float behind = side * acos(clamp(dot(normalize(back), v), -1.0, 1.0)) - normalAngle;
-    vec2 sectors = sin(clamp(vec2(front, behind), -0.5 * PI, 0.5 * PI)) * 0.5 + 0.5;
-    uint bits = sectorBits(min(sectors.x, sectors.y), max(sectors.x, sectors.y)) & ~occupied;
-    occupied |= bits;
-    if (bits == 0u) {
-        return;
-    }
-
-    // A surface lights the point only from its front. One in the same plane as the point is the point's own.
-    vec3 sampleNormal = mat3(frame.view) * octahedralDecode(texture(normalRoughnessAoTexture, uv).xy);
-    float facing = clamp((dot(sampleNormal, -delta / distance) - 0.05) * 4.0, 0.0, 1.0);
-    vec4 previous = frame.previousViewProjection * vec4(sampleWorld, 1.0);
-    vec2 historyUv = previous.xy / previous.w * 0.5 + 0.5;
-    if (facing <= 0.0 || any(lessThan(historyUv, vec2(0.0))) || any(greaterThan(historyUv, vec2(1.0)))) {
-        return;
-    }
-
-    float fade = clamp((bounceRadius - distance) / (BOUNCE_FALLOFF * bounceRadius), 0.0, 1.0);
-    vec3 radiance = texture(historyTexture, historyUv).rgb;
-    // Last frame's light, where a pixel that isn't a number would be bounced onto its neighbours, and from them onto
-    // theirs, frame after frame. So one that isn't a number counts as none.
-    radiance = hasNaN(radiance) ? vec3(0.0) : min(radiance, vec3(BOUNCE_MAX_RADIANCE));
-    light += radiance * (float(bitCount(bits)) / 32.0 * facing * fade);
-}
+#include "ao_overhead.glsl"
+#include "ao_bounce.glsl"
 
 // How far a distance at a point looks on screen, in pixels, at most a quarter of the screen's height.
 float onScreen(vec3 world, vec2 uv, vec2 size, float distance) {
@@ -195,7 +86,7 @@ void main() {
     float strength = frame.occlusion.y;
     float bounceStrength = frame.occlusion.z;
     float bounceRadius = frame.occlusion.w;
-    bool bouncing = bounceStrength > 0.0;
+    bool bouncing = BOUNCE && bounceStrength > 0.0;
 
     vec4 unprojected = frame.inverseViewProjection * vec4(inUv * 2.0 - 1.0, depth, 1.0);
     vec3 world = unprojected.xyz / unprojected.w;
@@ -324,7 +215,9 @@ void main() {
     // shade more than deep shade.
     float contrast = frame.shadowSettings.z > 0.0 ? frame.shadowSettings.z : 1.0;
     visibility = 1.0 - pow(clamp((1.0 - visibility) * strength, 0.0, 1.0), contrast);
-    visibility *= 1.0 - OVERHEAD_STRENGTH * overheadOcclusion(world, worldNormal, noise * 2.0 * PI, stepNoise);
+    if (OVERHEAD && frame.shadowCascades != 0) {
+        visibility *= 1.0 - OVERHEAD_STRENGTH * overheadOcclusion(world, worldNormal, noise * 2.0 * PI, stepNoise);
+    }
     // Alpha is how settled the occlusion is, which ao_blur.frag reads: nothing yet, until ao_temporal.frag has
     // gathered frames of it.
     outOcclusion = vec4(octahedralEncode(bentNormal) * 0.5 + 0.5, visibility, 0.0);

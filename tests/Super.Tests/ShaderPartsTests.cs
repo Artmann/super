@@ -9,6 +9,7 @@ public class ShaderPartsTests
     // Every_cuts_file_has_its_parts test checks.
     private static readonly Dictionary<string, Type> Cuts = new()
     {
+        ["ao_cuts.glsl"] = typeof(OcclusionParts),
         ["lighting_cuts.glsl"] = typeof(LightingParts),
     };
 
