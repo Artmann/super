@@ -149,4 +149,66 @@ public class CameraEntityTests
         Assert.NotNull(active);
         Assert.Equal(new Vector3(14f, 2f, -5f), active.Value.Position);
     }
+
+    private static readonly Vector2 Screen = new(1280f, 720f);
+
+    [Fact]
+    public void An_entity_in_front_of_a_camera_is_in_its_view()
+    {
+        var camera = _world.Spawn(At(0f));
+        var ahead = _world.Spawn(Transform.At(Vector3.Zero));
+        var behind = _world.Spawn(Transform.At(new Vector3(0f, 0f, -10f)));
+
+        Assert.True(_world.InView(camera, ahead, Screen));
+        Assert.False(_world.InView(camera, behind, Screen));
+    }
+
+    [Fact]
+    public void InView_asks_the_camera_it_is_given_where_its_parent_put_it()
+    {
+        var car = _world.Spawn(Transform.At(new Vector3(100f, 0f, 0f)));
+        var onCar = _world.Spawn(At(0f), new Parent(car));
+        var newest = _world.Spawn(At(0f));
+        var byTheCar = _world.Spawn(Transform.At(new Vector3(100f, 0f, 0f)));
+
+        Assert.True(_world.InView(onCar, byTheCar, Screen));
+        Assert.False(_world.InView(newest, byTheCar, Screen));
+        Assert.Equal(new Vector3(100f, 2f, -5f), _world.CameraOf(onCar).Position);
+    }
+
+    [Fact]
+    public void InView_finds_an_entity_where_its_parent_put_it()
+    {
+        var camera = _world.Spawn(At(100f));
+        var car = _world.Spawn(Transform.At(new Vector3(99f, 0f, 0f)));
+        var seat = _world.Spawn(Transform.At(new Vector3(1f, 0f, 0f)), new Parent(car));
+        var marker = _world.Spawn(new Parent(car));
+        var loose = _world.Spawn(At(0f));
+
+        Assert.True(_world.InView(camera, seat, Screen));
+        Assert.True(_world.InView(camera, marker, Screen));
+        Assert.False(_world.InView(camera, loose, Screen));
+    }
+
+    [Fact]
+    public void A_radius_brings_an_entity_just_off_the_side_into_view()
+    {
+        // The view is 3.97 wide to each side at the target, so 4.5 is 0.43 outside its sloping side.
+        var camera = _world.Spawn(At(0f));
+        var beside = _world.Spawn(Transform.At(new Vector3(4.5f, 0f, 0f)));
+
+        Assert.False(_world.InView(camera, beside, Screen));
+        Assert.False(_world.InView(camera, beside, Screen, radius: 0.3f));
+        Assert.True(_world.InView(camera, beside, Screen, radius: 0.6f));
+    }
+
+    [Fact]
+    public void InView_needs_an_entity_with_a_camera()
+    {
+        var plain = _world.Spawn(Transform.Identity);
+
+        var error = Assert.Throws<InvalidOperationException>(() => _world.InView(plain, plain, Screen));
+
+        Assert.Equal($"Entity {plain.Id} has no Camera.", error.Message);
+    }
 }

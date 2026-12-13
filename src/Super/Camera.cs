@@ -13,7 +13,7 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
     /// <summary>How far past the camera an orthographic view reaches unless it sets <see cref="Reach"/>.</summary>
     public const float OrthographicReach = 10000f;
 
-    private const float NearPlane = 0.1f;
+    internal const float NearPlane = 0.1f;
     private const float NearlyVertical = 0.9999f;
     private const float EyeScreensBack = 1000f;
 
