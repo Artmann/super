@@ -140,7 +140,7 @@ A fragment shader that can `discard` has to run before the GPU knows a pixel's d
 hidden pixels get shaded and thrown away. Most materials never discard. Every surface
 shader, the standard one and each custom one, is therefore built into two pairs of G-buffer
 pipelines from the same SPIR-V. The second pair sets the `CUT_OUTS` specialization constant
-(`constant_id = 0` in `surface.glsl`) to false through `PipelineDescription.Solid`, which
+(`constant_id = 0` in `surface_cuts.glsl`) to false through `PipelineDescription.Solid`, which
 compiles both discards in `materialSurface` away and lets the depth test run first.
 `SceneDraws.Draw` picks the solid pair for a material with no cut-out texture and neither the
 `Transparent` nor the `Dithered` flag, the same test that picks the shadow pass's depth-only
@@ -152,6 +152,9 @@ A branch that a frame never takes still costs a shader its registers, so fewer p
 A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool` specialization constant per part, and a uint flags enum in C# names the same parts bit by bit: constant_id i is the part at bit i, named the same in upper snake case.
 `LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
 Plain glass and particles reuse them for the parts of the lighting they have.
+`SurfaceParts` and `surface_cuts.glsl` hold the G-buffer's `CUT_OUTS` and, beside it, the height maps' parallax, wear and dirt, and puddles, which go with their switches (`HeightMaps`, `WearAndDirt`, `Puddles`).
+`SurfacePipelines` builds every surface shader's three pipelines for each mix, and a shader added later into every mix made so far; `FrameRecorder` picks the frame's mix with `GBufferPass.Use` before anything draws surfaces.
+Measured on Crypt and Hamlet, cutting them didn't change G-buffer time beyond noise, so they matter only on GPUs that keep more pixels in flight with fewer registers.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
 `PartPipelines` makes a pipeline for each mix of parts the first time a frame asks for it and keeps them all until the renderer goes.

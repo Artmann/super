@@ -33,9 +33,7 @@ layout(location = 4) out vec4 outBaked;
 layout(location = 5) out vec4 outShadowMask;
 layout(location = 6) out float outReflectionSource;
 
-// False in the pipeline for materials without holes (PipelineDescription.Solid), which then never discard, so the GPU
-// can reject a hidden pixel by depth before shading it. A shader that may discard has to be shaded first.
-layout(constant_id = 0) const bool CUT_OUTS = true;
+#include "surface_cuts.glsl"
 
 struct Surface {
     vec3 baseColor;
@@ -71,7 +69,7 @@ float waterSide(uint flags) {
 
 // Whether this pixel's material gets wet and the frame has puddles to wet it.
 bool puddlesHere() {
-    return (materials[draw.material].flags & MATERIAL_PUDDLES) != 0u && frame.puddles.z > 0.5 && !isOff(OFF_PUDDLES);
+    return PUDDLES && (materials[draw.material].flags & MATERIAL_PUDDLES) != 0u && frame.puddles.z > 0.5 && !isOff(OFF_PUDDLES);
 }
 
 // The surface's frame in world space: tangent, bitangent and normal. Back faces flip the
