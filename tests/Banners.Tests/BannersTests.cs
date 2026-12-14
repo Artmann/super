@@ -50,9 +50,9 @@ public class BannersTests
     private static Entity Banner(HeadlessRun<BannersGame> run) =>
         Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == (ClothEdge.TopCorners | ClothEdge.TopMiddle));
 
-    /// <summary>The towel: the one sheet that isn't sewn on at all.</summary>
+    /// <summary>The towel: the one sheet pegged along its whole top.</summary>
     private static Entity Towel(HeadlessRun<BannersGame> run) =>
-        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.None);
+        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.Top);
 
     /// <summary>How far the banner's point is from straight under the middle of its top, along the ground.</summary>
     private static float Blown(HeadlessRun<BannersGame> run, Entity banner)
@@ -195,18 +195,123 @@ public class BannersTests
     }
 
     [Fact]
-    public void The_towel_stays_over_the_rack_s_rails_in_the_gusts()
+    public void Balls_thrown_at_the_towel_never_leave_it_passing_through_itself()
     {
         using var run = Start();
-        run.Ticks(1200);
+        run.Input.Press(Key.C);
+        run.Ticks(600);
+        var physics = run.Service<Physics>();
+        var towel = Towel(run);
+        int before = Crossings(physics.Cloth.Points(towel), run.World.Get<Cloth>(towel));
 
-        // The rails are 1.72 m up and the towel hangs about 0.6 m down each side of them: had it slid off, it would lie
-        // on the floor.
-        var points = run.Service<Physics>().Cloth.Points(Towel(run)).ToArray();
-        float lowest = points.Min(point => point.Y);
-        float highest = points.Max(point => point.Y);
-        Assert.True(lowest > 0.9f, $"The towel's lowest point is {lowest} m up, so it slid off the rails.");
-        Assert.InRange(highest, 1.7f, 1.8f);
+        // Thirty tennis balls at 11 m/s from the room at the towel, which hangs from the back rail, 1.7 m up, to about
+        // 1 m up, from x -4.15 to -3.55.
+        var random = new Random(1);
+        int most = 0;
+        for (int ball = 0; ball < 30; ball++)
+        {
+            var target = new Vector3(-4.1f + (random.NextSingle() * 0.5f), 1.2f + (random.NextSingle() * 0.45f), 0f);
+            var from = new Vector3(target.X + ((random.NextSingle() - 0.5f) * 2f), 1.6f, 4f);
+            var thrown = run.World.Spawn(
+                Transform.At(from),
+                Collider.Ball(0.0335f),
+                Body.Dynamic(0.058f, bounciness: 0.75f, continuous: true));
+            run.Ticks(1);
+            float flight = Vector3.Distance(from, target) / 11f;
+            physics.Bodies.SetVelocity(thrown, ((target - from) / flight) + (Vector3.UnitY * 9.81f * flight / 2f));
+            for (int tick = 0; tick < 6; tick++)
+            {
+                run.Ticks(1);
+                most = Math.Max(most, Crossings(physics.Cloth.Points(towel), run.World.Get<Cloth>(towel)));
+            }
+        }
+
+        run.Ticks(600);
+        int after = Crossings(physics.Cloth.Points(towel), run.World.Get<Cloth>(towel));
+
+        Assert.Equal(0, before);
+        Assert.True(after == 0, $"The towel passes through itself in {after} places once the balls have settled, and {most} at most while they hit.");
+    }
+
+    /// <summary>
+    /// How many of the sheet's edges pass through one of its triangles that doesn't share a point with the edge: where
+    /// the cloth goes through itself.
+    /// </summary>
+    private static int Crossings(ReadOnlySpan<Vector3> points, Cloth cloth)
+    {
+        int across = (int)MathF.Round(cloth.Width * (1f + cloth.Gather) * cloth.CellsPerMetre) + 1;
+        int down = points.Length / across;
+        var edges = new List<(int A, int B)>();
+        var triangles = new List<(int A, int B, int C)>();
+        for (int r = 0; r < down; r++)
+        {
+            for (int c = 0; c < across; c++)
+            {
+                int i = (r * across) + c;
+                if (c + 1 < across)
+                {
+                    edges.Add((i, i + 1));
+                }
+
+                if (r + 1 < down)
+                {
+                    edges.Add((i, i + across));
+                }
+
+                if (c + 1 < across && r + 1 < down)
+                {
+                    edges.Add((i + 1, i + across));
+                    triangles.Add((i, i + across, i + 1));
+                    triangles.Add((i + 1, i + across, i + across + 1));
+                }
+            }
+        }
+
+        int crossings = 0;
+        foreach (var (a, b, c) in triangles)
+        {
+            var low = Vector3.Min(points[a], Vector3.Min(points[b], points[c]));
+            var high = Vector3.Max(points[a], Vector3.Max(points[b], points[c]));
+            foreach (var (p, q) in edges)
+            {
+                if (p == a || p == b || p == c || q == a || q == b || q == c)
+                {
+                    continue;
+                }
+
+                var edgeLow = Vector3.Min(points[p], points[q]);
+                var edgeHigh = Vector3.Max(points[p], points[q]);
+                if (edgeLow.X > high.X || edgeLow.Y > high.Y || edgeLow.Z > high.Z || edgeHigh.X < low.X || edgeHigh.Y < low.Y || edgeHigh.Z < low.Z)
+                {
+                    continue;
+                }
+
+                if (Pierces(points[p], points[q], points[a], points[b], points[c]))
+                {
+                    crossings++;
+                }
+            }
+        }
+
+        return crossings;
+    }
+
+    /// <summary>Whether the segment from <paramref name="p"/> to <paramref name="q"/> passes through triangle a, b, c.</summary>
+    private static bool Pierces(Vector3 p, Vector3 q, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var normal = Vector3.Cross(b - a, c - a);
+        float fromP = Vector3.Dot(p - a, normal);
+        float fromQ = Vector3.Dot(q - a, normal);
+        if ((fromP > 0f) == (fromQ > 0f) || fromP == fromQ)
+        {
+            return false;
+        }
+
+        var hit = p + ((q - p) * (fromP / (fromP - fromQ)));
+        float ab = Vector3.Dot(Vector3.Cross(b - a, hit - a), normal);
+        float bc = Vector3.Dot(Vector3.Cross(c - b, hit - b), normal);
+        float ca = Vector3.Dot(Vector3.Cross(a - c, hit - c), normal);
+        return ab > 0f && bc > 0f && ca > 0f;
     }
 
     private static readonly Vector2 MiddleOfScreen = new(640f, 400f);

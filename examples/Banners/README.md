@@ -2,7 +2,7 @@
 
 Three things made of [cloth](../../docs/physics.md#cloth) in a closed, light grey room lit from the ceiling, in a gusty wind, each hung a different way, so you can see how the cloth moves and how it looks.
 
-On the left a galvanised drying rack, modelled realistically with rusty metal, holds a terry towel thrown over its two top rails and a linen sheet pegged by its corners.
+On the left a galvanised drying rack, modelled realistically with rusty metal, holds a terry towel pegged along its top and a linen sheet pegged by its corners.
 In the middle a torn wine-red wool banner with a pointed tail hangs from three iron rings on a carved wooden post.
 It has more cloth across than between the rings, so its top scallops between them, and its holes and ragged hem are cut out where its painted colour is clear.
 On the right a canvas hammock is sewn on all round, to the spreader bars between two carved posts and to a rope down each side that moves with the canvas.

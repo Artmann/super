@@ -540,8 +540,10 @@ Cloth.Sheet(2f, 3f, Fabric.Wool).CollidingWith(Physics.AllLayers & ~Ghosts)
 ```
 
 To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
+A sheet doubled over a rail hangs in two layers, and the cloth doesn't collide with itself, so a ball that hits one layer can push it through the other and leave the two tangled.
+Where things get thrown at it, peg the sheet along its top so it hangs in one layer.
 
-The [Banners](../examples/Banners) example shows three ways to hang cloth in a closed, light grey room in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
+The [Banners](../examples/Banners) example shows three ways to hang cloth in a closed, light grey room in a gusty wind: a towel pegged along its top and a sheet pegged by its corners to a galvanised drying rack, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
 Two sliders set the wind's strength and direction, and C calms it.
 You walk round in first person, and a left click throws a tennis ball, a dynamic body that pushes the cloth aside.
 
@@ -614,3 +616,4 @@ Results repeat: the same calls give the same answers every run of a seed, on the
 - Results repeat on one machine and build, not across machines.
 - Up to 65,536 colliders.
 - Games running in parallel, such as tests, take turns to step.
+- Cloth doesn't collide with itself, so a fold or a second layer can be pushed through the first.
