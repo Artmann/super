@@ -11,9 +11,10 @@ namespace BannersExample;
 /// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
 /// On the right a canvas hammock, sewn on all round between two spreader bars and two side ropes, sags in the middle.
-/// Two sliders set the wind's strength and direction, and W calms it and lets it blow again.
+/// You walk round in first person and throw tennis balls at them, two sliders set the wind's strength and direction,
+/// and C calms it and lets it blow again.
 /// </summary>
-public sealed class BannersGame(World world, Content content, Input input) : IGame
+public sealed class BannersGame(World world, Content content, Physics physics, Input input) : IGame
 {
     private static readonly Vector3 RackFoot = new(-3.4f, 0f, 0f);
     private static readonly Vector3 PostFoot = new(-0.9f, 0f, 0f);
@@ -49,11 +50,19 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     private static readonly Body Grippy = Body.Static.WithSurface(friction: 1f, bounciness: 0f);
 
     private WindControls _wind = null!;
+    private Player _player = null!;
 
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         // Calms the wind, for a picture of the cloth hanging still: --script calm
-        ["calm"] = new InputScript().Press(Key.W),
+        ["calm"] = new InputScript().Press(Key.C),
+
+        // Takes the mouse, then throws four balls at the banner, the last just before a 300-tick screenshot: --script throw
+        ["throw"] = new InputScript().Wait(250).Click(new Vector2(640f, 400f)).Wait(20)
+            .Hold(MouseButton.Left).Release(MouseButton.Left).Wait(8)
+            .Hold(MouseButton.Left).Release(MouseButton.Left).Wait(8)
+            .Hold(MouseButton.Left).Release(MouseButton.Left).Wait(8)
+            .Hold(MouseButton.Left).Release(MouseButton.Left),
     };
 
     /// <summary>The wind's two sliders, in a small panel in the top left corner.</summary>
@@ -66,12 +75,13 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         BannerPost();
         Hammock();
         _wind = new WindControls(world);
-        world.Spawn(new Camera(new Vector3(0.3f, 3.4f, 7.4f), new Vector3(0.3f, 1.4f, 0f), 0.9f));
+        _player = new Player(world, physics, input, content, new Vector3(0.3f, 0f, 5.8f));
     }
 
     public void Update(GameTime time)
     {
-        if (input.Pressed(Key.W))
+        _player.Update(time);
+        if (input.Pressed(Key.C))
         {
             _wind.ToggleCalm();
         }
@@ -91,11 +101,14 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         var ceiling = content.Mesh(Shapes.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z), plaster with { Color = new Vector3(0.88f, 0.88f, 0.87f) }), isStatic: true);
         float middleZ = RoomBack + (RoomSize.Z / 2f);
         world.Spawn(Transform.At(new Vector3(0f, -Slab / 2f, middleZ)), new Model(floor), Collider.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z)), Grippy);
-        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y + (Slab / 2f), middleZ)), new Model(ceiling));
-        world.Spawn(Transform.At(new Vector3((-RoomSize.X - Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side));
-        world.Spawn(Transform.At(new Vector3((RoomSize.X + Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side));
-        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack - (Slab / 2f))), new Model(end));
-        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack + RoomSize.Z + (Slab / 2f))), new Model(end));
+        // The walls and ceiling are solid too, so you can't walk out and thrown balls bounce back into the room.
+        var sideBox = Collider.Box(new Vector3(Slab, RoomSize.Y, RoomSize.Z));
+        var endBox = Collider.Box(new Vector3(RoomSize.X, RoomSize.Y, Slab));
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y + (Slab / 2f), middleZ)), new Model(ceiling), Collider.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z)), Body.Static);
+        world.Spawn(Transform.At(new Vector3((-RoomSize.X - Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side), sideBox, Body.Static);
+        world.Spawn(Transform.At(new Vector3((RoomSize.X + Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side), sideBox, Body.Static);
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack - (Slab / 2f))), new Model(end), endBox, Body.Static);
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack + RoomSize.Z + (Slab / 2f))), new Model(end), endBox, Body.Static);
 
         foreach (var piece in new[] { RackFoot, PostFoot + new Vector3(RingX, 0f, 0f), HammockMiddle })
         {
@@ -160,6 +173,7 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     private void BannerPost()
     {
         world.Spawn(Transform.At(PostFoot), new Model(content.Model("models/banner-post.glb")));
+        world.Spawn(Transform.At(PostFoot), Collider.Box(new Vector3(0.21f, 3.4f, 0.21f), new Vector3(0f, 1.7f, 0f)), Body.Static);
         world.Spawn(
             Transform.At(PostFoot + new Vector3(RingX, ArmHeight - 0.11f, 0f)),
             Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather),
@@ -175,6 +189,11 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     private void Hammock()
     {
         world.Spawn(Transform.At(HammockMiddle), new Model(content.Model("models/hammock.glb")));
+        foreach (float postX in new[] { -1.65f, 1.65f })
+        {
+            world.Spawn(Transform.At(HammockMiddle + new Vector3(postX, 0f, 0f)), Collider.Capsule(2.05f, 0.11f), Body.Static);
+        }
+
         var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
         var canvas = Fabric.Canvas with { Compliance = 1e-3f, ShearCompliance = 2e-3f, Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
         world.Spawn(
