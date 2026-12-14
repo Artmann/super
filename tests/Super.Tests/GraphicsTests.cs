@@ -383,6 +383,9 @@ public class GraphicsTests
         Assert.True(graphics.Surfaces.Materials);
         Assert.True(graphics.Baking.BakedLighting);
 
+        // Cloth isn't a render effect, but simulating it costs time, so its sheets hang still.
+        Assert.False(graphics.Surfaces.Cloth);
+
         // These cost nothing, or turning them off costs time, so the fastest settings keep them.
         Assert.True(graphics.Lighting.Specular);
         Assert.True(graphics.Lighting.EnvironmentLight);

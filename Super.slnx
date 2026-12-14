@@ -17,6 +17,7 @@
     <Project Path="tools/Super.WebExamples/Super.WebExamples.csproj" />
   </Folder>
   <Folder Name="/examples/">
+    <Project Path="examples/Banners/Banners.csproj" />
     <Project Path="examples/Bricks/Bricks.csproj" />
     <Project Path="examples/Cannonball/Cannonball.csproj" />
     <Project Path="examples/ColorCube/ColorCube.csproj" />
@@ -46,6 +47,7 @@
     <Project Path="examples/Wax/Wax.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Banners.Tests/Banners.Tests.csproj" />
     <Project Path="tests/Cannonball.Tests/Cannonball.Tests.csproj" />
     <Project Path="tests/Fox.Tests/Fox.Tests.csproj" />
     <Project Path="tests/Courtyard.Tests/Courtyard.Tests.csproj" />

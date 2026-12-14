@@ -94,7 +94,7 @@ public sealed partial class Graphics
             PlanarReflections = false,
         },
         Atmosphere = { Fog = false, VolumetricFog = false, FogVolumes = false, Clouds = false, VolumetricClouds = false, CloudShadows = false },
-        Surfaces = { WearAndDirt = false, Decals = false, Puddles = false, Wind = false, HeightMaps = false, Subsurface = false, Grass = false },
+        Surfaces = { WearAndDirt = false, Decals = false, Puddles = false, Wind = false, HeightMaps = false, Subsurface = false, Grass = false, Cloth = false },
         Picture =
         {
             Bloom = false,

@@ -7,25 +7,47 @@ namespace Super.Physics;
 /// Builds a Jolt soft body for each entity with a <see cref="Cloth"/> and a Transform, drops it when either is gone,
 /// and builds it again when the cloth or the entity's scale changes. The pinned edges are skinned constraints on one
 /// joint that follows the entity: before each step they are skinned to where the entity is along the way, so a pin
-/// moved this tick is dragged there over the step rather than jumping. Cloth bodies have no owner in the Owners list,
-/// so queries, triggers and contacts skip them.
+/// moved this tick is dragged there over the step rather than jumping. Before each step the air pushes the cloth too,
+/// see <see cref="ClothAir"/>. Cloth bodies have no owner in the Owners list, so queries, triggers and contacts skip them.
 /// </summary>
 internal sealed class ClothSet(World world, PhysicsSystem system)
 {
-    // Light cotton, until fabrics come.
-    private const float MassPerSquareMetre = 0.3f;
-    private const float BendCompliance = 1e-3f;
-    private const uint Iterations = 8;
-
     private readonly Dictionary<Entity, LiveCloth> _live = [];
     private readonly HashSet<Entity> _met = [];
     private readonly List<Entity> _gone = [];
+    private double _clock;
+    private bool _still;
 
-    /// <summary>Whether there is any cloth, so a step has something to simulate.</summary>
-    public bool Any => _live.Count > 0;
+    /// <summary>Whether there is any cloth that moves, so a step has something to simulate.</summary>
+    public bool Any => _live.Count > 0 && !_still;
+
+    /// <summary>
+    /// Whether every sheet is held still where it was: its body sleeps and isn't woken, so it costs nothing. For
+    /// <see cref="GraphicsSurfaces.Cloth"/> off, which draws cloth at rest instead.
+    /// </summary>
+    public bool Still
+    {
+        get => _still;
+        set
+        {
+            if (_still == value)
+            {
+                return;
+            }
+
+            _still = value;
+            foreach (var (_, live) in _live)
+            {
+                Wake(live);
+            }
+        }
+    }
 
     /// <summary>The entity's points in the world as of the last step, row by row from the top left; empty without cloth.</summary>
     public ReadOnlySpan<Vector3> Points(Entity entity) => _live.TryGetValue(entity, out var live) ? live.Points : [];
+
+    /// <summary>The entity's points as of the step before the last, to blend from when drawing; empty without cloth.</summary>
+    public ReadOnlySpan<Vector3> PreviousPoints(Entity entity) => _live.TryGetValue(entity, out var live) ? live.Previous : [];
 
     /// <summary>Builds, rebuilds and drops sheets to match the entities, and notes where each entity is now.</summary>
     public void Sync()
@@ -60,26 +82,39 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
 
     /// <summary>
     /// Runs the step as <paramref name="steps"/> steps one at a time, skinning the pins part of the way from where the
-    /// entities were at the last step to where they are now before each.
+    /// entities were at the last step to where they are now, and letting the air push the cloth, before each.
     /// </summary>
     public PhysicsUpdateError Update(RagdollSet ragdolls, float seconds, int steps, JobSystem jobs)
     {
+        var air = ClothAir.Of(world);
+        float step = seconds / steps;
+        foreach (var (_, live) in _live)
+        {
+            live.Points.CopyTo(live.Previous, 0);
+            if (air.Blows)
+            {
+                system.BodyInterface.ActivateBody(in live.Body);
+            }
+        }
+
         var error = PhysicsUpdateError.None;
         for (int i = 0; i < steps && error == PhysicsUpdateError.None; i++)
         {
             foreach (var (_, live) in _live)
             {
                 Skin(live, (i + 1f) / steps, hard: false);
+                air.Push(live, step, (float)_clock);
             }
 
-            error = ragdolls.Update(seconds / steps, 1, jobs);
+            error = ragdolls.Update(step, 1, jobs);
+            _clock += step;
         }
 
         foreach (var (_, live) in _live)
         {
             live.FromPosition = live.ToPosition;
             live.FromRotation = live.ToRotation;
-            Read(live);
+            live.Read();
         }
 
         return error;
@@ -105,46 +140,72 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
 
         live.ToPosition = position;
         live.ToRotation = rotation;
-        system.BodyInterface.ActivateBody(in live.Body);
+        Wake(live);
+    }
+
+    private void Wake(LiveCloth live)
+    {
+        if (_still)
+        {
+            system.BodyInterface.DeactivateBody(in live.Body);
+        }
+        else
+        {
+            system.BodyInterface.ActivateBody(in live.Body);
+        }
     }
 
     private LiveCloth Create(Entity entity, in Cloth cloth, Vector3 scale, Vector3 position, Quaternion rotation)
     {
+        var fabric = cloth.Fabric ?? Fabric.Cotton;
         List<uint> pinned = [];
-        var vertices = Vertices(cloth, scale, pinned);
+        var vertices = ClothGrid.Vertices(cloth, fabric, scale, pinned);
+        var faces = ClothGrid.Faces(cloth.Columns, cloth.Rows);
         using var shared = new SoftBodySharedSettings();
         shared.AddVertex(vertices);
-        shared.AddFaces(Faces(cloth.Columns, cloth.Rows));
-        Sew(shared.Handle, pinned);
+        shared.AddFaces(faces);
+        Sew(shared.Handle, fabric, pinned);
         shared.Optimize();
-        var body = AddBody(entity, shared, position, rotation);
-        var live = new LiveCloth
+        var body = AddBody(entity, shared, fabric, position, rotation);
+        var live = new LiveCloth(cloth, fabric, vertices.Length, faces)
         {
-            Cloth = cloth,
             Scale = scale,
             Body = body.ID,
             Handle = body.Handle,
             Motion = SoftBodies.MotionProperties(body.Handle),
-            Points = new Vector3[vertices.Length],
             FromPosition = position,
             ToPosition = position,
             FromRotation = rotation,
             ToRotation = rotation,
         };
+        foreach (uint point in pinned)
+        {
+            live.Pinned[point] = true;
+        }
+
         lock (JoltSystem.Shared)
         {
             Skin(live, 1f, hard: true);
         }
 
-        Read(live);
+        live.Read();
+        live.Points.CopyTo(live.Previous, 0);
+        Wake(live);
         return live;
     }
 
-    private JoltPhysicsSharp.Body AddBody(Entity entity, SoftBodySharedSettings shared, Vector3 position, Quaternion rotation)
+    private JoltPhysicsSharp.Body AddBody(Entity entity, SoftBodySharedSettings shared, Fabric fabric, Vector3 position, Quaternion rotation)
     {
         using var settings = new SoftBodyCreationSettings(shared, in position, in rotation, JoltSystem.Layer(Collider.DefaultLayer, LayerBits.All))
         {
-            NumIterations = Iterations,
+            NumIterations = (uint)fabric.Iterations,
+            LinearDamping = fabric.LinearDamping,
+            MaxLinearVelocity = fabric.MaxSpeed,
+            Restitution = fabric.Restitution,
+            Friction = fabric.Friction,
+            GravityFactor = fabric.GravityFactor,
+            VertexRadius = fabric.Thickness,
+            AllowSleeping = fabric.AllowSleeping,
             FacesDoubleSided = true,
         };
         var body = system.BodyInterface.CreateSoftBody(settings);
@@ -158,46 +219,18 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         return body;
     }
 
-    /// <summary>The sheet's points at rest in the entity's space, scaled, adding the sewn-on ones to <paramref name="pinned"/>.</summary>
-    private static SoftBodySharedSettings.Vertex[] Vertices(in Cloth cloth, Vector3 scale, List<uint> pinned)
-    {
-        int columns = cloth.Columns;
-        int rows = cloth.Rows;
-        int across = columns + 1;
-        int count = across * (rows + 1);
-        float area = cloth.Width * scale.X * cloth.Height * scale.Y;
-        float invMass = count / (MassPerSquareMetre * area);
-        var vertices = new SoftBodySharedSettings.Vertex[count];
-        for (int r = 0; r <= rows; r++)
-        {
-            for (int c = 0; c <= columns; c++)
-            {
-                var rest = new Vector3((-0.5f + ((float)c / columns)) * cloth.Width, -(float)r / rows * cloth.Height, 0f) * scale;
-                bool pin = IsPinned(cloth.Pinned, c, r, columns, rows);
-                vertices[(r * across) + c] = new SoftBodySharedSettings.Vertex(rest, Vector3.Zero, pin ? 0f : invMass);
-                if (pin)
-                {
-                    pinned.Add((uint)((r * across) + c));
-                }
-            }
-        }
-
-        return vertices;
-    }
-
     /// <summary>Adds the constraints that hold the sheet together, and sews the pinned points to the entity.</summary>
-    private static unsafe void Sew(IntPtr shared, List<uint> pinned)
+    private static unsafe void Sew(IntPtr shared, Fabric fabric, List<uint> pinned)
     {
-        // Stiff along the weave and across it, a little give when bending, and tethers so long sheets don't stretch.
         var attributes = new SoftBodies.VertexAttributes
         {
-            Compliance = 0f,
-            ShearCompliance = 0f,
-            BendCompliance = BendCompliance,
-            LraType = SoftBodies.GeodesicTethers,
-            LraMaxDistanceMultiplier = 1f,
+            Compliance = fabric.Compliance,
+            ShearCompliance = fabric.ShearCompliance,
+            BendCompliance = fabric.BendCompliance,
+            LraType = (int)fabric.Tethers,
+            LraMaxDistanceMultiplier = fabric.TetherSlack,
         };
-        SoftBodies.CreateConstraints(shared, &attributes, 1, SoftBodies.DihedralBend, MathF.PI * 8f / 180f);
+        SoftBodies.CreateConstraints(shared, &attributes, 1, (int)fabric.Bend, MathF.PI * 8f / 180f);
 
         // One joint, the entity, with the sheet's rest pose as its bind pose.
         var bind = new SoftBodies.InvBind { JointIndex = 0, Matrix = Matrix4x4.Identity };
@@ -216,34 +249,6 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         }
     }
 
-    private static bool IsPinned(ClothEdge pinned, int column, int row, int columns, int rows) =>
-        (pinned.HasFlag(ClothEdge.Top) && row == 0)
-        || (pinned.HasFlag(ClothEdge.Bottom) && row == rows)
-        || (pinned.HasFlag(ClothEdge.Left) && column == 0)
-        || (pinned.HasFlag(ClothEdge.Right) && column == columns);
-
-    /// <summary>Two triangles a cell, wound to face +Z.</summary>
-    private static SoftBodySharedSettings.Face[] Faces(int columns, int rows)
-    {
-        int across = columns + 1;
-        var faces = new SoftBodySharedSettings.Face[columns * rows * 2];
-        int f = 0;
-        for (int r = 0; r < rows; r++)
-        {
-            for (int c = 0; c < columns; c++)
-            {
-                uint topLeft = (uint)((r * across) + c);
-                uint topRight = topLeft + 1;
-                uint bottomLeft = topLeft + (uint)across;
-                uint bottomRight = bottomLeft + 1;
-                faces[f++] = new SoftBodySharedSettings.Face(topLeft, bottomLeft, topRight, 0);
-                faces[f++] = new SoftBodySharedSettings.Face(topRight, bottomLeft, bottomRight, 0);
-            }
-        }
-
-        return faces;
-    }
-
     /// <summary>
     /// Skins the pins to the entity <paramref name="blend"/> of the way from its last place to its new one. Jolt wants the
     /// joint in the body's own space, which moves as the body follows its vertices. Hold <see cref="JoltSystem.Shared"/>.
@@ -256,15 +261,6 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         Matrix4x4.Invert(centreOfMass, out var toBody);
         var joint = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position) * toBody;
         SoftBodies.SkinVertices(live.Motion, &centreOfMass, &joint, 1, hard ? (byte)1 : (byte)0, IntPtr.Zero);
-    }
-
-    private static unsafe void Read(LiveCloth live)
-    {
-        uint count = 0;
-        fixed (Vector3* points = live.Points)
-        {
-            SoftBodies.VertexPositions(live.Handle, points, (uint)live.Points.Length, &count);
-        }
     }
 
     private void Destroy(LiveCloth live) => system.BodyInterface.RemoveAndDestroyBody(in live.Body);
@@ -286,18 +282,39 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
             _live.Remove(entity);
         }
     }
+}
 
-    private sealed class LiveCloth
+/// <summary>One entity's sheet: its body, what it was built from and where its points are.</summary>
+internal sealed class LiveCloth(Cloth cloth, Fabric fabric, int points, SoftBodySharedSettings.Face[] faces)
+{
+    public Cloth Cloth { get; } = cloth;
+    public Fabric Fabric { get; } = fabric;
+    public SoftBodySharedSettings.Face[] Faces { get; } = faces;
+    public Vector3[] Points { get; } = new Vector3[points];
+    public Vector3[] Previous { get; } = new Vector3[points];
+    public bool[] Pinned { get; } = new bool[points];
+
+    // Scratch for the air's push, a velocity and a sum of pushes a point.
+    public Vector3[] Velocities { get; } = new Vector3[points];
+    public Vector3[] Pushes { get; } = new Vector3[points];
+    public byte[] Shares { get; } = new byte[points];
+
+    public Vector3 Scale;
+    public BodyID Body;
+    public IntPtr Handle;
+    public IntPtr Motion;
+    public Vector3 FromPosition;
+    public Vector3 ToPosition;
+    public Quaternion FromRotation;
+    public Quaternion ToRotation;
+
+    /// <summary>Reads where the sheet's points are now into <see cref="Points"/>.</summary>
+    public unsafe void Read()
     {
-        public Cloth Cloth;
-        public Vector3 Scale;
-        public BodyID Body;
-        public IntPtr Handle;
-        public IntPtr Motion;
-        public Vector3[] Points = [];
-        public Vector3 FromPosition;
-        public Vector3 ToPosition;
-        public Quaternion FromRotation;
-        public Quaternion ToRotation;
+        uint count = 0;
+        fixed (Vector3* points = Points)
+        {
+            SoftBodies.VertexPositions(Handle, points, (uint)Points.Length, &count);
+        }
     }
 }
