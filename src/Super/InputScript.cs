@@ -28,6 +28,19 @@ public sealed class InputScript
     /// </summary>
     public InputScript MoveMouse(object id) => Then((input, ui) => input.Mouse.Feed.MouseMoved(ui.ScreenMiddle(id)));
 
+    /// <summary>
+    /// Moves the cursor to where <paramref name="position"/> says, in screen pixels, asked when the step runs: for a
+    /// place only the game knows then, such as a spot in the world under the camera.
+    /// </summary>
+    public InputScript MoveMouse(Func<Vector2> position) => Then(input => input.Mouse.Feed.MouseMoved(position()));
+
+    /// <summary>
+    /// Moves the cursor to where <paramref name="position"/> says, in screen pixels, given the interface as last laid
+    /// out when the step runs: <c>ui => ui.ScreenMiddle(id)</c> is a view's middle, from which a script can aim near it
+    /// or plan a path to it.
+    /// </summary>
+    public InputScript MoveMouse(Func<UiTree, Vector2> position) => Then((input, ui) => input.Mouse.Feed.MouseMoved(position(ui)));
+
     /// <summary>Holds the button down until <see cref="Release(MouseButton)"/>.</summary>
     public InputScript Hold(MouseButton button) => Then(input => input.Mouse.Feed.MouseButtonDown(button));
 

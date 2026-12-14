@@ -250,7 +250,8 @@ public static class Game
         if (arguments.RecordPath is { } video)
         {
             int frames = (int)Math.Round(arguments.Seconds!.Value * arguments.FramesPerSecond);
-            int problems = window.Record(host, arguments.Ticks ?? 0, video, frames, arguments.FramesPerSecond);
+            var display = (GameDisplay)host.GetService(typeof(GameDisplay));
+            int problems = window.Record(host, display, new RecordRequest(arguments.Ticks ?? 0, video, frames, arguments.FramesPerSecond));
             Console.WriteLine(arguments.NoValidate ? $"{video}: {frames} frames, not validated" : $"{video}: {frames} frames, {problems} validation messages");
             Environment.ExitCode = problems == 0 ? 0 : 1;
             return true;

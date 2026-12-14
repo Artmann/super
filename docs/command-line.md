@@ -94,6 +94,7 @@ When a [test invariant](testing.md#invariants) fails, its message gives the opti
 ## Videos
 
 `--record` plays to `--ticks`, then saves `--seconds` of video.
+A game that calls `Display.Quit()` while recording ends the video there, so it can stop once what it shows is done; `--seconds` is then the longest it runs.
 It needs a GPU, and [ffmpeg](https://ffmpeg.org) on the PATH (`winget install Gyan.FFmpeg`, or on a Mac `brew install ffmpeg`).
 A video runs as fast as the machine can make it, and the same seed gives the same frames and the same sound.
 Unlike `--screenshot`, it doesn't wait for the light probes to settle.
@@ -125,6 +126,8 @@ public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string
 | --- | --- |
 | `MoveMouse(position)` | Moves the cursor, in screen pixels, whatever the [interface scale](interfaces.md#scale) |
 | `MoveMouse(id)` | Moves the cursor to the middle of the view given `.Id(id)` |
+| `MoveMouse(() => position)` | Moves the cursor to where the function says when the step plays, such as a spot in the world under the camera |
+| `MoveMouse(ui => position)` | The same, given the interface's last layout: `ui.ScreenMiddle(id)` is a view's middle in screen pixels |
 | `Click(position)` | Moves there and clicks the left button |
 | `Click(id)` | Clicks the middle of the view given `.Id(id)` |
 | `Hold(button)`, `Release(button)` | Presses or lets go of a mouse button |
@@ -210,6 +213,7 @@ Without a size, fullscreen keeps the size it has, so moving it to another monito
 On Windows, where the driver has `VK_EXT_full_screen_exclusive`, fullscreen also has the monitor to itself, so frames skip the desktop's compositor; borderless never does, so switching away from it is quick.
 Pass a `WindowSize` with windowed mode to pick a new size.
 Windowed mode has a title bar and frame, even when the game opened with `Borderless`; `Framed` says whether the window has them.
+`Quit()` ends live play after the frame in progress, as closing the window does; don't end the process from the game, which skips the engine's shutdown.
 The change applies between ticks.
 `Size` and `Monitor` report the window and monitor in the operating system's units, which can differ from pixels on high-DPI screens.
 
