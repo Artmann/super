@@ -110,7 +110,7 @@ public class BannersTests
     }
 
     [Fact]
-    public void The_banner_hangs_as_before_once_balls_hit_its_edges_in_still_air()
+    public void Balls_at_the_banner_s_edges_in_still_air_never_leave_it_passing_through_itself()
     {
         using var run = Start();
         run.Input.Press(Key.C);
@@ -139,19 +139,14 @@ public class BannersTests
 
         run.Ticks(1800);
 
-        // The loose cloth along the top between two rings can come to rest bulging back instead of forward, so only the
-        // points more than 0.25 m down count. Were a fold turned inside out, it would stay bunched up there.
-        var after = physics.Cloth.Points(banner).ToArray();
-        float furthest = 0f;
-        for (int point = 0; point < after.Length; point++)
-        {
-            if (before[point].Y < 2.74f)
-            {
-                furthest = MathF.Max(furthest, Vector3.Distance(after[point], before[point]));
-            }
-        }
+        // The gathered cloth can settle with a fold bulging back instead of forward, and which way differs between
+        // machines, so this counts where the cloth passes through itself rather than how far its points moved. A fold
+        // turned inside out stays pushed through.
+        var cloth = run.World.Get<Cloth>(banner);
+        int after = Crossings(physics.Cloth.Points(banner), cloth);
 
-        Assert.True(furthest < 0.05f, $"A point of the banner hangs {furthest} m from where it hung before the balls.");
+        Assert.Equal(0, Crossings(before, cloth));
+        Assert.True(after == 0, $"The banner passes through itself in {after} places once the balls have settled.");
     }
 
     [Fact]
