@@ -49,7 +49,8 @@ internal sealed class DrawBalls
     /// <summary>
     /// Measures a frame's draws. A draw's ball holds all its sway in <paramref name="wind"/>, and with
     /// <paramref name="fades"/> a draw fades out with its distance from the camera. A draw whose material
-    /// <paramref name="castsNoShadow"/> names is left out of <see cref="Casters"/>.
+    /// <paramref name="castsNoShadow"/> names, or that's only for pictures, is left out of <see cref="Casters"/>, and a
+    /// draw that's always drawn gets an endless ball.
     /// </summary>
     public void Measure(
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, WindReach wind = default, FadeRules? fades = null,
@@ -78,8 +79,11 @@ internal sealed class DrawBalls
             // The sway is in world metres, so it's added after the scale. Only the test for being seen counts it, so
             // the wind doesn't change which simpler version is picked.
             var ball = new Vector4(center, radius + wind.Pad(draw.Material));
-            _balls[i] = ball;
-            if (castsNoShadow is null || !castsNoShadow(draw.Material))
+
+            // A draw that's always drawn gets an endless ball, so every view sees it and none leaves it for being
+            // small, but the sun's shadows are still fitted to where it really is.
+            _balls[i] = (draw.Marks & DrawMarks.AlwaysDrawn) != 0 ? ball with { W = float.PositiveInfinity } : ball;
+            if ((draw.Marks & DrawMarks.PicturesOnly) == 0 && (castsNoShadow is null || !castsNoShadow(draw.Material)))
             {
                 _casters[casters++] = ball;
             }

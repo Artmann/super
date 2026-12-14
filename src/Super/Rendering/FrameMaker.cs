@@ -165,7 +165,7 @@ internal sealed class FrameMaker
         };
     }
 
-    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane, shader inputs and picture cameras.</summary>
+    /// <summary>What the frame draws besides its draws: the view's overlay, debug lines, grid overlays, particles, decals, fog volumes, grass, reflection plane, shader inputs, picture cameras and camera layers.</summary>
     private FrameExtras Extras(View view, RenderEffects off, Content content, int pictureCameras) => new()
     {
         Overlay = view.Effects.Ui is { } ui ? ui.Quads : [],
@@ -180,6 +180,7 @@ internal sealed class FrameMaker
         OverheadCapture = view.Surroundings.OverheadCaptureSettings,
         ShaderInputs = _shaderInputs.Resolve(view.Effects.ShaderInputs, _items, content),
         Pictures = _pictures.Resolve(view, _items, content, pictureCameras),
+        CameraLayers = view.Shot.Layers.Mask,
     };
 
     private void SetEnvironment(SkyBands bands) => _renderer.SetEnvironment(new EnvironmentDescription

@@ -56,7 +56,11 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         var sunShadows = parts.SceneLighting.SunShadows;
         var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, seen.SceneHeight);
         var camera = new DetailView(seen.ViewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
-            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
+        {
+            Layers = view.Extras.CameraLayers,
+            SmallestPixels = switches.SmallestPixels,
+        };
         _cameraView = camera;
         int cameraCount = _camera.Pick(camera, draws, _balls, bakes.Relight);
         int shadowCount = sunShadows.Select(view, draws, castsShadow ? _balls : null, settings.MeshDetailScale);
@@ -78,7 +82,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(projection, height);
         var view = new DetailView(mirror.ViewProjection, mirror.Eye, pixelsAtOneUnit, pixelsPerUnit,
-            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls) { SmallestPixels = switches.SmallestPixels };
         return DrawSelection.Select(view, draws, _balls, into);
     }
 
@@ -92,7 +96,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(camera.Projection, height);
         var view = new DetailView(camera.ViewProjection, camera.Eye, pixelsAtOneUnit, pixelsPerUnit,
-            switches.DetailError(CameraDetailError, settings.MeshDetailScale), far: true, cull: switches.Culls);
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), far: true, cull: switches.Culls) { SmallestPixels = switches.SmallestPixels };
         return Keep(into.AsSpan(0, DrawSelection.Select(view, draws, _balls, into)), MaterialFlags.OverheadSource);
     }
 
@@ -142,7 +146,11 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(camera.Projection, height);
         var view = new DetailView(camera.View * camera.Projection, camera.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
-            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls);
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
+        {
+            Layers = camera.Layers,
+            SmallestPixels = switches.SmallestPixels,
+        };
         return into.Pick(view, draws, _balls, bakes.Relight);
     }
 }

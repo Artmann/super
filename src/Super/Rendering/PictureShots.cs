@@ -46,6 +46,7 @@ internal sealed class PictureShots
             {
                 Off = Leaves(to),
                 Finish = finish,
+                Layers = shot.Layers.Mask,
             };
         }
 

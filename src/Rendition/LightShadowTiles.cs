@@ -53,7 +53,10 @@ internal sealed class LightShadowTiles(
 
             ref readonly var view = ref tiles[tile];
             var shadow = new DetailView(
-                view.Matrix, view.Eye, view.PixelsAtOneUnit, 0f, switches.DetailError(ShadowDetailError, meshDetailScale), far: true, cull: switches.Culls);
+                view.Matrix, view.Eye, view.PixelsAtOneUnit, 0f, switches.DetailError(ShadowDetailError, meshDetailScale), far: true, cull: switches.Culls)
+            {
+                SmallestPixels = switches.SmallestPixels,
+            };
             int count = ShadowCasters.Keep(
                 _draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))), casters.Materials,
                 MaterialFlags.NoLightShadows | MaterialFlags.NoShadows);

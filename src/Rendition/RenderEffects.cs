@@ -153,6 +153,13 @@ public enum RenderEffects : long
     Culling = 1 << 27,
 
     /// <summary>
+    /// Leaving out draws too small to see: those whose bounds cover fewer than <see cref="RenderSettings.SmallestPixels"/>
+    /// pixels across, in every view, and fewer than as many texels in a shadow map. Without it a speck of a far pebble
+    /// is still drawn, which only costs time. Draws marked <see cref="DrawMarks.AlwaysDrawn"/> are never left out.
+    /// </summary>
+    SizeCulling = 1L << 58,
+
+    /// <summary>
     /// Swapping in a model's simpler versions as it moves away, by <see cref="RenderSettings.MeshDetailScale"/>. Without it every
     /// model is drawn at full detail at any distance, which only costs time, so it's for checking what the simpler
     /// versions change.
@@ -334,7 +341,7 @@ public enum RenderEffects : long
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
         | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
-        | Culling | SimplerModels | DepthFirst | Subsurface | Particles | LocalLights | Haze | Underwater | Fades | FogVolumes
+        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
         | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows | DetailedOcclusion,
 }

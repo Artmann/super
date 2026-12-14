@@ -58,7 +58,7 @@ public sealed class GraphicsScreen
     public float RenderScale
     {
         get;
-        set => field = RenderSettings.CheckRenderScale(value);
+        set => field = SceneScale.Check(value);
     } = 1f;
 
     /// <summary>

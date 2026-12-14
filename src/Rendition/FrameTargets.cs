@@ -173,7 +173,7 @@ internal sealed class FrameTargets
     /// <summary>The scene's size for a window this size, at the render scale.</summary>
     private static GpuExtent SceneExtent(SceneStores stores, GpuExtent window)
     {
-        var (width, height) = RenderSettings.SceneSize((int)window.Width, (int)window.Height, stores.Settings.RenderScale, stores.MaxImageSize);
+        var (width, height) = SceneScale.Size((int)window.Width, (int)window.Height, stores.Settings.RenderScale, stores.MaxImageSize);
         return new GpuExtent((uint)width, (uint)height);
     }
 }

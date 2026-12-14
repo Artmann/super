@@ -59,10 +59,11 @@ See [Audio](audio.md).
 | `view.Model(key, model, transform, new ModelOptions { Static = true })` | A model that never moves, whose lighting can be baked. See [Static draws](#static-draws) |
 | `view.Model(key, model, transform, new ModelOptions { Fade = new DistanceFade(50, 60) })` | A model that fades out between 50 and 60 metres from the camera, such as grass. See [Fading with distance](rendering.md#fading-with-distance) |
 | `view.Model(key, model, transform, new ModelOptions { Opacity = 0.4f })` | A model that shows 40% of its pixels, dithered, wherever it is. See [Fading with distance](rendering.md#fading-with-distance) |
+| `view.Model(key, model, transform, new ModelOptions { Layers = Layers.Of(Layer.Minimap) })` | A model only cameras on one of its layers draw. `StudioSubject` draws it only in pictures, and `AlwaysDrawn` never culls it. See [What each camera draws](cameras.md#what-each-camera-draws) |
 | `view.Model(key, model, transform, new Ghost(color, opacity))` | A model in one colour that glows a little, as a [preview of where something will go](rendering.md#ghosts) |
 | `view.TransformOf(entity)` | Where an entity is drawn this frame, so something drawn by hand can sit on it |
 
-`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, and `Grass`, which grows [grass](rendering.md#grass) over it.
+`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, `Opacity`, `Layers`, `AlwaysDrawn`, `StudioSubject`, and `Grass`, which grows [grass](rendering.md#grass) over it.
 Leave out what you don't need.
 
 Lights, the sky, water, wind, fog volumes, decals and the rest of the scene are usually components in the [world](ecs.md#drawing-entities), such as `world.Spawn(new Wind(direction, 0.35f))`.

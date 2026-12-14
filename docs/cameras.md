@@ -412,6 +412,49 @@ Not yet:
 - Making a picture waits for the GPU, so make them while loading. Each has its own full set of targets and pipelines.
 - The trace debug view draws no pictures.
 
+## What each camera draws
+
+Every camera draws every model it can see, unless you tell it otherwise.
+Layers split the world between cameras, such as a minimap camera that draws markers the player's camera leaves out.
+Name your layers with an enum, each value from 0 to 31, and put an entity on some with `Layers`:
+
+```csharp
+enum Layer { World = 0, Minimap = 1, FirstPerson = 2 }
+
+world.Spawn(Transform.At(outpost), new Model(marker), Layers.Of(Layer.Minimap));
+world.Spawn(new Camera(new Vector3(0, 80, 0), Vector3.Zero) { Layers = Layers.Of(Layer.Minimap) }, new DrawsTo(map));
+world.Spawn(new Camera(eye, target) { Layers = Layers.Of(Layer.World, Layer.FirstPerson) });
+```
+
+A camera draws a model when they share a layer, or when either has none, so a model with no `Layers` shows in every camera and a camera with none draws everything.
+`ModelOptions.Layers` does the same for a model drawn with `view.Model`, and a camera helper such as `FollowCamera` hands its `Layers` to every camera it makes.
+Layers decide what a camera draws, not what lights the scene: a model a camera leaves out still casts its shadow and shows in reflections there.
+
+A model only for pictures, such as the hero's face in a portrait or an item turning in the inventory, gets a `StudioSubject`:
+
+```csharp
+world.Spawn(Transform.At(new Vector3(0, -500, 0)), new Model(sword), new StudioSubject());
+world.Spawn(new Camera(new Vector3(0, -499.5f, 1.5f), new Vector3(0, -500, 0)), new DrawsTo(slot) { OnDemand = true });
+```
+
+The window never draws it, it casts no shadow, and it stays out of bakes and light probes, so set it far from the level and give it light of its own.
+Every picture camera that can see it draws it, so keep studio subjects apart, or put each on a layer of its own.
+
+`AlwaysDrawn` keeps a model drawn by every camera wherever it is and however small, for something culling must never drop, such as a model whose shader moves it far from its bounds.
+It costs a draw in every view each frame, so keep it for the few things that need it.
+`ModelOptions.AlwaysDrawn` and `ModelOptions.StudioSubject` do the same for `view.Model`.
+`Hidden` still hides an entity from every camera.
+
+Cameras also leave out models too small to see, those that would cover less than a pixel across.
+The [graphics settings](rendering.md) `Drawing.SmallestPixels` and `Drawing.SizeCulling` change that.
+
+Not yet:
+
+- A camera can't tell you whether it drew an entity last frame. Use `world.InView` and a physics ray.
+- A [ghost](ecs.md) is on no layer, so every camera draws it.
+- A [cutscene](cutscenes.md) shot has no layers, so it draws everything.
+- A studio subject has no light of its own yet: it's lit by the scene's sun, sky and lamps where it stands.
+
 ## Limits
 
 - A camera can't roll.

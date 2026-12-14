@@ -16,6 +16,9 @@ public sealed class RenderSettings
     /// <summary>The largest <see cref="MeshDetailScale"/>: models keep their finer versions to twice the distance.</summary>
     public const float MaxMeshDetail = 2f;
 
+    /// <summary>The largest <see cref="SmallestPixels"/>.</summary>
+    public const float MaxSmallestPixels = 16f;
+
     /// <summary>The smallest <see cref="RenderScale"/>: a quarter of the window's pixels.</summary>
     public const float MinRenderScale = 0.5f;
 
@@ -32,7 +35,7 @@ public sealed class RenderSettings
     {
         Vsync = !options.DisableVsync;
         SwapchainChanged = false;
-        RenderScale = CheckRenderScale(options.RenderScale);
+        RenderScale = SceneScale.Check(options.RenderScale);
         ShadowResolution = ShadowPass.CheckResolution(options.ShadowResolution);
 
         // The targets start at the scene's size; the first frame makes FSR's, when it's used, as it learns whether
@@ -140,6 +143,20 @@ public sealed class RenderSettings
     } = 1f;
 
     /// <summary>
+    /// The fewest pixels across a draw's bounds must cover for a view to draw it, from 0 to 16; 1 unless set. In a
+    /// shadow map it's texels. 0 leaves nothing out for being small, as <see cref="RenderEffects.SizeCulling"/> off does.
+    /// Draws marked <see cref="DrawMarks.AlwaysDrawn"/> are never left out. Takes effect on the next frame.
+    /// </summary>
+    public float SmallestPixels
+    {
+        get;
+        set => field = value is >= 0f and <= MaxSmallestPixels
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value,
+                string.Create(CultureInfo.InvariantCulture, $"The smallest pixels can be from 0 to {MaxSmallestPixels}."));
+    } = 1f;
+
+    /// <summary>
     /// How far grass grows from the camera, from 0.25 to 2. At 1 its densest blades reach 16 metres and its last,
     /// sparsest ones 120. Every ring's distance scales with it, so the ground it covers, and the blades, go as its
     /// square: 0.5 draws about a quarter as many. Takes effect on the next frame.
@@ -162,7 +179,7 @@ public sealed class RenderSettings
     public float RenderScale
     {
         get;
-        set => field = CheckRenderScale(value);
+        set => field = SceneScale.Check(value);
     } = 1f;
 
     /// <summary>
@@ -229,39 +246,4 @@ public sealed class RenderSettings
 
     /// <summary>Times the render passes. Off by default, because reading the times costs a little.</summary>
     public bool MeasureGpu { get; set; }
-
-    /// <summary>Returns <paramref name="value"/> if it's a <see cref="RenderScale"/> from 0.5 to 2, and throws if not.</summary>
-    public static float CheckRenderScale(float value) => value is >= MinRenderScale and <= MaxRenderScale
-        ? value
-        : throw new ArgumentOutOfRangeException(nameof(value), string.Create(
-            CultureInfo.InvariantCulture, $"RenderScale must be from {MinRenderScale} to {MaxRenderScale}, not {value}."));
-
-    /// <summary>
-    /// How many pixels across and down the scene is drawn for a window this size at this
-    /// <see cref="RenderScale"/>. At 1 it's the window's size. Otherwise each side is rounded to
-    /// the nearest even number, so at 0.5 each scene pixel covers exactly two by two window pixels.
-    /// A side longer than <paramref name="maxSize"/>, the largest image the device can make, shrinks
-    /// the whole scene to fit, keeping its shape.
-    /// </summary>
-    public static (int Width, int Height) SceneSize(int width, int height, float scale, int maxSize = int.MaxValue)
-    {
-        if (scale != 1f)
-        {
-            width = Even(width * (double)scale);
-            height = Even(height * (double)scale);
-        }
-
-        int longest = Math.Max(width, height);
-        if (longest <= maxSize)
-        {
-            return (width, height);
-        }
-
-        // Whole numbers, so the longest side lands on the limit exactly.
-        return (EvenBelow((long)width * maxSize / longest), EvenBelow((long)height * maxSize / longest));
-
-        static int Even(double size) => Math.Max((int)Math.Round(size / 2d) * 2, 2);
-
-        static int EvenBelow(long size) => (int)Math.Max(size / 2 * 2, 2);
-    }
 }

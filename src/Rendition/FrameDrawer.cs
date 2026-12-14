@@ -15,6 +15,7 @@ internal sealed class FrameDrawer
     private readonly FrameDrawPicker _picker;
     private readonly FrameRecorder _recorder;
     private readonly FramePresenter _presenter;
+    private readonly StudioSplit _studio = new();
 
     // The view's lights with the sun coloured by the physical sky's air; see SkyModel.Tinted.
     private DirectionalLight[] _tintedLights = [];
@@ -44,9 +45,15 @@ internal sealed class FrameDrawer
             () => vulkan.Gpu.Bridge.HandleOf(stores.Frames[FrameUniformWriter.LastSlot].Group), _parts.FrameTargets.WriteDescriptors);
     }
 
-    /// <summary>Draws the frame, with the sun coloured by the physical sky's air.</summary>
-    public void Render(in FrameView view, ReadOnlySpan<DrawItem> draws) =>
-        RenderTinted(SkyModel.Tinted(view, ref _tintedLights), draws);
+    /// <summary>
+    /// Draws the frame, with the sun coloured by the physical sky's air. Draws only for pictures are left out of
+    /// everything but the picture cameras.
+    /// </summary>
+    public void Render(in FrameView view, ReadOnlySpan<DrawItem> draws)
+    {
+        var all = _studio.Split(draws, out int sceneCount);
+        RenderTinted(SkyModel.Tinted(view, ref _tintedLights), new FrameDrawList(all, sceneCount));
+    }
 
     /// <summary>Asks for the next frame drawn to be read back. See <see cref="Renderer.RequestCapture"/>.</summary>
     public FrameCapture RequestCapture() => _parts.FrameTargets.Surface.RequestCapture();
@@ -88,8 +95,9 @@ internal sealed class FrameDrawer
         return capture.Pixels;
     }
 
-    private void RenderTinted(in FrameView view, ReadOnlySpan<DrawItem> draws)
+    private void RenderTinted(in FrameView view, FrameDrawList list)
     {
+        var draws = list.Scene;
         if (view.Width <= 0 || view.Height <= 0)
         {
             return; // Minimized: there is nothing to present to.
@@ -103,7 +111,7 @@ internal sealed class FrameDrawer
         targets.Main.KeepDisplaySource(antiAliased);
 
         CheckDraws(view, draws);
-        if (!_drawingWithoutBakedLights && DrewWithoutBakedLights(view, draws))
+        if (!_drawingWithoutBakedLights && DrewWithoutBakedLights(view, list))
         {
             return;
         }
@@ -120,7 +128,7 @@ internal sealed class FrameDrawer
         }
 
         bool timed = _presenter.Reset();
-        int cameraCount = WriteFrameData(ref frame, targets.Main, view, draws);
+        int cameraCount = WriteFrameData(ref frame, targets.Main, view, list);
         _recorder.Record(frame, (targets.Main, image), view, new FrameDraws(_picker.CameraDraws(cameraCount), draws), timed);
         _presenter.Submit();
         _presenter.Present(view);
@@ -136,7 +144,7 @@ internal sealed class FrameDrawer
         var (stores, targets) = (_parts.SceneStores, _parts.FrameTargets);
         var settings = stores.Settings;
         var scene = targets.Main.GBuffer.Extent;
-        stores.Switches.Take(view, viewOff, stores.Resources.Materials);
+        stores.Switches.Take(view, viewOff, stores.Resources.Materials, settings.SmallestPixels);
         if (_parts.SceneLighting.FogStage.KeepTargets(view, scene, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices)))
         {
             targets.WriteDescriptors();
@@ -181,8 +189,9 @@ internal sealed class FrameDrawer
     /// Takes the finished bakes, works out the frame's baked areas and moves the background bake on. True when a fresh
     /// bake has taken some lights over, and the frame has been drawn again without them, its sun tinted already.
     /// </summary>
-    private bool DrewWithoutBakedLights(in FrameView view, ReadOnlySpan<DrawItem> draws)
+    private bool DrewWithoutBakedLights(in FrameView view, FrameDrawList list)
     {
+        var draws = list.Scene;
         // Before the bakes are resolved, so a file Done saves can be fresh this very frame.
         _baking.Background?.TakeFinished();
 
@@ -201,7 +210,7 @@ internal sealed class FrameDrawer
         _drawingWithoutBakedLights = true;
         try
         {
-            RenderTinted(withoutBakedLights, draws);
+            RenderTinted(withoutBakedLights, list);
         }
         finally
         {
@@ -215,8 +224,9 @@ internal sealed class FrameDrawer
     /// Works out the camera, plans the probes, writes the frame's uniforms, bones and chunks, and picks what each view draws. Returns how
     /// many draws the camera has, at the head of <see cref="FrameDrawPicker.CameraDraws"/>.
     /// </summary>
-    private int WriteFrameData(ref FrameSlot frame, ViewState target, in FrameView view, ReadOnlySpan<DrawItem> draws)
+    private int WriteFrameData(ref FrameSlot frame, ViewState target, in FrameView view, FrameDrawList list)
     {
+        var draws = list.Scene;
         var (stores, lights) = (_parts.SceneStores, _parts.SceneLighting);
         var camera = target.Cameras.Of(view, !stores.Switches.Off.HasFlag(RenderEffects.AntiAliasing));
         _parts.FrameStages.FinishStage.SetDepthShift(camera.Shift);
@@ -225,11 +235,11 @@ internal sealed class FrameDrawer
         int probeInstances = lights.PlanProbes(view, draws, frameNumber) + lights.FrameReflectionCapture.Plan(view, draws, frameNumber);
         lights.Planar.Plan(view);
 
-        bool castsShadow = FrameUniformWriter.Write(frame, target, view, camera, _picker.Casters(draws));
+        bool castsShadow = FrameUniformWriter.Write(frame, target, view, camera, _picker.Casters(list.All));
         int mirrorCount = lights.Planar.Select(_picker, view, draws);
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
-        int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, draws);
+        int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, list.All);
         FrameSlots.WriteBones(frame, view.Bones);
         target.Cameras.Advance(frame, view, draws, camera);
         target.Stages.HeldPicture.Take(view.Picture.Transition);

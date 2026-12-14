@@ -239,6 +239,9 @@ var bell = world.Spawn(
 | `Burst` | Plays a particle effect once at the entity, then destroys the entity. See [Particles that play once](views.md#particles-that-play-once) |
 | `Ghost` | Draws the entity's model as a see-through ghost, such as a building's placement preview |
 | `Hidden` | Leaves the entity and everything parented under it out of the picture and the sound: no models, lights or sounds. Remove it to show them again |
+| `Layers` | Puts the entity's model on layers, so only cameras on one of them draw it. See [What each camera draws](cameras.md#what-each-camera-draws) |
+| `StudioSubject` | Draws the entity's model only in [pictures](cameras.md#picture-cameras), such as a portrait, never in the window |
+| `AlwaysDrawn` | Keeps the entity's model drawn by every camera, wherever it is and however small |
 
 Every entity with a `Transform` is drawn moving smoothly between ticks, so you don't keep a previous position yourself.
 The world takes a copy before each `Update`, and blends from it when drawing.

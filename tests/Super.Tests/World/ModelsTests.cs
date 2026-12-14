@@ -66,6 +66,26 @@ public class ModelsTests
     }
 
     [Fact]
+    public void A_models_layers_and_marks_go_with_its_draw()
+    {
+        var plain = Spawn(Transform.Identity);
+        var marked = Spawn(Transform.At(new Vector3(1f, 0f, 0f)));
+        _world.Add(marked, new Layers(0b100));
+        _world.Add(marked, new AlwaysDrawn());
+        _world.Add(marked, new StudioSubject());
+
+        var drawn = Draw(0f).ToArray();
+
+        Assert.Equal(2, drawn.Length);
+        var first = drawn.Single(draw => draw.Key == plain.Id);
+        var second = drawn.Single(draw => draw.Key == marked.Id);
+        Assert.Equal(0u, first.Layers.Mask);
+        Assert.Equal(DrawMarks.None, first.Marks);
+        Assert.Equal(0b100u, second.Layers.Mask);
+        Assert.Equal(DrawMarks.AlwaysDrawn | DrawMarks.PicturesOnly, second.Marks);
+    }
+
+    [Fact]
     public void A_world_with_no_transforms_draws_nothing()
     {
         _world.Create();

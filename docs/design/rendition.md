@@ -56,6 +56,11 @@ On the engine's side `PictureShots` turns `DrawsTo.Quality` into the camera's `O
 `PictureTurns` chooses which cameras draw each frame: it remembers, by picture, the frame each was drawn in and the asks (`world.Redraw`) that met, so a camera drawn `Every` few frames or `OnDemand` is left out of the frame's list until its turn, and the renderer keeps its output as it was.
 A camera's first turn is backdated by its entity id, so cameras made together draw on different frames.
 Past `Drawing.PictureCameras` it sorts the due ones by how long they waited.
+A draw's `Layers` and a camera's (`FrameExtras.CameraLayers`, `PictureCamera.Layers`) go into each `DetailView`, and `DetailView.Draws` passes a draw when either is 0 or they share a bit, after `CanSee` and before the levels.
+The sun's, the lamps' and the mirror's views have no layers, so layers never change shadows or reflections.
+A draw marked `DrawMarks.PicturesOnly` (a `StudioSubject` entity) is moved behind the rest by `StudioSplit`, which keeps the order and returns the list untouched when none is marked, and `FrameDrawList` hands out the whole list and the scene's part before it.
+Only the picture cameras pick from the whole list, and `DrawBalls` measures it whole but leaves the studio draws out of the casters, so they cast no shadow and the window, the bakes, the probes and the relight never see them.
+A draw marked `AlwaysDrawn` gets an endless ball, so every view keeps it, but its caster ball is its real one, so the sun's cascades are fitted as before.
 The stages mark the window's timed passes, so `GpuTimer` is paused while pictures record and reports them as one pass, "Picture cameras".
 `DestroyTexture` frees a picture's state with its texture, after a device wait.
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
@@ -118,7 +123,7 @@ LinePass      6 x lines        -> debug lines over the swapchain, faint where th
 ```
 
 Everything before `FinishPass` draws at the scene size, and the finish pass, the overlay and
-the capture draw at the window size. `RenderSettings.SceneSize` gives the scene size from the
+the capture draw at the window size. `SceneScale.Size` gives the scene size from the
 window and `RenderScale` (0.5 to 2). At 1 it is the window size exactly, odd sizes included.
 At any other scale
 both sides are rounded to the nearest even number, at least 2, so half a scene pixel never
@@ -143,7 +148,7 @@ bilinear tap. That keeps edges sharp when the scene is stretched up from 0.5. Wh
 shrunk from 2, each window pixel's centre falls between four scene pixels, and the filter
 comes out close to an average of those two by two, a little sharpened by its negative lobes.
 A wider filter would average more of the 2x scene, but two by two is enough to smooth the
-edges. If a scene side would be longer than the device's `maxImageDimension2D`, `SceneSize`
+edges. If a scene side would be longer than the device's `maxImageDimension2D`, `SceneScale.Size`
 shrinks both sides by the same factor so the longest side fits, rounded down to even
 numbers. `--screenshot` copies the swapchain, so it is always the window size.
 
@@ -698,6 +703,9 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
 - `Culling` (bit 27) makes `DetailView.CanSee` true for every ball, for the camera, the
   cascades and the light tiles alike. `SimplerModels` (bit 28) hands `DetailView` a `MaxError`
   of 0, which no simpler level meets, since every level's error is above 0.
+- Size culling (`SizeCulling`, bit 58) leaves out a bounded draw whose ball is narrower on screen than `RenderSettings.SmallestPixels`, measured as `2 * radius * (PixelsPerUnit + PixelsAtOneUnit / distance)` from the ball's nearest point, as the levels measure size.
+  `FrameSwitches.SmallestPixels` is 0 with the switch or `Culling` off, and every `DetailView` (camera, mirror, overhead, cascades, light tiles and pictures) takes it. A cascade or light tile measures in its own texels, so a caster leaves its shadow map when it would cover less than that there, whatever it covers on screen.
+  An endless ball, an unbounded draw or an `AlwaysDrawn` one, is never too small.
 - `DepthFirst` (bit 29) keeps the camera's `DetailView` from `GBufferPass.Record`, so
   `SceneDraws.Record` runs its shading round alone.
 
