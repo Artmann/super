@@ -526,7 +526,7 @@ Only its points collide, each as a ball as wide as the fabric's `Thickness`, so 
 To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
 
 The [Banners](../examples/Banners) example shows three ways to hang cloth in a closed, light grey room in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
-W calms the wind.
+Two sliders set the wind's strength and direction, and W calms it.
 
 Cloth is new, and still lacks:
 
