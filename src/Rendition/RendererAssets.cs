@@ -149,8 +149,14 @@ public sealed class RendererAssets
     /// <c>shaders</c> folder next to the program. <see cref="ReloadShaders"/> then reads it again when it changes.
     /// </param>
     /// <param name="vertex">A vertex part that moves the shader's vertices, for an opaque shader, or null for none.</param>
-    public SurfaceShaderHandle CreateSurfaceShader(byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null) =>
-        _materials.CreateShader(spirv, name, vertex);
+    /// <param name="mirror">
+    /// The same shader built with <c>SURFACE_MIRROR</c>, which the planar reflection draws its surfaces with, for an
+    /// opaque shader without a vertex part, or null to draw them there as any material is. See "In the planar
+    /// reflection" in docs/rendering.md.
+    /// </param>
+    public SurfaceShaderHandle CreateSurfaceShader(
+        byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null, byte[]? mirror = null) =>
+        _materials.CreateShader(spirv, name, vertex, mirror);
 
     /// <summary>
     /// Builds every pipeline that uses one of these shaders again, from the compiled files in the <c>shaders</c>

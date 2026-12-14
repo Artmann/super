@@ -972,6 +972,7 @@ It costs about as much as drawing the scene again at half size.
 Custom transparent shaders can also read a planar capture.
 Call `view.Surroundings.CaptureReflectionSources(height, textureHeight, refreshInterval)` in the frames that need it.
 This replaces the standard planar pass with a capture of opaque materials marked `SurfaceFeatures.ReflectionSource`.
+A marked surface with a shader of its own needs [a build of it for the mirror](#in-the-planar-reflection) to show there as it does on screen.
 The capture is `textureHeight` pixels high, keeps the viewport's aspect ratio, and is read nearest at one mip level.
 It refreshes whenever the mirrored view moves, and every `refreshInterval` frames while it is still.
 A refresh with no marked surface in view draws nothing, so a capture with nothing to reflect costs next to nothing.
@@ -3067,6 +3068,35 @@ void main() {
 Every mesh drawn with such a shader needs channels, or uploading it throws; other shaders ignore them.
 `Shapes.Flat`, `Shapes.Bend` and `WithLightmapUvs` keep them, and they count towards a static mesh's bake id.
 Cooked models have no channels.
+
+### In the planar reflection
+
+The [planar reflection](#planar-reflections) draws every material with the same plain shader, which reads only the material's own textures and colours.
+A surface whose shader works out its look itself, such as a sprite that reads an atlas, needs its own code there.
+List the shader as a `SurfaceMirror` in the game's project:
+
+```xml
+<ItemGroup>
+  <SurfaceMirror Include="Shaders\sprite.frag" />
+</ItemGroup>
+```
+
+The build compiles it a second time with `SURFACE_MIRROR` defined, and the mirror draws the shader's surfaces with that build.
+There `writeSurface` lights the surface as the mirror lights the rest, with the draw's tint, its glow, `lightSurfaceBy` and `lightSurfaceAt`, and writes the lit colour.
+Leave out with `#ifdef SURFACE_MIRROR` what only the camera's own picture needs, such as a `gl_FragDepth` worked out with `frame.viewProjection`: the mirror's camera is another.
+
+```glsl
+#ifndef SURFACE_MIRROR
+    gl_FragDepth = depthAlongTheCamera();
+#endif
+```
+
+What it can't do yet:
+
+- `takeDaylight`'s share dims only the soft light there, and its shadows and `takeSunlight` are left out.
+- A shader with a [vertex part](#moving-vertices) can't have one.
+- Transparent shaders can't have one.
+- The browser draws the shader's surfaces with the plain shader.
 
 ### Values shared by the frame
 

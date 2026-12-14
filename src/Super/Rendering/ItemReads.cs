@@ -14,7 +14,10 @@ internal static class ItemReads
     public static object Prepare(object item, IContentFiles files) => item switch
     {
         string name => PrepareModel(name, files),
-        ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name), LoadVertexPart(shader.Name)),
+        ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name), LoadVertexPart(shader.Name))
+        {
+            Mirror = LoadMirrorPart(shader.Name),
+        },
         GameImage image => LoadImage(image),
         GeneratedMesh mesh => PrepareMesh(mesh),
         DynamicMesh mesh => mesh, // Nothing to read: its triangles come with its writes.
@@ -202,6 +205,19 @@ internal static class ItemReads
     }
 
     /// <summary>
+    /// Reads the mirror part of the surface shader <paramref name="name"/>, built from <c>Shaders/name.frag</c> when the
+    /// game lists it as a <c>SurfaceMirror</c>, or null when it has none. The browser has none: it isn't built there.
+    /// </summary>
+    internal static byte[]? LoadMirrorPart(string name) => LoadMirrorPart(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+
+    /// <summary>The same, from <paramref name="folder"/>'s <c>shaders</c>.</summary>
+    internal static byte[]? LoadMirrorPart(string name, string folder, bool web)
+    {
+        string path = Path.Combine(folder, "shaders", name + ".mirror.frag.spv");
+        return web || !File.Exists(path) ? null : File.ReadAllBytes(path);
+    }
+
+    /// <summary>
     /// The SHA-256, as lowercase hex, of a surface shader's desktop SPIR-V, for the bake ids of the draws that use it.
     /// </summary>
     internal static string ShaderHash(string name) => ShaderHash(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
@@ -256,7 +272,11 @@ internal sealed record PreparedMesh(GeneratedMesh Mesh, TextureData? OwnedTextur
 internal sealed record PreparedPicture(int Width, int Height);
 
 /// <summary>A surface shader's compiled code, and its name so live shader reload can read the file again.</summary>
-internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCode? Vertex = null);
+internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCode? Vertex = null)
+{
+    /// <summary>The shader built for the planar reflection, or null when the game didn't list it as a SurfaceMirror.</summary>
+    public byte[]? Mirror { get; init; }
+}
 
 /// <summary>A model whose materials name surface shaders, with the shaders and textures they read.</summary>
 internal sealed record PreparedModel(ModelData Model, Dictionary<string, byte[]> Shaders, Dictionary<string, TextureData> Textures)

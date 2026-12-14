@@ -415,6 +415,14 @@ A vertex part that defines `SURFACE_VERTEX_UVS` also defines `vertexUvs`, which 
 A glass shader's vertex part goes to `TransparentPass.AddShader`, which builds its pipeline with it in place of `gbuffer.vert`.
 Its handle doesn't say it moves (`SurfaceShaderHandle.MovesVertices`), so the shadow pass, which numbers only the solid shaders, draws its caster unmoved.
 
+A shader the game lists as a `SurfaceMirror` is built once more with `SURFACE_MIRROR`, as `name.mirror.frag`, and `ItemReads.LoadMirrorPart` reads it beside the shader.
+Under the define `surface.glsl` writes two outputs, the colour lit by `mirror_light.glsl` and the height over the plane, as `mirror.frag` does, and keeps the G-buffer's outputs as plain variables, so a shader that writes them still builds.
+`MirrorPipeline` numbers its pipelines as the G-buffer numbers shaders, repeating `mirror.frag`'s for shaders without a mirror part, so a material picks its own through `SceneDraws.Record`.
+A mirror part draws with `mirror_surface.vert`, `gbuffer_vertex.glsl` with `SURFACE_MIRROR`, which places it with `frame.mirrorViewProjection` and hands the surface shader every input the G-buffer's vertex shader does.
+`MaterialAssets.CreateShader` makes the mirror's pipelines before the G-buffer's and adds them after, as it does the shadow casters', so a part that can't be built grows no list.
+Live shader reload builds the part again with its shader: the fifth line of the `.sources` file names the mirrored shaders.
+A shader with a vertex part can't have one, since its vertex code places it with the camera's own view-projection.
+
 `shaderFrameData` reads binding 16 of the frame group, one buffer of `FrameShaderInputs.MaxDataBytes` that `FrameSlots` owns and every slot's group binds.
 A frame that gives data (`FrameShaderInputs.Data`) copies the game's storage buffer into it after the game's dispatches, so no group is made again when the game's buffer changes.
 One buffer serves every slot because only the GPU writes it, in the order the frames are recorded.

@@ -608,6 +608,7 @@ The picture, `MirrorTargets`, is half the scene's size each way, in two layers o
 `MirrorPipeline` draws into it through `SceneDraws.Record`.
 `mirror.vert` places the camera's own draws, with their skinning, swimming and wind.
 `mirror.frag` lights them as a reflection probe's capture does: `probe_light.glsl` for the suns, through the frame's own cascades in one comparison, and the local lights, then `soft_light.glsl`.
+That lighting is `mirror_light.glsl`, which a surface shader's mirror part shares; see "Custom shaders" in [surfaces.md](surfaces.md).
 The light leaves each point towards the mirrored eye, which is where the real camera sees it from through the plane.
 Layer 0 takes the colour with a coverage of 1, and layer 1 how high the surface stands over the plane; both are cleared to 0.
 `MipDraws`, which the glass pass's copy of the picture shares, then halves both layers down the chain, so each mip holds the coverage-weighted average of what was drawn.

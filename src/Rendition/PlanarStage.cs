@@ -17,7 +17,8 @@ internal sealed class PlanarStage : IDisposable
     private readonly GpuDevice _device;
     private readonly FrameSwitches _switches;
     private readonly (List<Mesh?> Meshes, List<PartDetail> Details) _scene;
-    private readonly MirrorPipeline _pipeline;
+    /// <summary>How the mirror draws, with a pipeline for each surface shader; see <see cref="MirrorPipeline.Make"/>.</summary>
+    public MirrorPipeline Pipeline { get; }
     private MirrorTargets _targets;
     private bool _sourceTargets;
     private (MirrorView View, ReflectionPlane Plane, int Frames)? _lastCapture;
@@ -35,7 +36,7 @@ internal sealed class PlanarStage : IDisposable
         _device = device;
         _switches = switches;
         _scene = scene;
-        _pipeline = new MirrorPipeline(device, kit, resources);
+        Pipeline = new MirrorPipeline(device, kit, resources);
         _targets = new MirrorTargets(device, new GpuExtent(1, 1));
     }
 
@@ -172,7 +173,7 @@ internal sealed class PlanarStage : IDisposable
     /// Points the mirror at the light probes' atlases and the environment's irradiance, for the soft light, and at the
     /// sun's cascades. Call again, while the GPU is idle, whenever any is made anew.
     /// </summary>
-    public void WriteSet(in LitCaptureTextures textures) => _pipeline.WriteSet(textures);
+    public void WriteSet(in LitCaptureTextures textures) => Pipeline.WriteSet(textures);
 
     /// <summary>
     /// Draws the mirror picture and halves it into its mips, when the frame has a mirror, and leaves the picture ready
@@ -187,14 +188,14 @@ internal sealed class PlanarStage : IDisposable
         }
 
         _targets.Empty = _drawn == 0;
-        _pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets,
+        Pipeline.Draw(list, frameSet, new SceneGeometry(_draws.AsSpan(0, _drawn), _scene.Meshes, _scene.Details, instances), _targets,
             _mirror.Value.Plane.Region);
         _targets.Finish(list);
     }
 
     public void Dispose()
     {
-        _pipeline.Dispose();
+        Pipeline.Dispose();
         _targets.Dispose();
     }
 }

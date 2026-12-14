@@ -11,7 +11,7 @@ namespace Rendition;
 internal sealed class MaterialAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
-    (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute, ShadowPass Shadows) shaders,
+    (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute, ShadowPass Shadows, PlanarStage Planar) shaders,
     TextureAssets textures)
 {
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
@@ -73,7 +73,7 @@ internal sealed class MaterialAssets(
     }
 
     /// <summary>See <see cref="RendererAssets.CreateSurfaceShader"/>.</summary>
-    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceVertexCode? vertex = null)
+    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceVertexCode? vertex = null, byte[]? mirror = null)
     {
         const uint spirvMagic = 0x07230203;
         if (spirv.Length < 20 || spirv.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(spirv, 0) != spirvMagic)
@@ -83,14 +83,21 @@ internal sealed class MaterialAssets(
 
         if (name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal))
         {
+            if (mirror is not null)
+            {
+                throw new ArgumentException("A transparent surface shader can't have a mirror part.", nameof(mirror));
+            }
+
             return shaders.Glass.AddShader(spirv, name, vertex);
         }
 
-        // The shadow maps number their shaders as the G-buffer does, so theirs are made first and added last: code that
-        // can't be built throws before either list has grown.
+        // The shadow maps and the planar reflection number their shaders as the G-buffer does, so theirs are made first
+        // and added last: code that can't be built throws before any list has grown.
         var casters = shaders.Shadows.Casters.Make(vertex?.Shadow, name);
+        var mirrored = shaders.Planar.Pipeline.Make(mirror, SurfaceMirrorNames.For(name), vertex is not null);
         var made = shaders.Opaque.AddShader(spirv, name, vertex);
         shaders.Shadows.Casters.Add(casters);
+        shaders.Planar.Pipeline.Add(mirrored);
         return made;
     }
 

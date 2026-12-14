@@ -21,6 +21,20 @@ layout(location = 8) flat in ivec4 inLightmap;
 layout(location = 9) in vec3 inChunkPosition; // where the pixel is in that chunk's own space
 layout(location = 10) flat in float inFade;    // how much of the copy is drawn; see instanceFade in instances.glsl
 
+#ifdef SURFACE_MIRROR
+// Built for the planar reflection (see MirrorPipeline.cs): writeSurface lights the surface as mirror_light.glsl does
+// and writes what mirror.frag writes, the colour with a coverage of 1 and how high the surface stands over the plane.
+// The G-buffer's targets are plain variables here, so a shader that writes them still builds, and nothing reads them.
+layout(location = 0) out vec4 outMirrorColor;
+layout(location = 1) out vec4 outMirrorHeight;
+vec4 outBaseColorMetallic;
+vec4 outNormalRoughnessAo;
+vec4 outEmissiveClearcoat;
+vec2 outMotion;
+vec4 outBaked;
+vec4 outShadowMask;
+float outReflectionSource;
+#else
 layout(location = 0) out vec4 outBaseColorMetallic;
 layout(location = 1) out vec4 outNormalRoughnessAo;
 layout(location = 2) out vec4 outEmissiveClearcoat;
@@ -32,6 +46,7 @@ layout(location = 4) out vec4 outBaked;
 // blue as the daylight it takes (takeDaylight, takeSunlight), so anything written there by hand has to leave them 1.
 layout(location = 5) out vec4 outShadowMask;
 layout(location = 6) out float outReflectionSource;
+#endif
 
 #include "surface_cuts.glsl"
 
@@ -211,10 +226,46 @@ Surface materialSurface() {
 }
 
 #include "shader_material_inputs.glsl"
+#ifdef SURFACE_MIRROR
+#include "mirror_light.glsl"
+#endif
 
 #include "surface_light.glsl"
 #include "surface_baked.glsl"
 
+#ifdef SURFACE_MIRROR
+// Lights the surface as the planar reflection sees it, with the draw's tint, and writes it. The shader's own light
+// joins its glow, foliage takes the light from behind as far as it lets it through, and takeDaylight's share dims the
+// soft light; the suns' share and their shadows, and takeSunlight, are left out, since the mirror's direct light is the
+// suns' and the point and spot lights' together. A copy fading out keeps its share of the pixels, as in the G-buffer.
+void writeSurface(Surface surface) {
+    if (CUT_OUTS && !fadeKeeps(inFade, frameNoise())) {
+        discard;
+    }
+
+    Material material = materials[draw.material];
+    vec3 color = surface.baseColor * draw.tint.rgb;
+    float metallic = surface.metallic;
+    vec3 normal = surface.normal;
+    if (isOff(OFF_MATERIALS)) {
+        color = PLAIN_COLOR;
+        metallic = 0.0;
+        normal = surfaceFrame()[2];
+    }
+
+    vec3 emissive = isOff(OFF_EMISSIVE) ? vec3(0.0) : surface.emissive;
+    emissive += color * (1.0 - metallic) * max(surfaceOwnLight, vec3(0.0));
+    vec3 position = inPosition + surfaceLitOffset;
+    vec3 direct = probeDirectLight(position, normal);
+    if ((material.flags & MATERIAL_FOLIAGE) != 0u) {
+        direct += material.transmission * probeDirectLight(position, -normal);
+    }
+
+    vec3 soft = mirrorSoftLight(position, normal) * surfaceDaylight.x * clamp(surfaceOcclusion, 0.0, 1.0);
+    outMirrorColor = vec4(mirrorShade(color, metallic, direct, soft, emissive), 1.0);
+    outMirrorHeight = vec4(max(inPosition.y - frame.mirrorPlane.x, 0.0), 0.0, 0.0, 1.0);
+}
+#else
 // Applies the draw's tint, so every surface shader gets it. Foliage has no clearcoat, so
 // its translucency travels in the same channel as a negative number, and a subsurface,
 // toon or outlined material puts its index there, plus SUBSURFACE_MARK, so the lighting and blur find it.
@@ -295,3 +346,4 @@ void writeSurface(Surface surface) {
     outEmissiveClearcoat = vec4(surface.emissive, channel);
     writeBaked(surface.normal);
 }
+#endif

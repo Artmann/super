@@ -6,7 +6,9 @@ namespace Rendition;
 
 /// <summary>
 /// How the planar reflection draws: mirror.vert and mirror.frag, culled and two-sided, and a set of their own with the
-/// light probes' atlases, the sun's cascades and the environment's irradiance. See <see cref="PlanarStage"/>.
+/// light probes' atlases, the sun's cascades and the environment's irradiance. A surface shader with a mirror part, its
+/// own code built with SURFACE_MIRROR, draws with that instead, placed by mirror_surface.vert. The pipelines are
+/// numbered as the G-buffer's surface shaders are, so a material picks its own. See <see cref="PlanarStage"/>.
 /// </summary>
 internal sealed unsafe class MirrorPipeline : IDisposable
 {
@@ -19,6 +21,11 @@ internal sealed unsafe class MirrorPipeline : IDisposable
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
 
+    // mirror_surface.vert, and mirror_surface_channels.vert for mirror parts that read a mesh's channels, made when the
+    // first mirror part that needs one is added. The web never has one.
+    private ShaderId? _surfacePlain;
+    private ShaderId? _surfaceChannels;
+
     public MirrorPipeline(GpuDevice device, DescriptorKit kit, ResourceTable resources)
     {
         _gpu = device;
@@ -26,15 +33,52 @@ internal sealed unsafe class MirrorPipeline : IDisposable
         _lights = new LitCaptureGroup(device, (kit.Linear, kit.Shadow), "mirrorSunShadow", environment: true, resources.Baked);
         _list = new SceneList(device, kit.FrameGroup, resources, _lights.Layout);
 
-        var hdr = new ColorTargetState(GBuffer.HdrFormat);
-        _pipelines.Add(_list.Make(new RenderPipelineDescription
+        // The first entry is mirror.frag, which every surface shader without a mirror part draws with.
+        _pipelines.Add(_list.Make(Description(_gpu.CreateShader("mirror.vert"), _gpu.CreateShader("mirror.frag"), MirrorVertices)));
+    }
+
+    /// <summary>
+    /// Makes the pipelines a surface shader's <paramref name="mirror"/> part draws with, or gives mirror.frag's when it
+    /// has none, for <see cref="Add"/> once the G-buffer has taken the shader. <paramref name="name"/> is the compiled
+    /// file the part came from, for live shader reload. Throws when the part can't be used.
+    /// </summary>
+    public PipelineVariants Make(byte[]? mirror, string? name, bool movesVertices)
+    {
+        if (mirror is null)
         {
-            VertexShader = _gpu.CreateShader("mirror.vert"),
-            FragmentShader = _gpu.CreateShader("mirror.frag"),
-            Targets = [hdr, hdr],
-            Vertices = MirrorVertices,
+            return _pipelines[0];
+        }
+
+        if (movesVertices)
+        {
+            throw new ArgumentException("A surface shader with a vertex part can't have a mirror part.", nameof(mirror));
+        }
+
+        bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(mirror).HighestInput);
+        var vertex = channels
+            ? _surfaceChannels ??= _gpu.CreateShader("mirror_surface_channels.vert")
+            : _surfacePlain ??= _gpu.CreateShader("mirror_surface.vert");
+        var fragment = _gpu.CreateShader(mirror, ShaderStages.Fragment, name);
+        return _list.Make(Description(vertex, fragment, channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices));
+    }
+
+    /// <summary>Numbers what <see cref="Make"/> gave as the next surface shader's.</summary>
+    public void Add(PipelineVariants made) => _pipelines.Add(made);
+
+    // The picture's two layers, both HDR.
+    private static readonly ColorTargetState[] Layers = [new(GBuffer.HdrFormat), new(GBuffer.HdrFormat)];
+
+    // A mirror pipeline: into the picture's layers, with reversed-Z depth, written.
+    private static RenderPipelineDescription Description(ShaderId vertex, ShaderId fragment, VertexLayout[] vertices)
+    {
+        return new RenderPipelineDescription
+        {
+            VertexShader = vertex,
+            FragmentShader = fragment,
+            Targets = Layers,
+            Vertices = vertices,
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
-        }));
+        };
     }
 
     /// <summary>

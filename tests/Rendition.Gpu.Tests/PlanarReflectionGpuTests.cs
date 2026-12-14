@@ -102,6 +102,50 @@ public sealed class PlanarReflectionGpuTests(GpuFixture gpu, ITestOutputHelper o
         });
     }
 
+    // The panel drawn with a surface shader that glows red, and green in the build of it for the mirror. The floor shows
+    // the panel green, so the mirror drew it with that build, where mirror.frag would have drawn it red.
+    [Fact]
+    public void A_surface_shader_with_a_mirror_part_draws_with_it_in_the_reflection()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "rendition-mirror-part-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (code, mirror) = TestShaders.CompileMirrored(root, "mirror_part.frag",
+                TestShaders.SurfaceText("\n#ifdef SURFACE_MIRROR\n    surface.emissive = vec3(0.2, 6.0, 0.2);\n#endif"));
+            var shader = gpu.Renderer.Assets.CreateSurfaceShader(File.ReadAllBytes(code), "mirror_part.frag", mirror: File.ReadAllBytes(mirror));
+            WithPanel(draws =>
+            {
+                var glow = gpu.Renderer.Assets.CreateMaterial(new Material
+                {
+                    BaseColor = new Vector4(0f, 0f, 0f, 1f),
+                    Roughness = 1f,
+                    Emissive = new Vector3(6f, 0.2f, 0.2f),
+                    Custom = new CustomSurface { Shader = shader },
+                });
+                try
+                {
+                    var on = Render(RenderEffects.None, [draws[0], draws[1] with { Material = glow }]);
+                    var reflection = Around(on, Size, 0.5f, ReflectionDown);
+                    output.WriteLine($"Reflection: {Show(reflection)}.");
+                    Assert.True(
+                        reflection.Y - reflection.X > 60f,
+                        $"The floor under the panel's reflection was {Show(reflection)}, which is not the green of the shader's mirror part.");
+                }
+                finally
+                {
+                    gpu.Renderer.Assets.DestroyMaterial(glow);
+                }
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     // A smooth floor and, facing the camera 2.2 m up and 4 m behind the origin, a panel above the top of its view.
     private void WithPanel(Action<DrawItem[]> body) =>
         WithScene(0.05f, Matrix4x4.CreateScale(3f, 1.5f, 1f) * Matrix4x4.CreateTranslation(0f, 2.2f, -4f), body);

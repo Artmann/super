@@ -1,5 +1,6 @@
 // The scene's vertex shader, shared by gbuffer.vert and gbuffer_channels.vert, which defines SURFACE_CHANNELS to read
-// a generated mesh's channels too.
+// a generated mesh's channels too. mirror_surface.vert defines SURFACE_MIRROR to place it for the planar reflection's
+// mirrored camera instead, for surface shaders built for the mirror.
 #include "common.glsl"
 #include "skinning.glsl"
 #include "instances.glsl"
@@ -128,7 +129,11 @@ void main() {
 #endif
     outPosition = position.xyz;
     outChunkPosition = chunk >= 0 ? position * chunkData.chunks[chunk].intoChunk : vec3(0.0);
+#ifdef SURFACE_MIRROR
+    gl_Position = frame.mirrorViewProjection * position;
+#else
     gl_Position = frame.viewProjection * position;
+#endif
 
     // The shift moves clip x and y by itself times w; see Renderer.WriteUniforms.
     outClipNow = vec3(gl_Position.xy - frame.finish.zw * gl_Position.w, gl_Position.w);

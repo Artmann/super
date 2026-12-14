@@ -39,7 +39,9 @@ internal sealed partial class ShaderSources
             string[] lines = File.ReadAllLines(file);
             if (lines.Length >= 4 && Directory.Exists(lines[3]))
             {
-                sources.Add(new Source(lines[0], lines[1], lines[2], Path.GetFullPath(lines[3])));
+                // A fifth line lists the surface shaders built for the mirror too, by file name, between commas.
+                string[] mirrored = lines.Length >= 5 ? lines[4].Split(',', StringSplitOptions.RemoveEmptyEntries) : [];
+                sources.Add(new Source(lines[0], lines[1], lines[2], Path.GetFullPath(lines[3])) { Mirrored = mirrored });
             }
         }
 
@@ -79,9 +81,15 @@ internal sealed partial class ShaderSources
         return stages;
     }
 
-    // A surface shader's vertex part is compiled twice more, as Shaders.targets does.
+    // A surface shader's vertex part is compiled twice more, and a surface shader the game lists as a SurfaceMirror once
+    // more for the mirror, as Shaders.targets does.
     private static IEnumerable<Stage> Variants(Source source, string path)
     {
+        if (source.Mirrored.Contains(System.IO.Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+        {
+            yield return new Stage(source, path, "SURFACE_MIRROR", SurfaceMirrorNames.For(path));
+        }
+
         if (!path.EndsWith(SurfaceVertexNames.Plain, StringComparison.OrdinalIgnoreCase))
         {
             yield break;
@@ -248,7 +256,11 @@ internal sealed partial class ShaderSources
     private static partial Regex IncludeLine();
 
     /// <summary>One project's shaders: the compiler, its flags, where includes are found and where the stage files are.</summary>
-    internal sealed record Source(string Glslc, string Flags, string IncludeFolder, string Folder);
+    internal sealed record Source(string Glslc, string Flags, string IncludeFolder, string Folder)
+    {
+        /// <summary>The file names of the surface shaders built for the mirror too, such as <c>terrain.frag</c>.</summary>
+        public IReadOnlyList<string> Mirrored { get; init; } = [];
+    }
 
     /// <summary>
     /// One stage file to compile, such as <c>lighting.frag</c>, with a <paramref name="Define"/> and into a file
