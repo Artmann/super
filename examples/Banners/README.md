@@ -1,6 +1,6 @@
 # Banners
 
-Three things made of [cloth](../../docs/physics.md#cloth) on a sandy floor in late afternoon light and a gusty wind, each hung a different way, so you can see how the cloth moves and how it looks.
+Three things made of [cloth](../../docs/physics.md#cloth) in a closed, light grey room lit from the ceiling, in a gusty wind, each hung a different way, so you can see how the cloth moves and how it looks.
 
 On the left a galvanised drying rack, modelled realistically with rusty metal, holds a terry towel thrown over its two top rails and a linen sheet pegged by its corners.
 In the middle a torn wine-red wool banner with a pointed tail hangs from three iron rings on a carved wooden post.
@@ -8,7 +8,7 @@ It has more cloth across than between the rings, so its top scallops between the
 On the right a canvas hammock is sewn on all round, to the spreader bars between two carved posts and to a rope down each side that moves with the canvas.
 It is gathered across, so the canvas falls between the side ropes in the middle.
 
-![A drying rack with a towel and a sheet, a torn red and gold banner on three rings of a wooden post, and a blue hammock between two posts, on a sandy floor](../../docs/media/banners.webp)
+![A drying rack with a towel and a sheet, a torn red and gold banner on three rings of a wooden post, and a blue hammock between two posts, in a light grey room](../../docs/media/banners.webp)
 
 ```
 dotnet run -c Release --project examples/Banners

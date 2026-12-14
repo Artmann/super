@@ -422,7 +422,7 @@ world.Spawn(
     new ClothLook(new Surface { Color = new Vector3(0.8f, 0.1f, 0.1f), Roughness = 0.85f }));
 ```
 
-![A towel and a sheet on a drying rack, a torn red and gold banner on three rings of a wooden post and a gathered blue hammock with roped sides, on a sandy floor](media/banners.webp)
+![A towel and a sheet on a drying rack, a torn red and gold banner on three rings of a wooden post and a gathered blue hammock with roped sides, in a light grey room](media/banners.webp)
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
@@ -525,7 +525,7 @@ The cloth lands on colliders, but rays, triggers and contacts pass through it.
 Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.
 To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
 
-The [Banners](../examples/Banners) example shows three ways to hang cloth on a sandy floor in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
+The [Banners](../examples/Banners) example shows three ways to hang cloth in a closed, light grey room in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
 W calms the wind.
 
 Cloth is new, and still lacks:

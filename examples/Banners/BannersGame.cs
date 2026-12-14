@@ -6,7 +6,7 @@ using Super.Physics;
 namespace BannersExample;
 
 /// <summary>
-/// Three things made of cloth on a sandy floor in late afternoon light, each hung a different way, in a gusty breeze.
+/// Three things made of cloth in a closed, light grey room lit from the ceiling, each hung a different way, in a gusty breeze.
 /// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
 /// On the right a canvas hammock, sewn on all round between two spreader bars and two side ropes, sags in the middle.
@@ -17,6 +17,12 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     private static readonly Vector3 RackFoot = new(-3.4f, 0f, 0f);
     private static readonly Vector3 PostFoot = new(-0.9f, 0f, 0f);
     private static readonly Vector3 HammockMiddle = new(3.4f, 0f, 0f);
+
+    // The room: wide enough for the three pieces with space round them, deep enough to hold the camera, and high
+    // enough for the banner post. Its back wall starts behind the pieces, and its walls, floor and ceiling are 0.3 m thick.
+    private static readonly Vector3 RoomSize = new(13f, 4.4f, 12f);
+    private const float RoomBack = -3f;
+    private const float Slab = 0.3f;
 
     // The rack's two top rails and the hammock's spreader bars, from the art scripts.
     private const float RailHeight = 1.72f;
@@ -57,8 +63,6 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     public void Load()
     {
         Light();
-        var floor = content.Mesh(Shapes.Plane(new Vector2(60f, 60f), surface: new Surface { Color = new Vector3(0.4f, 0.36f, 0.3f), Roughness = 1f }));
-        world.Spawn(Transform.At(Vector3.Zero), new Model(floor), Collider.Box(new Vector3(60f, 1f, 60f), new Vector3(0f, -0.5f, 0f)), Grippy);
         Rack();
         BannerPost();
         Hammock();
@@ -76,24 +80,41 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     }
 
     /// <summary>
-    /// Late afternoon: a warm sun low on the left and a little in front, so it rakes across the carved wood and lights the
-    /// cloth's faces, and the shadows fall back and to the right where the camera sees them. A clear sky worked out from
-    /// the sun fills the shade with cooler light, and the earth bounces a little warmth back up.
+    /// A closed room in very light grey, lit from the ceiling: a big soft lamp over each piece, a little in front of it,
+    /// so it lights the cloth's faces and its shadow falls back onto the floor. The pale walls bounce the light round, so
+    /// the shade is soft and the room needs no sky; the faint one here only stands in for light the probes don't catch.
     /// </summary>
     private void Light()
     {
+        var plaster = new Surface { Color = new Vector3(0.82f, 0.82f, 0.8f), Roughness = 0.95f };
+        var floor = content.Mesh(Shapes.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z), plaster with { Color = new Vector3(0.62f, 0.62f, 0.6f), Roughness = 0.8f }), isStatic: true);
+        var side = content.Mesh(Shapes.Box(new Vector3(Slab, RoomSize.Y, RoomSize.Z), plaster), isStatic: true);
+        var end = content.Mesh(Shapes.Box(new Vector3(RoomSize.X, RoomSize.Y, Slab), plaster), isStatic: true);
+        var ceiling = content.Mesh(Shapes.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z), plaster with { Color = new Vector3(0.88f, 0.88f, 0.87f) }), isStatic: true);
+        float middleZ = RoomBack + (RoomSize.Z / 2f);
+        world.Spawn(Transform.At(new Vector3(0f, -Slab / 2f, middleZ)), new Model(floor), Collider.Box(new Vector3(RoomSize.X, Slab, RoomSize.Z)), Grippy);
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y + (Slab / 2f), middleZ)), new Model(ceiling));
+        world.Spawn(Transform.At(new Vector3((-RoomSize.X - Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side));
+        world.Spawn(Transform.At(new Vector3((RoomSize.X + Slab) / 2f, RoomSize.Y / 2f, middleZ)), new Model(side));
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack - (Slab / 2f))), new Model(end));
+        world.Spawn(Transform.At(new Vector3(0f, RoomSize.Y / 2f, RoomBack + RoomSize.Z + (Slab / 2f))), new Model(end));
+
+        foreach (var piece in new[] { RackFoot, PostFoot + new Vector3(RingX, 0f, 0f), HammockMiddle })
+        {
+            world.Spawn(new PointLight(piece + new Vector3(0f, RoomSize.Y - 0.3f, 1.4f), new Vector3(16f, 15f, 13.5f), 14f) { Radius = 0.25f });
+        }
+
         world.Spawn(
-            new Sun(Direction: new Vector3(-0.8f, 0.62f, 0.5f), Color: new Vector3(6.4f, 5.7f, 4.6f)),
-            new Shadows(Radius: 10f),
             new Sky(new SkySettings
             {
-                Zenith = new Vector3(0.22f, 0.4f, 0.78f),
-                Horizon = new Vector3(0.78f, 0.8f, 0.82f),
-                Ground = new Vector3(0.26f, 0.21f, 0.16f),
-                Brightness = 1f,
-                Turbidity = 2.5f,
-            }));
-        world.Spawn(new Finish(new PostSettings { Contrast = 0.1f, Vignette = 0.2f }));
+                Zenith = new Vector3(0.5f, 0.5f, 0.5f),
+                Horizon = new Vector3(0.5f, 0.5f, 0.5f),
+                Ground = new Vector3(0.5f, 0.5f, 0.5f),
+                Brightness = 0.05f,
+            }),
+            new AmbientOcclusion(1.2f, 1f, Direct: 0.3f),
+            new LightProbes(new Vector3(-RoomSize.X / 2f, 0f, RoomBack), new Vector3(RoomSize.X / 2f, RoomSize.Y, RoomBack + RoomSize.Z), 0.75f),
+            new Finish(new PostSettings { Contrast = 0.08f, Vignette = 0.15f }));
     }
 
     /// <summary>
