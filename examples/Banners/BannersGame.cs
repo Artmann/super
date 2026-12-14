@@ -8,7 +8,7 @@ namespace BannersExample;
 
 /// <summary>
 /// Three things made of cloth in a closed, light grey room lit from the ceiling, each hung a different way, in a gusty breeze.
-/// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
+/// On the left a galvanised drying rack holds a towel pegged along its top and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
 /// On the right a canvas hammock, sewn on at both ends to two spreader bars and roped down its sides, sags in the middle.
 /// You walk round in first person and throw tennis balls at them, two sliders set the wind's strength and direction,
@@ -129,8 +129,8 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
     }
 
     /// <summary>
-    /// The drying rack, with a towel dropped over the left half of its two top rails and a sheet pegged by its corners
-    /// to the front rail on the right. Each rail is a capsule lying along X, so the towel has something to fall onto.
+    /// The drying rack, with a towel pegged along its top to the left half of its back rail and a sheet pegged by its
+    /// corners to the front rail on the right. Each rail is a capsule lying along X, so the cloth rests against it.
     /// </summary>
     private void Rack()
     {
@@ -144,18 +144,14 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
                 Grippy);
         }
 
-        // The towel starts flat, just above the two rails and across them, and falls over them. Only the cloth's
-        // points collide, so the towel is finer than usual and its points are thick enough that a thin rail can't
-        // slip between two rows. Over one round rail it swings off within seconds; across two it rests on the gap
-        // between them. It needs more iterations than the default, or it stretches and slides through. It's damp
-        // and heavy and catches little wind and gets little lift, so the breeze swings it rather than blowing it off.
-        const float towelLength = 1.25f;
-        const int towelCells = 40;
-        var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
-        var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, BendCompliance = 0.005f, Friction = 1f, Thickness = 0.01f, Drag = 0.15f, Lift = 0.05f, Iterations = 24 };
+        // The towel is pegged along its top to the back rail and hangs in one layer. Thrown over both rails it hung in
+        // two layers a rail gap apart, and a ball pushed the front one through the back one: cloth doesn't collide with
+        // itself. It bends by angle, so a ball near its edge can't leave a fold turned inside out.
+        const float towelLength = 0.7f;
+        var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, Bend = ClothBend.Angle, BendCompliance = 3f, Friction = 1f, Drag = 0.15f, Lift = 0.05f };
         world.Spawn(
-            new Transform(RackFoot + new Vector3(-0.45f, RailHeight + RailRadius + 0.03f, -towelLength / 2f), flat, Vector3.One),
-            Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.None, towelCells),
+            Transform.At(RackFoot + new Vector3(-0.45f, RailHeight, (-RailGap / 2f) - RailRadius - 0.008f)),
+            Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.Top),
             Woven("towel") with { Thickness = 0.008f });
 
         world.Spawn(
