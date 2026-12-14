@@ -79,6 +79,29 @@ public sealed class UserDataTests : IDisposable
     }
 
     [Fact]
+    public void Prepare_writes_no_file_and_leaves_the_loaded_copy_alone()
+    {
+        var data = new UserData(_folder);
+        data.Get<Progress>().ChaptersUnlocked = 5;
+
+        UserData.Prepare<Progress>();
+
+        Assert.Equal(5, data.Get<Progress>().ChaptersUnlocked);
+        Assert.False(Directory.Exists(_folder));
+    }
+
+    [Fact]
+    public async Task Prepare_from_several_threads_at_once_does_not_throw()
+    {
+        var tasks = Enumerable.Range(0, 8).Select(_ => Task.Run(UserData.Prepare<Progress>)).ToArray();
+
+        await Task.WhenAll(tasks);
+
+        Assert.All(tasks, task => Assert.Equal(TaskStatus.RanToCompletion, task.Status));
+        Assert.False(Directory.Exists(_folder));
+    }
+
+    [Fact]
     public void A_value_missing_from_an_older_file_keeps_its_default()
     {
         Directory.CreateDirectory(_folder);

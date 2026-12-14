@@ -98,6 +98,19 @@ public sealed class UserData
         }
     }
 
+    /// <summary>
+    /// Readies <typeparamref name="T"/>'s JSON reading and writing now, so its first <see cref="Save{T}"/> or read
+    /// doesn't pay the one-time setup. Safe to call from any thread; touches no file and no loaded value.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "User data classes are the game's own, written and read by reflection. Super.targets keeps the game's assembly whole for the web.")]
+    public static void Prepare<T>()
+        where T : class, new()
+    {
+        JsonSerializer.Serialize(Stream.Null, new T(), Json);
+        JsonSerializer.Deserialize<T>("{}", Json);
+    }
+
     /// <summary>The usual folder for a game's user data on this machine.</summary>
     public static string FolderFor(string gameId)
     {
