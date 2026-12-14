@@ -232,6 +232,11 @@
     </Task>
   </UsingTask>
 
+  <!-- Without naga the web pass is skipped, and the web layouts and WGSL left in place are from its last run. -->
+  <Target Name="WarnNoWebShaders" BeforeTargets="CompileShaders" Condition="'$(SuperWebShaders)' == ''">
+    <Warning Text="naga wasn't found, so the shaders weren't built for the browser and the web layouts in $(WebShaderOutputDir) may be stale. Install it (cargo install naga-cli --version 30.0.2 --locked), or build with -p:SuperWebShaders=false to skip the web pass on purpose." />
+  </Target>
+
   <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
       <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderUnoptimized);@(SurfaceVertex)" WebOptimize="-O" />
