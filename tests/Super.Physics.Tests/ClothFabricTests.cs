@@ -42,14 +42,35 @@ public class ClothFabricTests
         Assert.True(bottom.Z < -0.2f, $"The wind blows toward -Z, so the bottom should have gone that way, but is at {bottom}.");
     }
 
+    /// <summary>
+    /// How far, in degrees from hanging straight down, a steady wind toward +Z lifts the middle of the bottom edge, on
+    /// average over the third second. A sheet flaps even in a steady wind, so one moment says little.
+    /// </summary>
+    private static float LeanInWind(Fabric fabric)
+    {
+        var world = new World();
+        world.Spawn(new Wind(Vector3.UnitZ, Strength: 0.35f, Gustiness: 0f));
+        using var physics = new Physics(world);
+        var flag = world.Spawn(Transform.At(Top), Sheet(fabric));
+        Run(physics, 120);
+        float lean = 0f;
+        for (int i = 0; i < 60; i++)
+        {
+            physics.Step(Tick);
+            var bottom = Point(physics, flag, 4, 8);
+            lean += MathF.Atan2(bottom.Z - Top.Z, Top.Y - bottom.Y) * (180f / MathF.PI) / 60f;
+        }
+
+        return lean;
+    }
+
     [Fact]
     public void Silk_blows_further_than_leather_in_the_same_wind()
     {
-        var silk = BottomInWind(Fabric.Silk, Vector3.UnitZ);
-        var leather = BottomInWind(Fabric.Leather, Vector3.UnitZ);
+        float silk = LeanInWind(Fabric.Silk);
+        float leather = LeanInWind(Fabric.Leather);
 
-        Assert.True(silk.Z > leather.Z + 0.2f, $"Silk should fly further than leather, but silk's bottom is at {silk} and leather's at {leather}.");
-        Assert.True(silk.Y > leather.Y, $"Silk should lift higher than leather, but silk's bottom is at {silk} and leather's at {leather}.");
+        Assert.True(silk > leather + 10f, $"Silk should fly further than leather, but silk leans {silk} degrees and leather {leather}.");
     }
 
     [Fact]
