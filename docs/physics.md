@@ -411,6 +411,37 @@ Draw them over the character with [debug drawing](debugging.md) while tuning a `
 
 ![The stuntman, and the same moment with the ragdoll's boxes, balls and capsules drawn as wireframes over them](media/cannonball-bodies.webp)
 
+## Cloth
+
+A `Cloth` hangs a sheet of cloth from an entity, like a banner from a pole or a curtain from a rail.
+It goes on an entity with a `Transform`:
+
+```csharp
+world.Add(banner, Transform.At(new Vector3(0f, 4f, 0f)));
+world.Add(banner, Cloth.Sheet(width: 1f, height: 2f));
+```
+
+The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
+`Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
+The sewn-on points follow the entity as it moves and turns, parents included, and the rest of the sheet trails behind.
+The entity's scale stretches the sheet.
+
+`cellsPerMetre` sets how fine the sheet is, 12 by default.
+Finer cloth folds more smoothly and costs more; a sheet can have up to 16,384 points.
+Changing the `Cloth` builds the sheet again from its rest pose, and removing it drops the sheet.
+
+`physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
+A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
+The cloth lands on colliders, but rays, triggers and contacts pass through it.
+
+Cloth is new, and still lacks:
+
+- Drawing: nothing draws the sheet yet, so read its points to draw it.
+- Fabrics: every sheet is a light cloth that doesn't stretch, with no settings to change.
+- Wind and air drag: a sheet swings for a long time before it settles.
+- Pinning two corners only: a sheet that doesn't stretch can't sag between them.
+- Worn cloth, such as capes and skirts that follow a character.
+
 ## Queries
 
 Queries ask what is where: what a mouse click points at, what's in the way, what an explosion reaches.
@@ -440,7 +471,7 @@ The shape's offset counts from `from` or `position`, and `rotation` turns it.
 A ray or shape that starts inside a collider hits it at distance 0.
 Queries pass through triggers.
 
-`Physics` splits its work into five parts: `physics.Bodies` pushes and reads bodies, `physics.Characters` walks characters, `physics.Queries` asks what is where, `physics.Triggers` says who is in each trigger and `physics.Ragdolls` reads and pushes ragdolls.
+`Physics` splits its work into six parts: `physics.Bodies` pushes and reads bodies, `physics.Characters` walks characters, `physics.Queries` asks what is where, `physics.Triggers` says who is in each trigger, `physics.Ragdolls` reads and pushes ragdolls and `physics.Cloth` reads where cloth hangs.
 `Step`, `Sync`, `Gravity`, `Count` (how many colliders there are) and `Contacts` are on `Physics` itself.
 
 ### When things move
