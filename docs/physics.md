@@ -481,6 +481,7 @@ var sail = Fabric.Canvas with { Drag = 1.5f, MassPerSquareMetre = 0.8f };
 | `Thickness` | How far its points keep from what they touch, in metres | 0.005 |
 | `AllowSleeping` | Whether cloth that has stopped goes to sleep | true |
 | `Drag` | How hard the air pushes on it, in a wind and as it swings through still air. 0 ignores the air | 1 |
+| `Lift` | How hard air meeting it at a slant lifts it across the air's path, so it billows. 0 leaves only drag | 0.5 |
 
 A value out of its range throws when the sheet is made, naming the setting.
 `Angle` bending keeps creases, but it can shake a large flat sheet apart after a few seconds, so try it before you use it.
@@ -490,6 +491,8 @@ A value out of its range throws when the sheet is made, naming the setting.
 Cloth blows in the same [`Wind`](rendering.md#wind) that sways the grass, gusts included: the newest `Wind` entity's direction, laid flat, and its strength, where 1 is about 20 metres a second.
 The air pushes on each triangle by how fast it crosses the cloth, so a sheet edge-on to the wind barely moves, and in still air the same push slows a swinging sheet down.
 `Drag` sets how hard it pushes.
+Air meeting a triangle at a slant also lifts it across the air's path, as it lifts a kite: most at 45 degrees, none head on or edge on.
+`Lift` sets how hard, and silk lifts more than leather.
 
 ### Drawing
 
@@ -521,8 +524,16 @@ The rope's texture runs round it across u and along it on v, one unit for every 
 
 `physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
 A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
-The cloth lands on colliders, but rays, triggers and contacts pass through it.
+The cloth lands on static, kinematic and dynamic bodies and on height fields, and pushes light dynamic bodies aside.
+It falls through triggers, and rays, triggers and contacts pass through it.
 Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.
+The cloth is on `Collider.DefaultLayer` and bumps into every layer.
+`CollidingWith` keeps it to some, and both sides must say yes, so a body that leaves out the default layer passes through cloth too:
+
+```csharp
+Cloth.Sheet(2f, 3f, Fabric.Wool).CollidingWith(Physics.AllLayers & ~Ghosts)
+```
+
 To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
 
 The [Banners](../examples/Banners) example shows three ways to hang cloth in a closed, light grey room in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
@@ -531,11 +542,11 @@ You walk round in first person, and a left click throws a tennis ball, a dynamic
 
 Cloth is new, and still lacks:
 
-- Lift: the wind pushes the cloth only where it crosses it, so a flag flies by its drag alone.
 - Worn cloth, such as capes and skirts that follow a character.
 - Sheets of any shape other than a rectangle or a pointed banner, such as a round cloth or a swallowtail.
 - Ropes that collide or bear weight: a `ClothRope` is only drawn.
-- Cloth that stops a fast body: a thrown ball slows down and pushes the cloth back, but can slip between its points and carry on.
+- Cloth that stops a fast, small body: a ball as big as a tennis ball, thrown faster than about 10 metres a second at a sheet sewn on all round, can push between its points and come out the far side.
+  A hanging sheet gives way instead, so a thrown ball carries it back and drops out under its hem.
 - Tearing in the simulation: holes and tears are only cut out of the drawing.
 
 ## Queries

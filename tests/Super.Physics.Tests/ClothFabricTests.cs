@@ -73,6 +73,47 @@ public class ClothFabricTests
         Assert.True(silk > leather + 10f, $"Silk should fly further than leather, but silk leans {silk} degrees and leather {leather}.");
     }
 
+    /// <summary>
+    /// How far a weightless loose sheet, turned <paramref name="slant"/> radians about X from facing the wind, drifts
+    /// down, across the wind toward +Z, in half a second.
+    /// </summary>
+    private static float DriftAcrossWind(float slant, float lift)
+    {
+        var world = new World();
+        world.Spawn(new Wind(Vector3.UnitZ, Strength: 0.35f, Gustiness: 0f));
+        using var physics = new Physics(world);
+        var fabric = Fabric.Cotton with { Lift = lift, GravityFactor = 0f };
+        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitX, slant);
+        var sheet = world.Spawn(new Transform(Top, turned, Vector3.One), Sheet(fabric, ClothEdge.None));
+        physics.Sync();
+        float before = Middle(physics.Cloth.Points(sheet)).Y;
+        Run(physics, 30);
+        return before - Middle(physics.Cloth.Points(sheet)).Y;
+    }
+
+    private static Vector3 Middle(ReadOnlySpan<Vector3> points)
+    {
+        var sum = Vector3.Zero;
+        foreach (var point in points)
+        {
+            sum += point;
+        }
+
+        return sum / points.Length;
+    }
+
+    [Fact]
+    public void Lift_carries_a_slanted_sheet_across_the_wind_but_not_one_facing_it()
+    {
+        // Turned 30 degrees about X, the sheet faces the wind a little downward, so the air lifts it down.
+        float slantedWithLift = DriftAcrossWind(MathF.PI / 6f, 2f);
+        float slantedWithout = DriftAcrossWind(MathF.PI / 6f, 0f);
+        float facingWithLift = DriftAcrossWind(0f, 2f);
+
+        Assert.True(slantedWithLift > slantedWithout + 0.05f, $"Lift should carry the slanted sheet further across the wind: {slantedWithLift} m with it, {slantedWithout} m without.");
+        Assert.InRange(facingWithLift, -0.01f, 0.01f);
+    }
+
     [Fact]
     public void Still_air_slows_a_swinging_sheet()
     {
@@ -154,6 +195,8 @@ public class ClothFabricTests
         Assert.StartsWith("A fabric's TetherSlack must be a finite number, 1 or more.", slack.Message);
         var drag = Assert.Throws<ArgumentOutOfRangeException>(() => Cloth.Sheet(1f, 1f, Fabric.Cotton with { Drag = float.NaN }));
         Assert.StartsWith("A fabric's Drag must be a finite number, 0 or more.", drag.Message);
+        var lift = Assert.Throws<ArgumentOutOfRangeException>(() => Cloth.Sheet(1f, 1f, Fabric.Cotton with { Lift = -1f }));
+        Assert.StartsWith("A fabric's Lift must be a finite number, 0 or more.", lift.Message);
         var bounce = Assert.Throws<ArgumentOutOfRangeException>(() => Cloth.Sheet(1f, 1f, Fabric.Cotton with { Restitution = 2f }));
         Assert.StartsWith("A fabric's Restitution must be from 0 to 1.", bounce.Message);
         var iterations = Assert.Throws<ArgumentOutOfRangeException>(() => Cloth.Sheet(1f, 1f, Fabric.Cotton with { Iterations = 0 }));

@@ -59,6 +59,7 @@ public readonly record struct Cloth
         Fabric = fabric;
         Pinned = pinned;
         CellsPerMetre = cellsPerMetre;
+        CollidesWith = LayerBits.All;
     }
 
     /// <summary>How wide the sheet is, in metres, along the entity's X.</summary>
@@ -88,6 +89,13 @@ public readonly record struct Cloth
     /// </summary>
     public float Gather { get; private init; }
 
+    /// <summary>
+    /// The layers whose colliders the sheet bumps into, as bits: every layer unless set with <see cref="CollidingWith"/>.
+    /// Both sides must say yes, so a body that leaves out <see cref="Collider.DefaultLayer"/>, the layer cloth is on,
+    /// passes through it. Cloth never bumps into a <see cref="Trigger"/>.
+    /// </summary>
+    public uint CollidesWith { get; private init; }
+
     /// <summary>The cells across the sheet, at least 1.</summary>
     internal int Columns => Cells(Width * (1f + Gather), CellsPerMetre);
 
@@ -102,7 +110,7 @@ public readonly record struct Cloth
     public static Cloth Sheet(float width, float height, Fabric? fabric = null, ClothEdge pinned = ClothEdge.Top, float cellsPerMetre = DefaultCellsPerMetre)
     {
         fabric ??= Fabric.Cotton;
-        fabric.Check();
+        FabricCheck.Check(fabric);
         if (!Numbers.IsAboveZero(width))
         {
             throw new ArgumentOutOfRangeException(nameof(width), width, "A sheet's width must be a finite number of metres above 0.");
@@ -152,6 +160,17 @@ public readonly record struct Cloth
         }
 
         return (this with { Gather = share }).Fits(nameof(share), share);
+    }
+
+    /// <summary>This sheet, bumping into the colliders on <paramref name="layers"/> alone. 0 passes through everything.</summary>
+    public Cloth CollidingWith(uint layers)
+    {
+        if ((layers & ~LayerBits.All) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(layers), layers, $"A sheet collides with layers {layers}; layers are bits 0 to 15.");
+        }
+
+        return this with { CollidesWith = layers };
     }
 
     /// <summary>This sheet, or an exception naming <paramref name="name"/> when it has more than <see cref="MaxPoints"/> points.</summary>

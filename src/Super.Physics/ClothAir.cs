@@ -9,7 +9,9 @@ namespace Super.Physics;
 /// crosses it, so a banner fills and flaps in a wind and slows down as it swings through still air. The push is as on a
 /// flat plate, half the air's density times the fabric's <see cref="Fabric.Drag"/> times the crossing speed squared,
 /// shared out over the triangle's points, and never more than enough to stop the air crossing it, so a long step can't
-/// overshoot.
+/// overshoot. Air meeting a triangle at a slant also lifts it across the air's path, in the plane of the air and the
+/// triangle's facing, by the fabric's <see cref="Fabric.Lift"/> times the crossing speed times the speed along it: most
+/// at 45 degrees, none head on or edge on. The lift never carries a point further across than the air moves.
 /// </summary>
 internal readonly struct ClothAir
 {
@@ -59,7 +61,8 @@ internal readonly struct ClothAir
     public unsafe void Push(LiveCloth live, float seconds, float time)
     {
         float drag = live.Fabric.Drag;
-        if (drag <= 0f)
+        float lift = live.Fabric.Lift;
+        if (drag <= 0f && lift <= 0f)
         {
             return;
         }
@@ -76,10 +79,10 @@ internal readonly struct ClothAir
 
         Array.Clear(live.Pushes);
         Array.Clear(live.Shares);
-        float reach = 0.5f * Density * drag * seconds / live.Fabric.MassPerSquareMetre;
+        float reach = 0.5f * Density * seconds / live.Fabric.MassPerSquareMetre;
         foreach (var face in live.Faces)
         {
-            Blow(live, face, reach, time);
+            Blow(live, face, reach * drag, reach * lift, time);
         }
 
         for (int i = 0; i < velocities.Length; i++)
@@ -94,7 +97,7 @@ internal readonly struct ClothAir
         }
     }
 
-    private void Blow(LiveCloth live, in SoftBodySharedSettings.Face face, float reach, float time)
+    private void Blow(LiveCloth live, in SoftBodySharedSettings.Face face, float drag, float lift, float time)
     {
         var (a, b, c) = (face.Vertex1, face.Vertex2, face.Vertex3);
         var points = live.Points;
@@ -109,7 +112,15 @@ internal readonly struct ClothAir
         var velocities = live.Velocities;
         var air = At((points[a] + points[b] + points[c]) / 3f, time) - ((velocities[a] + velocities[b] + velocities[c]) / 3f);
         float crossing = Vector3.Dot(air, facing);
-        var push = facing * (MathF.Min(reach * MathF.Abs(crossing), 1f) * crossing);
+        var push = facing * (MathF.Min(drag * MathF.Abs(crossing), 1f) * crossing);
+        float speed = air.Length();
+        if (speed > 1e-6f)
+        {
+            // Across the air, towards the side it presses on, as long as the air along the triangle: speed cos a.
+            var aside = (facing * speed) - (air * (crossing / speed));
+            push += aside * (MathF.Min(lift * speed, 1f) * crossing / speed);
+        }
+
         Add(live, a, push);
         Add(live, b, push);
         Add(live, c, push);

@@ -38,7 +38,7 @@ public enum ClothTethers
 public sealed record Fabric
 {
     /// <summary>Thin and light, flowing in the faintest breeze.</summary>
-    public static Fabric Silk { get; } = new() { MassPerSquareMetre = 0.08f, BendCompliance = 0.1f, Drag = 1.2f, LinearDamping = 0.05f };
+    public static Fabric Silk { get; } = new() { MassPerSquareMetre = 0.08f, BendCompliance = 0.1f, Drag = 1.2f, Lift = 1f, LinearDamping = 0.05f };
 
     /// <summary>A light everyday cloth, such as a shirt or a banner. The default.</summary>
     public static Fabric Cotton { get; } = new();
@@ -50,7 +50,7 @@ public sealed record Fabric
     public static Fabric Canvas { get; } = new() { MassPerSquareMetre = 0.6f, BendCompliance = 1e-4f, Drag = 1f };
 
     /// <summary>Thick and stiff, swinging slowly and barely folding.</summary>
-    public static Fabric Leather { get; } = new() { MassPerSquareMetre = 1.2f, BendCompliance = 1e-5f, Drag = 0.6f, LinearDamping = 0.3f, Thickness = 0.01f };
+    public static Fabric Leather { get; } = new() { MassPerSquareMetre = 1.2f, BendCompliance = 1e-5f, Drag = 0.6f, Lift = 0.3f, LinearDamping = 0.3f, Thickness = 0.01f };
 
     /// <summary>Heavy and stretchy, bouncing as it hangs.</summary>
     public static Fabric Rubber { get; } = new() { MassPerSquareMetre = 1.5f, Compliance = 1e-3f, ShearCompliance = 1e-3f, BendCompliance = 1e-3f, Tethers = ClothTethers.None, Drag = 0.4f, Restitution = 0.5f };
@@ -109,58 +109,9 @@ public sealed record Fabric
     /// </summary>
     public float Drag { get; init; } = 1f;
 
-    /// <summary>Throws if a value is out of its range, naming it.</summary>
-    internal void Check()
-    {
-        Above(MassPerSquareMetre, nameof(MassPerSquareMetre));
-        AtLeast(Compliance, 0f, nameof(Compliance));
-        AtLeast(ShearCompliance, 0f, nameof(ShearCompliance));
-        AtLeast(BendCompliance, 0f, nameof(BendCompliance));
-        AtLeast(TetherSlack, 1f, nameof(TetherSlack));
-        Above(MaxSpeed, nameof(MaxSpeed));
-        AtLeast(LinearDamping, 0f, nameof(LinearDamping));
-        AtLeast(Friction, 0f, nameof(Friction));
-        AtLeast(Thickness, 0f, nameof(Thickness));
-        AtLeast(Drag, 0f, nameof(Drag));
-        if (!(Restitution >= 0f && Restitution <= 1f))
-        {
-            throw new ArgumentOutOfRangeException(nameof(Restitution), Restitution, "A fabric's Restitution must be from 0 to 1.");
-        }
-
-        if (!float.IsFinite(GravityFactor))
-        {
-            throw new ArgumentOutOfRangeException(nameof(GravityFactor), GravityFactor, "A fabric's GravityFactor must be a finite number.");
-        }
-
-        if (Iterations < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(Iterations), Iterations, "A fabric's Iterations must be 1 or more.");
-        }
-
-        if (!Enum.IsDefined(Bend))
-        {
-            throw new ArgumentOutOfRangeException(nameof(Bend), Bend, "A fabric's Bend must be None, Distance or Angle.");
-        }
-
-        if (!Enum.IsDefined(Tethers))
-        {
-            throw new ArgumentOutOfRangeException(nameof(Tethers), Tethers, "A fabric's Tethers must be None, Straight or AlongCloth.");
-        }
-    }
-
-    private static void Above(float value, string name)
-    {
-        if (!Numbers.IsAboveZero(value))
-        {
-            throw new ArgumentOutOfRangeException(name, value, $"A fabric's {name} must be a finite number above 0.");
-        }
-    }
-
-    private static void AtLeast(float value, float least, string name)
-    {
-        if (!(float.IsFinite(value) && value >= least))
-        {
-            throw new ArgumentOutOfRangeException(name, value, $"A fabric's {name} must be a finite number, {(least == 0f ? "0" : "1")} or more.");
-        }
-    }
+    /// <summary>
+    /// How hard the air lifts the cloth across its path when it meets the cloth at a slant, as it lifts a kite or a
+    /// wing. 0 or more; 0 leaves only <see cref="Drag"/>, and lighter, smoother fabrics lift more, so they billow.
+    /// </summary>
+    public float Lift { get; init; } = 0.5f;
 }
