@@ -163,9 +163,9 @@ internal sealed unsafe class FrameRecorder(
     {
         var pictures = parts.FrameTargets.Pictures;
         pictures.Record(list, baking.Frame, view.Cameras.Motion);
-        if (pictures.SplitHeld is { } second)
+        if (pictures.SplitHeld is not null)
         {
-            view.Stages.HeldPicture.TakeSecond(list, view.GBuffer, second);
+            view.Stages.HeldPicture.TakeSecond(view.GBuffer);
         }
     }
 

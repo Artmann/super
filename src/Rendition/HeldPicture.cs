@@ -29,14 +29,12 @@ internal sealed class HeldPicture
     }
 
     /// <summary>
-    /// Takes a split's second camera's finished picture as the held one, which the finish pass shows in the split's right
-    /// half. It is no hold's, so the next frame without a split keeps its own.
+    /// Takes a split's second camera's finished picture, which was drawn into the held one, as the held one, which the
+    /// finish pass shows in the split's right half. It is no hold's, so the next frame without a split keeps its own.
     /// </summary>
-    public void TakeSecond(CommandList list, GBuffer targets, RenderTarget second)
+    public void TakeSecond(GBuffer targets)
     {
-        var picture = targets.Picture;
-        HistoryCopier.Record(list, second, picture.Held, picture.Display);
-        picture.HeldReady = true;
+        targets.Picture.HeldReady = true;
         _heldNumber = int.MinValue;
     }
 

@@ -102,7 +102,7 @@ internal sealed class LoopDraw
         // The interface runs outside the measurement, so a stats panel reports the game and not itself.
         _stats.EndFrame();
         _pointer.Pump();
-        ui.World.Look(view.Shot);
+        ui.World.Look(SplitSums.Shown(view));
         ui.Update(Interface(), width, height, view.Clock.Now);
         if (_pointer.Refresh())
         {

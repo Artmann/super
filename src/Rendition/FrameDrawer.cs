@@ -163,7 +163,7 @@ internal sealed class FrameDrawer
         // Grows its own targets, which nothing else reads but the game's compute passes, bound as the frame is recorded.
         _parts.FrameStages.Overhead.Plan(view);
         targets.Main.TakePost(view, stores.Switches.Off);
-        targets.Pictures.Plan(view, targets.Main.GBuffer.Picture.Display);
+        targets.Pictures.Plan(view, targets.Main);
     }
 
     /// <summary>

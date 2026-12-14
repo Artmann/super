@@ -38,7 +38,7 @@ internal sealed unsafe class ExposureMeter : IDisposable
     public ExposureMeter(GpuDevice gpu, SamplerId sampler)
     {
         _gpu = gpu;
-        _state = gpu.CreateBuffer(new BufferDescription((long)StateSize, BufferUsage.Storage | BufferUsage.CopyDestination));
+        _state = gpu.CreateBuffer(new BufferDescription((long)StateSize, BufferUsage.Storage | BufferUsage.CopyDestination | BufferUsage.CopySource));
         Layout = gpu.CreateGroupLayout(
         [
             new GroupEntry("exposure", 0, ResourceKind.StorageBuffer, ShaderStages.Compute | ShaderStages.Fragment),
@@ -67,6 +67,13 @@ internal sealed unsafe class ExposureMeter : IDisposable
         _sourceSize = size;
         _group.Make(Layout, [("hdrTexture", source)], [("exposure", _state)]);
     }
+
+    /// <summary>
+    /// Copies the exposure <paramref name="from"/> has adapted to, so this meter starts from it. Recorded ahead of
+    /// <see cref="Record"/>, with the meter's step not snapping.
+    /// </summary>
+    public void CopyExposureFrom(CommandList list, ExposureMeter from) =>
+        list.Copy(from._state, Exposure.Bins * sizeof(uint), _state, Exposure.Bins * sizeof(uint), sizeof(float));
 
     /// <summary>
     /// Counts this frame's pixels and moves the exposure by <paramref name="step"/>, before the tonemap reads it. Each

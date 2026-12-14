@@ -230,9 +230,11 @@ public struct PictureSettings
 
 /// <summary>
 /// Splits the picture in two: the frame's own camera on the left and a second camera on the right, with a line between.
-/// The second camera is a picture camera of the renderer's own, drawn at the picture's full size every frame with the
-/// frame's lights, sky, draws and finish, so it keeps its own temporal history, and each half shows the middle of its
-/// picture: a camera keeps its target in the middle of its half whatever the split is. It leaves out what picture
+/// The second camera is a picture camera of the renderer's own, drawn at the scene's size every frame with the
+/// frame's lights, sky, draws and finish, so it keeps its own temporal history, and its half shows the middle of its
+/// picture: a camera keeps its target in the middle of its half whatever the split is. The frame's own picture is shown
+/// as it is on the left, so its <see cref="FrameView.Projection"/> should already be shifted left by 1 - <see cref="Edge"/>
+/// of a half screen, to put its middle in the middle of the left part; whatever projects through it then agrees with the screen. It leaves out what picture
 /// cameras do (see <see cref="PictureCamera"/>), and the sun's shadows are the cascades round the frame's own camera.
 /// The overlay, the lines and the grid overlays belong to the frame's own camera. A dissolve, wipe or iris is left out
 /// while the split shows. See docs/split-screen.md.

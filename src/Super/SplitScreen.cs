@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition;
 
 namespace Super;
@@ -21,10 +22,11 @@ public sealed record SplitOptions
 /// <summary>
 /// Shows a second camera on the right of the screen beside the game's own on the left, with a line between them.
 /// The split slides in from the right edge and back out again. Ask for it in your game's constructor.
-/// Each camera keeps its target in the middle of its own half. The interface is drawn over both. It runs on real
+/// Each camera keeps its target in the middle of its own half. The game's own camera is shifted left (see <see cref="Seen"/>)
+/// so that picking and the world-anchored interface agree with it. The interface is drawn over both. It runs on real
 /// ticks, so slow motion doesn't stretch a slide. See docs/split-screen.md.
 /// </summary>
-public sealed class SplitScreen(GameTime time)
+public sealed class SplitScreen
 {
     private readonly record struct Slide(float From, float To, float Seconds, Easing Easing);
 
@@ -33,6 +35,17 @@ public sealed class SplitScreen(GameTime time)
     private bool _sliding;
     private float _progress;
     private SplitOptions _options = new();
+    private readonly GameTime _time;
+
+    /// <summary>Ask for it in your game's constructor. The input, when there is one, picks through the camera the split shows.</summary>
+    public SplitScreen(GameTime time, Input? input = null)
+    {
+        _time = time;
+        if (input is not null)
+        {
+            input.Tick.Split = this;
+        }
+    }
 
     /// <summary>Whether the split is open, or sliding in. It's false from the moment a slide out has finished.</summary>
     public bool IsOpen { get; private set; }
@@ -41,7 +54,7 @@ public sealed class SplitScreen(GameTime time)
     /// How far open the split is, from 0 where the game's camera has the whole screen to 1 where the second camera has
     /// its full share. It moves through a slide, as of the tick that just ran.
     /// </summary>
-    public float Progress => _sliding ? At(_ticks * time.TickSeconds) : _progress;
+    public float Progress => _sliding ? At(_ticks * _time.TickSeconds) : _progress;
 
     /// <summary>
     /// The second camera. Set it again each frame to follow something. Its picture is made for the whole screen's shape
@@ -55,23 +68,24 @@ public sealed class SplitScreen(GameTime time)
         get => _options;
         set
         {
-            Check(value);
+            SplitSums.Check(value);
             _options = value;
         }
     }
 
     /// <summary>
     /// Opens the split on <paramref name="camera"/>, sliding in over <paramref name="seconds"/> from wherever it is
-    /// now. Zero seconds opens it at once. Opening a split that is already open points it at the new camera.
+    /// now. Zero seconds opens it at once. Opening a split that is already open points it at the new camera. It keeps the
+    /// <see cref="Options"/> the game set.
     /// </summary>
     public void Open(Camera camera, float seconds = 0.6f, Easing easing = Easing.InOut) =>
-        Open(camera, new SplitOptions(), seconds, easing);
+        Open(camera, _options, seconds, easing);
 
     /// <summary>As <see cref="Open(Camera, float, Easing)"/>, with a look for the split.</summary>
     public void Open(Camera camera, SplitOptions options, float seconds = 0.6f, Easing easing = Easing.InOut)
     {
-        Check(options);
-        CheckSeconds(seconds);
+        SplitSums.Check(options);
+        SplitSums.CheckSeconds(seconds);
         Camera = camera;
         _options = options;
         IsOpen = true;
@@ -84,7 +98,7 @@ public sealed class SplitScreen(GameTime time)
     /// </summary>
     public void Close(float seconds = 0.6f, Easing easing = Easing.InOut)
     {
-        CheckSeconds(seconds);
+        SplitSums.CheckSeconds(seconds);
         if (!IsOpen)
         {
             return;
@@ -99,7 +113,7 @@ public sealed class SplitScreen(GameTime time)
     /// </summary>
     public void Move(float progress, float seconds, Easing easing = Easing.InOut)
     {
-        CheckSeconds(seconds);
+        SplitSums.CheckSeconds(seconds);
         if (!(progress >= 0f && progress <= 1f))
         {
             throw new ArgumentOutOfRangeException(nameof(progress), progress, "A split's progress goes from 0 to 1.");
@@ -123,7 +137,7 @@ public sealed class SplitScreen(GameTime time)
 
         // A frame shows the time between the last tick and this one, so once the tick before this reached the end,
         // every frame from here on shows it finished.
-        if ((_ticks - 1) * time.TickSeconds >= _slide.Seconds)
+        if ((_ticks - 1) * _time.TickSeconds >= _slide.Seconds)
         {
             Finish();
         }
@@ -138,9 +152,9 @@ public sealed class SplitScreen(GameTime time)
             return;
         }
 
-        float progress = _sliding ? At(MathF.Max(0f, (_ticks - 1 + view.Blend) * time.TickSeconds)) : _progress;
+        float progress = _sliding ? At(MathF.Max(0f, (_ticks - 1 + view.Blend) * _time.TickSeconds)) : _progress;
 
-        float edge = 1f - _options.Share * Math.Clamp(progress, 0f, 1f);
+        float edge = SplitSums.EdgeAt(_options, progress);
         if (!SplitSums.Shows(edge))
         {
             return;
@@ -148,6 +162,14 @@ public sealed class SplitScreen(GameTime time)
 
         view.Effects.Look.Split = new ViewSplit(Camera, edge, _options.DividerWidth, _options.DividerColor);
     }
+
+    /// <summary>
+    /// <paramref name="camera"/> as the game's own half of the screen shows it: the same camera while the split is closed,
+    /// and with the split open one whose picture is centred in the left part, so <see cref="Camera.Ray"/> and
+    /// <see cref="Camera.Pixel"/> agree with what's on the screen. <see cref="MouseInput.Ray"/> does this itself.
+    /// It follows <see cref="Progress"/>, which moves a tick at a time, while a frame blends between ticks.
+    /// </summary>
+    public Camera Seen(in Camera camera) => IsOpen ? SplitSums.Left(camera, SplitSums.EdgeAt(_options, Progress)) : camera;
 
     /// <summary>Where the slide is this many seconds in.</summary>
     private float At(float seconds)
@@ -179,28 +201,6 @@ public sealed class SplitScreen(GameTime time)
             IsOpen = false;
         }
     }
-
-    private static void CheckSeconds(float seconds)
-    {
-        if (!(seconds >= 0f) || !float.IsFinite(seconds))
-        {
-            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A split's slide can't take a negative time.");
-        }
-    }
-
-    private static void Check(SplitOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (!(options.Share > 0f && options.Share <= 1f))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.Share, "A split's share of the screen must be more than 0 and at most 1.");
-        }
-
-        if (!(options.DividerWidth >= 0f) || !float.IsFinite(options.DividerWidth))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.DividerWidth, "A split's line can't have a negative width.");
-        }
-    }
 }
 
 /// <summary>What a view shows of a <see cref="SplitScreen"/> this frame: the second camera and where the line stands.</summary>
@@ -214,4 +214,45 @@ internal static class SplitSums
 
     /// <summary>Whether a split with its line here shows a second picture.</summary>
     public static bool Shows(float edge) => 1f - edge >= MinimumShare;
+
+    /// <summary>
+    /// The view's camera as the screen shows it: slid left into the game's part of the screen while a split shows. What
+    /// the frame is drawn with, and what picking and the world-anchored interface project through.
+    /// </summary>
+    public static Camera Shown(View view) =>
+        view.Effects.Look.Split is { } split ? Left(view.Shot, split.Edge) : view.Shot;
+
+    /// <summary>Where the line stands, as a fraction of the screen's width from the left, at a progress.</summary>
+    public static float EdgeAt(SplitOptions options, float progress) => 1f - options.Share * Math.Clamp(progress, 0f, 1f);
+
+    /// <summary>
+    /// <paramref name="camera"/> with its picture slid left so its middle falls in the middle of the left part, which
+    /// is <paramref name="edge"/> wide. That's a shift of the projection's x by edge - 1 of a half screen, in the same
+    /// units as <see cref="Camera.Shift"/>, which the rays and the world-to-screen sums read as well. A split too narrow
+    /// to show, or a line left of the screen, leaves the camera as it is.
+    /// </summary>
+    public static Camera Left(in Camera camera, float edge) =>
+        Shows(edge) ? camera with { Shift = camera.Shift + new Vector2(edge - 1f, 0f) } : camera;
+
+    public static void CheckSeconds(float seconds)
+    {
+        if (!(seconds >= 0f) || !float.IsFinite(seconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A split's slide can't take a negative time.");
+        }
+    }
+
+    public static void Check(SplitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!(options.Share > 0f && options.Share <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.Share, "A split's share of the screen must be more than 0 and at most 1.");
+        }
+
+        if (!(options.DividerWidth >= 0f) || !float.IsFinite(options.DividerWidth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.DividerWidth, "A split's line can't have a negative width.");
+        }
+    }
 }

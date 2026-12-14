@@ -172,12 +172,11 @@ void main() {
         uv = (cell + 0.5) * block;
     }
 
-    // A split shows the middle of each camera's picture in its own half: the frame's on the left, the held one,
-    // the second camera's, on the right.
+    // A split shows the frame's own picture on the left as it is, since its camera is already shifted to put its middle
+    // in the left part, and the held one, the second camera's, on the right, which shows the middle of its picture there.
     bool split = transition.split.z > 0.5;
-    vec2 leftUv = vec2(uv.x + 0.5 - 0.5 * transition.split.x, uv.y);
     vec2 rightUv = vec2(uv.x - 0.5 * transition.split.x, uv.y);
-    vec3 color = debugView ? texture(sourceTexture, split ? leftUv : uv).rgb : sharpened(sourceTexture, split ? leftUv : uv, texel);
+    vec3 color = debugView ? texture(sourceTexture, uv).rgb : sharpened(sourceTexture, uv, texel);
     if (split) {
         // Looked up for every pixel, since a lookup in a branch only some of a quad's pixels take has no derivatives.
         vec3 second = debugView ? texture(heldTexture, rightUv).rgb : sharpened(heldTexture, rightUv, texel);

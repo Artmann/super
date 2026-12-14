@@ -11,7 +11,6 @@ namespace Rendition;
 /// </summary>
 internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, FrameStages stages)
 {
-    private readonly SplitPicture _split = new(stores, lights);
     private readonly Dictionary<int, PictureCameraState> _pictures = [];
     // The pictures drawn this frame, in the order the frame gave their cameras.
     private readonly List<PictureCameraState> _drawn = [];
@@ -65,10 +64,14 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
     }
 
     /// <summary>
-    /// The finished picture of a split's second camera, as drawn this frame, which the frame's held picture takes in
-    /// place of its own, or none when no split is drawn.
+    /// The window's held picture while a split's second camera is drawn into it this frame, in place of its own, or none
+    /// when no split is drawn.
     /// </summary>
     public RenderTarget? SplitHeld { get; private set; }
+
+    /// <summary>A split's second camera, kept while a frame shows one.</summary>
+    public SplitPicture Split { get; } = new(stores, lights);
+
 
     // The pictures' finish, in their format, made with the first picture.
     private FinishPass Finish => _finish ??= new FinishPass(stores.Gpu, stores.Kit, (GBuffer.LdrFormat, stores.Resources));
@@ -76,9 +79,10 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
     /// <summary>
     /// Takes the frame's picture cameras, checking them, what each leaves out and what its lens and finish do this
     /// frame. A picture not drawn last frame starts its history again. None is drawn under the trace debug view.
-    /// A split's second camera is one more, as big as <paramref name="window"/>, drawn after the others.
+    /// A split's second camera is one more, as big as the scene <paramref name="main"/> draws, drawn after the others,
+    /// and finished into the window's held picture, whose size is the window's when FSR upscales the scene to it.
     /// </summary>
-    public void Plan(in FrameView view, GpuExtent window)
+    public void Plan(in FrameView view, ViewState main)
     {
         _drawn.Clear();
         _time = view.Time;
@@ -87,7 +91,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         bool split = view.Picture.Split is { Shows: true } && !stores.Switches.TraceView;
         if (!split)
         {
-            _split.Release();
+            Split.Release();
         }
 
         if ((cameras.IsEmpty && !split) || stores.Switches.TraceView)
@@ -113,10 +117,10 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
 
         if (split)
         {
-            var state = _split.Keep(window, (stages.GpuTimer, Finish));
+            var state = Split.Keep(main.GBuffer.Extent, (stages.GpuTimer, Finish), main.Stages.PostStage);
             Take(state, SplitPicture.CameraOf(view, view.Picture.Split!.Value), view);
             _drawn.Add(state);
-            SplitHeld = state.View.GBuffer.Picture.Held;
+            SplitHeld = main.GBuffer.Picture.Held;
         }
     }
 
@@ -129,7 +133,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         int count = 0;
         foreach (var picture in _drawn)
         {
-            var seen = picture == _split.State ? draws.Scene : draws.All;
+            var seen = picture == Split.State ? draws.Scene : draws.All;
             count += picker.SelectPicture(picture.Camera, (int)picture.View.GBuffer.Extent.Height, seen, picture.Draws);
         }
 
@@ -168,7 +172,14 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
     {
         foreach (var picture in _drawn)
         {
-            picture.View.Stages.PostStage.StepExposure(Seen(view, picture), picture.Off);
+            var post = picture.View.Stages.PostStage;
+            var seen = Seen(view, picture);
+            if (picture == Split.State)
+            {
+                Split.SeedExposure(seen, picture.Off);
+            }
+
+            post.StepExposure(seen, picture.Off);
         }
     }
 
@@ -203,6 +214,11 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             own.OcclusionStage.Record(list, gBuffer, group, off, timer);
             own.LightingStage.RecordReflections(list, gBuffer, group, off, timer);
             own.LightingStage.RecordLighting(list, gBuffer, group, off, timer);
+            if (picture == Split.State)
+            {
+                Split.RecordSeed(list);
+            }
+
             var display = (picture.View.ReadsAntiAliased, off);
             own.ResolveStage.Record(list, group, gBuffer, fsr: null, display);
             own.PostStage.Record(list, group, gBuffer, display);
@@ -222,7 +238,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             picture.WriteSets(lights);
         }
 
-        _split.WriteSets();
+        Split.WriteSets();
     }
 
     /// <summary>Frees what every picture is drawn with. Their textures go with the texture table.</summary>
@@ -233,7 +249,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             picture.Dispose();
         }
 
-        _split.Release();
+        Split.Release();
         _pictures.Clear();
         _drawn.Clear();
         SplitHeld = null;
@@ -273,17 +289,20 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
     }
 
     // Finishes the tonemapped picture into its held target, which the window's transitions use but a picture never
-    // does, then copies it into the picture's texture, which the frame's own sets read and so can't be drawn into.
+    // does, or for a split into the window's, then copies it into the picture's texture, which the frame's own sets read and so can't be drawn into.
     private unsafe void RecordFinish(CommandList list, PictureCameraState picture, BindGroupId group)
     {
         var (gBuffer, output) = (picture.View.GBuffer, picture.Output);
         var none = default(TransitionConstants);
-        _finish!.RecordFrom(list, gBuffer.Picture.Held.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
         if (output is null)
         {
-            // A split's picture stays in Held, which the window's finish reads once it is copied into the window's own.
+            // A split's picture is finished straight into the window's held picture, which the window's finish reads. The
+            // draw scales it when FSR has made that bigger than the scene.
+            _finish!.RecordFrom(list, SplitHeld!.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
             return;
         }
+
+        _finish!.RecordFrom(list, gBuffer.Picture.Held.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
 
         list.Copy(HistoryCopier.Whole(gBuffer.Picture.Held, gBuffer.Extent),
             new TextureCopy(output.Id, Mip: 0, X: 0, Y: 0, output.Width, output.Height, FirstLayer: 0, Layers: 1));

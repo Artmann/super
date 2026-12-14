@@ -83,6 +83,12 @@ public sealed class HeadlessRun<TGame> : IDisposable
     /// <summary>The camera the last frame showed. Call <see cref="Frame"/> first.</summary>
     public Camera Camera => _host.View.Shot;
 
+    /// <summary>
+    /// The camera the last frame was projected through: <see cref="Camera"/>, slid left into the game's part of the screen
+    /// while a split shows. Call <see cref="Frame"/> first.
+    /// </summary>
+    public Camera ShownCamera => SplitSums.Shown(_host.View);
+
     /// <summary>The game's world, with every entity in it.</summary>
     public World World => (World)_host.GetService(typeof(World));
 

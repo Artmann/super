@@ -15,21 +15,32 @@ public class SplitScreenTests
     /// Opens a split on tick 10, at 30 ticks a second, with whatever <see cref="Plan"/> says, and keeps the game's own
     /// camera at x 0.
     /// </summary>
-    private sealed class Booth(SplitScreen split) : IGame
+    private sealed class Booth(SplitScreen split, Input input) : IGame
     {
         public static Action<SplitScreen> Plan { get; set; } = _ => { };
 
         public SplitScreen Split => split;
 
+        /// <summary>The ray the mouse picks through the game's camera, as of the last tick.</summary>
+        public Ray Picked { get; private set; }
+
+        /// <summary>The view the last frame was drawn into.</summary>
+        public View? Last { get; private set; }
+
         public void Update(GameTime time)
         {
+            Picked = input.Mouse.Ray(At(0f));
             if (time.Tick == 10)
             {
                 Plan(split);
             }
         }
 
-        public void Draw(View view) => view.Camera(At(0f));
+        public void Draw(View view)
+        {
+            Last = view;
+            view.Camera(At(0f));
+        }
     }
 
     private static HeadlessRun<Booth> Start(Action<SplitScreen> plan)
@@ -214,6 +225,107 @@ public class SplitScreenTests
 
         Assert.Equal(At(70f), run.Split!.Value.Camera);
         Assert.Equal(0.5f, run.Split!.Value.Edge, Tolerance);
+    }
+
+    private static void AssertDirection(Vector3 expected, Vector3 actual)
+    {
+        Assert.Equal(expected.X, actual.X, Tolerance);
+        Assert.Equal(expected.Y, actual.Y, Tolerance);
+        Assert.Equal(expected.Z, actual.Z, Tolerance);
+    }
+
+    [Fact]
+    public void With_a_split_open_the_game_camera_is_shown_centred_in_the_left_part_and_the_screen_agrees()
+    {
+        using var run = Start(split => split.Open(At(40f), seconds: 0f));
+        run.Ticks(11);
+        run.Frame(0f);
+
+        // The camera looks down -z from the origin, so (0, 0, -1) is its target. Half a share leaves the left half
+        // 0.5 of the screen wide, with its middle a quarter in.
+        var target = new Vector3(0f, 0f, -1f);
+        var at = run.ShownCamera.Pixel(target, run.ScreenSize)!.Value;
+        Assert.Equal(0.25f * run.ScreenSize.X, at.X, 0.01f);
+        Assert.Equal(0.5f * run.ScreenSize.Y, at.Y, 0.01f);
+
+        // A ray through that pixel runs along the camera's own line of sight.
+        var ray = run.ShownCamera.Ray(at, run.ScreenSize);
+        AssertDirection(-Vector3.UnitZ, ray.Direction);
+
+        // The game's own camera is untouched, and the unshifted one would put the target in the middle of the screen.
+        Assert.Equal(At(0f), run.Camera);
+        Assert.Equal(0.5f * run.ScreenSize.X, At(0f).Pixel(target, run.ScreenSize)!.Value.X, 0.01f);
+    }
+
+    [Fact]
+    public void The_frame_is_projected_through_the_shifted_camera()
+    {
+        using var run = Start(split => split.Open(At(40f), new SplitOptions { Share = 0.3f }, seconds: 0f));
+        run.Ticks(11);
+        run.Frame(0f);
+
+        var (view, projection) = FramePicture.Matrices(run.Game.Last!, run.ScreenSize.X / run.ScreenSize.Y);
+
+        // Edge 0.7: the target is 0.7 - 1 of a half screen left of the middle.
+        var clip = Vector4.Transform(new Vector4(0f, 0f, -1f, 1f), view * projection);
+        Assert.Equal(-0.3f, clip.X / clip.W, Tolerance);
+        Assert.Equal(0f, clip.Y / clip.W, Tolerance);
+    }
+
+    [Fact]
+    public void The_mouse_picks_through_what_the_left_part_shows()
+    {
+        using var run = Start(split => split.Open(At(40f), seconds: 0f));
+        run.Ticks(11);
+
+        // A quarter across the screen is the middle of the left half, which shows the game camera's target.
+        run.Input.MoveMouse(new Vector2(0.25f * run.ScreenSize.X, 0.5f * run.ScreenSize.Y));
+        run.Ticks(2);
+
+        AssertDirection(-Vector3.UnitZ, run.Game.Picked.Direction);
+    }
+
+    [Fact]
+    public void The_mouse_in_the_middle_of_the_screen_picks_right_of_the_target_while_the_split_is_open()
+    {
+        using var run = Start(split => split.Open(At(40f), seconds: 0f));
+        run.Ticks(11);
+
+        run.Input.MoveMouse(new Vector2(0.5f * run.ScreenSize.X, 0.5f * run.ScreenSize.Y));
+        run.Ticks(2);
+
+        Assert.True(run.Game.Picked.Direction.X > 0.1f, $"The middle of the screen is right of the left half's middle, but the ray is {run.Game.Picked.Direction}.");
+    }
+
+    [Fact]
+    public void Closing_the_split_gives_the_camera_back_its_place()
+    {
+        using var run = Start(split => split.Open(At(40f), seconds: 0f));
+        run.Ticks(11);
+        run.Game.Split.Close(0f);
+        run.Frame(0f);
+
+        Assert.Equal(At(0f), run.ShownCamera);
+        Assert.Equal(At(0f), run.Game.Split.Seen(At(0f)));
+        run.Input.MoveMouse(new Vector2(0.5f * run.ScreenSize.X, 0.5f * run.ScreenSize.Y));
+        run.Ticks(2);
+        AssertDirection(-Vector3.UnitZ, run.Game.Picked.Direction);
+    }
+
+    [Fact]
+    public void Opening_keeps_the_options_the_game_set()
+    {
+        using var run = Start(split =>
+        {
+            split.Options = new SplitOptions { Share = 0.3f, DividerWidth = 9f };
+            split.Open(At(40f), seconds: 0f);
+        });
+
+        run.Ticks(11);
+        run.Frame(0f);
+
+        Assert.Equal(0.7f, run.Split!.Value.Edge, Tolerance);
+        Assert.Equal(9f, run.Game.Split.Options.DividerWidth);
     }
 
     [Fact]

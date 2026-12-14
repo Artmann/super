@@ -541,11 +541,14 @@ A camera blend never reaches the renderer: Super moves the camera between the la
 The second camera is a picture camera of the renderer's own, so the split adds no frame, surface or submit of its own:
 
 - `PictureCameras.Plan` takes it after the explicit picture cameras, as a `PictureCameraState` that `SplitPicture` keeps.
-  The state is as big as the window's display picture, has no output texture, and is made when a frame first shows a split, again when the window's size changes, and freed once a frame shows none.
+  The state is as big as the scene the window's camera draws (`GBuffer.Extent`, which FSR may upscale to the window), has no output texture, and is made when a frame first shows a split, again when that size changes, and freed once a frame shows none.
+  Its `ExposureClock` is seeded from the window's and its meter's adapted EV copied from the window's (`PostStage.SeedExposure`, `ExposureMeter.CopyExposureFrom`) when it is made, so it carries on from the window's exposure instead of snapping.
 - It is drawn each frame with a `ViewState` of its own, so anti-aliasing, the occlusion's history and exposure follow the second camera and nothing is dropped.
 - It draws the scene's draws, as the window does, not those only pictures see, and the frame's `CameraLayers`.
 - Its finish is the window's, without the vignette, grain, sharpening and screen effects, which the window's finish pass puts over both halves, and with the window's paint.
-- After the pictures are recorded, `HeldPicture.TakeSecond` copies its finished picture into the window's `Held` target, and the finish pass reads the left half from `Ldr` and the right half from `Held`, each shifted so the middle of its picture is the middle of its half, then paints the line over the seam.
+- Its finish draws straight into the window's `Held` target, scaling it when FSR made `Held` bigger than the scene, and `HeldPicture.TakeSecond` marks it taken.
+  The finish pass reads the left half from `Ldr` as it is, since the frame's own `Projection` is shifted left by the caller to put its middle in the left part, and the right half from `Held`, shifted so the middle of its picture is the middle of its half, then paints the line over the seam.
+  Both go through the same `sharpened` lookup at the same size.
   The sharpening, the vignette and the screen effects follow, so they treat the two halves as one picture.
 - A dissolve, wipe or iris is skipped for the frame, since `Held` is the second camera's picture.
   `HeldPicture` doesn't copy `Ldr` into `Held` while a split shows, and a hold starts over after it.
@@ -553,6 +556,7 @@ The second camera is a picture camera of the renderer's own, so the split adds n
 The limits are those of any picture camera (`PictureUniforms.Never`, the sun's cascades round the window's camera, the light probes round the window's camera).
 `SplitSettings.Shows` is false for an edge of 1 or more, which draws the frame as before and frees the second camera's targets.
 The Super side (`SplitScreen`) works out the line's position from its progress and share each frame, and `FramePicture` builds the second camera's matrices for the whole picture's aspect ratio.
+`View.Shown` is the game's camera with `Camera.Shift` moved left by `1 - Share * Progress` of a half screen (`SplitSums.Left`), and the frame's matrices, the world-anchored interface and `MouseInput.Ray` all read it, so they agree with the left picture.
 
 ### Looks
 

@@ -122,6 +122,103 @@ public sealed class SplitViewGpuTests : IDisposable
         Assert.Equal(errors, _gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void The_left_half_shows_the_frames_picture_as_it_is_so_a_camera_shifted_left_has_its_middle_in_the_left_part()
+    {
+        // The frame's projection is shifted left by 1 - edge, which puts what is straight ahead a quarter of the way
+        // across the screen for an edge of a half. The picture is shown as it is, so the marker lands there.
+        var pixels = Render(new SplitSettings { Edge = 0.5f }, out _, marker: true);
+
+        var at = _gpu.Pixel(pixels, 0.25f, 0.5f);
+        Assert.True(at.B > 2 * at.R + 20 && at.B > 2 * at.G + 20, $"The marker straight ahead should be in the middle of the left half, but the pixel there is {at}.");
+        Assert.True(IsRed(_gpu.Pixel(pixels, 0.1f, 0.5f)));
+        Assert.True(IsRed(_gpu.Pixel(pixels, 0.4f, 0.5f)));
+    }
+
+    [Fact]
+    public void Below_a_render_scale_of_one_the_second_camera_is_drawn_at_the_scenes_size_and_both_halves_show()
+    {
+        var settings = _gpu.Renderer.Settings;
+        float scale = settings.RenderScale;
+        int errors = _gpu.ValidationErrors;
+        try
+        {
+            settings.RenderScale = 0.5f;
+
+            var pixels = Render(new SplitSettings { Edge = 0.5f, DividerWidth = 0f }, out int wide);
+
+            var targets = _gpu.Renderer.FrameParts.FrameTargets;
+            var scene = targets.Main.GBuffer.Extent;
+            Assert.True(scene.Width < wide, $"The scene should be drawn smaller than the {wide} pixel window, but is {scene.Width}.");
+            Assert.Equal(scene, targets.Pictures.Split.State?.View.GBuffer.Extent);
+            Assert.True(IsRed(_gpu.Pixel(pixels, 0.25f, 0.5f)));
+            Assert.True(IsGreen(_gpu.Pixel(pixels, 0.75f, 0.5f)));
+            Assert.Equal(errors, _gpu.ValidationErrors);
+        }
+        finally
+        {
+            settings.RenderScale = scale;
+            Render(null, out _);
+        }
+    }
+
+    [Fact]
+    public void When_fsr_upscales_the_scene_the_second_camera_is_drawn_at_the_scenes_size_and_scaled_up_with_it()
+    {
+        var settings = _gpu.Renderer.Settings;
+        var (scale, upscaler) = (settings.RenderScale, settings.Upscaler);
+        int errors = _gpu.ValidationErrors;
+        try
+        {
+            settings.Upscaler = Upscaler.Fsr;
+            if (settings.UpscalerUsed != Upscaler.Fsr)
+            {
+                // The FSR library isn't on this machine, so TAA draws instead.
+                return;
+            }
+
+            settings.RenderScale = 0.5f;
+
+            var pixels = Render(new SplitSettings { Edge = 0.5f, DividerWidth = 0f }, out int wide, off: RenderEffects.All & ~(RenderEffects.Materials | RenderEffects.AntiAliasing));
+
+            var targets = _gpu.Renderer.FrameParts.FrameTargets;
+            var scene = targets.Main.GBuffer.Extent;
+            Assert.True(scene.Width < wide);
+            Assert.Equal(scene, targets.Pictures.Split.State?.View.GBuffer.Extent);
+            Assert.True(IsRed(_gpu.Pixel(pixels, 0.25f, 0.5f)));
+            Assert.True(IsGreen(_gpu.Pixel(pixels, 0.75f, 0.5f)));
+            Assert.Equal(errors, _gpu.ValidationErrors);
+        }
+        finally
+        {
+            settings.RenderScale = scale;
+            settings.Upscaler = upscaler;
+            Render(null, out _);
+        }
+    }
+
+    [Fact]
+    public void The_second_cameras_exposure_starts_from_the_frames_instead_of_snapping_to_its_own()
+    {
+        int errors = _gpu.ValidationErrors;
+
+        // The frame meters a dim blue wall before the split opens, and the second camera looks at a bright green one,
+        // so left to itself it would snap to a much lower exposure than the frame's. Time stands still in these frames,
+        // so an exposure that is metered holds, and a frame without metering first makes the next one snap.
+        Render(null, out _);
+        Render(null, out _, meter: true, leftDim: true);
+        var seeded = Render(new SplitSettings { Edge = 0.5f }, out _, meter: true, leftDim: true);
+
+        // The frame's own exposure is the one the second camera would snap to as well.
+        Render(null, out _);
+        Render(null, out _, meter: true, leftGreen: true);
+        var alike = Render(new SplitSettings { Edge = 0.5f }, out _, meter: true, leftGreen: true);
+
+        var (carried, own) = (_gpu.Pixel(seeded, 0.75f, 0.5f), _gpu.Pixel(alike, 0.75f, 0.5f));
+        Assert.True(carried.G > own.G + 40, $"The green wall should be exposed for the dim blue one at first, so brighter than {own}, but is {carried}.");
+        Assert.Equal(errors, _gpu.ValidationErrors);
+    }
+
     public void Dispose()
     {
         _gpu.Renderer.Assets.DestroyMesh(_quad);
@@ -136,7 +233,7 @@ public sealed class SplitViewGpuTests : IDisposable
     private static bool IsGreen((byte R, byte G, byte B) pixel) => pixel.G > 2 * pixel.R + 20 && pixel.G > 2 * pixel.B + 20;
 
     // A few frames first, so the meshes are uploaded, then the one read back.
-    private byte[] Render(SplitSettings? split, out int wide, bool studio = false, RenderEffects? off = null, float sway = 0f)
+    private byte[] Render(SplitSettings? split, out int wide, bool studio = false, RenderEffects? off = null, float sway = 0f, bool meter = false, bool leftGreen = false, bool leftDim = false, bool marker = false)
     {
         float width = 2f * MathF.Tan(MathF.PI / 6f) * 4f;
         var scale = Matrix4x4.CreateScale(width, width, 1f);
@@ -144,18 +241,31 @@ public sealed class SplitViewGpuTests : IDisposable
         var screen = Matrix4x4.CreateScale(width * 0.75f, width * 0.75f, 1f);
         DrawItem[] draws =
         [
-            new() { Mesh = _quad, IndexCount = 6, Material = _red, Transform = scale * Matrix4x4.CreateTranslation(0f, 0f, -4f) },
+            new() { Mesh = _quad, IndexCount = 6, Material = leftGreen ? _green : leftDim ? _blue : _red, Transform = scale * Matrix4x4.CreateTranslation(0f, 0f, -4f) },
             new() { Mesh = _quad, IndexCount = 6, Material = _green, Transform = scale * Matrix4x4.CreateTranslation(SideOffset, 0f, -4f) },
             .. studio
                 ? [new DrawItem { Mesh = _quad, IndexCount = 6, Material = _blue, Marks = DrawMarks.PicturesOnly, Transform = screen * Matrix4x4.CreateTranslation(SideOffset, 0f, -3f) }]
                 : Array.Empty<DrawItem>(),
+            .. marker
+                ? [new DrawItem { Mesh = _quad, IndexCount = 6, Material = _blue, Transform = Matrix4x4.CreateScale(0.4f, 0.4f, 1f) * Matrix4x4.CreateTranslation(0f, 0f, -3f) }]
+                : Array.Empty<DrawItem>(),
         ];
         var view = TestSky.View(Size, -Vector3.UnitZ, Vector3.Normalize(new Vector3(0.2f, 0.3f, 1f))) with
         {
-            Off = off ?? (RenderEffects.All & ~RenderEffects.Materials),
+            Off = off ?? (RenderEffects.All & ~(RenderEffects.Materials | (meter ? RenderEffects.AutoExposure : RenderEffects.None))),
         };
+        if (meter)
+        {
+            view.Picture.Post = new PostSettings { AutoExposure = true };
+        }
+
         if (split is { } second)
         {
+            if (marker)
+            {
+                view.Projection = Projection.PerspectiveInfiniteReversedZ(MathF.PI / 3f, 1f, 0.1f, new Vector2(second.Edge - 1f, 0f));
+            }
+
             second.View = Matrix4x4.CreateLookAt(new Vector3(SideOffset + sway, 0f, 0f), new Vector3(SideOffset + sway, 0f, -1f), Vector3.UnitY);
             second.Projection = view.Projection;
             second.CameraPosition = new Vector3(SideOffset + sway, 0f, 0f);
