@@ -1,14 +1,15 @@
 using System.Numerics;
+using Rendition;
 using Super;
 using Super.Physics;
 
 namespace BannersExample;
 
 /// <summary>
-/// Three things made of cloth on a plain grey floor, each hung a different way, in a gusty breeze.
+/// Three things made of cloth on a sandy floor in late afternoon light, each hung a different way, in a gusty breeze.
 /// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
-/// In the middle a crimson banner hangs by its top edge from the arm of a wooden post.
-/// On the right a canvas hammock is sewn on at both ends between two posts and sags in the middle.
+/// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
+/// On the right a canvas hammock, sewn on all round between two spreader bars and two side ropes, sags in the middle.
 /// W calms the wind and lets it blow again.
 /// </summary>
 public sealed class BannersGame(World world, Content content, Input input) : IGame
@@ -34,6 +35,10 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     private const float BannerSide = 1.5f;
     private const float BannerPoint = 0.45f;
 
+    // A third more cloth across than between the outer rings, so it scallops between them: 26 cells, an even count, so
+    // a point sits at the tip and one under the middle ring.
+    private const float BannerGather = 0.3f;
+
     // A breeze from the left and behind, at about 7 metres a second, with strong gusts.
     private static readonly Wind Breeze = new(new Vector3(0.45f, 0f, 1f), Strength: 0.35f, Gustiness: 0.7f);
 
@@ -52,7 +57,7 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     public void Load()
     {
         Light();
-        var floor = content.Mesh(Shapes.Plane(new Vector2(60f, 60f), surface: new Surface { Color = new Vector3(0.42f), Roughness = 1f }));
+        var floor = content.Mesh(Shapes.Plane(new Vector2(60f, 60f), surface: new Surface { Color = new Vector3(0.4f, 0.36f, 0.3f), Roughness = 1f }));
         world.Spawn(Transform.At(Vector3.Zero), new Model(floor), Collider.Box(new Vector3(60f, 1f, 60f), new Vector3(0f, -0.5f, 0f)), Grippy);
         Rack();
         BannerPost();
@@ -70,19 +75,25 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         }
     }
 
-    /// <summary>An overcast grey sky and a soft sun, so the colour comes from the cloth and the models.</summary>
+    /// <summary>
+    /// Late afternoon: a warm sun low on the left and a little in front, so it rakes across the carved wood and lights the
+    /// cloth's faces, and the shadows fall back and to the right where the camera sees them. A clear sky worked out from
+    /// the sun fills the shade with cooler light, and the earth bounces a little warmth back up.
+    /// </summary>
     private void Light()
     {
         world.Spawn(
-            new Sun(Direction: new Vector3(-0.5f, 1.6f, 1f), Color: new Vector3(3.2f, 3.1f, 3f)),
+            new Sun(Direction: new Vector3(-0.8f, 0.62f, 0.5f), Color: new Vector3(6.4f, 5.7f, 4.6f)),
             new Shadows(Radius: 10f),
             new Sky(new SkySettings
             {
-                Zenith = new Vector3(0.55f),
-                Horizon = new Vector3(0.6f),
-                Ground = new Vector3(0.4f),
+                Zenith = new Vector3(0.22f, 0.4f, 0.78f),
+                Horizon = new Vector3(0.78f, 0.8f, 0.82f),
+                Ground = new Vector3(0.26f, 0.21f, 0.16f),
                 Brightness = 1f,
+                Turbidity = 2.5f,
             }));
+        world.Spawn(new Finish(new PostSettings { Contrast = 0.1f, Vignette = 0.2f }));
     }
 
     /// <summary>
@@ -122,7 +133,9 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     }
 
     /// <summary>
-    /// The wooden post, with a thick wool banner sewn on by its top edge under the middle ring of its arm.
+    /// The wooden post, with a thick wool banner hung from three rings on its arm, at its two top corners and the middle.
+    /// It has more cloth across than between the rings, so its top scallops between them; holes and tears are cut out
+    /// where its painted colour is clear.
     /// Its bottom comes to a point in the middle, so it has an even number of columns to put a corner at the tip.
     /// </summary>
     private void BannerPost()
@@ -130,23 +143,24 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         world.Spawn(Transform.At(PostFoot), new Model(content.Model("models/banner-post.glb")));
         world.Spawn(
             Transform.At(PostFoot + new Vector3(RingX, ArmHeight - 0.11f, 0f)),
-            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool, cellsPerMetre: 20f).Pointed(BannerPoint),
+            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather),
             Painted("banner") with { Thickness = 0.016f });
     }
 
     /// <summary>
-    /// The hammock's frame, with a canvas sheet sewn on at both ends to its spreader bars.
-    /// The sheet is turned to lie along X with its face up, and it stretches enough to sag between them.
+    /// The hammock's frame, with a canvas sheet sewn on at both ends to its spreader bars and along both sides.
+    /// The sheet is turned to lie along X with its face up. It is gathered, with more cloth across than between its side
+    /// ropes, so it falls between them in the middle, and it stretches enough to sag between the bars.
     /// A rope runs down each long side from bar to bar, drawn round the edge so it moves with the canvas.
     /// </summary>
     private void Hammock()
     {
         world.Spawn(Transform.At(HammockMiddle), new Model(content.Model("models/hammock.glb")));
         var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
-        var canvas = Fabric.Canvas with { Compliance = 6e-3f, ShearCompliance = 6e-3f, Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
+        var canvas = Fabric.Canvas with { Compliance = 1e-3f, ShearCompliance = 2e-3f, Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
         world.Spawn(
             new Transform(HammockMiddle + new Vector3(-BarX, BarHeight, 0f), lying, Vector3.One),
-            Cloth.Sheet(0.95f, 2f * BarX, canvas, ClothEdge.Top | ClothEdge.Bottom),
+            Cloth.Sheet(0.95f, 2f * BarX, canvas, ClothEdge.Top | ClothEdge.Bottom | ClothEdge.Left | ClothEdge.Right).Gathered(0.6f),
             Painted("hammock") with { Thickness = 0.006f, Rope = new ClothRope(ClothEdge.Left | ClothEdge.Right, 0.016f, Rope) });
     }
 
@@ -162,11 +176,18 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         NormalTexture = content.Texture($"textures/{name}-normal.png"),
     });
 
-    /// <summary>A painted fabric: one colour texture that spans the whole sheet.</summary>
+    /// <summary>
+    /// A painted fabric: a colour texture and a surface texture that span the whole sheet. The surface texture holds
+    /// the metalness of the gold thread and the roughness, which is higher where the cloth is worn. Where the colour's
+    /// alpha is clear the cloth is torn, and the dithered surface cuts it out.
+    /// </summary>
     private ClothLook Painted(string name) => new(new Surface
     {
         Color = Vector3.One,
-        Roughness = 0.9f,
+        Roughness = 1f,
+        Metallic = 1f,
         ColorTexture = content.Texture($"textures/{name}-color.png"),
+        SurfaceTexture = content.Texture($"textures/{name}-surface.png"),
+        Features = SurfaceFeatures.Dithered,
     });
 }

@@ -29,6 +29,12 @@ public enum ClothEdge
 
     /// <summary>The two top corners, as washing hangs from a line by two pegs and sags between them.</summary>
     TopCorners = TopLeft | TopRight,
+
+    /// <summary>
+    /// The middle of the top edge alone: the point there, or the two either side of it when the sheet has an odd
+    /// number of columns. With <see cref="TopCorners"/> it hangs a banner from three rings.
+    /// </summary>
+    TopMiddle = 64,
 }
 
 /// <summary>
@@ -76,8 +82,14 @@ public readonly record struct Cloth
     /// </summary>
     public float Point { get; private init; }
 
+    /// <summary>
+    /// How much more cloth there is across the sheet than <see cref="Width"/>, as a share of it, so it gathers between
+    /// its pinned points and hangs in folds. 0, the default, is none. Set it with <see cref="Gathered"/>.
+    /// </summary>
+    public float Gather { get; private init; }
+
     /// <summary>The cells across the sheet, at least 1.</summary>
-    internal int Columns => Cells(Width, CellsPerMetre);
+    internal int Columns => Cells(Width * (1f + Gather), CellsPerMetre);
 
     /// <summary>The cells down the middle of the sheet, at least 1.</summary>
     internal int Rows => Cells(Height + Point, CellsPerMetre);
@@ -124,13 +136,31 @@ public readonly record struct Cloth
         return (this with { Point = depth }).Fits(nameof(depth), depth);
     }
 
+    /// <summary>
+    /// This sheet with <paramref name="share"/> more cloth across it than its <see cref="Width"/>: 0.2 is a fifth more.
+    /// Its pinned points still sit where they would on a sheet <see cref="Width"/> wide, so the cloth between them has
+    /// nowhere to go but to fold, down or out of the sheet. A banner hung from three rings droops between them, and a
+    /// hammock sewn on all round sags lower in the middle than at its edges. The unpinned points start out spread to
+    /// the full width, bowed a little to the sheet's back, -Z, so the extra cloth folds out of the sheet that way
+    /// instead of crumpling inside it. A hammock lying face up sags down.
+    /// </summary>
+    public Cloth Gathered(float share)
+    {
+        if (!Numbers.IsZeroOrMore(share))
+        {
+            throw new ArgumentOutOfRangeException(nameof(share), share, "A sheet's gather must be a finite share, 0 or more.");
+        }
+
+        return (this with { Gather = share }).Fits(nameof(share), share);
+    }
+
     /// <summary>This sheet, or an exception naming <paramref name="name"/> when it has more than <see cref="MaxPoints"/> points.</summary>
     private Cloth Fits(string name, float value)
     {
         long points = (long)(Columns + 1) * (Rows + 1);
         if (points > MaxPoints)
         {
-            throw new ArgumentOutOfRangeException(name, value, string.Create(CultureInfo.InvariantCulture, $"A {Width} by {Height + Point} metre sheet with {CellsPerMetre} cells a metre has {points} points, and {MaxPoints} is the most. Use fewer cells a metre."));
+            throw new ArgumentOutOfRangeException(name, value, string.Create(CultureInfo.InvariantCulture, $"A {Width * (1f + Gather)} by {Height + Point} metre sheet with {CellsPerMetre} cells a metre has {points} points, and {MaxPoints} is the most. Use fewer cells a metre."));
         }
 
         return this;

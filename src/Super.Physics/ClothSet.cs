@@ -164,7 +164,7 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         using var shared = new SoftBodySharedSettings();
         shared.AddVertex(vertices);
         shared.AddFaces(faces);
-        Sew(shared.Handle, fabric, pinned);
+        Sew(shared.Handle, fabric, pinned, ClothGrid.Bind(cloth));
         shared.Optimize();
         var body = AddBody(entity, shared, fabric, position, rotation);
         var live = new LiveCloth(cloth, fabric, vertices.Length, faces)
@@ -220,7 +220,7 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
     }
 
     /// <summary>Adds the constraints that hold the sheet together, and sews the pinned points to the entity.</summary>
-    private static unsafe void Sew(IntPtr shared, Fabric fabric, List<uint> pinned)
+    private static unsafe void Sew(IntPtr shared, Fabric fabric, List<uint> pinned, Matrix4x4 bind)
     {
         var attributes = new SoftBodies.VertexAttributes
         {
@@ -232,9 +232,10 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         };
         SoftBodies.CreateConstraints(shared, &attributes, 1, (int)fabric.Bend, MathF.PI * 8f / 180f);
 
-        // One joint, the entity, with the sheet's rest pose as its bind pose.
-        var bind = new SoftBodies.InvBind { JointIndex = 0, Matrix = Matrix4x4.Identity };
-        SoftBodies.AddInvBind(shared, &bind);
+        // One joint, the entity. Its bind pose takes each pin from where the sheet was built to its place at rest,
+        // which for a gathered sheet is further in.
+        var joint = new SoftBodies.InvBind { JointIndex = 0, Matrix = bind };
+        SoftBodies.AddInvBind(shared, &joint);
         foreach (uint vertex in pinned)
         {
             var skinned = new SoftBodies.Skinned

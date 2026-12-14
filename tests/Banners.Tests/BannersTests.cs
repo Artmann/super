@@ -17,7 +17,7 @@ public class BannersTests
     private static HeadlessRun<BannersGame> Start()
     {
         var files = new MemoryContent();
-        foreach (string name in new[] { "towel-color", "towel-normal", "sheet-color", "sheet-normal", "banner-color", "hammock-color" })
+        foreach (string name in new[] { "towel-color", "towel-normal", "sheet-color", "sheet-normal", "banner-color", "banner-surface", "hammock-color", "hammock-surface" })
         {
             files.Add($"textures/{name}.png", Pixel);
         }
@@ -46,9 +46,9 @@ public class BannersTests
         return sheets;
     }
 
-    /// <summary>The wool banner on the post: the one sheet sewn on by its top edge.</summary>
+    /// <summary>The wool banner on the post: the one sheet hung from three rings.</summary>
     private static Entity Banner(HeadlessRun<BannersGame> run) =>
-        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.Top);
+        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == (ClothEdge.TopCorners | ClothEdge.TopMiddle));
 
     /// <summary>The towel: the one sheet that isn't sewn on at all.</summary>
     private static Entity Towel(HeadlessRun<BannersGame> run) =>
@@ -59,7 +59,7 @@ public class BannersTests
     {
         var points = run.Service<Physics>().Cloth.Points(banner);
         var cloth = run.World.Get<Cloth>(banner);
-        int across = (int)MathF.Round(cloth.Width * cloth.CellsPerMetre) + 1;
+        int across = (int)MathF.Round(cloth.Width * (1f + cloth.Gather) * cloth.CellsPerMetre) + 1;
         var top = points[across / 2];
         var tip = points[^(across - (across / 2))];
         return new Vector2(tip.X - top.X, tip.Z - top.Z).Length();
@@ -79,7 +79,8 @@ public class BannersTests
             // No point of a whole sheet is further from its first corner than the sheet's diagonal, with a little give.
             var cloth = run.World.Get<Cloth>(sheet);
             float length = cloth.Height + cloth.Point;
-            float reach = 1.1f * MathF.Sqrt((cloth.Width * cloth.Width) + (length * length));
+            float width = cloth.Width * (1f + cloth.Gather);
+            float reach = 1.1f * MathF.Sqrt((width * width) + (length * length));
             var points = run.Service<Physics>().Cloth.Points(sheet).ToArray();
             var corner = points[0];
             Assert.All(points, point =>

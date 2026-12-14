@@ -18,7 +18,7 @@ import bpy
 import math
 import os
 import random
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "content", "models", "banner-post.glb")
 
@@ -29,6 +29,8 @@ RING_XS = (0.5, 0.98, 1.46)
 WOOD, IRON = 0, 1
 RANDOM = random.Random(7)  # seeded, so every build cuts the same corners
 TILE = 0.8
+GRAIN_STEP = 0.04  # metres between cuts along the grain when carving
+GROOVE_STEP = 0.012  # and across it, fine enough for the grooves
 
 
 def place(bm, piece, matrix, material):
@@ -43,15 +45,108 @@ def place(bm, piece, matrix, material):
         new.smooth = face.smooth
         for a, b in zip(face.loops, new.loops):
             b[uv_to].uv = a[uv_from].uv
+    for edge in piece.edges:
+        if not edge.smooth:
+            bm.edges.get([verts[v.index] for v in edge.verts]).smooth = False
     piece.free()
+
+
+def resample(outline, step):
+    """A closed outline with a point at least every step metres along it."""
+    points = []
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        count = max(1, math.ceil((b - a).length / step))
+        points += [a.lerp(b, k / count) for k in range(count)]
+    return points
+
+
+def rounded(sx, sy, radius, arc=2):
+    """The outline of a rectangle sx by sy with its corners rounded to radius, anticlockwise."""
+    points = []
+    for cx, cy, start in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        centre = Vector((cx * (sx / 2 - radius), cy * (sy / 2 - radius)))
+        for k in range(arc + 1):
+            t = math.radians(start + 90 * k / arc)
+            points.append(centre + Vector((math.cos(t), math.sin(t))) * radius)
+    return points
+
+
+def log(outline, length, taper=1.0, rough=0.0, depth=0.006, dents=3.0, end=0.012):
+    """A carved wooden piece: outline lofted along local Z from 0 to length, as a new bmesh.
+
+    The outline gets a point every GROOVE_STEP and a ring every GRAIN_STEP, so the carving has
+    points to move. taper scales the far end across, rough bends the piece up to that many
+    metres, slowly, so it looks cut by hand rather than milled, and each end is chamfered by
+    end metres. Then every point is pushed in along its normal: a shallow wash of grain, long
+    cracks along it up to about depth deep, and about dents dents and chips a metre. The sides
+    shade smooth with sharp edges only where faces meet at over 40 degrees, so the corners read
+    worn and the cracks catch the light. UVs are in metres with the grain on u.
+    """
+    outline = resample(outline, GROOVE_STEP)
+    arcs = [0.0]
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        arcs.append(arcs[-1] + (b - a).length)
+    seed = Vector((RANDOM.uniform(0, 100), RANDOM.uniform(0, 100), RANDOM.uniform(0, 100)))
+    count = max(1, math.ceil((length - 2 * end) / GRAIN_STEP))
+    levels = [(0.0, end)] + [(end + (length - 2 * end) * k / count, 0.0) for k in range(count + 1)] + [(length, end)]
+    piece = bmesh.new()
+    uv = piece.loops.layers.uv.new("UVMap")
+    rings = []
+    for z, inset in levels:
+        across = 1.0 + (taper - 1.0) * z / length
+        bend = Vector((noise.noise(Vector((z * 0.6, 0, 0)) + seed), noise.noise(Vector((0, z * 0.6, 0)) + seed)))
+        ring = []
+        for p in outline:
+            q = p * across
+            q = q - q.normalized() * inset + bend * rough
+            ring.append(piece.verts.new((q.x, q.y, z)))
+        rings.append(ring)
+    sides = len(outline)
+    for i in range(len(rings) - 1):
+        for j in range(sides):
+            k = (j + 1) % sides
+            face = piece.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]))
+            face.smooth = True
+            for loop, (z, arc) in zip(face.loops, ((levels[i][0], arcs[j]), (levels[i][0], arcs[j + 1]),
+                                                   (levels[i + 1][0], arcs[j + 1]), (levels[i + 1][0], arcs[j]))):
+                loop[uv].uv = (z / TILE, arc / TILE)
+    caps = [piece.faces.new(list(reversed(rings[0]))), piece.faces.new(rings[-1])]
+    piece.normal_update()
+    verts = list(piece.verts)
+    holes = [(RANDOM.choice(verts).co.copy(), RANDOM.uniform(0.015, 0.045), RANDOM.uniform(0.004, 0.012))
+             for _ in range(max(1, round(length * dents)))]
+    moves = []
+    for v in verts:
+        co = v.co
+        wash = noise.noise(Vector((co.x * 30, co.y * 30, co.z * 2.5)) + seed)
+        crack = 1.0 - abs(noise.noise(Vector((co.x * 24, co.y * 24, co.z * 0.8)) - seed))
+        cut = depth * (0.25 + 0.2 * wash + crack ** 6)
+        for centre, radius, deep in holes:
+            d = (co - centre).length / radius
+            if d < 1:
+                cut += deep * (1 - d * d) ** 2
+        moves.append(co - v.normal * cut)
+    for v, co in zip(verts, moves):
+        v.co = co
+    piece.normal_update()
+    for edge in piece.edges:
+        edge.smooth = edge.calc_face_angle(0) < math.radians(40) and not any(f in caps for f in edge.link_faces)
+    for face in caps:
+        for loop in face.loops:
+            loop[uv].uv = (loop.vert.co.x / TILE, loop.vert.co.y / TILE)
+    piece.verts.index_update()
+    return piece
 
 
 def timber(bm, sx, sy, length, matrix, material=WOOD, bevel=0.02, taper=1.0, rough=0.0):
     """A bevelled box along local Z from 0 to length, UVs in metres with the grain on u.
 
-    taper scales the far end across, and rough moves each corner up to that many metres
-    across the grain, so a piece looks cut by hand rather than milled.
+    taper scales the far end across, and rough moves it up to that many metres across the
+    grain, so a piece looks cut by hand rather than milled. Wood is carved; iron is not.
     """
+    if material == WOOD:
+        place(bm, log(rounded(sx, sy, bevel), length, taper, rough), matrix, material)
+        return
     piece = bmesh.new()
     bmesh.ops.create_cube(piece, size=1.0)
     bmesh.ops.scale(piece, vec=(sx, sy, length), verts=piece.verts)
@@ -59,8 +154,8 @@ def timber(bm, sx, sy, length, matrix, material=WOOD, bevel=0.02, taper=1.0, rou
     bmesh.ops.bevel(piece, geom=list(piece.edges), offset=bevel, segments=1, affect="EDGES")
     for v in piece.verts:
         across = 1.0 + (taper - 1.0) * v.co.z / length
-        v.co.x = v.co.x * across + RANDOM.uniform(-rough, rough)
-        v.co.y = v.co.y * across + RANDOM.uniform(-rough, rough)
+        v.co.x = v.co.x * across
+        v.co.y = v.co.y * across
     piece.verts.index_update()
     uv = piece.loops.layers.uv.new("UVMap")
     for face in piece.faces:

@@ -245,6 +245,59 @@ public class ClothTests
     }
 
     [Fact]
+    public void Top_middle_sews_on_the_middle_point_of_the_top_edge_or_the_two_beside_it()
+    {
+        List<uint> even = [];
+        ClothGrid.Vertices(Sheet(ClothEdge.TopMiddle), Fabric.Cotton, Vector3.One, even);
+        List<uint> odd = [];
+        ClothGrid.Vertices(Cloth.Sheet(1f, 1f, pinned: ClothEdge.TopMiddle, cellsPerMetre: 7f), Fabric.Cotton, Vector3.One, odd);
+
+        // 8 columns put a point in the middle; 7 put the middle between points 3 and 4.
+        Assert.Equal([4u], even);
+        Assert.Equal([3u, 4u], odd);
+    }
+
+    [Fact]
+    public void A_gathered_sheet_folds_between_three_rings_that_stay_a_width_apart()
+    {
+        // Leather hardly stretches, so without the gather its top edge would stay nearly straight between the rings.
+        var world = new World();
+        using var physics = new Physics(world);
+        var banner = world.Spawn(Transform.At(new Vector3(0f, 5f, 0f)), Cloth.Sheet(1f, 1f, Fabric.Leather, ClothEdge.TopCorners | ClothEdge.TopMiddle, 8f).Gathered(0.4f));
+
+        Run(physics, 180);
+
+        // 1.4 m of cloth across: 11 columns, so 12 points a row, and the middle two hold the middle.
+        var points = physics.Cloth.Points(banner);
+        Assert.Equal(12 * 9, points.Length);
+        AssertNear(new Vector3(-0.5f, 5f, 0f), points[0], 1e-3f);
+        AssertNear(new Vector3(0.5f, 5f, 0f), points[11], 1e-3f);
+        Assert.InRange(points[5].Y, 4.99f, 5.01f);
+        // The extra cloth between the rings falls out of the line from ring to ring, down or out of the sheet.
+        var line = new Vector2(5f, 0f);
+        float furthest = MathF.Max(Vector2.Distance(new Vector2(points[2].Y, points[2].Z), line), Vector2.Distance(new Vector2(points[3].Y, points[3].Z), line));
+        Assert.True(furthest > 0.1f, $"The top edge should fold between the rings, but it is at most {furthest} m from the line between them.");
+        float edge = 0f;
+        for (int c = 0; c < 11; c++)
+        {
+            edge += Vector3.Distance(points[c], points[c + 1]);
+        }
+
+        Assert.InRange(edge, 1.3f, 1.5f);
+    }
+
+    [Fact]
+    public void A_gathered_sheet_weighs_its_extra_cloth_and_needs_a_gather_of_0_or_more()
+    {
+        // Cotton is 0.2 kg a square metre; a 1 by 1 metre sheet gathered by half has 1.5 square metres of it.
+        var vertices = ClothGrid.Vertices(Sheet(ClothEdge.None).Gathered(0.5f), Fabric.Cotton, Vector3.One, []);
+
+        Assert.Equal(0.3f, vertices.Sum(v => 1f / v.InvMass), 4);
+        var negative = Assert.Throws<ArgumentOutOfRangeException>(() => Sheet().Gathered(-0.1f));
+        Assert.StartsWith("A sheet's gather must be a finite share, 0 or more.", negative.Message);
+    }
+
+    [Fact]
     public void A_too_detailed_sheet_names_its_size_with_points_in_any_culture()
     {
         var culture = CultureInfo.CurrentCulture;
