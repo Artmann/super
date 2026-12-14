@@ -67,6 +67,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton(provider => new GameCapture(provider.GetRequiredService<Audio>()));
         services.AddSingleton<GameStats>();
         services.AddSingleton<Transitions>();
+        services.AddSingleton<SplitScreen>();
         services.AddSingleton<ArtStyle>();
         services.AddSingleton<Director>();
         services.AddSingleton<World>();

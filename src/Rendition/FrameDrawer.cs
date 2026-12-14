@@ -163,7 +163,7 @@ internal sealed class FrameDrawer
         // Grows its own targets, which nothing else reads but the game's compute passes, bound as the frame is recorded.
         _parts.FrameStages.Overhead.Plan(view);
         targets.Main.TakePost(view, stores.Switches.Off);
-        targets.Pictures.Plan(view);
+        targets.Pictures.Plan(view, targets.Main.GBuffer.Picture.Display);
     }
 
     /// <summary>
@@ -239,10 +239,10 @@ internal sealed class FrameDrawer
         int mirrorCount = lights.Planar.Select(_picker, view, draws);
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
-        int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, list.All);
+        int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, list);
         FrameSlots.WriteBones(frame, view.Bones);
         target.Cameras.Advance(frame, view, draws, camera);
-        target.Stages.HeldPicture.Take(view.Picture.Transition);
+        target.Stages.HeldPicture.Take(view.Picture.Transition, _parts.FrameTargets.Pictures.SplitHeld is null ? null : view.Picture.Split);
         var (cameraCount, shadowCount) = _picker.Select(view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height), draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;

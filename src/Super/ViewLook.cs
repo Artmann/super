@@ -20,6 +20,9 @@ internal sealed class ViewLook
     /// <summary>The <see cref="ArtLook"/> <see cref="ArtStyle"/> shows this frame, laid over the rest as the frame is made.</summary>
     public ArtLook Style { get; set; }
 
+    /// <summary>The second camera this frame shows beside the game's own, or none. Set by <see cref="SplitScreen"/>.</summary>
+    public ViewSplit? Split { get; set; }
+
     /// <summary>The finish, with the screen effects laid over its own.</summary>
     public PostSettings Post => Finish with { Screen = ScreenEffects.Over(Screen, Finish.Screen) };
 
@@ -34,5 +37,6 @@ internal sealed class ViewLook
         Paint = default;
         Outlines = new OutlineSettings();
         Style = default;
+        Split = null;
     }
 }

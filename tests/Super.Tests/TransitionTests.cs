@@ -389,9 +389,9 @@ public class TransitionTests
     }
 
     [Fact]
-    public void The_screen_settings_fill_three_rows_of_four_floats()
+    public void The_screen_settings_fill_five_rows_of_four_floats()
     {
-        // finish.frag's push constant block is three vec4s.
-        Assert.Equal(48u, TransitionConstants.Size);
+        // finish.frag's push constant block is five vec4s.
+        Assert.Equal(80u, TransitionConstants.Size);
     }
 }

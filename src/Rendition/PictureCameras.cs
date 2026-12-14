@@ -11,6 +11,7 @@ namespace Rendition;
 /// </summary>
 internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, FrameStages stages)
 {
+    private readonly SplitPicture _split = new(stores, lights);
     private readonly Dictionary<int, PictureCameraState> _pictures = [];
     // The pictures drawn this frame, in the order the frame gave their cameras.
     private readonly List<PictureCameraState> _drawn = [];
@@ -43,8 +44,8 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         output.WriteRows(0, height, black);
         // A full table frees the texture and throws.
         var handle = stores.Resources.AddTexture(output, TextureEdges.Clamp);
-        _finish ??= new FinishPass(stores.Gpu, stores.Kit, (GBuffer.LdrFormat, stores.Resources));
-        _pictures.Add(handle.Index, new PictureCameraState(stores, lights, (stages.GpuTimer, _finish), output));
+        _pictures.Add(handle.Index, new PictureCameraState(
+            stores, lights, (stages.GpuTimer, Finish), new GpuExtent((uint)width, (uint)height), output));
         return handle;
     }
 
@@ -64,15 +65,32 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
     }
 
     /// <summary>
+    /// The finished picture of a split's second camera, as drawn this frame, which the frame's held picture takes in
+    /// place of its own, or none when no split is drawn.
+    /// </summary>
+    public RenderTarget? SplitHeld { get; private set; }
+
+    // The pictures' finish, in their format, made with the first picture.
+    private FinishPass Finish => _finish ??= new FinishPass(stores.Gpu, stores.Kit, (GBuffer.LdrFormat, stores.Resources));
+
+    /// <summary>
     /// Takes the frame's picture cameras, checking them, what each leaves out and what its lens and finish do this
     /// frame. A picture not drawn last frame starts its history again. None is drawn under the trace debug view.
+    /// A split's second camera is one more, as big as <paramref name="window"/>, drawn after the others.
     /// </summary>
-    public void Plan(in FrameView view)
+    public void Plan(in FrameView view, GpuExtent window)
     {
         _drawn.Clear();
         _time = view.Time;
+        SplitHeld = null;
         var cameras = view.Extras.Pictures;
-        if (cameras.IsEmpty || stores.Switches.TraceView)
+        bool split = view.Picture.Split is { Shows: true } && !stores.Switches.TraceView;
+        if (!split)
+        {
+            _split.Release();
+        }
+
+        if ((cameras.IsEmpty && !split) || stores.Switches.TraceView)
         {
             return;
         }
@@ -92,18 +110,27 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             Take(picture, cameras[i], view);
             _drawn.Add(picture);
         }
+
+        if (split)
+        {
+            var state = _split.Keep(window, (stages.GpuTimer, Finish));
+            Take(state, SplitPicture.CameraOf(view, view.Picture.Split!.Value), view);
+            _drawn.Add(state);
+            SplitHeld = state.View.GBuffer.Picture.Held;
+        }
     }
 
     /// <summary>
     /// Picks what each picture's camera draws through <paramref name="picker"/>, after <see cref="Plan"/>, and returns
-    /// how many instances they add.
+    /// how many instances they add. A split's second camera draws the scene as the window does, not what only pictures see.
     /// </summary>
-    public int Select(FrameDrawPicker picker, ReadOnlySpan<DrawItem> draws)
+    public int Select(FrameDrawPicker picker, in FrameDrawList draws)
     {
         int count = 0;
         foreach (var picture in _drawn)
         {
-            count += picker.SelectPicture(picture.Camera, picture.Output.Height, draws, picture.Draws);
+            var seen = picture == _split.State ? draws.Scene : draws.All;
+            count += picker.SelectPicture(picture.Camera, (int)picture.View.GBuffer.Extent.Height, seen, picture.Draws);
         }
 
         return count;
@@ -194,6 +221,8 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         {
             picture.WriteSets(lights);
         }
+
+        _split.WriteSets();
     }
 
     /// <summary>Frees what every picture is drawn with. Their textures go with the texture table.</summary>
@@ -204,8 +233,10 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             picture.Dispose();
         }
 
+        _split.Release();
         _pictures.Clear();
         _drawn.Clear();
+        SplitHeld = null;
         _finish?.Dispose();
         _finish = null;
     }
@@ -248,6 +279,12 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         var (gBuffer, output) = (picture.View.GBuffer, picture.Output);
         var none = default(TransitionConstants);
         _finish!.RecordFrom(list, gBuffer.Picture.Held.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
+        if (output is null)
+        {
+            // A split's picture stays in Held, which the window's finish reads once it is copied into the window's own.
+            return;
+        }
+
         list.Copy(HistoryCopier.Whole(gBuffer.Picture.Held, gBuffer.Extent),
             new TextureCopy(output.Id, Mip: 0, X: 0, Y: 0, output.Width, output.Height, FirstLayer: 0, Layers: 1));
     }

@@ -131,7 +131,7 @@ internal sealed unsafe class FrameRecorder(
         RecordLightSetup(list, frameSet, draws, instances);
 
         // The picture cameras' pictures, before the window's, whose surfaces show them. Timed as one pass.
-        parts.FrameTargets.Pictures.Record(list, baking.Frame, view.Cameras.Motion);
+        RecordPictures(list, view);
         stages.GpuTimer.Mark(list);
         stages.OpaqueStage.Record(list, gBuffer, frameSet, draws.Camera,
             new OpaqueInputs(instances, baking.Frame, lights.EnvironmentSky.Sh, view.Cameras.Motion, picker.CameraChunks, picker.DepthFirstView)
@@ -153,6 +153,20 @@ internal sealed unsafe class FrameRecorder(
         own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
         own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
         stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
+    }
+
+    /// <summary>
+    /// Draws the picture cameras' pictures, a split's second camera's included, which the window's held picture then takes
+    /// for the finish pass to show beside the window's own.
+    /// </summary>
+    private void RecordPictures(CommandList list, ViewState view)
+    {
+        var pictures = parts.FrameTargets.Pictures;
+        pictures.Record(list, baking.Frame, view.Cameras.Motion);
+        if (pictures.SplitHeld is { } second)
+        {
+            view.Stages.HeldPicture.TakeSecond(list, view.GBuffer, second);
+        }
     }
 
     /// <summary>

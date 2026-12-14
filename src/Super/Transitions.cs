@@ -6,9 +6,10 @@ namespace Super;
 /// Plays a <see cref="Transition"/> on the screen during play, such as a fade to black
 /// while the game moves the player through a door. Ask for it in your game's constructor.
 /// It runs on real ticks, so slow motion doesn't stretch it, and it touches only the world:
-/// the interface stays as it is on top.
+/// the interface stays as it is on top. It also steps and applies the <see cref="SplitScreen"/>, which changes what the
+/// screen shows in the same places.
 /// </summary>
-public sealed class Transitions(GameTime time)
+public sealed class Transitions(GameTime time, SplitScreen? split = null)
 {
     private Transition? _playing;
 
@@ -84,6 +85,7 @@ public sealed class Transitions(GameTime time)
     /// <summary>Moves on a tick, before the game's Update, and makes a fade's change halfway.</summary>
     internal void BeforeUpdate()
     {
+        split?.BeforeUpdate();
         if (_playing is null)
         {
             return;
@@ -109,6 +111,7 @@ public sealed class Transitions(GameTime time)
     /// <summary>Puts the transition on a frame, after the game and any cutscene have placed the camera.</summary>
     internal void Apply(View view)
     {
+        split?.Apply(view);
         var screen = new ScreenTransition { Hold = _hold };
         if (_playing is { } transition)
         {

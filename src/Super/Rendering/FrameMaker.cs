@@ -65,16 +65,7 @@ internal sealed class FrameMaker
             Projection = shot.Matrix(aspect),
             CameraPosition = shot.Eye,
             Time = request.Time,
-            Picture = new PictureSettings
-            {
-                DebugView = show.View,
-                Post = _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content),
-                Transition = view.Effects.Transition,
-                LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
-                Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
-                Retro = look.Retro,
-                LightResponse = view.Lights.Response.Value,
-            },
+            Picture = FramePicture.Of(view, _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content), show.View, aspect),
             Lights = _suns.Lights(view.Lights.Suns, look.Light),
             Bones = _draws.Bones,
             Shadows = FrameShadows(view, aspect),

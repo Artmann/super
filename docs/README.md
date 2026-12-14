@@ -40,6 +40,7 @@ Everything works today, except code marked as planned.
 | [Splines](splines.md) | Paths for rails, roads and patrols, and meshes along them |
 | [Cutscenes](cutscenes.md) | Shots, moments, slow motion and the `Director` |
 | [Transitions](transitions.md) | Fades, dissolves, wipes, irises and camera blends |
+| [Split screen](split-screen.md) | A second camera beside the game's own, sliding in and out |
 
 ## Running, testing and shipping
 

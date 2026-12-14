@@ -93,6 +93,12 @@ public sealed class HeadlessRun<TGame> : IDisposable
     public Rendition.ScreenTransition Transition => _host.View.Effects.Transition;
 
     /// <summary>
+    /// Where the line of a <see cref="SplitScreen"/> stood in the last frame, as a fraction of the screen's width from the
+    /// left, and the second camera on its right, or null when the frame showed no split. Call <see cref="Frame"/> first.
+    /// </summary>
+    public (float Edge, Camera Camera)? Split => _host.View.Effects.Look.Split is { } split ? (split.Edge, split.Camera) : null;
+
+    /// <summary>
     /// The screen effects the last frame showed: the finish's own with a <see cref="Rendition.ScreenEffects"/> component's
     /// laid over them. Call <see cref="Frame"/> first.
     /// </summary>
