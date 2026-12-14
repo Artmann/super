@@ -56,11 +56,11 @@ internal sealed class BakeCache
         UserData.CheckId(gameId);
         return platform switch
         {
-            UserDataPlatform.Windows => UserData.Join(UserData.Needed(environment, "LOCALAPPDATA"), '\\', gameId + "\\Bakes"),
-            UserDataPlatform.MacOS => UserData.Join(UserData.Needed(environment, "HOME"), '/', "Library/Caches/" + gameId + "/Bakes"),
+            UserDataPlatform.Windows => UserFolders.Join(UserFolders.Needed(environment, "LOCALAPPDATA"), '\\', gameId + "\\Bakes"),
+            UserDataPlatform.MacOS => UserFolders.Join(UserFolders.Needed(environment, "HOME"), '/', "Library/Caches/" + gameId + "/Bakes"),
             _ => environment("XDG_CACHE_HOME") is { Length: > 0 } cache
-                ? UserData.Join(cache, '/', gameId + "/bakes")
-                : UserData.Join(UserData.Needed(environment, "HOME"), '/', ".cache/" + gameId + "/bakes"),
+                ? UserFolders.Join(cache, '/', gameId + "/bakes")
+                : UserFolders.Join(UserFolders.Needed(environment, "HOME"), '/', ".cache/" + gameId + "/bakes"),
         };
     }
 

@@ -345,6 +345,9 @@ new Canvas(static draw =>
 
 The whole interface can draw 8,192 pieces a frame, and each line segment, filled shape, image or character in a canvas is one of them.
 To avoid allocating, pass points you already have as a span and keep the callback in a field or make it `static`.
+A canvas is drawn again only when the interface changes.
+Set `Redraws = true` on one that draws something outside it, such as marks that follow a world camera or a value read live, and it draws again on every update.
+Nothing is measured or placed again for it, as long as the canvas stays equal: keep its callback in a field or make it `static`, so a fresh lambda doesn't make the whole tree lay out every frame.
 The Storybook's Canvas page has a line graph and a skill tree.
 
 ![The Canvas page showing a line graph and skill tree](media/ui-canvas.webp)

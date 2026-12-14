@@ -44,6 +44,9 @@ internal sealed class UiWorld(UiTree tree, UiDrawList draw)
     /// <summary>How many views the last layout placed over the world.</summary>
     public int Anchored { get; set; }
 
+    /// <summary>Whether the last draw had a canvas that draws again on every update.</summary>
+    public bool Redraws { get; set; }
+
     /// <summary>How much the last layout's <see cref="Backdrop"/>s ask for the picture behind to blur, the most of them.</summary>
     public float Blur { get; set; }
 
