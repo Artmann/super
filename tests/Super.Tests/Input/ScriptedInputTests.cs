@@ -1,5 +1,6 @@
 using System.Numerics;
 using Super.Testing;
+using Super.Ui;
 
 namespace Super.Tests;
 
@@ -250,5 +251,31 @@ public class ScriptedInputTests
         run.Ticks(1);
         Assert.Equal(new Vector2(100f, 50f), run.Game.Position);
         Assert.True(run.Game.Clicked);
+    }
+
+    [Fact]
+    public void Move_mouse_to_a_function_asks_it_when_the_step_plays()
+    {
+        using var run = HeadlessGame.Create<MouseWatcher>(1);
+        var target = new Vector2(10f, 10f);
+        run.Play(new InputScript().Wait(2).MoveMouse(() => target));
+        target = new Vector2(120f, 80f);
+        run.Ticks(4);
+        Assert.Equal(new Vector2(120f, 80f), run.Game.Position);
+    }
+
+    [Fact]
+    public void Move_mouse_to_a_function_of_the_interface_gets_the_last_layout()
+    {
+        using var run = HeadlessGame.Create<MouseWatcher>(1);
+        UiTree? seen = null;
+        run.Play(new InputScript().Wait(1).MoveMouse(ui =>
+        {
+            seen = ui;
+            return new Vector2(30f, 40f);
+        }));
+        run.Ticks(3);
+        Assert.NotNull(seen);
+        Assert.Equal(new Vector2(30f, 40f), run.Game.Position);
     }
 }

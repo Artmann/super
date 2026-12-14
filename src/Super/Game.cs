@@ -249,14 +249,30 @@ public static class Game
 
         if (arguments.RecordPath is { } video)
         {
-            int frames = (int)Math.Round(arguments.Seconds!.Value * arguments.FramesPerSecond);
-            int problems = window.Record(host, arguments.Ticks ?? 0, video, frames, arguments.FramesPerSecond);
-            Console.WriteLine(arguments.NoValidate ? $"{video}: {frames} frames, not validated" : $"{video}: {frames} frames, {problems} validation messages");
-            Environment.ExitCode = problems == 0 ? 0 : 1;
+            Record(host, window, arguments, video);
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>Runs a <c>--record</c>, prints what it saved, and sets the exit code.</summary>
+    private static void Record<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(GameHost<TGame> host, GameWindow window, GameArguments arguments, string video)
+        where TGame : class, IGame
+    {
+        int frames = (int)Math.Round(arguments.Seconds!.Value * arguments.FramesPerSecond);
+        var display = (GameDisplay)host.GetService(typeof(GameDisplay));
+        var (saved, problems) = window.Record(host, display, new RecordRequest(arguments.Ticks ?? 0, video, frames, arguments.FramesPerSecond));
+        if (saved == 0)
+        {
+            // The game quit during --ticks, before the first frame: there's no video, so the run failed.
+            Console.Error.WriteLine($"{video}: not saved, since the game quit before the video began.");
+            Environment.ExitCode = 1;
+            return;
+        }
+
+        Console.WriteLine(arguments.NoValidate ? $"{video}: {saved} frames, not validated" : $"{video}: {saved} frames, {problems} validation messages");
+        Environment.ExitCode = problems == 0 ? 0 : 1;
     }
 
     /// <summary>Runs a <c>--bake</c> or a <c>--bake-check</c>, and sets the exit code.</summary>

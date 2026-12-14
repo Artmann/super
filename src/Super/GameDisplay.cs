@@ -117,6 +117,16 @@ public sealed class GameDisplay
         _requested = (mode, size, monitor);
     }
 
+    /// <summary>
+    /// Ends live desktop play after the frame in progress, as closing the window does: the game is disposed and
+    /// <c>Game.Run</c> returns. Call this rather than ending the process, which skips the engine's shutdown. The
+    /// browser and offline runs ignore it.
+    /// </summary>
+    public void Quit() => QuitRequested = true;
+
+    /// <summary>Whether <see cref="Quit"/> was called.</summary>
+    internal bool QuitRequested { get; private set; }
+
     internal (WindowMode Mode, WindowSize? Size, int? Monitor)? TakeRequest()
     {
         var request = _requested;

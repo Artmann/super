@@ -73,11 +73,13 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     }
 
     /// <summary>
-    /// Plays the given number of ticks, then saves a video of <paramref name="frames"/> frames at
-    /// <paramref name="framesPerSecond"/>. Returns the validation message count.
+    /// Plays the request's ticks, then saves a video of its frames at its rate. A game that calls
+    /// <see cref="GameDisplay.Quit"/> ends the video there, so it can stop once what it shows is done. Returns the frames
+    /// saved, none when the game quit before the video began, and the validation message count.
     /// </summary>
-    public int Record(GameLoop host, long ticks, string path, int frames, int framesPerSecond)
+    public (int Frames, int Problems) Record(GameLoop host, GameDisplay display, RecordRequest request)
     {
+        var (ticks, path, frames, framesPerSecond) = request;
         PlayTo(host, ticks);
 
         // Blending from 0 means the first frame of the video carries straight on from here.
@@ -88,15 +90,16 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
         var clock = new FixedStepClock(host.Time.TicksPerSecond);
         double step = 1.0 / framesPerSecond;
         host.Capture.StartRecording(path, framesPerSecond);
-        for (int frame = 0; frame < frames; frame++)
+        int saved = 0;
+        for (; saved < frames && !display.QuitRequested; saved++)
         {
             host.Step(clock, step);
             Draw(host, clock.Blend);
-            Show(host, start + (float)(frame * step));
+            Show(host, start + (float)(saved * step));
         }
 
         host.Capture.StopRecording();
-        return scene.Renderer.ValidationErrors;
+        return (saved, scene.Renderer.ValidationErrors);
     }
 
     /// <summary>Plays the given number of ticks, then draws and renders the frame there. Returns the frame's time.</summary>
@@ -285,3 +288,6 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
             lighting.OcclusionResolution, atmosphere.VolumetricFogCellSize, atmosphere.VolumetricFogSlices, debugView);
     }
 }
+
+/// <summary>What a <c>--record</c> run asks for: the ticks played first, the video's file, and its length in frames at a rate.</summary>
+internal sealed record RecordRequest(long Ticks, string Path, int Frames, int FramesPerSecond);

@@ -21,7 +21,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     private double _last;
     private double _played;
 
-    /// <summary>The game loop: runs whatever ticks are due, then draws one frame, until the window closes.</summary>
+    /// <summary>The game loop: runs whatever ticks are due, then draws one frame, until the window closes or the game quits.</summary>
     public void Run(GameLoop host, GameDisplay display)
     {
         var clock = new FixedStepClock(host.Time.TicksPerSecond);
@@ -39,7 +39,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         using var shaders = hidden ? null : ShaderWatch.Start(ShaderWatch.DefaultFolder, Console.WriteLine);
         try
         {
-            while (!window.ShouldClose)
+            while (!window.ShouldClose && !display.QuitRequested)
             {
                 ReloadSavedShaders(shaders);
 
