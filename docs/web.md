@@ -277,6 +277,9 @@ pwsh third_party/joltc/build.ps1
 
 It takes a few minutes and puts the libraries in `third_party/joltc/lib`.
 
+[Cloth](physics.md#cloth) and [characters](physics.md#characters) work in the browser too, as Banners shows.
+Cloth is heavy per-frame work: Banners plays at about 38 frames a second built with `--aot`, and about 5 without it.
+
 ## User data
 
 [User data](user-data.md) lasts in the browser as it does on the desktop, so a best time saved today is there when the player comes back tomorrow.
@@ -373,6 +376,7 @@ These are planned for the browser:
 - Game-defined compute dispatches. The browser skips them.
 - A [buffer for the frame's surface shaders](rendering.md#a-buffer-for-the-frame). `shaderFrameData` reads zeros.
 - Phones, since their GPUs lack the block-compressed texture formats.
+- A character's contact solve callbacks. The browser can't call back into C# with more than 8 arguments, and Jolt's two solve callbacks take 10, so the build leaves them out. Super doesn't use them, but a game calling JoltPhysicsSharp's own `CharacterContactListener` won't hear them.
 - Fetching a model's textures together. A model's shared textures arrive one after another.
 - Letting go of fetched content. An object that arrived stays in memory until the page closes, even after the game unloads what used it.
 - Clearing old content from the browser's cache. Cache Storage keeps the objects of earlier publishes until the player clears the site's data.
