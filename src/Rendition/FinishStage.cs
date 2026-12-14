@@ -71,6 +71,8 @@ internal sealed unsafe class FinishStage
         var size = surface.Extent;
         var transition = picture.Transition;
         transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
+        // The split line's width in pixels, as half its width across the picture.
+        transition.Split.Y = transition.Split.Y / 2f / Math.Max(size.Width, 1u);
         // The resources' textures are there for the screen effects' paper.
         _finishPass.Record(list, image, frameSet, new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
         picture.Targets.Picture.LdrReady = true;

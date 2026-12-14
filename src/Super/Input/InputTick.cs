@@ -15,6 +15,9 @@ internal sealed class InputTick
 
     public Vector2 ScreenSize { get; set; }
 
+    /// <summary>The split screen, whose camera the mouse picks through while it's open.</summary>
+    public SplitScreen? Split { get; set; }
+
     /// <summary>The device the player last used, as the window fed it, ahead of the next tick.</summary>
     public InputDevice PendingDevice { get; set; }
 

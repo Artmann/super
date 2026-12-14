@@ -10,10 +10,10 @@ public sealed class WorldTests
     // Ten units back from the middle of the world, looking at it, with the default quarter-turn-wide view.
     private static readonly Camera Looking = new(new Vector3(0f, 0f, 10f), Vector3.Zero);
 
-    private static UiTree Shown(UiView view, Camera camera, float scale = 1f)
+    private static UiTree Shown(UiView view, Camera camera, float scale = 1f, float shown = 1f)
     {
         var tree = new UiTree { Scale = scale };
-        tree.World.Look(camera);
+        tree.World.Look(camera, shown);
         tree.Update(new ZStack { view }.Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity), 800, 600);
         return tree;
     }
@@ -95,6 +95,26 @@ public sealed class WorldTests
 
         Assert.True(tree.FrameOf("bar").X > 800f);
         Assert.Equal(0, Arrows(tree));
+    }
+
+    [Fact]
+    public void Past_a_split_line_a_point_on_screen_hides()
+    {
+        // At 72.4 pixels right of the middle, so on screen, but past a line at the middle.
+        var tree = Shown(new Text("Goblin").AtWorld(Vector3.UnitX), Looking, shown: 0.5f);
+
+        Assert.DoesNotContain(tree.ShownText, text => text.Text == "Goblin");
+    }
+
+    [Fact]
+    public void Past_a_split_line_a_clinging_view_clings_to_the_line()
+    {
+        var tree = Shown(Bar.AtWorld(Vector3.UnitX, offScreen: OffScreen.Edge), Looking, shown: 0.5f);
+
+        // In from the line at 400 by half its width, the arrow's gap and width, and the room kept to the edge.
+        var frame = tree.FrameOf("bar");
+        Assert.Equal(400f - 10f - 6f - 3f - 8f, frame.X + frame.Width / 2f, 0.01f);
+        Assert.Equal(1, Arrows(tree));
     }
 
     [Fact]

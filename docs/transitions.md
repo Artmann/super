@@ -95,3 +95,4 @@ A cutscene throws if a transition doesn't fit: a fade's first half must fit in t
 - No custom transition shaders.
 - No push or slide moves.
 - No transitions that blur.
+- A [split screen](split-screen.md) shows the second camera in place of the picture a dissolve, wipe or iris would show, so those are left out while it's open.

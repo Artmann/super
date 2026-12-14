@@ -1,12 +1,13 @@
 using System.Numerics;
 using Rendition.Gpu;
 using Rendition.Passes;
+using Rendition.Vulkan;
 
 namespace Rendition;
 
 /// <summary>
 /// The picture a dissolve, wipe or iris shows over the new frames: the last finished frame, kept when the view asks
-/// for a new one, and the transition the finish pass draws with it.
+/// for a new one, and the transition the finish pass draws with it. A split's second camera is kept in its place.
 /// </summary>
 internal sealed class HeldPicture
 {
@@ -14,15 +15,27 @@ internal sealed class HeldPicture
     // finished frame exist yet is on the targets.
     private int _hold;
     private int _heldNumber;
+    private bool _split;
 
     /// <summary>What the frame's transition asks the finish pass for.</summary>
     public TransitionConstants Transition { get; private set; }
 
-    /// <summary>Takes the frame's transition and the hold it names.</summary>
-    public void Take(in ScreenTransition transition)
+    /// <summary>Takes the frame's transition and the hold it names, and the split it draws, if any.</summary>
+    public void Take(in ScreenTransition transition, in SplitSettings? split)
     {
-        Transition = TransitionConstants.From(transition);
+        Transition = TransitionConstants.From(transition, split);
         _hold = transition.Hold;
+        _split = split is { Shows: true };
+    }
+
+    /// <summary>
+    /// Takes a split's second camera's finished picture, which was drawn into the held one, as the held one, which the
+    /// finish pass shows in the split's right half. It is no hold's, so the next frame without a split keeps its own.
+    /// </summary>
+    public void TakeSecond(GBuffer targets)
+    {
+        targets.Picture.HeldReady = true;
+        _heldNumber = int.MinValue;
     }
 
     /// <summary>
@@ -32,6 +45,12 @@ internal sealed class HeldPicture
     /// </summary>
     public void Record(CommandList list, GBuffer targets)
     {
+        // A split's second camera is about to replace the held picture.
+        if (_split)
+        {
+            return;
+        }
+
         if (_hold == _heldNumber && targets.Picture.HeldReady)
         {
             return;

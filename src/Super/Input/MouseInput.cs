@@ -51,8 +51,11 @@ public sealed class MouseInput
     /// <summary>What the window sent since the last tick, waiting for the next one.</summary>
     internal MouseFeed Feed { get; }
 
-    /// <summary>The line from the camera through the cursor, for working out what was clicked.</summary>
-    public Ray Ray(in Camera camera) => camera.Ray(Position, _tick.ScreenSize);
+    /// <summary>
+    /// The line from the camera through the cursor, for working out what was clicked. While a <see cref="SplitScreen"/>
+    /// is open the camera is the one its left part shows, so the ray goes through what's under the cursor.
+    /// </summary>
+    public Ray Ray(in Camera camera) => (_tick.Split?.Seen(camera) ?? camera).Ray(Position, _tick.ScreenSize);
 
     /// <summary>Turns what the window sent since the last tick into this tick's snapshot.</summary>
     internal void Roll()

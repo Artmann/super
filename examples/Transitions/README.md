@@ -17,6 +17,7 @@ dotnet run -c Release --project examples/Transitions -- --record out/showreel.mp
 | 4 | Dissolve, 0.8 seconds |
 | 5 | Wipe to the left, 0.8 seconds |
 | 6 | Iris from the middle, 1 second |
+| 7 | Opens and closes a [split screen](../../docs/split-screen.md) with the blue station beside the camera |
 | Space | The showreel again |
 
 The captions are interface, so they stay sharp through every transition.

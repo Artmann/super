@@ -83,6 +83,12 @@ public sealed class HeadlessRun<TGame> : IDisposable
     /// <summary>The camera the last frame showed. Call <see cref="Frame"/> first.</summary>
     public Camera Camera => _host.View.Shot;
 
+    /// <summary>
+    /// The camera the last frame was projected through: <see cref="Camera"/>, slid left into the game's part of the screen
+    /// while a split shows. Call <see cref="Frame"/> first.
+    /// </summary>
+    public Camera ShownCamera => SplitSums.Shown(_host.View);
+
     /// <summary>The game's world, with every entity in it.</summary>
     public World World => (World)_host.GetService(typeof(World));
 
@@ -91,6 +97,12 @@ public sealed class HeadlessRun<TGame> : IDisposable
 
     /// <summary>How the last frame moved between pictures: its style, how far along, and which held picture. Call <see cref="Frame"/> first.</summary>
     public Rendition.ScreenTransition Transition => _host.View.Effects.Transition;
+
+    /// <summary>
+    /// Where the line of a <see cref="SplitScreen"/> stood in the last frame, as a fraction of the screen's width from the
+    /// left, and the second camera on its right, or null when the frame showed no split. Call <see cref="Frame"/> first.
+    /// </summary>
+    public (float Edge, Camera Camera)? Split => _host.View.Effects.Look.Split is { } split ? (split.Edge, split.Camera) : null;
 
     /// <summary>
     /// The screen effects the last frame showed: the finish's own with a <see cref="Rendition.ScreenEffects"/> component's

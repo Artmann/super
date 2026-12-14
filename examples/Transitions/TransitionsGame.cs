@@ -9,9 +9,11 @@ namespace TransitionsExample;
 /// A small plaza with three stations of shapes, warm, blue and green, to move between. It
 /// opens with a showreel, a cutscene that uses every transition once, then hands over:
 /// the number keys move to the next station with each transition, and Space plays the
-/// showreel again. The captions are interface, so they stay sharp through every one.
+/// showreel again. 7 opens and closes a split screen with the blue station beside the camera.
+/// The captions are interface, so they stay sharp through every one.
 /// </summary>
-public sealed class TransitionsGame(World world, Content content, Input input, Director director, Transitions transitions) : IGame
+public sealed class TransitionsGame(
+    World world, Content content, Input input, Director director, Transitions transitions, SplitScreen split) : IGame
 {
     private static readonly Color Muted = new(0.8f, 0.82f, 0.86f);
     private static readonly Color Panel = new(0.06f, 0.07f, 0.09f, 0.72f);
@@ -41,6 +43,12 @@ public sealed class TransitionsGame(World world, Content content, Input input, D
     private int _spot;
     private string _caption = "";
     private bool _showreelOn;
+
+    public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
+    {
+        ["split"] = new InputScript().Press(Key.D7).Wait(200),
+        ["split-sliding"] = new InputScript().Wait(192).Press(Key.D7).Wait(12),
+    };
 
     public void Load()
     {
@@ -79,6 +87,11 @@ public sealed class TransitionsGame(World world, Content content, Input input, D
         {
             PlayShowreel();
             return;
+        }
+
+        if (input.Pressed(Key.D7))
+        {
+            ToggleSplit();
         }
 
         if (director.IsPlaying)
@@ -120,6 +133,7 @@ public sealed class TransitionsGame(World world, Content content, Input input, D
                     keys.Add(new Text($"{(int)(key - Key.D1) + 1}  {name}").Foreground(Muted));
                 }
 
+                keys.Add(new Text("7  Split").Foreground(Muted));
                 keys.Add(new Text("Space  Showreel").Foreground(Muted));
             }
 
@@ -134,6 +148,19 @@ public sealed class TransitionsGame(World world, Content content, Input input, D
             .Padding(28f)
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.BottomLeading);
         }
+    }
+
+    /// <summary>Opens the split screen on the blue station, or slides it out again.</summary>
+    private void ToggleSplit()
+    {
+        _caption = "Split";
+        if (split.IsOpen)
+        {
+            split.Close(0.8f);
+            return;
+        }
+
+        split.Open(new Camera(Blue + new Vector3(3.5f, 2.4f, 5.5f), Blue + new Vector3(0f, 0.9f, 0f), 0.8f), 0.8f);
     }
 
     /// <summary>Moves to the next station, as a cut: the transition is what the player sees between them.</summary>

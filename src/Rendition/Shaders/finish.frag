@@ -25,6 +25,8 @@ layout(CONSTANTS) uniform Transition {
     vec4 colorAmount; // rgb: the fade's colour; a: how far along.
     vec4 shape;       // xy: which way a wipe travels; zw: where an iris opens from.
     vec4 style;       // x: none, fade, dissolve, wipe or iris; y: the edge's softness; z: 1 when the scene isn't the window's size.
+    vec4 split;       // x: where the split's line stands; y: its half width across the picture; z: 1 while the picture is split.
+    vec4 splitColor;  // rgb: the split line's colour.
 } transition;
 
 layout(location = 0) out vec4 outColor;
@@ -170,12 +172,27 @@ void main() {
         uv = (cell + 0.5) * block;
     }
 
+    // A split shows the frame's own picture on the left as it is, since its camera is already shifted to put its middle
+    // in the left part, and the held one, the second camera's, on the right, which shows the middle of its picture there.
+    bool split = transition.split.z > 0.5;
+    vec2 rightUv = vec2(uv.x - 0.5 * transition.split.x, uv.y);
     vec3 color = debugView ? texture(sourceTexture, uv).rgb : sharpened(sourceTexture, uv, texel);
+    if (split) {
+        // Looked up for every pixel, since a lookup in a branch only some of a quad's pixels take has no derivatives.
+        vec3 second = debugView ? texture(heldTexture, rightUv).rgb : sharpened(heldTexture, rightUv, texel);
+        if (inUv.x > transition.split.x) {
+            color = second;
+        }
+
+        if (abs(inUv.x - transition.split.x) < transition.split.y) {
+            color = transition.splitColor.rgb;
+        }
+    }
 
     int kind = int(transition.style.x + 0.5);
     if (kind == STYLE_FADE) {
         color = mix(color, transition.colorAmount.rgb, transition.colorAmount.a);
-    } else if (kind >= STYLE_DISSOLVE) {
+    } else if (kind >= STYLE_DISSOLVE && !split) {
         // The scene keeps the window's shape whatever its size, so either measures the same.
         vec2 aspect = vec2(size.x / size.y, 1.0);
         color = mix(sharpened(heldTexture, inUv, texel), color, shown(aspect));

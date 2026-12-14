@@ -211,6 +211,20 @@ public class ExposureTests
     }
 
     [Fact]
+    public void A_seeded_clock_carries_on_from_the_time_it_was_seeded_without_snapping()
+    {
+        var clock = new ExposureClock();
+        Assert.False(clock.Running);
+
+        clock.Seed(5f);
+        var step = clock.Next(metered: true, time: 5f, aim: Steady(2f));
+
+        Assert.True(clock.Running);
+        Assert.False(step!.Value.Snap);
+        Assert.Equal(0f, step.Value.Rise);
+    }
+
+    [Fact]
     public void Turning_metering_back_on_snaps_again()
     {
         var clock = new ExposureClock();

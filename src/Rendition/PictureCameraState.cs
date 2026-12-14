@@ -19,14 +19,16 @@ internal sealed unsafe class PictureCameraState
     private readonly ImageGroup _finishSources;
 
     /// <summary>
-    /// Makes the picture's targets, as big as <paramref name="output"/>, and the stages bound to them. Waits for the GPU.
+    /// Makes the picture's targets, as big as <paramref name="output"/>, or <paramref name="size"/> when it has none, and
+    /// the stages bound to them. Waits for the GPU.
     /// </summary>
-    public PictureCameraState(SceneStores stores, SceneLighting lights, (GpuTimer Timer, FinishPass Finish) passes, GpuTexture output)
+    public PictureCameraState(
+        SceneStores stores, SceneLighting lights, (GpuTimer Timer, FinishPass Finish) passes, GpuExtent size, GpuTexture? output)
     {
         _stores = stores;
         Output = output;
         var gpu = stores.Gpu;
-        View = new ViewState(stores, lights, passes.Timer, new GBuffer(gpu, new GpuExtent((uint)output.Width, (uint)output.Height)));
+        View = new ViewState(stores, lights, passes.Timer, new GBuffer(gpu, size));
         WriteSets(lights);
         _finishSources = passes.Finish.SourcesFor(View.GBuffer.Picture.Ldr.Id);
         for (int slot = 0; slot < FrameRing.Count; slot++)
@@ -39,8 +41,11 @@ internal sealed unsafe class PictureCameraState
     /// <summary>The picture's targets, its stages and its camera's history.</summary>
     public ViewState View { get; }
 
-    /// <summary>The texture the finished picture is copied into each frame it is drawn. The texture table owns it.</summary>
-    public GpuTexture Output { get; }
+    /// <summary>
+    /// The texture the finished picture is copied into each frame it is drawn, which the texture table owns, or none for
+    /// the second camera of a split, whose picture the finish pass reads from the window's held picture.
+    /// </summary>
+    public GpuTexture? Output { get; }
 
     /// <summary>What the picture's camera picked this frame.</summary>
     public PickedDraws Draws { get; } = new();

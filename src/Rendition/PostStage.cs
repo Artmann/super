@@ -63,6 +63,22 @@ internal sealed class PostStage
     public void StepExposure(in FrameView view, RenderEffects off) =>
         _clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
 
+    /// <summary>
+    /// Starts this stage's exposure from <paramref name="from"/>'s, so its next metered frame carries on from there and
+    /// doesn't snap to its own target. False, leaving it to snap, when the frame isn't metered or <paramref name="from"/>
+    /// hasn't metered a frame yet. The caller copies the meter's state with <see cref="ExposureMeter.CopyExposureFrom"/>.
+    /// </summary>
+    public bool SeedExposure(PostStage from, in FrameView view, RenderEffects off)
+    {
+        if (off.HasFlag(RenderEffects.AutoExposure) || !from._clock.Running)
+        {
+            return false;
+        }
+
+        _clock.Seed(view.Time);
+        return true;
+    }
+
     /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
     public void Record(CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
     {

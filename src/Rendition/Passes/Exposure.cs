@@ -193,6 +193,16 @@ internal sealed class ExposureClock
     private bool _running;
     private float _lastTime;
 
+    /// <summary>Whether a frame has been metered, and the next one carries on from it.</summary>
+    public bool Running => _running;
+
+    /// <summary>Carries on from a state copied from another clock's, as of <paramref name="time"/>, so the next frame doesn't snap.</summary>
+    public void Seed(float time)
+    {
+        _running = true;
+        _lastTime = time;
+    }
+
     /// <summary>The step <see cref="Next"/> last gave, which the frame being recorded meters with.</summary>
     public ExposureStep? Step { get; private set; }
 

@@ -220,6 +220,50 @@ public struct PictureSettings
 
     /// <summary>The most light an opaque surface shows, and how point and spot lights fade in daylight.</summary>
     public LightResponse LightResponse;
+
+    /// <summary>
+    /// A second camera drawn into the right part of the picture beside the frame's own, or none. See
+    /// <see cref="SplitSettings"/>.
+    /// </summary>
+    public SplitSettings? Split;
+}
+
+/// <summary>
+/// Splits the picture in two: the frame's own camera on the left and a second camera on the right, with a line between.
+/// The second camera is a picture camera of the renderer's own, drawn at the scene's size every frame with the
+/// frame's lights, sky, draws and finish, so it keeps its own temporal history, and its half shows the middle of its
+/// picture: a camera keeps its target in the middle of its half whatever the split is. The frame's own picture is shown
+/// as it is on the left, so its <see cref="FrameView.Projection"/> should already be shifted left by 1 - <see cref="Edge"/>
+/// of a half screen, to put its middle in the middle of the left part; whatever projects through it then agrees with the screen. It leaves out what picture
+/// cameras do (see <see cref="PictureCamera"/>), and the sun's shadows are the cascades round the frame's own camera.
+/// The overlay, the lines and the grid overlays belong to the frame's own camera. A dissolve, wipe or iris is left out
+/// while the split shows. See docs/split-screen.md.
+/// </summary>
+public struct SplitSettings
+{
+    /// <summary>The second camera's view matrix.</summary>
+    public Matrix4x4 View;
+
+    /// <summary>The second camera's projection, for the picture's full aspect ratio, with reversed depth as <see cref="FrameView.Projection"/> has it.</summary>
+    public Matrix4x4 Projection;
+
+    /// <summary>Where the second camera stands.</summary>
+    public Vector3 CameraPosition;
+
+    /// <summary>
+    /// Where the line between the two cameras stands, as a fraction of the picture's width from the left. 1 or more
+    /// shows the frame's own camera alone and draws no second picture; 0 shows the second camera alone.
+    /// </summary>
+    public float Edge;
+
+    /// <summary>How wide the line is, in pixels. 0 draws none.</summary>
+    public float DividerWidth;
+
+    /// <summary>The line's colour, as linear red, green and blue.</summary>
+    public Vector3 DividerColor;
+
+    /// <summary>Whether the frame draws a second picture.</summary>
+    internal readonly bool Shows => Edge < 1f && float.IsFinite(Edge);
 }
 
 /// <summary>What a frame draws besides its draws, and the layers its camera draws, for <see cref="FrameView.Extras"/>.</summary>

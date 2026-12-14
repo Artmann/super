@@ -63,6 +63,7 @@ Only the picture cameras pick from the whole list, and `DrawBalls` measures it w
 A draw marked `AlwaysDrawn` gets an endless ball, so every view keeps it, but its caster ball is its real one, so the sun's cascades are fitted as before.
 The stages mark the window's timed passes, so `GpuTimer` is paused while pictures record and reports them as one pass, "Picture cameras".
 `DestroyTexture` frees a picture's state with its texture, after a device wait.
+A [split screen](post-processing.md#split-screen)'s second camera is one more picture, kept by `SplitPicture`, with no texture: its finished picture goes into the window's `Held` target.
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
 Its interface image shares the texture's index and generation, so the overlay finds the same GPU texture.
 FSR only draws to the window, so its pass is `FrameTargets.Fsr`.

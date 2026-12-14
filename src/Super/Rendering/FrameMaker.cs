@@ -54,27 +54,18 @@ internal sealed class FrameMaker
     /// <summary>The frame the view asks for, at the request's size and time.</summary>
     public FrameView Create(View view, Content content, FrameRequest request, RenderEffects off, (DebugView View, int PictureCameras) show)
     {
-        var shot = view.Shot;
         var look = view.Effects.Look.Style;
         float aspect = request.Width / (float)Math.Max(request.Height, 1);
+        var (viewMatrix, projection) = FramePicture.Matrices(view, aspect);
         var frame = new FrameView
         {
             Width = request.Width,
             Height = request.Height,
-            View = Matrix4x4.CreateLookAt(shot.Position, shot.Target, shot.Up),
-            Projection = shot.Matrix(aspect),
-            CameraPosition = shot.Eye,
+            View = viewMatrix,
+            Projection = projection,
+            CameraPosition = view.Shot.Eye,
             Time = request.Time,
-            Picture = new PictureSettings
-            {
-                DebugView = show.View,
-                Post = _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content),
-                Transition = view.Effects.Transition,
-                LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
-                Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
-                Retro = look.Retro,
-                LightResponse = view.Lights.Response.Value,
-            },
+            Picture = FramePicture.Of(view, _items.WithPostTextures(LookLayer.Finish(view.Effects.Look.Post, look), content), show.View, aspect),
             Lights = _suns.Lights(view.Lights.Suns, look.Light),
             Bones = _draws.Bones,
             Shadows = FrameShadows(view, aspect),
