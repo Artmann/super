@@ -148,11 +148,11 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
         // points collide, so the towel is finer than usual and its points are thick enough that a thin rail can't
         // slip between two rows. Over one round rail it swings off within seconds; across two it rests on the gap
         // between them. It needs more iterations than the default, or it stretches and slides through. It's damp
-        // and heavy and catches little wind, so the breeze swings it rather than blowing it off.
+        // and heavy and catches little wind and gets little lift, so the breeze swings it rather than blowing it off.
         const float towelLength = 1.25f;
         const int towelCells = 40;
         var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
-        var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, BendCompliance = 0.005f, Friction = 1f, Thickness = 0.01f, Drag = 0.15f, Iterations = 24 };
+        var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, BendCompliance = 0.005f, Friction = 1f, Thickness = 0.01f, Drag = 0.15f, Lift = 0.05f, Iterations = 24 };
         world.Spawn(
             new Transform(RackFoot + new Vector3(-0.45f, RailHeight + RailRadius + 0.03f, -towelLength / 2f), flat, Vector3.One),
             Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.None, towelCells),

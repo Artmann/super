@@ -166,7 +166,8 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         shared.AddFaces(faces);
         Sew(shared.Handle, fabric, pinned, ClothGrid.Bind(cloth));
         shared.Optimize();
-        var body = AddBody(entity, shared, fabric, position, rotation);
+        var body = AddBody(shared, fabric, cloth.CollidesWith, position, rotation)
+            ?? throw new InvalidOperationException($"Entity {entity.Id}'s Cloth couldn't be added: there are already too many bodies, and {JoltSystem.MaxBodies} is the most.");
         var live = new LiveCloth(cloth, fabric, vertices.Length, faces)
         {
             Scale = scale,
@@ -194,9 +195,10 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         return live;
     }
 
-    private JoltPhysicsSharp.Body AddBody(Entity entity, SoftBodySharedSettings shared, Fabric fabric, Vector3 position, Quaternion rotation)
+    /// <summary>Adds the sheet's body to Jolt, or null when Jolt has no room for another.</summary>
+    private JoltPhysicsSharp.Body? AddBody(SoftBodySharedSettings shared, Fabric fabric, uint collidesWith, Vector3 position, Quaternion rotation)
     {
-        using var settings = new SoftBodyCreationSettings(shared, in position, in rotation, JoltSystem.Layer(Collider.DefaultLayer, LayerBits.All))
+        using var settings = new SoftBodyCreationSettings(shared, in position, in rotation, JoltSystem.Layer(Collider.DefaultLayer, collidesWith))
         {
             NumIterations = (uint)fabric.Iterations,
             LinearDamping = fabric.LinearDamping,
@@ -211,7 +213,7 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         var body = system.BodyInterface.CreateSoftBody(settings);
         if (body is null || body.ID.IsInvalid)
         {
-            throw new InvalidOperationException($"Entity {entity.Id}'s Cloth couldn't be added: there are already too many bodies, and {JoltSystem.MaxBodies} is the most.");
+            return null;
         }
 
         var id = body.ID;

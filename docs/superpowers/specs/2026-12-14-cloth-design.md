@@ -238,6 +238,9 @@ The cape model is CC0 or made in Blender for the purpose, since Mixamo character
    Done, with wind and air drag brought forward from step 3, so `Banners` already blows, along with its README and tests.
    Dihedral bending shook a large flat sheet apart within seconds, even in still air, so fabrics bend by distance by default and `ClothBend.Angle` carries a warning.
 3. Collision with world colliders, and wind, with the `Banners` example finished.
+   Done: `Cloth.CollidingWith` layers, `Fabric.Lift`, and tests for bodies, triggers, layers, height fields and a thrown ball; `Banners` gained a first-person player who throws tennis balls.
+   Only points collide, so a small ball faster than about 10 m/s can push through a sheet sewn on all round; substeps made it worse, so it stays a documented gap.
+   `Banners` plays in Chrome: about 38 frames a second with `--aot`, 5 without. Characters needed two fixes to the browser's P/Invoke table, as no web example had one before.
 4. Cooking cloth meshes from the sidecar: welding, skin influences, every `pin` choice, and the cook checks.
 5. Worn cloth: skinned constraints, worked-out roam, tethers and backstops.
 6. Body parts for collision, and the hand-over to the ragdoll.
