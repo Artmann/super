@@ -15,12 +15,13 @@ dotnet run -c Release --project examples/Banners
 dotnet test tests/Banners.Tests -c Release
 ```
 
-W calms the wind and lets it blow again.
+Two sliders in the top left corner set the wind's strength and direction, and W calms it and lets it blow again.
 For screenshots, `--script calm` calms it from the start.
 
 | File | What's in it |
 | --- | --- |
-| `BannersGame.cs` | The floor, the rack, the post, the hammock, their cloth and the wind |
+| `BannersGame.cs` | The room, the rack, the post, the hammock and their cloth |
+| `WindControls.cs` | The wind, its two sliders and the calm that W toggles |
 | `Program.cs` | Starts the game with physics |
 | `content/` | The models and textures the cooker cooks |
 | `art/` | The Blender scripts that build the models and paint the cloth |

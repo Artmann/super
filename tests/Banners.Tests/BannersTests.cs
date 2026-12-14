@@ -109,6 +109,46 @@ public class BannersTests
     }
 
     [Fact]
+    public void The_sliders_set_the_wind_and_turning_it_round_blows_the_banner_back()
+    {
+        using var run = Start();
+        run.Ticks(300);
+        var banner = Banner(run);
+        float before = TipBehind(run, banner);
+
+        // The middle of each track: half strength, about 10 metres a second, and 180 degrees, blowing away from the camera.
+        run.Input.Click("wind.strength");
+        run.Ticks(1);
+        run.Input.Click("wind.direction");
+        run.Ticks(600);
+
+        var wind = WindNow(run);
+        Assert.Equal(0.5f, wind.Strength, 0.02f);
+        Assert.True(wind.Direction.Z < -0.99f, $"The wind blows along {wind.Direction}, not away from the camera.");
+        Assert.True(before < -0.3f, $"The banner's tip was only {-before} m in front of its top in the first wind.");
+        Assert.True(TipBehind(run, banner) > 0.3f, $"The banner's tip is only {TipBehind(run, banner)} m behind its top after the wind turned.");
+    }
+
+    private static Wind WindNow(HeadlessRun<BannersGame> run)
+    {
+        foreach (var wind in run.World.Query<Wind>())
+        {
+            return run.World.Get<Wind>(wind.Entity);
+        }
+
+        throw new InvalidOperationException("There is no wind.");
+    }
+
+    /// <summary>How far the banner's point is behind the middle of its top, away from the camera.</summary>
+    private static float TipBehind(HeadlessRun<BannersGame> run, Entity banner)
+    {
+        var points = run.Service<Physics>().Cloth.Points(banner);
+        var cloth = run.World.Get<Cloth>(banner);
+        int across = (int)MathF.Round(cloth.Width * (1f + cloth.Gather) * cloth.CellsPerMetre) + 1;
+        return points[across / 2].Z - points[^(across - (across / 2))].Z;
+    }
+
+    [Fact]
     public void The_towel_stays_over_the_rack_s_rails_in_the_gusts()
     {
         using var run = Start();

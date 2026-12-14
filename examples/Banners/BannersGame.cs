@@ -2,6 +2,7 @@ using System.Numerics;
 using Rendition;
 using Super;
 using Super.Physics;
+using Super.Ui;
 
 namespace BannersExample;
 
@@ -10,7 +11,7 @@ namespace BannersExample;
 /// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
 /// On the right a canvas hammock, sewn on all round between two spreader bars and two side ropes, sags in the middle.
-/// W calms the wind and lets it blow again.
+/// Two sliders set the wind's strength and direction, and W calms it and lets it blow again.
 /// </summary>
 public sealed class BannersGame(World world, Content content, Input input) : IGame
 {
@@ -44,15 +45,10 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     // A third more cloth across than between the outer rings, so it scallops between them: 26 cells, an even count, so
     // a point sits at the tip and one under the middle ring.
     private const float BannerGather = 0.3f;
-
-    // A breeze from the left and behind, at about 7 metres a second, with strong gusts.
-    private static readonly Wind Breeze = new(new Vector3(0.45f, 0f, 1f), Strength: 0.35f, Gustiness: 0.7f);
-
     // Cloth slides on a static body with no friction of its own, as the two frictions are multiplied.
     private static readonly Body Grippy = Body.Static.WithSurface(friction: 1f, bounciness: 0f);
 
-    private Entity _wind;
-    private bool _calm;
+    private WindControls _wind = null!;
 
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
@@ -60,13 +56,16 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
         ["calm"] = new InputScript().Press(Key.W),
     };
 
+    /// <summary>The wind's two sliders, in a small panel in the top left corner.</summary>
+    public UiView? Ui => _wind.Panel();
+
     public void Load()
     {
         Light();
         Rack();
         BannerPost();
         Hammock();
-        _wind = world.Spawn(Breeze);
+        _wind = new WindControls(world);
         world.Spawn(new Camera(new Vector3(0.3f, 3.4f, 7.4f), new Vector3(0.3f, 1.4f, 0f), 0.9f));
     }
 
@@ -74,8 +73,7 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
     {
         if (input.Pressed(Key.W))
         {
-            _calm = !_calm;
-            world.Get<Wind>(_wind) = _calm ? Breeze with { Strength = 0f } : Breeze;
+            _wind.ToggleCalm();
         }
     }
 
