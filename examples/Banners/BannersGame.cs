@@ -169,6 +169,7 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
     /// It has more cloth across than between the rings, so its top scallops between them; holes and tears are cut out
     /// where its painted colour is clear.
     /// Its bottom comes to a point in the middle, so it has an even number of columns to put a corner at the tip.
+    /// It bends by angle, not distance, so a ball near its edge can't leave one of its folds turned inside out.
     /// </summary>
     private void BannerPost()
     {
@@ -176,7 +177,7 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
         world.Spawn(Transform.At(PostFoot), Collider.Box(new Vector3(0.21f, 3.4f, 0.21f), new Vector3(0f, 1.7f, 0f)), Body.Static);
         world.Spawn(
             Transform.At(PostFoot + new Vector3(RingX, ArmHeight - 0.11f, 0f)),
-            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather),
+            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool with { Bend = ClothBend.Angle, BendCompliance = 3f }, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather),
             Painted("banner") with { Thickness = 0.016f });
     }
 
