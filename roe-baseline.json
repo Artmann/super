@@ -15,6 +15,12 @@
     },
     {
       "kind": "large-type",
+      "name": "Super.Physics.Fabric",
+      "file": "src/Super.Physics/Fabric.cs",
+      "metric": 25
+    },
+    {
+      "kind": "large-type",
       "name": "Super.Surface",
       "file": "src/Super/Surface.cs",
       "metric": 22

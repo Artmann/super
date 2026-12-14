@@ -10,12 +10,6 @@ namespace Super.Physics;
 /// </summary>
 internal static unsafe class SoftBodies
 {
-    /// <summary>JPH_SoftBodyLRAType_GeodesicDistance: tethers measured along the cloth.</summary>
-    public const int GeodesicTethers = 2;
-
-    /// <summary>JPH_SoftBodyBendType_Dihedral: bending resisted by the angle between neighbouring triangles.</summary>
-    public const int DihedralBend = 2;
-
     [StructLayout(LayoutKind.Sequential)]
     public struct VertexAttributes
     {
@@ -73,4 +67,11 @@ internal static unsafe class SoftBodies
     /// <summary>Where the body's vertices are, in the world.</summary>
     [DllImport("joltc", EntryPoint = "JPH_Body_GetSoftBodyVertexPositions", CallingConvention = CallingConvention.Cdecl)]
     public static extern void VertexPositions(IntPtr body, Vector3* positions, uint capacity, uint* count);
+
+    /// <summary>How fast a vertex moves, in the world.</summary>
+    [DllImport("joltc", EntryPoint = "JPH_SoftBodyMotionProperties_GetVertexVelocity", CallingConvention = CallingConvention.Cdecl)]
+    public static extern byte GetVertexVelocity(IntPtr properties, uint index, Vector3* velocity);
+
+    [DllImport("joltc", EntryPoint = "JPH_SoftBodyMotionProperties_SetVertexVelocity", CallingConvention = CallingConvention.Cdecl)]
+    public static extern byte SetVertexVelocity(IntPtr properties, uint index, Vector3* velocity);
 }

@@ -20,6 +20,15 @@ public enum ClothEdge
 
     /// <summary>The right edge.</summary>
     Right = 8,
+
+    /// <summary>The top left corner alone.</summary>
+    TopLeft = 16,
+
+    /// <summary>The top right corner alone.</summary>
+    TopRight = 32,
+
+    /// <summary>The two top corners, as washing hangs from a line by two pegs and sags between them.</summary>
+    TopCorners = TopLeft | TopRight,
 }
 
 /// <summary>
@@ -37,10 +46,11 @@ public readonly record struct Cloth
     /// <summary>The most points one sheet can have.</summary>
     public const int MaxPoints = 16384;
 
-    private Cloth(float width, float height, ClothEdge pinned, float cellsPerMetre)
+    private Cloth(float width, float height, Fabric fabric, ClothEdge pinned, float cellsPerMetre)
     {
         Width = width;
         Height = height;
+        Fabric = fabric;
         Pinned = pinned;
         CellsPerMetre = cellsPerMetre;
     }
@@ -50,6 +60,9 @@ public readonly record struct Cloth
 
     /// <summary>How tall the sheet is, in metres, hanging down the entity's Y.</summary>
     public float Height { get; }
+
+    /// <summary>What the sheet is made of.</summary>
+    public Fabric Fabric { get; }
 
     /// <summary>The edges sewn to the entity.</summary>
     public ClothEdge Pinned { get; }
@@ -65,10 +78,13 @@ public readonly record struct Cloth
 
     /// <summary>
     /// A <paramref name="width"/> by <paramref name="height"/> metre sheet, hanging from the entity by the
-    /// <paramref name="pinned"/> edges, with <paramref name="cellsPerMetre"/> cells a metre across and down.
+    /// <paramref name="pinned"/> edges, made of <paramref name="fabric"/> (<see cref="Fabric.Cotton"/> when none is
+    /// given), with <paramref name="cellsPerMetre"/> cells a metre across and down.
     /// </summary>
-    public static Cloth Sheet(float width, float height, ClothEdge pinned = ClothEdge.Top, float cellsPerMetre = DefaultCellsPerMetre)
+    public static Cloth Sheet(float width, float height, Fabric? fabric = null, ClothEdge pinned = ClothEdge.Top, float cellsPerMetre = DefaultCellsPerMetre)
     {
+        fabric ??= Fabric.Cotton;
+        fabric.Check();
         if (!Numbers.IsAboveZero(width))
         {
             throw new ArgumentOutOfRangeException(nameof(width), width, "A sheet's width must be a finite number of metres above 0.");
@@ -84,7 +100,7 @@ public readonly record struct Cloth
             throw new ArgumentOutOfRangeException(nameof(cellsPerMetre), cellsPerMetre, "A sheet's cells per metre must be a finite number above 0.");
         }
 
-        var cloth = new Cloth(width, height, pinned, cellsPerMetre);
+        var cloth = new Cloth(width, height, fabric, pinned, cellsPerMetre);
         long points = (long)(cloth.Columns + 1) * (cloth.Rows + 1);
         if (points > MaxPoints)
         {

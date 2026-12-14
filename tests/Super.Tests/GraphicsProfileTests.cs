@@ -57,6 +57,7 @@ public class GraphicsProfileTests
             Subsurface = false,
             Particles = false,
             Grass = false,
+            Cloth = false,
         },
         Picture =
         {
@@ -101,7 +102,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(77, Settings().Length);
+        Assert.Equal(78, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

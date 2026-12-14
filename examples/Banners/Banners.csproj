@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Super\Super.csproj" />
+    <ProjectReference Include="..\..\src\Super.Physics\Super.Physics.csproj" />
+  </ItemGroup>
+
+  <!-- Banners has no content, but the targets also publish the game's page for the browser. -->
+  <Import Project="..\..\src\Super.Build\Super.targets" />
+
+</Project>

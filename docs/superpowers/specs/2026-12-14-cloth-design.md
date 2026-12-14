@@ -235,6 +235,8 @@ The cape model is CC0 or made in Blender for the purpose, since Mixamo character
    Step 1 found that a sheet that doesn't stretch can't sag between two pinned corners, so `TopCorners` comes with `Fabric` in step 2.
    Check how joltc 1.3.0 lays out vertex attributes and skinned constraints against its header.
 2. Sheets: `TopCorners`, `Fabric` with every setting and the presets, drawing through `DynamicMesh` with blending, the switch, and the first `Banners` scene.
+   Done, with wind and air drag brought forward from step 3, so `Banners` already blows, along with its README and tests.
+   Dihedral bending shook a large flat sheet apart within seconds, even in still air, so fabrics bend by distance by default and `ClothBend.Angle` carries a warning.
 3. Collision with world colliders, and wind, with the `Banners` example finished.
 4. Cooking cloth meshes from the sidecar: welding, skin influences, every `pin` choice, and the cook checks.
 5. Worn cloth: skinned constraints, worked-out roam, tethers and backstops.

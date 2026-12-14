@@ -413,16 +413,20 @@ Draw them over the character with [debug drawing](debugging.md) while tuning a `
 
 ## Cloth
 
-A `Cloth` hangs a sheet of cloth from an entity, like a banner from a pole or a curtain from a rail.
-It goes on an entity with a `Transform`:
+A `Cloth` hangs a sheet of cloth from an entity, like a banner from a pole or a curtain from a rail, and a `ClothLook` draws it:
 
 ```csharp
-world.Add(banner, Transform.At(new Vector3(0f, 4f, 0f)));
-world.Add(banner, Cloth.Sheet(width: 1f, height: 2f));
+world.Spawn(
+    Transform.At(new Vector3(0f, 4f, 0f)),
+    Cloth.Sheet(width: 1f, height: 2f, Fabric.Canvas),
+    new ClothLook(new Surface { Color = new Vector3(0.8f, 0.1f, 0.1f), Roughness = 0.85f }));
 ```
+
+![Six banners of different fabrics, from silk to rubber, a flag on a mast, a pennant on a pole and a sheet on a washing line, all blowing in a gusty wind](media/banners.webp)
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
+`ClothEdge.TopCorners` sews on only the two top corners, like a sheet pegged on a washing line, so the top edge sags between them.
 The sewn-on points follow the entity as it moves and turns, parents included, and the rest of the sheet trails behind.
 The entity's scale stretches the sheet.
 
@@ -430,17 +434,62 @@ The entity's scale stretches the sheet.
 Finer cloth folds more smoothly and costs more; a sheet can have up to 16,384 points.
 Changing the `Cloth` builds the sheet again from its rest pose, and removing it drops the sheet.
 
+### Fabrics
+
+A `Fabric` says what the sheet is made of, and `Fabric.Cotton` is the default.
+The presets go from light to heavy: `Silk` flies in the faintest breeze, `Cotton` is an everyday banner, `Wool` hangs in deep folds, `Canvas` holds wide curves, `Leather` barely bends, and `Rubber` stretches and bounces.
+Start from one and change what you need with `with`:
+
+```csharp
+var sail = Fabric.Canvas with { Drag = 1.5f, MassPerSquareMetre = 0.8f };
+```
+
+| Setting | What it does | Default |
+|---|---|---|
+| `MassPerSquareMetre` | How heavy the cloth is, in kilograms. Light cloth flies further in the wind | 0.2 |
+| `Compliance` | How far it stretches along its weave. 0 doesn't stretch | 0 |
+| `ShearCompliance` | How far it stretches from corner to corner | 0 |
+| `BendCompliance` | How easily it bends. Higher folds more | 0.001 |
+| `Bend` | `Distance` keeps each point's distance to the points two along, `Angle` the angle between triangles, `None` lets it fold anywhere | `Distance` |
+| `Tethers` | Ties each point to its nearest sewn-on point so a long sheet doesn't stretch under its own weight: `AlongCloth`, `Straight` or `None` | `AlongCloth` |
+| `TetherSlack` | How far a tether lets a point go, as a share of its length. 1 is taut | 1 |
+| `Iterations` | How many times a step works the constraints. More is stiffer and costs more | 8 |
+| `LinearDamping` | How fast the points slow down by themselves | 0.1 |
+| `MaxSpeed` | The fastest a point can move, in metres a second | 500 |
+| `Restitution` | How much it bounces off what it hits, from 0 to 1 | 0 |
+| `Friction` | How much it grips what it slides over | 0.2 |
+| `GravityFactor` | How much of gravity pulls it | 1 |
+| `Thickness` | How far its points keep from what they touch, in metres | 0.005 |
+| `AllowSleeping` | Whether cloth that has stopped goes to sleep | true |
+| `Drag` | How hard the air pushes on it, in a wind and as it swings through still air. 0 ignores the air | 1 |
+
+A value out of its range throws when the sheet is made, naming the setting.
+`Angle` bending keeps creases, but it can shake a large flat sheet apart after a few seconds, so try it before you use it.
+
+### Wind
+
+Cloth blows in the same [`Wind`](rendering.md#wind) that sways the grass, gusts included: the newest `Wind` entity's direction, laid flat, and its strength, where 1 is about 20 metres a second.
+The air pushes on each triangle by how fast it crosses the cloth, so a sheet edge-on to the wind barely moves, and in still air the same push slows a swinging sheet down.
+`Drag` sets how hard it pushes.
+
+### Drawing
+
+`ClothLook` draws the sheet with its `Surface`, both sides, smoothly between ticks.
+The texture's top left corner is at the sheet's top left, and the back shows it mirrored.
+`Graphics.Surfaces.Cloth` turns the simulation off: every sheet hangs still in its rest pose and costs nothing.
+`Graphics.Fastest()` turns it off.
+
 `physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
 A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
 The cloth lands on colliders, but rays, triggers and contacts pass through it.
 
+The [Banners](../examples/Banners) example hangs one banner of each fabric side by side in a gusty wind; W calms it.
+
 Cloth is new, and still lacks:
 
-- Drawing: nothing draws the sheet yet, so read its points to draw it.
-- Fabrics: every sheet is a light cloth that doesn't stretch, with no settings to change.
-- Wind and air drag: a sheet swings for a long time before it settles.
-- Pinning two corners only: a sheet that doesn't stretch can't sag between them.
+- Lift: the wind pushes the cloth only where it crosses it, so a flag flies by its drag alone.
 - Worn cloth, such as capes and skirts that follow a character.
+- Sheets of any shape other than a rectangle.
 
 ## Queries
 

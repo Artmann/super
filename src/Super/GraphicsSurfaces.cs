@@ -1,6 +1,6 @@
 namespace Super;
 
-/// <summary>What lies on surfaces and moves on them: their materials, wear, height, water, wind, decals and particles.</summary>
+/// <summary>What lies on surfaces and moves on them: their materials, wear, height, water, wind, decals, particles, grass and cloth.</summary>
 public sealed class GraphicsSurfaces
 {
     /// <summary>
@@ -64,6 +64,13 @@ public sealed class GraphicsSurfaces
     /// </summary>
     public bool Grass { get; set; } = true;
 
+    /// <summary>
+    /// Cloth that moves: sheets simulated by Super.Physics and drawn with a <c>ClothLook</c>, such as banners and flags.
+    /// Off, every sheet hangs still at rest where its entity is and costs nothing to simulate. Cloth costs processor time
+    /// for every point of every sheet, so <see cref="Graphics.Fastest"/> turns it off.
+    /// </summary>
+    public bool Cloth { get; set; } = true;
+
     /// <summary>Takes every setting from <paramref name="other"/>.</summary>
     internal void CopyFrom(GraphicsSurfaces other)
     {
@@ -76,5 +83,6 @@ public sealed class GraphicsSurfaces
         Subsurface = other.Subsurface;
         Particles = other.Particles;
         Grass = other.Grass;
+        Cloth = other.Cloth;
     }
 }

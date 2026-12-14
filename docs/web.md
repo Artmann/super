@@ -192,7 +192,7 @@ The examples are trimmed together, so each page is a little bigger than it would
 An example that doesn't publish is left out of the gallery.
 The command prints its errors, and what dotnet said about it is in `publish/examples/logs/<Name>.log`.
 
-Cannonball and Skylark use physics, so they need Jolt built for WebAssembly first; see [Physics](#physics).
+Banners, Cannonball and Skylark use physics, so they need Jolt built for WebAssembly first; see [Physics](#physics).
 
 The pictures are taken again only for examples whose page changed, while you already play.
 Delete `publish/examples/pictures` to take them all again.

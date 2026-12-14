@@ -16,7 +16,7 @@ public class ClothTests
     }
 
     /// <summary>A 1 by 1 metre sheet with 8 cells each way, so 9 points a row and 9 rows.</summary>
-    private static Cloth Sheet(ClothEdge pinned = ClothEdge.Top) => Cloth.Sheet(1f, 1f, pinned, cellsPerMetre: 8f);
+    private static Cloth Sheet(ClothEdge pinned = ClothEdge.Top) => Cloth.Sheet(1f, 1f, pinned: pinned, cellsPerMetre: 8f);
 
     private static Vector3 Point(Physics physics, Entity entity, int column, int row) => physics.Cloth.Points(entity)[(row * 9) + column];
 
@@ -94,10 +94,11 @@ public class ClothTests
     public void A_long_step_moves_the_pins_there_gradually()
     {
         // A tenth of a second is stepped as six, and the pins go a sixth of the way each time, which leads the cloth
-        // along almost as one piece. Six separate steps jump the pins all the way in the first, which flings it.
+        // along almost as one piece. Six separate steps jump the pins all the way in the first, which flings it. The sheet
+        // doesn't resist bending, or a small one moves as a stiff piece either way.
         static Vector3 BottomAfter(int steps)
         {
-            using var sheet = new HangingSheet();
+            using var sheet = new HangingSheet(Fabric.Cotton with { Bend = ClothBend.None });
             sheet.MoveTo(new Vector3(0.3f, 5f, 0f));
             for (int i = 0; i < steps; i++)
             {
@@ -110,7 +111,7 @@ public class ClothTests
         var led = BottomAfter(1);
         var flung = BottomAfter(6);
         Assert.True(Vector3.Distance(led, new Vector3(0.3f, 4f, 0f)) < 0.02f, $"Led along, the bottom should hang below the pins, but is at {led}.");
-        Assert.True(Vector3.Distance(flung, new Vector3(0.3f, 4f, 0f)) > 0.05f, $"Jumped, the pins should have set the bottom swinging, but it is at {flung}.");
+        Assert.True(Vector3.Distance(flung, new Vector3(0.3f, 4f, 0f)) > 0.05f, $"Jumped, the pins should have set the bottom swinging, but it is at {flung}, and led at {led}.");
     }
 
     [Fact]
@@ -167,7 +168,7 @@ public class ClothTests
         var flag = world.Spawn(Transform.At(Vector3.Zero), Sheet());
         physics.Sync();
 
-        world.Add(flag, Cloth.Sheet(2f, 1f, ClothEdge.Top, cellsPerMetre: 2f));
+        world.Add(flag, Cloth.Sheet(2f, 1f, pinned: ClothEdge.Top, cellsPerMetre: 2f));
         physics.Sync();
         Assert.Equal(5 * 3, physics.Cloth.Points(flag).Length);
 
@@ -225,10 +226,10 @@ public class ClothTests
     /// <summary>A <see cref="Sheet"/> hanging from an entity at (0, 5, 0), stepped once.</summary>
     private sealed class HangingSheet : IDisposable
     {
-        public HangingSheet()
+        public HangingSheet(Fabric? fabric = null)
         {
             Physics = new Physics(World);
-            Flag = World.Spawn(Transform.At(new Vector3(0f, 5f, 0f)), Sheet());
+            Flag = World.Spawn(Transform.At(new Vector3(0f, 5f, 0f)), Cloth.Sheet(1f, 1f, fabric, cellsPerMetre: 8f));
             Physics.Step(Tick);
         }
 

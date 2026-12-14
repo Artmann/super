@@ -63,6 +63,7 @@ The next frame follows, so they can back an options menu.
 For ready-made sets a player picks from, see [quality presets and profiles](#quality-presets-and-profiles).
 
 `Graphics.Fastest()` turns off every effect that costs GPU time and sets `Drawing.MeshDetail` to 0.5.
+It also stills cloth, which costs processor time rather than GPU time.
 It's a starting point: turn back on only what your game needs.
 It keeps point and spot lights, particles, and what costs nothing or saves time: materials, baked lighting, `Specular`, `EnvironmentLight`, `Emissive`, colour grading, the colour table, retro pixels, culling, simpler models, depth-first drawing and fades.
 It leaves `RenderScale` at 1, since a smaller picture is something the player sees.
@@ -126,6 +127,7 @@ A value out of range is refused with an exception.
 | `Surfaces.Puddles` | Every surface is dry. See [puddles](#puddles) |
 | `Surfaces.Wind` | Nothing sways in the [wind](#wind) |
 | `Surfaces.Grass` | No [grass](#grass): the ground shows bare |
+| `Surfaces.Cloth` | No [cloth](physics.md#cloth) moves: every sheet hangs still in its rest pose, and its simulation costs nothing |
 | `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them |
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |

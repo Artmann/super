@@ -18,6 +18,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Tests" />
     <InternalsVisibleTo Include="Rendition.Gpu.Tests" />
+    <InternalsVisibleTo Include="Super.Physics" />
     <InternalsVisibleTo Include="Hamlet.Tests" />
   </ItemGroup>
 
