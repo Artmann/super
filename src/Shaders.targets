@@ -232,6 +232,16 @@
     </Task>
   </UsingTask>
 
+  <!--
+    Without naga the web pass is skipped, and the web layouts and WGSL are missing or left from its last run. Only
+    Rendition warns, so a build of many shader projects warns once.
+  -->
+  <Target Name="WarnNoWebShaders"
+          BeforeTargets="CompileShaders"
+          Condition="'$(SuperWebShaders)' == '' And '$(MSBuildProjectName)' == 'Rendition'">
+    <Warning Text="naga wasn't found, so the shaders weren't built for the browser and their web layouts and WGSL are missing or stale. Install naga-cli at the version .github/workflows/ci.yml pins (cargo install naga-cli --version VERSION --locked), or build with -p:SuperWebShaders=false to skip the web pass on purpose." />
+  </Target>
+
   <Target Name="SelectWebShaders" Condition="'$(SuperWebShaders)' == 'true'">
     <ItemGroup>
       <WebShader Include="@(Shader)" Exclude="@(DesktopOnlyShader);@(WebShaderUnoptimized);@(SurfaceVertex)" WebOptimize="-O" />

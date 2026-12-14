@@ -716,6 +716,8 @@ its image changes.
 
 In this repository the pass runs where naga is installed (`cargo install naga-cli`), or with
 `-p:SuperWebShaders=true`, and a shader that stops converting fails the build with naga's message.
+Where naga isn't found the pass is skipped, and Rendition's build warns that the web layouts and WGSL are missing or
+stale; `-p:SuperWebShaders=false` skips the pass on purpose, without the warning.
 A game built from the Super package runs it only when it builds for the browser (`-r browser-wasm`), so a desktop build never needs naga and a shader naga can't convert doesn't stop it.
 The package carries Rendition's own web shaders in `shaders/web`, and its targets copy them into a browser build's `shaders\web`, where `_SuperContentInBundle` puts them in the bundle.
 The release packs with `SuperRequireWebShaders`, so a package without them fails to pack. Windows CI installs naga, so a

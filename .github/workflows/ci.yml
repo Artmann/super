@@ -95,6 +95,8 @@ jobs:
         shell: pwsh
         env:
           PROJECTS: ${{ steps.select.outputs.projects }}
+          # The Mac has no naga, so the web pass is skipped on purpose here.
+          SuperWebShaders: false
         run: |
           $failed = @()
           foreach ($project in $env:PROJECTS.Split(' ')) {
