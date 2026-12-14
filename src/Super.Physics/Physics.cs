@@ -9,8 +9,9 @@ namespace Super.Physics;
 /// their Transforms are written, and <see cref="Trigger"/> areas list who came and went. Its parts do the rest:
 /// <see cref="Bodies"/> pushes and reads bodies, <see cref="Characters"/> walks a <see cref="Character"/> at once,
 /// <see cref="Queries"/> casts rays and shapes, <see cref="Triggers"/> says who is in each area and
-/// <see cref="Ragdolls"/> reads and pushes ragdolls. Queries in Update see the world as of the last sync. Built on Jolt
-/// Physics, which gives the same answers for the same calls in the same build.
+/// <see cref="Ragdolls"/> reads and pushes ragdolls and <see cref="Cloth"/> reads where cloth hangs. Queries in Update
+/// see the world as of the last sync. Built on Jolt Physics, which gives the same answers for the same calls in the
+/// same build.
 /// </summary>
 public sealed class Physics : ITickHook, IDisposable
 {
@@ -57,6 +58,7 @@ public sealed class Physics : ITickHook, IDisposable
         Bodies = new PhysicsBodies(_guard, world, _tracked, Ragdolls, Sync);
         Characters = new PhysicsCharacters(_guard, world, _tracked, filters);
         Triggers = new PhysicsTriggers(world, _tracked, parts);
+        Cloth = new PhysicsCloth(_guard, new ClothSet(world, system));
     }
 
     /// <summary>How many colliders there are, as of the last sync, triggers and characters included.</summary>
@@ -91,6 +93,9 @@ public sealed class Physics : ITickHook, IDisposable
 
     /// <summary>Reads and pushes entities' ragdolls.</summary>
     public PhysicsRagdolls Ragdolls { get; }
+
+    /// <summary>Reads where entities' <see cref="Super.Physics.Cloth"/> hangs.</summary>
+    public PhysicsCloth Cloth { get; }
 
     /// <summary>
     /// What started touching in the last step, one contact for each pair of entities, in entity order: a crate landing,
@@ -127,14 +132,15 @@ public sealed class Physics : ITickHook, IDisposable
 
         Sync(seconds);
         var ragdolls = Ragdolls.Set;
-        if (seconds > 0f && (_tracked.AnyMoving() || ragdolls.AnyActive()))
+        var cloth = Cloth.Set;
+        if (seconds > 0f && (_tracked.AnyMoving() || ragdolls.AnyActive() || cloth.Any))
         {
             var jobs = _jolt.Jobs;
             int steps = Math.Max(1, (int)MathF.Ceiling((seconds / LongestStep) - 0.001f));
             PhysicsUpdateError error;
             lock (JoltSystem.Shared)
             {
-                error = ragdolls.Update(seconds, steps, jobs);
+                error = cloth.Any ? cloth.Update(ragdolls, seconds, steps, jobs) : ragdolls.Update(seconds, steps, jobs);
             }
 
             if (error != PhysicsUpdateError.None)
@@ -171,6 +177,7 @@ public sealed class Physics : ITickHook, IDisposable
         _guard.IsDisposed = true;
         Characters.Release();
         Ragdolls.Set.Dispose();
+        Cloth.Set.Clear();
         _tracked.Dispose();
         Queries.Release();
         _jolt.System.OnContactAdded -= _contacts.Added;
@@ -183,6 +190,7 @@ public sealed class Physics : ITickHook, IDisposable
         _tracked.Sync(seconds);
         Characters.Drop();
         Ragdolls.Set.Sync(seconds);
+        Cloth.Set.Sync();
         _tracked.SyncJoints();
     }
 }
