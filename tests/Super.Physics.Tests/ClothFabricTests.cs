@@ -168,7 +168,7 @@ public class ClothFabricTests
         // A 1 by 1 metre sheet with 2 cells each way: 9 points, drawn as 9 front vertices and 9 back ones.
         var cloth = Cloth.Sheet(1f, 1f, cellsPerMetre: 2f);
         var dynamic = new Content(new MemoryContent()).Models.DynamicMesh(new Surface());
-        var mesh = new ClothMesh(cloth, dynamic);
+        var mesh = new ClothMesh(cloth, new ClothLook(new Surface()), dynamic, null);
         mesh.Rest(Matrix4x4.CreateTranslation(Top));
         mesh.Write();
 
@@ -186,6 +186,76 @@ public class ClothFabricTests
         Assert.Equal(-Vector3.UnitZ, vertices[9 + 4].Normal);
 
         // Each half's triangles wind so they face the way their normals point.
+        AssertTrianglesFaceTheirNormals(vertices, indices);
+    }
+
+    [Fact]
+    public void A_thick_sheet_draws_its_sides_apart_with_a_rim_round_the_edge()
+    {
+        // The same 2 by 2 cell sheet, 10 cm thick: 8 points round its edge, each drawn on the front and back of the rim.
+        var cloth = Cloth.Sheet(1f, 1f, cellsPerMetre: 2f);
+        var dynamic = new Content(new MemoryContent()).Models.DynamicMesh(new Surface());
+        var mesh = new ClothMesh(cloth, new ClothLook(new Surface()) { Thickness = 0.1f }, dynamic, null);
+        mesh.Rest(Matrix4x4.CreateTranslation(Top));
+        mesh.Write();
+
+        var vertices = dynamic.Vertices;
+        var indices = dynamic.Indices;
+        Assert.Equal(18 + 16, vertices.Length);
+        Assert.Equal((8 * 3 * 2) + (8 * 6), indices.Length);
+
+        // The middle point's front is 5 cm in front of the cloth and its back 5 cm behind.
+        AssertNear(new Vector3(0f, 4.5f, 0.05f), vertices[4].Position);
+        AssertNear(new Vector3(0f, 4.5f, -0.05f), vertices[9 + 4].Position);
+
+        // The rim starts at the top left corner and runs along the top, so its second point, the top middle, faces up.
+        AssertNear(new Vector3(0f, 5f, 0.05f), vertices[18 + 1].Position);
+        AssertNear(new Vector3(0f, 5f, -0.05f), vertices[18 + 8 + 1].Position);
+        AssertNear(Vector3.UnitY, vertices[18 + 1].Normal);
+        AssertTrianglesFaceTheirNormals(vertices, indices);
+    }
+
+    [Fact]
+    public void A_rope_runs_round_each_roped_edge_of_the_sheet()
+    {
+        // Rope along the left and right edges of the 2 by 2 cell sheet: 3 points down each, a ring of 9 vertices at each.
+        var cloth = Cloth.Sheet(1f, 1f, cellsPerMetre: 2f);
+        var models = new Content(new MemoryContent()).Models;
+        var rope = new ClothRopeMesh(cloth, new ClothRope(ClothEdge.Left | ClothEdge.Right, 0.02f, new Surface()), models.DynamicMesh(new Surface()));
+        var mesh = new ClothMesh(cloth, new ClothLook(new Surface()), models.DynamicMesh(new Surface()), rope);
+        mesh.Rest(Matrix4x4.CreateTranslation(Top));
+        mesh.Write();
+
+        var vertices = rope.Dynamic.Vertices;
+        Assert.Equal(2 * 3 * 9, vertices.Length);
+        Assert.Equal(2 * 2 * 8 * 6, rope.Dynamic.Indices.Length);
+
+        // The first edge is the left one, down x = -0.5, and the second the right one, down x = 0.5.
+        for (int v = 0; v < vertices.Length; v++)
+        {
+            int ring = v / 9;
+            var middle = new Vector3(ring < 3 ? -0.5f : 0.5f, 5f - (0.5f * (ring % 3)), 0f);
+            Assert.Equal(0.02f, Vector3.Distance(middle, vertices[v].Position), 4);
+        }
+
+        // Each ring's texture runs once round, and along the rope a unit for each turn's length.
+        Assert.Equal(0f, vertices[0].Uv.X);
+        Assert.Equal(1f, vertices[8].Uv.X);
+        Assert.Equal(0.5f / (2f * MathF.PI * 0.02f), vertices[9].Uv.Y, 3);
+        AssertTrianglesFaceTheirNormals(vertices, rope.Dynamic.Indices);
+    }
+
+    [Fact]
+    public void A_look_out_of_range_is_explained()
+    {
+        var thickness = Assert.Throws<ArgumentOutOfRangeException>(() => new ClothLook(new Surface()) { Thickness = -0.01f });
+        Assert.StartsWith("A cloth's drawn thickness must be a finite number of metres, 0 or more.", thickness.Message);
+        var radius = Assert.Throws<ArgumentOutOfRangeException>(() => new ClothRope(ClothEdge.Left, 0f, new Surface()));
+        Assert.StartsWith("A cloth rope's radius must be a finite number of metres above 0.", radius.Message);
+    }
+
+    private static void AssertTrianglesFaceTheirNormals(ReadOnlySpan<Rendition.Vertex> vertices, ReadOnlySpan<uint> indices)
+    {
         for (int t = 0; t < indices.Length; t += 3)
         {
             var a = vertices[(int)indices[t]];
@@ -193,4 +263,7 @@ public class ClothFabricTests
             Assert.True(Vector3.Dot(facing, a.Normal) > 0f, $"Triangle {t / 3} faces {facing}, but its normal is {a.Normal}.");
         }
     }
+
+    private static void AssertNear(Vector3 expected, Vector3 actual) =>
+        Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"Expected {expected}, got {actual}.");
 }

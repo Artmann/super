@@ -205,6 +205,46 @@ public class ClothTests
     }
 
     [Fact]
+    public void A_pointed_sheet_hangs_its_middle_down_to_the_point_and_its_sides_to_its_height()
+    {
+        // A 1 by 1 metre sheet pointed 0.5 m: its middle is 1.5 m long, so 12 rows at 8 cells a metre, and 9 points a row.
+        var world = new World();
+        using var physics = new Physics(world);
+        var pennant = world.Spawn(Transform.At(new Vector3(0f, 5f, 0f)), Sheet().Pointed(0.5f));
+
+        physics.Sync();
+
+        Assert.Equal(9 * 13, physics.Cloth.Points(pennant).Length);
+        AssertNear(new Vector3(-0.5f, 4f, 0f), Point(physics, pennant, 0, 12), 1e-4f);
+        AssertNear(new Vector3(0.5f, 4f, 0f), Point(physics, pennant, 8, 12), 1e-4f);
+        AssertNear(new Vector3(0f, 3.5f, 0f), Point(physics, pennant, 4, 12), 1e-4f);
+
+        // A quarter of the way across, the column is halfway between a side's 1 m and the middle's 1.5 m.
+        AssertNear(new Vector3(-0.25f, 3.75f, 0f), Point(physics, pennant, 2, 12), 1e-4f);
+        AssertNear(new Vector3(0f, 4.25f, 0f), Point(physics, pennant, 4, 6), 1e-4f);
+    }
+
+    [Fact]
+    public void A_pointed_sheet_weighs_what_its_cloth_does_point_and_all()
+    {
+        // Cotton is 0.2 kg a square metre; a 1 by 1 metre sheet with a 0.5 m point has 1.25 square metres of it.
+        var vertices = ClothGrid.Vertices(Sheet(ClothEdge.None).Pointed(0.5f), Fabric.Cotton, Vector3.One, []);
+
+        float mass = vertices.Sum(v => 1f / v.InvMass);
+
+        Assert.Equal(0.25f, mass, 4);
+    }
+
+    [Fact]
+    public void A_point_must_be_a_depth_the_sheet_can_build()
+    {
+        var negative = Assert.Throws<ArgumentOutOfRangeException>(() => Sheet().Pointed(-0.1f));
+        Assert.StartsWith("A sheet's point must be a finite number of metres, 0 or more.", negative.Message);
+        var deep = Assert.Throws<ArgumentOutOfRangeException>(() => Cloth.Sheet(10f, 1f, cellsPerMetre: 10f).Pointed(20f));
+        Assert.Contains("A 10 by 21 metre sheet with 10 cells a metre has 21311 points, and 16384 is the most", deep.Message);
+    }
+
+    [Fact]
     public void A_too_detailed_sheet_names_its_size_with_points_in_any_culture()
     {
         var culture = CultureInfo.CurrentCulture;
