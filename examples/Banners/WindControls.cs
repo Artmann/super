@@ -33,7 +33,7 @@ internal sealed class WindControls
         new Text("Wind").Bold(),
         new LabeledContent("Strength", new Slider(_strength, strength => Blow(strength, _degrees)) { Label = "Wind strength" }.Frame(width: 180f).Id("wind.strength")),
         new LabeledContent("Direction", new Slider(_degrees, degrees => Blow(_strength, degrees), 0f, 360f) { Step = 5f, Label = "Wind direction" }.Frame(width: 180f).Id("wind.direction")),
-        new Text(_calm ? "Calm: W lets it blow" : $"{_strength * 20f:0} m/s, {_degrees:0}°").Foreground(Tone.Muted),
+        new Text(_calm ? "Calm: C lets it blow" : $"{_strength * 20f:0} m/s, {_degrees:0}°").Foreground(Tone.Muted),
     }
     .Padding(12f)
     .Background(Color.Hex("#1E2228", 0.85f))
