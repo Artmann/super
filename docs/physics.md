@@ -450,7 +450,8 @@ Give the sheet an even number of columns, its width times `cellsPerMetre`, so a 
 Cloth.Sheet(1f, 1.5f, Fabric.Wool, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Gathered(0.3f)
 ```
 
-A banner hung from three rings scallops between them, and a hammock sewn on all round falls between its side ropes.
+A banner hung from three rings scallops between them, and a hammock sewn to two bars a little closer than its length sags between them.
+Gather only across the edges that are left free: an edge sewn along its whole length has nowhere to put the extra cloth, so it crumples.
 The gathered cloth counts towards the 16,384 points, and the texture spans the full gathered width.
 
 ### Fabrics

@@ -5,7 +5,8 @@ Run it inside Blender, which has numpy, from the Text Editor with the file opene
 Each picture spans its whole sheet, top row at the top edge, as ClothLook maps it, so
 the shapes are drawn in metres on the sheet and come out round once it is stretched.
 Both sheets are gathered, so their cloth is wider than the space it hangs in, and they
-are painted at that wider size.
+are painted at that wider size. The hammock's sheet runs from bar to bar, so its width
+is its length.
 
 The banner is a worn wine red with gold bands down its sides that meet in a chevron, an
 eight-point star in a ring, an emblem of our own, and a bottom torn ragged with a few holes.
@@ -212,22 +213,22 @@ def banner():
 def hammock():
     BLUE, DEEP, CREAM, ROPE, SUN = (0.20, 0.42, 0.74), (0.11, 0.24, 0.50), (0.97, 0.90, 0.70), (0.82, 0.66, 0.42), (0.99, 0.78, 0.30)
     rng = np.random.default_rng(5)
-    # The canvas across, with its gather, and its length between the bars.
-    width, length = 0.95 * 1.6, 2.3
-    c = Canvas(width, length, BLUE, roughness=0.85)
+    # The canvas from bar to bar, with its gather, and across.
+    length, width = 2.24 * 1.05, 0.95
+    c = Canvas(length, width, BLUE, roughness=0.85)
     # Sun-faded in patches, and darker and smoother down the middle, where it is lain on.
     fade = noise(rng, 5)
-    middle = np.clip(1 - np.abs(c.x) / (width / 2), 0, 1) * np.clip(1 - np.abs(c.y) / (length / 2), 0, 1)
+    middle = np.clip(1 - np.abs(c.y) / (width / 2), 0, 1) * np.clip(1 - np.abs(c.x) / (length / 2), 0, 1)
     c.shade(0.85 + 0.25 * fade - 0.15 * middle)
     c.rough = 0.88 - 0.12 * middle + 0.08 * noise(rng, 20, 3)
-    side = width / 2 - np.abs(c.x)
-    end = length / 2 - np.abs(c.y)
+    side = width / 2 - np.abs(c.y)
+    end = length / 2 - np.abs(c.x)
     # Deep blue hems down the long sides, under the ropes the game draws there, and a cream line.
     c.paint(0.07 - side, DEEP)
     c.paint(np.minimum(side - 0.052, 0.06 - side), CREAM)
     # Zigzags across both ends.
     c.paint(0.12 - end, DEEP)
-    zig = 0.16 + 0.035 * np.abs(np.mod(c.x / 0.07, 1.0) - 0.5) * 2
+    zig = 0.16 + 0.035 * np.abs(np.mod(c.y / 0.07, 1.0) - 0.5) * 2
     c.paint(np.minimum(end - 0.12, zig - end), CREAM)
     c.paint(np.minimum(end - 0.03, 0.05 - end), ROPE)
     # The sun: twelve rays, a ring and a spiral.

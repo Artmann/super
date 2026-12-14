@@ -148,7 +148,8 @@ public readonly record struct Cloth
     /// This sheet with <paramref name="share"/> more cloth across it than its <see cref="Width"/>: 0.2 is a fifth more.
     /// Its pinned points still sit where they would on a sheet <see cref="Width"/> wide, so the cloth between them has
     /// nowhere to go but to fold, down or out of the sheet. A banner hung from three rings droops between them, and a
-    /// hammock sewn on all round sags lower in the middle than at its edges. The unpinned points start out spread to
+    /// hammock sewn to its bars at the left and right edges sags between them. An edge pinned along its whole length
+    /// crumples, as the extra cloth along it has nowhere to go. The unpinned points start out spread to
     /// the full width, bowed a little to the sheet's back, -Z, so the extra cloth folds out of the sheet that way
     /// instead of crumpling inside it. A hammock lying face up sags down.
     /// </summary>
