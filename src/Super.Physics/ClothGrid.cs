@@ -9,22 +9,32 @@ namespace Super.Physics;
 /// </summary>
 internal static class ClothGrid
 {
-    /// <summary>The sheet's points at rest in the entity's space, scaled, adding the sewn-on ones to <paramref name="pinned"/>.</summary>
+    /// <summary>
+    /// The sheet's points in the entity's space, scaled and spread to its gathered width, adding the sewn-on ones to
+    /// <paramref name="pinned"/>. The cloth's lengths are measured here, so a gathered sheet has its extra cloth, and
+    /// <see cref="Bind"/> pulls the pins back in to where <see cref="Rest"/> puts them.
+    /// </summary>
     public static SoftBodySharedSettings.Vertex[] Vertices(in Cloth cloth, Fabric fabric, Vector3 scale, List<uint> pinned)
     {
         int columns = cloth.Columns;
         int rows = cloth.Rows;
         int across = columns + 1;
         int count = across * (rows + 1);
-        float area = cloth.Width * scale.X * (cloth.Height + (cloth.Point / 2f)) * scale.Y;
+        var spread = scale * new Vector3(1f + cloth.Gather, 1f, 1f);
+        float area = cloth.Width * spread.X * (cloth.Height + (cloth.Point / 2f)) * scale.Y;
         float invMass = count / (fabric.MassPerSquareMetre * area);
+        // A flat gathered sheet only buckles in its own plane, so its free points start bowed a little to its back,
+        // -Z, and the extra cloth falls out of the plane that way. Pleats would stiffen it like corrugated iron.
+        float bow = cloth.Gather * spread.X * cloth.Width * 0.1f;
         var vertices = new SoftBodySharedSettings.Vertex[count];
         for (int r = 0; r <= rows; r++)
         {
             for (int c = 0; c <= columns; c++)
             {
                 bool pin = (cloth.Pinned & Place(c, r, columns, rows)) != 0;
-                vertices[(r * across) + c] = new SoftBodySharedSettings.Vertex(Rest(cloth, c, r) * scale, Vector3.Zero, pin ? 0f : invMass);
+                var rest = Rest(cloth, c, r) * spread;
+                rest.Z -= pin ? 0f : bow * MathF.Sin(MathF.PI * c / columns);
+                vertices[(r * across) + c] = new SoftBodySharedSettings.Vertex(rest, Vector3.Zero, pin ? 0f : invMass);
                 if (pin)
                 {
                     pinned.Add((uint)((r * across) + c));
@@ -34,6 +44,12 @@ internal static class ClothGrid
 
         return vertices;
     }
+
+    /// <summary>
+    /// The pins' bind pose: it squeezes the points <see cref="Vertices"/> spread for a gathered sheet back across to
+    /// its <see cref="Cloth.Width"/>, so the pins follow the entity where <see cref="Rest"/> puts them.
+    /// </summary>
+    public static Matrix4x4 Bind(in Cloth cloth) => Matrix4x4.CreateScale(1f / (1f + cloth.Gather), 1f, 1f);
 
     /// <summary>
     /// Where point (<paramref name="column"/>, <paramref name="row"/>) is at rest in the entity's space, unscaled. Each
@@ -78,6 +94,7 @@ internal static class ClothGrid
             place |= ClothEdge.Top;
             place |= column == 0 ? ClothEdge.TopLeft : ClothEdge.None;
             place |= column == columns ? ClothEdge.TopRight : ClothEdge.None;
+            place |= Math.Abs((2 * column) - columns) <= 1 ? ClothEdge.TopMiddle : ClothEdge.None;
         }
 
         if (row == rows)

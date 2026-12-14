@@ -422,11 +422,12 @@ world.Spawn(
     new ClothLook(new Surface { Color = new Vector3(0.8f, 0.1f, 0.1f), Roughness = 0.85f }));
 ```
 
-![A towel and a sheet on a drying rack, a pointed red banner on a wooden post and a blue hammock with roped sides, on a grey floor](media/banners.webp)
+![A towel and a sheet on a drying rack, a torn red and gold banner on three rings of a wooden post and a gathered blue hammock with roped sides, on a sandy floor](media/banners.webp)
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
 `ClothEdge.TopCorners` sews on only the two top corners, like a sheet pegged on a washing line, so the top edge sags between them.
+Add `ClothEdge.TopMiddle` to sew on the middle of the top edge too, like a banner hung from three rings.
 The sewn-on points follow the entity as it moves and turns, parents included, and the rest of the sheet trails behind.
 The entity's scale stretches the sheet.
 
@@ -442,6 +443,15 @@ Cloth.Sheet(1f, 1.5f, Fabric.Wool, cellsPerMetre: 20f).Pointed(0.45f)
 
 Each column still runs from the top edge to the bottom one, so the middle column is the longest and the texture stretches down to the tip.
 Give the sheet an even number of columns, its width times `cellsPerMetre`, so a corner of the grid lands on the tip.
+
+`Gathered(share)` gives the sheet that share more cloth across than its width, while its sewn-on points stay where its width puts them, so the extra cloth hangs in folds between them:
+
+```csharp
+Cloth.Sheet(1f, 1.5f, Fabric.Wool, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Gathered(0.3f)
+```
+
+A banner hung from three rings scallops between them, and a hammock sewn on all round falls between its side ropes.
+The gathered cloth counts towards the 16,384 points, and the texture spans the full gathered width.
 
 ### Fabrics
 
@@ -494,6 +504,10 @@ new ClothLook(surface) with { Thickness = 0.016f }
 
 It only changes the drawing: how close the points come to what they touch is the fabric's `Thickness`.
 
+For holes and a ragged hem, paint them clear in the colour texture's alpha and add `SurfaceFeatures.Dithered` to the surface, so the clear parts are cut out on both sides.
+The rim takes its texture from a quarter of a cell inside the edge, so a hem painted clear right at the edge leaves no rim behind.
+Only the drawing is torn: the sheet still moves as a whole, and wind still pushes on the holes.
+
 `Rope` draws a rope along some edges of the sheet, moving with them, like the cords down a hammock's sides:
 
 ```csharp
@@ -511,7 +525,7 @@ The cloth lands on colliders, but rays, triggers and contacts pass through it.
 Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.
 To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
 
-The [Banners](../examples/Banners) example shows three ways to hang cloth on a plain grey floor in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a thick wool banner with a pointed tail on a wooden post, and a canvas hammock with ropes down its sides between two posts.
+The [Banners](../examples/Banners) example shows three ways to hang cloth on a sandy floor in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a torn wool banner with a pointed tail on three rings of a wooden post, and a gathered canvas hammock with ropes down its sides between two posts.
 W calms the wind.
 
 Cloth is new, and still lacks:
@@ -520,6 +534,7 @@ Cloth is new, and still lacks:
 - Worn cloth, such as capes and skirts that follow a character.
 - Sheets of any shape other than a rectangle or a pointed banner, such as a round cloth or a swallowtail.
 - Ropes that collide or bear weight: a `ClothRope` is only drawn.
+- Tearing in the simulation: holes and tears are only cut out of the drawing.
 
 ## Queries
 

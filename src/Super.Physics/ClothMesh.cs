@@ -105,11 +105,13 @@ internal sealed class ClothMesh : IDisposable
 
     /// <summary>
     /// The rim's vertices from <paramref name="start"/>: each point round the edge twice, on the front and the back,
-    /// facing out of the sheet, with the texture of the edge it's on.
+    /// facing out of the sheet, with the texture a quarter of a cell inside the edge it's on. Right on the edge, a
+    /// texture that repeats would blend in the opposite edge, and the rim of a torn bottom would show the top's colour.
     /// </summary>
     private void WriteRim(int start)
     {
         int count = _points.Length;
+        var inset = new Vector2(0.25f / _columns, 0.25f / _rows);
         for (int k = 0; k < _rim.Length; k++)
         {
             int i = _rim[k];
@@ -118,7 +120,7 @@ internal sealed class ClothMesh : IDisposable
             var outward = Vector3.Cross(normal, along);
             outward = outward.LengthSquared() > 1e-20f ? Vector3.Normalize(outward) : normal;
             var tangent = Vector3.Normalize(along + (Vector3.UnitX * 1e-6f));
-            var uv = _vertices[i].Uv;
+            var uv = Vector2.Clamp(_vertices[i].Uv, inset, Vector2.One - inset);
             _vertices[start + k] = new Vertex(_vertices[i].Position, outward, new Vector4(tangent, 1f), uv);
             _vertices[start + _rim.Length + k] = new Vertex(_vertices[count + i].Position, outward, new Vector4(tangent, 1f), uv);
         }
