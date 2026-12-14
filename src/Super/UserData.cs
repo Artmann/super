@@ -125,11 +125,11 @@ public sealed class UserData
         CheckId(gameId);
         return platform switch
         {
-            UserDataPlatform.Windows => Join(Needed(environment, "APPDATA"), '\\', gameId),
-            UserDataPlatform.MacOS => Join(Needed(environment, "HOME"), '/', "Library/Application Support/" + gameId),
+            UserDataPlatform.Windows => UserFolders.Join(UserFolders.Needed(environment, "APPDATA"), '\\', gameId),
+            UserDataPlatform.MacOS => UserFolders.Join(UserFolders.Needed(environment, "HOME"), '/', "Library/Application Support/" + gameId),
             _ => environment("XDG_CONFIG_HOME") is { Length: > 0 } config
-                ? Join(config, '/', gameId)
-                : Join(Needed(environment, "HOME"), '/', ".config/" + gameId),
+                ? UserFolders.Join(config, '/', gameId)
+                : UserFolders.Join(UserFolders.Needed(environment, "HOME"), '/', ".config/" + gameId),
         };
     }
 
@@ -156,13 +156,6 @@ public sealed class UserData
                 $"The game id '{gameId}' can't be a folder name. Leave out {NotInNamesText} and spaces at the ends.");
         }
     }
-
-    internal static string Needed(Func<string, string?> environment, string name) =>
-        environment(name) is { Length: > 0 } value
-            ? value
-            : throw new InvalidOperationException($"{name} isn't set, so there's no user folder to keep user data in. Pass --user-data to choose one.");
-
-    internal static string Join(string root, char separator, string rest) => root.TrimEnd(separator) + separator + rest;
 
     private string PathFor(Type type)
     {
@@ -214,6 +207,17 @@ public sealed class UserData
         _warnings.WriteLine($"{path} couldn't be read ({problem}). It's kept as {broken}, and {typeof(T).Name} starts from its defaults.");
         return null;
     }
+}
+
+/// <summary>Builds the per-user folders that user data and caches go in, from the environment.</summary>
+internal static class UserFolders
+{
+    internal static string Needed(Func<string, string?> environment, string name) =>
+        environment(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"{name} isn't set, so there's no user folder to keep user data in. Pass --user-data to choose one.");
+
+    internal static string Join(string root, char separator, string rest) => root.TrimEnd(separator) + separator + rest;
 }
 
 internal enum UserDataPlatform
