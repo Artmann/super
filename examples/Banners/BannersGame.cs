@@ -10,7 +10,7 @@ namespace BannersExample;
 /// Three things made of cloth in a closed, light grey room lit from the ceiling, each hung a different way, in a gusty breeze.
 /// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
-/// On the right a canvas hammock, sewn on all round between two spreader bars and two side ropes, sags in the middle.
+/// On the right a canvas hammock, sewn on at both ends to two spreader bars and roped down its sides, sags in the middle.
 /// You walk round in first person and throw tennis balls at them, two sliders set the wind's strength and direction,
 /// and C calms it and lets it blow again.
 /// </summary>
@@ -181,9 +181,9 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
     }
 
     /// <summary>
-    /// The hammock's frame, with a canvas sheet sewn on at both ends to its spreader bars and along both sides.
-    /// The sheet is turned to lie along X with its face up. It is gathered, with more cloth across than between its side
-    /// ropes, so it falls between them in the middle, and it stretches enough to sag between the bars.
+    /// The hammock's frame, with a canvas sheet sewn on at both ends to its spreader bars.
+    /// The sheet runs from bar to bar with its face up, and is gathered a little so there's more canvas than the bars are
+    /// apart, which makes it sag in the middle. Its long sides are free.
     /// A rope runs down each long side from bar to bar, drawn round the edge so it moves with the canvas.
     /// </summary>
     private void Hammock()
@@ -194,12 +194,13 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
             world.Spawn(Transform.At(HammockMiddle + new Vector3(postX, 0f, 0f)), Collider.Capsule(2.05f, 0.11f), Body.Static);
         }
 
-        var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
-        var canvas = Fabric.Canvas with { Compliance = 1e-3f, ShearCompliance = 2e-3f, Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
+        // Turned face up, so the sheet's width runs along X from bar to bar and its height runs across.
+        var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
+        var canvas = Fabric.Canvas with { Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
         world.Spawn(
-            new Transform(HammockMiddle + new Vector3(-BarX, BarHeight, 0f), lying, Vector3.One),
-            Cloth.Sheet(0.95f, 2f * BarX, canvas, ClothEdge.Top | ClothEdge.Bottom | ClothEdge.Left | ClothEdge.Right).Gathered(0.6f),
-            Painted("hammock") with { Thickness = 0.006f, Rope = new ClothRope(ClothEdge.Left | ClothEdge.Right, 0.016f, Rope) });
+            new Transform(HammockMiddle + new Vector3(0f, BarHeight, -0.475f), lying, Vector3.One),
+            Cloth.Sheet(2f * BarX, 0.95f, canvas, ClothEdge.Left | ClothEdge.Right).Gathered(0.05f),
+            Painted("hammock") with { Thickness = 0.006f, Rope = new ClothRope(ClothEdge.Top | ClothEdge.Bottom, 0.016f, Rope) });
     }
 
     /// <summary>The same twisted rope as on the hammock's posts.</summary>
