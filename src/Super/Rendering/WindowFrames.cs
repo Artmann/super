@@ -254,6 +254,7 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
             settings.OcclusionResolution, settings.VolumetricFogCellSize, settings.VolumetricFogSlices, scene.DebugView) =
             RendererSettings(graphics, hidden, _takingShot, CommandLineDebugView, scene.Renderer.Gpu.CanTrace);
         scene.PictureCameras = graphics.Drawing.PictureCameras;
+        settings.SmallestPixels = graphics.Drawing.SmallestPixels;
     }
 
     /// <summary>

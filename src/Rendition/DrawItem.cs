@@ -132,6 +132,16 @@ public struct DrawItem
     /// </summary>
     public float? Opacity;
 
+    /// <summary>
+    /// The layers this draw is on, one bit each, which decide which cameras draw it: a camera draws it when either has
+    /// no layers, or they share one. See <see cref="FrameExtras.CameraLayers"/> and <see cref="PictureCamera.Layers"/>.
+    /// Zero, the default, is on no layer, so every camera draws it. Layers don't change shadows, probes or reflections.
+    /// </summary>
+    public uint Layers;
+
+    /// <summary>How this draw is kept or left out beyond what the views see, such as <see cref="DrawMarks.AlwaysDrawn"/>.</summary>
+    public DrawMarks Marks;
+
     // How much of this copy the frame draws, set by DrawSelection: 0 draws it whole, a share above 0 keeps that share
     // of its pixels, and one below 0 keeps the other end of the noise, so a level fading in fills the pixels the one
     // fading out leaves. See "Fades" in docs/design/rendition.md.

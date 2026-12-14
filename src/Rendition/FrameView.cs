@@ -222,7 +222,7 @@ public struct PictureSettings
     public LightResponse LightResponse;
 }
 
-/// <summary>What a frame draws besides its draws, for <see cref="FrameView.Extras"/>.</summary>
+/// <summary>What a frame draws besides its draws, and the layers its camera draws, for <see cref="FrameView.Extras"/>.</summary>
 public ref struct FrameExtras
 {
     /// <summary>Game-defined inputs shared by surface shaders.</summary>
@@ -292,6 +292,13 @@ public ref struct FrameExtras
     /// picture takes one camera a frame; two for the same one throws. See <see cref="PictureCamera"/>.
     /// </summary>
     public ReadOnlySpan<PictureCamera> Pictures;
+
+    /// <summary>
+    /// The layers the window's camera draws, one bit each: it draws a draw when either has no layers, or they share one.
+    /// See <see cref="DrawItem.Layers"/>. Zero, the default, draws every layer. Shadows, probes and reflections still
+    /// draw every layer.
+    /// </summary>
+    public uint CameraLayers;
 }
 
 /// <summary>The areas whose lighting is baked, for <see cref="FrameView.Baked"/>.</summary>

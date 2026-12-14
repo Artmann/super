@@ -94,6 +94,8 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
             item.Key = draw.Key;
             item.Fade = draw.Fade;
             item.Opacity = draw.Opacity;
+            item.Layers = draw.Layers.Mask;
+            item.Marks = draw.Marks;
         }
 
         if (!draw.Static)

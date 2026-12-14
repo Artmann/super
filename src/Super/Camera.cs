@@ -60,6 +60,12 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
 
     private readonly float _reach = OrthographicReach;
 
+    /// <summary>
+    /// The layers this camera draws: it draws a model when either has no <see cref="Super.Layers"/>, or they share one.
+    /// The default, no layers, draws everything. Shadows, probes and reflections still see every layer.
+    /// </summary>
+    public Layers Layers { get; init; }
+
     public bool IsOrthographic => Size > 0f;
 
     /// <summary>A camera with no perspective, showing this many world units from bottom to top.</summary>
@@ -134,6 +140,7 @@ public readonly record struct Camera(Vector3 Position, Vector3 Target, float Fie
             WideAs = float.Lerp(from.WideAs, to.WideAs, amount),
             Shear = Vector2.Lerp(from.Shear, to.Shear, amount),
             Reach = float.Lerp(from.Reach, to.Reach, amount),
+            Layers = amount < 0.5f ? from.Layers : to.Layers,
         };
 
         if (from.IsOrthographic != to.IsOrthographic)

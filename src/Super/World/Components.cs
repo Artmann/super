@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Rendition;
 
@@ -70,3 +71,50 @@ public readonly record struct Static;
 /// Hidden is taken away. The entity keeps its components and its place in queries.
 /// </summary>
 public readonly record struct Hidden;
+
+/// <summary>
+/// Keeps an entity's <see cref="Model"/> drawn by every camera that draws its <see cref="Super.Layers"/>, wherever it
+/// is and however small, for something that must never pop out, such as a held weapon. Culling, by view and by size,
+/// leaves it alone, so mark only what needs it. <see cref="Hidden"/> still hides it.
+/// </summary>
+public readonly record struct AlwaysDrawn;
+
+/// <summary>
+/// Draws an entity's <see cref="Model"/> only in pictures, with <see cref="DrawsTo"/>, and leaves it out of the window,
+/// every shadow, the light probes, reflections and bakes. For a character posed for a portrait or an item turning
+/// in an inventory slot, set up somewhere out of the way: the level never sees it. Give it and its camera a
+/// <see cref="Super.Layers"/> of their own, so other pictures leave it out too.
+/// </summary>
+public readonly record struct StudioSubject;
+
+/// <summary>
+/// The layers an entity's <see cref="Model"/> is on, up to 32, which decide which cameras draw it: a camera draws it
+/// when either has no layers, or they share one. See <see cref="Camera.Layers"/>. Layers don't change shadows,
+/// probes or reflections: a model on a layer one camera leaves out still casts its shadow there.
+/// </summary>
+/// <param name="Mask">One bit for each layer, from layer 0 in the lowest bit. Zero is on no layer.</param>
+public readonly record struct Layers(uint Mask)
+{
+    /// <summary>The layers an enum's values name, each from 0 to 31, such as <c>Layers.Of(Layer.Monsters)</c>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value is below 0 or above 31.</exception>
+    public static Layers Of<T>(params ReadOnlySpan<T> layers) where T : struct, Enum
+    {
+        uint mask = 0;
+        foreach (var layer in layers)
+        {
+            long value = Convert.ToInt64(layer, CultureInfo.InvariantCulture);
+            if (value is < 0 or > 31)
+            {
+                throw new ArgumentOutOfRangeException(nameof(layers), value,
+                    string.Create(CultureInfo.InvariantCulture, $"Layer {layer} is {value}, but layers can be from 0 to 31."));
+            }
+
+            mask |= 1u << (int)value;
+        }
+
+        return new Layers(mask);
+    }
+
+    /// <summary>Whether a camera on these layers draws a model on <paramref name="other"/>, or the other way round.</summary>
+    public bool Shares(Layers other) => Mask == 0 || other.Mask == 0 || (Mask & other.Mask) != 0;
+}

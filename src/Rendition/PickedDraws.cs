@@ -45,7 +45,7 @@ internal sealed class PickedDraws
         Count = DrawSelection.Select(view, draws, measured, _items, _sources);
         for (int i = 0; i < Count; i++)
         {
-            _chunks[i] = relight.DrawChunks[_sources[i]];
+            _chunks[i] = relight.ChunkOf(_sources[i]);
         }
 
         return Count;

@@ -30,6 +30,12 @@ public readonly record struct PictureCamera(TextureHandle Picture, Matrix4x4 Vie
     /// or screen effects, which belong to the window's lens.
     /// </summary>
     public PictureFinish? Finish { get; init; }
+
+    /// <summary>
+    /// The layers this camera draws, one bit each: it draws a draw when either has no layers, or they share one. See
+    /// <see cref="DrawItem.Layers"/>. Zero, the default, draws every layer.
+    /// </summary>
+    public uint Layers { get; init; }
 }
 
 /// <summary>A picture camera's own finish, for <see cref="PictureCamera.Finish"/>.</summary>

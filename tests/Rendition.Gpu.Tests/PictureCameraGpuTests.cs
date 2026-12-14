@@ -88,6 +88,47 @@ public sealed class PictureCameraGpuTests
     }
 
     [Fact]
+    public void A_picture_camera_leaves_out_a_wall_on_a_layer_it_isnt_on()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        scene.MarkWall(layers: 0b10);
+
+        var otherLayer = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, cameraLayers: 0b01));
+        var sameLayer = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, cameraLayers: 0b10));
+
+        Assert.False(otherLayer.X > 2f * otherLayer.Y, $"On another layer than the wall, the screen shows {TestPixels.Show(otherLayer)}.");
+        Assert.True(sameLayer.X > 80f, $"On the wall's layer, the screen shows {TestPixels.Show(sameLayer)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_wall_only_for_pictures_shows_in_a_picture()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        scene.MarkWall(marks: DrawMarks.PicturesOnly);
+
+        var shown = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ));
+
+        Assert.True(shown.X > 80f && shown.X > 4f * shown.Y, $"With the wall only for pictures, the screen shows {TestPixels.Show(shown)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_screen_only_for_pictures_is_left_out_of_the_window()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        scene.MarkScreen(DrawMarks.PicturesOnly);
+
+        var shown = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ));
+
+        Assert.False(shown.X > 2f * shown.Y, $"With the screen only for pictures, the window shows {TestPixels.Show(shown)} where it was.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_destroyed_picture_frees_what_drew_it_without_a_validation_message()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -197,8 +238,8 @@ public sealed class PictureCameraGpuTests
 
         // The window's picture after a frame whose picture camera stands in front of the red wall looking along
         // towards, with its own finish or none, or a frame with no picture camera. The window's own picture takes
-        // windowScreen's effects.
-        public byte[] Shoot(Vector3? towards, PictureFinish? finish = null, ScreenEffects windowScreen = default)
+        // windowScreen's effects. The picture camera is on cameraLayers.
+        public byte[] Shoot(Vector3? towards, PictureFinish? finish = null, ScreenEffects windowScreen = default, uint cameraLayers = 0)
         {
             var view = _gpu.View(DebugView.None);
             view.Lights = [];
@@ -209,13 +250,17 @@ public sealed class PictureCameraGpuTests
                 PictureCamera[] cameras =
                 [
                     new PictureCamera(_picture, Matrix4x4.CreateLookAt(eye, eye + direction, Vector3.UnitY),
-                        Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f), eye) { Finish = finish },
+                        Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f), eye) { Finish = finish, Layers = cameraLayers },
                 ];
                 view.Extras.Pictures = cameras;
             }
 
             return _gpu.Renderer.Capture(view, _draws, out _, out _);
         }
+
+        public void MarkWall(uint layers = 0, DrawMarks marks = DrawMarks.None) => _draws[1] = _draws[1] with { Layers = layers, Marks = marks };
+
+        public void MarkScreen(DrawMarks marks) => _draws[0] = _draws[0] with { Marks = marks };
 
         public void DestroyPicture()
         {

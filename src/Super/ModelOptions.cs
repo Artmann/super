@@ -51,6 +51,22 @@ public readonly record struct ModelOptions
     public Grass? Grass { get; init; }
 
     /// <summary>
+    /// The layers the model is on, which decide which cameras draw it, as the <see cref="Super.Layers"/> component does.
+    /// The default is on no layer, so every camera draws it.
+    /// </summary>
+    public Layers Layers { get; init; }
+
+    /// <summary>Keeps the model drawn wherever it is and however small, as the <see cref="Super.AlwaysDrawn"/> component does.</summary>
+    public bool AlwaysDrawn { get; init; }
+
+    /// <summary>Draws the model only in pictures, as the <see cref="Super.StudioSubject"/> component does.</summary>
+    public bool StudioSubject { get; init; }
+
+    /// <summary>The marks the renderer keeps or leaves out the model by.</summary>
+    internal DrawMarks Marks =>
+        (AlwaysDrawn ? DrawMarks.AlwaysDrawn : DrawMarks.None) | (StudioSubject ? DrawMarks.PicturesOnly : DrawMarks.None);
+
+    /// <summary>
     /// Throws for a fade that ends before it starts, or for a static model that swims or has a pose, naming the
     /// options as <paramref name="name"/>.
     /// </summary>

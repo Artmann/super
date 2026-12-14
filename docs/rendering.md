@@ -149,6 +149,8 @@ A value out of range is refused with an exception.
 | `Drawing.MeshDetail` | How soon models switch to simpler versions with distance, from 0.5 to 2. 1, the default, switches where the change is under a pixel. 0.5 switches twice as soon, for fewer triangles |
 | `Drawing.GrassDetail` | How far [grass](#grass) reaches, from 0.25 to 2. 1 is the default. The blades drawn go with its square, so 0.5 draws about a quarter as many |
 | `Drawing.Culling` | Every model is drawn, seen or not. Only for checking that culling hides nothing it shouldn't |
+| `Drawing.SizeCulling` | Models too small to see are drawn anyway. Size culling leaves out a model that would cover fewer than `Drawing.SmallestPixels` pixels across, and a shadow map leaves out what would cover fewer of its texels |
+| `Drawing.SmallestPixels` | How many pixels across a model must cover to be drawn, from 0 to 16. 1, the default, leaves out only what is smaller than a pixel, which nobody sees go. 2 or 3 saves more in a crowded scene, at the cost of small things popping in. A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out |
 | `Drawing.SimplerModels` | Every model is drawn at full detail at any distance. Only for seeing what the simpler versions change |
 | `Drawing.DepthFirst` | Large surfaces are no longer drawn depth first, so hidden surfaces get shaded for nothing. Only for measuring what it saves |
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |

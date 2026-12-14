@@ -67,6 +67,21 @@ internal readonly struct DetailView
     /// <summary>How many pixels a simpler model may stray by. 0 keeps every model at full detail.</summary>
     public float MaxError { get; }
 
+    /// <summary>
+    /// The layers this view draws, one bit each: it keeps a draw when either has no layers, or they share one. Zero,
+    /// the default, keeps every layer, as shadows, probes and reflections do.
+    /// </summary>
+    public uint Layers { get; init; }
+
+    /// <summary>
+    /// The fewest pixels across a draw's ball may cover on screen before the view leaves it out. Zero, the default,
+    /// leaves nothing out for being small.
+    /// </summary>
+    public float SmallestPixels { get; init; }
+
+    /// <summary>Whether this view keeps a draw on <paramref name="layers"/>.</summary>
+    public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
+
     /// <summary>Whether any of a ball, its middle in x, y and z and its radius in w, is in view.</summary>
     public bool CanSee(Vector4 ball)
     {
@@ -184,29 +199,47 @@ internal static class DrawSelection
         var scales = measured.Scales;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
-        for (int index = 0; index < balls.Length; index++)
+        for (int index = 0; index < draws.Length; index++)
         {
             var ball = balls[index];
             float keep = keeps[index];
-            if (!view.CanSee(ball) || keep <= 0f)
+            if (!view.CanSee(ball) || keep <= 0f || !view.Draws(draws[index].Layers))
             {
                 continue;
             }
 
             ref readonly var draw = ref draws[index];
+
             if (draw.Detail.Index == 0)
             {
                 writer.Add(index, draw, Dither(keep), null);
                 continue;
             }
 
-            var center = new Vector3(ball.X, ball.Y, ball.Z);
-            float distance = MathF.Max(Vector3.Distance(view.Eye, center) - radii[index], NearestDistance);
-            float pixels = scales[index] * (view.PixelsPerUnit + view.PixelsAtOneUnit / distance);
+            float perUnit = PixelsPerUnit(view, ball, radii[index]);
+            if (perUnit < 0f)
+            {
+                continue;
+            }
+
+            float pixels = scales[index] * perUnit;
             WriteLevels(ref writer, new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth), index, draw, keep);
         }
 
         return writer.Count;
+    }
+
+    /// <summary>
+    /// The pixels a unit covers at the near side of a draw's ball, or -1 when the ball is fewer than
+    /// <see cref="DetailView.SmallestPixels"/> across. A draw always drawn has an endless ball, and is never too small.
+    /// </summary>
+    private static float PixelsPerUnit(in DetailView view, Vector4 ball, float radius)
+    {
+        var center = new Vector3(ball.X, ball.Y, ball.Z);
+        float distance = MathF.Max(Vector3.Distance(view.Eye, center) - radius, NearestDistance);
+        float perUnit = view.PixelsPerUnit + view.PixelsAtOneUnit / distance;
+        bool tooSmall = 2f * radius * perUnit < view.SmallestPixels && !float.IsPositiveInfinity(ball.W);
+        return tooSmall ? -1f : perUnit;
     }
 
     /// <summary>

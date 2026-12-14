@@ -111,7 +111,10 @@ internal sealed unsafe class SunShadows
             ReusedArrays.Grow(ref _draws[cascade], draws.Length * 2);
             float texelsPerUnit = _pass.Resolution / (2f * ShadowCascades.CascadeRadius(view.Shadows, cascade));
             var shadow = new DetailView(
-                _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls);
+                _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls)
+            {
+                SmallestPixels = _switches.SmallestPixels,
+            };
             _counts[cascade] = ShadowCasters.Keep(
                 _draws[cascade].AsSpan(0, DrawSelection.Select(shadow, draws, measured, _draws[cascade])), _materials, MaterialFlags.NoShadows);
             shadowCount += _counts[cascade];

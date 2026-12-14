@@ -37,8 +37,15 @@ internal sealed unsafe class ChunkRelight(ChunkBakePool pool, ReadableBakes read
     public IReadOnlyDictionary<ulong, GpuLightmapRect>?[] Lightmaps { get; } =
         new IReadOnlyDictionary<ulong, GpuLightmapRect>?[BakeFiles.MaxChunks];
 
-    /// <summary>Each draw's chunk, -1 for a draw no relit chunk owns. Only filled while <see cref="Active"/>.</summary>
-    public int[] DrawChunks { get; private set; } = [];
+    // Each draw's chunk, -1 for a draw no relit chunk owns. Only filled while Active.
+    private int[] _drawChunks = [];
+    private int _drawCount;
+
+    /// <summary>
+    /// The chunk the draw at <paramref name="draw"/> is relit as, -1 for a draw no relit chunk owns, or one past the
+    /// frame's scene, such as a picture's studio subject. Only right while <see cref="Active"/>.
+    /// </summary>
+    public int ChunkOf(int draw) => draw < _drawCount ? _drawChunks[draw] : -1;
 
     /// <summary>Relights no chunk, for a frame that names no baked area.</summary>
     public void Forget() => Active = false;
@@ -151,15 +158,16 @@ internal sealed unsafe class ChunkRelight(ChunkBakePool pool, ReadableBakes read
     // The chunk each draw is relit as, from the resolver's owners, or -1 for a draw no relit chunk owns.
     private void FindDrawChunks(int drawCount, ReadOnlySpan<int> owners)
     {
-        if (DrawChunks.Length < drawCount)
+        _drawCount = drawCount;
+        if (_drawChunks.Length < drawCount)
         {
-            DrawChunks = new int[drawCount * 2];
+            _drawChunks = new int[drawCount * 2];
         }
 
         for (int d = 0; d < drawCount; d++)
         {
             int owner = d < owners.Length ? owners[d] : BakeAreas.None;
-            DrawChunks[d] = owner >= 0 && _relitEntries[owner] is not null ? owner : -1;
+            _drawChunks[d] = owner >= 0 && _relitEntries[owner] is not null ? owner : -1;
         }
     }
 

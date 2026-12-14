@@ -33,6 +33,12 @@ internal sealed class FrameSwitches
     public bool Culls => !Off.HasFlag(RenderEffects.Culling);
 
     /// <summary>
+    /// The fewest pixels across a draw must cover in a view to be drawn this frame, or 0, leaving nothing out for being
+    /// small, with <see cref="RenderEffects.SizeCulling"/> or <see cref="RenderEffects.Culling"/> off.
+    /// </summary>
+    public float SmallestPixels { get; private set; }
+
+    /// <summary>
     /// Takes the view's debug view, and throws when it is the trace view on a GPU that can't trace, whose reason is
     /// <paramref name="noTraceReason"/>. Returns the effects the view leaves out: the trace debug view shows colours as
     /// they are, so nothing that blends, blurs or brightens them runs.
@@ -52,12 +58,13 @@ internal sealed class FrameSwitches
     }
 
     /// <summary>Takes the effects the frame leaves out, and the wind's reach and the fade rules that follow from them.</summary>
-    public void Take(in FrameView view, RenderEffects viewOff, MaterialTable materials)
+    public void Take(in FrameView view, RenderEffects viewOff, MaterialTable materials, float smallestPixels)
     {
         // Metering is left out of the shaders unless the view asked for it, so the fixed exposure stays as it was.
         Off = Exposure.ShaderOff(view.Picture.Post, viewOff & RenderEffects.All);
         WindReach = new WindReach(Wind.Strength(view.Weather.Wind, Off), materials.SwayOf);
         FadeRules = new FadeRules(view.CameraPosition, !Off.HasFlag(RenderEffects.Fades), materials.FadeOf);
+        SmallestPixels = Off.HasFlag(RenderEffects.SizeCulling) || !Culls ? 0f : smallestPixels;
     }
 
     /// <summary>

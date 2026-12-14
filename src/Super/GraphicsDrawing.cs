@@ -3,7 +3,7 @@ using Rendition;
 
 namespace Super;
 
-/// <summary>How models are drawn: their detail with distance, how far grass reaches, culling, the depth-first pass and fading.</summary>
+/// <summary>How models are drawn: their detail with distance, how far grass reaches, culling, size culling, the depth-first pass and fading.</summary>
 public sealed class GraphicsDrawing
 {
     /// <summary>
@@ -41,6 +41,27 @@ public sealed class GraphicsDrawing
     /// preset leaves it on.
     /// </summary>
     public bool Culling { get; set; } = true;
+
+    /// <summary>
+    /// Leaving out models too small to see: those whose bounds cover fewer than <see cref="SmallestPixels"/> pixels
+    /// across in a view, or as many texels in a shadow map. Off, a far pebble is still drawn as a speck, which only
+    /// costs time. Things marked <see cref="AlwaysDrawn"/> are never left out. Every preset leaves it on.
+    /// </summary>
+    public bool SizeCulling { get; set; } = true;
+
+    /// <summary>
+    /// The fewest pixels across a model's bounds must cover for a view to draw it, from 0 to 16, with
+    /// <see cref="SizeCulling"/>. At 1, the default, only models smaller than a pixel are left out, which nobody sees go.
+    /// Larger leaves out more, and small things start to blink out at a distance.
+    /// </summary>
+    public float SmallestPixels
+    {
+        get;
+        set => field = value is >= 0f and <= RenderSettings.MaxSmallestPixels
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, string.Create(CultureInfo.InvariantCulture,
+                $"The smallest pixels can be from 0 to {RenderSettings.MaxSmallestPixels}."));
+    } = 1f;
 
     /// <summary>
     /// Models switching to their simpler versions as they move away, as <see cref="MeshDetail"/> tunes. Off, every model
@@ -91,6 +112,8 @@ public sealed class GraphicsDrawing
         MeshDetail = other.MeshDetail;
         GrassDetail = other.GrassDetail;
         Culling = other.Culling;
+        SizeCulling = other.SizeCulling;
+        SmallestPixels = other.SmallestPixels;
         SimplerModels = other.SimplerModels;
         DepthFirst = other.DepthFirst;
         Fades = other.Fades;

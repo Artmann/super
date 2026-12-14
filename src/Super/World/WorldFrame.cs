@@ -111,6 +111,12 @@ internal static class WorldFrame
 
         public int Grass { get; init; }
 
+        public int Layers { get; init; }
+
+        public int AlwaysDrawn { get; init; }
+
+        public int StudioSubject { get; init; }
+
         public static ModelTypes Of(World world) => new()
         {
             Transform = world.Archetypes.TypeIdOrMissing<Transform>(),
@@ -123,6 +129,9 @@ internal static class WorldFrame
             Ghost = world.Archetypes.TypeIdOrMissing<Ghost>(),
             Hidden = world.Archetypes.TypeIdOrMissing<Hidden>(),
             Grass = world.Archetypes.TypeIdOrMissing<Grass>(),
+            Layers = world.Archetypes.TypeIdOrMissing<Layers>(),
+            AlwaysDrawn = world.Archetypes.TypeIdOrMissing<AlwaysDrawn>(),
+            StudioSubject = world.Archetypes.TypeIdOrMissing<StudioSubject>(),
         };
     }
 
@@ -147,6 +156,10 @@ internal static class WorldFrame
 
         public Grass[]? Grasses { get; init; }
 
+        public Layers[]? Layers { get; init; }
+
+        public DrawMarks Marks { get; init; }
+
         public bool IsStatic { get; init; }
 
         public static ModelRows Of(Archetype archetype, in ModelTypes types)
@@ -164,8 +177,27 @@ internal static class WorldFrame
                 Swims = archetype.ColumnOrNull<Swim>(types.Swim)?.Values,
                 Ghosts = archetype.ColumnOrNull<Ghost>(types.Ghost)?.Values,
                 Grasses = archetype.ColumnOrNull<Grass>(types.Grass)?.Values,
+                Layers = archetype.ColumnOrNull<Layers>(types.Layers)?.Values,
+                Marks = MarksOf(archetype, types),
                 IsStatic = isStatic,
             };
+        }
+
+        // The marks every entity of the archetype shares, from its marker components.
+        private static DrawMarks MarksOf(Archetype archetype, in ModelTypes types)
+        {
+            var marks = DrawMarks.None;
+            if (types.AlwaysDrawn >= 0 && archetype.Mask.Has(types.AlwaysDrawn))
+            {
+                marks |= DrawMarks.AlwaysDrawn;
+            }
+
+            if (types.StudioSubject >= 0 && archetype.Mask.Has(types.StudioSubject))
+            {
+                marks |= DrawMarks.PicturesOnly;
+            }
+
+            return marks;
         }
 
         public void Draw(View view, World world, int i)
@@ -199,6 +231,9 @@ internal static class WorldFrame
                 Fade = model.Fade,
                 Opacity = model.Opacity,
                 Grass = Grasses?[i],
+                Layers = Layers?[i] ?? default,
+                AlwaysDrawn = (Marks & DrawMarks.AlwaysDrawn) != 0,
+                StudioSubject = (Marks & DrawMarks.PicturesOnly) != 0,
             });
         }
 

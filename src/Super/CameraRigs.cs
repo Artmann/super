@@ -36,6 +36,9 @@ public abstract class CameraRig
     /// <summary>Keeps the view at least as wide as on a screen of this shape. See <see cref="Camera.WideAs"/>.</summary>
     public float WideAs { get; set; }
 
+    /// <summary>The layers its cameras draw. See <see cref="Camera.Layers"/>.</summary>
+    public Layers Layers { get; set; }
+
     /// <summary>The camera on the tick before this one.</summary>
     public Camera Previous { get; private set; }
 
@@ -60,12 +63,12 @@ public abstract class CameraRig
     public Camera At(float blend) => Camera.Lerp(Previous, Current, blend);
 
     /// <summary>
-    /// Makes this tick's camera, kept as wide as <see cref="WideAs"/> asks. The first one,
+    /// Makes this tick's camera, kept as wide as <see cref="WideAs"/> asks and on <see cref="Layers"/>. The first one,
     /// and the first after a jump, is also the previous, so there's no blend to it.
     /// </summary>
     protected void ShowNext(Camera next)
     {
-        next = next with { WideAs = WideAs };
+        next = next with { WideAs = WideAs, Layers = Layers };
         Cut = !IsPlaced;
         Previous = IsPlaced ? Current : next;
         Current = next;
