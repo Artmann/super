@@ -93,6 +93,24 @@ public class SplitScreenTests
     }
 
     [Fact]
+    public void A_split_moved_all_the_way_out_stays_open_and_can_move_back()
+    {
+        using var run = Start(split => split.Open(At(40f), seconds: 0f));
+        run.Ticks(11);
+
+        run.Game.Split.Move(0f, seconds: 0f);
+        run.Ticks(1);
+        run.Frame(0f);
+        Assert.True(run.Game.Split.IsOpen);
+        Assert.Null(run.Split);
+
+        run.Game.Split.Move(1f, seconds: 0f);
+        run.Ticks(1);
+        run.Frame(0f);
+        Assert.Equal(0.5f, run.Split!.Value.Edge, Tolerance);
+    }
+
+    [Fact]
     public void Progress_moves_through_a_slide()
     {
         using var run = Start(split => split.Open(At(40f), seconds: 1f, Easing.Linear));

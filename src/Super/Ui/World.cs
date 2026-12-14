@@ -35,6 +35,12 @@ internal sealed class UiWorld(UiTree tree, UiDrawList draw)
     /// <summary>The size of the screen in pixels.</summary>
     public Vector2 Screen { get; set; }
 
+    /// <summary>
+    /// How much of the screen's width, from the left, shows the camera: less than 1 while a split screen covers the
+    /// rest, where world views hide or cling to the line instead of the screen's edge.
+    /// </summary>
+    public float Shown { get; private set; } = 1f;
+
     /// <summary>How many views the last layout placed over the world.</summary>
     public int Anchored { get; set; }
 
@@ -42,14 +48,15 @@ internal sealed class UiWorld(UiTree tree, UiDrawList draw)
     public float Blur { get; set; }
 
     /// <summary>Takes the frame's camera, and lays out again when it moved and views follow it.</summary>
-    public void Look(in Camera camera)
+    public void Look(in Camera camera, float shown = 1f)
     {
-        if (Anchored > 0 && Camera != camera)
+        if (Anchored > 0 && (Camera != camera || Shown != shown))
         {
             tree.RequestLayout();
         }
 
         Camera = camera;
+        Shown = shown;
     }
 
     /// <summary>
@@ -57,7 +64,7 @@ internal sealed class UiWorld(UiTree tree, UiDrawList draw)
     /// stays <paramref name="inset"/> in from the edges.
     /// </summary>
     public WorldSpot? Spot(Vector3 point, OffScreen offScreen, float inset) =>
-        Camera is { } camera ? WorldSpots.Find(camera, point, Screen / tree.Scale, offScreen, inset) : null;
+        Camera is { } camera ? WorldSpots.Find(camera, point, (Screen / tree.Scale, Shown), offScreen, inset) : null;
 
     /// <summary>
     /// Puts what the world asks of the interface and the interface of the world on the frame, once it's laid out. Each
@@ -87,19 +94,32 @@ internal readonly record struct WorldSpot(Vector2 At, Vector2? Toward);
 internal static class WorldSpots
 {
     /// <summary>
-    /// The spot for a point on a screen of this size in interface units, or null when it's hidden. A view that
+    /// The spot for a point on a screen of this size in interface units, or null when it's hidden. Only the left
+    /// <c>Shown</c> share of the screen's width shows the camera: a point past it hides or clings there. A view that
     /// clings stays <paramref name="inset"/> in from the edges.
     /// </summary>
-    public static WorldSpot? Find(in Camera camera, Vector3 point, Vector2 screen, OffScreen offScreen, float inset)
+    public static WorldSpot? Find(in Camera camera, Vector3 point, (Vector2 Size, float Shown) screen, OffScreen offScreen, float inset)
     {
         // The camera's aspect is the screen's, so placing on the scaled screen lands in interface units.
-        if (camera.Pixel(point, screen) is { } at)
+        var shown = new Vector2(screen.Size.X * screen.Shown, screen.Size.Y);
+        if (camera.Pixel(point, screen.Size) is { } at)
         {
-            bool inside = at.X >= 0f && at.Y >= 0f && at.X <= screen.X && at.Y <= screen.Y;
-            return inside || offScreen == OffScreen.Hide ? new WorldSpot(at, null) : Cling(screen, at - screen / 2f, inset);
+            bool inside = at.X >= 0f && at.Y >= 0f && at.X <= shown.X && at.Y <= shown.Y;
+            if (inside)
+            {
+                return new WorldSpot(at, null);
+            }
+
+            if (offScreen == OffScreen.Hide)
+            {
+                // Past a split's line the other camera covers the point, so it hides even on screen.
+                return at.X > shown.X && at.X <= screen.Size.X ? null : new WorldSpot(at, null);
+            }
+
+            return Cling(shown, at - shown / 2f, inset);
         }
 
-        return offScreen == OffScreen.Hide ? null : Cling(screen, Behind(camera, point), inset);
+        return offScreen == OffScreen.Hide ? null : Cling(shown, Behind(camera, point), inset);
     }
 
     /// <summary>Which way a point behind the camera is, across the screen: to the side it's on, and down.</summary>

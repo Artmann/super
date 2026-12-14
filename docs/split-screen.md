@@ -41,10 +41,10 @@ public sealed class MyGame(SplitScreen split, Input input) : IGame
 | `Open(camera, seconds, easing)` | Opens the split on a camera, sliding in over the seconds (0.6 by default). Zero opens it at once. Opening it again points it at a new camera. It keeps the `Options` the game set |
 | `Open(camera, options, seconds, easing)` | The same, with a look for the split |
 | `Close(seconds, easing)` | Slides it out and closes it. Does nothing while it's closed |
-| `Move(progress, seconds, easing)` | Slides an open split to a progress between 0 and 1 |
+| `Move(progress, seconds, easing)` | Slides an open split to a progress between 0 and 1. At 0 it stays open, out of sight, and can move back |
 | `Camera` | The second camera. Set it each frame to follow something |
 | `Options` | The split's look: `Share`, `DividerWidth` and `DividerColor` |
-| `IsOpen` | Whether the split is open or sliding in. It turns false once a slide out has finished |
+| `IsOpen` | Whether the split is open or sliding in. It turns false once the slide out from `Close` has finished |
 | `Seen(camera)` | A camera as the game's half of the screen shows it, for `Camera.Ray` and `Camera.Pixel` |
 | `Progress` | How far open it is: 0 is the game's camera alone, 1 is the second camera at its full share. It moves through a slide, and a new slide carries on from it |
 
@@ -70,6 +70,7 @@ Everything that projects through the game's own camera sees that same shifted ca
 
 - The frame is drawn through it, and so are the grid overlays and debug lines.
 - A world-anchored [interface](interfaces.md) view and the debug labels sit on what they point at.
+  Past the line, the other camera covers the point, so a view there hides, or with `OffScreen.Edge` clings to the line.
 - `input.Mouse.Ray(camera)` goes through the cursor as it shows on the left part, with the camera the game passes in.
 - A game that works with `Camera.Ray(pixel, screen)` or `Camera.Pixel(point, screen)` itself passes its camera through `split.Seen(camera)` first.
 
@@ -85,7 +86,7 @@ Its finished picture is drawn into the window's held picture, scaled up with the
 - Its sun shadows are the cascades round the game's own camera, so they reach the second camera's picture only where those do. Light probes and reflections follow the game's own camera too, and haze is measured from the game's own origin.
 - The second camera keeps its own history, so it has anti-aliasing, occlusion and exposure of its own, and the first sees the same as it would without the split.
   Its exposure starts from the game's own as it opens, so it doesn't adapt from nothing, and starts again from the game's own if the window is resized.
-- Grid overlays and debug lines are drawn for the game's own camera over the whole screen, so they're out of place on the right.
+- Grid overlays, debug lines and debug labels are drawn for the game's own camera over the whole screen, so they're out of place on the right.
 - A dissolve, wipe or iris is left out while the split shows, since the second camera's picture takes the place of the one it would show, and one that was playing when the split opened starts over from the last picture after it. Fades and blends are fine.
 - The finished picture of the second camera is quantised to 8 bits before the screen's finish, so a slow gradient on the right half can show a step the left half doesn't.
 - One split at a time, on the right, and the line is always vertical.

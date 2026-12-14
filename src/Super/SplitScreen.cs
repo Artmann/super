@@ -28,7 +28,8 @@ public sealed record SplitOptions
 /// </summary>
 public sealed class SplitScreen
 {
-    private readonly record struct Slide(float From, float To, float Seconds, Easing Easing);
+    // A slide that closes the split when it ends: one from Close, not a Move to 0, which leaves it open.
+    private readonly record struct Slide(float From, float To, float Seconds, Easing Easing, bool Closes = false);
 
     private Slide _slide;
     private long _ticks;
@@ -104,7 +105,7 @@ public sealed class SplitScreen
             return;
         }
 
-        SlideTo(0f, seconds, easing);
+        SlideTo(0f, seconds, easing, closes: true);
     }
 
     /// <summary>
@@ -178,10 +179,10 @@ public sealed class SplitScreen
         return _slide.From + (_slide.To - _slide.From) * Ease.Apply(_slide.Easing, through);
     }
 
-    private void SlideTo(float to, float seconds, Easing easing)
+    private void SlideTo(float to, float seconds, Easing easing, bool closes = false)
     {
         // From where a slide under way has got to, so a new one carries on from there rather than jumping.
-        _slide = new Slide(Progress, to, seconds, easing);
+        _slide = new Slide(Progress, to, seconds, easing, closes);
         _ticks = 0;
         if (seconds <= 0f)
         {
@@ -196,7 +197,7 @@ public sealed class SplitScreen
     {
         _sliding = false;
         _progress = _slide.To;
-        if (_progress <= 0f)
+        if (_slide.Closes)
         {
             IsOpen = false;
         }
