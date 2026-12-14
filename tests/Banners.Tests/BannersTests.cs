@@ -1,5 +1,6 @@
 using System.Numerics;
 using BannersExample;
+using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Physics;
 using Super.Testing;
@@ -9,7 +10,30 @@ namespace Banners.Tests;
 [Trait("Speed", "Slow")]
 public class BannersTests
 {
-    private static HeadlessRun<BannersGame> Start() => HeadlessGame.Create<BannersGame>(1, services => services.AddSuperPhysics());
+    private static readonly byte[] Pixel = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    /// <summary>The scene with stand-ins for its models and textures, which only the cooker makes.</summary>
+    private static HeadlessRun<BannersGame> Start()
+    {
+        var files = new MemoryContent();
+        foreach (string name in new[] { "towel-color", "towel-normal", "sheet-color", "sheet-normal", "banner-color", "hammock-color" })
+        {
+            files.Add($"textures/{name}.png", Pixel);
+        }
+
+        foreach (string model in new[] { "rack", "banner-post", "hammock" })
+        {
+            files.AddModel($"models/{model}.glb");
+        }
+
+        var content = new Content(files);
+        return HeadlessGame.Create<BannersGame>(1, services =>
+        {
+            services.AddSuperPhysics();
+            services.AddSingleton(content);
+        });
+    }
 
     private static List<Entity> Sheets(HeadlessRun<BannersGame> run)
     {
@@ -22,36 +46,40 @@ public class BannersTests
         return sheets;
     }
 
-    /// <summary>The silk banner on the beam: the one silk sheet sewn on by its top edge.</summary>
-    private static Entity Silk(HeadlessRun<BannersGame> run) =>
-        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet) is { Pinned: ClothEdge.Top } cloth && cloth.Fabric == Fabric.Silk);
+    /// <summary>The wool banner on the post: the one sheet sewn on by its top edge.</summary>
+    private static Entity Banner(HeadlessRun<BannersGame> run) =>
+        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.Top);
 
-    /// <summary>How far the bottom middle of a banner is from straight under its top, along the ground.</summary>
+    /// <summary>The towel: the one sheet that isn't sewn on at all.</summary>
+    private static Entity Towel(HeadlessRun<BannersGame> run) =>
+        Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.None);
+
+    /// <summary>How far the banner's point is from straight under the middle of its top, along the ground.</summary>
     private static float Blown(HeadlessRun<BannersGame> run, Entity banner)
     {
         var points = run.Service<Physics>().Cloth.Points(banner);
         var cloth = run.World.Get<Cloth>(banner);
         int across = (int)MathF.Round(cloth.Width * cloth.CellsPerMetre) + 1;
         var top = points[across / 2];
-        var bottom = points[^(across - (across / 2))];
-        return new Vector2(bottom.X - top.X, bottom.Z - top.Z).Length();
+        var tip = points[^(across - (across / 2))];
+        return new Vector2(tip.X - top.X, tip.Z - top.Z).Length();
     }
 
     [Fact]
-    public void Every_sheet_stays_in_one_piece_in_the_gusts_and_silk_blows_out()
+    public void Every_sheet_stays_in_one_piece_in_the_gusts_and_the_banner_blows_out()
     {
         using var run = Start();
         run.Ticks(1);
         var sheets = Sheets(run);
-        Assert.Equal(9, sheets.Count);
+        Assert.Equal(4, sheets.Count);
 
         run.Ticks(600);
         foreach (var sheet in sheets)
         {
-            // The top left corner is sewn on in every sheet here, and no point of a whole sheet is further from it
-            // than the sheet's diagonal, with a little give.
+            // No point of a whole sheet is further from its first corner than the sheet's diagonal, with a little give.
             var cloth = run.World.Get<Cloth>(sheet);
-            float reach = 1.1f * MathF.Sqrt((cloth.Width * cloth.Width) + (cloth.Height * cloth.Height));
+            float length = cloth.Height + cloth.Point;
+            float reach = 1.1f * MathF.Sqrt((cloth.Width * cloth.Width) + (length * length));
             var points = run.Service<Physics>().Cloth.Points(sheet).ToArray();
             var corner = points[0];
             Assert.All(points, point =>
@@ -61,35 +89,36 @@ public class BannersTests
             });
         }
 
-        Assert.True(Blown(run, Silk(run)) > 0.5f, $"The silk banner is blown only {Blown(run, Silk(run))} m.");
+        Assert.True(Blown(run, Banner(run)) > 0.3f, $"The banner is blown only {Blown(run, Banner(run))} m.");
     }
 
     [Fact]
-    public void W_calms_the_wind_and_the_banners_hang_down()
+    public void W_calms_the_wind_and_the_banner_hangs_down()
     {
         using var run = Start();
         run.Ticks(300);
-        var silk = Silk(run);
-        float blown = Blown(run, silk);
+        var banner = Banner(run);
+        float blown = Blown(run, banner);
 
         run.Input.Press(Key.W);
         run.Ticks(600);
 
-        Assert.True(blown > 0.5f, $"The silk banner was blown only {blown} m before the calm.");
-        Assert.True(Blown(run, silk) < 0.2f, $"The silk banner still hangs {Blown(run, silk)} m from straight down in the calm.");
+        Assert.True(blown > 0.3f, $"The banner was blown only {blown} m before the calm.");
+        Assert.True(Blown(run, banner) < 0.15f, $"The banner still hangs {Blown(run, banner)} m from straight down in the calm.");
     }
 
     [Fact]
-    public void The_pennant_goes_where_its_bearer_walks()
+    public void The_towel_stays_over_the_rack_s_rails_in_the_gusts()
     {
         using var run = Start();
-        run.Ticks(1);
-        var pennant = Sheets(run).Single(sheet => run.World.Has<Parent>(sheet));
-        float before = run.Service<Physics>().Cloth.Points(pennant)[0].X;
+        run.Ticks(1200);
 
-        run.Ticks(120);
-
-        float after = run.Service<Physics>().Cloth.Points(pennant)[0].X;
-        Assert.True(after - before > 1.5f, $"The pennant's sewn-on corner moved from x {before} to {after}.");
+        // The rails are 1.72 m up and the towel hangs about 0.6 m down each side of them: had it slid off, it would lie
+        // on the floor.
+        var points = run.Service<Physics>().Cloth.Points(Towel(run)).ToArray();
+        float lowest = points.Min(point => point.Y);
+        float highest = points.Max(point => point.Y);
+        Assert.True(lowest > 0.9f, $"The towel's lowest point is {lowest} m up, so it slid off the rails.");
+        Assert.InRange(highest, 1.7f, 1.8f);
     }
 }

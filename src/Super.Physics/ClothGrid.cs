@@ -16,7 +16,7 @@ internal static class ClothGrid
         int rows = cloth.Rows;
         int across = columns + 1;
         int count = across * (rows + 1);
-        float area = cloth.Width * scale.X * cloth.Height * scale.Y;
+        float area = cloth.Width * scale.X * (cloth.Height + (cloth.Point / 2f)) * scale.Y;
         float invMass = count / (fabric.MassPerSquareMetre * area);
         var vertices = new SoftBodySharedSettings.Vertex[count];
         for (int r = 0; r <= rows; r++)
@@ -35,9 +35,17 @@ internal static class ClothGrid
         return vertices;
     }
 
-    /// <summary>Where point (<paramref name="column"/>, <paramref name="row"/>) is at rest in the entity's space, unscaled.</summary>
-    public static Vector3 Rest(in Cloth cloth, int column, int row) =>
-        new((-0.5f + ((float)column / cloth.Columns)) * cloth.Width, -(float)row / cloth.Rows * cloth.Height, 0f);
+    /// <summary>
+    /// Where point (<paramref name="column"/>, <paramref name="row"/>) is at rest in the entity's space, unscaled. Each
+    /// column runs straight down, and the middle ones are longer by as much of <see cref="Cloth.Point"/> as they are
+    /// near the middle, so the bottom row comes to a point.
+    /// </summary>
+    public static Vector3 Rest(in Cloth cloth, int column, int row)
+    {
+        float across = (float)column / cloth.Columns;
+        float length = cloth.Height + (cloth.Point * (1f - MathF.Abs((2f * across) - 1f)));
+        return new((-0.5f + across) * cloth.Width, -(float)row / cloth.Rows * length, 0f);
+    }
 
     /// <summary>Two triangles a cell, wound to face +Z.</summary>
     public static SoftBodySharedSettings.Face[] Faces(int columns, int rows)

@@ -422,7 +422,7 @@ world.Spawn(
     new ClothLook(new Surface { Color = new Vector3(0.8f, 0.1f, 0.1f), Roughness = 0.85f }));
 ```
 
-![Six banners of different fabrics, from silk to rubber, a flag on a mast, a pennant on a pole and a sheet on a washing line, all blowing in a gusty wind](media/banners.webp)
+![A towel and a sheet on a drying rack, a pointed red banner on a wooden post and a blue hammock with roped sides, on a grey floor](media/banners.webp)
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
@@ -433,6 +433,15 @@ The entity's scale stretches the sheet.
 `cellsPerMetre` sets how fine the sheet is, 12 by default.
 Finer cloth folds more smoothly and costs more; a sheet can have up to 16,384 points.
 Changing the `Cloth` builds the sheet again from its rest pose, and removing it drops the sheet.
+
+`Pointed(depth)` brings the bottom edge to a point in the middle, `depth` metres below its sides, like a banner's tail:
+
+```csharp
+Cloth.Sheet(1f, 1.5f, Fabric.Wool, cellsPerMetre: 20f).Pointed(0.45f)
+```
+
+Each column still runs from the top edge to the bottom one, so the middle column is the longest and the texture stretches down to the tip.
+Give the sheet an even number of columns, its width times `cellsPerMetre`, so a corner of the grid lands on the tip.
 
 ### Fabrics
 
@@ -476,20 +485,41 @@ The air pushes on each triangle by how fast it crosses the cloth, so a sheet edg
 
 `ClothLook` draws the sheet with its `Surface`, both sides, smoothly between ticks.
 The texture's top left corner is at the sheet's top left, and the back shows it mirrored.
+
+`Thickness` draws the two sides that many metres apart, with a rim round the edge, so a heavy banner or a towel looks thick:
+
+```csharp
+new ClothLook(surface) with { Thickness = 0.016f }
+```
+
+It only changes the drawing: how close the points come to what they touch is the fabric's `Thickness`.
+
+`Rope` draws a rope along some edges of the sheet, moving with them, like the cords down a hammock's sides:
+
+```csharp
+new ClothLook(canvas) with { Rope = new ClothRope(ClothEdge.Left | ClothEdge.Right, radius: 0.016f, ropeSurface) }
+```
+
+Only `Top`, `Bottom`, `Left` and `Right` count, and the rope's ends are open.
+The rope's texture runs round it across u and along it on v, one unit for every turn's length.
 `Graphics.Surfaces.Cloth` turns the simulation off: every sheet hangs still in its rest pose and costs nothing.
 `Graphics.Fastest()` turns it off.
 
 `physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
 A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
 The cloth lands on colliders, but rays, triggers and contacts pass through it.
+Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.
+To hang a loose towel over a rail, make the cloth fine enough that its points are closer than the rail is thick, raise `Iterations` so it doesn't stretch through, and give it two rails a hand's width apart: over one round rail it swings off.
 
-The [Banners](../examples/Banners) example hangs one banner of each fabric side by side in a gusty wind; W calms it.
+The [Banners](../examples/Banners) example shows three ways to hang cloth on a plain grey floor in a gusty wind: a towel thrown over a galvanised drying rack and a sheet pegged to it, a thick wool banner with a pointed tail on a wooden post, and a canvas hammock with ropes down its sides between two posts.
+W calms the wind.
 
 Cloth is new, and still lacks:
 
 - Lift: the wind pushes the cloth only where it crosses it, so a flag flies by its drag alone.
 - Worn cloth, such as capes and skirts that follow a character.
-- Sheets of any shape other than a rectangle.
+- Sheets of any shape other than a rectangle or a pointed banner, such as a round cloth or a swallowtail.
+- Ropes that collide or bear weight: a `ClothRope` is only drawn.
 
 ## Queries
 

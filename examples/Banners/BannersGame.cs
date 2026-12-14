@@ -5,54 +5,60 @@ using Super.Physics;
 namespace BannersExample;
 
 /// <summary>
-/// A village green on a gusty day. Six banners hang from a beam, one for each fabric, from silk on the left to
-/// rubber on the right, so they show how each one moves in the same wind. Behind them a flag flies from a mast,
-/// a sheet dries on a line pegged at its corners, and a standard bearer walks to and fro with a pennant.
+/// Three things made of cloth on a plain grey floor, each hung a different way, in a gusty breeze.
+/// On the left a galvanised drying rack holds a towel thrown over its two rails and a linen sheet pegged by its corners.
+/// In the middle a crimson banner hangs by its top edge from the arm of a wooden post.
+/// On the right a canvas hammock is sewn on at both ends between two posts and sags in the middle.
 /// W calms the wind and lets it blow again.
 /// </summary>
 public sealed class BannersGame(World world, Content content, Input input) : IGame
 {
-    private const float BeamHeight = 4.4f;
-    private const float BannerGap = 2.4f;
-    private const float WalkSpeed = 1.2f;
-    private const float WalkReach = 5f;
+    private static readonly Vector3 RackFoot = new(-3.4f, 0f, 0f);
+    private static readonly Vector3 PostFoot = new(-0.9f, 0f, 0f);
+    private static readonly Vector3 HammockMiddle = new(3.4f, 0f, 0f);
+
+    // The rack's two top rails and the hammock's spreader bars, from the art scripts.
+    private const float RailHeight = 1.72f;
+    private const float RailHalfLength = 0.92f;
+    private const float RailRadius = 0.017f;
+    private const float RailGap = 0.14f;
+    private const float BarX = 1.12f;
+    private const float BarHeight = 1.2f;
+
+    // The banner post's arm, and the middle of its three rings.
+    private const float ArmHeight = 3.1f;
+    private const float RingX = 0.98f;
+
+    // The banner's width, the length of its sides, and how much further down its middle reaches. art/paint.py paints to these.
+    private const float BannerWidth = 1f;
+    private const float BannerSide = 1.5f;
+    private const float BannerPoint = 0.45f;
 
     // A breeze from the left and behind, at about 7 metres a second, with strong gusts.
     private static readonly Wind Breeze = new(new Vector3(0.45f, 0f, 1f), Strength: 0.35f, Gustiness: 0.7f);
 
-    private static readonly (Fabric Fabric, Vector3 Color)[] Rows =
-    [
-        (Fabric.Silk, new Vector3(0.75f, 0.12f, 0.16f)),
-        (Fabric.Cotton, new Vector3(0.92f, 0.85f, 0.7f)),
-        (Fabric.Wool, new Vector3(0.2f, 0.32f, 0.6f)),
-        (Fabric.Canvas, new Vector3(0.55f, 0.5f, 0.32f)),
-        (Fabric.Leather, new Vector3(0.38f, 0.22f, 0.12f)),
-        (Fabric.Rubber, new Vector3(0.12f, 0.45f, 0.3f)),
-    ];
+    // Cloth slides on a static body with no friction of its own, as the two frictions are multiplied.
+    private static readonly Body Grippy = Body.Static.WithSurface(friction: 1f, bounciness: 0f);
 
-    private ModelRef _cube;
     private Entity _wind;
-    private Entity _bearer;
-    private float _walked;
     private bool _calm;
 
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
-        // Calms the wind, for a picture of the banners hanging still: --script calm
+        // Calms the wind, for a picture of the cloth hanging still: --script calm
         ["calm"] = new InputScript().Press(Key.W),
     };
 
     public void Load()
     {
-        _cube = content.Mesh(Shapes.Box(Vector3.One));
         Light();
-        Ground();
-        BannerRow();
-        Mast(new Vector3(-4.5f, 0f, -7f));
-        WashingLine(new Vector3(6.5f, 0f, 4.5f));
-        _bearer = Bearer();
+        var floor = content.Mesh(Shapes.Plane(new Vector2(60f, 60f), surface: new Surface { Color = new Vector3(0.42f), Roughness = 1f }));
+        world.Spawn(Transform.At(Vector3.Zero), new Model(floor), Collider.Box(new Vector3(60f, 1f, 60f), new Vector3(0f, -0.5f, 0f)), Grippy);
+        Rack();
+        BannerPost();
+        Hammock();
         _wind = world.Spawn(Breeze);
-        world.Spawn(new Camera(new Vector3(-8.5f, 3.6f, 9.5f), new Vector3(0.5f, 2.6f, -2.5f), 0.9f));
+        world.Spawn(new Camera(new Vector3(0.3f, 3.4f, 7.4f), new Vector3(0.3f, 1.4f, 0f), 0.9f));
     }
 
     public void Update(GameTime time)
@@ -62,101 +68,105 @@ public sealed class BannersGame(World world, Content content, Input input) : IGa
             _calm = !_calm;
             world.Get<Wind>(_wind) = _calm ? Breeze with { Strength = 0f } : Breeze;
         }
-
-        // The bearer walks along the green and back, carrying the pennant with them.
-        _walked += WalkSpeed * time.TickSeconds;
-        float along = WalkReach * MathF.Sin(_walked / WalkReach);
-        world.Get<Transform>(_bearer).Position = new Vector3(along, 0f, 3f);
     }
 
+    /// <summary>An overcast grey sky and a soft sun, so the colour comes from the cloth and the models.</summary>
     private void Light()
     {
         world.Spawn(
-            new Sun(Direction: new Vector3(-0.6f, 1.4f, 1f), Color: new Vector3(3.4f, 3.1f, 2.7f)),
-            new Shadows(Radius: 18f),
+            new Sun(Direction: new Vector3(-0.5f, 1.6f, 1f), Color: new Vector3(3.2f, 3.1f, 3f)),
+            new Shadows(Radius: 10f),
             new Sky(new SkySettings
             {
-                Zenith = new Vector3(0.2f, 0.45f, 0.9f),
-                Horizon = new Vector3(0.7f, 0.82f, 0.95f),
-                Ground = new Vector3(0.3f, 0.4f, 0.3f),
-                Brightness = 0.6f,
+                Zenith = new Vector3(0.55f),
+                Horizon = new Vector3(0.6f),
+                Ground = new Vector3(0.4f),
+                Brightness = 1f,
             }));
     }
 
-    private void Ground()
+    /// <summary>
+    /// The drying rack, with a towel dropped over the left half of its two top rails and a sheet pegged by its corners
+    /// to the front rail on the right. Each rail is a capsule lying along X, so the towel has something to fall onto.
+    /// </summary>
+    private void Rack()
     {
-        var grass = content.Mesh(Shapes.Plane(new Vector2(60f, 60f)));
-        world.Spawn(Transform.At(Vector3.Zero), new Model(grass, new Vector3(0.3f, 0.5f, 0.2f)));
-    }
-
-    /// <summary>A long beam on posts, with a banner of each fabric hanging between the posts.</summary>
-    private void BannerRow()
-    {
-        float width = BannerGap * Rows.Length;
-        Block(new Vector3(0f, BeamHeight, 0f), new Vector3(width + 0.4f, 0.14f, 0.14f), Wood);
-        for (int i = 0; i <= Rows.Length; i++)
+        world.Spawn(Transform.At(RackFoot), new Model(content.Model("models/rack.glb")));
+        var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        foreach (float side in new[] { -RailGap / 2f, RailGap / 2f })
         {
-            Post(new Vector3(-width / 2f + i * BannerGap, 0f, 0f), BeamHeight);
+            world.Spawn(
+                new Transform(RackFoot + new Vector3(0f, RailHeight, side), lying, Vector3.One),
+                Collider.Capsule(2f * RailHalfLength, RailRadius, new Vector3(0f, -RailHalfLength, 0f)),
+                Grippy);
         }
 
-        for (int i = 0; i < Rows.Length; i++)
-        {
-            var (fabric, color) = Rows[i];
-            var top = new Vector3(-width / 2f + (i + 0.5f) * BannerGap, BeamHeight - 0.1f, 0f);
-            world.Spawn(Transform.At(top), Cloth.Sheet(1.3f, 2.6f, fabric), Look(color));
-        }
-    }
-
-    /// <summary>A tall mast with a flag sewn on along its left edge, turned so the wind runs along it.</summary>
-    private void Mast(Vector3 foot)
-    {
-        const float height = 8f;
-        const float flagWidth = 2.6f;
-        Post(foot, height, 0.08f);
-        var downwind = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.Atan2(Breeze.Direction.Z, Breeze.Direction.X));
-        var middle = foot + new Vector3(0f, height - 0.15f, 0f) + Vector3.Transform(new Vector3(flagWidth / 2f, 0f, 0f), downwind);
+        // The towel starts flat, just above the two rails and across them, and falls over them. Only the cloth's
+        // points collide, so the towel is finer than usual and its points are thick enough that a thin rail can't
+        // slip between two rows. Over one round rail it swings off within seconds; across two it rests on the gap
+        // between them. It needs more iterations than the default, or it stretches and slides through. It's damp
+        // and heavy and catches little wind, so the breeze swings it rather than blowing it off.
+        const float towelLength = 1.25f;
+        const int towelCells = 40;
+        var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
+        var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, BendCompliance = 0.005f, Friction = 1f, Thickness = 0.01f, Drag = 0.15f, Iterations = 24 };
         world.Spawn(
-            new Transform(middle, downwind, Vector3.One),
-            Cloth.Sheet(flagWidth, 1.6f, Fabric.Silk, ClothEdge.Left),
-            Look(new Vector3(0.95f, 0.75f, 0.15f)));
-    }
+            new Transform(RackFoot + new Vector3(-0.45f, RailHeight + RailRadius + 0.03f, -towelLength / 2f), flat, Vector3.One),
+            Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.None, towelCells),
+            Woven("towel") with { Thickness = 0.008f });
 
-    /// <summary>Two posts with a line between them, and a sheet pegged to the line by its top corners.</summary>
-    private void WashingLine(Vector3 middle)
-    {
-        const float span = 3.4f;
-        const float height = 2.4f;
-        Post(middle - new Vector3(span / 2f, 0f, 0f), height + 0.1f);
-        Post(middle + new Vector3(span / 2f, 0f, 0f), height + 0.1f);
-        Block(middle + new Vector3(0f, height, 0f), new Vector3(span, 0.02f, 0.02f), new Vector3(0.9f));
         world.Spawn(
-            Transform.At(middle + new Vector3(0f, height - 0.02f, 0f)),
-            Cloth.Sheet(span - 0.4f, 1.8f, Fabric.Cotton, ClothEdge.TopCorners),
-            Look(new Vector3(0.95f, 0.95f, 0.98f)));
+            Transform.At(RackFoot + new Vector3(0.45f, RailHeight - RailRadius - 0.008f, RailGap / 2f)),
+            Cloth.Sheet(0.8f, 1.2f, Fabric.Cotton with { MassPerSquareMetre = 0.3f }, ClothEdge.TopCorners),
+            Woven("sheet"));
     }
 
-    /// <summary>A pole that walks to and fro, with a pennant sewn on along its left edge as its child.</summary>
-    private Entity Bearer()
+    /// <summary>
+    /// The wooden post, with a thick wool banner sewn on by its top edge under the middle ring of its arm.
+    /// Its bottom comes to a point in the middle, so it has an even number of columns to put a corner at the tip.
+    /// </summary>
+    private void BannerPost()
     {
-        const float height = 3.6f;
-        var bearer = world.Spawn(Transform.At(new Vector3(0f, 0f, 3f)));
-        var pole = Post(Vector3.Zero, height, 0.04f);
-        world.Add(pole, new Parent(bearer));
+        world.Spawn(Transform.At(PostFoot), new Model(content.Model("models/banner-post.glb")));
         world.Spawn(
-            Transform.At(new Vector3(0.8f, height - 0.1f, 0f)),
-            new Parent(bearer),
-            Cloth.Sheet(1.6f, 0.9f, Fabric.Wool, ClothEdge.Left),
-            Look(new Vector3(0.5f, 0.15f, 0.55f)));
-        return bearer;
+            Transform.At(PostFoot + new Vector3(RingX, ArmHeight - 0.11f, 0f)),
+            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool, cellsPerMetre: 20f).Pointed(BannerPoint),
+            Painted("banner") with { Thickness = 0.016f });
     }
 
-    private static readonly Vector3 Wood = new(0.35f, 0.24f, 0.15f);
+    /// <summary>
+    /// The hammock's frame, with a canvas sheet sewn on at both ends to its spreader bars.
+    /// The sheet is turned to lie along X with its face up, and it stretches enough to sag between them.
+    /// A rope runs down each long side from bar to bar, drawn round the edge so it moves with the canvas.
+    /// </summary>
+    private void Hammock()
+    {
+        world.Spawn(Transform.At(HammockMiddle), new Model(content.Model("models/hammock.glb")));
+        var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
+        var canvas = Fabric.Canvas with { Compliance = 6e-3f, ShearCompliance = 6e-3f, Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
+        world.Spawn(
+            new Transform(HammockMiddle + new Vector3(-BarX, BarHeight, 0f), lying, Vector3.One),
+            Cloth.Sheet(0.95f, 2f * BarX, canvas, ClothEdge.Top | ClothEdge.Bottom),
+            Painted("hammock") with { Thickness = 0.006f, Rope = new ClothRope(ClothEdge.Left | ClothEdge.Right, 0.016f, Rope) });
+    }
 
-    private static ClothLook Look(Vector3 color) => new(new Surface { Color = color, Roughness = 0.85f });
+    /// <summary>The same twisted rope as on the hammock's posts.</summary>
+    private static readonly Surface Rope = new() { Color = new Vector3(0.6f, 0.37f, 0.13f), Roughness = 0.9f };
 
-    private Entity Post(Vector3 foot, float height, float thickness = 0.12f) =>
-        Block(foot + new Vector3(0f, height / 2f, 0f), new Vector3(thickness, height, thickness), Wood);
+    /// <summary>A fabric with a woven colour and normal texture, such as the towel's terry cloth.</summary>
+    private ClothLook Woven(string name) => new(new Surface
+    {
+        Color = Vector3.One,
+        Roughness = 0.95f,
+        ColorTexture = content.Texture($"textures/{name}-color.png"),
+        NormalTexture = content.Texture($"textures/{name}-normal.png"),
+    });
 
-    private Entity Block(Vector3 middle, Vector3 size, Vector3 color) =>
-        world.Spawn(new Transform(middle, Quaternion.Identity, size), new Model(_cube, color));
+    /// <summary>A painted fabric: one colour texture that spans the whole sheet.</summary>
+    private ClothLook Painted(string name) => new(new Surface
+    {
+        Color = Vector3.One,
+        Roughness = 0.9f,
+        ColorTexture = content.Texture($"textures/{name}-color.png"),
+    });
 }

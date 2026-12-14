@@ -70,11 +70,17 @@ public readonly record struct Cloth
     /// <summary>How many cells a metre of sheet has across and down. More looks smoother and costs more.</summary>
     public float CellsPerMetre { get; }
 
+    /// <summary>
+    /// How much longer the middle of the sheet is than its sides, in metres, so its bottom edge comes to a point like a
+    /// pennant's. 0, the default, is a square bottom. Set it with <see cref="Pointed"/>.
+    /// </summary>
+    public float Point { get; private init; }
+
     /// <summary>The cells across the sheet, at least 1.</summary>
     internal int Columns => Cells(Width, CellsPerMetre);
 
-    /// <summary>The cells down the sheet, at least 1.</summary>
-    internal int Rows => Cells(Height, CellsPerMetre);
+    /// <summary>The cells down the middle of the sheet, at least 1.</summary>
+    internal int Rows => Cells(Height + Point, CellsPerMetre);
 
     /// <summary>
     /// A <paramref name="width"/> by <paramref name="height"/> metre sheet, hanging from the entity by the
@@ -100,14 +106,34 @@ public readonly record struct Cloth
             throw new ArgumentOutOfRangeException(nameof(cellsPerMetre), cellsPerMetre, "A sheet's cells per metre must be a finite number above 0.");
         }
 
-        var cloth = new Cloth(width, height, fabric, pinned, cellsPerMetre);
-        long points = (long)(cloth.Columns + 1) * (cloth.Rows + 1);
-        if (points > MaxPoints)
+        return new Cloth(width, height, fabric, pinned, cellsPerMetre).Fits(nameof(cellsPerMetre), cellsPerMetre);
+    }
+
+    /// <summary>
+    /// This sheet with its bottom edge cut to a point <paramref name="depth"/> metres below its bottom corners, in the
+    /// middle, as a pennant's is. The sides stay <see cref="Height"/> tall and the bottom runs straight from each corner
+    /// to the point. The sheet has as many rows as its middle needs, so a deep point adds points.
+    /// </summary>
+    public Cloth Pointed(float depth)
+    {
+        if (!Numbers.IsZeroOrMore(depth))
         {
-            throw new ArgumentOutOfRangeException(nameof(cellsPerMetre), cellsPerMetre, string.Create(CultureInfo.InvariantCulture, $"A {width} by {height} metre sheet with {cellsPerMetre} cells a metre has {points} points, and {MaxPoints} is the most. Use fewer cells a metre."));
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, "A sheet's point must be a finite number of metres, 0 or more.");
         }
 
-        return cloth;
+        return (this with { Point = depth }).Fits(nameof(depth), depth);
+    }
+
+    /// <summary>This sheet, or an exception naming <paramref name="name"/> when it has more than <see cref="MaxPoints"/> points.</summary>
+    private Cloth Fits(string name, float value)
+    {
+        long points = (long)(Columns + 1) * (Rows + 1);
+        if (points > MaxPoints)
+        {
+            throw new ArgumentOutOfRangeException(name, value, string.Create(CultureInfo.InvariantCulture, $"A {Width} by {Height + Point} metre sheet with {CellsPerMetre} cells a metre has {points} points, and {MaxPoints} is the most. Use fewer cells a metre."));
+        }
+
+        return this;
     }
 
     private static int Cells(float metres, float cellsPerMetre) => (int)Math.Clamp(MathF.Round(metres * cellsPerMetre), 1f, MaxPoints);
