@@ -49,6 +49,14 @@ public static class ControlExtensions
     public static UiView OnLongPress(this UiView view, Action action) => new LongPressModifier(view, action);
 
     /// <summary>
+    /// Calls <paramref name="action"/> on the tick after the right mouse button goes down on this view, or a finger
+    /// rests on it for half a second, where <see cref="PopupExtensions.ContextMenu"/> would open, such as a setting going back
+    /// to its default. The nearest of this and a context menu round the view takes the press. A view turned off with
+    /// <see cref="UiExtensions.Disabled"/> ignores it.
+    /// </summary>
+    public static UiView OnRightClick(this UiView view, Action action) => new ContextModifier(view, _ => action());
+
+    /// <summary>
     /// Calls <paramref name="press"/> on the tick after any key, mouse button or gamepad button goes down, wherever the
     /// mouse is, for a title screen's "Press any button". The press goes nowhere else, so it doesn't also pick
     /// something on the screen that comes next, and the game doesn't see it. While this shows, the interface and the

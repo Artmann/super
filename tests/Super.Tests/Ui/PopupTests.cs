@@ -437,6 +437,35 @@ public sealed class PopupTests
         Assert.Empty(Items(run));
     }
 
+    private static UiView Volume(PointerGame game) => Corner(new Text("Volume")
+        .Frame(200f, 60f)
+        .OnRightClick(() => game.Log.Add("reset"))
+        .Id("volume")
+        .Padding(20f));
+
+    [Fact]
+    public void A_right_click_runs_on_right_click()
+    {
+        using var run = Run(Volume);
+        run.Input.MoveMouse(new Vector2(150f, 50f) * run.UiScale);
+        run.Ticks(1);
+
+        run.Input.Press(MouseButton.Right);
+        run.Ticks(2);
+
+        Assert.Equal(["reset"], run.Game.Log);
+    }
+
+    [Fact]
+    public void A_left_click_doesnt_run_on_right_click()
+    {
+        using var run = Run(Volume);
+
+        ClickAt(run, new Vector2(150f, 50f));
+
+        Assert.Empty(run.Game.Log);
+    }
+
     [Fact]
     public void A_left_click_doesnt_open_a_context_menu()
     {

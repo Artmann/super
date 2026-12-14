@@ -194,6 +194,7 @@ Modifiers wrap a view, so their order usually matters.
 | `.LineLimit(lines)` | Keeps text here and everywhere inside to that many lines, ending cut text in "…" |
 | `.Id(key)` | Names a view among its siblings, and lets a test or script [find it on screen](testing.md#finding-a-view) |
 | `.OnClick(action)` | Runs on a left click |
+| `.OnRightClick(action)` | Runs on a right press, or a finger held still for half a second, as a `.ContextMenu(...)` opens |
 | `.Tooltip(view)` | Shows a view near the cursor after a short hover |
 | `.Tooltip(view, delay)` | The same after `delay` seconds of hover; `0` shows it at once, as an inventory's item does |
 | `.Draggable(payload, preview)`, `.DropTarget<T>(onDrop, canDrop)` | Lets the mouse carry a value from one view to another. See [The mouse](#the-mouse) |
@@ -1281,7 +1282,7 @@ On a touch screen, the interface works with a finger as it does with the mouse, 
 | A tap | Clicks what's under it. A text field it lands on takes focus |
 | A drag on a `ScrollView` | Moves it with the finger, and a quick one flings it on until it slows |
 | A drag on a slider | Follows the finger |
-| Holding still for half a second | Runs `.OnLongPress(...)`, or opens a `.ContextMenu(...)` where the finger is |
+| Holding still for half a second | Runs `.OnLongPress(...)`, or opens a `.ContextMenu(...)` where the finger is, or runs `.OnRightClick(...)` |
 
 A drag goes to the nearest scroll view that runs the way the finger mostly moved, so a strip that scrolls sideways inside a list that scrolls down takes sideways drags and leaves the rest to the list.
 A drag never taps.
