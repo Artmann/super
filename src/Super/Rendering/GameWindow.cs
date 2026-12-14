@@ -102,9 +102,10 @@ internal sealed class GameWindow : IDisposable
         _frames.Screenshot(host, ticks, path, neutralLut);
 
     /// <summary>
-    /// Plays the request's ticks, then saves a video of its frames at its rate. Returns the validation message count.
+    /// Plays the request's ticks, then saves a video of its frames at its rate. Returns the frames saved and the
+    /// validation message count.
     /// </summary>
-    public int Record(GameLoop host, GameDisplay display, RecordRequest request) => _frames.Record(host, display, request);
+    public (int Frames, int Problems) Record(GameLoop host, GameDisplay display, RecordRequest request) => _frames.Record(host, display, request);
 
     /// <summary>Plays the asked ticks, then measures the asked frames and writes a report.</summary>
     public void Profile(GameLoop host, ProfileRequest request) => new WindowProfiler(_window, _scene, _frames).Profile(host, request);

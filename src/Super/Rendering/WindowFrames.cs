@@ -74,10 +74,10 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     /// <summary>
     /// Plays the request's ticks, then saves a video of its frames at its rate. A game that calls
-    /// <see cref="GameDisplay.Quit"/> ends the video there, so it can stop once what it shows is done. Returns the
-    /// validation message count.
+    /// <see cref="GameDisplay.Quit"/> ends the video there, so it can stop once what it shows is done. Returns the frames
+    /// saved, none when the game quit before the video began, and the validation message count.
     /// </summary>
-    public int Record(GameLoop host, GameDisplay display, RecordRequest request)
+    public (int Frames, int Problems) Record(GameLoop host, GameDisplay display, RecordRequest request)
     {
         var (ticks, path, frames, framesPerSecond) = request;
         PlayTo(host, ticks);
@@ -90,15 +90,16 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
         var clock = new FixedStepClock(host.Time.TicksPerSecond);
         double step = 1.0 / framesPerSecond;
         host.Capture.StartRecording(path, framesPerSecond);
-        for (int frame = 0; frame < frames && !display.QuitRequested; frame++)
+        int saved = 0;
+        for (; saved < frames && !display.QuitRequested; saved++)
         {
             host.Step(clock, step);
             Draw(host, clock.Blend);
-            Show(host, start + (float)(frame * step));
+            Show(host, start + (float)(saved * step));
         }
 
         host.Capture.StopRecording();
-        return scene.Renderer.ValidationErrors;
+        return (saved, scene.Renderer.ValidationErrors);
     }
 
     /// <summary>Plays the given number of ticks, then draws and renders the frame there. Returns the frame's time.</summary>
