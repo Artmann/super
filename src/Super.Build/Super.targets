@@ -125,11 +125,24 @@
     JoltPhysicsSharp declares JPH_ContactListener_SetProcs twice, once returning nothing and once a pointer, and the C
     the runtime generates for its P/Invokes then has two prototypes that conflict, which emcc refuses. joltc's own header
     says it returns nothing, so the pointer one goes.
+
+    JoltPhysicsSharp also declares JPH_CharacterVirtual_SetListener returning a pointer, where joltc returns nothing.
+    wasm-ld links a call whose signature doesn't match the definition to a stub that throws the function's name, so
+    every Character threw when it was made. The table gets a wrapper with the managed signature that calls joltc's.
+
+    The runtime can only call back into C# with up to 8 arguments in the browser, and a Character's two contact solve
+    callbacks take 10, so the first one trapped with "function signature mismatch". The procs JoltPhysicsSharp hands
+    joltc are 11 function pointers with those two last. The wrapper copies them into its own array, which joltc keeps
+    a pointer to, and leaves those two empty, so joltc skips them. Super doesn't use them.
   -->
   <Target Name="_SuperJoltPInvokeTable" AfterTargets="_GenerateManagedToNative" Condition="'$(_SuperUsesJolt)' == 'true' and Exists('$(_WasmPInvokeTablePath)')">
     <PropertyGroup>
       <_SuperPInvokeTable>$([System.IO.File]::ReadAllText('$(_WasmPInvokeTablePath)'))</_SuperPInvokeTable>
       <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('void * JPH_ContactListener_SetProcs (void *);', ''))</_SuperPInvokeTable>
+      <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('void * JPH_CharacterVirtual_SetListener (void *, void *);', 'void JPH_CharacterVirtual_SetListener (void *, void *); static void * Super_CharacterVirtual_SetListener (void * character, void * listener) { JPH_CharacterVirtual_SetListener (character, listener); return 0; }'))</_SuperPInvokeTable>
+      <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('{"JPH_CharacterVirtual_SetListener", JPH_CharacterVirtual_SetListener}', '{"JPH_CharacterVirtual_SetListener", Super_CharacterVirtual_SetListener}'))</_SuperPInvokeTable>
+      <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('void JPH_CharacterContactListener_SetProcs (void *);', 'void JPH_CharacterContactListener_SetProcs (void *); static void * Super_CharacterContactProcs[11]; static void Super_CharacterContactListener_SetProcs (void * procs) { if (procs == 0) { JPH_CharacterContactListener_SetProcs (0); return; } for (int i = 0; i &lt; 11; i++) { Super_CharacterContactProcs[i] = ((void **) procs)[i]; } Super_CharacterContactProcs[9] = 0; Super_CharacterContactProcs[10] = 0; JPH_CharacterContactListener_SetProcs (Super_CharacterContactProcs); }'))</_SuperPInvokeTable>
+      <_SuperPInvokeTable>$(_SuperPInvokeTable.Replace('{"JPH_CharacterContactListener_SetProcs", JPH_CharacterContactListener_SetProcs}', '{"JPH_CharacterContactListener_SetProcs", Super_CharacterContactListener_SetProcs}'))</_SuperPInvokeTable>
     </PropertyGroup>
     <!-- Escaped, so the C's semicolons don't split it into lines. -->
     <WriteLinesToFile File="$(_WasmPInvokeTablePath)" Lines="$([MSBuild]::Escape($(_SuperPInvokeTable)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
