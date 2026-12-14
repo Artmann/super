@@ -110,6 +110,51 @@ public class BannersTests
     }
 
     [Fact]
+    public void The_banner_hangs_as_before_once_balls_hit_its_edges_in_still_air()
+    {
+        using var run = Start();
+        run.Input.Press(Key.C);
+        run.Ticks(900);
+        var physics = run.Service<Physics>();
+        var banner = Banner(run);
+        var before = physics.Cloth.Points(banner).ToArray();
+
+        // Thirty tennis balls at 11 m/s, at points near either side of the banner, from its top to a metre down. The
+        // banner's top corners are at x -0.42 and 0.58, and its top is 2.99 m up.
+        var random = new Random(1);
+        for (int ball = 0; ball < 30; ball++)
+        {
+            float side = random.Next(2) == 0 ? -0.42f : 0.58f;
+            var target = new Vector3(side + ((random.NextSingle() - 0.5f) * 0.2f), 2.95f - (random.NextSingle() * 0.9f), 0f);
+            var from = new Vector3(target.X + ((random.NextSingle() - 0.5f) * 2f), 1.6f, 4f);
+            var thrown = run.World.Spawn(
+                Transform.At(from),
+                Collider.Ball(0.0335f),
+                Body.Dynamic(0.058f, bounciness: 0.75f, continuous: true));
+            run.Ticks(1);
+            float flight = Vector3.Distance(from, target) / 11f;
+            physics.Bodies.SetVelocity(thrown, ((target - from) / flight) + (Vector3.UnitY * 9.81f * flight / 2f));
+            run.Ticks(6);
+        }
+
+        run.Ticks(1800);
+
+        // The loose cloth along the top between two rings can come to rest bulging back instead of forward, so only the
+        // points more than 0.25 m down count. Were a fold turned inside out, it would stay bunched up there.
+        var after = physics.Cloth.Points(banner).ToArray();
+        float furthest = 0f;
+        for (int point = 0; point < after.Length; point++)
+        {
+            if (before[point].Y < 2.74f)
+            {
+                furthest = MathF.Max(furthest, Vector3.Distance(after[point], before[point]));
+            }
+        }
+
+        Assert.True(furthest < 0.05f, $"A point of the banner hangs {furthest} m from where it hung before the balls.");
+    }
+
+    [Fact]
     public void The_sliders_set_the_wind_and_turning_it_round_blows_the_banner_back()
     {
         using var run = Start();

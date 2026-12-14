@@ -10,8 +10,10 @@ public enum ClothBend
     Distance = 1,
 
     /// <summary>
-    /// By the angle between neighbouring triangles, which keeps sharp folds and creases. It can shake a large flat sheet
-    /// apart after a few seconds, even a still one, so try it on your sheet before you use it.
+    /// By the angle between neighbouring triangles, which keeps sharp folds and creases and turns a fold pushed inside out
+    /// back. Its bend compliance works on a different scale from <see cref="Distance"/>'s: start at about 3. Much
+    /// stiffer, it can shake a sheet apart after a few seconds, even a still one, so try it on your sheet before you use
+    /// it.
     /// </summary>
     Angle = 2,
 }
@@ -69,7 +71,8 @@ public sealed record Fabric
 
     /// <summary>
     /// How the cloth resists bending. <see cref="ClothBend.Distance"/> by default, which stays steady;
-    /// <see cref="ClothBend.Angle"/> keeps creases but can shake a large flat sheet apart.
+    /// <see cref="ClothBend.Angle"/> keeps creases and keeps folds from turning inside out, but needs a softer
+    /// <see cref="BendCompliance"/>, about 3, or it can shake the sheet apart.
     /// </summary>
     public ClothBend Bend { get; init; } = ClothBend.Distance;
 

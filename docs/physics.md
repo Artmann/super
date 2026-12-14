@@ -485,7 +485,11 @@ var sail = Fabric.Canvas with { Drag = 1.5f, MassPerSquareMetre = 0.8f };
 | `Lift` | How hard air meeting it at a slant lifts it across the air's path, so it billows. 0 leaves only drag | 0.5 |
 
 A value out of its range throws when the sheet is made, naming the setting.
-`Angle` bending keeps creases, but it can shake a large flat sheet apart after a few seconds, so try it before you use it.
+`Angle` bending keeps creases, and it keeps a fold from turning inside out.
+With `Distance` bending, a gathered sheet hit hard, such as by a ball near its edge, can push a fold through itself and stay bunched up, because the cloth doesn't collide with itself.
+`Angle` bending pushes the fold back out.
+Its `BendCompliance` works on a different scale: start at about 3, as the Banners banner does.
+Much stiffer, about 0.3 or below there, it shakes the sheet apart after a few seconds, even a still one, so try it on your sheet before you use it.
 
 ### Wind
 
