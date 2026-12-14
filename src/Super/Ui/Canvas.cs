@@ -5,6 +5,10 @@ namespace Super.Ui;
 /// <summary>Draws custom graphics inside its frame. Give it a size with Frame or let its parent stretch it.</summary>
 public sealed record Canvas(Action<CanvasDrawing> Draw) : PrimitiveView
 {
+    /// <summary>Draws again on every update, even one where nothing in the interface changed, for drawing that follows
+    /// something outside it, such as a world camera or a live value. Nothing is measured or placed again for it.</summary>
+    public bool Redraws { get; init; }
+
     internal override UiSize Measure(UiNode node, Proposal proposal) =>
         new(Length(proposal.Width), Length(proposal.Height));
 
@@ -16,6 +20,11 @@ public sealed record Canvas(Action<CanvasDrawing> Draw) : PrimitiveView
 
     internal override void Emit(UiNode node, UiDrawList draw)
     {
+        if (Redraws)
+        {
+            node.Tree.World.Redraws = true;
+        }
+
         draw.Nesting.PushClip(node.Frame, default);
         try
         {

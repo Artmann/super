@@ -81,7 +81,12 @@ public sealed class UiTree
         if (changed)
         {
             _wanted.Layout = false;
-            Layout();
+            Draw(layout: true);
+        }
+        else if (World.Redraws)
+        {
+            // Only what a canvas draws can differ, so the sizes stay.
+            Draw(layout: false);
         }
     }
 
@@ -170,11 +175,13 @@ public sealed class UiTree
     /// <summary>The sounds the interface asked for since the frame last played them.</summary>
     internal UiCues Cues => field ??= new UiCues(Clock);
 
-    private void Layout()
+    // Draws the tree again, and lays it out first when asked. A canvas that redraws is the only reason to draw without it.
+    private void Draw(bool layout)
     {
         _draw.Clear();
         World.Anchored = 0;
         World.Blur = 0f;
+        World.Redraws = false;
         Layers.Clear();
         Focus.StartDraw();
         if (Root is null)
@@ -182,17 +189,21 @@ public sealed class UiTree
             return;
         }
 
-        // Nodes forget their sizes as they change, so only what changed is measured again.
-        if (_wanted.Remeasure)
-        {
-            _wanted.Remeasure = false;
-            Root.ForgetLayout();
-        }
-
         float wide = _screen.Width / Scale;
         float high = _screen.Height / Scale;
         var screen = new UiRect(0f, 0f, wide, high);
-        Root.Place(screen.Align(Root.Measure(new Proposal(wide, high)), Alignment.Center));
+        if (layout)
+        {
+            // Nodes forget their sizes as they change, so only what changed is measured again.
+            if (_wanted.Remeasure)
+            {
+                _wanted.Remeasure = false;
+                Root.ForgetLayout();
+            }
+
+            Root.Place(screen.Align(Root.Measure(new Proposal(wide, high)), Alignment.Center));
+        }
+
         Root.Emit(_draw);
         Layers.Show(_draw, screen);
         _draw.EndTree();
