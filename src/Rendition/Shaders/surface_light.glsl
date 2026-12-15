@@ -25,8 +25,9 @@ float surfaceOwnLightShare = 0.0;
 
 // Lights this pixel with light the shader works out itself, such as from a light map the game keeps: a white light of 1
 // shows the surface in its base colour. Call it before writeSurface. The light is added to the surface's glow, so the
-// frame's light limit leaves it alone, but unlike glow it fades in daylight as the frame's point and spot lights do,
-// which only the lighting knows how to do, since it depends on the sun's shadow. A lightmapped surface doesn't fade it.
+// frame's light limit leaves it alone unless the limit counts own light, but unlike glow it fades in daylight as the
+// frame's point and spot lights do, which only the lighting knows how to do, since it depends on the sun's shadow. A
+// lightmapped surface doesn't fade it.
 void lightSurfaceBy(vec3 light) {
     surfaceOwnLight += light;
 }

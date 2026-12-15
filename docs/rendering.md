@@ -452,6 +452,7 @@ The limit counts the suns, the sky's soft light and the point and spot lights to
 Light under the knee, 0.6 of the most unless you pass another, is left alone.
 Above it the light bends towards the most without reaching it, so a brighter spot still shows as brighter, and it keeps its colour.
 Reflections, glow and a toon rim aren't limited.
+Light a surface shader hands over with `lightSurfaceBy` isn't either, unless you pass `ownLight: true`: then it counts with the rest and bends with it, so a shader's own light, such as bounce light it samples, can't burn out a surface the lights already fill, and still shows in full where they don't.
 
 `view.Lights.Response.FadeInDaylight(start, end)` fades point and spot lights out on surfaces the suns and the sky already light, counted the same way and before ambient occlusion.
 The lights are full where that light is under `start` and gone where it is over `end`, so a torch tuned for a cave doesn't tint a sunlit field, and still lights the shade beside it.
@@ -2923,7 +2924,7 @@ Keep the place on the surface, or it shadows itself.
 The sky's light, reflections, ambient occlusion and fog stay the pixel's own, and a lightmapped surface is lit where it is.
 
 `lightSurfaceBy(light)`, called before `writeSurface`, lights the pixel with light of the shader's own, such as from a light map the game computes: a white light of 1 shows the surface in its base colour.
-The frame's light limit leaves it alone, and where the view fades its point and spot lights in daylight (`FadeInDaylight`), it fades with them.
+The frame's light limit leaves it alone unless the limit counts own light (`Limit(most, ownLight: true)`), and where the view fades its point and spot lights in daylight (`FadeInDaylight`), it fades with them.
 A lightmapped surface doesn't fade it.
 
 `takeDaylight(share, shadows)`, called before `writeSurface`, says how much of the daylight the pixel takes, each from 0 to 1.

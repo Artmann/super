@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Rendition.Gpu.Tests;
 
 // A surface shader can light its pixel with light it works out itself. It shows the surface's base colour, stays out
-// of the frame's light limit, and fades in daylight as the frame's point and spot lights do.
+// of the frame's light limit unless the limit counts it, and fades in daylight as the frame's point and spot lights do.
 [Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class SurfaceOwnLightGpuTests(GpuFixture gpu) : IDisposable
@@ -51,6 +51,32 @@ public sealed class SurfaceOwnLightGpuTests(GpuFixture gpu) : IDisposable
             gpu.Renderer.Assets.DestroyMaterial(unlit);
             gpu.Renderer.Assets.DestroyMaterial(lit);
             gpu.Renderer.Assets.DestroyMaterial(glowing);
+        }
+    }
+
+    [Fact]
+    public void A_light_limit_that_counts_own_light_bends_it_with_the_rest()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var lit = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("bright", "lightSurfaceBy(vec3(1.5));")));
+        try
+        {
+            var unlimited = Shade(wall, lit, [], default);
+            var limitedApart = Shade(wall, lit, [], new LightResponse(new LightLimit(0.5f), default));
+            var limited = Shade(wall, lit, [], new LightResponse(new LightLimit(0.5f, OwnLight: true), default));
+            var roomy = Shade(wall, lit, [], new LightResponse(new LightLimit(1000f, OwnLight: true), default));
+
+            // A limit that doesn't count it leaves it alone, as one it doesn't reach does.
+            TestPixels.AssertNear(Middle3(unlimited), Middle3(limitedApart), 2f, "the own light under a limit that leaves it out");
+            TestPixels.AssertNear(Middle3(unlimited), Middle3(roomy), 2f, "the own light under a limit it doesn't reach");
+            Assert.True(Brightness(unlimited) - Brightness(limited) > 30f,
+                $"A limit that counts own light should dim light over it: {Brightness(limited):F0} against {Brightness(unlimited):F0}.");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(lit);
         }
     }
 

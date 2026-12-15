@@ -124,7 +124,7 @@ float localLightFade(vec3 daylight) {
 // What the light limit keeps of light this bright in its brightest channel: all of it under the knee, and above it
 // what bends it towards the most. 1 while the frame has no limit.
 float lightLimitKept(float brightest) {
-    float most = frame.lightResponse.x;
+    float most = abs(frame.lightResponse.x);
     float knee = most * frame.lightResponse.y;
     if (most <= 0.0 || brightest <= knee) {
         return 1.0;
@@ -139,6 +139,12 @@ float lightLimitKept(float brightest) {
 // under 0. See lightSurfaceBy in surface_light.glsl.
 float ownLightShareOf(float bakedAlpha) {
     return max(-bakedAlpha, 0.0);
+}
+
+// The surface's own light in times its base colour, as the light limit counts it, from the share of the glow that is
+// that light: see lightSurfaceBy. A channel the base colour hardly has counts for less, as it shows little of it.
+vec3 ownLightOf(vec3 ownGlow, vec3 baseColor, float metallic) {
+    return ownGlow / max(baseColor * (1.0 - metallic), vec3(1.0 / 255.0));
 }
 
 // How much of the daylight a pixel takes, from the G-buffer's baked alpha and its mask: x of the soft light, y of the

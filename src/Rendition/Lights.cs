@@ -57,9 +57,10 @@ public readonly record struct LightFalloff(float FadeStart = LightFalloff.Defaul
 /// wall don't burn it out. <paramref name="Most"/> counts in times the surface's base colour, with a white light
 /// straight on: 1 shows the colour as painted. Light under <paramref name="Knee"/>, a share of the most from 0 to 1,
 /// is left alone, and above it the light bends towards the most without reaching it, so brighter still shows as
-/// brighter. A knee of 1 cuts off hard. 0 or less for the most means no limit.
+/// brighter. A knee of 1 cuts off hard. 0 or less for the most means no limit. With <paramref name="OwnLight"/>, the
+/// light a surface shader hands over with lightSurfaceBy counts and bends with the rest; without it, it is left alone.
 /// </summary>
-public readonly record struct LightLimit(float Most, float Knee = LightLimit.DefaultKnee)
+public readonly record struct LightLimit(float Most, float Knee = LightLimit.DefaultKnee, bool OwnLight = false)
 {
     public const float DefaultKnee = 0.6f;
 }
@@ -79,7 +80,7 @@ public readonly record struct LocalLightFade(float Start, float End);
 public readonly record struct LightResponse(LightLimit Limit, LocalLightFade Fade)
 {
     /// <summary>
-    /// As the shaders read it. x: the most light, 0 for no limit; y: the share of it where the limit starts to bend;
+    /// As the shaders read it. x: the most light, 0 for no limit, and under 0 when the surfaces' own light counts; y: the share of it where the limit starts to bend;
     /// z, w: the sun and sky light at which point and spot lights start to fade and are gone, w 0 for no fade. Either
     /// is left out when it isn't a usable number.
     /// </summary>
@@ -88,7 +89,7 @@ public readonly record struct LightResponse(LightLimit Limit, LocalLightFade Fad
         bool limited = Limit.Most > 0f && float.IsFinite(Limit.Most);
         bool fading = Fade.End > 0f && float.IsFinite(Fade.End) && Fade.Start >= 0f && Fade.Start < Fade.End;
         return new Vector4(
-            limited ? Limit.Most : 0f,
+            limited ? (Limit.OwnLight ? -Limit.Most : Limit.Most) : 0f,
             limited ? Math.Clamp(Limit.Knee, 0f, 1f) : 0f,
             fading ? Fade.Start : 0f,
             fading ? Fade.End : 0f);
