@@ -19,9 +19,10 @@ internal interface ITestSurface : IDisposable
 /// <summary>A hidden GLFW window.</summary>
 internal sealed unsafe class GlfwSurface : ITestSurface
 {
-    // GLFW is process-wide, and terminating it closes every window, so it ends with the last window.
+    // GLFW is process-wide and starts once, with the first window, and stays up until the process ends. Ending it with
+    // a collection's last window and starting it again for the next collection failed, or crashed the test process.
     private static readonly Lock GlfwLock = new();
-    private static int _glfwUsers;
+    private static bool _glfwStarted;
 
     private readonly Glfw _glfw;
     private readonly WindowHandle* _window;
@@ -31,14 +32,17 @@ internal sealed unsafe class GlfwSurface : ITestSurface
         _glfw = Glfw.GetApi();
         lock (GlfwLock)
         {
-            _glfw.Context.TryGetProcAddress("glfwInitVulkanLoader", out nint initVulkanLoader);
-            VulkanLibrary.ShareWithGlfw(initVulkanLoader);
-            if (!_glfw.Init())
+            if (!_glfwStarted)
             {
-                throw new InvalidOperationException("Could not initialize GLFW.");
-            }
+                _glfw.Context.TryGetProcAddress("glfwInitVulkanLoader", out nint initVulkanLoader);
+                VulkanLibrary.ShareWithGlfw(initVulkanLoader);
+                if (!_glfw.Init())
+                {
+                    throw new InvalidOperationException("Could not initialize GLFW.");
+                }
 
-            _glfwUsers++;
+                _glfwStarted = true;
+            }
         }
 
         _glfw.WindowHint(WindowHintClientApi.ClientApi, ClientApi.NoApi);
@@ -46,7 +50,6 @@ internal sealed unsafe class GlfwSurface : ITestSurface
         _window = _glfw.CreateWindow(size, size, "Rendition GPU tests", null, null);
         if (_window is null)
         {
-            Release();
             throw new InvalidOperationException("Could not create a window.");
         }
 
@@ -63,19 +66,6 @@ internal sealed unsafe class GlfwSurface : ITestSurface
     public void Dispose()
     {
         _glfw.DestroyWindow(_window);
-        Release();
-    }
-
-    private void Release()
-    {
-        lock (GlfwLock)
-        {
-            _glfwUsers--;
-            if (_glfwUsers == 0)
-            {
-                _glfw.Terminate();
-            }
-        }
     }
 }
 
