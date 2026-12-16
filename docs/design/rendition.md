@@ -22,7 +22,8 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | --- | --- | --- |
 | Runtime | .NET 10, unsafe code enabled | Current LTS; direct control over memory |
 | Graphics API | Vulkan 1.3 minimum | Dynamic rendering and synchronization2 remove boilerplate; leaves Linux open |
-| Bindings | Silk.NET.Vulkan | Thin, no per-call allocations |
+| Second desktop API | Direct3D 12 on Windows, behind the same GPU layer, chosen by `RendererOptions.Backend`; see [GPU layer](gpu-layer.md#choosing-the-backend) | Runs where Vulkan's driver is missing or crashes; one renderer, so the picture matches |
+| Bindings | Silk.NET.Vulkan, and Silk.NET.Direct3D12 and Silk.NET.DXGI | Thin, no per-call allocations |
 | Window | Silk.NET.GLFW | Small and portable; the renderer never depends on it directly |
 | Shaders | GLSL compiled to SPIR-V by `glslc` at build time, and to WGSL by naga for the web | No compiler in the shipped game; a game compiles its custom shaders the same way |
 | Pipeline cache | One `VkPipelineCache` per device, in `PipelineStore`, every pipeline built through it, read from `RendererOptions.PipelineCacheFile` at start and written back on dispose when it grew. A file whose header names another vendor, device or cache UUID is dropped before the driver sees it | Building pipelines is a large part of starting up, and a driver's own shader cache doesn't skip all of it; not every driver checks a foreign cache well |
@@ -71,7 +72,7 @@ FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
-wait on belong to the GPU layer's `VulkanFrames`, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
+wait on belong to the GPU layer's `VulkanFrames` on Vulkan, and `D3D12Queue` and `D3D12Lists` on Direct3D 12, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
 since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
 the command list `BeginFrame` hands it.
@@ -736,7 +737,7 @@ last 2 ms.
 
 `--check`, `--screenshot` and `--record` create the GLFW window hidden, so they never
 take focus.
-Vulkan still renders and presents to it. `Renderer.Capture` copies the finished
+The backend still renders and presents to it. `Renderer.Capture` copies the finished
 frame into a CPU-readable buffer made for that frame, so `Render` pays nothing but a
 null check for the feature; see [Presenting](gpu-layer.md#presenting) under "GPU layer".
 

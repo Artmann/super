@@ -53,7 +53,7 @@ The report is plain text, so a coding agent can read it and act on it directly.
   That's why `Renderer.Render` leads it above, so look past it to the functions doing work.
 - Time spent in native code, such as the GPU driver, lands on the C# function that called it.
 - A profile run differs a little from a normal one.
-  It runs in a hidden window with Vulkan validation off, and it asks the GPU for timings.
+  It runs in a hidden window with the GPU backend's validation off, and it asks the GPU for timings.
 
 After the GPU's passes comes its memory: what the game uses, what the system lets it use, and how much the GPU has.
 Other programs' GPU memory shrinks the game's share.

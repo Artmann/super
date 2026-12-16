@@ -437,6 +437,20 @@ jobs:
       - name: Test
         run: dotnet test Super.slnx -c Release --no-build --filter "Needs!=GPU&Needs!=Assets" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
 
+      # Direct3D 12's debug layer, which the pipeline tests turn on, comes with Windows' Graphics Tools feature.
+      - name: Install Graphics Tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-WindowsCapability -Online -Name Tools.Graphics.DirectX~~~~0.0.1.0
+
+      # The runner has no GPU, so the Direct3D 12 tests that need no Vulkan renderer run on WARP, Windows' software
+      # device, as on Windows on ARM. The driver check needs a hardware GPU, so it's left out.
+      - name: Direct3D 12 tests on WARP
+        if: runner.os == 'Windows'
+        env:
+          SUPER_TEST_WARP: 1
+        run: dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter "FullyQualifiedName~D3D12&Needs!=HardwareGpu" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
+
       # Packs Super as a release does, then builds a small game against the package and runs its tests, so a
       # change that breaks the package fails here and not at the next release. On a Mac too, which checks that the
       # package brings MoltenVK and the cook tool's Mac libraries.
