@@ -25,9 +25,25 @@ internal static class GpuStarter
 
         return Start(options.Backend, OperatingSystem.IsWindows(), backend => backend switch
         {
-            GpuBackend.Direct3D12 => new SceneStores(options, D3D12Start.Make(options, options.Surface.Win32Window)),
+            GpuBackend.Direct3D12 => StoresOn(options, D3D12Start.Make(options, options.Surface.Win32Window)),
             _ => new SceneStores(options),
         }, Console.Error.WriteLine).Start;
+    }
+
+    // The stores on a device started here. When they fail, nothing owns the device or its surface yet, so they go here,
+    // the surface first, as it uses the device.
+    private static SceneStores StoresOn(RendererOptions options, GpuStart start)
+    {
+        try
+        {
+            return new SceneStores(options, start);
+        }
+        catch
+        {
+            start.Unclaimed?.Dispose();
+            start.Device.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

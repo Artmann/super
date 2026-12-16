@@ -6,8 +6,8 @@ using GpuSurface = Rendition.Gpu.GpuSurface;
 namespace Rendition;
 
 /// <summary>
-/// What only the Vulkan backend has, for the code that does Vulkan-only work: baking, tracing, FSR, the GPU's memory
-/// and waits, validation and live shader reload. <see cref="SceneStores.Vulkan"/> is null on any other backend, where
+/// What only the Vulkan backend has, for the code that does Vulkan-only work: baking, tracing, FSR, the allocator's
+/// memory, idle waits and live shader reload; the validation count and memory budget are on <see cref="GpuDevice.Health"/>. <see cref="SceneStores.Vulkan"/> is null on any other backend, where
 /// that work is off.
 /// </summary>
 internal sealed class VulkanParts(VulkanGpu gpu)
@@ -27,14 +27,8 @@ internal sealed class VulkanParts(VulkanGpu gpu)
     /// <summary>The GPU memory the renderer's allocations use, and what the allocator reserved for them, in bytes.</summary>
     public (long Used, long Reserved) Memory => ((long)Context.Memory.UsedBytes, (long)Context.Memory.ReservedBytes);
 
-    /// <summary>The device-local memory this process uses, how much the system lets it use, and the GPU's size.</summary>
-    public GpuMemoryBudget Budget => Context.Memory.DeviceBudget();
-
     /// <summary>How many times the CPU waited for the whole GPU to go idle.</summary>
     public int IdleWaits => Context.Waits.WaitIdleCount;
-
-    /// <summary>Vulkan validation messages so far. Always zero when validation is off.</summary>
-    public int ValidationErrors => Context.Validation?.Errors ?? 0;
 
     /// <summary>
     /// A buffer that acceleration structure builds can read too, where the device can trace, as a mesh's vertices and

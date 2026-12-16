@@ -41,6 +41,36 @@ public sealed class D3D12ShaderGpuTests : IDisposable
     }
 
     [WindowsFact]
+    public void A_shader_made_from_dxil_code_takes_the_layout_of_its_name()
+    {
+        var shaders = new D3D12Shaders(D3D12Shaders.GameFolder);
+        byte[] dxil = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.dxil"));
+
+        var first = shaders.Create(dxil, ShaderStages.Fragment, "tonemap.frag");
+        var second = shaders.Create(dxil, ShaderStages.Fragment, "tonemap.frag");
+
+        Assert.NotEqual(first, second);
+    }
+
+    [WindowsFact]
+    public void Shader_code_that_direct3d12_cant_run_explains_itself()
+    {
+        var shaders = new D3D12Shaders(D3D12Shaders.GameFolder);
+        byte[] spirv = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.spv"));
+        byte[] dxil = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.dxil"));
+
+        var fromSpirv = Assert.Throws<NotSupportedException>(() => shaders.Create(spirv, ShaderStages.Fragment, "tonemap.frag"));
+        Assert.Equal("'tonemap.frag' is SPIR-V, which Direct3D 12 can't run; give it the shader's DXIL.", fromSpirv.Message);
+        var garbage = Assert.Throws<ArgumentException>(() => shaders.Create(new byte[64], ShaderStages.Fragment, null));
+        Assert.StartsWith("'Shader code' is not compiled DXIL code.", garbage.Message);
+        var unnamed = Assert.Throws<NotSupportedException>(() => shaders.Create(dxil, ShaderStages.Fragment, null));
+        Assert.Equal("Direct3D 12 names a shader's bindings from its .layout.spv in the shaders folder, and 'Shader code' has none.",
+            unnamed.Message);
+        var compute = Assert.Throws<ArgumentException>(() => shaders.Create(dxil, ShaderStages.Compute, "tonemap.frag"));
+        Assert.StartsWith("'tonemap.frag' is a Compute shader, and only vertex and fragment shaders can be made from code.", compute.Message);
+    }
+
+    [WindowsFact]
     public void A_missing_dxil_explains_itself()
     {
         Directory.CreateDirectory(_folder);

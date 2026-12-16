@@ -8,7 +8,7 @@ namespace Rendition.Gpu.Vulkan;
 /// texels. A copy into a buffer whose read is out throws, as WebGPU can't copy into a buffer it is mapping, and what a
 /// copy writes is made visible to the CPU too, for a buffer it reads.
 /// </summary>
-internal sealed unsafe class VulkanCopies(Vk api, IdTable<AdoptedBuffer> buffers, VulkanImages images, VulkanReads reads)
+internal sealed unsafe class VulkanCopies(Vk api, IdTable<AdoptedBuffer> buffers, VulkanImages images, BufferReads<Fence> reads)
 {
     /// <summary>Plays a <see cref="Command.CopyBuffer"/> whose words follow it, after the work before it.</summary>
     public void Buffer(CommandBuffer cmd, ReadOnlySpan<int> words, (PipelineStageFlags2 Stage, AccessFlags2 Access) users)
@@ -33,11 +33,7 @@ internal sealed unsafe class VulkanCopies(Vk api, IdTable<AdoptedBuffer> buffers
         var format = texture.Description.Format;
         // A block-compressed format's rows are counted in blocks, four texels apart.
         int block = GpuFormats.BlockRows(format);
-        int rowBytes = GpuFormats.Size(format, width, block);
-        if (rowBytes > bytesPerRow)
-        {
-            throw new ArgumentException($"A row of {width} texels of {format} takes {rowBytes} bytes, more than the {bytesPerRow} a row is given.", nameof(words));
-        }
+        BufferRules.CheckRow(format, width, bytesPerRow);
 
         // A volume's layers are depth slices of its one layer.
         bool volume = texture.Description.Volume;

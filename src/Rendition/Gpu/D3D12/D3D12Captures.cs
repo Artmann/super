@@ -16,20 +16,8 @@ internal sealed unsafe class D3D12Captures(ComPtr<ID3D12Device> device) : IDispo
     public void Copy(ComPtr<ID3D12GraphicsCommandList> native, ComPtr<ID3D12Resource> image, (int Width, int Height) size,
         FrameCapture capture)
     {
-        int rowPitch = (size.Width * 4 + RowAlignment - 1) / RowAlignment * RowAlignment;
-        var heap = new HeapProperties { Type = HeapType.Readback };
-        var desc = new ResourceDesc
-        {
-            Dimension = ResourceDimension.Buffer,
-            Width = (ulong)(rowPitch * size.Height),
-            Height = 1,
-            DepthOrArraySize = 1,
-            MipLevels = 1,
-            SampleDesc = new Silk.NET.DXGI.SampleDesc(1, 0),
-            Layout = TextureLayout.LayoutRowMajor,
-        };
-        D3D12Errors.Check(device.CreateCommittedResource(&heap, HeapFlags.None, &desc, ResourceStates.CopyDest, null,
-            out ComPtr<ID3D12Resource> buffer), "make a capture's buffer");
+        int rowPitch = (int)D3D12Buffers.Align(size.Width * 4, RowAlignment);
+        var buffer = D3D12Buffers.Make(device, HeapType.Readback, (long)rowPitch * size.Height, ResourceStates.CopyDest);
 
         var destination = new TextureCopyLocation { PResource = buffer, Type = TextureCopyType.PlacedFootprint };
         destination.Anonymous.PlacedFootprint = new PlacedSubresourceFootprint

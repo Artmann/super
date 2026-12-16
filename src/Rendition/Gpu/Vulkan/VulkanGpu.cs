@@ -15,12 +15,13 @@ internal sealed class VulkanGpu : GpuDevice
     private readonly (VulkanPipelines Made, VulkanImages Images, VulkanBuffers Buffers, VulkanQuerySets Queries) _parts;
 
     public VulkanGpu(VulkanContext context)
-        : base(new GpuAbilities(VulkanStartup.Describe(context), context.Abilities.NoTraceReason, context.Abilities.Multiview,
+    {
+        Abilities = new GpuAbilities(VulkanStartup.Describe(context), context.Abilities.NoTraceReason, context.Abilities.Multiview,
             context.Abilities.StorageImageExtendedFormats ? GpuFormat.Rg16Float : null, MaterialTable: true)
         {
             IndirectFirstInstance = context.Abilities.IndirectFirstInstance,
-        })
-    {
+        };
+        Health = new VulkanHealth(context);
         (IdTable<AdoptedView> Views, IdTable<AdoptedBuffer> Buffers) adopted = (new(), new());
         var made = new VulkanPipelines(context, adopted);
         _parts = (made, new VulkanImages(context, adopted.Views), new VulkanBuffers(context, adopted.Buffers, new StagingPool(context)), new VulkanQuerySets(context));

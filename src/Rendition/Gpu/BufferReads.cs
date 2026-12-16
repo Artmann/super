@@ -1,16 +1,15 @@
-using Silk.NET.Vulkan;
-
-namespace Rendition.Gpu.Vulkan;
+namespace Rendition.Gpu;
 
 /// <summary>
-/// The reads <see cref="GpuDevice.Read(BufferId, Span{byte})"/> asked for, on Vulkan, where a buffer the CPU reads is mapped for its
-/// whole life. A read asked for while a frame is recorded covers that frame: the frame's submit tags it with the frame's
-/// slot and fence, and it ends once that fence is signalled, as a WebGPU map ends once the GPU is done, or when the wait
-/// for that slot's fence comes round. Until the bytes are taken nothing may copy into the buffer, as on the web, where
-/// it is being mapped.
+/// The reads <see cref="GpuDevice.Read(BufferId, Span{byte})"/> asked for, on the desktop backends, where a buffer the CPU
+/// reads is mapped for its whole life. A read asked for while a frame is recorded covers that frame: the frame's submit
+/// tags it with the frame's slot and fence, and it ends once that fence is signalled, as a WebGPU map ends once the GPU
+/// is done, or when the wait for that slot's fence comes round. Until the bytes are taken nothing may copy into the
+/// buffer, as on the web, where it is being mapped. A fence is a Vulkan fence, or a Direct3D 12 fence value.
 /// </summary>
 /// <param name="signalled">Whether a fence is signalled, asked without waiting.</param>
-internal sealed class VulkanReads(Func<Fence, bool> signalled)
+internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
+    where TFence : struct
 {
     private enum Stage
     {
@@ -24,7 +23,7 @@ internal sealed class VulkanReads(Func<Fence, bool> signalled)
         Done,
     }
 
-    private readonly List<(int Id, Stage Stage, int Slot, Fence Fence)> _reads = [];
+    private readonly List<(int Id, Stage Stage, int Slot, TFence Fence)> _reads = [];
 
     /// <summary>
     /// Whether the read of buffer <paramref name="id"/> is done, which ends it. Asks for one when none was, and
@@ -51,7 +50,7 @@ internal sealed class VulkanReads(Func<Fence, bool> signalled)
     }
 
     /// <summary>Tags the reads asked for since the last submit with the slot and fence of the frame just submitted.</summary>
-    public void Submitted(int slot, Fence fence)
+    public void Submitted(int slot, TFence fence)
     {
         for (int i = 0; i < _reads.Count; i++)
         {
