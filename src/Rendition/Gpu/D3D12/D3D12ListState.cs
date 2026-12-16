@@ -7,8 +7,8 @@ namespace Rendition.Gpu.D3D12;
 /// What one command list has done to resources so far. A buffer in the GPU's own memory starts each list in the common
 /// state, as Direct3D 12 decays buffers there after every submit, and is moved explicitly to what each command needs,
 /// then back to common when the list closes. A second copy into a buffer goes through common, so it lands after the
-/// first. Buffers in upload and readback heaps never move. Textures move from where they rest and back within each
-/// command, so they need nothing here.
+/// first. Buffers in upload and readback heaps never move. Textures rest between commands, except those draws and
+/// dispatches lend (<see cref="Lent"/>).
 /// </summary>
 internal sealed unsafe class D3D12ListState(ComPtr<ID3D12Device> device) : IDisposable
 {
@@ -17,11 +17,8 @@ internal sealed unsafe class D3D12ListState(ComPtr<ID3D12Device> device) : IDisp
     /// <summary>Where the list copies indirect draws' arguments.</summary>
     public D3D12Scratch Scratch { get; } = new(device);
 
-    /// <summary>
-    /// The storage images the next draw or dispatch moved from where they rest, and the state each was moved to, which
-    /// they go back from once it is made.
-    /// </summary>
-    public List<(D3D12View View, D3D12Texture Texture, ResourceStates State)> Lent { get; } = [];
+    /// <summary>The textures draws and dispatches moved away from where they rest.</summary>
+    public D3D12Lending Lent { get; } = new();
 
     /// <summary>The timestamps the list wrote, which its submit tags with its fence value.</summary>
     public List<(int Set, int Index)> Stamps { get; } = [];
@@ -70,6 +67,7 @@ internal sealed unsafe class D3D12ListState(ComPtr<ID3D12Device> device) : IDisp
             }
         }
 
+        Lent.GiveBack(native);
         Scratch.Settle(native);
         _buffers.Clear();
         Drawn.Clear();
@@ -83,7 +81,7 @@ internal sealed unsafe class D3D12ListState(ComPtr<ID3D12Device> device) : IDisp
     {
         _buffers.Clear();
         Drawn.Clear();
-        Lent.Clear();
+        Lent.Forget();
         Stamps.Clear();
         Draw.Clear();
         Scratch.Open(allocator);

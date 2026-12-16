@@ -131,34 +131,8 @@ internal static unsafe class D3D12Draws
         Restore(native, state);
     }
 
-    /// <summary>Moves the storage images the last draw or dispatch moved back to where their textures rest.</summary>
-    public static void Restore(ComPtr<ID3D12GraphicsCommandList> native, D3D12ListState state)
-    {
-        foreach (var (view, texture, moved) in state.Lent)
-        {
-            MoveLayers(native, view, texture, moved, back: true);
-        }
-
-        state.Lent.Clear();
-    }
-
-    // Moves the view's layers between where its texture rests and lent, the state a draw or dispatch needs it in: of its
-    // first mip when lent to be written, as compute writes only that, and of every mip it covers when lent to be sampled.
-    private static void MoveLayers(ComPtr<ID3D12GraphicsCommandList> native, D3D12View view, D3D12Texture texture, ResourceStates lent,
-        bool back)
-    {
-        // A volume's slices are one subresource.
-        int layers = texture.Description.Volume ? 1 : view.Layers;
-        int mips = lent == ResourceStates.UnorderedAccess ? 1 : view.Mips;
-        var (before, after) = back ? (lent, texture.Rest) : (texture.Rest, lent);
-        for (int layer = view.Layer; layer < view.Layer + layers; layer++)
-        {
-            for (int mip = view.Mip; mip < view.Mip + mips; mip++)
-            {
-                D3D12ListState.Move(native, view.Resource, texture.Subresource(mip, layer), before, after);
-            }
-        }
-    }
+    /// <summary>Moves the images the last draw or dispatch lent to be written back to where their textures rest.</summary>
+    public static void Restore(ComPtr<ID3D12GraphicsCommandList> native, D3D12ListState state) => state.Lent.Drew(native);
 
     /// <summary>Covers the whole of a target <paramref name="width"/> by <paramref name="height"/>, as a pass begins.</summary>
     public static void Cover(ComPtr<ID3D12GraphicsCommandList> native, int width, int height)
@@ -305,8 +279,8 @@ internal static unsafe class D3D12Draws
         }
     }
 
-    // Moves each image the group lends from where its texture rests to be written, or read where the shaders only read
-    // it, noting it to move back once the draw or dispatch is made. A view held twice moves once.
+    // Lends each image the group holds to be written, or read where the shaders only read it, unless it's already there;
+    // see D3D12ListState.Lend.
     private static void UseImages(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state, int group,
         D3D12BindGroup bound)
     {
@@ -315,13 +289,10 @@ internal static unsafe class D3D12Draws
             var view = resources.ViewTable[id];
             var texture = resources.Textures.Table[view.Texture];
             var needed = state.Draw.Pipeline!.Writes(group, binding) ? ResourceStates.UnorderedAccess : Sampled;
-            if (texture.Rest == needed || state.Lent.Exists(lent => lent.View == view))
+            if (texture.Rest != needed || texture.Held)
             {
-                continue;
+                state.Lent.Lend(native, view, texture, needed);
             }
-
-            MoveLayers(native, view, texture, needed, back: false);
-            state.Lent.Add((view, texture, needed));
         }
     }
 

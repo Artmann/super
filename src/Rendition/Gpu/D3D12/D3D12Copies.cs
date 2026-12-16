@@ -72,6 +72,7 @@ internal sealed unsafe class D3D12Copies : IDisposable
         // One row may be given fewer bytes than Direct3D 12's 256-byte pitch, which only spaces rows that follow it.
         uint pitch = (uint)(height <= block && layers == 1 ? D3D12Buffers.Align(rowBytes, 256) : bytesPerRow);
         state.Use(native, words[9], buffer, ResourceStates.CopyDest);
+        state.Lent.GiveBack(native, texture);
         bool volume = texture.Description.Volume;
         int copies = volume ? 1 : layers;
         for (int layer = 0; layer < copies; layer++)
@@ -97,7 +98,7 @@ internal sealed unsafe class D3D12Copies : IDisposable
     }
 
     /// <summary>Plays a <see cref="Command.CopyTextureToTexture"/> whose words follow it, layer by layer. Only between 2D textures and their layers.</summary>
-    public void Between(ComPtr<ID3D12GraphicsCommandList> native, ReadOnlySpan<int> words)
+    public void Between(ComPtr<ID3D12GraphicsCommandList> native, ReadOnlySpan<int> words, D3D12ListState state)
     {
         var (source, destination) = (_textures[words[1]], _textures[words[9]]);
         if (source.Description.Volume || destination.Description.Volume)
@@ -105,6 +106,8 @@ internal sealed unsafe class D3D12Copies : IDisposable
             throw new NotSupportedException("The Direct3D 12 backend copies between 2D textures only, not volumes.");
         }
 
+        state.Lent.GiveBack(native, source);
+        state.Lent.GiveBack(native, destination);
         var (x, y, width, height) = ((uint)words[3], (uint)words[4], (uint)words[5], (uint)words[6]);
         for (int layer = 0; layer < words[8]; layer++)
         {

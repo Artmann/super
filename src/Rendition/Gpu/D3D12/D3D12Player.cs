@@ -42,6 +42,9 @@ internal static unsafe class D3D12Player
                     break;
             }
         }
+
+        // What runs after this play, the swapchain's barriers and copies and other lists, finds every texture resting.
+        state.Lent.GiveBack(native);
     }
 
     // Plays a copy or buffer clear, or returns false when the command is neither.
@@ -59,7 +62,7 @@ internal static unsafe class D3D12Player
                 copies.ToBuffer(native, words, state);
                 return true;
             case Command.CopyTextureToTexture:
-                copies.Between(native, words);
+                copies.Between(native, words, state);
                 return true;
             default:
                 return false;
@@ -107,7 +110,7 @@ internal static unsafe class D3D12Player
         var view = resources.ViewTable[color[0]];
         if (view.Texture != 0)
         {
-            Draw(native, resources.Textures.Table, state.Drawn, view, ResourceStates.RenderTarget);
+            Draw(native, resources.Textures.Table, state, view, ResourceStates.RenderTarget);
         }
 
         if ((LoadOp)color[1] == LoadOp.Clear)
@@ -136,7 +139,7 @@ internal static unsafe class D3D12Player
             return view.ReadOnlyTarget;
         }
 
-        Draw(native, resources.Textures.Table, state.Drawn, view, ResourceStates.DepthWrite);
+        Draw(native, resources.Textures.Table, state, view, ResourceStates.DepthWrite);
         if (load == LoadOp.Clear)
         {
             native.ClearDepthStencilView(view.Target, ClearFlags.Depth, BitConverter.Int32BitsToSingle(depth[2]), 0, 0,
@@ -166,17 +169,19 @@ internal static unsafe class D3D12Player
         }
     }
 
-    // Moves the view's layers from where its texture rests to state, and notes it to move back when the pass ends.
-    private static void Draw(ComPtr<ID3D12GraphicsCommandList> native, IdTable<D3D12Texture> textures,
-        List<(D3D12View View, ResourceStates State)> drawn, D3D12View view, ResourceStates state)
+    // Moves the view's layers from where its texture rests to state, after taking it back from the draws before that
+    // sampled it, and notes it to move back when the pass ends.
+    private static void Draw(ComPtr<ID3D12GraphicsCommandList> native, IdTable<D3D12Texture> textures, D3D12ListState list,
+        D3D12View view, ResourceStates state)
     {
         var texture = textures[view.Texture];
+        list.Lent.GiveBack(native, texture);
         for (int layer = view.Layer; layer < view.Layer + view.Layers; layer++)
         {
             D3D12ListState.Move(native, view.Resource, texture.Subresource(view.Mip, layer), texture.Rest, state);
         }
 
-        drawn.Add((view, state));
+        list.Drawn.Add((view, state));
     }
 
     private static void EndPass(ComPtr<ID3D12GraphicsCommandList> native, IdTable<D3D12Texture> textures,

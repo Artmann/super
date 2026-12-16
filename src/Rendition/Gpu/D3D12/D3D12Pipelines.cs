@@ -50,8 +50,25 @@ internal sealed class D3D12Pipeline
     /// <summary>The shader errors name: the fragment shader when there is one.</summary>
     public string Name => Shaders[^1].Name;
 
-    /// <summary>Whether one of the shaders writes <paramref name="binding"/> of <paramref name="group"/>, so it's bound to be written.</summary>
-    public bool Writes(int group, int binding) => Shaders.Any(shader => shader.Writes((uint)group, (uint)binding));
+    /// <summary>
+    /// Whether one of the shaders writes <paramref name="binding"/> of <paramref name="group"/>, so it's bound to be written.
+    /// Draws ask for every binding they bind, so each answer is worked out once and kept.
+    /// </summary>
+    public bool Writes(int group, int binding)
+    {
+        if (!_writes.TryGetValue((group, binding), out bool writes))
+        {
+            writes = AnyWrites(group, binding);
+            _writes[(group, binding)] = writes;
+        }
+
+        return writes;
+    }
+
+    // Apart from Writes, whose every call would otherwise make the lambda's closure, found or not.
+    private bool AnyWrites(int group, int binding) => Shaders.Any(shader => shader.Writes((uint)group, (uint)binding));
+
+    private readonly Dictionary<(int Group, int Binding), bool> _writes = [];
 
     /// <summary>Whether one of the shaders reads <paramref name="binding"/> of <paramref name="group"/> as a 2D texture array.</summary>
     public bool ReadsArray(int group, int binding) => Shaders.Any(shader => shader.ReadsArray((uint)group, (uint)binding));

@@ -24,6 +24,15 @@ internal sealed class D3D12Texture(ComPtr<ID3D12Resource> resource, in TextureDe
 
     public bool Depth => Description.Format == GpuFormat.Depth32Float;
 
+    /// <summary>How many subresources it has: a mip of each layer, or of the one volume.</summary>
+    public int Subresources => Description.Mips * (Description.Volume ? 1 : Description.Layers);
+
+    /// <summary>Whether a list being played holds some of it away from <see cref="Rest"/>, as <see cref="States"/> says.</summary>
+    public bool Held { get; set; }
+
+    /// <summary>Each subresource's state while <see cref="Held"/>, made the first time it's held and kept for the next.</summary>
+    public ResourceStates[]? States { get; set; }
+
     /// <summary>The subresource of <paramref name="mip"/> of <paramref name="layer"/>; a volume's layers are slices of its one.</summary>
     public uint Subresource(int mip, int layer) => (uint)(Description.Volume ? mip : mip + layer * Description.Mips);
 }
