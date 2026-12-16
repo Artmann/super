@@ -43,9 +43,9 @@ internal static unsafe class D3D12Start
 
             Check(dxgi.CreateDXGIFactory2(options.EnableValidation ? FactoryDebug : 0, out factory), "make a DXGI factory");
             var (device, info) = options.UseWarp ? Warp(d3d12, factory) : Fastest(d3d12, factory);
-            gpu = new D3D12Gpu(d3d12, device, Abilities(device, info));
+            gpu = new D3D12Gpu(d3d12, device, Abilities(device, info), Health(device, factory, info, options.EnableValidation));
             var surface = new D3D12Surface(gpu.Native, factory, hwnd, FrameRing.Count, (options.Width, options.Height, !options.DisableVsync));
-            return new GpuStart(gpu, (frames, window) => surface.Take(frames, window), MaxImageSize);
+            return new GpuStart(gpu, (frames, window) => surface.Take(frames, window), MaxImageSize) { Unclaimed = surface };
         }
         catch
         {
@@ -218,6 +218,15 @@ internal static unsafe class D3D12Start
             : GpuKind.Discrete;
         long memory = (long)(desc.DedicatedVideoMemory != 0 ? desc.DedicatedVideoMemory : desc.SharedSystemMemory);
         return new GpuInfo(name, kind, memory, CanTrace: false);
+    }
+
+    // What the device reports while it runs: the debug layer's messages when validating, and the memory the adapter
+    // the device was made on has left.
+    private static D3D12Health Health(ComPtr<ID3D12Device> device, ComPtr<IDXGIFactory4> factory, GpuInfo info, bool validating)
+    {
+        Check(factory.EnumAdapterByLuid(device.GetAdapterLuid(), out ComPtr<IDXGIAdapter3> adapter), "find the device's GPU");
+        var validation = validating ? D3D12Validation.Listen(device) : null;
+        return new D3D12Health(validation, adapter, info.MemoryBytes);
     }
 
     private static GpuAbilities Abilities(ComPtr<ID3D12Device> device, GpuInfo info)

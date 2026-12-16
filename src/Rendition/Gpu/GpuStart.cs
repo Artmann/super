@@ -6,4 +6,11 @@ namespace Rendition.Gpu;
 /// make. The renderer owns the device from then on and disposes it.
 /// </summary>
 internal sealed record GpuStart(
-    GpuDevice Device, Func<int, (int Width, int Height, bool Vsync), GpuSurface> CreateSurface, int MaxImageSize);
+    GpuDevice Device, Func<int, (int Width, int Height, bool Vsync), GpuSurface> CreateSurface, int MaxImageSize)
+{
+    /// <summary>
+    /// The surface <see cref="CreateSurface"/> hands out, made already, for whoever started the device to dispose, before
+    /// the device, when the renderer fails before taking it. Null when the surface is made only when asked for.
+    /// </summary>
+    public IDisposable? Unclaimed { get; init; }
+}

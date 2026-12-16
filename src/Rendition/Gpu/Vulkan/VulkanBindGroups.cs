@@ -24,11 +24,7 @@ internal sealed record VulkanShader(string Name, ShaderLayout Layout, ShaderStag
     /// </summary>
     public static VulkanShader FromCode(byte[] code, ShaderStages stage, string? name)
     {
-        string shown = name ?? "Shader code";
-        if (stage is not (ShaderStages.Fragment or ShaderStages.Vertex))
-        {
-            throw new ArgumentException($"'{shown}' is a {stage} shader, and only vertex and fragment shaders can be made from code.", nameof(stage));
-        }
+        string shown = ShaderNames.CheckCode(stage, name);
 
         const uint spirvMagic = 0x07230203;
         if (code.Length < 20 || code.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(code, 0) != spirvMagic)

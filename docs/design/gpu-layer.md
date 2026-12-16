@@ -59,17 +59,46 @@ A capture copies the image into a readback buffer, whose rows are padded to 256 
 `D3D12Queue` is one direct queue with one fence that counts up with each submit.
 Each frame slot keeps the fence value its last frame signalled, so `WaitFrame` waits for exactly that frame, and records into its own command allocator, which `D3D12Lists` holds with the lists.
 `D3D12Player` plays a `CommandList`'s words into the native list.
-So far it plays render passes that clear colour targets.
-Anything else, and every device method that makes a resource, throws `NotSupportedException` such as `Direct3D 12 can't make samplers yet.`, so `--gpu d3d12` stops there once `SceneStores` starts making its samplers.
+So far it plays render passes that clear colour targets, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps.
+Draws, dispatches, pipelines and bind groups throw `NotSupportedException` such as `Direct3D 12 can't make pipelines yet.`, so `--gpu d3d12` stops there once `SceneStores` makes its first pipeline.
+
+### Resources and states
+
+`D3D12Resources` holds what the device makes: buffers, textures, views, samplers and query sets, each in its own `IdTable`.
+Every resource is a committed resource, one heap each.
+A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
+A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
+`BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
+
+A depth texture is `R32_TYPELESS`, so it can be both a `D32_FLOAT` depth target and a `R32_FLOAT` texture shaders sample.
+A texture has one resting state, which it's in between commands: shader resource for a sampled texture, depth read for depth, and unordered access for storage that isn't sampled.
+A command that needs another state moves the subresources it touches there and back within the command, so the player never tracks a texture's state across commands.
+Buffers start and end each list in the common state: a list moves each buffer it uses into the state a command needs, and every one back to common when it closes.
+`D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
+
+`D3D12Writes` is an upload ring of 4 MB pages.
+`WriteBuffer` and `WriteTexture` copy the bytes into a page at once, and the copies into place are recorded into a list of their own that runs ahead of the next submit, in the order they were asked for.
+A texture's rows are 256 bytes apart in the page, at an offset that's a multiple of 512, as Direct3D 12 copies them.
+A page is used again once the fence passes the last submit that read it.
+A copy from a texture into a buffer keeps the rows `bytesPerRow` apart, as WebGPU does, so `bytesPerRow` must be a multiple of 256 unless the copy is one row.
+A query set is a timestamp query heap that's resolved into a readback buffer as each timestamp is written, and the ticks are turned into nanoseconds with the queue's timestamp frequency.
+
+With `EnableValidation`, `D3D12Validation` registers a callback with `ID3D12InfoQueue1`, which counts and prints every warning, error and corruption the debug layer raises, as Vulkan's validation does.
+A clear to a colour other than the one the target was made with is left out, since a pass clears to whatever it asks for.
+`ID3D12InfoQueue1` came with Windows 11, so an older Windows prints a note and counts nothing.
+`GpuDevice.Health` is how a backend reports such things: `ValidationErrors`, which `Renderer.ValidationErrors` and `--validate` read, and `Memory`, the GPU memory's use and budget for the stats panel, which Direct3D 12 reads from DXGI's `QueryVideoMemoryInfo`.
+The debug layer stays on for the rest of the process once it's on, and a Vulkan swapchain made after it can lose its device on present, so the GPU tests that turn it on run in a collection of their own, last.
 
 Not yet:
 
-- Textures, buffers, samplers, pipelines, bind groups and timestamps.
-- Shaders made from code, `CreateShader(byte[] ...)`, which a game's surface shaders and materials go through.
+- Pipelines and bind groups, and so draws and dispatches.
+- Shaders made from SPIR-V code. `CreateShader(byte[] ...)` takes DXIL, named after a shader in the shaders folder, but materials, `Super`'s cooked shaders and the sample pass SPIR-V.
 - Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
 - The material table's samplers, which are still one sampler per texture in space 16.
-- Depth targets and every command but clearing render passes.
-- Counting the debug layer's messages for `--validate`.
+- Depth targets in render passes.
+- Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
+- Checking that uniform offsets are multiples of 256, which waits for bind groups.
+- Falling back to Vulkan after the debug layer is on, since the Vulkan swapchain can then lose its device.
 
 ### Shaders for Direct3D 12
 
@@ -93,6 +122,8 @@ The Vulkan SDK's dxc signs what it compiles with its own validator, so the shade
 
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
 A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
+`CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
+SPIR-V throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run; give it the shader's DXIL.`, and so does code without a name or a layout.
 Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
 
 ## GPU priority
@@ -136,7 +167,7 @@ kind and memory. `Flush` runs every waiting write now and waits for it, and `Dro
 a texture or buffer about to go.
 
 The renderer builds on `SceneStores.Gpu`, a `GpuDevice`. The work only Vulkan does, baking, tracing, FSR, the
-GPU's memory and waits, validation and live shader reload, goes through `SceneStores.Vulkan`, a `VulkanParts`,
+GPU's waits and live shader reload, goes through `SceneStores.Vulkan`, a `VulkanParts`,
 which is null on any other backend. `VulkanFenceTests` keeps it that way: outside the files listed as Vulkan-only,
 only `SceneStores.cs` and `VulkanParts.cs` may name `VulkanGpu` or `VulkanContext`, and the Vulkan-only files reach
 the context by casting the device and asking its `Bridge.Context`. A mesh's Vulkan buffers, for tracing, come from
@@ -637,7 +668,7 @@ Work copies one texture into another with `CommandList.Copy(source, destination)
 `TextureCopy`s of the same size, as `copyTextureToTexture` does. On Vulkan both move out of their
 resting layouts for the copy and back. Volumes can't be copied this way yet.
 
-On Vulkan the buffer is mapped for its whole life, and `VulkanReads` keeps the reads. The frame's
+On Vulkan the buffer is mapped for its whole life, and `BufferReads` keeps the reads. The frame's
 submit calls `Bridge.Submitted(slot, fence)`, which tags the reads asked for with that frame's slot
 and fence. A read ends once its fence is signalled, asked without waiting, so it is there as soon
 as the GPU is done, like a WebGPU map; or when `Acquire` waits on that slot's fence and calls
@@ -1030,7 +1061,7 @@ Where the device has `VK_EXT_memory_priority` and `VK_EXT_pageable_device_local_
 Images drawn to or written by compute, render targets, get 1, and everything else Vulkan's default of 0.5, each in pools of their own.
 When other programs crowd the GPU's memory, the system moves what a program holds past its budget out to system memory, and without priorities that is whatever was made last, often a render target a pass then writes over the bus every frame.
 With them the driver moves textures and buffers out first.
-Where the device has `VK_EXT_memory_budget`, `DeviceBudget` reads the largest device-local heap's use, budget and size for the stats panel and `--profile`.
+Where the device has `VK_EXT_memory_budget`, `DeviceBudget` reads the largest device-local heap's use, budget and size, which `GpuDevice.Health.Memory` gives the stats panel and `--profile`.
 The driver's use counts only what is still in the GPU's memory, so a budget well below the heap's size is the sign that memory has moved out, not use above the budget.
 
 Where `VulkanContext.CanTrace` is true, every device memory allocation, block or dedicated,
