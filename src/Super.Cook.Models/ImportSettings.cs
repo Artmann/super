@@ -141,7 +141,8 @@ public sealed class MaterialRule
     /// Turns the meshes' UVs into metres before anything reads them, for a quick unwrap such as Blender's Smart UV
     /// Project that packs its islands at whatever scale fits. Each island, the triangles joined by shared UVs, is scaled
     /// about its centre until a metre of surface covers one unit of UV, so a <see cref="Graph"/> or a tiling texture
-    /// is the same size on every part of the model. An island is scaled evenly, so one the unwrap stretched stays
+    /// is the same size on every part of the model. The metres are in-game metres, measured after the file's unit scale,
+    /// a rig's rest pose and the settings' targetLength. An island is scaled evenly, so one the unwrap stretched stays
     /// stretched.
     /// </summary>
     public bool MetreUvs { get; set; }
