@@ -29,7 +29,10 @@ draw into the image the surface acquired; on Vulkan they go to `VulkanFrames`. `
 work outside a frame, such as the sky drawn at load, and submits it at once, after the writes made
 before it and before anything submitted later. Vulkan waits for it too, which ends the reads it
 asked for; the browser can't wait, so code that reads back what it made must not count on that.
-`WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
+`WaitIdle` waits for everything, before what the GPU uses is remade.
+Once `Renderer.Dispose` has begun, Vulkan's `WaitIdle` (`GpuWaits.Closing`) takes a lost device as idle, since it runs nothing more.
+So a game that lost the device frees what it can on the way out and reports only the error that lost it, not a second one from closing.
+`Abilities` says what a backend
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
 allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any.
