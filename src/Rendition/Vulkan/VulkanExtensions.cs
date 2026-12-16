@@ -4,8 +4,17 @@ namespace Rendition.Vulkan;
 
 internal static unsafe class VulkanExtensions
 {
+    /// <summary>
+    /// Throws when <paramref name="result"/> isn't success: <see cref="GpuLostException"/> for a lost device, which
+    /// live play answers by recording it and closing, and otherwise an error naming the result.
+    /// </summary>
     public static void Check(this Result result)
     {
+        if (result == Result.ErrorDeviceLost)
+        {
+            throw new GpuLostException();
+        }
+
         if (result != Result.Success)
         {
             throw new InvalidOperationException($"Vulkan call failed: {result}");

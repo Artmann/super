@@ -23,7 +23,7 @@ internal static class GpuStarter
             return new SceneStores(options);
         }
 
-        return Start(options.Backend, OperatingSystem.IsWindows(), backend => backend switch
+        return Start(options.Backend, OperatingSystem.IsWindows(), options.History, backend => backend switch
         {
             GpuBackend.Direct3D12 => StoresOn(options, D3D12Start.Make(options, options.Surface.Win32Window)),
             _ => new SceneStores(options),
@@ -52,14 +52,29 @@ internal static class GpuStarter
     /// to <paramref name="log"/> saying why. A backend asked for by name has no next, so its failure is thrown as it is;
     /// when every backend fails, the exception names each one's reason.
     /// </summary>
-    public static GpuStartResult<T> Start<T>(GpuBackend asked, bool isWindows, Func<GpuBackend, T> make, Action<string> log)
+    /// <remarks>
+    /// With a <paramref name="history"/> under <see cref="GpuBackend.Auto"/> on Windows, Vulkan failing on this GPU and
+    /// driver before puts Direct3D 12 first, with a line saying so, and starting on Vulkan first writes the start mark,
+    /// which is taken away again when Vulkan can't start.
+    /// </remarks>
+    public static GpuStartResult<T> Start<T>(GpuBackend asked, bool isWindows, BackendHistory? history, Func<GpuBackend, T> make, Action<string> log)
     {
-        var order = GpuChoice.Order(asked, isWindows);
+        var order = GpuChoice.Order(asked, isWindows, history?.Record, history?.Driver);
+        if (GpuChoice.Remembered(asked, isWindows, history?.Record, history?.Driver) is { } record)
+        {
+            log($"Vulkan failed on this GPU last time ({record.Reason}), so this run draws with Direct3D 12.");
+        }
+
         var failed = new List<(GpuBackend Backend, Exception Error)>();
         foreach (var backend in order)
         {
             try
             {
+                if (backend == GpuBackend.Vulkan && order.Length > 1)
+                {
+                    history?.MarkStarting();
+                }
+
                 var start = make(backend);
                 foreach (var (failedBackend, error) in failed)
                 {
@@ -70,6 +85,7 @@ internal static class GpuStarter
             }
             catch (Exception e) when (e is DllNotFoundException or GpuStartException && order.Length > 1)
             {
+                history?.Unmark();
                 failed.Add((backend, e));
             }
         }

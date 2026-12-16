@@ -24,6 +24,9 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     private bool _takingShot;
 
+    /// <summary>Whether the window is hidden: nobody looks at it, as for a screenshot, a video, a profile or a test.</summary>
+    public bool Hidden => hidden;
+
     /// <summary>Hands the frames drawn to the stats panel while it shows.</summary>
     public RenderStatsFeed Stats { get; } = new(scene);
 

@@ -27,9 +27,25 @@ The window is made before the renderer, so `GameWindow` asks `GpuBackends.Order`
 GLFW is started on `VulkanLibrary.ShareWithGlfw` only when Vulkan is first, and checks `glfwVulkanSupported` only when Vulkan is the only backend, so a machine without Vulkan still opens the window under `Auto`.
 The window has no client API, so the same window serves whichever backend starts, and Direct3D 12 finds it through its `HWND`.
 
+### The crash record
+
+`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting` or `Failed`) and a reason.
+It is serialised through a source-generated JSON context, so a trimmed build keeps its fields, and a file missing one, or one that isn't JSON, reads as no record with one line on the error output.
+`BackendHistory` is the one reader.
+`GameWindow` opens it, only under `Auto` and only for live play, as `Game` leaves `WindowSetup.BackendRecordFolder` null for screenshots, recordings, profiles and bakes, and hands the same history to `GpuBackends.Order` for the window and to `RendererOptions.History` for the renderer.
+`BackendHistory.Open` reads the record and, on Windows, which GPU and driver the machine has, through `D3D12Driver.Fastest`: DXGI's first hardware adapter by high-performance preference and the user-mode driver version from `CheckInterfaceSupport`.
+That needs no Vulkan, so it's known before the window, and it's the GPU Vulkan's device pick usually lands on too, since that also prefers a discrete GPU.
+`GpuChoice.Order` puts Direct3D 12 first when the record names that GPU and driver, in either state, and `GpuStarter.Start` logs why.
+
+When `Auto` is about to try Vulkan with Direct3D 12 after it, `GpuStarter.Start` has the history write a `Starting` mark, before Vulkan makes its instance, so a crash anywhere in Vulkan's start leaves it behind.
+A Vulkan that fails to start the usual way takes its mark away, as the fallback already covers that run.
+`BackendWatch` in Super clears the mark after 5 seconds of presented frames, counted from the first one, or when play returns normally; it leaves a `Failed` record alone.
+`VulkanExtensions.Check` throws `GpuLostException` for `VK_ERROR_DEVICE_LOST`.
+`GameWindow.Run` catches it, has the history write a `Failed` record when this run marked, and calls `Environment.Exit(1)`, as disposing a lost device can hang.
+
 Not yet:
 
-- A record of a Vulkan that started and then failed, which `GpuChoice.Order` will read to start on Direct3D 12.
+- Catching a removed Direct3D 12 device the way `GpuLostException` catches a lost Vulkan one, so the game exits at once.
 - Falling back when Vulkan's swapchain can't be made, which happens after `SceneStores`, in `FrameTargets.Start`.
   Direct3D 12 makes its swapchain while it starts, so its swapchain failing does fall back.
 

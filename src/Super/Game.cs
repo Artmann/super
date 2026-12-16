@@ -149,6 +149,9 @@ public static class Game
             NoRayTracing = arguments.NoTrace,
             GpuPriority = options.GpuPriority,
             Gpu = arguments.Gpu,
+            // Only play remembers Vulkan crashing: a screenshot, recording, profile or bake has no player, even with
+            // --user-data, and should draw the same each time.
+            BackendRecordFolder = hidden ? null : arguments.UserDataFolder ?? UserData.FolderFor(gameId),
             PipelineCacheFile = PipelineCacheFile(gameId, arguments.UserDataFolder, hidden, BakeCache.ThisPlatform, Environment.GetEnvironmentVariable),
         };
         return new GameWindow(setup, graphics);

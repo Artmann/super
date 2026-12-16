@@ -39,6 +39,12 @@ internal sealed record WindowSetup(string Title, int Width, int Height)
     /// </summary>
     public IReadOnlyList<Rendition.GpuBackend> Backends { get; init; } = [Rendition.GpuBackend.Vulkan];
 
+    /// <summary>
+    /// The player's user data folder, where <c>auto</c> keeps its <see cref="Rendition.BackendRecord"/>, or null for a
+    /// run nobody plays, such as a screenshot, which neither reads nor writes it.
+    /// </summary>
+    public string? BackendRecordFolder { get; init; }
+
     /// <summary>Where the renderer keeps the pipelines it builds between runs, or null to keep none.</summary>
     public string? PipelineCacheFile { get; init; }
 }
