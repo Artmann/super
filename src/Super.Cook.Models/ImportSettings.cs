@@ -68,6 +68,31 @@ public class ImportSettings
 
     /// <summary>Moments and windows in the clips, such as footsteps and hitboxes, that animators report as they play past them.</summary>
     public List<AnimationEventSource> Events { get; set; } = [];
+
+    /// <summary>Named places on joints to attach things to, such as a sword's grip in a hand.</summary>
+    public List<SocketSource> Sockets { get; set; } = [];
+}
+
+/// <summary>
+/// A named place on a joint. <see cref="Offset"/> is in metres along the joint's axes, and <see cref="Rotation"/> turns
+/// from them, so a socket on a scaled-down model is still measured in metres.
+/// </summary>
+public sealed class SocketSource
+{
+    /// <summary>The name a game attaches by, in place of a joint's.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The joint the socket moves with.</summary>
+    public string Joint { get; set; } = "";
+
+    /// <summary>Where the socket is from the joint, in metres along its x, y and z axes. Without it, on the joint.</summary>
+    public float[]? Offset { get; set; }
+
+    /// <summary>
+    /// How far the socket turns from the joint, in degrees about its x, y and z axes: z first, then x, then y. Without
+    /// it, the joint's own turn.
+    /// </summary>
+    public float[]? Rotation { get; set; }
 }
 
 /// <summary>

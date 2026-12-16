@@ -1,6 +1,9 @@
 {
   "targetLength": 1.2,
   "materials": [],
+  "sockets": [
+    { "name": "mouth", "joint": "b_Head_05", "offset": [0.15, -0.05, 0] }
+  ],
   "events": [
     { "clip": "Walk", "time": 0.03, "name": "step", "joint": "b_LeftHand_011", "sound": "sounds/step.wav", "volume": 0.6, "pitchVariation": 0.08 },
     { "clip": "Walk", "time": 0.05, "name": "step", "joint": "b_RightFoot02_022", "sound": "sounds/step.wav", "volume": 0.6, "pitchVariation": 0.08 },

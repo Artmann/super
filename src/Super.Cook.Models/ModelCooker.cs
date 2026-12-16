@@ -205,6 +205,8 @@ public sealed class ModelCooker : ICooker
         }
 
         var eventProblems = ClipEventSettings.Attach(settings.Events, read.Clips, read.Skeleton);
+        var (socketed, socketProblems) = SocketSettings.Attach(settings.Sockets, read.Skeleton);
+        read = read with { Skeleton = socketed };
         PointOutOfCrowns(cook, read);
 
         // Lighting and the masks both read the second UV set, so it's made usable before either. Each material is
@@ -222,7 +224,7 @@ public sealed class ModelCooker : ICooker
         }
 
         var model = ToModel(read, lightmapped.Vertices, masks, occlusion, cook.Textures);
-        return Check(cook, model, read.Materials.Names, eventProblems) ? Write(cook, model, masks, occlusion) : null;
+        return Check(cook, model, read.Materials.Names, [.. eventProblems, .. socketProblems]) ? Write(cook, model, masks, occlusion) : null;
     }
 
     // Foliage normals point out of their crown, unless the rule says crown: false.

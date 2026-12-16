@@ -113,18 +113,12 @@ public sealed class Animator
 
     /// <summary>
     /// Where a joint is in the model this tick, such as the hand an arrow leaves from.
-    /// Multiply by the character's own transform to place it in the world.
+    /// Multiply by the character's own transform to place it in the world. A socket's name gives the socket, without
+    /// the joint's scale.
     /// </summary>
-    public Matrix4x4 Joint(string name)
-    {
-        int joint = Rig.Skeleton.IndexOf(name);
-        if (joint < 0)
-        {
-            throw new ArgumentException($"The rig has no joint called {name}. It has: {string.Join(", ", Rig.Skeleton.Names)}.", nameof(name));
-        }
-
-        return Joints.At(joint, ahead: null);
-    }
+    public Matrix4x4 Joint(string name) =>
+        Joints.Named(name, ahead: null)
+        ?? throw new ArgumentException($"The rig has no joint or socket called {name}. {AnimatorJoints.Choices(Rig.Skeleton)}", nameof(name));
 
     /// <summary>Whether a window with this name is open now in any clip that counts, such as a hitbox mid-swing.</summary>
     public bool IsActive(string name) => _events.IsActive(name);
