@@ -1,6 +1,9 @@
 namespace Rendition.Gpu;
 
-/// <summary>How many bytes the layer's formats take, which every backend copies the same way.</summary>
+/// <summary>
+/// How many bytes the layer's formats take, and how a picture read back becomes RGBA, which every backend does the
+/// same way.
+/// </summary>
 internal static class GpuFormats
 {
     /// <summary>How many rows a block of <paramref name="format"/> holds: 4 for a block-compressed one, 1 otherwise.</summary>
@@ -24,5 +27,25 @@ internal static class GpuFormats
             GpuFormat.None => throw new ArgumentException("A texture has a format.", nameof(format)),
             _ => width * rows * 4,
         };
+    }
+
+    /// <summary>
+    /// The picture as RGBA, opaque, from an image of <paramref name="format"/>: a BGRA one has its red and blue swapped.
+    /// </summary>
+    public static byte[] ToRgba(ReadOnlySpan<byte> image, GpuFormat format)
+    {
+        var pixels = image.ToArray();
+        bool bgra = format is GpuFormat.Bgra8UnormSrgb or GpuFormat.Bgra8Unorm;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (bgra)
+            {
+                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+            }
+
+            pixels[i + 3] = 255;
+        }
+
+        return pixels;
     }
 }

@@ -1,6 +1,6 @@
 # GPU layer design
 
-The layer between Rendition and Vulkan or WebGPU, and how resources live and die.
+The layer between Rendition and Vulkan, Direct3D 12 or WebGPU, and how resources live and die.
 
 ## Choosing the backend
 
@@ -29,9 +29,44 @@ The window has no client API, so the same window serves whichever backend starts
 
 Not yet:
 
-- Direct3D 12 itself: its `GpuStart` throws `GpuStartException("Direct3D 12 isn't built yet.")`, so `Auto` ends up on Vulkan or stops with both reasons.
 - A record of a Vulkan that started and then failed, which `GpuChoice.Order` will read to start on Direct3D 12.
-- Falling back when the swapchain can't be made, which happens after `SceneStores`, in `FrameTargets.Start`.
+- Falling back when Vulkan's swapchain can't be made, which happens after `SceneStores`, in `FrameTargets.Start`.
+  Direct3D 12 makes its swapchain while it starts, so its swapchain failing does fall back.
+
+## Direct3D 12
+
+The backend lives in `src/Rendition/Gpu/D3D12/`, on Silk.NET.Direct3D12 and Silk.NET.DXGI, which load the `d3d12.dll` and `dxgi.dll` that ship with Windows.
+`D3D12FenceTests` keeps their names inside that folder and `GpuStarter.cs`.
+`D3D12Formats` is the one place the layer's formats and DXGI's cross, as `VulkanFormats` is on Vulkan.
+
+`D3D12Start.Make(options, hwnd)` makes the backend's `GpuStart`, and `GpuStarter` hands it the window's `HWND` from `RendererSurface.Win32Window`.
+It takes the GPU Windows ranks fastest, through `EnumAdapterByGpuPreference`, leaving out software devices, and moves on to the next GPU when one falls short.
+`RendererOptions.UseWarp`, which only tests set, starts on WARP, Windows' software device, so the GPU tests run the same on any Windows machine.
+`EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
+
+The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
+A GPU below it fails start-up with a `GpuStartException` that says what fell short, such as `This GPU's Direct3D 12 driver has resource binding tier 1; Super needs tier 2.`, so `Auto` moves on.
+Ray tracing and multiview stay on Vulkan, so the device reports `NoTraceReason` as `ray tracing runs on Vulkan only` and no multiview.
+
+`Make` makes the swapchain too, before it returns, so a window Direct3D 12 can't draw to fails start-up the same way.
+The swapchain is flip model, `FLIP_DISCARD`, with an image per frame in flight.
+Flip model doesn't allow sRGB images, so the images are `B8G8R8A8_UNORM` and drawing goes through `B8G8R8A8_UNORM_SRGB` render target views, which gives the same picture as Vulkan's.
+It's made with `ALLOW_TEARING` when the display allows it, and a present tears only when vsync is off.
+`Configure` with a zero size, as a minimised window gives, keeps the images it has.
+Fullscreen stays the borderless window Super makes: `exclusive` is ignored, and `MakeWindowAssociation` turns off Alt+Enter so DXGI never switches to its own exclusive mode.
+A capture copies the image into a readback buffer, whose rows are padded to 256 bytes, and `GpuFormats.ToRgba` turns its BGRA bytes to RGBA as on Vulkan.
+
+`D3D12Queue` is one direct queue with one fence that counts up with each submit.
+Each frame slot keeps the fence value its last frame signalled, so `WaitFrame` waits for exactly that frame, and records into its own command allocator, which `D3D12Lists` holds with the lists.
+`D3D12Player` plays a `CommandList`'s words into the native list.
+So far it plays render passes that clear colour targets.
+Anything else, and every device method that makes a resource, throws `NotSupportedException` such as `Direct3D 12 can't make samplers yet.`, so `--gpu d3d12` stops there once `SceneStores` starts making its samplers.
+
+Not yet:
+
+- Textures, buffers, samplers, shaders, pipelines, bind groups and timestamps.
+- Depth targets and every command but clearing render passes.
+- Counting the debug layer's messages for `--validate`.
 
 ## GPU priority
 
@@ -170,7 +205,7 @@ The window's format is a `GpuFormat`: `Swapchain.Formats` lists the ones it can 
 space, mapping each to Vulkan through `VulkanFormats`, the one place formats cross. Both are sRGB because the finish
 pass writes linear colour and leaves the encoding to the image. `Bgra8Unorm` is a layer format too, for a browser
 canvas, which prefers it, but the window never picks it. A capture reads the image's bytes in its own order, so
-`SurfaceReadback` swaps red and blue only for a BGRA window.
+`GpuFormats.ToRgba`, which every backend's capture goes through, swaps red and blue only for a BGRA window.
 
 An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExtent3D` gives them for one layer.
 `RenderTarget.Extent`, an adopted view's size, the window's size and the passes' targets all carry one, and

@@ -42,6 +42,12 @@ public sealed class RendererOptions
     /// </summary>
     internal bool DisableMultiview { get; init; }
 
+    /// <summary>
+    /// Starts Direct3D 12 on WARP, Windows' software device, instead of the GPU, so tests run the same on any Windows
+    /// machine. For tests.
+    /// </summary>
+    internal bool UseWarp { get; init; }
+
     /// <summary>How many texels across each of the sun's cascade maps starts: 1024, 2048 or 4096. See <see cref="RenderSettings.ShadowResolution"/>.</summary>
     public int ShadowResolution { get; init; } = 2048;
 

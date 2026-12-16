@@ -1,4 +1,4 @@
-using Rendition.Gpu.Vulkan;
+using Rendition.Gpu;
 
 namespace Super.Tests.GpuLayer;
 

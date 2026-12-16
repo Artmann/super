@@ -1,4 +1,4 @@
-namespace Rendition.Gpu.Vulkan;
+namespace Rendition.Gpu;
 
 /// <summary>
 /// What each id of one kind stands for. Ids start at 1, since 0 means none, and an id is given out again once

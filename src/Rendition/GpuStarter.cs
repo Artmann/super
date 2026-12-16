@@ -1,4 +1,5 @@
 using Rendition.Gpu;
+using Rendition.Gpu.D3D12;
 
 namespace Rendition;
 
@@ -24,7 +25,7 @@ internal static class GpuStarter
 
         return Start(options.Backend, OperatingSystem.IsWindows(), backend => backend switch
         {
-            GpuBackend.Direct3D12 => new SceneStores(options, MakeDirect3D12()),
+            GpuBackend.Direct3D12 => new SceneStores(options, D3D12Start.Make(options, options.Surface.Win32Window)),
             _ => new SceneStores(options),
         }, Console.Error.WriteLine).Start;
     }
@@ -60,9 +61,6 @@ internal static class GpuStarter
         throw new GpuStartException(
             string.Join(" ", failed.Select(f => $"{Title(f.Backend)} couldn't start ({Reason(f.Error)}).")), failed[0].Error);
     }
-
-    /// <summary>The Direct3D 12 device, which isn't built yet, so <see cref="GpuBackend.Auto"/> stays on Vulkan.</summary>
-    private static GpuStart MakeDirect3D12() => throw new GpuStartException("Direct3D 12 isn't built yet.");
 
     private static string Title(GpuBackend backend) => backend == GpuBackend.Direct3D12 ? "Direct3D 12" : "Vulkan";
 

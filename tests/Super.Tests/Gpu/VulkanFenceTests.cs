@@ -80,9 +80,9 @@ public class VulkanFenceTests
     public void Only_the_listed_files_name_the_Vulkan_device()
     {
         var device = new Regex(@"\b(VulkanGpu|VulkanContext)\b");
-        var unlisted = SourceFiles()
+        var unlisted = RenditionSources.Files()
             .Where(file => !IsVulkanOnly(file) && !MakesTheDevice.Contains(file))
-            .Where(file => device.IsMatch(Text(file)))
+            .Where(file => device.IsMatch(RenditionSources.Text(file)))
             .ToList();
 
         Assert.True(unlisted.Count == 0,
@@ -90,35 +90,9 @@ public class VulkanFenceTests
             "Take a GpuDevice, and VulkanParts for work only Vulkan does.");
     }
 
-    private static bool IsVulkanOnly(string file) =>
-        VulkanOnly.Any(entry => entry.EndsWith('/') ? file.StartsWith(entry, StringComparison.Ordinal) : file == entry);
+    private static bool IsVulkanOnly(string file) => RenditionSources.IsListed(VulkanOnly, file);
 
     // Every source file under src/Rendition that names Vulkan, as a path from there with forward slashes.
     private static List<string> FilesUsingVulkan() =>
-        SourceFiles().Where(file => Text(file).Contains(Vulkan, StringComparison.Ordinal)).ToList();
-
-    // Every source file under src/Rendition, as a path from there with forward slashes.
-    private static List<string> SourceFiles() =>
-        Directory.EnumerateFiles(Root, "*.cs", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
-            .Where(file => !file.StartsWith("bin/", StringComparison.Ordinal) && !file.StartsWith("obj/", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-    private static string Text(string file) => File.ReadAllText(Path.Combine(Root, file));
-
-    private static readonly string Root = Path.Combine(RepoRoot(), "src", "Rendition");
-
-    private static string RepoRoot()
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            if (File.Exists(Path.Combine(folder.FullName, "src", "Rendition", "Rendition.csproj")))
-            {
-                return folder.FullName;
-            }
-        }
-
-        throw new DirectoryNotFoundException("No folder above the tests holds src/Rendition/Rendition.csproj.");
-    }
+        RenditionSources.Files().Where(file => RenditionSources.Text(file).Contains(Vulkan, StringComparison.Ordinal)).ToList();
 }
