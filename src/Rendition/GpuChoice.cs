@@ -18,12 +18,22 @@ internal static class GpuChoice
 
     /// <summary>
     /// The backends to try, in order, when <paramref name="asked"/> is asked for: <see cref="GpuBackend.Auto"/> is
-    /// Vulkan, then Direct3D 12 on Windows; a backend asked for by name is that one alone, with no fallback.
+    /// Vulkan, then Direct3D 12 on Windows, or the other way round when <see cref="Remembered"/> finds Vulkan failed on
+    /// this GPU and driver; a backend asked for by name is that one alone, with no fallback.
     /// </summary>
-    public static GpuBackend[] Order(GpuBackend asked, bool isWindows) => asked switch
+    public static GpuBackend[] Order(GpuBackend asked, bool isWindows, BackendRecord? record, GpuDriver? driver) => asked switch
     {
+        GpuBackend.Auto when Remembered(asked, isWindows, record, driver) is not null => [GpuBackend.Direct3D12, GpuBackend.Vulkan],
         GpuBackend.Auto when isWindows => [GpuBackend.Vulkan, GpuBackend.Direct3D12],
         GpuBackend.Auto => [GpuBackend.Vulkan],
         _ => [asked],
     };
+
+    /// <summary>
+    /// <paramref name="record"/> when it sends <see cref="GpuBackend.Auto"/> to Direct3D 12 first: on Windows, for the
+    /// same GPU name and driver version as <paramref name="driver"/>, in either state. Otherwise null, as for a newer
+    /// driver, which tries Vulkan again.
+    /// </summary>
+    public static BackendRecord? Remembered(GpuBackend asked, bool isWindows, BackendRecord? record, GpuDriver? driver) =>
+        asked == GpuBackend.Auto && isWindows && driver is { } current && record is not null && record.IsFor(current) ? record : null;
 }

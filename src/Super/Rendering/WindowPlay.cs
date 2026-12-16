@@ -21,6 +21,9 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     private double _last;
     private double _played;
 
+    /// <summary>Clears the "starting on Vulkan" mark once play has drawn for a while, when this run wrote one.</summary>
+    public BackendWatch? Watch { get; init; }
+
     /// <summary>The game loop: runs whatever ticks are due, then draws one frame, until the window closes or the game quits.</summary>
     public void Run(GameLoop host, GameDisplay display)
     {
@@ -120,6 +123,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         frames.Draw(host, clock.Blend);
         ApplyAutoBake(host);
         frames.Show(host, (float)_played);
+        Watch?.Presented();
     }
 
     /// <summary>Applies the game's display requests to a window someone sees, and tells the renderer of the mode.</summary>

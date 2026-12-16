@@ -296,6 +296,14 @@ When every backend fails, the game stops with an error that gives each one's rea
 A backend picked by name has no fallback, so its own error stops the game.
 The window needs no Vulkan to open, so it stays the same window whichever backend draws into it.
 
+On Windows, `auto` also remembers when Vulkan crashes.
+Before a played game starts on Vulkan, it writes a mark naming the GPU and its driver version to `gpu-backend.json` in the player's [user data](user-data.md#gpu-backend-record) folder, and takes it away once the game has shown frames for 5 seconds, or when the player closes the game sooner.
+When the GPU stops responding on Vulkan, the game writes that down and exits at once with `The GPU stopped responding on Vulkan. The next start will use Direct3D 12.`
+A mark left behind by a crash counts the same way.
+The next `auto` start on the same GPU and driver then starts on Direct3D 12, with Vulkan as its fallback, and says why, such as `Vulkan failed on this GPU last time (its device was lost), so this run draws with Direct3D 12.`
+A new driver version tries Vulkan again.
+`--gpu vulkan`, `--gpu d3d12` and a backend picked in the settings ignore the record, and screenshots, recordings, profiles, bakes and tests never read or write it.
+
 The two backends draw the same picture, but some of the renderer's features run on Vulkan only:
 
 | Feature | Vulkan | Direct3D 12 |
@@ -311,6 +319,8 @@ The stats panel's last row names the GPU and the backend drawing, such as `NVIDI
 Not yet:
 
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
+- Remembering a crash on Direct3D 12: a lost Direct3D 12 device isn't caught, and nothing makes `auto` go back to Vulkan.
+- Remembering a crash anywhere but Windows, where `auto` has no other backend to fall back to.
 
 ### The debug view from a game
 

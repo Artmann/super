@@ -220,12 +220,7 @@ internal static unsafe class D3D12Start
     // CPU's memory integrated.
     private static GpuInfo Describe(ComPtr<ID3D12Device> device, in AdapterDesc1 desc)
     {
-        string name;
-        fixed (char* chars = desc.Description)
-        {
-            name = new string(chars);
-        }
-
+        string name = D3D12Driver.Name(desc);
         var architecture = new FeatureDataArchitecture();
         device.CheckFeatureSupport(Silk.NET.Direct3D12.Feature.Architecture, &architecture, (uint)sizeof(FeatureDataArchitecture));
         var kind = (desc.Flags & (uint)AdapterFlag.Software) != 0 ? GpuKind.Virtual

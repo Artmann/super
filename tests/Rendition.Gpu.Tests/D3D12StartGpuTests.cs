@@ -26,6 +26,18 @@ public sealed class D3D12StartGpuTests
         Assert.Equal("ray tracing runs on Vulkan only", device.Abilities.NoTraceReason);
     }
 
+    // Needs a hardware GPU, as the crash record is kept for one and software devices are left out.
+    [WindowsFact]
+    public void The_driver_check_names_the_fastest_gpu_and_its_driver_version()
+    {
+        var driver = Assert.NotNull(D3D12Driver.Fastest());
+
+        Assert.False(string.IsNullOrWhiteSpace(driver.Name));
+        Assert.DoesNotContain("Microsoft Basic Render Driver", driver.Name, StringComparison.Ordinal);
+        Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", driver.Version);
+        Assert.NotEqual("0.0.0.0", driver.Version);
+    }
+
     [WindowsFact]
     [Trait("Speed", "Slow")]
     public void A_hidden_window_clears_to_a_colour()

@@ -46,9 +46,11 @@ public static class GpuBackends
 
     /// <summary>
     /// The backends the renderer tries on this machine, in order, when <paramref name="asked"/> is asked for. A window
-    /// made before the renderer reads it to know whether GLFW needs Vulkan.
+    /// made before the renderer reads it to know whether GLFW needs Vulkan. Give it the same
+    /// <paramref name="history"/> as <see cref="RendererOptions.History"/>, so both see the same order.
     /// </summary>
-    public static IReadOnlyList<GpuBackend> Order(GpuBackend asked) => GpuChoice.Order(asked, OperatingSystem.IsWindows());
+    public static IReadOnlyList<GpuBackend> Order(GpuBackend asked, BackendHistory? history = null) =>
+        GpuChoice.Order(asked, OperatingSystem.IsWindows(), history?.Record, history?.Driver);
 
     /// <summary>The name a sentence or the stats panel gives the backend, such as <c>Direct3D 12</c>.</summary>
     public static string Title(GpuBackend backend) => backend switch

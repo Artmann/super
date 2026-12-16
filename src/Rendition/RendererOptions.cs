@@ -37,6 +37,12 @@ public sealed class RendererOptions
     public GpuBackend Backend { get; init; } = GpuBackend.Auto;
 
     /// <summary>
+    /// What <see cref="GpuBackend.Auto"/> remembers of Vulkan failing on this GPU, from the player's user data, or null
+    /// to start as if Vulkan never failed and remember nothing. See <see cref="BackendHistory"/>.
+    /// </summary>
+    public BackendHistory? History { get; init; }
+
+    /// <summary>
     /// Makes the device without multiview even where the GPU has it, so cube captures draw their six faces a pass each,
     /// as they do where the GPU or the browser has none. For tests.
     /// </summary>
