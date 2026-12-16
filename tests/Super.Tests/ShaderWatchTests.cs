@@ -6,6 +6,7 @@ namespace Super.Tests;
 public sealed class ShaderWatchTests : IDisposable
 {
     private const string White = "#version 460\nlayout(location = 0) out vec4 color;\nvoid main() { color = vec4(1.0); }\n";
+    private const string Grey = "#version 460\nlayout(location = 0) out vec4 color;\nvoid main() { color = vec4(0.5); }\n";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "super-shader-watch-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> _log = [];
@@ -85,6 +86,38 @@ public sealed class ShaderWatchTests : IDisposable
         Assert.Equal(["through.frag.layout.spv", "through.frag.spv"], Directory.GetFiles(Output, "*.spv").Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
+    // These run git several times, which takes about half a second.
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_shader_saved_after_its_checkout_moved_to_another_commit_is_not_swapped_in()
+    {
+        string source = CommittedShader();
+        using var watch = ShaderWatch.Open(Output, Log)!;
+
+        // As a pull does: the sources change and the checkout moves to a commit the running game wasn't built from.
+        Write(Sources, "plain.frag", Grey);
+        Git("commit", "--quiet", "--all", "--message", "Second");
+        watch.Compile([source]);
+
+        Assert.Empty(watch.TakeChanged());
+        string line = Assert.Single(_log);
+        Assert.Equal("The shader sources moved to another commit since the game started, so the game keeps its shaders. Restart it to use the new ones.", line);
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_shader_saved_in_a_checkout_that_stayed_on_its_commit_is_swapped_in()
+    {
+        string source = CommittedShader();
+        using var watch = ShaderWatch.Open(Output, Log)!;
+
+        Write(Sources, "plain.frag", Grey);
+        watch.Compile([source]);
+
+        Assert.Equal(["plain.frag"], watch.TakeChanged());
+        Assert.StartsWith("Compiled plain.frag in ", Assert.Single(_log));
+    }
+
     [Fact]
     public void A_folder_whose_sources_are_gone_cannot_be_watched()
     {
@@ -110,6 +143,46 @@ public sealed class ShaderWatchTests : IDisposable
         string path = Path.Combine(folder, name);
         File.WriteAllText(path, text);
         return path;
+    }
+
+    // Makes the temp folder a git checkout with one commit, which holds a shader, and returns the shader's path.
+    private string CommittedShader()
+    {
+        string source = Write(Sources, "plain.frag", White);
+        Git("init", "--quiet");
+        Git("add", "--all");
+        Git("commit", "--quiet", "--message", "First");
+        return source;
+    }
+
+    // Runs the real git in the temp folder, with no hooks or signing from the machine's own settings.
+    private void Git(params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        string[] settings = ["user.name=Test", "user.email=test@example.com", "commit.gpgsign=false", "core.hooksPath=" + _root];
+        start.ArgumentList.Add("-C");
+        start.ArgumentList.Add(_root);
+        foreach (string setting in settings)
+        {
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add(setting);
+        }
+
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var git = System.Diagnostics.Process.Start(start)!;
+        var error = git.StandardError.ReadToEndAsync();
+        string output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        Assert.True(git.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {error.Result}{output}");
     }
 }
 
