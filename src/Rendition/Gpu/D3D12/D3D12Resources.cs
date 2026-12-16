@@ -4,21 +4,32 @@ using Silk.NET.Direct3D12;
 namespace Rendition.Gpu.D3D12;
 
 /// <summary>
-/// What the Direct3D 12 backend makes: buffers, textures and their views, samplers and query sets, the writes waiting
-/// for the next submit, and the copies that play between passes. See "Direct3D 12" in docs/design/gpu-layer.md.
+/// What the Direct3D 12 backend makes: buffers, textures and their views, samplers and query sets, the descriptor heaps,
+/// group layouts, pipelines and bind groups, the writes waiting for the next submit, and the copies that play between
+/// passes. See "Direct3D 12" in docs/design/gpu-layer.md.
 /// </summary>
 internal sealed class D3D12Resources : IDisposable
 {
-    public D3D12Resources(ComPtr<ID3D12Device> device, D3D12Fence fence, IdTable<D3D12View> views, bool copied)
+    public D3D12Resources(Silk.NET.Direct3D12.D3D12 api, ComPtr<ID3D12Device> device, D3D12Fence fence, D3D12Shaders shaders, bool copied)
     {
         Buffers = new D3D12Buffers(device, fence, copied);
         Textures = new D3D12Textures(device);
-        Views = new D3D12Views(device, views);
-        ViewTable = views;
+        Views = new D3D12Views(device, ViewTable);
         Writes = new D3D12Writes(device, fence);
         Queries = new D3D12QuerySets(device, fence);
         Copies = new D3D12Copies(device, Buffers, Textures.Table);
+        Heaps = new D3D12Heaps(device);
+        Pipelines = new D3D12Pipelines(api, device, shaders, GroupLayouts);
+        Groups = new D3D12BindGroups(Heaps, this, GroupLayouts);
     }
+
+    public D3D12Heaps Heaps { get; }
+
+    public D3D12GroupLayouts GroupLayouts { get; } = new();
+
+    public D3D12Pipelines Pipelines { get; }
+
+    public D3D12BindGroups Groups { get; }
 
     public D3D12Buffers Buffers { get; }
 
@@ -27,7 +38,7 @@ internal sealed class D3D12Resources : IDisposable
     public D3D12Views Views { get; }
 
     /// <summary>Every view by id, the window's images among them, as render passes name them.</summary>
-    public IdTable<D3D12View> ViewTable { get; }
+    public IdTable<D3D12View> ViewTable { get; } = new();
 
     public D3D12Writes Writes { get; }
 
@@ -72,6 +83,8 @@ internal sealed class D3D12Resources : IDisposable
             Views.Remove(texture);
         }
 
+        Pipelines.Dispose();
+        Heaps.Dispose();
         Copies.Dispose();
         Queries.Dispose();
         Writes.Dispose();

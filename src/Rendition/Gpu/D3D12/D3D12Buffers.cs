@@ -47,7 +47,8 @@ internal sealed unsafe class D3D12Buffers(ComPtr<ID3D12Device> device, D3D12Fenc
             : usage.HasFlag(BufferUsage.CpuReads) ? (HeapType.Readback, ResourceStates.CopyDest)
             : (HeapType.Default, ResourceStates.Common);
         long size = usage.HasFlag(BufferUsage.Uniform) ? Align(description.Size, UniformAlignment) : description.Size;
-        var flags = usage.HasFlag(BufferUsage.Storage) ? ResourceFlags.AllowUnorderedAccess : ResourceFlags.None;
+        // An upload or readback heap can't hold one shaders write, so a storage buffer the CPU writes is only read.
+        var flags = usage.HasFlag(BufferUsage.Storage) && heap == HeapType.Default ? ResourceFlags.AllowUnorderedAccess : ResourceFlags.None;
         var resource = Make(device, heap, size, state, flags);
         byte* mapped = null;
         if (heap != HeapType.Default)

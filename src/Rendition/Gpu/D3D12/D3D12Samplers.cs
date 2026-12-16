@@ -11,6 +11,9 @@ internal sealed class D3D12Samplers
     private readonly IdTable<SamplerDesc> _samplers = new();
     private readonly Dictionary<SamplerDescription, SamplerId> _made = [];
 
+    /// <summary>The sampler's description, which a bind group writes into the sampler heap.</summary>
+    public SamplerDesc this[SamplerId id] => _samplers[id.Value];
+
     /// <inheritdoc cref="GpuDevice.CreateSampler"/>
     public SamplerId Create(in SamplerDescription description)
     {

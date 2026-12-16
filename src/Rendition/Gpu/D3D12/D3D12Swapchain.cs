@@ -27,6 +27,7 @@ internal sealed unsafe class D3D12Swapchain : IDisposable
     private readonly uint _flags;
     private readonly ViewId[] _views;
     private readonly ComPtr<ID3D12Resource>[] _images;
+    private (int Width, int Height) _size;
 
     public D3D12Swapchain(D3D12Native native, ComPtr<IDXGIFactory4> factory, nint hwnd, int count, (int Width, int Height) size)
     {
@@ -66,6 +67,7 @@ internal sealed unsafe class D3D12Swapchain : IDisposable
         D3D12Start.Check(native.Device.CreateDescriptorHeap(&heap, out _heap), "make the swapchain's render targets");
         _views = new ViewId[count];
         _images = new ComPtr<ID3D12Resource>[count];
+        _size = size;
         MakeViews();
     }
 
@@ -87,6 +89,7 @@ internal sealed unsafe class D3D12Swapchain : IDisposable
         _native.Queue.WaitIdle();
         ReleaseViews();
         D3D12Errors.Check(_swapchain.ResizeBuffers(0, (uint)width, (uint)height, DxgiFormat.FormatUnknown, _flags), "resize the swapchain");
+        _size = (width, height);
         MakeViews();
     }
 
@@ -127,7 +130,7 @@ internal sealed unsafe class D3D12Swapchain : IDisposable
             D3D12Errors.Check(_swapchain.GetBuffer((uint)i, out _images[i]), "take the swapchain's images");
             var target = new CpuDescriptorHandle(start.Ptr + (nuint)(i * stride));
             _native.Device.CreateRenderTargetView(_images[i], &desc, target);
-            _views[i] = new ViewId(_native.Views.Add(new D3D12View(_images[i], target)));
+            _views[i] = new ViewId(_native.Views.Add(new D3D12View(_images[i], target) { Width = _size.Width, Height = _size.Height }));
         }
     }
 

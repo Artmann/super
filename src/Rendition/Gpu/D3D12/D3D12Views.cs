@@ -28,6 +28,14 @@ internal readonly record struct D3D12View(ComPtr<ID3D12Resource> Resource, CpuDe
     public int Layer { get; init; }
 
     public int Layers { get; init; } = 1;
+
+    /// <summary>A depth view's descriptor for a pass that only tests against it, so shaders may sample it meanwhile.</summary>
+    public CpuDescriptorHandle ReadOnlyTarget { get; init; }
+
+    /// <summary>The size of its mip, which a render pass's viewport and scissor cover until told otherwise.</summary>
+    public int Width { get; init; }
+
+    public int Height { get; init; }
 }
 
 /// <summary>
@@ -37,7 +45,7 @@ internal readonly record struct D3D12View(ComPtr<ID3D12Resource> Resource, CpuDe
 internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D12View> table) : IDisposable
 {
     /// <summary>D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING: each channel read as itself.</summary>
-    private const uint SameChannels = 0x1688;
+    public const uint SameChannels = 0x1688;
 
     private readonly D3D12Descriptors _targets = new(device, DescriptorHeapType.Rtv);
     private readonly D3D12Descriptors _depths = new(device, DescriptorHeapType.Dsv);
@@ -48,15 +56,18 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
     {
         var made = texture.Description;
         var (mips, layers) = description.CoverIn(made);
-        var view = new D3D12View(texture.Resource, Target(texture, description, layers))
+        var view = new D3D12View(texture.Resource, Target(texture, description, layers, readOnly: false))
         {
             Texture = id.Value,
             Shader = Shader(texture, description, mips, layers),
             Storage = made.Usage.HasFlag(TextureUsage.Storage) ? Storage(texture, description, layers) : default,
+            ReadOnlyTarget = texture.Depth ? Target(texture, description, layers, readOnly: true) : default,
             Depth = texture.Depth,
             Mip = description.BaseMip,
             Layer = description.BaseLayer,
             Layers = layers,
+            Width = Math.Max(made.Width >> description.BaseMip, 1),
+            Height = Math.Max(made.Height >> description.BaseMip, 1),
         };
         int viewId = table.Add(view);
         texture.Views.Add(viewId);
@@ -71,6 +82,7 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
             var view = table[id];
             table.Remove(id);
             (view.Depth ? _depths : _targets).Free(view.Target);
+            _depths.Free(view.ReadOnlyTarget);
             _shaders.Free(view.Shader);
             _shaders.Free(view.Storage);
         }
@@ -86,7 +98,7 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
     }
 
     // The descriptor a render pass draws to the view's first mip through, for a texture drawn to.
-    private CpuDescriptorHandle Target(D3D12Texture texture, in ViewDescription description, int layers)
+    private CpuDescriptorHandle Target(D3D12Texture texture, in ViewDescription description, int layers, bool readOnly)
     {
         var made = texture.Description;
         if (!made.Usage.HasFlag(TextureUsage.RenderTarget))
@@ -97,7 +109,7 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
         var (mip, first, count) = ((uint)description.BaseMip, (uint)description.BaseLayer, (uint)layers);
         if (texture.Depth)
         {
-            return DepthTarget(texture, mip, first, count, Arrayed(description, layers));
+            return DepthTarget(texture, (mip, first, count), Arrayed(description, layers), readOnly);
         }
 
         var target = new RenderTargetViewDesc { Format = texture.Format };
@@ -117,10 +129,15 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
         return rtv;
     }
 
-    // A depth texture's target reads its R32_TYPELESS memory as D32_FLOAT.
-    private CpuDescriptorHandle DepthTarget(D3D12Texture texture, uint mip, uint first, uint count, bool arrayed)
+    // A depth texture's target reads its R32_TYPELESS memory as D32_FLOAT. A read-only one only tests.
+    private CpuDescriptorHandle DepthTarget(D3D12Texture texture, (uint Mip, uint First, uint Count) cover, bool arrayed, bool readOnly)
     {
-        var depth = new DepthStencilViewDesc { Format = Format.FormatD32Float };
+        var (mip, first, count) = cover;
+        var depth = new DepthStencilViewDesc
+        {
+            Format = Format.FormatD32Float,
+            Flags = readOnly ? DsvFlags.ReadOnlyDepth : DsvFlags.None,
+        };
         if (arrayed)
         {
             depth.ViewDimension = DsvDimension.Texture2Darray;

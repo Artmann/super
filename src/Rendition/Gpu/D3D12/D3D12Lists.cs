@@ -111,17 +111,19 @@ internal sealed unsafe class D3D12Lists : IDisposable
         return new Native(list, allocators);
     }
 
-    private static CommandList Begin(CommandList list, Native native, int allocator)
+    private CommandList Begin(CommandList list, Native native, int allocator)
     {
         Open(native, allocator);
         list.Reset();
         return list;
     }
 
-    private static void Open(Native native, int allocator)
+    // Opens the list on the allocator, with the heaps shaders see bound, as a list must before it sets a table.
+    private void Open(Native native, int allocator)
     {
         D3D12Errors.Check(native.Allocators[allocator].Reset(), "reset a command allocator");
         D3D12Errors.Check(native.List.Reset(native.Allocators[allocator], default(ComPtr<ID3D12PipelineState>)), "reset a command list");
+        _resources.Heaps.Bind(native.List);
         native.State.Forget();
     }
 }

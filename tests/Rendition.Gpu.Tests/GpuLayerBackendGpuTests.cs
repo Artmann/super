@@ -126,6 +126,29 @@ public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
         Assert.Equal(errors, device.Health.ValidationErrors);
     }
 
+    // The frame's lights and bones are storage buffers the CPU writes each frame, which Direct3D 12 can only keep in an
+    // upload heap that shaders don't write.
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public void A_storage_buffer_the_cpu_writes_hands_on_the_bytes_marked(GpuBackend backend)
+    {
+        using var opened = BackendDevice.Open(backend, gpu);
+        var device = opened.Device;
+        int errors = device.Health.ValidationErrors;
+        var buffer = device.CreateBuffer(new BufferDescription(64, BufferUsage.Storage | BufferUsage.CpuWrites | BufferUsage.CopySource));
+        var read = device.CreateBuffer(new BufferDescription(64, BufferUsage.CpuReads | BufferUsage.CopyDestination));
+        byte[] whole = [.. Enumerable.Range(0, 64).Select(i => (byte)(i * 3 + 1))];
+
+        whole.CopyTo(device.Mapped(buffer));
+        device.MarkWritten(buffer, 0, 64);
+        byte[] bytes = ReadBack(device, read, 64, list => list.Copy(buffer, 0, read, 0, 64));
+
+        Assert.Equal(whole, bytes);
+        device.Destroy(buffer);
+        device.Destroy(read);
+        Assert.Equal(errors, device.Health.ValidationErrors);
+    }
+
     [Theory]
     [MemberData(nameof(Backends))]
     public void A_render_pass_that_clears_fills_its_target_with_the_colour(GpuBackend backend)
@@ -204,7 +227,7 @@ public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
     private static byte[] Texels(int width, int height) => [.. Enumerable.Range(0, width * height * 4).Select(i => (byte)(i * 7 + 1))];
 
     // The rows of the box copy picks, RowPitch bytes apart, as a copy into a buffer lays them out.
-    private static byte[] ReadRows(GpuDevice device, in TextureCopy copy)
+    internal static byte[] ReadRows(GpuDevice device, in TextureCopy copy)
     {
         int size = RowPitch * copy.Height;
         var read = device.CreateBuffer(new BufferDescription(size, BufferUsage.CpuReads | BufferUsage.CopyDestination));

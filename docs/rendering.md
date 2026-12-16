@@ -298,7 +298,7 @@ The window needs no Vulkan to open, so it stays the same window whichever backen
 
 Not yet:
 
-- Drawing a frame with Direct3D 12: it starts, clears the window and checks the GPU meets its floor, but `d3d12` then stops with `Direct3D 12 can't make samplers yet.`, so `auto` has nothing to fall back to yet.
+- Drawing a frame with Direct3D 12: it starts, checks the GPU meets its floor and makes the renderer's pipelines, but `d3d12` then stops with `Direct3D 12 can't play BeginComputePass yet.`, so `auto` has nothing to fall back to yet.
 
 ### The debug view from a game
 

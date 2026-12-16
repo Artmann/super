@@ -238,11 +238,8 @@ internal sealed unsafe class VulkanBindGroups(
         var found = new (int Binding, ResourceKind Kind)[binds.Length];
         for (int i = 0; i < binds.Length; i++)
         {
-            string name = binds[i].Name;
-            var entry = entries.FirstOrDefault(entry => entry.Name == name);
-            found[i] = entry.Name is not null
-                ? (entry.Binding, entry.Kind)
-                : throw new ArgumentException($"The group layout has no entry named '{name}'.", nameof(binds));
+            var entry = GroupRules.EntryNamed(entries, binds[i].Name);
+            found[i] = (entry.Binding, entry.Kind);
         }
 
         return Fill((shared.Layout, shared.UpdateAfterBind), found, binds, "the group layout");
@@ -264,13 +261,13 @@ internal sealed unsafe class VulkanBindGroups(
             var type = Types[found[i].Kind];
             if (found[i].Kind is ResourceKind.UniformBuffer or ResourceKind.StorageBuffer)
             {
-                var buffer = resources.Buffers[BufferOf(binds[i], maker).Value];
+                var buffer = resources.Buffers[GroupRules.BufferOf(binds[i], maker).Value];
                 buffers[i] = new DescriptorBufferInfo(buffer.Buffer, 0, (ulong)buffer.Size);
                 writes[i] = Descriptors.BufferWrite(set, (uint)found[i].Binding, &buffers[i], type);
             }
             else
             {
-                var view = resources.Views[ViewOf(binds[i], maker).Value].ReadAs(binds[i].Read);
+                var view = resources.Views[GroupRules.ViewOf(binds[i], maker).Value].ReadAs(binds[i].Read);
                 var sampler = binds[i].Sampler.Value == 0 ? default : made.Samplers[binds[i].Sampler.Value];
                 images[i] = new DescriptorImageInfo(sampler, view.View, Described(view, found[i].Kind, moves));
                 writes[i] = Descriptors.ImageWrite(set, (uint)found[i].Binding, type, &images[i]);
@@ -309,33 +306,10 @@ internal sealed unsafe class VulkanBindGroups(
         _ => ImageLayout.ShaderReadOnlyOptimal,
     };
 
-    private static BufferId BufferOf(in Bind bind, string maker) => bind.BufferId.Value != 0
-        ? bind.BufferId
-        : throw new ArgumentException($"'{bind.Name}' in '{maker}' is a buffer; bind it with Bind.Buffer.");
-
-    private static ViewId ViewOf(in Bind bind, string maker) => bind.View.Value != 0
-        ? bind.View
-        : throw new ArgumentException($"'{bind.Name}' in '{maker}' is an image; bind it with Bind.Image or Bind.StorageImage.");
-
-    private static ShaderBinding Find(VulkanPipeline pipeline, string name, int group)
-    {
-        foreach (var shader in pipeline.Shaders)
-        {
-            if (!shader.Layout.TryFind(name, out var binding))
-            {
-                continue;
-            }
-
-            if (binding.Group != group)
-            {
-                throw new ArgumentException($"Shader '{pipeline.Name}' has '{name}' in group {binding.Group}, not group {group}.");
-            }
-
-            return binding;
-        }
-
-        throw new ArgumentException($"Shader '{pipeline.Name}' has no binding named '{name}'.");
-    }
+    private static ShaderBinding Find(VulkanPipeline pipeline, string name, int group) =>
+        GroupRules.TryFind(pipeline.Name, pipeline.Shaders.Select(shader => shader.Layout), name, group, out var binding)
+            ? binding
+            : throw new ArgumentException($"Shader '{pipeline.Name}' has no binding named '{name}'.");
 
     /// <summary>
     /// A set made outside the layer, for a layer pass to bind beside its own until every pass has moved. Adopting the
