@@ -60,7 +60,7 @@ internal sealed unsafe class SurfaceReadback(VulkanContext context) : IDisposabl
                 continue;
             }
 
-            capture.Complete(ToRgba(new ReadOnlySpan<byte>(buffer.Mapped, (int)buffer.Size), format), (int)extent.Width, (int)extent.Height);
+            capture.Complete(GpuFormats.ToRgba(new ReadOnlySpan<byte>(buffer.Mapped, (int)buffer.Size), format), (int)extent.Width, (int)extent.Height);
             buffer.Dispose();
             _copied.RemoveAt(i);
         }
@@ -74,25 +74,5 @@ internal sealed unsafe class SurfaceReadback(VulkanContext context) : IDisposabl
         }
 
         _copied.Clear();
-    }
-
-    /// <summary>
-    /// The picture as RGBA, opaque, from an image of <paramref name="format"/>: a BGRA one has its red and blue swapped.
-    /// </summary>
-    public static byte[] ToRgba(ReadOnlySpan<byte> image, GpuFormat format)
-    {
-        var pixels = image.ToArray();
-        bool bgra = format is GpuFormat.Bgra8UnormSrgb or GpuFormat.Bgra8Unorm;
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            if (bgra)
-            {
-                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-            }
-
-            pixels[i + 3] = 255;
-        }
-
-        return pixels;
     }
 }
