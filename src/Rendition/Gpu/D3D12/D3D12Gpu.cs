@@ -9,8 +9,8 @@ internal readonly record struct D3D12Native(
     ComPtr<ID3D12Device> Device, D3D12Queue Queue, IdTable<D3D12View> Views, D3D12Shaders Shaders, D3D12Resources Resources);
 
 /// <summary>
-/// The GPU layer on Direct3D 12. So far it makes buffers, textures, views, samplers and query sets, writes and reads
-/// them, and plays copies and render passes that clear; pipelines and bind groups throw
+/// The GPU layer on Direct3D 12. It makes buffers, textures, views, samplers, query sets, group layouts, pipelines and
+/// bind groups, and plays copies, render passes and draws; compute and indirect draws throw
 /// <see cref="NotSupportedException"/> until the backend grows them. See "Direct3D 12" in docs/design/gpu-layer.md.
 /// </summary>
 internal sealed class D3D12Gpu : GpuDevice
@@ -22,12 +22,11 @@ internal sealed class D3D12Gpu : GpuDevice
         Abilities = abilities;
         Health = health;
         _api = api;
-        var views = new IdTable<D3D12View>();
         var fence = new D3D12Fence(device);
         // With validation on, the CPU writes copies of mapped buffers and only marked bytes reach the GPU, as on the web.
-        var resources = new D3D12Resources(device, fence, views, copied: health.Validating);
-        Native = new D3D12Native(device, new D3D12Queue(device, fence, resources, FrameRing.Count), views,
-            new D3D12Shaders(D3D12Shaders.GameFolder), resources);
+        var shaders = new D3D12Shaders(D3D12Shaders.GameFolder);
+        var resources = new D3D12Resources(api, device, fence, shaders, copied: health.Validating);
+        Native = new D3D12Native(device, new D3D12Queue(device, fence, resources, FrameRing.Count), resources.ViewTable, shaders, resources);
         Queue = Native.Queue;
     }
 
@@ -61,17 +60,18 @@ internal sealed class D3D12Gpu : GpuDevice
 
     public override ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null) => Native.Shaders.Create(code, stage, name);
 
-    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => throw D3D12Errors.Unsupported("make pipelines");
+    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => Native.Resources.Pipelines.CreateRender(description);
 
-    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => throw D3D12Errors.Unsupported("make pipelines");
+    public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => Native.Resources.Pipelines.CreateCompute(description);
 
-    public override BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds) => throw D3D12Errors.Unsupported("make bind groups");
+    public override BindGroupId CreateBindGroup(PipelineId pipeline, int group, ReadOnlySpan<Bind> binds) =>
+        Native.Resources.Groups.Create(Native.Resources.Pipelines.Table[pipeline.Value], group, binds);
 
-    public override GroupLayoutId CreateGroupLayout(ReadOnlySpan<GroupEntry> entries) => throw D3D12Errors.Unsupported("make group layouts");
+    public override GroupLayoutId CreateGroupLayout(ReadOnlySpan<GroupEntry> entries) => Native.Resources.GroupLayouts.Create(entries);
 
-    public override BindGroupId CreateBindGroup(GroupLayoutId layout, ReadOnlySpan<Bind> binds) => throw D3D12Errors.Unsupported("make bind groups");
+    public override BindGroupId CreateBindGroup(GroupLayoutId layout, ReadOnlySpan<Bind> binds) => Native.Resources.Groups.Create(layout, binds);
 
-    public override void Destroy(GroupLayoutId layout) => throw D3D12Errors.Unsupported("destroy group layouts");
+    public override void Destroy(GroupLayoutId layout) => Native.Resources.GroupLayouts.Destroy(layout);
 
     public override QuerySetId CreateQuerySet(int count) => Native.Resources.Queries.Create(count);
 
@@ -79,9 +79,9 @@ internal sealed class D3D12Gpu : GpuDevice
 
     public override void Destroy(QuerySetId set) => Native.Resources.Queries.Destroy(set);
 
-    public override void Destroy(PipelineId pipeline) => throw D3D12Errors.Unsupported("destroy pipelines");
+    public override void Destroy(PipelineId pipeline) => Native.Resources.Pipelines.Destroy(pipeline);
 
-    public override void Destroy(BindGroupId bindGroup) => throw D3D12Errors.Unsupported("destroy bind groups");
+    public override void Destroy(BindGroupId bindGroup) => Native.Resources.Groups.Destroy(bindGroup);
 
     public override void Dispose()
     {

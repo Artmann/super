@@ -47,7 +47,10 @@
     come with the Vulkan SDK, as glslc does. It runs on every Windows build, a game's included, and elsewhere with
     SuperD3D12Shaders=true; a shader that stops converting fails the build. dxc's warnings are off, since they are about
     HLSL spirv-cross wrote, and the GLSL already builds with -Werror. Shaders that never run on Direct3D 12 are listed
-    as VulkanOnlyShader. See "Direct3D 12" in docs/design/gpu-layer.md.
+    as VulkanOnlyShader. This pass leaves out glslc's -O, which drops inputs a shader declares but never reads: Direct3D
+    12 links a pixel shader's inputs to the vertex shader's outputs by register, so a fragment shader declares every
+    output of its vertex shader up to the last one it reads, and they have to survive. dxc optimizes the code anyway.
+    See "Direct3D 12" in docs/design/gpu-layer.md.
   -->
   <PropertyGroup>
     <SuperD3D12Shaders Condition="'$(SuperD3D12Shaders)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">true</SuperD3D12Shaders>
@@ -58,7 +61,7 @@
     <Dxc Condition="'$(Dxc)' == '' And '$(VULKAN_SDK)' != '' And $([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)\Bin\dxc.exe</Dxc>
     <Dxc Condition="'$(Dxc)' == '' And '$(VULKAN_SDK)' != '' And !$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/dxc</Dxc>
     <Dxc Condition="'$(Dxc)' == ''">dxc</Dxc>
-    <GlslcD3D12Flags>$(GlslcFlags) -DSUPER_D3D12</GlslcD3D12Flags>
+    <GlslcD3D12Flags>$(GlslcFlags.Replace(' -O ', ' ')) -DSUPER_D3D12</GlslcD3D12Flags>
     <D3D12ShaderOutputDir>$(ShaderOutputDir)d3d12\</D3D12ShaderOutputDir>
   </PropertyGroup>
 
@@ -513,9 +516,9 @@
       <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).channels.vert" Defines="-DSURFACE_CHANNELS" />
       <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).shadow.vert" Defines="-DSURFACE_SHADOW" />
       <D3D12Shader Include="@(SurfaceMirror)" BuildName="%(Filename).mirror.frag" Defines="-DSURFACE_MIRROR" />
-      <D3D12Shader Condition="'%(Extension)' == '.vert'" Profile="vs_6_0" Flip="--flip-vert-y" />
-      <D3D12Shader Condition="'%(Extension)' == '.frag'" Profile="ps_6_0" Flip="" />
-      <D3D12Shader Condition="'%(Extension)' == '.comp'" Profile="cs_6_0" Flip="" />
+      <D3D12Shader Condition="'%(Extension)' == '.vert'" Profile="vs_6_0" CrossFlags="--flip-vert-y --hlsl-support-nonzero-basevertex-baseinstance --hlsl-basevertex-baseinstance-binding 1 15" />
+      <D3D12Shader Condition="'%(Extension)' == '.frag'" Profile="ps_6_0" CrossFlags="" />
+      <D3D12Shader Condition="'%(Extension)' == '.comp'" Profile="cs_6_0" CrossFlags="" />
     </ItemGroup>
   </Target>
 
@@ -528,7 +531,7 @@
     <RequireShaderTools Tools="$(Glslc);$(SpirvCross);$(Dxc)" />
     <MakeDir Directories="$(D3D12ShaderOutputDir)" />
     <ItemGroup>
-      <_D3D12ShaderCommand Include="@(D3D12Shader->'%(FullPath)-%(BuildName)')" Command="&quot;$(Glslc)&quot; $(GlslcD3D12Flags) %(Defines) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; &amp;&amp; &quot;$(SpirvCross)&quot; --hlsl --shader-model 60 %(Flip) &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; --output &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; &amp;&amp; &quot;$(Dxc)&quot; -nologo -no-warnings -T %(Profile) -E main &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; -Fo &quot;$(ShaderOutputDir)%(BuildName).dxil&quot;" />
+      <_D3D12ShaderCommand Include="@(D3D12Shader->'%(FullPath)-%(BuildName)')" Command="&quot;$(Glslc)&quot; $(GlslcD3D12Flags) %(Defines) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; &amp;&amp; &quot;$(SpirvCross)&quot; --hlsl --shader-model 60 %(CrossFlags) &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; --output &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; &amp;&amp; &quot;$(Dxc)&quot; -nologo -no-warnings -T %(Profile) -E main &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; -Fo &quot;$(ShaderOutputDir)%(BuildName).dxil&quot;" />
     </ItemGroup>
     <RunShaderCommands Commands="@(_D3D12ShaderCommand)" />
   </Target>

@@ -17,8 +17,14 @@ internal sealed unsafe class D3D12ListState
     /// <summary>The timestamps the list wrote, which its submit tags with its fence value.</summary>
     public List<(int Set, int Index)> Stamps { get; } = [];
 
-    /// <summary>The views of textures the render pass being played draws to, which go back where they rest when it ends.</summary>
-    public List<D3D12View> Drawn { get; } = [];
+    /// <summary>
+    /// The views of textures the render pass being played draws to, and the state each was moved to, which they go back
+    /// where they rest from when it ends.
+    /// </summary>
+    public List<(D3D12View View, ResourceStates State)> Drawn { get; } = [];
+
+    /// <summary>The pipeline, groups, constants and vertex buffers set for the draws to come.</summary>
+    public D3D12DrawState Draw { get; } = new();
 
     /// <summary>Moves buffer <paramref name="id"/> to <paramref name="state"/> for the next command.</summary>
     public void Use(ComPtr<ID3D12GraphicsCommandList> native, int id, D3D12Buffer buffer, ResourceStates state)
@@ -65,6 +71,7 @@ internal sealed unsafe class D3D12ListState
         _buffers.Clear();
         Drawn.Clear();
         Stamps.Clear();
+        Draw.Clear();
     }
 
     /// <summary>A transition barrier of <paramref name="subresource"/> of <paramref name="resource"/>, or of all of it for <see cref="uint.MaxValue"/>.</summary>

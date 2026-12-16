@@ -59,14 +59,15 @@ A capture copies the image into a readback buffer, whose rows are padded to 256 
 `D3D12Queue` is one direct queue with one fence that counts up with each submit.
 Each frame slot keeps the fence value its last frame signalled, so `WaitFrame` waits for exactly that frame, and records into its own command allocator, which `D3D12Lists` holds with the lists.
 `D3D12Player` plays a `CommandList`'s words into the native list.
-So far it plays render passes that clear colour targets, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps.
-Draws, dispatches, pipelines and bind groups throw `NotSupportedException` such as `Direct3D 12 can't make pipelines yet.`, so `--gpu d3d12` stops there once `SceneStores` makes its first pipeline.
+It plays render passes, pipelines, bind groups, constants, vertex and index buffers, viewports, scissors, draws and indexed draws, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps; `D3D12Draws` holds the drawing half.
+Indirect draws and compute passes throw `NotSupportedException`, `Direct3D 12 can't play BeginComputePass yet.`, so `--gpu d3d12` stops there once the renderer makes its cloud noise at start-up.
 
 ### Resources and states
 
 `D3D12Resources` holds what the device makes: buffers, textures, views, samplers and query sets, each in its own `IdTable`.
 Every resource is a committed resource, one heap each.
 A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
+An upload heap can't hold a buffer shaders write, so a storage buffer the CPU writes, such as the frame's lights, is only ever read, and its bind groups get no written view of it.
 A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
 `BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
 
@@ -91,14 +92,53 @@ The debug layer stays on for the rest of the process once it's on, and a Vulkan 
 
 Not yet:
 
-- Pipelines and bind groups, and so draws and dispatches.
-- Shaders made from SPIR-V code. `CreateShader(byte[] ...)` takes DXIL, named after a shader in the shaders folder, but materials, `Super`'s cooked shaders and the sample pass SPIR-V.
+- Indirect draws, compute passes and dispatches.
+- Shaders made from SPIR-V the build didn't also compile to DXIL, such as a game's material graphs made at run time.
 - Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
 - The material table's samplers, which are still one sampler per texture in space 16.
-- Depth targets in render passes.
+- Filling the texture table and the material's texture arrays, so materials and particles read zeros from them.
+- Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
+- Moving a storage image a draw writes to unordered access; draws move only buffers.
+- Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
 - Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
-- Checking that uniform offsets are multiples of 256, which waits for bind groups.
+- Checking that uniform offsets are multiples of 256.
 - Falling back to Vulkan after the debug layer is on, since the Vulkan swapchain can then lose its device.
+
+### Drawing
+
+`D3D12Heaps` keeps the two descriptor heaps shaders see: one of 65,536 buffer and image views and one of 2,048 samplers, which `D3D12SamplerHeap` holds.
+`D3D12Slots` writes views into the slots of the first.
+Every command list binds both as it opens, and they're never changed.
+A run allocator hands out runs of slots, first fit, and joins a run given back to the free ones beside it.
+
+A group layout, `D3D12GroupLayout`, places each binding in two runs: buffer and image views, and samplers.
+A storage buffer or image has its views twice, read and written, so one bind group fits both a pipeline that reads it and one that writes it.
+A bind group is one run in each heap, written when it's made, from the views `D3D12Views` made in its CPU-only heaps.
+A binding nothing is bound to gets a null view of its kind, and an empty sampler slot the nearest, clamped sampler.
+Bind groups that hold the same samplers share one run of them, as the sampler heap is small.
+`GroupRules` checks bind groups and lent layouts with the same messages on Vulkan and Direct3D 12.
+
+Each pipeline makes its own root signature from what its shaders declare, `D3D12Signature`:
+
+- Each group is two descriptor tables, its views and its samplers, left out when it has none.
+  A storage binding's range points at its written half when one of the shaders writes it.
+- Each array without a size the shaders read, such as the texture table, the material's texture arrays or the particles' textures, is a table of its own.
+  The layout files give these arrays no count, so they're found in the DXIL's pipeline state validation part, `PSV0`, as resources whose upper bound is unbounded.
+- The constants are root constants at `register(b0, space15)`.
+- A vertex shader's first vertex and instance are two root constants at `register(b1, space15)`, which spirv-cross adds to `SV_VertexID` and `SV_InstanceID`, since Direct3D 12 starts both at zero where Vulkan starts them at the draw's first.
+- A root signature is at most 64 words, a table costing one and a constant one, and a pipeline over that throws.
+
+`PSV0` also says which bindings a shader writes, which picks the written half of a storage binding and moves its buffer to unordered access at the draw.
+A pipeline's groups come from the shaders' layout files, or from the layouts it's lent, checked as on Vulkan.
+
+`SetPipeline` and `SetBindGroup` only note what's asked, and the tables, constants and vertex buffers are set at the next draw, so groups can be set before or after the pipeline.
+At that draw each bound group's buffers move to the state its shaders use them in: unordered access where one writes them, and the read states otherwise.
+An array without a size reads a run that holds nothing yet, so shaders that declare one read zeros until the material table fills it.
+
+A render pass moves its colour targets to render target and its depth to depth write, and `EndPass` moves them back to their resting state.
+Read-only depth must load, as on Vulkan, and is drawn through a read-only depth view while it stays in its resting depth-read state, so the pass can sample it too.
+A pass sets a viewport and scissor that cover its first target, and `SetViewport` and `SetScissor` change them within the pass.
+Frames need nothing of their own: the queue keeps a fence value for each slot, and `D3D12Lists` a command allocator for each.
 
 ### Shaders for Direct3D 12
 
@@ -116,6 +156,12 @@ Three things move under `SUPER_D3D12`:
 - The texture table, `textures[]`, is in space 16, and the material's texture arrays, `textureArrays[]`, in space 17, through `texture_table.glsl`.
   An unbounded array in Direct3D 12 covers every register after its own, so it can't share a space with the group's other bindings.
 - Vertex shaders are built with `--flip-vert-y`, since Direct3D's clip space has y pointing up.
+- Vertex shaders read the draw's first vertex and instance from `register(b1, space15)`, through spirv-cross's `--hlsl-support-nonzero-basevertex-baseinstance`.
+
+Direct3D 12 links a pixel shader's inputs to the vertex shader's outputs by register, and packs both in the order they're declared, so a fragment shader that leaves out an output its vertex shader writes ahead of the ones it reads reads the wrong registers, and the pipeline fails.
+So a fragment shader declares every output of its vertex shader up to the last one it reads, the unread ones under `SUPER_D3D12`, as `transparent.frag` does for `gbuffer.vert`'s, and as `ao.frag`, `ao_blur.frag`, `ao_temporal.frag` and `reflections.frag` do for `fullscreen.vert`'s uv.
+The Direct3D 12 pass builds without glslc's `-O`, which drops inputs that are declared and never read; dxc optimizes the code anyway.
+A surface shader includes `surface.glsl`, which declares all of them.
 
 The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`.
 The Vulkan SDK's dxc signs what it compiles with its own validator, so the shaders load outside Windows' developer mode without `dxil.dll`.
@@ -123,7 +169,8 @@ The Vulkan SDK's dxc signs what it compiles with its own validator, so the shade
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
 A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
 `CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
-SPIR-V throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run; give it the shader's DXIL.`, and so does code without a name or a layout.
+Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
+SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
 Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
 
 ## GPU priority

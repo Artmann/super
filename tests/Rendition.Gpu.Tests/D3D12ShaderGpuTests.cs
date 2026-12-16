@@ -59,8 +59,10 @@ public sealed class D3D12ShaderGpuTests : IDisposable
         byte[] spirv = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.spv"));
         byte[] dxil = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.dxil"));
 
-        var fromSpirv = Assert.Throws<NotSupportedException>(() => shaders.Create(spirv, ShaderStages.Fragment, "tonemap.frag"));
-        Assert.Equal("'tonemap.frag' is SPIR-V, which Direct3D 12 can't run; give it the shader's DXIL.", fromSpirv.Message);
+        var fromSpirv = Assert.Throws<NotSupportedException>(() => shaders.Create(spirv, ShaderStages.Fragment, null));
+        Assert.Equal(
+            "'Shader code' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.",
+            fromSpirv.Message);
         var garbage = Assert.Throws<ArgumentException>(() => shaders.Create(new byte[64], ShaderStages.Fragment, null));
         Assert.StartsWith("'Shader code' is not compiled DXIL code.", garbage.Message);
         var unnamed = Assert.Throws<NotSupportedException>(() => shaders.Create(dxil, ShaderStages.Fragment, null));
@@ -68,6 +70,47 @@ public sealed class D3D12ShaderGpuTests : IDisposable
             unnamed.Message);
         var compute = Assert.Throws<ArgumentException>(() => shaders.Create(dxil, ShaderStages.Compute, "tonemap.frag"));
         Assert.StartsWith("'tonemap.frag' is a Compute shader, and only vertex and fragment shaders can be made from code.", compute.Message);
+    }
+
+    [WindowsFact]
+    public void Spirv_with_a_name_stands_for_the_dxil_built_beside_it()
+    {
+        var shaders = new D3D12Shaders(D3D12Shaders.GameFolder);
+        byte[] spirv = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.spv"));
+        byte[] dxil = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.dxil"));
+
+        var made = shaders[shaders.Create(spirv, ShaderStages.Fragment, "tonemap.frag")];
+
+        Assert.Equal(dxil, made.Code);
+        Assert.Equal("tonemap.frag", made.Name);
+    }
+
+    [WindowsFact]
+    public void Spirv_whose_dxil_is_missing_explains_itself()
+    {
+        Directory.CreateDirectory(_folder);
+        File.Copy(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.layout.spv"), Path.Combine(_folder, "tonemap.frag.layout.spv"));
+        var shaders = new D3D12Shaders(_folder);
+        byte[] spirv = File.ReadAllBytes(Path.Combine(D3D12Shaders.GameFolder, "tonemap.frag.spv"));
+
+        var error = Assert.Throws<NotSupportedException>(() => shaders.Create(spirv, ShaderStages.Fragment, "tonemap.frag"));
+
+        Assert.Equal(
+            "'tonemap.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.",
+            error.Message);
+    }
+
+    [WindowsFact]
+    public void The_resources_a_shader_uses_are_read_from_its_dxil()
+    {
+        var shaders = new D3D12Shaders(D3D12Shaders.GameFolder);
+
+        var fill = shaders[shaders.Create("test_fill.comp")];
+
+        // test_fill.comp writes its storage image, at binding 0 of group 0, through an unordered access view.
+        Assert.True(fill.Writes(0, 0));
+        Assert.False(fill.Writes(0, 1));
+        Assert.False(fill.Writes(1, 0));
     }
 
     [WindowsFact]

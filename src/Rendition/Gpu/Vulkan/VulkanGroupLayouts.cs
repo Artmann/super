@@ -65,44 +65,13 @@ internal sealed unsafe class VulkanGroupLayouts(VulkanContext context) : IDispos
     /// <summary>
     /// <paramref name="layout"/>'s set layout, for group <paramref name="group"/> of a pipeline running
     /// <paramref name="shaders"/>, once every binding they declare in that group is in it, of the same kind and at least
-    /// as many. Otherwise it throws, naming the shader, the binding and the group. Which stages see an entry isn't
-    /// checked: a shader declares every binding its includes do, used or not, and Vulkan's validation already reports
-    /// one it uses from a stage that can't see it.
+    /// as many; see <see cref="GroupRules.CheckLent"/>.
     /// </summary>
     public DescriptorSetLayout Lend(GroupLayoutId layout, VulkanShader[] shaders, int group)
     {
         var made = this[layout];
-        foreach (var shader in made.Entries is null ? [] : shaders)
-        {
-            foreach (var (name, binding) in shader.Layout.Bindings.Where(named => named.Binding.Group == group))
-            {
-                var entry = made.Entries!.FirstOrDefault(entry => entry.Binding == binding.Binding);
-                string? lack = Lack(entry, binding);
-                if (lack is not null)
-                {
-                    throw new ArgumentException(
-                        $"Shader '{shader.Name}' needs '{name}' at binding {binding.Binding} of group {group}, which the group layout {lack}.");
-                }
-            }
-        }
-
+        GroupRules.CheckLent(made.Entries, shaders.Select(shader => (shader.Name, shader.Layout)), group);
         return made.Layout;
-    }
-
-    // What the entry lacks for the binding, or null when it has all of it. A missing entry has no name.
-    private static string? Lack(GroupEntry entry, ShaderBinding binding)
-    {
-        if (entry.Name is null)
-        {
-            return "lacks";
-        }
-
-        if (entry.Kind != binding.Kind)
-        {
-            return $"holds as {entry.Kind}, not {binding.Kind}";
-        }
-
-        return entry.Count < binding.Count ? $"holds {entry.Count} of, not {binding.Count}" : null;
     }
 
     public static ShaderStageFlags StagesOf(ShaderStages stages)
