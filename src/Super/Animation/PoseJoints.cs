@@ -4,7 +4,7 @@ using Rendition;
 namespace Super;
 
 /// <summary>
-/// The joints a game sets, turns and reaches itself, over whatever a pose's layers give: a
+/// The joints a game sets, turns, looks with and reaches itself, over whatever a pose's layers give: a
 /// knee bent to the ground, a spine leaned by a blow, a hand brought onto what it strikes.
 /// Each stays until it's changed or <see cref="Clear"/> hands the joints back to the layers,
 /// and none is moved ahead between ticks, so change them in Draw from values blended with
@@ -14,6 +14,7 @@ public sealed class PoseJoints
 {
     private readonly Skeleton _skeleton;
     private readonly List<PoseReach> _reaches = [];
+    private readonly List<PoseLook> _looks = [];
     private JointPose[]? _set;
     private bool[]? _isSet;
     private Quaternion[]? _turns;
@@ -28,7 +29,7 @@ public sealed class PoseJoints
     /// <summary>Whether any joint is set by <see cref="Set(int, in JointPose)"/>.</summary>
     public bool AnySet { get; private set; }
 
-    /// <summary>Changes whenever a joint is set, turned or reached, so whoever works the joints out knows to again.</summary>
+    /// <summary>Changes whenever a joint is set, turned, looked with or reached, so whoever works the joints out knows to again.</summary>
     internal int Version { get; private set; }
 
     /// <summary>
@@ -96,7 +97,7 @@ public sealed class PoseJoints
         return index;
     }
 
-    /// <summary>Hands every joint the game set, turned or reached back to the layers.</summary>
+    /// <summary>Hands every joint the game set, turned, looked with or reached back to the layers.</summary>
     public void Clear()
     {
         if (_isSet is not null)
@@ -112,6 +113,30 @@ public sealed class PoseJoints
         AnySet = false;
         _hasTurns = false;
         _reaches.Clear();
+        _looks.Clear();
+        Version++;
+    }
+
+    /// <summary>
+    /// Turns a chain to look at a target in the model's space, taking away any look the chain had. A weight of 0
+    /// leaves it with none. The pose checks the chain and the numbers.
+    /// </summary>
+    internal void Look(GazeJoints look, Vector3 target, float weight, float maxAngle)
+    {
+        // A loop, not RemoveAll, since a look is set every frame and its lambda would allocate.
+        for (int i = _looks.Count - 1; i >= 0; i--)
+        {
+            if (_looks[i].Chain == look)
+            {
+                _looks.RemoveAt(i);
+            }
+        }
+
+        if (weight > 0f)
+        {
+            _looks.Add(new PoseLook(look, target, weight, maxAngle));
+        }
+
         Version++;
     }
 
@@ -130,7 +155,7 @@ public sealed class PoseJoints
         Version++;
     }
 
-    /// <summary>Puts the set joints over the layers' pose, then the turns on, then the limbs' reaches.</summary>
+    /// <summary>Puts the set joints over the layers' pose, then the turns on, then the looks, then the limbs' reaches.</summary>
     internal void Apply(Span<JointPose> pose)
     {
         if (AnySet)
@@ -144,14 +169,14 @@ public sealed class PoseJoints
             }
         }
 
-        if (_hasTurns || _reaches.Count > 0)
+        if (_hasTurns || _looks.Count > 0 || _reaches.Count > 0)
         {
             Solve(pose);
         }
     }
 
     /// <summary>
-    /// Puts the turns and reaches on. The work is in the skeleton's own space, before the root
+    /// Puts the turns, looks and reaches on. The work is in the skeleton's own space, before the root
     /// transform, with each joint's place and rotation in it kept beside the local poses.
     /// </summary>
     private void Solve(Span<JointPose> pose)
@@ -174,6 +199,11 @@ public sealed class PoseJoints
             space.Place(i);
         }
 
+        foreach (var look in _looks)
+        {
+            space.Look(look.Chain, Vector3.Transform(look.Target, fromModel), look.Weight, look.MaxAngle);
+        }
+
         foreach (var reach in _reaches)
         {
             space.Reach(reach.Bones, reach.Point, reach.Weight, Vector3.Transform(reach.Target, fromModel));
@@ -181,4 +211,6 @@ public sealed class PoseJoints
     }
 
     private readonly record struct PoseReach(LimbJoints Bones, Vector3 Target, float Weight, Vector3 Point);
+
+    private readonly record struct PoseLook(GazeJoints Chain, Vector3 Target, float Weight, float MaxAngle);
 }

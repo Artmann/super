@@ -55,6 +55,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
 
     private readonly Meadow _meadow = new(world, content);
     private Animator _animator = null!;
+    private Butterfly _butterfly = null!;
     private float _angle;
     private Entity _fox;
     private Entity _camera;
@@ -100,6 +101,8 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
 
         // A stick across the jaws, on the mouth socket the fox's sidecar sets, so it follows the head as the fox trots.
         world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, new Vector3(0.03f, 0.03f, 0.45f)), new Model(ModelRef.Cube, new Vector3(0.3f, 0.19f, 0.1f)), new Parent(_fox, "mouth"));
+        _butterfly = new Butterfly(world, rig);
+        _butterfly.Fly(_animator, FoxTransform(_angle), 0f);
         _camera = world.Spawn(Camera(_angle));
         Planted = _meadow.Plant();
     }
@@ -117,6 +120,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         _angle += Speed / PathRadius * dt;
         world.Get<Transform>(_fox) = Transform.From(FoxTransform(_angle));
         world.Get<Camera>(_camera) = Camera(_angle);
+        _butterfly.Fly(_animator, FoxTransform(_angle), dt);
 
         _animator.Set(Speed < StopSpeed ? FoxState.Idle : FoxState.Moving);
         _animator.Parameter = Speed;

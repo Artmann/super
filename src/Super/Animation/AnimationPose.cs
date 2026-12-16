@@ -38,7 +38,7 @@ public sealed class AnimationPose
     public ReadOnlySpan<PoseLayer> Layers => _layers.AsSpan(0, LayerCount);
 
     /// <summary>
-    /// The joints the game sets, turns and reaches over the layers. They stay until
+    /// The joints the game sets, turns, looks with and reaches over the layers. They stay until
     /// <see cref="PoseJoints.Clear"/>; taking the layers away leaves them.
     /// </summary>
     public PoseJoints Joints { get; }
@@ -92,6 +92,40 @@ public sealed class AnimationPose
         }
 
         Joints.Reach(limb.Joints, goal, weight, point);
+    }
+
+    /// <summary>
+    /// Turns a chain of joints, such as the chest, neck and head, named by a <see cref="Gaze"/> for this pose's
+    /// rig, so its last joint looks at a target in the model's space. The turn is shared evenly along the chain, and
+    /// goes no further than <paramref name="maxAngle"/>, in
+    /// radians, from where the layers had the last joint looking. The weight mixes from the layers' pose, at 0, to
+    /// the whole turn, at 1; a weight of 0 takes the look away. It comes after set joints and turns and before
+    /// reaches, so a hand still reaches its goal from a turned chest. It stays until it's looked again or the joints
+    /// are cleared, and isn't moved ahead between ticks, so move the target smoothly, as a head would.
+    /// </summary>
+    public void Look(Gaze gaze, Vector3 target, float weight = 1f, float maxAngle = MathF.PI)
+    {
+        if (gaze.Rig != Rig)
+        {
+            throw new ArgumentException("The gaze is for another rig.", nameof(gaze));
+        }
+
+        if (!float.IsFinite(target.X + target.Y + target.Z))
+        {
+            throw new ArgumentException($"A look needs a target that is a number, not {target}.", nameof(target));
+        }
+
+        if (!(weight >= 0f && weight <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(weight), weight, "A look's weight runs from 0 to 1.");
+        }
+
+        if (!(maxAngle >= 0f && maxAngle <= MathF.PI))
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxAngle), maxAngle, "A look's largest turn runs from 0 to pi radians.");
+        }
+
+        Joints.Look(gaze.Joints, target, weight, maxAngle);
     }
 
     /// <summary>Adds a layer. Layers with no amount are left out, since they'd change nothing.</summary>
@@ -155,7 +189,7 @@ public sealed class AnimationPose
 
     /// <summary>
     /// Evaluates, with physics' joints <paramref name="physical"/> of the way from the tick before to the last: 1 for
-    /// the pose as of the last tick, or null for what the layers, set joints, turns and reaches give without physics,
+    /// the pose as of the last tick, or null for what the layers, set joints, turns, looks and reaches give without physics,
     /// which a ragdoll's muscles aim for.
     /// </summary>
     internal void Evaluate(float ahead, Span<JointPose> pose, Span<JointPose> scratch, float? physical)

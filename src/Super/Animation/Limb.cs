@@ -53,18 +53,27 @@ public sealed class Limb
         return new Limb(rig, new LimbJoints(u, l, e, t));
     }
 
-    /// <summary>Throws unless <paramref name="joint"/> is somewhere under <paramref name="above"/>.</summary>
-    private static void CheckUnder(int[] parents, int joint, int above, string name, string aboveName)
+    /// <summary>Whether <paramref name="joint"/> is somewhere under <paramref name="above"/>.</summary>
+    internal static bool IsUnder(int[] parents, int joint, int above)
     {
         for (int i = parents[joint]; i >= 0; i = parents[i])
         {
             if (i == above)
             {
-                return;
+                return true;
             }
         }
 
-        throw new ArgumentException($"A limb's joints must each be under the one before, but {name} isn't under {aboveName}.");
+        return false;
+    }
+
+    /// <summary>Throws unless <paramref name="joint"/> is somewhere under <paramref name="above"/>.</summary>
+    private static void CheckUnder(int[] parents, int joint, int above, string name, string aboveName)
+    {
+        if (!IsUnder(parents, joint, above))
+        {
+            throw new ArgumentException($"A limb's joints must each be under the one before, but {name} isn't under {aboveName}.");
+        }
     }
 }
 
