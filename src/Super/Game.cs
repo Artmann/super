@@ -148,6 +148,7 @@ public static class Game
             ParentWindow = (nint)arguments.ParentWindow,
             NoRayTracing = arguments.NoTrace,
             GpuPriority = options.GpuPriority,
+            Gpu = arguments.Gpu,
             PipelineCacheFile = PipelineCacheFile(gameId, arguments.UserDataFolder, hidden, BakeCache.ThisPlatform, Environment.GetEnvironmentVariable),
         };
         return new GameWindow(setup, graphics);
@@ -377,11 +378,12 @@ public static class Game
     {
         if (arguments.GraphicsProfile is { } name && GameArguments.GraphicsFor(name, gpu) is { } profile)
         {
-            // Vsync and the frame limits are the game's choice, not a quality, so only a profile file that names them changes them.
+            // Vsync, the frame limits and the backend are the game's choice, not a quality, so only a profile file that
+            // names them changes them.
             var before = new GraphicsScreen();
             before.CopyFrom(graphics.Screen);
             graphics.Apply(profile);
-            graphics.Screen.KeepPacing(before, GraphicsProfile.ScreenSettingsIn(name));
+            graphics.Screen.KeepGameChoices(before, GraphicsProfile.ScreenSettingsIn(name));
         }
 
         if (arguments.Vsync)

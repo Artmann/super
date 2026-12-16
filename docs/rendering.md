@@ -86,6 +86,7 @@ A value out of range is refused with an exception.
 | `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, or `Upscaler.Fsr`. See [upscaling](#upscaling). `--upscaler` sets it too |
 | `Screen.AntiAliasing` | Off, edges show their pixels and moving things stay sharp. Changing it waits for the GPU once, so do it from a menu, not every frame |
 | `Screen.UploadBudget` | Milliseconds a frame for sending models and textures to the GPU as they [stream in](states.md#loading-screens), from 0.25 to 33. 2 is the default. More loads faster but makes those frames slower |
+| `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
 | `Shadowing.SunShadows` | No sun shadows, often the biggest saving. Ambient occlusion still darkens nooks |
 | `Shadowing.ShadowResolution` | How many texels across each sun shadow map is: 1024, 2048 (the default) or 4096. Each step up sharpens shadows for 4× the memory |
 | `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
@@ -220,6 +221,7 @@ The others change:
 ![The Courtyard's barrel, window and puddle at High, Medium and Low, with the GPU time of each](media/graphics-quality.webp)
 
 Presets keep vsync off and no frame limit, since those are the player's choice rather than a quality.
+They keep `Screen.Backend` at `Auto` for the same reason, so a menu that applies a preset should set the player's backend again afterwards.
 `graphics.Apply(profile)` switches a running game to another set of settings.
 It copies every setting but `DebugView`, and the next frame follows.
 An options menu can do this:
@@ -269,7 +271,29 @@ This is `Low` with reflections back on and three cascades:
 An unknown name, a setting outside its group (such as `{ "Bloom": false }`), or a value a setting refuses stops the load with an `InvalidDataException` naming the file.
 
 `--graphics` picks a preset or profile from the [command line](command-line.md): `low`, `medium`, `high`, `ultra`, `fastest`, `auto` for the recommended quality, or a path ending in `.json`.
-It keeps the game's own `Vsync`, `MaxFramesPerSecond` and `UnfocusedMaxFramesPerSecond`, unless a profile file names them in `"Screen"`.
+It keeps the game's own `Vsync`, `MaxFramesPerSecond`, `UnfocusedMaxFramesPerSecond` and `Backend`, unless a profile file names them in `"Screen"`.
+
+### Choosing the GPU backend
+
+On the desktop the renderer draws with Vulkan or, on Windows, Direct3D 12.
+`Graphics.Screen.Backend` picks which, and is a player's choice that a graphics settings screen can offer:
+
+- `GpuBackend.Auto`, the default, starts on Vulkan.
+- `GpuBackend.Vulkan` uses only Vulkan.
+- `GpuBackend.Direct3D12` uses only Direct3D 12.
+
+A profile writes it as `"auto"`, `"vulkan"` or `"d3d12"`, such as `"Screen": { "Backend": "d3d12" }`.
+Any other value stops the load with an `InvalidDataException` naming the file and the three choices.
+It's read when the window opens, so a change takes effect at the next start.
+
+`--gpu auto`, `--gpu vulkan` or `--gpu d3d12` picks it from the [command line](command-line.md), and wins over the setting.
+Asking for Direct3D 12 anywhere but Windows stops the game with `Direct3D 12 needs Windows; pick --gpu vulkan or auto on this machine.`
+In the browser the game always draws with WebGPU, whatever the setting says.
+
+Not yet:
+
+- Direct3D 12 itself: `d3d12` on Windows still draws with Vulkan.
+- `auto` falling back to Direct3D 12 when Vulkan can't start.
 
 ### The debug view from a game
 

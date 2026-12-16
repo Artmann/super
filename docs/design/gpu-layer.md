@@ -2,6 +2,19 @@
 
 The layer between Rendition and Vulkan or WebGPU, and how resources live and die.
 
+## Choosing the backend
+
+`RendererOptions.Backend` is a `GpuBackend`: `Auto`, `Vulkan` or `Direct3D12`.
+In Super it comes from `--gpu` when given, and otherwise from `Graphics.Screen.Backend`, which `GameWindow` passes on.
+The first thing `Renderer` does is `GpuChoice.Check`, before `SceneStores` loads any GPU library.
+It takes whether the machine runs Windows as an argument, so the rule is tested on every machine.
+`GpuChoice` is the one place that decides which backend starts.
+`GpuBackends.Parse` and `GpuBackends.Name` hold the `--gpu` spellings, which the graphics profile writes too, through a converter on `GraphicsScreen.Backend`.
+
+Not yet:
+
+- `Auto` and `Direct3D12` on Windows both still start Vulkan, as there's no Direct3D 12 backend yet.
+
 ## GPU priority
 
 When `RendererOptions.GpuPriority` is `High`, `VulkanContext` raises the process's GPU scheduling

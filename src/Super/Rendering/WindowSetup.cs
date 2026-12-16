@@ -30,6 +30,9 @@ internal sealed record WindowSetup(string Title, int Width, int Height)
     /// <summary>How the GPU weighs the game's work against other programs'. See <see cref="GameOptions.GpuPriority"/>.</summary>
     public Rendition.GpuPriority GpuPriority { get; init; }
 
+    /// <summary>The backend <c>--gpu</c> asked for, which wins over the graphics profile's, or null when it wasn't given.</summary>
+    public Rendition.GpuBackend? Gpu { get; init; }
+
     /// <summary>Where the renderer keeps the pipelines it builds between runs, or null to keep none.</summary>
     public string? PipelineCacheFile { get; init; }
 }

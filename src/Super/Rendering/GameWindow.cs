@@ -45,6 +45,7 @@ internal sealed class GameWindow : IDisposable
             DisableVsync = !graphics.Screen.Vsync && !hidden,
             DisableRayTracing = setup.NoRayTracing,
             GpuPriority = setup.GpuPriority,
+            Backend = setup.Gpu ?? graphics.Screen.Backend,
             ShadowResolution = graphics.Shadowing.ShadowResolution,
             RenderScale = graphics.Screen.RenderScale,
             Upscaler = graphics.Screen.Upscaler,

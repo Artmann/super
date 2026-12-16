@@ -37,7 +37,8 @@ internal sealed record GameArguments(
     IReadOnlyList<string>? DebugChannels = null,
     bool LogInput = false,
     string? SavesFolder = null,
-    long ParentWindow = 0)
+    long ParentWindow = 0,
+    Rendition.GpuBackend? Gpu = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -67,6 +68,7 @@ internal sealed record GameArguments(
         ["--look"] = (parsed, reader) => parsed with { Look = LookName(reader.Value()) },
         ["--graphics"] = (parsed, reader) => parsed with { GraphicsProfile = GraphicsProfileName(reader.Value()) },
         ["--upscaler"] = (parsed, reader) => parsed with { Upscaler = UpscalerName(reader.Value()) },
+        ["--gpu"] = (parsed, reader) => parsed with { Gpu = Rendition.GpuBackends.Parse(reader.Value()) },
         ["--debug-view"] = (parsed, reader) => parsed with { DebugView = DebugViewName(reader.Value()) },
         ["--vsync"] = (parsed, _) => parsed with { Vsync = true },
         ["--stats"] = (parsed, _) => parsed with { Stats = true },

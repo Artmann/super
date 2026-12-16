@@ -30,6 +30,13 @@ public sealed class RendererOptions
     public GpuPriority GpuPriority { get; init; }
 
     /// <summary>
+    /// Which GPU library draws: <see cref="GpuBackend.Auto"/>, the default, <see cref="GpuBackend.Vulkan"/> or
+    /// <see cref="GpuBackend.Direct3D12"/>. Direct3D 12 off Windows throws <see cref="PlatformNotSupportedException"/>
+    /// before anything loads.
+    /// </summary>
+    public GpuBackend Backend { get; init; } = GpuBackend.Auto;
+
+    /// <summary>
     /// Makes the device without multiview even where the GPU has it, so cube captures draw their six faces a pass each,
     /// as they do where the GPU or the browser has none. For tests.
     /// </summary>
