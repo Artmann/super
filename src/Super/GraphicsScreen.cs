@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Rendition;
 
 namespace Super;
@@ -89,6 +91,15 @@ public sealed class GraphicsScreen
     /// <summary>Smoothing jagged edges over several frames. Off, edges show their pixels, and nothing blurs as the camera moves.</summary>
     public bool AntiAliasing { get; set; } = true;
 
+    /// <summary>
+    /// Which GPU library draws: <see cref="GpuBackend.Auto"/>, the default, <see cref="GpuBackend.Vulkan"/> or
+    /// <see cref="GpuBackend.Direct3D12"/>, which only Windows has. A profile writes it as <c>"auto"</c>,
+    /// <c>"vulkan"</c> or <c>"d3d12"</c>. It's read when the window opens, so a change takes effect at the next start.
+    /// <c>--gpu</c> wins over it.
+    /// </summary>
+    [JsonConverter(typeof(BackendJson))]
+    public GpuBackend Backend { get; set; } = GpuBackend.Auto;
+
     /// <summary>Whether frames are drawn, as the window has focus or not.</summary>
     internal bool Draws(bool focused) => focused || UnfocusedMaxFramesPerSecond != 0;
 
@@ -111,9 +122,17 @@ public sealed class GraphicsScreen
         return MaxFramesPerSecond == 0 ? UnfocusedMaxFramesPerSecond : Math.Min(MaxFramesPerSecond, UnfocusedMaxFramesPerSecond);
     }
 
-    /// <summary>Takes back vsync and the frame limits from <paramref name="before"/>, except those <paramref name="named"/> holds.</summary>
-    internal void KeepPacing(GraphicsScreen before, IReadOnlySet<string> named)
+    /// <summary>
+    /// Takes back vsync, the frame limits and the backend from <paramref name="before"/>, except those
+    /// <paramref name="named"/> holds.
+    /// </summary>
+    internal void KeepGameChoices(GraphicsScreen before, IReadOnlySet<string> named)
     {
+        if (!named.Contains(nameof(Backend)))
+        {
+            Backend = before.Backend;
+        }
+
         if (!named.Contains(nameof(Vsync)))
         {
             Vsync = before.Vsync;
@@ -140,5 +159,22 @@ public sealed class GraphicsScreen
         Upscaler = other.Upscaler;
         UploadBudget = other.UploadBudget;
         AntiAliasing = other.AntiAliasing;
+        Backend = other.Backend;
+    }
+
+    /// <summary>Writes and reads <see cref="Backend"/> by its <c>--gpu</c> name.</summary>
+    internal sealed class BackendJson : JsonConverter<GpuBackend>
+    {
+        public override GpuBackend Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            string? text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            string given = text is null ? $"a {reader.TokenType.ToString().ToLowerInvariant()}" : $"\"{text}\"";
+            return GpuBackends.TryParse(text, out var backend)
+                ? backend
+                : throw new JsonException($"Backend can be {GpuBackends.Choices}, not {given}.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, GpuBackend value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(GpuBackends.Name(value));
     }
 }
