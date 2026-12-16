@@ -15,4 +15,15 @@ internal static class GpuChoice
             throw new PlatformNotSupportedException("Direct3D 12 needs Windows; pick --gpu vulkan or auto on this machine.");
         }
     }
+
+    /// <summary>
+    /// The backends to try, in order, when <paramref name="asked"/> is asked for: <see cref="GpuBackend.Auto"/> is
+    /// Vulkan, then Direct3D 12 on Windows; a backend asked for by name is that one alone, with no fallback.
+    /// </summary>
+    public static GpuBackend[] Order(GpuBackend asked, bool isWindows) => asked switch
+    {
+        GpuBackend.Auto when isWindows => [GpuBackend.Vulkan, GpuBackend.Direct3D12],
+        GpuBackend.Auto => [GpuBackend.Vulkan],
+        _ => [asked],
+    };
 }

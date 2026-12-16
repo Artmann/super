@@ -11,9 +11,27 @@ It takes whether the machine runs Windows as an argument, so the rule is tested 
 `GpuChoice` is the one place that decides which backend starts.
 `GpuBackends.Parse` and `GpuBackends.Name` hold the `--gpu` spellings, which the graphics profile writes too, through a converter on `GraphicsScreen.Backend`.
 
+`GpuChoice.Order` lists the backends to try: `Auto` is Vulkan then Direct3D 12 on Windows and Vulkan alone elsewhere, and a backend asked for by name is tried alone.
+`GpuStarter.StartStores` makes the `SceneStores` on the first one that starts, through `GpuStarter.Start`, which is generic over what starting makes so its rules are tested without a GPU.
+A backend that can't start throws `DllNotFoundException` or `GpuStartException`, and the next one is tried.
+Once one starts, each that didn't gets one line on the error output with its reason; when all fail, one `GpuStartException` names every reason and keeps the first as its inner exception.
+Any other exception, and any failure when there's nothing after it, is thrown as it is, so a bug isn't hidden behind a fallback.
+`GpuStarter.cs` is the one file outside `Gpu/D3D12` that may name Direct3D, as it makes that backend's `GpuStart` for `SceneStores`.
+A device from `RendererSurface.Start`, such as the browser's, skips the starter.
+
+`VulkanStartup.Context`, which `SceneStores` makes its context through, turns what `VulkanContext` throws while starting (an `InvalidOperationException` for no instance, surface, device or extension, or Silk's `FileNotFoundException` for a missing `vulkan-1.dll`) into a `GpuStartException` carrying the same message.
+`GpuStartException` is an `InvalidOperationException`, so callers that caught Vulkan's start errors still do.
+A `VulkanContext` whose constructor throws frees what it had made, through `Dispose`, which skips what wasn't made, so a failed Vulkan leaves no instance, device or surface on the window for the next backend.
+
+The window is made before the renderer, so `GameWindow` asks `GpuBackends.Order`, the public face of `GpuChoice.Order`, and hands the list to `OsWindow` in `WindowSetup.Backends`.
+GLFW is started on `VulkanLibrary.ShareWithGlfw` only when Vulkan is first, and checks `glfwVulkanSupported` only when Vulkan is the only backend, so a machine without Vulkan still opens the window under `Auto`.
+The window has no client API, so the same window serves whichever backend starts, and Direct3D 12 finds it through its `HWND`.
+
 Not yet:
 
-- `Auto` and `Direct3D12` on Windows both still start Vulkan, as there's no Direct3D 12 backend yet.
+- Direct3D 12 itself: its `GpuStart` throws `GpuStartException("Direct3D 12 isn't built yet.")`, so `Auto` ends up on Vulkan or stops with both reasons.
+- A record of a Vulkan that started and then failed, which `GpuChoice.Order` will read to start on Direct3D 12.
+- Falling back when the swapchain can't be made, which happens after `SceneStores`, in `FrameTargets.Start`.
 
 ## GPU priority
 

@@ -11,12 +11,18 @@ namespace Rendition;
 /// </summary>
 internal sealed class SceneStores
 {
-    public SceneStores(RendererOptions options)
+    /// <summary>
+    /// Makes the stores on <paramref name="start"/>'s device, made by <see cref="GpuStarter"/>, or on the device
+    /// <see cref="RendererSurface"/> brings, or otherwise on a Vulkan device made here.
+    /// </summary>
+    /// <exception cref="GpuStartException">When Vulkan can't make an instance, a device or a surface.</exception>
+    public SceneStores(RendererOptions options, GpuStart? start = null)
     {
         Settings = new RenderSettings(options);
-        if (options.Surface.Start is { } start)
+        start ??= options.Surface.Start;
+        if (start is not null)
         {
-            // A device made outside the renderer has none of Vulkan's parts: no bakes, tracing or FSR.
+            // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR.
             Gpu = start.Device;
             MaxImageSize = start.MaxImageSize;
             CreateSurface = start.CreateSurface;
@@ -32,7 +38,7 @@ internal sealed class SceneStores
             throw NoVulkanInBrowser();
         }
 
-        var context = new VulkanContext(options);
+        var context = VulkanStartup.Context(options);
         context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var deviceProperties);
         MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
         var gpu = new VulkanGpu(context);

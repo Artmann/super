@@ -39,6 +39,12 @@ public static class GpuBackends
         return known;
     }
 
+    /// <summary>
+    /// The backends the renderer tries on this machine, in order, when <paramref name="asked"/> is asked for. A window
+    /// made before the renderer reads it to know whether GLFW needs Vulkan.
+    /// </summary>
+    public static IReadOnlyList<GpuBackend> Order(GpuBackend asked) => GpuChoice.Order(asked, OperatingSystem.IsWindows());
+
     /// <summary>The name <see cref="Parse"/> reads back: <c>auto</c>, <c>vulkan</c> or <c>d3d12</c>.</summary>
     public static string Name(GpuBackend backend) => backend switch
     {

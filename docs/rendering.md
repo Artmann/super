@@ -278,7 +278,7 @@ It keeps the game's own `Vsync`, `MaxFramesPerSecond`, `UnfocusedMaxFramesPerSec
 On the desktop the renderer draws with Vulkan or, on Windows, Direct3D 12.
 `Graphics.Screen.Backend` picks which, and is a player's choice that a graphics settings screen can offer:
 
-- `GpuBackend.Auto`, the default, starts on Vulkan.
+- `GpuBackend.Auto`, the default, starts on Vulkan, and on Windows falls back to Direct3D 12 when Vulkan can't start.
 - `GpuBackend.Vulkan` uses only Vulkan.
 - `GpuBackend.Direct3D12` uses only Direct3D 12.
 
@@ -290,10 +290,15 @@ It's read when the window opens, so a change takes effect at the next start.
 Asking for Direct3D 12 anywhere but Windows stops the game with `Direct3D 12 needs Windows; pick --gpu vulkan or auto on this machine.`
 In the browser the game always draws with WebGPU, whatever the setting says.
 
+`auto` falls back when Vulkan's library is missing, or Vulkan can't make an instance, a device or the window's surface, or the GPU lacks what the renderer needs.
+It writes one line to the error output saying why, such as `Vulkan couldn't start (No GPU supports Vulkan 1.3 with presentation), so this run draws with Direct3D 12.`
+When every backend fails, the game stops with an error that gives each one's reason.
+A backend picked by name has no fallback, so its own error stops the game.
+The window needs no Vulkan to open, so it stays the same window whichever backend draws into it.
+
 Not yet:
 
-- Direct3D 12 itself: `d3d12` on Windows still draws with Vulkan.
-- `auto` falling back to Direct3D 12 when Vulkan can't start.
+- Direct3D 12 itself: `d3d12` stops with `Direct3D 12 isn't built yet.`, so `auto` has nothing to fall back to yet.
 
 ### The debug view from a game
 

@@ -12,7 +12,7 @@ public sealed class Renderer : IDisposable
     public Renderer(RendererOptions options)
     {
         GpuChoice.Check(options.Backend, OperatingSystem.IsWindows());
-        var stores = new SceneStores(options);
+        var stores = GpuStarter.StartStores(options);
         var first = FrameTargets.Start(stores, options);
         var lights = new SceneLighting(stores);
         var stages = new FrameStages(stores, lights, first.Window.Format);
