@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.1](https://github.com/Artmann/super/compare/v4.1.0...v4.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **web:** run without texture-formats-tier1 and tier2 ([73eab62](https://github.com/Artmann/super/commit/73eab62dde138ffad644ec1d050286635a68c998)), refs [#450](https://github.com/Artmann/super/issues/450)
+
 ## [4.1.0](https://github.com/Artmann/super/compare/v4.0.0...v4.1.0) (2026-12-16)
 
 
