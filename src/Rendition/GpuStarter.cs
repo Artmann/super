@@ -63,7 +63,7 @@ internal static class GpuStarter
                 var start = make(backend);
                 foreach (var (failedBackend, error) in failed)
                 {
-                    log($"{Title(failedBackend)} couldn't start ({Reason(error)}), so this run draws with {Title(backend)}.");
+                    log($"{GpuBackends.Title(failedBackend)} couldn't start ({Reason(error)}), so this run draws with {GpuBackends.Title(backend)}.");
                 }
 
                 return new GpuStartResult<T>(backend, start);
@@ -75,10 +75,8 @@ internal static class GpuStarter
         }
 
         throw new GpuStartException(
-            string.Join(" ", failed.Select(f => $"{Title(f.Backend)} couldn't start ({Reason(f.Error)}).")), failed[0].Error);
+            string.Join(" ", failed.Select(f => $"{GpuBackends.Title(f.Backend)} couldn't start ({Reason(f.Error)}).")), failed[0].Error);
     }
-
-    private static string Title(GpuBackend backend) => backend == GpuBackend.Direct3D12 ? "Direct3D 12" : "Vulkan";
 
     /// <summary>A failure's message without its full stop, to sit inside brackets in a sentence.</summary>
     private static string Reason(Exception error) => error.Message.TrimEnd('.');

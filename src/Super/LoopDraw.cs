@@ -138,7 +138,7 @@ internal sealed class LoopDraw
             return ui;
         }
 
-        var stats = _stats.Shown ? StatsOverlay.Panel(_stats.Latest, _gpu.Name) : null;
+        var stats = _stats.Shown ? StatsOverlay.Panel(_stats.Latest, _gpu.Info) : null;
         return BakeOverlay.Over(ui, ShowsBakes ? BakeProgress : null, stats);
     }
 }

@@ -3,12 +3,16 @@ using Silk.NET.Direct3D12;
 namespace Rendition.Gpu.D3D12;
 
 /// <summary>
-/// A bind group: its runs in the two heaps shaders see, which a draw sets as tables, and the buffers it holds by binding,
-/// which a draw moves to be read, or written when the pipeline's shaders write them.
+/// A bind group: its runs in the two heaps shaders see, which a draw sets as tables, the buffers it holds by binding,
+/// which a draw moves to be read, or written when the pipeline's shaders write them, and the views it holds as storage
+/// images by binding, which move to be written from where their textures rest.
 /// </summary>
 internal sealed record D3D12BindGroup(
     (int Start, int Count) Resources, (int Start, int Count, string Key) Samplers, (int Binding, int Buffer)[] Buffers,
-    (GpuDescriptorHandle Resources, GpuDescriptorHandle Samplers) Tables);
+    (GpuDescriptorHandle Resources, GpuDescriptorHandle Samplers) Tables)
+{
+    public (int Binding, int View)[] Images { get; init; } = [];
+}
 
 /// <summary>
 /// Fills bind groups by binding name. Every slot of a group's run starts as a view of nothing, so one a group leaves
@@ -40,7 +44,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
             }
         }
 
-        return Fill(layout, found, pipeline.Name);
+        return Fill(layout, found, pipeline.Name, binding => pipeline.ReadsArray(group, binding));
     }
 
     /// <inheritdoc cref="GpuDevice.CreateBindGroup(GroupLayoutId, ReadOnlySpan{Bind})"/>
@@ -57,7 +61,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
             }
         }
 
-        return Fill(layout, found, "the group layout");
+        return Fill(layout, found, "the group layout", _ => false);
     }
 
     /// <inheritdoc cref="GpuDevice.Destroy(BindGroupId)"/>
@@ -69,8 +73,9 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
         heaps.Samplers.Free(group.Samplers.Key, group.Samplers.Count);
     }
 
-    // A run of the layout's views, each a view of nothing until a bind fills it, and its samplers' shared run. Errors name maker.
-    private BindGroupId Fill(D3D12GroupLayout layout, List<(Bind Bind, D3D12Slot Slot)> found, string maker)
+    // A run of the layout's views, each a view of nothing until a bind fills it, and its samplers' shared run. Errors name
+    // maker. A binding readsArray picks out gets a plain 2D view's array descriptor, which its shader's declaration matches.
+    private BindGroupId Fill(D3D12GroupLayout layout, List<(Bind Bind, D3D12Slot Slot)> found, string maker, Func<int, bool> readsArray)
     {
         // Checked before anything is taken, so a bad bind leaves nothing behind.
         foreach (var (bind, slot) in found)
@@ -83,6 +88,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
         var samplers = new SamplerDesc?[layout.Samplers];
         var ids = new int[layout.Samplers];
         var buffers = new List<(int, int)>();
+        var images = new List<(int, int)>();
         foreach (var (bind, slot) in found)
         {
             if (slot.Sampler >= 0 && bind.Sampler.Value != 0)
@@ -93,14 +99,14 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
 
             if (slot.Resource >= 0)
             {
-                Write(start, bind, slot, buffers);
+                Write(start, bind, slot, (buffers, images), readsArray(slot.Binding));
             }
         }
 
         string key = string.Join(',', ids);
         int sampled = heaps.Samplers.Take(samplers, key);
         var tables = (start < 0 ? default : heaps.GpuResourceAt(start), sampled < 0 ? default : heaps.Samplers.GpuAt(sampled));
-        var group = new D3D12BindGroup((start, layout.Resources), (sampled, layout.Samplers, key), [.. buffers], tables);
+        var group = new D3D12BindGroup((start, layout.Resources), (sampled, layout.Samplers, key), [.. buffers], tables) { Images = [.. images] };
         return new BindGroupId(_groups.Add(group));
     }
 
@@ -120,18 +126,22 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
         }
     }
 
-    // The bound buffer's or view's views into slot's place in the run, noting a buffer in buffers by its binding.
-    private void Write(int start, Bind bind, D3D12Slot slot, List<(int, int)> buffers)
+    // The bound buffer's or view's views into slot's place in the run, noting a buffer in buffers by its binding, and in
+    // images a view a draw moves: a storage image, or a sampled view of a texture that rests to be written.
+    private void Write(int start, Bind bind, D3D12Slot slot, (List<(int, int)> Buffers, List<(int, int)> Images) held, bool array)
     {
         if (Buffered(slot.Kind))
         {
             int buffer = bind.BufferId.Value;
             WriteBuffer(start, slot, resources.Buffers.Table[buffer]);
-            buffers.Add((slot.Binding, buffer));
+            held.Buffers.Add((slot.Binding, buffer));
+            return;
         }
-        else
+
+        WriteImage(start, slot, resources.ViewTable[bind.View.Value], array);
+        if (slot.Kind == ResourceKind.StorageImage || Sampled(slot.Kind) && RestsWritable(bind.View))
         {
-            WriteImage(start, slot, resources.ViewTable[bind.View.Value]);
+            held.Images.Add((slot.Binding, bind.View.Value));
         }
     }
 
@@ -151,11 +161,12 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
         }
     }
 
-    private void WriteImage(int start, D3D12Slot slot, D3D12View view)
+    private void WriteImage(int start, D3D12Slot slot, D3D12View view, bool array)
     {
-        if (view.Shader.Ptr != 0)
+        var shader = array && view.ArrayShader.Ptr != 0 ? view.ArrayShader : view.Shader;
+        if (shader.Ptr != 0)
         {
-            heaps.Slots.Copy(start + slot.Resource, view.Shader);
+            heaps.Slots.Copy(start + slot.Resource, shader);
         }
 
         if (slot.Stored && view.Storage.Ptr != 0)
@@ -165,4 +176,14 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
     }
 
     private static bool Buffered(ResourceKind kind) => kind is ResourceKind.UniformBuffer or ResourceKind.StorageBuffer;
+
+    private static bool Sampled(ResourceKind kind) => kind is ResourceKind.SampledImage or ResourceKind.ImageWithSampler;
+
+    // Whether the view's texture rests where compute writes it, which shaders can't sample it from, as Vulkan's General
+    // layout lets them; a draw or dispatch that samples it moves it to be read and back.
+    private bool RestsWritable(ViewId view)
+    {
+        int texture = resources.ViewTable[view.Value].Texture;
+        return texture != 0 && resources.Textures.Table[texture].Rest == ResourceStates.UnorderedAccess;
+    }
 }

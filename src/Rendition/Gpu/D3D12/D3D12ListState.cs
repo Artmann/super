@@ -10,9 +10,18 @@ namespace Rendition.Gpu.D3D12;
 /// first. Buffers in upload and readback heaps never move. Textures move from where they rest and back within each
 /// command, so they need nothing here.
 /// </summary>
-internal sealed unsafe class D3D12ListState
+internal sealed unsafe class D3D12ListState(ComPtr<ID3D12Device> device) : IDisposable
 {
     private readonly Dictionary<int, (ComPtr<ID3D12Resource> Resource, ResourceStates State)> _buffers = [];
+
+    /// <summary>Where the list copies indirect draws' arguments.</summary>
+    public D3D12Scratch Scratch { get; } = new(device);
+
+    /// <summary>
+    /// The storage images the next draw or dispatch moved from where they rest, and the state each was moved to, which
+    /// they go back from once it is made.
+    /// </summary>
+    public List<(D3D12View View, D3D12Texture Texture, ResourceStates State)> Lent { get; } = [];
 
     /// <summary>The timestamps the list wrote, which its submit tags with its fence value.</summary>
     public List<(int Set, int Index)> Stamps { get; } = [];
@@ -61,18 +70,26 @@ internal sealed unsafe class D3D12ListState
             }
         }
 
+        Scratch.Settle(native);
         _buffers.Clear();
         Drawn.Clear();
     }
 
-    /// <summary>Forgets what the list did, as it is opened again, in case a failure left it unsettled.</summary>
-    public void Forget()
+    /// <summary>
+    /// Forgets what the list did, as it is opened again on <paramref name="allocator"/>, in case a failure left it
+    /// unsettled.
+    /// </summary>
+    public void Forget(int allocator)
     {
         _buffers.Clear();
         Drawn.Clear();
+        Lent.Clear();
         Stamps.Clear();
         Draw.Clear();
+        Scratch.Open(allocator);
     }
+
+    public void Dispose() => Scratch.Dispose();
 
     /// <summary>A transition barrier of <paramref name="subresource"/> of <paramref name="resource"/>, or of all of it for <see cref="uint.MaxValue"/>.</summary>
     public static void Move(ComPtr<ID3D12GraphicsCommandList> native, ComPtr<ID3D12Resource> resource, uint subresource,

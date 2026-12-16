@@ -16,6 +16,9 @@ internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
         // Asked for in the frame being recorded, which may still copy into the buffer.
         Asked,
 
+        // Asked for in the frame being recorded, set aside while a one-off submit goes ahead of the frame's own.
+        Held,
+
         // Submitted with a frame whose fence hasn't been waited for.
         Running,
 
@@ -40,7 +43,7 @@ internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
 
         var read = _reads[at];
         // A fence is reset only once its slot's wait has ended the reads it covers, so a running read's fence is its own.
-        if (read.Stage == Stage.Asked || (read.Stage == Stage.Running && !signalled(read.Fence)))
+        if (read.Stage is Stage.Asked or Stage.Held || (read.Stage == Stage.Running && !signalled(read.Fence)))
         {
             return false;
         }
@@ -60,6 +63,15 @@ internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
             }
         }
     }
+
+    /// <summary>
+    /// Sets the reads asked for so far aside while a one-off submit is recorded and submitted in the middle of a frame,
+    /// so it covers only the reads asked for in it; <see cref="Release"/> gives them back to the frame.
+    /// </summary>
+    public void Hold() => Move(Stage.Asked, Stage.Held);
+
+    /// <summary>Gives the reads <see cref="Hold"/> set aside back to the frame being recorded.</summary>
+    public void Release() => Move(Stage.Held, Stage.Asked);
 
     /// <summary>Ends the reads submitted with the frame in <paramref name="slot"/>, whose fence has been waited for.</summary>
     public void Finished(int slot)
@@ -89,7 +101,7 @@ internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
     public void CheckCopy(int id)
     {
         int at = IndexOf(id);
-        if (at >= 0 && _reads[at].Stage != Stage.Asked)
+        if (at >= 0 && _reads[at].Stage is not (Stage.Asked or Stage.Held))
         {
             throw new InvalidOperationException($"Buffer {id} is being read; copy into it again once Read has returned true.");
         }
@@ -102,6 +114,17 @@ internal sealed class BufferReads<TFence>(Func<TFence, bool> signalled)
         if (at >= 0)
         {
             _reads.RemoveAt(at);
+        }
+    }
+
+    private void Move(Stage from, Stage to)
+    {
+        for (int i = 0; i < _reads.Count; i++)
+        {
+            if (_reads[i].Stage == from)
+            {
+                _reads[i] = _reads[i] with { Stage = to };
+            }
         }
     }
 

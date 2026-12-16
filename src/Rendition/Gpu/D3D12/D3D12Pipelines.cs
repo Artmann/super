@@ -42,6 +42,9 @@ internal sealed class D3D12Pipeline
     /// <summary>The stride of each vertex buffer slot.</summary>
     public int[] Strides { get; init; } = [];
 
+    /// <summary>The command signatures of plain and indexed indirect draws, made the first time each is played.</summary>
+    public ComPtr<ID3D12CommandSignature>[] Indirect { get; } = new ComPtr<ID3D12CommandSignature>[2];
+
     public bool Compute => Shaders[0].Stage == ShaderStages.Compute;
 
     /// <summary>The shader errors name: the fragment shader when there is one.</summary>
@@ -50,8 +53,16 @@ internal sealed class D3D12Pipeline
     /// <summary>Whether one of the shaders writes <paramref name="binding"/> of <paramref name="group"/>, so it's bound to be written.</summary>
     public bool Writes(int group, int binding) => Shaders.Any(shader => shader.Writes((uint)group, (uint)binding));
 
+    /// <summary>Whether one of the shaders reads <paramref name="binding"/> of <paramref name="group"/> as a 2D texture array.</summary>
+    public bool ReadsArray(int group, int binding) => Shaders.Any(shader => shader.ReadsArray((uint)group, (uint)binding));
+
     public void Dispose()
     {
+        foreach (var signature in Indirect)
+        {
+            signature.Dispose();
+        }
+
         State.Dispose();
         Root.Dispose();
     }

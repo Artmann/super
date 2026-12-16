@@ -417,7 +417,7 @@ public class GraphicsProfileTests
     [InlineData(GpuKind.Unknown, 0, GraphicsQuality.High)]
     public void Recommends_a_quality_from_the_kind_of_gpu_and_its_memory(GpuKind kind, int gigabytes, GraphicsQuality expected)
     {
-        var gpu = new GpuInfo("Test GPU", kind, gigabytes * Gigabyte, CanTrace: false);
+        var gpu = new GpuInfo("Test GPU", kind, gigabytes * Gigabyte, CanTrace: false, GpuBackend.Vulkan);
 
         Assert.Equal(expected, Graphics.Recommend(gpu));
     }
@@ -425,7 +425,7 @@ public class GraphicsProfileTests
     [Fact]
     public void A_card_just_under_six_gigabytes_gets_medium()
     {
-        var gpu = new GpuInfo("Test GPU", GpuKind.Discrete, 6 * Gigabyte - 1, CanTrace: true);
+        var gpu = new GpuInfo("Test GPU", GpuKind.Discrete, 6 * Gigabyte - 1, CanTrace: true, GpuBackend.Vulkan);
 
         Assert.Equal(GraphicsQuality.Medium, Graphics.Recommend(gpu));
     }

@@ -11,6 +11,11 @@ public enum GpuBackend
 
     /// <summary>Direct3D 12 only. Windows has it and nothing else does.</summary>
     Direct3D12,
+
+    /// <summary>
+    /// The browser's WebGPU. Only <see cref="GpuInfo.Backend"/> reports it: the desktop can't be asked to draw with it.
+    /// </summary>
+    WebGpu,
 }
 
 /// <summary>The names <c>--gpu</c> and the graphics profile give each <see cref="GpuBackend"/>.</summary>
@@ -45,12 +50,22 @@ public static class GpuBackends
     /// </summary>
     public static IReadOnlyList<GpuBackend> Order(GpuBackend asked) => GpuChoice.Order(asked, OperatingSystem.IsWindows());
 
+    /// <summary>The name a sentence or the stats panel gives the backend, such as <c>Direct3D 12</c>.</summary>
+    public static string Title(GpuBackend backend) => backend switch
+    {
+        GpuBackend.Vulkan => "Vulkan",
+        GpuBackend.Direct3D12 => "Direct3D 12",
+        GpuBackend.WebGpu => "WebGPU",
+        _ => Name(backend),
+    };
+
     /// <summary>The name <see cref="Parse"/> reads back: <c>auto</c>, <c>vulkan</c> or <c>d3d12</c>.</summary>
     public static string Name(GpuBackend backend) => backend switch
     {
         GpuBackend.Auto => "auto",
         GpuBackend.Vulkan => "vulkan",
         GpuBackend.Direct3D12 => "d3d12",
+        GpuBackend.WebGpu => "webgpu",
         _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, $"A GPU backend can be {Choices}."),
     };
 }

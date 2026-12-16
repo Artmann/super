@@ -28,6 +28,20 @@ public class GameArgumentsGpuTests
     public void Each_backend_is_named_as_the_flag_reads_it(GpuBackend backend, string name) =>
         Assert.Equal(name, GpuBackends.Name(backend));
 
+    [Theory]
+    [InlineData(GpuBackend.Vulkan, "Vulkan")]
+    [InlineData(GpuBackend.Direct3D12, "Direct3D 12")]
+    [InlineData(GpuBackend.WebGpu, "WebGPU")]
+    public void Each_backend_has_a_title_for_sentences_and_the_stats_panel(GpuBackend backend, string title) =>
+        Assert.Equal(title, GpuBackends.Title(backend));
+
+    [Fact]
+    public void The_gpu_flag_cant_ask_for_the_browsers_webgpu()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--gpu", "webgpu"]));
+        Assert.Equal("--gpu takes auto, vulkan or d3d12, not \"webgpu\".", error.Message);
+    }
+
     [Fact]
     public void Direct3D12_off_Windows_says_to_pick_another_backend()
     {

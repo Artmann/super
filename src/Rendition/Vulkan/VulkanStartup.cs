@@ -128,7 +128,7 @@ internal static unsafe class VulkanStartup
             _ => GpuKind.Unknown,
         };
         string name = SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
-        return new GpuInfo(name, kind, largest, context.CanTrace);
+        return new GpuInfo(name, kind, largest, context.CanTrace, GpuBackend.Vulkan);
     }
 
     private static uint? FindQueueFamily(Vk api, PhysicalDevice device, KhrSurface surfaceApi, SurfaceKHR surface)

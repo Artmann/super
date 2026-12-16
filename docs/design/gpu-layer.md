@@ -59,8 +59,8 @@ A capture copies the image into a readback buffer, whose rows are padded to 256 
 `D3D12Queue` is one direct queue with one fence that counts up with each submit.
 Each frame slot keeps the fence value its last frame signalled, so `WaitFrame` waits for exactly that frame, and records into its own command allocator, which `D3D12Lists` holds with the lists.
 `D3D12Player` plays a `CommandList`'s words into the native list.
-It plays render passes, pipelines, bind groups, constants, vertex and index buffers, viewports, scissors, draws and indexed draws, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps; `D3D12Draws` holds the drawing half.
-Indirect draws and compute passes throw `NotSupportedException`, `Direct3D 12 can't play BeginComputePass yet.`, so `--gpu d3d12` stops there once the renderer makes its cloud noise at start-up.
+It plays render passes, compute passes, pipelines, bind groups, constants, vertex and index buffers, viewports, scissors, draws, indexed draws, indirect draws and dispatches, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps; `D3D12Draws` holds the drawing half.
+`GpuInfo.Backend` says which backend made the device, and the stats panel shows it after the GPU's name.
 
 ### Resources and states
 
@@ -72,8 +72,11 @@ A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constan
 `BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
 
 A depth texture is `R32_TYPELESS`, so it can be both a `D32_FLOAT` depth target and a `R32_FLOAT` texture shaders sample.
-A texture has one resting state, which it's in between commands: shader resource for a sampled texture, depth read for depth, and unordered access for storage that isn't sampled.
+A texture has one resting state, which it's in between commands: depth read for depth, unordered access for storage that's neither sampled nor drawn to, and shader resource for the rest.
+That is where Vulkan's backend puts the same textures, in `General` or ready to sample.
 A command that needs another state moves the subresources it touches there and back within the command, so the player never tracks a texture's state across commands.
+A draw or dispatch does the same for images: a storage image it writes moves to unordered access, and a texture resting in unordered access that it samples moves to shader resource, of every mip and layer the view covers, and `D3D12Draws.Restore` moves them back once it's made.
+Vulkan's `General` layout lets shaders sample such a texture where it rests, and Direct3D 12 doesn't; The debug layer alone doesn't see a texture sampled in the wrong state; GPU-based validation does, and found the one that made Forest's picture differ from Vulkan's.
 Buffers start and end each list in the common state: a list moves each buffer it uses into the state a command needs, and every one back to common when it closes.
 `D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
 
@@ -81,6 +84,8 @@ Buffers start and end each list in the common state: a list moves each buffer it
 `WriteBuffer` and `WriteTexture` copy the bytes into a page at once, and the copies into place are recorded into a list of their own that runs ahead of the next submit, in the order they were asked for.
 A texture's rows are 256 bytes apart in the page, at an offset that's a multiple of 512, as Direct3D 12 copies them.
 A page is used again once the fence passes the last submit that read it.
+Its writes aren't tied to a fence value until a list records them, since a `WaitIdle` in between signals the fence without a submit, and would free a page whose copies haven't run.
+`SubmitNow` in the middle of a frame holds the reads the frame asked for, `BufferReads.Hold`, so they wait for the frame's own submit, which copies into their buffers, and not for the one-off one.
 A copy from a texture into a buffer keeps the rows `bytesPerRow` apart, as WebGPU does, so `bytesPerRow` must be a multiple of 256 unless the copy is one row.
 A query set is a timestamp query heap that's resolved into a readback buffer as each timestamp is written, and the ticks are turned into nanoseconds with the queue's timestamp frequency.
 
@@ -89,15 +94,19 @@ A clear to a colour other than the one the target was made with is left out, sin
 `ID3D12InfoQueue1` came with Windows 11, so an older Windows prints a note and counts nothing.
 `GpuDevice.Health` is how a backend reports such things: `ValidationErrors`, which `Renderer.ValidationErrors` and `--validate` read, and `Memory`, the GPU memory's use and budget for the stats panel, which Direct3D 12 reads from DXGI's `QueryVideoMemoryInfo`.
 The debug layer stays on for the rest of the process once it's on, and a Vulkan swapchain made after it can lose its device on present, so the GPU tests that turn it on run in a collection of their own, last.
+`RendererOptions.CheckOnGpu`, which only tests set, turns on GPU-based validation with the debug layer, which checks the state of each texture and buffer shaders reach; it's the process's too, so those tests turn it on and never off.
+`BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, which keeps the debug layer out of the test process, and checks the pictures match.
 
 Not yet:
 
-- Indirect draws, compute passes and dispatches.
 - Shaders made from SPIR-V the build didn't also compile to DXIL, such as a game's material graphs made at run time.
 - Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
 - More than one material table on a device, since the table's runs in both heaps belong to the device.
 - Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
-- Moving a storage image a draw writes to unordered access; draws move only buffers.
+- Moving a storage image only once for a run of draws or dispatches that write it; each moves it and back, a barrier pair per subresource.
+- A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
+- Drawing as fast as Vulkan: Shapes takes 28 ms of CPU a frame and allocates about 600 MB, against 1.3 ms and 26 KB on Vulkan, while light probes capture a face a pass; the cause isn't found yet.
+- Counting GPU memory, which the stats panel shows as 0 of 0 MB.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
 - Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
 - Checking that uniform offsets are multiples of 256.
@@ -131,6 +140,11 @@ Each pipeline makes its own root signature from what its shaders declare, `D3D12
 A pipeline's groups come from the shaders' layout files, or from the layouts it's lent, checked as on Vulkan.
 
 `SetPipeline` and `SetBindGroup` only note what's asked, and the tables, constants and vertex buffers are set at the next draw, so groups can be set before or after the pipeline.
+A compute pipeline's root signature is made the same way, and a dispatch sets its tables and constants through the compute root.
+Each dispatch ends with a UAV barrier on everything, so the next dispatch, draw or copy sees what it wrote, as the Vulkan backend's barrier after each dispatch gives.
+An indirect draw goes through `ExecuteIndirect` with a command signature made for the pipeline the first time it's asked for.
+spirv-cross adds the first vertex and instance to the indices from root constants, which a plain indirect draw doesn't set, so `D3D12Indirect` copies each draw's arguments into a scratch buffer behind those constants, which the command signature sets from there.
+Each command allocator has its own scratch buffer, since one frame's list records while the last frame still reads its own; a buffer that runs out is kept until its allocator opens again.
 At that draw each bound group's buffers move to the state its shaders use them in: unordered access where one writes them, and the read states otherwise.
 An array without a size reads a run that holds nothing yet, so shaders that declare one read zeros until the material table fills it.
 
@@ -170,6 +184,11 @@ Direct3D 12 links a pixel shader's inputs to the vertex shader's outputs by regi
 So a fragment shader declares every output of its vertex shader up to the last one it reads, the unread ones under `SUPER_D3D12`, as `transparent.frag` does for `gbuffer.vert`'s, and as `ao.frag`, `ao_blur.frag`, `ao_temporal.frag` and `reflections.frag` do for `fullscreen.vert`'s uv.
 The Direct3D 12 pass builds without glslc's `-O`, which drops inputs that are declared and never read; dxc optimizes the code anyway.
 A surface shader includes `surface.glsl`, which declares all of them.
+
+A Direct3D 12 shader resource view's kind must match the shader's declaration, where Vulkan lets a one-layer array view feed a 2D sampler.
+A view of one face of a cube is a 2D array of one layer, since a plain 2D view can't pick a layer, so `mip_down.frag` declares its source as a `sampler2DArray` under `SUPER_D3D12`.
+`D3D12Views` makes each plain 2D view an array descriptor of its one layer too, and a bind group writes that one for a binding whose `PSV0` dimension says the shader reads an array.
+Cube captures draw one face a pass on Direct3D 12, as multiview runs on Vulkan only.
 
 The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`.
 The Vulkan SDK's dxc signs what it compiles with its own validator, so the shaders load outside Windows' developer mode without `dxil.dll`.

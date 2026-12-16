@@ -17,6 +17,12 @@ internal readonly record struct D3D12View(ComPtr<ID3D12Resource> Resource, CpuDe
     /// <summary>The shader resource view shaders sample it through.</summary>
     public CpuDescriptorHandle Shader { get; init; }
 
+    /// <summary>
+    /// For a plain 2D view, the same texels as a 2D array of one layer, for a shader that reads the binding as an array;
+    /// zero for any other view, whose <see cref="Shader"/> serves both.
+    /// </summary>
+    public CpuDescriptorHandle ArrayShader { get; init; }
+
     /// <summary>The unordered access view compute writes its first mip through.</summary>
     public CpuDescriptorHandle Storage { get; init; }
 
@@ -24,6 +30,9 @@ internal readonly record struct D3D12View(ComPtr<ID3D12Resource> Resource, CpuDe
     public bool Depth { get; init; }
 
     public int Mip { get; init; }
+
+    /// <summary>How many mips from <see cref="Mip"/> shaders sample through it.</summary>
+    public int Mips { get; init; } = 1;
 
     public int Layer { get; init; }
 
@@ -60,10 +69,12 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
         {
             Texture = id.Value,
             Shader = Shader(texture, description, mips, layers),
+            ArrayShader = Plain(made, description, layers) ? Shader(texture, description with { Array = true }, mips, layers) : default,
             Storage = made.Usage.HasFlag(TextureUsage.Storage) ? Storage(texture, description, layers) : default,
             ReadOnlyTarget = texture.Depth ? Target(texture, description, layers, readOnly: true) : default,
             Depth = texture.Depth,
             Mip = description.BaseMip,
+            Mips = mips,
             Layer = description.BaseLayer,
             Layers = layers,
             Width = Math.Max(made.Width >> description.BaseMip, 1),
@@ -84,6 +95,7 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
             (view.Depth ? _depths : _targets).Free(view.Target);
             _depths.Free(view.ReadOnlyTarget);
             _shaders.Free(view.Shader);
+            _shaders.Free(view.ArrayShader);
             _shaders.Free(view.Storage);
         }
 
@@ -200,6 +212,10 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
     private static bool Arrayed(in ViewDescription description, int layers) =>
         layers > 1 || description.Array || description.BaseLayer > 0;
 
+    // Whether shaders see the view as one 2D texture: not a volume, a cube or an array.
+    private static bool Plain(in TextureDescription made, in ViewDescription description, int layers) =>
+        !made.Volume && !description.Cube && !Arrayed(description, layers);
+
     // The descriptor compute writes the view's first mip through.
     private CpuDescriptorHandle Storage(D3D12Texture texture, in ViewDescription description, int layers)
     {
@@ -209,6 +225,12 @@ internal sealed unsafe class D3D12Views(ComPtr<ID3D12Device> device, IdTable<D3D
         {
             desc.ViewDimension = UavDimension.Texture3D;
             desc.Anonymous.Texture3D = new Tex3DUav(mip, 0, uint.MaxValue);
+        }
+        else if (!Arrayed(description, layers))
+        {
+            // An image2D is a RWTexture2D, which an array's descriptor doesn't match.
+            desc.ViewDimension = UavDimension.Texture2D;
+            desc.Anonymous.Texture2D = new Tex2DUav(mip, 0);
         }
         else
         {

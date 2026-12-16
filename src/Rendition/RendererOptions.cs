@@ -48,6 +48,12 @@ public sealed class RendererOptions
     /// </summary>
     internal bool UseWarp { get; init; }
 
+    /// <summary>
+    /// With <see cref="EnableValidation"/>, also has Direct3D 12 check on the GPU how shaders use what they're given,
+    /// such as a texture sampled while it rests where only compute may use it. Much slower. For tests.
+    /// </summary>
+    internal bool CheckOnGpu { get; init; }
+
     /// <summary>How many texels across each of the sun's cascade maps starts: 1024, 2048 or 4096. See <see cref="RenderSettings.ShadowResolution"/>.</summary>
     public int ShadowResolution { get; init; } = 2048;
 
@@ -170,4 +176,8 @@ public enum GpuPriority
 /// <see cref="RendererOptions.DisableRayTracing"/>, just draws without tracing. <see cref="Renderer.NoTraceReason"/>
 /// says why not.
 /// </param>
-public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace);
+/// <param name="Backend">
+/// The GPU library the renderer draws with: <see cref="GpuBackend.Vulkan"/> or <see cref="GpuBackend.Direct3D12"/> on
+/// the desktop, <see cref="GpuBackend.WebGpu"/> in the browser.
+/// </param>
+public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace, GpuBackend Backend);

@@ -4,6 +4,7 @@ using Rendition.Gpu.Vulkan;
 using Rendition.Passes;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
+using Instance = Rendition.Gpu.Tests.TestMesh.Instance;
 
 namespace Rendition.Gpu.Tests;
 
@@ -331,14 +332,6 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
 
     private static byte[] Pixel(byte[] pixels, int x, int y) => pixels.AsSpan((y * Size + x) * 4, 4).ToArray();
 
-    // The colour packed as test_mesh.vert reads it: Unorm8x4, red in the lowest byte.
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly struct Instance(Vector2 offset, byte[] color)
-    {
-        public readonly Vector2 Offset = offset;
-        public readonly uint Color = (uint)(color[0] | color[1] << 8 | color[2] << 16 | color[3] << 24);
-    }
-
     // A device, a colour target cleared to black, a depth target when asked for, and the buffers a test makes.
     private sealed class Bench : IDisposable
     {
@@ -374,12 +367,7 @@ public sealed class MeshDrawGpuTests(GpuFixture gpu)
                 VertexShader = Device.CreateShader("test_mesh.vert"),
                 FragmentShader = fragment.Value == 0 ? Device.CreateShader("test_mesh.frag") : fragment,
                 Targets = [new ColorTargetState(GpuFormat.Rgba8Unorm)],
-                Vertices =
-                [
-                    new VertexLayout(12, PerInstance: false, [new VertexAttribute(0, VertexFormat.Float32x3, 0)]),
-                    new VertexLayout(12, PerInstance: true,
-                        [new VertexAttribute(1, VertexFormat.Float32x2, 0), new VertexAttribute(2, VertexFormat.Unorm8x4, 8)]),
-                ],
+                Vertices = TestMesh.Vertices,
                 Depth = depth,
                 Cull = cull,
                 Overrides = overrides,

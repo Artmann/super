@@ -1426,7 +1426,7 @@ From the top, the panel shows:
   It says "crowded" when other programs hold so much that the game's budget is under three quarters of the GPU's memory: the game's memory may then be in system memory, and the GPU times are slower than they should be.
 - Heap: the size of the garbage collected heap and the bytes allocated a frame on the game's thread.
 - Collections: garbage collections since the game started.
-- The frame's size and the GPU's name.
+- The frame's size, and the GPU's name with the backend it draws with, such as `Direct3D 12`.
 
 The times are averages over half a second, and the counts are the newest frame's.
 The renderer is only timed while the panel is shown, because timing it costs a little.
