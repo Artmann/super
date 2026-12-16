@@ -141,8 +141,8 @@ jobs:
           if-no-files-found: error
 
   # Publishes Shapes for the browser and opens it in headless Chrome, which the runner has. With no GPU there, Chrome's
-  # only WebGPU is SwiftShader, in software, which lacks the storage formats the renderer writes, so this checks that a
-  # game publishes and that its page starts and says what's missing. Drawing, the click-to-play cover and how close
+  # only WebGPU is SwiftShader, in software, which reads too few textures a shader for the lighting pass, so this checks
+  # that a game publishes and that its page starts and says what's missing. Drawing, the click-to-play cover and how close
   # the picture comes to the desktop's are BrowserShotTests' other tests, which need a GPU.
   web:
     name: Shapes in the browser

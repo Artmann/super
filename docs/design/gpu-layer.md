@@ -32,7 +32,10 @@ asked for; the browser can't wait, so code that reads back what it made must not
 `WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
-allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any. `Abilities.Info` is the GPU's name,
+allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any.
+`LightTargetFormat` is the format a colour target of light without alpha is drawn into: `Rg11b10Ufloat`, or `Rgba16Float` on WebGPU without `rg11b10ufloat-renderable`.
+The page asks WebGPU for an optional feature only where the adapter has it, and `WebGpu` sets the ability from `hasFeature`, so the renderer does without rather than refusing to start.
+The page's lists are in "Browsers that can play it" in [web.md](../web.md). `Abilities.Info` is the GPU's name,
 kind and memory. `Flush` runs every waiting write now and waits for it, and `DropWrites` drops the waiting writes of
 a texture or buffer about to go.
 
@@ -141,8 +144,8 @@ An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExten
 context, the swapchain and the bakers' raw targets.
 
 Every target's format is a `GpuFormat` as well. `RenderTarget.Format` holds one, and the constants the passes share,
-such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat`, `OcclusionTargets.BounceFormat` and the bakers'
-`BakeGpu.PositionFormat`, name the layer's formats. A render target is a depth target when its format is
+such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat` and the bakers'
+`BakeGpu.PositionFormat`, name the layer's formats. The ambient occlusion's bounce takes `GpuAbilities.LightTargetFormat` instead, as it depends on the device. A render target is a depth target when its format is
 `Depth32Float`. The code that still talks to Vulkan turns them into Vulkan's formats with `VulkanFormats.Of`: the bakers' raw
 targets, and the mip and cube views made by hand.
 
@@ -683,7 +686,7 @@ installed there are no web layouts and the test checks nothing.
 
 `lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
 bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
-Desktop browsers give 48 or more; a phone that gives only 16 can't light a frame. Samplers stay at
+Desktop browsers give 48 or more; a phone or SwiftShader that gives only 16 can't light a frame, so `loader.js` checks `maxSampledTexturesPerShaderStage` and says so in place of the game. Samplers stay at
 16 everywhere, so on the web `lighting.frag` shares three: `nearestSampler`, `mipSampler` and
 `shadowSampler`, declared at set 1, bindings 19 to 21 before the split numbers them again, like the kit's `Nearest`, `Mip` and `Shadow`. Each
 texture read straight from `main` or its own helpers is declared as `<name>_image` and a `#define`
@@ -821,12 +824,14 @@ pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's ta
 pass's attachments, and a pipeline without a fragment stage declares no targets, so the pass
 would refuse it.
 
-WebGPU can't read and write `rg16float` storage in a shader, which the probe blend does with the
-depth atlas. It can with `rgba16float` under `texture-formats-tier2`, so `GpuAbilities.HalfFloatPairs`
-names the format a compute shader keeps two half floats a texel in: `Rg16Float` on Vulkan with
-`shaderStorageImageExtendedFormats`, `Rgba16Float` on the web, or none, where the probes are off.
-The depth atlas is made in that format, and `probe_blend.comp` declares it `rgba16f` under
-`SUPER_WEB`, using only the first two channels.
+The page asks for no `texture-formats-tier1` or `tier2`, which many browsers lack.
+So a web shader reads and writes storage only as core WebGPU allows: an `rgba8`, `rgba16` or `rgba32` format, or an `r32` one, written or read, and read and written in one shader only for the `r32` ones.
+`WebShaderLayoutTests` checks every built WGSL file for that.
+A pass that reads what it writes reads it through a sampler from another texture or another dispatch, as the probe blend and the reflection capture's sky fill do.
+
+WebGPU can't write `rg16float` storage without `texture-formats-tier1`, and the probe store writes the depth atlas.
+So `GpuAbilities.HalfFloatPairs` names the format a compute shader keeps two half floats a texel in: `Rg16Float` on Vulkan with `shaderStorageImageExtendedFormats`, `Rgba16Float` on the web, or none, where the probes are off.
+The depth atlas is made in that format, and `probe_store.comp` declares it `rgba16f` under `SUPER_WEB`, using only the first two channels.
 
 gpu.js makes each layout from the WGSL itself. It reads each shader's `@group @binding`
 declarations, and a binding's visibility is every stage that declares it. A depth texture is

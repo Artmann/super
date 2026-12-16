@@ -3,14 +3,16 @@
 #include "sky.glsl"
 #include "cube_faces.glsl"
 
-// Fills the texels of a reflection probe's capture where nothing was drawn with the sky behind them, as the lighting
-// pass draws it behind a frame: alpha 0 marks them. Its sun's disc is left out, as a probe's blur would only smear it.
-// See Passes/ReflectionCapturePass.cs.
+// Writes a reflection probe's drawn faces into its capture, with the sky behind them where nothing was drawn, as the
+// lighting pass draws it behind a frame: alpha 0 marks those texels. Its sun's disc is left out, as a probe's blur would
+// only smear it. The faces are read from a texture of their own, as WebGPU reads and writes no rgba16float storage in
+// one shader without texture-formats-tier2. See Passes/ReflectionCaptureCube.cs.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform samplerCube sky;
-layout(rgba16f, set = 0, binding = 1) uniform image2DArray capture;
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray capture;
+layout(set = 0, binding = 2) uniform sampler2DArray drawn;
 
 // Must match SkyConstants in Passes/ReflectionCaptureCube.cs.
 #include "constants.glsl"
@@ -25,7 +27,9 @@ void main() {
         return;
     }
 
-    if (imageLoad(capture, texel).a > 0.5) {
+    vec4 seen = texelFetch(drawn, texel, 0);
+    if (seen.a > 0.5) {
+        imageStore(capture, texel, seen);
         return;
     }
 

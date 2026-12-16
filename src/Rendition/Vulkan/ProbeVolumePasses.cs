@@ -12,10 +12,12 @@ namespace Rendition.Vulkan;
 internal readonly record struct ProbeInvalidation(int Layer, Int3 Origin, Int3 Counts, Int3 SlabStart, Int3 SlabCount);
 
 /// <summary>
-/// The light probes' three compute passes, run through the GPU layer: probe_fold.comp folds a probe's six faces into a
-/// staging slot, probe_blend.comp blends staging slots into the atlases, and probe_invalidate.comp makes a slab of
-/// cells uncaptured. The layer's barriers order them against each other and against the draws that read the atlases.
-/// Without <c>supported</c> there are no pipelines, and nothing may be recorded.
+/// The light probes' compute passes, run through the GPU layer: probe_fold.comp folds a probe's six faces into a
+/// staging slot, probe_blend.comp blends staging slots with the atlases, back into the slots, probe_store.comp writes
+/// the blended slots into the atlases, and probe_invalidate.comp makes a slab of cells uncaptured. The blend is two
+/// dispatches because WebGPU reads and writes no rgba16float storage in one shader without texture-formats-tier2. The
+/// layer's barriers order them against each other and against the draws that read the atlases. Without
+/// <c>supported</c> there are no pipelines, and nothing may be recorded.
 /// </summary>
 internal sealed class ProbeVolumePasses : IDisposable
 {
@@ -35,6 +37,12 @@ internal sealed class ProbeVolumePasses : IDisposable
         public float Snap;
     }
 
+    /// <summary>Must match the Store block in Shaders/probe_store.comp.</summary>
+    private struct StoreConstants
+    {
+        public int Count;
+    }
+
     /// <summary>Must match the Invalidate block in Shaders/probe_invalidate.comp, whose four ivec4s each end in a w.</summary>
     private struct InvalidateConstants
     {
@@ -45,9 +53,9 @@ internal sealed class ProbeVolumePasses : IDisposable
     }
 
     private readonly (SamplerId Sampler, ViewId View) _sky;
-    private readonly (ComputePass Fold, ComputePass Blend, ComputePass Invalidate)? _passes;
-    // The blend has a group for each frame in flight, as each frame writes its own ids.
-    private readonly (ImageGroup Fold, ImageGroup[] Blend, ImageGroup Invalidate) _groups;
+    private readonly (ComputePass Fold, ComputePass Blend, ComputePass Store, ComputePass Invalidate)? _passes;
+    // The blend and the store have a group for each frame in flight, as each frame writes its own ids.
+    private readonly (ImageGroup Fold, ImageGroup[] Blend, ImageGroup[] Store, ImageGroup Invalidate) _groups;
     private readonly CommandList _commands = new();
 
     /// <summary>The passes, reading <paramref name="sky"/>'s sharpest level where a probe saw nothing.</summary>
@@ -57,14 +65,17 @@ internal sealed class ProbeVolumePasses : IDisposable
 
         // The fold reads the faces texel by texel.
         var faces = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
-        _groups = (new ImageGroup(gpu, faces), [.. Enumerable.Range(0, FrameRing.Count).Select(_ => new ImageGroup(gpu, faces))],
-            new ImageGroup(gpu, faces));
+        // The blend reads the atlases texel by texel too.
+        _groups = (new ImageGroup(gpu, faces), PerFrame(gpu, faces), PerFrame(gpu, faces), new ImageGroup(gpu, faces));
         if (supported)
         {
             _passes = (new ComputePass(gpu, "probe_fold.comp"), new ComputePass(gpu, "probe_blend.comp"),
-                new ComputePass(gpu, "probe_invalidate.comp"));
+                new ComputePass(gpu, "probe_store.comp"), new ComputePass(gpu, "probe_invalidate.comp"));
         }
     }
+
+    private static ImageGroup[] PerFrame(GpuDevice gpu, SamplerId sampler) =>
+        [.. Enumerable.Range(0, FrameRing.Count).Select(_ => new ImageGroup(gpu, sampler))];
 
     /// <summary>
     /// Points the passes at the faces the fold reads and the atlases, staging slots and ids they use. The GPU must have
@@ -78,10 +89,17 @@ internal sealed class ProbeVolumePasses : IDisposable
         var irradiance = new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Written);
         _groups.Fold.Make(passes.Fold.Pipeline, 0, [("faces", faces), new GroupImage("sky", _sky.View, _sky.Sampler)],
             [("StagingTiles", staging)]);
-        GroupImage[] atlasImages = [irradiance, new GroupImage("depthAtlas", atlases.DepthView, Use: GroupImageUse.Written)];
+        GroupImage[] readAtlases =
+        [
+            new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Stored),
+            new GroupImage("depthAtlas", atlases.DepthView, Use: GroupImageUse.Stored),
+        ];
+        GroupImage[] writtenAtlases = [irradiance, new GroupImage("depthAtlas", atlases.DepthView, Use: GroupImageUse.Written)];
         for (int frame = 0; frame < _groups.Blend.Length; frame++)
         {
-            _groups.Blend[frame].Make(passes.Blend.Pipeline, 0, atlasImages, [("StagingTiles", staging), ("BatchIds", atlases.Ids[frame])]);
+            (string, BufferId)[] buffers = [("StagingTiles", staging), ("BatchIds", atlases.Ids[frame])];
+            _groups.Blend[frame].Make(passes.Blend.Pipeline, 0, readAtlases, buffers);
+            _groups.Store[frame].Make(passes.Store.Pipeline, 0, writtenAtlases, buffers);
         }
         _groups.Invalidate.Make(passes.Invalidate.Pipeline, 0, [irradiance]);
     }
@@ -120,22 +138,29 @@ internal sealed class ProbeVolumePasses : IDisposable
             MemoryMarshal.AsBytes(new ReadOnlySpan<InvalidateConstants>(in constants)), (total + 63) / 64);
     }
 
-    /// <summary>Blends the first <paramref name="count"/> staging slots into the probes frame <paramref name="frame"/>'s ids name.</summary>
+    /// <summary>
+    /// Blends the first <paramref name="count"/> staging slots into the probes frame <paramref name="frame"/>'s ids name,
+    /// leaving the blended tiles in the slots.
+    /// </summary>
     public void RecordBlend(CommandList list, int frame, int count, float alpha, float snap)
     {
-        var constants = new BlendConstants { Alpha = alpha, Count = count, Snap = snap };
-        Dispatch(list, (_passes!.Value.Blend, _groups.Blend[frame]), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in constants)), count);
+        var blend = new BlendConstants { Alpha = alpha, Count = count, Snap = snap };
+        Dispatch(list, (_passes!.Value.Blend, _groups.Blend[frame]), MemoryMarshal.AsBytes(new ReadOnlySpan<BlendConstants>(in blend)), count);
+        var store = new StoreConstants { Count = count };
+        Dispatch(list, (_passes.Value.Store, _groups.Store[frame]), MemoryMarshal.AsBytes(new ReadOnlySpan<StoreConstants>(in store)), count);
     }
 
     public void Dispose()
     {
         _groups.Fold.Dispose();
         Array.ForEach(_groups.Blend, group => group.Dispose());
+        Array.ForEach(_groups.Store, group => group.Dispose());
         _groups.Invalidate.Dispose();
         if (_passes is { } passes)
         {
             passes.Fold.Dispose();
             passes.Blend.Dispose();
+            passes.Store.Dispose();
             passes.Invalidate.Dispose();
         }
     }

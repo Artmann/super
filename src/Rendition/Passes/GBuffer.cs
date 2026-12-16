@@ -12,7 +12,6 @@ internal sealed class GBuffer : IDisposable
     public const GpuFormat DepthFormat = GpuFormat.Depth32Float;
     public const GpuFormat HdrFormat = PictureTargets.HdrFormat;
     public const GpuFormat AoFormat = OcclusionTargets.AoFormat;
-    public const GpuFormat BounceFormat = OcclusionTargets.BounceFormat;
     public const GpuFormat AoSteadyFormat = OcclusionTargets.AoSteadyFormat;
     public const GpuFormat LdrFormat = PictureTargets.LdrFormat;
     public const GpuFormat MotionFormat = GpuFormat.Rg16Float;

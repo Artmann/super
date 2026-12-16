@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Rendition.Gpu;
 
 namespace Super.Tests.GpuLayer;
@@ -6,7 +7,7 @@ namespace Super.Tests.GpuLayer;
 /// The layouts of the shaders built for the browser, which Shaders.targets keeps in obj\shaders\web where naga is
 /// installed, and the WebGPU limits they have to fit.
 /// </summary>
-public class WebShaderLayoutTests
+public partial class WebShaderLayoutTests
 {
     [Fact]
     public void Every_web_shader_fits_WebGPU_limits()
@@ -36,6 +37,52 @@ public class WebShaderLayoutTests
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
+
+    /// <summary>
+    /// The page asks for no texture-formats-tier1 or tier2, which many browsers lack, so every storage texture a web
+    /// shader binds has to be one core WebGPU has: a format core WebGPU writes, and read-write only for the 32-bit
+    /// single-channel ones. Reading and writing rgba16float in one shader, as the probe blend once did, needs tier 2.
+    /// </summary>
+    [Fact]
+    public void Every_web_storage_texture_is_one_core_WebGPU_binds()
+    {
+        var files = WebFiles("*.wgsl");
+        if (files is null)
+        {
+            return;
+        }
+
+        Assert.True(files.Length > 50, $"Only {files.Length} web shaders were found.");
+        var problems = new List<string>();
+        foreach (string file in files)
+        {
+            foreach (Match storage in StorageTexture().Matches(File.ReadAllText(file)))
+            {
+                string format = storage.Groups["format"].Value;
+                string access = storage.Groups["access"].Value;
+                if (!CoreStorageFormats.Contains(format))
+                {
+                    problems.Add($"{Path.GetFileName(file)}: {storage.Value} is a storage format only a feature allows.");
+                }
+                else if (access == "read_write" && !format.StartsWith("r32", StringComparison.Ordinal))
+                {
+                    problems.Add($"{Path.GetFileName(file)}: {storage.Value} is read and written, which needs texture-formats-tier2.");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // The formats core WebGPU binds as storage, written or read, from the spec's "Plain color formats" table.
+    private static readonly HashSet<string> CoreStorageFormats =
+    [
+        "rgba8unorm", "rgba8uint", "rgba8sint", "rgba16uint", "rgba16sint", "rgba16float",
+        "r32uint", "r32sint", "r32float", "rgba32uint", "rgba32sint", "rgba32float",
+    ];
+
+    [GeneratedRegex(@"texture_storage_\w+<(?<format>\w+),\s*(?<access>\w+)>")]
+    private static partial Regex StorageTexture();
 
     // The shaders that bind more sampled images than WebGPU's default, up to WebLimits.RaisedSampledImages, which the
     // web device asks for. The lighting pass reads every image of the frame at once. The shaders that draw with a
@@ -181,14 +228,17 @@ public class WebShaderLayoutTests
         ShaderLayout.FromSpirv(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", shader + ".layout.spv")));
 
     // The web layouts the Rendition build left in its obj folder, or null when it builds none.
-    internal static string[]? WebLayouts()
+    internal static string[]? WebLayouts() => WebFiles("*.layout.spv");
+
+    // The web shaders' files of one kind the Rendition build left in its obj folder, or null when it builds none.
+    private static string[]? WebFiles(string pattern)
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
             string web = Path.Combine(folder.FullName, "src", "Rendition", "obj", "shaders", "web");
             if (File.Exists(Path.Combine(folder.FullName, "src", "Rendition", "Rendition.csproj")))
             {
-                return Directory.Exists(web) ? Directory.GetFiles(web, "*.layout.spv") : null;
+                return Directory.Exists(web) ? Directory.GetFiles(web, pattern) : null;
             }
         }
 

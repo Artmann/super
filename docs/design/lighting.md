@@ -532,7 +532,9 @@ It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in one
 That shader lights each surface with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local light through `localShadowInAir`) over π.
 It adds `softLight` from `soft_light.glsl`, which the lighting pass uses too: the bake's probes, the live light probes, then the sky.
 A metal takes its colour times the soft light.
-Texels nothing covered keep alpha 0, and `reflection_sky.comp` fills them with the sky behind them, as the lighting pass draws it, without the sun's disc.
+The faces are drawn into a texture of their own, not the cube, and texels nothing covered keep alpha 0.
+`reflection_sky.comp` writes the faces into the cube's sharpest level, with the sky behind them where alpha is 0, as the lighting pass draws it, without the sun's disc.
+The faces are read from their own texture because WebGPU reads and writes no `rgba16float` storage in one shader without `texture-formats-tier2`.
 `MipDraws` then halves the capture into a full chain of eight mips.
 
 `ReflectionProbes.RecordFilter` blurs the capture into the probe's six mips with `ReflectionFilter`, which runs `reflection_probe.comp`.
