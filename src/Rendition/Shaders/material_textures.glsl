@@ -100,7 +100,7 @@ vec4 shaderArrayAt(int slot, vec3 uvLayer, float bias) {
     return texture(sampler2DArray(shaderArray0, materialSampler), uvLayer, bias);
 }
 #else
-#define MATERIAL_TEXTURE(m, slot) textures[m.slot]
+#define MATERIAL_TEXTURE(m, slot) TABLE_TEXTURE(m.slot)
 #endif
 
 #endif

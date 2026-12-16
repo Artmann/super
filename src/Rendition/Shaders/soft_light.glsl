@@ -18,8 +18,8 @@ layout(set = BAKED_PROBE_SET, binding = BAKED_PROBE_BINDING + 1) uniform texture
 #define BAKED_IRRADIANCE sampler2D(bakedIrradianceAtlas, BAKED_PROBE_SAMPLER)
 #define BAKED_DEPTH sampler2D(bakedDepthAtlas, BAKED_PROBE_SAMPLER)
 #else
-#define BAKED_IRRADIANCE textures[int(frame.bakedSpaceMin.w + 0.5)]
-#define BAKED_DEPTH textures[int(frame.bakedSpaceMax.w + 0.5)]
+#define BAKED_IRRADIANCE TABLE_TEXTURE(int(frame.bakedSpaceMin.w + 0.5))
+#define BAKED_DEPTH TABLE_TEXTURE(int(frame.bakedSpaceMax.w + 0.5))
 #endif
 
 // Whether a probe of the bake sits inside something solid, as probeInside tells for the live probes.

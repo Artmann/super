@@ -38,7 +38,7 @@ public sealed class NoVulkanTests
     public void A_pipeline_without_the_table_gets_default_textures()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var pipeline = gpu.CreateRenderPipeline(new RenderPipelineDescription { VertexShader = gpu.CreateShader("x.vert"), Targets = [] });
 
         var group = table.GroupFor(pipeline, 1);

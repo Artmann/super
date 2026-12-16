@@ -3,8 +3,8 @@ namespace Rendition.Vulkan;
 /// <summary>
 /// One binding of the <see cref="ResourceTable"/>: an array of textures that shaders index directly. A texture takes a
 /// free slot, a destroyed one waits as dying for the frames that still read it, and a freed slot points at
-/// <see cref="Fallback"/> so a stale material draws something harmless. On Vulkan each slot change is written into the
-/// <see cref="BindlessSet"/> through the writer; another backend has no array to write.
+/// <see cref="Fallback"/> so a stale material draws something harmless. Each slot change is written into the backend's
+/// <see cref="Rendition.Gpu.IMaterialTable"/> through the writer; a backend without one has no array to write.
 /// </summary>
 internal sealed class BindlessSlots : IDisposable
 {

@@ -95,8 +95,7 @@ Not yet:
 - Indirect draws, compute passes and dispatches.
 - Shaders made from SPIR-V the build didn't also compile to DXIL, such as a game's material graphs made at run time.
 - Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
-- The material table's samplers, which are still one sampler per texture in space 16.
-- Filling the texture table and the material's texture arrays, so materials and particles read zeros from them.
+- More than one material table on a device, since the table's runs in both heaps belong to the device.
 - Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
 - Moving a storage image a draw writes to unordered access; draws move only buffers.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
@@ -135,6 +134,13 @@ A pipeline's groups come from the shaders' layout files, or from the layouts it'
 At that draw each bound group's buffers move to the state its shaders use them in: unordered access where one writes them, and the read states otherwise.
 An array without a size reads a run that holds nothing yet, so shaders that declare one read zeros until the material table fills it.
 
+`D3D12MaterialTable` is the material table, as `BindlessSet` is on Vulkan, and `D3D12Start` hands it to the renderer as the `GpuStart`'s `CreateMaterialTable`.
+Its textures are the runs beside the heaps' defaults, `D3D12Heaps.Table` and `Arrays`, of 1,024 and 256 slots in each heap.
+Writing a slot copies the texture's view into the view run and writes the sampler its `SamplerKind` picks into the same slot of the sampler run.
+So a slot reads with its own sampler, repeating, clamped or nearest, as each slot does on Vulkan, and a nearest texture added with clamped edges reads nearest and clamped.
+The table's group, which the passes bind as on Vulkan, holds only the materials' buffer; its layout gives the two arrays no count, as they're the root signature's own tables.
+A lent entry of no count holds any number, so a shader that never reads the texture arrays, which glslc then sizes 1, still fits it.
+
 A render pass moves its colour targets to render target and its depth to depth write, and `EndPass` moves them back to their resting state.
 Read-only depth must load, as on Vulkan, and is drawn through a read-only depth view while it stays in its resting depth-read state, so the pass can sample it too.
 A pass sets a viewport and scissor that cover its first target, and `SetViewport` and `SetScissor` change them within the pass.
@@ -153,8 +159,10 @@ spirv-cross keeps each binding's numbers, so set N binding M becomes `register(x
 Three things move under `SUPER_D3D12`:
 
 - The constants, push constants on Vulkan, are a constant buffer at `register(b0, space15)`, which the root signature fills as root constants.
-- The texture table, `textures[]`, is in space 16, and the material's texture arrays, `textureArrays[]`, in space 17, through `texture_table.glsl`.
+- The texture table is in space 16, and the material's texture arrays in space 17, through `texture_table.glsl`.
   An unbounded array in Direct3D 12 covers every register after its own, so it can't share a space with the group's other bindings.
+  Each is a texture array at register 0 and a sampler array at register 1, and `TABLE_TEXTURE(slot)` and `TABLE_ARRAY(slot)` pair a slot's texture with its sampler, where Vulkan reads one combined image sampler.
+  The particles' textures are the texture table there too, as the renderer writes them into it.
 - Vertex shaders are built with `--flip-vert-y`, since Direct3D's clip space has y pointing up.
 - Vertex shaders read the draw's first vertex and instance from `register(b1, space15)`, through spirv-cross's `--hlsl-support-nonzero-basevertex-baseinstance`.
 
@@ -229,8 +237,11 @@ since `ChunkBakePool` makes its pages on any device. `FrameTargets.Fsr` is null 
 instead. The probe test hooks need Vulkan and are only made when a test asks for them.
 
 The `ResourceTable` keeps its slots, defaults and materials' buffer the same way on every device.
-On Vulkan it writes each slot into a `BindlessSet`, the descriptor set shaders index directly, and
-`GroupFor` hands that one set to every pipeline. Without one, `GroupFor(pipeline, group)` makes a
+Where the device has a material table, an `IMaterialTable`, it writes each slot into it with a `SamplerKind`: repeating, clamped or nearest.
+That is a `BindlessSet` on Vulkan, the descriptor set shaders index directly, and a `D3D12MaterialTable` on Direct3D 12.
+`GroupFor` hands the table's one group to every pipeline, and the passes test `ResourceTable.Table` to pick the table or a group per material.
+A device made outside `SceneStores` gives its table through `GpuStart.CreateMaterialTable`, which the browser's leaves null.
+Without one, as on the web, `GroupFor(pipeline, group)` makes a
 bind group by name for each pipeline and group, once, with the materials' buffer as `Materials`,
 white in the colour slots, flat in the normal slots and the white array in the array slots. A
 pipeline only gets the names its shaders declare. `NoVulkanTests` runs the renderer on a
@@ -397,7 +408,7 @@ that slot's group again.
 The cluster lists are a layer buffer.
 The probe tracer and the trace debug view bind raw sets, so they take the frame's with `Bridge.HandleOf` and keep `KitHandles.FrameSetLayout`.
 
-Still written by hand: the material table (`BindlessSet`), and the ray-traced and baking passes' sets.
+Still written by hand: Vulkan's material table (`BindlessSet`), and the ray-traced and baking passes' sets.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its

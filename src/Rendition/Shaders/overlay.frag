@@ -14,8 +14,8 @@ layout(set = 1, binding = 0) uniform sampler2D imageTexture;
 #define IMAGE_TEXTURE(index) imageTexture
 #else
 #include "texture_table.glsl"
-layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
-#define IMAGE_TEXTURE(index) textures[index]
+TEXTURE_TABLE_DECLARED(1)
+#define IMAGE_TEXTURE(index) TABLE_TEXTURE(index)
 #endif
 
 layout(location = 0) in vec2 uv;

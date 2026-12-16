@@ -15,7 +15,7 @@ vec4 shaderTexture(int slot, vec2 uv) {
 #ifdef SUPER_WEB
     return shaderTextureAt(slot, uv, frame.mipBias);
 #else
-    return SHADER_SAMPLE(textures[materials[draw.material].shaderTextures[slot]], uv);
+    return SHADER_SAMPLE(TABLE_TEXTURE(materials[draw.material].shaderTextures[slot]), uv);
 #endif
 }
 
@@ -25,7 +25,7 @@ vec4 shaderLayer(int slot, vec2 uv, float layer) {
 #ifdef SUPER_WEB
     return shaderArrayAt(slot, vec3(uv, layer), frame.mipBias);
 #else
-    return SHADER_SAMPLE(textureArrays[materials[draw.material].shaderArrays[slot]], vec3(uv, layer));
+    return SHADER_SAMPLE(TABLE_ARRAY(materials[draw.material].shaderArrays[slot]), vec3(uv, layer));
 #endif
 }
 
@@ -58,6 +58,6 @@ vec4 shaderFrameTexture(int slot, vec2 uv) {
     if (slot < 0 || slot >= 4) {
         return vec4(1.0);
     }
-    return SHADER_SAMPLE(textures[nonuniformEXT(frame.shaderFrameTextures[slot])], uv);
+    return SHADER_SAMPLE(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot])), uv);
 #endif
 }

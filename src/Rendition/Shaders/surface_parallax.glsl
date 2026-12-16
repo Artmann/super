@@ -37,7 +37,7 @@ const uint WEB_OWN_HEIGHT_MAP = 4u;
 #else
 #define OWN_HEIGHT_MAP(material) material.heightTexture
 #define SHADER_HEIGHT_MAP(slot) materials[draw.material].shaderTextures[slot]
-#define PARALLAX_HEIGHT(map, at, uvX, uvY) textureGrad(textures[map], at, uvX, uvY)
+#define PARALLAX_HEIGHT(map, at, uvX, uvY) textureGrad(TABLE_TEXTURE(map), at, uvX, uvY)
 #endif
 vec2 parallaxUvIn(uint heightMap, vec2 uv, float depth, mat3 basis, vec2 uvX, vec2 uvY) {
     // Screen derivatives are only defined before any pixel of the quad leaves early.

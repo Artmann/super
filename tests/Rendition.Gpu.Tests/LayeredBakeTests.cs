@@ -13,7 +13,7 @@ public sealed class LayeredBakeTests
     public void A_space_bakes_pages_become_layers_and_its_rects_name_them()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var (bake, made, _) = Bake(table, gpu);
 
         Assert.True(bake.Load("space.lightbake", default));
@@ -33,7 +33,7 @@ public sealed class LayeredBakeTests
     public void Loading_another_bake_lets_the_arrays_go_and_shows_white_until_it_is_read()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var (bake, made, destroyed) = Bake(table, gpu, mixed: "broken.lightbake");
         Assert.True(bake.Load("space.lightbake", default));
 
@@ -68,7 +68,7 @@ public sealed class LayeredBakeTests
     public void A_default_group_is_made_again_with_the_atlases_a_bake_shows()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var pipeline = gpu.CreateRenderPipeline(new RenderPipelineDescription { VertexShader = gpu.CreateShader("x.vert"), Targets = [] });
         var before = table.GroupFor(pipeline, 1);
         var irradiance = table.AddTexture(Solid());
