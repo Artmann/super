@@ -60,8 +60,9 @@ It takes the GPU Windows ranks fastest, through `EnumAdapterByGpuPreference`, le
 `RendererOptions.UseWarp`, which only tests set, starts on WARP, Windows' software device, so the GPU tests run the same on any Windows machine.
 The tests set it when `SUPER_TEST_WARP=1` or no GPU can start Direct3D 12.
 The Direct3D 12 test classes that need no Vulkan renderer sit in their own collections, `Direct3D12Collection` and `Direct3D12DebugLayerCollection`, without a `GpuFixture`, so they run on a machine with no Vulkan GPU.
-Each holds a hidden GLFW window for its whole run, since starting and terminating GLFW between tests crashed the test process.
-CI's Windows on ARM job runs them on WARP with `--filter "FullyQualifiedName~D3D12&Needs!=HardwareGpu"`; `Needs=HardwareGpu` marks the driver check, which needs a real GPU.
+They need no fixture: GLFW starts with the first test window and stays up until the process ends.
+CI runs them on WARP with `--filter "FullyQualifiedName~D3D12&Needs!=HardwareGpu"`, on the x64 Windows job and the Windows on ARM job, whose runners have no GPU; `Needs=HardwareGpu` marks the driver check, which needs a real GPU.
+Both jobs install Windows' Graphics Tools first, for the debug layer.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
 The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
@@ -100,7 +101,8 @@ A draw or dispatch lends images instead: a storage image it writes moves to unor
 A texture sampled where it would rest as unordered access stays lent until a command needs it otherwise: a pass that draws to it, a copy, or a dispatch that writes it.
 A storage image a draw writes, of a texture that rests ready to sample, goes back as soon as the draw is made, since the material table may sample it.
 Whatever is still lent goes back when the play ends, so every texture is at rest between lists, and the barriers of a lend or a return go in one `ResourceBarrier` call.
-Vulkan's `General` layout lets shaders sample such a texture where it rests, and Direct3D 12 doesn't; The debug layer alone doesn't see a texture sampled in the wrong state; GPU-based validation does, and found the one that made Forest's picture differ from Vulkan's.
+Vulkan's `General` layout lets shaders sample such a texture where it rests, and Direct3D 12 doesn't.
+The debug layer alone doesn't see a texture sampled in the wrong state; GPU-based validation does, and found the one that made Forest's picture differ from Vulkan's.
 Buffers start and end each list in the common state: a list moves each buffer it uses into the state a command needs, and every one back to common when it closes.
 `D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
 
@@ -130,7 +132,7 @@ Not yet:
 - Moving a storage image only once for a run of draws that write it, when its texture rests ready to sample; each moves it and back, a barrier pair per subresource.
 - A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
 - View instancing, Direct3D 12's multiview, so light probes capture one face a pass and copy each face into its layer, which makes about three times Vulkan's draws and leaves Shapes and Forest at 2.5 to 3.5 times its CPU time a frame (about 2.5 ms against 0.7 to 1 ms).
-- Counting GPU memory, which the stats panel shows as 0 of 0 MB.
+- Counting the GPU memory the renderer allocates, `RendererStats.GpuMemoryBytes`, which comes from Vulkan's allocator, so the stats panel shows 0 of 0 MB; the budget from DXGI is there.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
 - Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
 - Checking that uniform offsets are multiples of 256.
@@ -235,7 +237,7 @@ lists the extension. A driver may refuse that with `VK_ERROR_NOT_PERMITTED` or
 
 ## GPU layer
 
-The renderer draws through a small GPU layer in `src/Rendition/Gpu`, shaped like WebGPU, so a browser backend can stand in for Vulkan.
+The renderer draws through a small GPU layer in `src/Rendition/Gpu`, shaped like WebGPU, so Direct3D 12 and a browser backend can stand in for Vulkan.
 A few things that only Vulkan does, such as ray tracing, baking and FSR, stay outside it.
 
 Everything the layer makes is an id, a small struct around an int where 0 means none, so the
@@ -1188,4 +1190,4 @@ as Cannonball's Mixamo stuntman, carry `[Trait("Needs", "Assets")]`. CI doesn't 
 can't trace, rather than passing without checking anything. `GpuFixture.Matte` is a plain opaque
 material for tests to draw or trace with, and `RenderOneFrame` renders one frame, empty or of the draws given,
 which also runs every queued upload; `CaptureOneFrame` does the same through `Capture` and returns the pixels. A test can make a fixture of its own, such as one whose device can't
-trace, or one with a larger window, as `PaintGpuTests` does so its brush spans enough pixels to tell strokes from a blur; GLFW is only terminated when the last fixture goes, since that closes every window.
+trace, or one with a larger window, as `PaintGpuTests` does so its brush spans enough pixels to tell strokes from a blur; GLFW starts with the first window and stays up until the test process ends, since terminating it and starting it again between collections crashed the process.

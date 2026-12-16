@@ -21,7 +21,7 @@ public sealed class DebugLayerCollection : ICollectionFixture<GpuFixture>
 /// Vulkan renderer.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class Direct3D12DebugLayerCollection : ICollectionFixture<GlfwKept>
+public sealed class Direct3D12DebugLayerCollection
 {
     public const string Name = "Direct3D 12 debug layer, no Vulkan";
 }
@@ -31,23 +31,9 @@ public sealed class Direct3D12DebugLayerCollection : ICollectionFixture<GlfwKept
 /// Vulkan GPU, such as a CI runner, on WARP. A window is the process's, so they run one at a time, as the GPU tests do.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class Direct3D12Collection : ICollectionFixture<GlfwKept>
+public sealed class Direct3D12Collection
 {
     public const string Name = "Direct3D 12, no Vulkan";
-}
-
-/// <summary>
-/// A hidden window kept open for a whole collection, as <see cref="GpuFixture"/>'s is, so GLFW stays up between tests.
-/// Each test's own window would otherwise end GLFW with it, and starting it again for the next test crashed the process.
-/// </summary>
-public sealed class GlfwKept : IDisposable
-{
-    private readonly GlfwSurface _window = new(1);
-
-    public void Dispose()
-    {
-        _window.Dispose();
-    }
 }
 
 /// <summary>
