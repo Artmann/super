@@ -228,6 +228,6 @@ public static class RendererDynamicDraws
     /// much, which changes <see cref="DrawItem.Mesh"/>. Counts up <see cref="DrawItem.Revision"/>.
     /// </summary>
     public static void WriteDynamicDrawItem(this RendererAssets assets, ref DrawItem draw, ReadOnlySpan<Vertex> vertices,
-        ReadOnlySpan<uint> indices, ReadOnlySpan<System.Numerics.Vector4> channels = default) =>
+        ReadOnlySpan<uint> indices, ReadOnlySpan<Vector4> channels = default) =>
         assets.Meshes.WriteDynamic(ref draw, vertices, indices, channels);
 }

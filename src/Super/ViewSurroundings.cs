@@ -87,7 +87,7 @@ public sealed class ViewSurroundings
     public void ReflectionPlane(float height)
     {
         CheckPlaneHeight(height);
-        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height);
+        ReflectionPlaneSettings = new ReflectionPlane(height);
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ public sealed class ViewSurroundings
     /// leaves out what reflects outside it; see <see cref="Rendition.PlanarRegion"/>.
     /// </summary>
     public void CaptureReflectionSources(float height, int textureHeight, int refreshInterval = 1,
-        Rendition.PlanarRegion? region = null)
+        PlanarRegion? region = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(textureHeight, 2);
         ArgumentOutOfRangeException.ThrowIfLessThan(refreshInterval, 1);
@@ -110,7 +110,7 @@ public sealed class ViewSurroundings
                 "The region must lie inside the screen, in fractions from 0 to 1, and have a size.");
         }
 
-        ReflectionPlaneSettings = new Rendition.ReflectionPlane(height)
+        ReflectionPlaneSettings = new ReflectionPlane(height)
         {
             SourceCaptureHeight = textureHeight,
             RefreshInterval = refreshInterval,

@@ -60,7 +60,7 @@ public sealed record OcclusionMap(TextureRef Map, bool OnUv2 = false);
 /// front, and there are no contact shadows, which thin cut-out leaves would only spoil.
 /// </summary>
 /// <param name="Translucency">How much sunlight shines through from behind, from 0 to 1.</param>
-public sealed record Foliage(float Translucency = Rendition.Material.DefaultTranslucency);
+public sealed record Foliage(float Translucency = Material.DefaultTranslucency);
 
 /// <summary>Switches a <see cref="Surface"/> can turn on, combined with <c>|</c>.</summary>
 [Flags]
@@ -130,10 +130,10 @@ public enum SurfaceFeatures
 public sealed record SurfaceShader(ShaderRef Fragment)
 {
     /// <summary>How many numbers a surface shader can take.</summary>
-    public const int MaxParameters = Rendition.ShaderParameters.Length;
+    public const int MaxParameters = ShaderParameters.Length;
 
     /// <summary>How many textures, and how many texture arrays, a surface shader can take.</summary>
-    public const int MaxTextures = Rendition.ShaderTextures.Length;
+    public const int MaxTextures = ShaderTextures.Length;
 
     /// <summary>Numbers the shader reads as shaderParameters[i]. Up to <see cref="MaxParameters"/>.</summary>
     public Vector4[] Parameters { get; init; } = [];

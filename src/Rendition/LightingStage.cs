@@ -12,7 +12,7 @@ internal sealed unsafe class LightingStage : IDisposable
 {
     private readonly GpuDevice _gpu;
     private readonly DescriptorKit _kit;
-    private readonly LightingStage.Sources _sources;
+    private readonly Sources _sources;
     private readonly FullscreenPass _reflectionPass;
     // One lighting pipeline for each mix of parts the frames have kept, made the first time a frame needs it.
     private readonly PartPipelines<LightingParts, FullscreenPass> _lightingPasses;

@@ -69,7 +69,7 @@ internal sealed class GameWindow : IDisposable
     /// What every frame shows when <c>--debug-view</c> asked for a view, or <see cref="Rendition.DebugView.None"/>
     /// when it didn't, and then the game's <see cref="Graphics.DebugView"/> decides. See <see cref="SceneRenderer.DebugView"/>.
     /// </summary>
-    public Rendition.DebugView DebugView
+    public DebugView DebugView
     {
         get => _frames.CommandLineDebugView;
         set

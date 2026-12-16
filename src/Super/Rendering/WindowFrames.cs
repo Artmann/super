@@ -31,7 +31,7 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     /// What every frame shows when <c>--debug-view</c> asked for a view, or <see cref="Rendition.DebugView.None"/>
     /// when it didn't, and then the game's <see cref="Graphics.DebugView"/> decides.
     /// </summary>
-    public Rendition.DebugView CommandLineDebugView { get; set; }
+    public DebugView CommandLineDebugView { get; set; }
 
     /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
     public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false)
@@ -271,13 +271,13 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     /// </summary>
     internal static (RenderEffects Off, bool Vsync, int ShadowResolution, int ShadowCascades, float MeshDetail, float GrassDetail, float RenderScale,
         Upscaler Upscaler, ProbeQuality ProbeQuality, ReflectionResolution ReflectionResolution,
-        OcclusionResolution OcclusionResolution, int VolumetricFogCellSize, int VolumetricFogSlices, Rendition.DebugView DebugView)
+        OcclusionResolution OcclusionResolution, int VolumetricFogCellSize, int VolumetricFogSlices, DebugView DebugView)
         RendererSettings(
-            Graphics graphics, bool hidden, bool takingShot = false, Rendition.DebugView commandLineDebugView = Rendition.DebugView.None,
+            Graphics graphics, bool hidden, bool takingShot = false, DebugView commandLineDebugView = DebugView.None,
             bool canTrace = true)
     {
         var debugView = commandLineDebugView;
-        if (debugView == Rendition.DebugView.None && (graphics.DebugView != Rendition.DebugView.Trace || canTrace))
+        if (debugView == DebugView.None && (graphics.DebugView != DebugView.Trace || canTrace))
         {
             debugView = graphics.DebugView;
         }

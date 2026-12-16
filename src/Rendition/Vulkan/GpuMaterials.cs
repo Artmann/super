@@ -16,7 +16,7 @@ internal struct GpuMaterial
 
     public GpuSurface Surface;
     public Vector4 Emissive;
-    public Rendition.ShaderParameters ShaderParameters;
+    public ShaderParameters ShaderParameters;
     public TextureSlots ShaderTextures;
     public TextureSlots ShaderArrays;
     public uint Flags;

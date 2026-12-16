@@ -157,7 +157,7 @@ internal sealed class UiAnimation(float value)
     public float At(double now)
     {
         float t = _seconds > 0f ? (float)Math.Clamp((now - _start) / _seconds, 0.0, 1.0) : 1f;
-        return t >= 1f ? To : _from + (To - _from) * Super.Ease.Apply(_easing, t);
+        return t >= 1f ? To : _from + (To - _from) * Ease.Apply(_easing, t);
     }
 
     public bool Arrived(double now) => now - _start >= _seconds;

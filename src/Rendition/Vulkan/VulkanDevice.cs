@@ -142,7 +142,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
     }
 
     private DeviceAbilities Abilities(in Supported supported, (bool RayTracing, bool Multiview) disable, bool surfaceCapabilities2) => new(
-            ExclusiveFullscreen: surfaceCapabilities2 && _available.Contains(Vulkan.ExclusiveFullscreen.DeviceExtension),
+            ExclusiveFullscreen: surfaceCapabilities2 && _available.Contains(ExclusiveFullscreen.DeviceExtension),
             MemoryPriority: supported.MemoryPriority,
             MemoryBudget: _available.Contains(MemoryBudgetExtension),
             StorageImageExtendedFormats: supported.Core.ShaderStorageImageExtendedFormats,
@@ -302,7 +302,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
 
         if (abilities.ExclusiveFullscreen)
         {
-            extensions.Add(Vulkan.ExclusiveFullscreen.DeviceExtension);
+            extensions.Add(ExclusiveFullscreen.DeviceExtension);
         }
 
         if (abilities.MemoryPriority)

@@ -39,4 +39,4 @@ public readonly record struct BakedPiece(
     Vector3 Min,
     Vector3 Max,
     int TexelsPerMetre = BakeSettings.DefaultTexelsPerMetre,
-    float EdgeBlend = Rendition.BakedChunk.DefaultEdgeBlend);
+    float EdgeBlend = BakedChunk.DefaultEdgeBlend);

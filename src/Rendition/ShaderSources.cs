@@ -85,7 +85,7 @@ internal sealed partial class ShaderSources
     // more for the mirror, as Shaders.targets does.
     private static IEnumerable<Stage> Variants(Source source, string path)
     {
-        if (source.Mirrored.Contains(System.IO.Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+        if (source.Mirrored.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
         {
             yield return new Stage(source, path, "SURFACE_MIRROR", SurfaceMirrorNames.For(path));
         }
@@ -95,7 +95,7 @@ internal sealed partial class ShaderSources
             yield break;
         }
 
-        string file = System.IO.Path.GetFileName(path);
+        string file = Path.GetFileName(path);
         string fragment = file[..^SurfaceVertexNames.Plain.Length] + ".frag";
         yield return new Stage(source, path, "SURFACE_CHANNELS", SurfaceVertexNames.For(fragment, SurfaceVertexNames.Channels));
         yield return new Stage(source, path, "SURFACE_SHADOW", SurfaceVertexNames.For(fragment, SurfaceVertexNames.Shadow));
