@@ -26,7 +26,8 @@ internal sealed class GameWindow : IDisposable
     public GameWindow(WindowSetup setup, Graphics graphics)
     {
         bool hidden = setup.Hidden;
-        _window = new OsWindow(setup);
+        var backend = setup.Gpu ?? graphics.Screen.Backend;
+        _window = new OsWindow(setup with { Backends = GpuBackends.Order(backend) });
 
         // GLFW sets up its joysticks the first time it's asked about one, which on Windows lists every input device
         // through DirectInput and takes about a fifth of a second. Asked here, on a pool thread, that happens while the
@@ -45,7 +46,7 @@ internal sealed class GameWindow : IDisposable
             DisableVsync = !graphics.Screen.Vsync && !hidden,
             DisableRayTracing = setup.NoRayTracing,
             GpuPriority = setup.GpuPriority,
-            Backend = setup.Gpu ?? graphics.Screen.Backend,
+            Backend = backend,
             ShadowResolution = graphics.Shadowing.ShadowResolution,
             RenderScale = graphics.Screen.RenderScale,
             Upscaler = graphics.Screen.Upscaler,

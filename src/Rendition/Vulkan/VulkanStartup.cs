@@ -9,6 +9,23 @@ namespace Rendition.Vulkan;
 internal static unsafe class VulkanStartup
 {
     /// <summary>
+    /// Makes the Vulkan context, turning the ways Vulkan fails to start on a machine (no library, instance, device or
+    /// surface, or a GPU without what the renderer needs) into a <see cref="Gpu.GpuStartException"/>, so
+    /// <see cref="GpuBackend.Auto"/> can try the next backend.
+    /// </summary>
+    public static VulkanContext Context(RendererOptions options)
+    {
+        try
+        {
+            return new VulkanContext(options);
+        }
+        catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
+        {
+            throw new Gpu.GpuStartException(e.Message, e);
+        }
+    }
+
+    /// <summary>
     /// Makes the instance. <paramref name="surfaceCapabilities2"/> says whether it has what exclusive fullscreen needs
     /// (<see cref="ExclusiveFullscreen"/>).
     /// </summary>
