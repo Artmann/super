@@ -7,7 +7,8 @@
 #include "numbers.glsl"
 
 #ifndef SUPER_WEB
-layout(set = 1, binding = 0) uniform sampler2D textures[];
+#include "texture_table.glsl"
+layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
 #endif
 #include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {

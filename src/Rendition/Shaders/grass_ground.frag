@@ -8,7 +8,8 @@
 layout(set = 1, binding = 0) uniform sampler2D densityTexture;
 #define DENSITY_TEXTURE(slot) densityTexture
 #else
-layout(set = 1, binding = 0) uniform sampler2D textures[];
+#include "texture_table.glsl"
+layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
 #define DENSITY_TEXTURE(slot) textures[nonuniformEXT(slot)]
 #endif
 

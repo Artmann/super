@@ -64,9 +64,36 @@ Anything else, and every device method that makes a resource, throws `NotSupport
 
 Not yet:
 
-- Textures, buffers, samplers, shaders, pipelines, bind groups and timestamps.
+- Textures, buffers, samplers, pipelines, bind groups and timestamps.
+- Shaders made from code, `CreateShader(byte[] ...)`, which a game's surface shaders and materials go through.
+- Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
+- The material table's samplers, which are still one sampler per texture in space 16.
 - Depth targets and every command but clearing render passes.
 - Counting the debug layer's messages for `--validate`.
+
+### Shaders for Direct3D 12
+
+`src/Shaders.targets` builds every desktop shader a second time for Direct3D 12, on Windows or wherever `SuperD3D12Shaders` is true.
+Each shader is compiled by glslc with `SUPER_D3D12` defined, turned into HLSL by `spirv-cross --hlsl --shader-model 60`, and compiled by `dxc` for shader model 6.0 into `name.ext.dxil` beside `name.ext.spv`.
+The pass runs the shaders in parallel, rebuilds only when a shader or an include changes, and covers a game's own shaders and the surface builds too.
+The work files, the SPIR-V and HLSL, stay in `obj/shaders/d3d12`.
+A missing tool stops the build with `Building Direct3D 12 shaders needs dxc from the Vulkan SDK; install it or set SuperD3D12Shaders=false.`
+The NuGet package carries the `.dxil`, and the release packs with `SuperRequireD3D12Shaders`, which fails a package without them.
+
+spirv-cross keeps each binding's numbers, so set N binding M becomes `register(xM, spaceN)`, and Rendition's sets keep their meaning.
+Three things move under `SUPER_D3D12`:
+
+- The constants, push constants on Vulkan, are a constant buffer at `register(b0, space15)`, which the root signature fills as root constants.
+- The texture table, `textures[]`, is in space 16, and the material's texture arrays, `textureArrays[]`, in space 17, through `texture_table.glsl`.
+  An unbounded array in Direct3D 12 covers every register after its own, so it can't share a space with the group's other bindings.
+- Vertex shaders are built with `--flip-vert-y`, since Direct3D's clip space has y pointing up.
+
+The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`.
+The Vulkan SDK's dxc signs what it compiles with its own validator, so the shaders load outside Windows' developer mode without `dxil.dll`.
+
+`D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
+A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
+Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
 
 ## GPU priority
 

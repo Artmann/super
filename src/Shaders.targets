@@ -40,6 +40,28 @@
     <WebShaderOutputDir>$(ShaderOutputDir)web\</WebShaderOutputDir>
   </PropertyGroup>
 
+  <!--
+    The Direct3D 12 pass: the desktop shaders again, built with SUPER_D3D12 defined, turned into HLSL by spirv-cross
+    and compiled by dxc into name.ext.dxil beside each name.ext.spv. spirv-cross keeps each binding's numbers, so set N
+    binding M is register(xM, spaceN), and vertex shaders flip y, since Direct3D's clip space points up. Both tools
+    come with the Vulkan SDK, as glslc does. It runs on every Windows build, a game's included, and elsewhere with
+    SuperD3D12Shaders=true; a shader that stops converting fails the build. dxc's warnings are off, since they are about
+    HLSL spirv-cross wrote, and the GLSL already builds with -Werror. Shaders that never run on Direct3D 12 are listed
+    as VulkanOnlyShader. See "Direct3D 12" in docs/design/gpu-layer.md.
+  -->
+  <PropertyGroup>
+    <SuperD3D12Shaders Condition="'$(SuperD3D12Shaders)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">true</SuperD3D12Shaders>
+    <SpirvCross Condition="'$(SpirvCross)' == '' And '$(VULKAN_SDK)' != '' And $([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)\Bin\spirv-cross.exe</SpirvCross>
+    <SpirvCross Condition="'$(SpirvCross)' == '' And '$(VULKAN_SDK)' != '' And !$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/spirv-cross</SpirvCross>
+    <SpirvCross Condition="'$(SpirvCross)' == '' And Exists('/opt/homebrew/bin/spirv-cross')">/opt/homebrew/bin/spirv-cross</SpirvCross>
+    <SpirvCross Condition="'$(SpirvCross)' == ''">spirv-cross</SpirvCross>
+    <Dxc Condition="'$(Dxc)' == '' And '$(VULKAN_SDK)' != '' And $([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)\Bin\dxc.exe</Dxc>
+    <Dxc Condition="'$(Dxc)' == '' And '$(VULKAN_SDK)' != '' And !$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/dxc</Dxc>
+    <Dxc Condition="'$(Dxc)' == ''">dxc</Dxc>
+    <GlslcD3D12Flags>$(GlslcFlags) -DSUPER_D3D12</GlslcD3D12Flags>
+    <D3D12ShaderOutputDir>$(ShaderOutputDir)d3d12\</D3D12ShaderOutputDir>
+  </PropertyGroup>
+
   <ItemGroup>
     <Shader Include="Shaders\*.vert;Shaders\*.frag;Shaders\*.comp" />
     <ShaderDependency Include="$(ShaderIncludeDir)\*.glsl" />
@@ -476,6 +498,93 @@
             {
                 System.IO.File.WriteAllText(file.ItemSpec, Directive + "\n" + text);
             }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!--
+    What the Direct3D 12 pass builds: each D3D12Shader is a source with the name it's built as, such as
+    name.surface.channels.vert, the defines that build needs, and dxc's profile for its stage.
+  -->
+  <Target Name="SelectD3D12Shaders" Condition="'$(SuperD3D12Shaders)' == 'true'">
+    <ItemGroup>
+      <D3D12Shader Include="@(Shader)" Exclude="@(VulkanOnlyShader)" BuildName="%(Filename)%(Extension)" Defines="" />
+      <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).channels.vert" Defines="-DSURFACE_CHANNELS" />
+      <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).shadow.vert" Defines="-DSURFACE_SHADOW" />
+      <D3D12Shader Include="@(SurfaceMirror)" BuildName="%(Filename).mirror.frag" Defines="-DSURFACE_MIRROR" />
+      <D3D12Shader Condition="'%(Extension)' == '.vert'" Profile="vs_6_0" Flip="--flip-vert-y" />
+      <D3D12Shader Condition="'%(Extension)' == '.frag'" Profile="ps_6_0" Flip="" />
+      <D3D12Shader Condition="'%(Extension)' == '.comp'" Profile="cs_6_0" Flip="" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CompileD3D12Shaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="SelectD3D12Shaders"
+          Condition="'$(SuperD3D12Shaders)' == 'true'"
+          Inputs="@(D3D12Shader);@(ShaderDependency);$(MSBuildThisFileFullPath)"
+          Outputs="@(D3D12Shader->'$(ShaderOutputDir)%(BuildName).dxil')">
+    <RequireShaderTools Tools="$(Glslc);$(SpirvCross);$(Dxc)" />
+    <MakeDir Directories="$(D3D12ShaderOutputDir)" />
+    <ItemGroup>
+      <_D3D12ShaderCommand Include="@(D3D12Shader->'%(FullPath)-%(BuildName)')" Command="&quot;$(Glslc)&quot; $(GlslcD3D12Flags) %(Defines) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; &amp;&amp; &quot;$(SpirvCross)&quot; --hlsl --shader-model 60 %(Flip) &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; --output &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; &amp;&amp; &quot;$(Dxc)&quot; -nologo -no-warnings -T %(Profile) -E main &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; -Fo &quot;$(ShaderOutputDir)%(BuildName).dxil&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_D3D12ShaderCommand)" />
+  </Target>
+
+  <!-- The .dxil files ship in shaders\ beside the .spv ones; listed in a target, as they only exist once the pass has run. -->
+  <Target Name="IncludeD3D12Shaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="CompileD3D12Shaders"
+          Condition="'$(SuperD3D12Shaders)' == 'true'">
+    <ItemGroup>
+      <_D3D12ShaderFile Include="@(D3D12Shader->'$(ShaderOutputDir)%(BuildName).dxil')" />
+      <None Include="@(_D3D12ShaderFile)"
+            Link="shaders\%(_D3D12ShaderFile.Filename)%(_D3D12ShaderFile.Extension)"
+            CopyToOutputDirectory="PreserveNewest"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Fails the build with a sentence naming a tool that isn't there, rather than leaving cmd's "not recognized" or
+    shipping a game without its .dxil. A tool given by name alone is looked for on the PATH.
+  -->
+  <UsingTask TaskName="RequireShaderTools"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Tools ParameterType="System.String[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var windows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+        foreach (var tool in Tools)
+        {
+            bool found = System.IO.File.Exists(tool);
+            if (!found && System.IO.Path.GetFileName(tool) == tool)
+            {
+                var name = windows && !tool.EndsWith(".exe", System.StringComparison.OrdinalIgnoreCase) ? tool + ".exe" : tool;
+                foreach (var folder in (System.Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator))
+                {
+                    if (folder.Length > 0 && System.IO.File.Exists(System.IO.Path.Combine(folder.Trim('"'), name)))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                var shown = System.IO.Path.GetFileNameWithoutExtension(tool);
+                Log.LogError("Building Direct3D 12 shaders needs {0} from the Vulkan SDK; install it or set SuperD3D12Shaders=false.", shown);
+            }
+        }
+        if (Log.HasLoggedErrors)
+        {
+            return false;
         }
       ]]></Code>
     </Task>

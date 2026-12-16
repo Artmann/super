@@ -1,4 +1,5 @@
 #version 460
+#extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require
 
 // The atlas only decides how solid each pixel is. Images bring their own colors, which
@@ -12,7 +13,8 @@ layout(set = 0, binding = 0) uniform sampler2D atlas;
 layout(set = 1, binding = 0) uniform sampler2D imageTexture;
 #define IMAGE_TEXTURE(index) imageTexture
 #else
-layout(set = 1, binding = 0) uniform sampler2D textures[];
+#include "texture_table.glsl"
+layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
 #define IMAGE_TEXTURE(index) textures[index]
 #endif
 
