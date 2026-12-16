@@ -111,6 +111,14 @@ A change to how a shader works is applied live.
 A change to what it reads or writes, such as a new uniform block, texture binding or output, has to match the C# code that feeds it, so change both and restart.
 A new shader file is compiled when you save it, but the game only uses it once the code that names it runs.
 
+A pull or a switch to another branch changes the shaders and the C# together, so the game stops swapping in shaders once their checkout is on another commit than when it started:
+
+```
+The shader sources moved to another commit since the game started, so the game keeps its shaders. Restart it to use the new ones.
+```
+
+A commit you make while the game runs counts too, so restart after committing to keep swapping shaders.
+
 Screenshots, recordings, headless runs and published games don't watch shaders.
 
 ## In tests
