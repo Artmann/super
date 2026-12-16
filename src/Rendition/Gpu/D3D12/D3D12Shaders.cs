@@ -3,12 +3,19 @@ namespace Rendition.Gpu.D3D12;
 /// <summary>
 /// A resource range a shader's DXIL uses, from the container's PSV0 part: its kind as Direct3D 12's runtime numbers it,
 /// its register space and the registers it covers. <see cref="Upper"/> is <see cref="uint.MaxValue"/> for an array
-/// without a size.
+/// without a size. <see cref="Dimension"/> is DXIL's resource kind, such as a 2D texture or an array of them, or 0 from a
+/// container too old to say.
 /// </summary>
-internal readonly record struct D3D12Use(int Kind, uint Space, uint Lower, uint Upper)
+internal readonly record struct D3D12Use(int Kind, uint Space, uint Lower, uint Upper, int Dimension = 0)
 {
+    // DXIL::ResourceKind::Texture2DArray.
+    private const int Texture2DArray = 7;
+
     // PSVResourceType: 6 to 9 are the unordered access views, typed, raw, structured and structured with a counter.
     public bool Writes => Kind is >= 6 and <= 9;
+
+    /// <summary>Whether it reads a 2D texture array, which a plain 2D view's descriptor doesn't match.</summary>
+    public bool ReadsArray => Dimension == Texture2DArray && !Writes;
 
     public bool Covers(uint space, uint register) => Space == space && Lower <= register && register <= Upper;
 }
@@ -20,6 +27,9 @@ internal sealed record D3D12Shader(string Name, ShaderLayout Layout, ShaderStage
 
     /// <summary>Whether the shader writes register <paramref name="register"/> of <paramref name="space"/> as an unordered access view.</summary>
     public bool Writes(uint space, uint register) => Uses.Any(use => use.Writes && use.Covers(space, register));
+
+    /// <summary>Whether the shader reads register <paramref name="register"/> of <paramref name="space"/> as a 2D texture array.</summary>
+    public bool ReadsArray(uint space, uint register) => Uses.Any(use => use.ReadsArray && use.Covers(space, register));
 }
 
 /// <summary>
@@ -134,7 +144,7 @@ internal static class D3D12Container
     }
 
     // PSV0: the runtime info's size and the info, the number of resources, then each resource's entry: its kind, space,
-    // and lowest and highest register.
+    // and lowest and highest register, then from PSV version 2 on its dimension and flags.
     private static D3D12Use[] Ranges(ReadOnlySpan<byte> part)
     {
         int at = 4 + (int)Read(part, 0);
@@ -149,7 +159,8 @@ internal static class D3D12Container
         var uses = new D3D12Use[count];
         for (int i = 0; i < count; i++, at += size)
         {
-            uses[i] = new D3D12Use((int)Read(part, at), Read(part, at + 4), Read(part, at + 8), Read(part, at + 12));
+            int dimension = size >= 20 ? (int)Read(part, at + 16) : 0;
+            uses[i] = new D3D12Use((int)Read(part, at), Read(part, at + 4), Read(part, at + 8), Read(part, at + 12), dimension);
         }
 
         return uses;

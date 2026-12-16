@@ -22,14 +22,20 @@ public sealed class Gpu
     /// <summary>Whether it traces rays, which the light probes and the baker use when they can.</summary>
     public bool CanTrace { get; private set; }
 
+    /// <summary>
+    /// The GPU library the game draws with, such as <see cref="GpuBackend.Direct3D12"/>, or
+    /// <see cref="GpuBackend.Auto"/> while it isn't known.
+    /// </summary>
+    public GpuBackend Backend { get; private set; }
+
     /// <summary>The quality <see cref="Graphics.Recommend"/> picks for this GPU.</summary>
     public GraphicsQuality RecommendedQuality => Graphics.Recommend(Info);
 
     /// <summary>Everything above as one value.</summary>
-    public GpuInfo Info => new(Name, Kind, MemoryBytes, CanTrace);
+    public GpuInfo Info => new(Name, Kind, MemoryBytes, CanTrace, Backend);
 
     internal void Fill(GpuInfo info)
     {
-        (Name, Kind, MemoryBytes, CanTrace) = (info.Name, info.Kind, info.MemoryBytes, info.CanTrace);
+        (Name, Kind, MemoryBytes, CanTrace, Backend) = (info.Name, info.Kind, info.MemoryBytes, info.CanTrace, info.Backend);
     }
 }

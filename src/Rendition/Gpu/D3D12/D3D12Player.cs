@@ -5,8 +5,8 @@ using Silk.NET.Direct3D12;
 namespace Rendition.Gpu.D3D12;
 
 /// <summary>
-/// Plays a <see cref="CommandList"/>'s words into a Direct3D 12 command list: render passes, draws, copies, buffer
-/// clears and timestamps. Compute and indirect draws throw <see cref="NotSupportedException"/> naming them.
+/// Plays a <see cref="CommandList"/>'s words into a Direct3D 12 command list: render and compute passes, draws,
+/// indirect draws, dispatches, copies, buffer clears and timestamps.
 /// </summary>
 internal static unsafe class D3D12Player
 {
@@ -22,6 +22,9 @@ internal static unsafe class D3D12Player
             {
                 case Command.BeginRenderPass:
                     BeginRenderPass(here, native, resources, state);
+                    break;
+                case Command.BeginComputePass:
+                    // Direct3D 12 has no compute pass; dispatches go straight on the list.
                     break;
                 case Command.EndPass:
                     EndPass(native, resources.Textures.Table, state.Drawn);

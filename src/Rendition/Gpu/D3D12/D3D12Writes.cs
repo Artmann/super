@@ -15,6 +15,9 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
     private const long RowAlignment = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
     private const long PlacementAlignment = 512; // D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT
 
+    // The Until of a page holding writes no list has recorded yet.
+    private const ulong Unrecorded = ulong.MaxValue;
+
     private sealed class Page(ComPtr<ID3D12Resource> resource, byte* mapped, long size)
     {
         public ComPtr<ID3D12Resource> Resource { get; } = resource;
@@ -22,7 +25,7 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
         public long Size { get; } = size;
         public long Used { get; set; }
 
-        // The fence value of the submit that reads what is in it.
+        // The fence value of the submit that reads what is in it, or Unrecorded until a list records it.
         public ulong Until { get; set; }
     }
 
@@ -95,6 +98,15 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
         }
 
         _pending.Clear();
+
+        // The submit this list goes in signals the fence's next value, so the pages are free once the GPU is past it.
+        foreach (var page in _pages)
+        {
+            if (page.Until == Unrecorded)
+            {
+                page.Until = fence.Next;
+            }
+        }
     }
 
     public void Dispose()
@@ -147,10 +159,12 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
         return (Reserve(made, 0, length), 0);
     }
 
-    private Page Reserve(Page page, long from, long length)
+    // A page with writes not recorded yet waits for the submit that records them, whatever the fence does before it:
+    // a WaitIdle signals the fence without a submit, which must not free it.
+    private static Page Reserve(Page page, long from, long length)
     {
         page.Used = from + length;
-        page.Until = fence.Next;
+        page.Until = Unrecorded;
         return page;
     }
 }

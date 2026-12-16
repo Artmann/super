@@ -10,17 +10,18 @@ namespace Rendition.Gpu.D3D12;
 /// </summary>
 internal sealed unsafe class D3D12Lists : IDisposable
 {
-    private sealed class Native(ComPtr<ID3D12GraphicsCommandList> list, ComPtr<ID3D12CommandAllocator>[] allocators)
+    private sealed class Native(ComPtr<ID3D12Device> device, ComPtr<ID3D12GraphicsCommandList> list, ComPtr<ID3D12CommandAllocator>[] allocators)
     {
         public ComPtr<ID3D12GraphicsCommandList> List { get; } = list;
 
         // One per frame slot, then one for one-off work.
         public ComPtr<ID3D12CommandAllocator>[] Allocators { get; } = allocators;
 
-        public D3D12ListState State { get; } = new();
+        public D3D12ListState State { get; } = new(device);
 
         public void Dispose()
         {
+            State.Dispose();
             List.Dispose();
             foreach (var allocator in Allocators)
             {
@@ -108,7 +109,7 @@ internal sealed unsafe class D3D12Lists : IDisposable
         D3D12Errors.Check(device.CreateCommandList(0, CommandListType.Direct, allocators[0], default(ComPtr<ID3D12PipelineState>),
             out ComPtr<ID3D12GraphicsCommandList> list), "make a command list");
         D3D12Errors.Check(list.Close(), "close a command list");
-        return new Native(list, allocators);
+        return new Native(device, list, allocators);
     }
 
     private CommandList Begin(CommandList list, Native native, int allocator)
@@ -124,6 +125,6 @@ internal sealed unsafe class D3D12Lists : IDisposable
         D3D12Errors.Check(native.Allocators[allocator].Reset(), "reset a command allocator");
         D3D12Errors.Check(native.List.Reset(native.Allocators[allocator], default(ComPtr<ID3D12PipelineState>)), "reset a command list");
         _resources.Heaps.Bind(native.List);
-        native.State.Forget();
+        native.State.Forget(allocator);
     }
 }

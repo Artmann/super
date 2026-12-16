@@ -38,7 +38,7 @@ internal static unsafe class D3D12Start
         {
             if (options.EnableValidation)
             {
-                EnableDebugLayer(d3d12);
+                EnableDebugLayer(d3d12, options.CheckOnGpu);
             }
 
             Check(dxgi.CreateDXGIFactory2(options.EnableValidation ? FactoryDebug : 0, out factory), "make a DXGI factory");
@@ -78,7 +78,8 @@ internal static unsafe class D3D12Start
     }
 
     // The debug layer has to be on before the device is made. Windows has it once its Graphics Tools feature is added.
-    private static void EnableDebugLayer(D3D12Api d3d12)
+    // Checking on the GPU too finds a shader using a texture in the wrong state, which the debug layer alone can't see.
+    private static void EnableDebugLayer(D3D12Api d3d12, bool checkOnGpu)
     {
         if (d3d12.GetDebugInterface(out ComPtr<ID3D12Debug> debug) < 0)
         {
@@ -87,6 +88,15 @@ internal static unsafe class D3D12Start
         }
 
         debug.EnableDebugLayer();
+
+        // Like the debug layer, this is the process's: once on, devices made after check on the GPU too, as a device
+        // can't be made once it is turned off again.
+        if (checkOnGpu && debug.QueryInterface(out ComPtr<ID3D12Debug1> onGpu) >= 0)
+        {
+            onGpu.SetEnableGPUBasedValidation(true);
+            onGpu.Dispose();
+        }
+
         debug.Dispose();
     }
 
@@ -222,7 +232,7 @@ internal static unsafe class D3D12Start
             : architecture.UMA ? GpuKind.Integrated
             : GpuKind.Discrete;
         long memory = (long)(desc.DedicatedVideoMemory != 0 ? desc.DedicatedVideoMemory : desc.SharedSystemMemory);
-        return new GpuInfo(name, kind, memory, CanTrace: false);
+        return new GpuInfo(name, kind, memory, CanTrace: false, GpuBackend.Direct3D12);
     }
 
     // What the device reports while it runs: the debug layer's messages when validating, and the memory the adapter

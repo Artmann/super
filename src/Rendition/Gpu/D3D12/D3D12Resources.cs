@@ -12,6 +12,7 @@ internal sealed class D3D12Resources : IDisposable
 {
     public D3D12Resources(Silk.NET.Direct3D12.D3D12 api, ComPtr<ID3D12Device> device, D3D12Fence fence, D3D12Shaders shaders, bool copied)
     {
+        Device = device;
         Buffers = new D3D12Buffers(device, fence, copied);
         Textures = new D3D12Textures(device);
         Views = new D3D12Views(device, ViewTable);
@@ -22,6 +23,9 @@ internal sealed class D3D12Resources : IDisposable
         Pipelines = new D3D12Pipelines(api, device, shaders, GroupLayouts);
         Groups = new D3D12BindGroups(Heaps, this, GroupLayouts);
     }
+
+    /// <summary>The device, for what plays makes the first time it's needed, such as indirect draws' command signatures.</summary>
+    public ComPtr<ID3D12Device> Device { get; }
 
     public D3D12Heaps Heaps { get; }
 

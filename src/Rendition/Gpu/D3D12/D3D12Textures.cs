@@ -94,7 +94,9 @@ internal sealed unsafe class D3D12Textures(ComPtr<ID3D12Device> device) : IDispo
             return ResourceStates.DepthRead | sampled;
         }
 
-        bool computeOnly = description.Usage.HasFlag(TextureUsage.Storage) && !description.Usage.HasFlag(TextureUsage.Sampled);
+        // As Vulkan's backend decides between General and ready to sample: a texture also drawn to rests ready to sample.
+        bool computeOnly = description.Usage.HasFlag(TextureUsage.Storage)
+            && (description.Usage & (TextureUsage.RenderTarget | TextureUsage.Sampled)) == 0;
         return computeOnly ? ResourceStates.UnorderedAccess : sampled;
     }
 }

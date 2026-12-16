@@ -42,12 +42,18 @@ internal sealed class D3D12DrawState
     }
 }
 
-/// <summary>Plays the commands that set up and make draws.</summary>
+/// <summary>Plays the commands that set up and make draws and dispatches.</summary>
 internal static unsafe class D3D12Draws
 {
-    /// <summary>Every state a buffer is read in by draws, so one buffer can feed vertices, constants and storage reads at once.</summary>
-    private const ResourceStates Read = ResourceStates.VertexAndConstantBuffer | ResourceStates.IndexBuffer |
-        ResourceStates.NonPixelShaderResource | ResourceStates.PixelShaderResource | ResourceStates.IndirectArgument;
+    /// <summary>
+    /// Every state a buffer is read in by draws, so one buffer can feed vertices, constants, storage reads and indirect
+    /// draws at once, and be copied from, as indirect draws' arguments are.
+    /// </summary>
+    public const ResourceStates Read = ResourceStates.VertexAndConstantBuffer | ResourceStates.IndexBuffer |
+        ResourceStates.NonPixelShaderResource | ResourceStates.PixelShaderResource | ResourceStates.IndirectArgument |
+        ResourceStates.CopySource;
+
+    private const ResourceStates Sampled = ResourceStates.NonPixelShaderResource | ResourceStates.PixelShaderResource;
 
     /// <summary>Plays the draw command at the start of <paramref name="words"/>, or returns false when it is none.</summary>
     public static bool Play(ReadOnlySpan<int> words, ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state)
@@ -96,13 +102,61 @@ internal static unsafe class D3D12Draws
             case Command.Draw:
                 Prepare(native, resources, state, baseVertex: 0, firstInstance: words[4]);
                 native.DrawInstanced((uint)words[1], (uint)words[2], (uint)words[3], (uint)words[4]);
+                Restore(native, state);
                 return true;
             case Command.DrawIndexed:
                 Prepare(native, resources, state, baseVertex: words[4], firstInstance: words[5]);
                 native.DrawIndexedInstanced((uint)words[1], (uint)words[2], (uint)words[3], words[4], (uint)words[5]);
+                Restore(native, state);
+                return true;
+            case Command.DrawIndirect or Command.DrawIndexedIndirect:
+                D3D12Indirect.Play(words, native, resources, state, (Command)words[0] == Command.DrawIndexedIndirect);
+                return true;
+            case Command.Dispatch:
+                Dispatch(words, native, resources, state);
                 return true;
             default:
                 return false;
+        }
+    }
+
+    // A dispatch, then a barrier on everything compute writes, so the next dispatch, draw or copy sees what this one
+    // wrote, in order, as WebGPU promises and the Vulkan backend's barrier after each dispatch gives.
+    private static void Dispatch(ReadOnlySpan<int> words, ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state)
+    {
+        Bind(native, resources, state);
+        native.Dispatch((uint)words[1], (uint)words[2], (uint)words[3]);
+        var barrier = new ResourceBarrier { Type = ResourceBarrierType.Uav };
+        native.ResourceBarrier(1, &barrier);
+        Restore(native, state);
+    }
+
+    /// <summary>Moves the storage images the last draw or dispatch moved back to where their textures rest.</summary>
+    public static void Restore(ComPtr<ID3D12GraphicsCommandList> native, D3D12ListState state)
+    {
+        foreach (var (view, texture, moved) in state.Lent)
+        {
+            MoveLayers(native, view, texture, moved, back: true);
+        }
+
+        state.Lent.Clear();
+    }
+
+    // Moves the view's layers between where its texture rests and lent, the state a draw or dispatch needs it in: of its
+    // first mip when lent to be written, as compute writes only that, and of every mip it covers when lent to be sampled.
+    private static void MoveLayers(ComPtr<ID3D12GraphicsCommandList> native, D3D12View view, D3D12Texture texture, ResourceStates lent,
+        bool back)
+    {
+        // A volume's slices are one subresource.
+        int layers = texture.Description.Volume ? 1 : view.Layers;
+        int mips = lent == ResourceStates.UnorderedAccess ? 1 : view.Mips;
+        var (before, after) = back ? (lent, texture.Rest) : (texture.Rest, lent);
+        for (int layer = view.Layer; layer < view.Layer + layers; layer++)
+        {
+            for (int mip = view.Mip; mip < view.Mip + mips; mip++)
+            {
+                D3D12ListState.Move(native, view.Resource, texture.Subresource(mip, layer), before, after);
+            }
         }
     }
 
@@ -162,25 +216,16 @@ internal static unsafe class D3D12Draws
         native.IASetIndexBuffer(&view);
     }
 
-    // Sets on the native list what changed since the last draw: tables, constants, vertex buffers, and the first vertex
-    // and instance spirv-cross adds to the indices, since Direct3D 12's own don't count them. Buffers the groups hold move
-    // to be read, or written where the shaders write them.
-    private static void Prepare(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state,
+    /// <summary>
+    /// Sets on the native list what changed since the last draw: tables, constants, vertex buffers, and the first vertex
+    /// and instance spirv-cross adds to the indices, since Direct3D 12's own don't count them. Buffers the groups hold
+    /// move to be read, or written where the shaders write them, and storage images to be written; see <see cref="Restore"/>.
+    /// </summary>
+    public static void Prepare(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state,
         int baseVertex, int firstInstance)
     {
-        var draw = state.Draw;
-        var pipeline = draw.Pipeline ?? throw new InvalidOperationException("A draw came before any SetPipeline.");
-        SetGroups(native, resources, state, pipeline);
-        if (draw.ConstantsChanged && pipeline.ConstantsParameter >= 0)
-        {
-            fixed (int* constants = draw.Constants)
-            {
-                native.SetGraphicsRoot32BitConstants((uint)pipeline.ConstantsParameter, (uint)pipeline.ConstantsWords, constants, 0);
-            }
-        }
-
-        draw.ConstantsChanged = false;
-        SetVertexBuffers(native, resources, draw, pipeline);
+        var pipeline = Bind(native, resources, state);
+        SetVertexBuffers(native, resources, state.Draw, pipeline);
         if (pipeline.VertexInfoParameter >= 0)
         {
             var first = stackalloc int[] { baseVertex, firstInstance };
@@ -188,8 +233,33 @@ internal static unsafe class D3D12Draws
         }
     }
 
-    // Moves the bound groups' buffers, and sets the tables of the groups set since the last draw and of the arrays
-    // without a size, which a new pipeline forgets too.
+    // What a draw and a dispatch both set: the groups' tables and resources, and the constants.
+    private static D3D12Pipeline Bind(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state)
+    {
+        var draw = state.Draw;
+        var pipeline = draw.Pipeline ?? throw new InvalidOperationException("A draw or dispatch came before any SetPipeline.");
+        SetGroups(native, resources, state, pipeline);
+        if (draw.ConstantsChanged && pipeline.ConstantsParameter >= 0)
+        {
+            fixed (int* constants = draw.Constants)
+            {
+                if (pipeline.Compute)
+                {
+                    native.SetComputeRoot32BitConstants((uint)pipeline.ConstantsParameter, (uint)pipeline.ConstantsWords, constants, 0);
+                }
+                else
+                {
+                    native.SetGraphicsRoot32BitConstants((uint)pipeline.ConstantsParameter, (uint)pipeline.ConstantsWords, constants, 0);
+                }
+            }
+        }
+
+        draw.ConstantsChanged = false;
+        return pipeline;
+    }
+
+    // Moves the bound groups' buffers and storage images, and sets the tables of the groups set since the last draw and
+    // of the arrays without a size, which a new pipeline forgets too.
     private static void SetGroups(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state,
         D3D12Pipeline pipeline)
     {
@@ -203,11 +273,12 @@ internal static unsafe class D3D12Draws
 
             var bound = resources.Groups[draw.Bound[group]];
             UseBuffers(native, resources, state, group, bound);
+            UseImages(native, resources, state, group, bound);
             if ((draw.Unbound & (1 << group)) != 0)
             {
                 var (views, samplers) = pipeline.Tables[group];
-                SetTable(native, views, bound.Tables.Resources);
-                SetTable(native, samplers, bound.Tables.Samplers);
+                SetTable(native, pipeline, views, bound.Tables.Resources);
+                SetTable(native, pipeline, samplers, bound.Tables.Samplers);
             }
         }
 
@@ -216,7 +287,7 @@ internal static unsafe class D3D12Draws
             foreach (var (parameter, samplers, arrays) in pipeline.Unsized)
             {
                 var run = arrays ? resources.Heaps.Arrays : resources.Heaps.Table;
-                SetTable(native, parameter, samplers ? run.Samplers : run.Resources);
+                SetTable(native, pipeline, parameter, samplers ? run.Samplers : run.Resources);
             }
         }
 
@@ -234,9 +305,38 @@ internal static unsafe class D3D12Draws
         }
     }
 
-    private static void SetTable(ComPtr<ID3D12GraphicsCommandList> native, int parameter, GpuDescriptorHandle table)
+    // Moves each image the group lends from where its texture rests to be written, or read where the shaders only read
+    // it, noting it to move back once the draw or dispatch is made. A view held twice moves once.
+    private static void UseImages(ComPtr<ID3D12GraphicsCommandList> native, D3D12Resources resources, D3D12ListState state, int group,
+        D3D12BindGroup bound)
     {
-        if (parameter >= 0 && table.Ptr != 0)
+        foreach (var (binding, id) in bound.Images)
+        {
+            var view = resources.ViewTable[id];
+            var texture = resources.Textures.Table[view.Texture];
+            var needed = state.Draw.Pipeline!.Writes(group, binding) ? ResourceStates.UnorderedAccess : Sampled;
+            if (texture.Rest == needed || state.Lent.Exists(lent => lent.View == view))
+            {
+                continue;
+            }
+
+            MoveLayers(native, view, texture, needed, back: false);
+            state.Lent.Add((view, texture, needed));
+        }
+    }
+
+    private static void SetTable(ComPtr<ID3D12GraphicsCommandList> native, D3D12Pipeline pipeline, int parameter, GpuDescriptorHandle table)
+    {
+        if (parameter < 0 || table.Ptr == 0)
+        {
+            return;
+        }
+
+        if (pipeline.Compute)
+        {
+            native.SetComputeRootDescriptorTable((uint)parameter, table);
+        }
+        else
         {
             native.SetGraphicsRootDescriptorTable((uint)parameter, table);
         }

@@ -47,6 +47,64 @@ public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public void A_write_still_waiting_when_the_queue_goes_idle_lands_unchanged(GpuBackend backend)
+    {
+        using var opened = BackendDevice.Open(backend, gpu);
+        var device = opened.Device;
+        int errors = device.Health.ValidationErrors;
+        var (first, read) = BufferAndReader(device);
+        var (second, secondRead) = BufferAndReader(device);
+        byte[] firstBytes = [.. Enumerable.Range(0, 64).Select(i => (byte)(i + 1))];
+        byte[] secondBytes = [.. Enumerable.Repeat((byte)200, 64)];
+
+        // Waiting for an idle queue moves the GPU on without a submit, and the first write hasn't gone in one yet, so
+        // the second write must not take the bytes the first is still waiting in.
+        device.WriteBuffer(first, 0, firstBytes);
+        device.Queue.WaitIdle();
+        device.WriteBuffer(second, 0, secondBytes);
+        byte[] bytes = ReadBack(device, read, 64, list => list.Copy(first, 0, read, 0, 64));
+
+        Assert.Equal(firstBytes, bytes);
+        foreach (var made in new[] { first, read, second, secondRead })
+        {
+            device.Destroy(made);
+        }
+
+        Assert.Equal(errors, device.Health.ValidationErrors);
+    }
+
+    [WindowsFact]
+    public void A_read_asked_for_in_a_Direct3D12_frame_waits_for_the_frame_not_a_one_off_submit_made_meanwhile()
+    {
+        using var opened = BackendDevice.Open(GpuBackend.Direct3D12, gpu);
+        var device = opened.Device;
+        var (buffer, read) = BufferAndReader(device);
+        byte[] written = [.. Enumerable.Range(0, 64).Select(i => (byte)(i + 3))];
+        var bytes = new byte[64];
+        device.WriteBuffer(buffer, 0, written);
+        device.Queue.SubmitNow(_ => { });
+
+        // The frame copies and asks for the read, then a one-off submit goes ahead of the frame's own, as the renderer's
+        // stages make while a frame is recorded. The copy is in the frame, so the read must wait for it.
+        var retire = new List<IDisposable>();
+        device.Queue.WaitFrame(0);
+        var list = device.Queue.BeginFrame(0, retire);
+        list.Copy(buffer, 0, read, 0, 64);
+        Assert.False(device.Read(read, bytes));
+        device.Queue.SubmitNow(_ => { });
+        bool early = device.Read(read, bytes);
+        device.Queue.SubmitFrame(0, retire, opened.Surface!);
+        device.Queue.WaitFrame(0);
+
+        Assert.False(early, "The read ended with the one-off submit, before the frame that copies into the buffer ran.");
+        Assert.True(device.Read(read, bytes));
+        Assert.Equal(written, bytes);
+        device.Destroy(buffer);
+        device.Destroy(read);
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public void A_texture_with_an_odd_row_width_writes_and_reads_back(GpuBackend backend)
     {
         using var opened = BackendDevice.Open(backend, gpu);
@@ -62,6 +120,43 @@ public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
         for (int y = 0; y < OddHeight; y++)
         {
             Assert.Equal(texels.AsSpan(y * OddWidth * 4, OddWidth * 4).ToArray(), rows.AsSpan(y * RowPitch, OddWidth * 4).ToArray());
+        }
+
+        device.Destroy(texture);
+        Assert.Equal(errors, device.Health.ValidationErrors);
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public void Every_mip_of_a_block_compressed_texture_writes_and_reads_back(GpuBackend backend)
+    {
+        using var opened = BackendDevice.Open(backend, gpu);
+        var device = opened.Device;
+        int errors = device.Health.ValidationErrors;
+        // 64 texels is 16 blocks of 16 bytes, one 256-byte row of blocks; the last mips are one block, smaller than it.
+        const int Size = 64;
+        const int Mips = 7;
+        var texture = device.CreateTexture(new TextureDescription(Size, Size, GpuFormat.Bc7RgbaUnormSrgb,
+            TextureUsage.CopySource | TextureUsage.CopyDestination | TextureUsage.Sampled) { Mips = Mips });
+        var mips = new byte[Mips][];
+        for (int mip = 0; mip < Mips; mip++)
+        {
+            int side = Math.Max(Size >> mip, 1);
+            mips[mip] = [.. Enumerable.Range(0, GpuFormats.Size(GpuFormat.Bc7RgbaUnormSrgb, side, side)).Select(i => (byte)(i * 13 + mip * 31 + 1))];
+            device.WriteTexture(texture, new TextureWrite(mip, 0), mips[mip]);
+        }
+
+        // A copy out of a block-compressed texture takes whole blocks, so only the mips of at least one are read back;
+        // the smaller ones are checked by being written without a validation message.
+        for (int mip = 0; Size >> mip >= 4; mip++)
+        {
+            int side = Size >> mip;
+            int blocks = side / 4;
+            byte[] rows = ReadRows(device, new TextureCopy(texture, mip, 0, 0, side, side, 0, 1));
+            for (int row = 0; row < blocks; row++)
+            {
+                Assert.Equal(mips[mip].AsSpan(row * blocks * 16, blocks * 16).ToArray(), rows.AsSpan(row * RowPitch, blocks * 16).ToArray());
+            }
         }
 
         device.Destroy(texture);
@@ -252,7 +347,8 @@ public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
 }
 
 /// <summary>
-/// A device of either backend for the GPU layer's tests, with validation on. Vulkan's shares the fixture's context;
+/// A device of either backend for the GPU layer's tests, with validation on, which on Direct3D 12 also checks on the GPU
+/// what state each texture a shader uses is in. Vulkan's shares the fixture's context;
 /// Direct3D 12's has a hidden window of its own and runs on the fastest GPU, or on WARP, Windows' software device, when
 /// <c>SUPER_TEST_WARP</c> is 1 or the machine has no GPU that can.
 /// </summary>
@@ -271,6 +367,9 @@ internal sealed class BackendDevice : IDisposable
     }
 
     public GpuDevice Device { get; }
+
+    /// <summary>Direct3D 12's surface, for a frame's submit; none on Vulkan.</summary>
+    public GpuSurface? Surface => _surface as GpuSurface;
 
     public static BackendDevice Open(GpuBackend backend, GpuFixture gpu)
     {
@@ -318,6 +417,6 @@ internal sealed class BackendDevice : IDisposable
 
     private static RendererOptions Options(GlfwSurface window, bool warp) => new()
     {
-        Surface = window.Surface, Width = Size, Height = Size, EnableValidation = true, UseWarp = warp,
+        Surface = window.Surface, Width = Size, Height = Size, EnableValidation = true, UseWarp = warp, CheckOnGpu = true,
     };
 }

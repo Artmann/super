@@ -239,7 +239,7 @@ internal sealed class Options(Graphics graphics, Gpu gpu, UserData userData)
 }
 ```
 
-`Gpu` is a service that says which GPU the game draws with: its `Name`, `Kind` (`Discrete`, `Integrated`, `Virtual` or `Unknown`), `MemoryBytes` and `CanTrace`.
+`Gpu` is a service that says which GPU the game draws with: its `Name`, `Kind` (`Discrete`, `Integrated`, `Virtual` or `Unknown`), `MemoryBytes`, `CanTrace` and `Backend`, the [backend](#choosing-the-gpu-backend) drawing, `Vulkan`, `Direct3D12` or, in the browser, `WebGpu`.
 It's filled in once the window has made its device, so read it from the first `Update`, not in `Load`.
 It stays `Unknown` in tests without a window.
 `gpu.RecommendedQuality`, or `Graphics.Recommend(gpu.Info)`, guesses a quality to start a player on.
@@ -296,9 +296,21 @@ When every backend fails, the game stops with an error that gives each one's rea
 A backend picked by name has no fallback, so its own error stops the game.
 The window needs no Vulkan to open, so it stays the same window whichever backend draws into it.
 
+The two backends draw the same picture, but some of the renderer's features run on Vulkan only:
+
+| Feature | Vulkan | Direct3D 12 |
+|---|---|---|
+| [Ray tracing](#ray-tracing) | Yes, on a GPU that can trace | No: probes and shadows fall back as on a GPU that can't trace |
+| [FSR upscaling](#upscaling) | Yes | No: a render scale below 1 stretches the picture |
+| [Baking](#making-a-bake) | Yes | No |
+| Multiview | Yes | No |
+| Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
+
+The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
+
 Not yet:
 
-- Drawing a frame with Direct3D 12: it starts, checks the GPU meets its floor and makes the renderer's pipelines, but `d3d12` then stops with `Direct3D 12 can't play BeginComputePass yet.`, so `auto` has nothing to fall back to yet.
+- A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
 
 ### The debug view from a game
 

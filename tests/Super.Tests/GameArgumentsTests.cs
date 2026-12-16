@@ -527,7 +527,7 @@ public class GameArgumentsTests
         var graphics = new Graphics();
         var arguments = GameArguments.Parse(["--graphics", "auto"]);
 
-        Game.ApplyGraphicsArguments(graphics, arguments, new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false));
+        Game.ApplyGraphicsArguments(graphics, arguments, new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false, GpuBackend.Vulkan));
 
         Assert.Equal(0.75f, graphics.Screen.RenderScale);
         Assert.Equal(1024, graphics.Shadowing.ShadowResolution);
@@ -575,7 +575,7 @@ public class GameArgumentsTests
     {
         var graphics = new Graphics { Screen = { MaxFramesPerSecond = 120, UnfocusedMaxFramesPerSecond = 0 } };
 
-        Game.ApplyGraphicsArguments(graphics, GameArguments.Parse(["--graphics", "auto"]), new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false));
+        Game.ApplyGraphicsArguments(graphics, GameArguments.Parse(["--graphics", "auto"]), new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false, GpuBackend.Vulkan));
 
         Assert.Equal(0.75f, graphics.Screen.RenderScale);
         Assert.Equal(120, graphics.Screen.MaxFramesPerSecond);

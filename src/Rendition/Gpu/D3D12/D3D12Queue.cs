@@ -36,8 +36,18 @@ internal sealed unsafe class D3D12Queue : GpuQueue, IDisposable
     public override void SubmitNow(Action<CommandList> record)
     {
         var list = _lists.BeginNow();
-        record(list);
-        Submit(list, -1);
+        // The reads a frame being recorded asked for wait for the frame's submit, which copies into their buffers.
+        _resources.Buffers.Reads.Hold();
+        try
+        {
+            record(list);
+            Submit(list, -1);
+        }
+        finally
+        {
+            _resources.Buffers.Reads.Release();
+        }
+
         WaitIdle();
     }
 
