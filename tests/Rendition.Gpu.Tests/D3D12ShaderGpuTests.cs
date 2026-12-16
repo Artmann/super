@@ -3,7 +3,7 @@ using Rendition.Gpu.D3D12;
 namespace Rendition.Gpu.Tests;
 
 // The DXIL the build makes, loaded by a Direct3D 12 device on WARP.
-[Collection(GpuCollection.Name)]
+[Collection(Direct3D12Collection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class D3D12ShaderGpuTests : IDisposable
 {

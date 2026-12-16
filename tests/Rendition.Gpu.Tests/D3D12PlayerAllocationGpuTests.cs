@@ -5,10 +5,10 @@ namespace Rendition.Gpu.Tests;
 
 // The Direct3D 12 player plays a frame the renderer records each frame, so once warm it must allocate nothing, as the
 // Vulkan one doesn't: no closures per draw, no boxing when it looks up the textures it moved.
-[Collection(DebugLayerCollection.Name)]
+[Collection(Direct3D12DebugLayerCollection.Name)]
 [Trait("Needs", "GPU")]
 [Trait("Speed", "Slow")]
-public sealed class D3D12PlayerAllocationGpuTests(GpuFixture gpu)
+public sealed class D3D12PlayerAllocationGpuTests
 {
     private const int Size = 4;
     private const int Draws = 32;
@@ -20,7 +20,7 @@ public sealed class D3D12PlayerAllocationGpuTests(GpuFixture gpu)
     [WindowsFact]
     public void A_warm_frame_of_draws_sampling_a_texture_compute_writes_allocates_nothing()
     {
-        using var opened = BackendDevice.Open(GpuBackend.Direct3D12, gpu);
+        using var opened = BackendDevice.OpenDirect3D12();
         var device = opened.Device;
         int errors = device.Health.ValidationErrors;
 

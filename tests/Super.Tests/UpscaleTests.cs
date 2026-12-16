@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition;
 using Rendition.Passes;
 
@@ -43,6 +44,16 @@ public class UpscaleTests
         Assert.Equal(
             "FSR upscaling was asked for, but amd_fidelityfx_vk could not be loaded, so anti-aliasing uses TAA instead.",
             log.ToString().TrimEnd());
+    }
+
+    // FidelityFX is built for x64 Windows alone. The test's folder has it on Windows, whatever the processor, so on
+    // Windows on ARM the library is there but can't load, and FSR falls back to TAA as above.
+    [Fact]
+    public void Fsr_loads_on_x64_windows_alone()
+    {
+        bool x64Windows = OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
+        Assert.Equal(x64Windows, Rendition.Vulkan.Fsr.IsAvailable);
     }
 
     [Fact]

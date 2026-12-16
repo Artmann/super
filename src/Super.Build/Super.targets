@@ -19,8 +19,8 @@
 
   <!--
     A published game for one platform ships compiled ahead of time, so it starts without compiling the
-    engine's code first. It needs a runtime, as in dotnet publish -r win-x64. Set PublishReadyToRun to
-    false in the game's project to turn it off.
+    engine's code first. It needs a runtime, as in dotnet publish -r win-x64, or -r win-arm64 for Windows
+    on ARM. Set PublishReadyToRun to false in the game's project to turn it off.
   -->
   <PropertyGroup Condition="'$(PublishReadyToRun)' == '' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
     <PublishReadyToRun>true</PublishReadyToRun>
@@ -96,6 +96,20 @@
                                         or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('arm64\'))
                                         or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('shaders\'))
                                         or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    A game published for Windows on ARM, as in dotnet publish -r win-arm64. The engine's libraries are built for any
+    processor, so they bring the profiler's native libraries for every one, in x86, amd64 and arm64, and AMD's FidelityFX
+    library, which is built for x64 alone. An ARM game only ever loads the arm64 ones, so the others stay out, and
+    without FidelityFX, FSR falls back to TAA. GLFW, OpenAL Soft and Jolt come from their packages built for ARM64.
+  -->
+  <Target Name="_SuperLeaveOutX64Files" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' == 'win-arm64'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('x86\'))
+                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('amd64\'))                                        or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
     </ItemGroup>
   </Target>
 

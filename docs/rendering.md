@@ -346,6 +346,7 @@ Graphics = new Graphics { Screen = { Upscaler = Upscaler.Fsr, RenderScale = 0.67
 FSR is used only while `AntiAliasing` is on and the render scale is 1 or less.
 It needs `amd_fidelityfx_vk.dll` next to the game, which the build copies there.
 Without it the renderer says so once and uses TAA.
+That library is built for x64 Windows alone, so a Mac and a game published for Windows on ARM (`-r win-arm64`) use TAA.
 
 At a render scale of 1, FSR costs more than TAA and looks about the same, so TAA stays the default.
 Below 1, FSR is the better choice:

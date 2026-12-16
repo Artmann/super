@@ -378,6 +378,12 @@ internal sealed class BackendDevice : IDisposable
             return new BackendDevice(new VulkanGpu(gpu.Context), null, null);
         }
 
+        return OpenDirect3D12();
+    }
+
+    /// <summary>A Direct3D 12 device, which needs no Vulkan renderer, so it opens on a machine without a Vulkan GPU.</summary>
+    public static BackendDevice OpenDirect3D12()
+    {
         var window = new GlfwSurface(Size);
         try
         {

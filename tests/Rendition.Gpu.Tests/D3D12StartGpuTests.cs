@@ -6,7 +6,7 @@ namespace Rendition.Gpu.Tests;
 // Direct3D 12 on WARP, Windows' software device, which every Windows machine has, so these run without a Direct3D 12
 // GPU. They make the device themselves, as GpuStarter does, rather than through a Renderer, which needs more than
 // the backend has yet.
-[Collection(GpuCollection.Name)]
+[Collection(Direct3D12Collection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class D3D12StartGpuTests
 {
@@ -26,8 +26,10 @@ public sealed class D3D12StartGpuTests
         Assert.Equal("ray tracing runs on Vulkan only", device.Abilities.NoTraceReason);
     }
 
-    // Needs a hardware GPU, as the crash record is kept for one and software devices are left out.
+    // Needs a hardware GPU, as the crash record is kept for one and software devices are left out. A CI runner has none,
+    // and leaves it out by its trait.
     [WindowsFact]
+    [Trait("Needs", "HardwareGpu")]
     public void The_driver_check_names_the_fastest_gpu_and_its_driver_version()
     {
         var driver = Assert.NotNull(D3D12Driver.Fastest());

@@ -58,6 +58,10 @@ The backend lives in `src/Rendition/Gpu/D3D12/`, on Silk.NET.Direct3D12 and Silk
 `D3D12Start.Make(options, hwnd)` makes the backend's `GpuStart`, and `GpuStarter` hands it the window's `HWND` from `RendererSurface.Win32Window`.
 It takes the GPU Windows ranks fastest, through `EnumAdapterByGpuPreference`, leaving out software devices, and moves on to the next GPU when one falls short.
 `RendererOptions.UseWarp`, which only tests set, starts on WARP, Windows' software device, so the GPU tests run the same on any Windows machine.
+The tests set it when `SUPER_TEST_WARP=1` or no GPU can start Direct3D 12.
+The Direct3D 12 test classes that need no Vulkan renderer sit in their own collections, `Direct3D12Collection` and `Direct3D12DebugLayerCollection`, without a `GpuFixture`, so they run on a machine with no Vulkan GPU.
+Each holds a hidden GLFW window for its whole run, since starting and terminating GLFW between tests crashed the test process.
+CI's Windows on ARM job runs them on WARP with `--filter "FullyQualifiedName~D3D12&Needs!=HardwareGpu"`; `Needs=HardwareGpu` marks the driver check, which needs a real GPU.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
 The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
