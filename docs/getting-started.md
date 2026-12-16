@@ -45,6 +45,22 @@ A few things differ from Windows:
   Screenshots and videos have exactly the pixels you ask for with `--size`.
 - A drag treats Cmd as Ctrl, since Ctrl with a click means a right-click on a Mac.
 
+### On Windows on ARM
+
+A game runs natively on Windows on ARM, such as a Snapdragon laptop, when you publish it for that processor:
+
+```
+dotnet publish -c Release -r win-arm64
+```
+
+The published folder holds only ARM64 native libraries: GLFW, OpenAL Soft and Jolt come in their ARM64 builds, and the libraries built for x64 alone are left out.
+The game is compiled ahead of time for ARM64, as `-r win-x64` does for x64.
+A few things differ from an x64 PC:
+
+- AMD's FSR is built for x64 Windows only, so `--upscaler fsr` falls back to TAA and the renderer says so once.
+- Publishing for ARM works from an x64 PC, where the cook and the shader tools run as x64.
+  Working on a game on an ARM machine isn't supported yet.
+
 ## A first game
 
 ```csharp

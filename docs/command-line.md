@@ -435,6 +435,7 @@ When several builds or games run at once, set `<SuperCookFromCopy>true</SuperCoo
 A copy unused for a week is deleted, unless a cook is still running from it.
 
 `dotnet publish` with a runtime, such as `-r win-x64`, compiles the game ahead of time (ReadyToRun), so the shipped game starts sooner.
+`-r win-arm64` does the same for [Windows on ARM](getting-started.md#on-windows-on-arm), and leaves out the native libraries built for x64 alone.
 To turn it off, set `<PublishReadyToRun>false</PublishReadyToRun>` in the game's project.
 
 `dotnet publish -r browser-wasm` publishes the game as a web page instead; see [Playing in a browser](web.md).

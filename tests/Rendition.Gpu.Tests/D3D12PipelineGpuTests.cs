@@ -5,7 +5,7 @@ namespace Rendition.Gpu.Tests;
 
 // Every engine shader made into a pipeline on Direct3D 12, on WARP: each compute shader alone, and each fragment
 // shader with a vertex shader whose outputs it reads, so root signatures, input layouts and linkage are all checked.
-[Collection(DebugLayerCollection.Name)]
+[Collection(Direct3D12DebugLayerCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class D3D12PipelineGpuTests
 {
