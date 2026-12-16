@@ -412,6 +412,36 @@ world.Spawn(
 
 A bone the rig lacks, or a bone on a parent that isn't `Animated`, throws when the frame is drawn.
 Destroying the character destroys the sword too.
+A bone passes on its scale, including the scale the cook gives the whole model, so on a model made in centimetres the sword needs a `Transform` a hundred times bigger.
+A socket doesn't.
+
+### Sockets
+
+A socket is a named place on a joint, such as the grip of a sword in a hand or a hat on a head.
+Set it in the model's sidecar, so the offset lives with the model and not in the game's code:
+
+```json
+// fox/fox.glb.cook.json
+{
+  "sockets": [
+    { "name": "mouth", "joint": "b_Head_05", "offset": [0.15, -0.05, 0] }
+  ]
+}
+```
+
+`offset` is in metres along the joint's x, y and z axes, and `rotation` turns from them, in degrees about x, y and z: z first, then x, then y.
+Both are optional.
+Then name the socket where you'd name a bone:
+
+```csharp
+world.Spawn(Transform.Identity, new Model(content.Model("props/stick.glb")), new Parent(fox, "mouth"));
+var mouth = _animator.Joint("mouth") * transform;
+```
+
+A socket leaves out the joint's scale, so what you attach keeps its own size, and its offset is in metres however the model was scaled.
+`rig.Joint(clip, seconds, name)` takes a socket's name too.
+The cook fails on a socket that names a joint the model doesn't have, that has a joint's name, or that has another socket's name.
+The Fox example carries a stick in its mouth this way.
 
 ## Limits
 
@@ -421,5 +451,7 @@ Destroying the character destroys the sword too.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
 - Clips can be marked as turning for root motion only in code, not in the import settings.
 - A separate model follows a bone only as an entity with a bone `Parent`. Drawn with `view.Model`, place it yourself at `animator.Joint(name)` times the character's transform.
+- Sockets can be set only in the sidecar, not from code.
+- A socket leaves out all of its joint's scale, so a joint that a clip squashes or stretches doesn't squash what's attached.
 - Blends keep their clips in step by phase, not by markers such as a left foot down.
 - An event's sound plays once, where the joint was on that tick. It doesn't follow the joint while it plays, and it can't be held for as long as a window is open.

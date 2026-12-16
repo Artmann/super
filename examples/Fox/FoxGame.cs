@@ -97,6 +97,9 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         world.Spawn(new Sun(new Vector3(0.4f, 1f, 0.3f), new Vector3(4f, 3.8f, 3.4f)), new Shadows(4f));
         world.Spawn(new Transform(new Vector3(0f, -0.05f, 0f), Quaternion.Identity, new Vector3(40f, 0.1f, 40f)), new Model(ModelRef.Cube, new Vector3(0.33f, 0.45f, 0.22f)));
         _fox = world.Spawn(Transform.From(FoxTransform(_angle)), new Animated(_animator));
+
+        // A stick across the jaws, on the mouth socket the fox's sidecar sets, so it follows the head as the fox trots.
+        world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, new Vector3(0.03f, 0.03f, 0.45f)), new Model(ModelRef.Cube, new Vector3(0.3f, 0.19f, 0.1f)), new Parent(_fox, "mouth"));
         _camera = world.Spawn(Camera(_angle));
         Planted = _meadow.Plant();
     }

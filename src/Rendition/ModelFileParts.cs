@@ -9,6 +9,10 @@ internal static class ModelFileParts
     private const byte TextureInside = 0;
     private const byte TextureByHash = 1;
 
+    private const byte NoSkeleton = 0;
+    private const byte PlainSkeleton = 1;
+    private const byte SkeletonWithSockets = 2;
+
     public static void WriteArray<T>(BinaryWriter writer, T[] items) where T : unmanaged
     {
         writer.Write(items.Length);
@@ -44,7 +48,9 @@ internal static class ModelFileParts
 
     public static void WriteRig(BinaryWriter writer, Skeleton? skeleton, AnimationClip[] clips)
     {
-        writer.Write(skeleton is not null);
+        // A skeleton with sockets is marked apart and writes them after its bounds, so one without writes the same bytes
+        // as before sockets existed.
+        writer.Write(skeleton is null ? NoSkeleton : skeleton.Sockets.Length == 0 ? PlainSkeleton : SkeletonWithSockets);
         if (skeleton is not null)
         {
             WriteNames(writer, skeleton.Names);
@@ -53,6 +59,10 @@ internal static class ModelFileParts
             WriteArray(writer, skeleton.InverseBind);
             WriteArray(writer, new[] { skeleton.RootTransform });
             WriteArray(writer, skeleton.Bounds ?? []);
+            if (skeleton.Sockets.Length != 0)
+            {
+                WriteSockets(writer, skeleton.Sockets);
+            }
         }
 
         writer.Write(clips.Length);
@@ -65,7 +75,8 @@ internal static class ModelFileParts
     public static (Skeleton? Skeleton, AnimationClip[] Clips) ReadRig(BinaryReader reader)
     {
         Skeleton? skeleton = null;
-        if (reader.ReadBoolean())
+        byte kind = reader.ReadByte();
+        if (kind != NoSkeleton)
         {
             var names = ReadNames(reader);
             var parents = ReadArray<int>(reader);
@@ -74,6 +85,10 @@ internal static class ModelFileParts
             var root = ReadArray<Matrix4x4>(reader)[0];
             var bounds = ReadArray<JointBounds>(reader);
             skeleton = new Skeleton(names, parents, rest, inverseBind, root, bounds.Length == names.Length ? bounds : null);
+            if (kind == SkeletonWithSockets)
+            {
+                skeleton = skeleton.WithSockets(ReadSockets(reader));
+            }
         }
 
         var clips = new AnimationClip[reader.ReadInt32()];
@@ -83,6 +98,33 @@ internal static class ModelFileParts
         }
 
         return (skeleton, clips);
+    }
+
+    private static void WriteSockets(BinaryWriter writer, Socket[] sockets)
+    {
+        writer.Write(sockets.Length);
+        foreach (var socket in sockets)
+        {
+            writer.Write(socket.Name);
+            writer.Write(socket.Joint);
+            WriteArray(writer, new[] { socket.Position });
+            WriteArray(writer, new[] { socket.Rotation });
+        }
+    }
+
+    private static Socket[] ReadSockets(BinaryReader reader)
+    {
+        var sockets = new Socket[reader.ReadInt32()];
+        for (int i = 0; i < sockets.Length; i++)
+        {
+            string name = reader.ReadString();
+            int joint = reader.ReadInt32();
+            var position = ReadArray<Vector3>(reader)[0];
+            var rotation = ReadArray<Quaternion>(reader)[0];
+            sockets[i] = new Socket(name, joint, position, rotation);
+        }
+
+        return sockets;
     }
 
     public static void WriteShaders(BinaryWriter writer, ModelMaterialShader?[] shaders)

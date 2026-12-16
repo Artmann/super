@@ -33,7 +33,10 @@ internal struct LastTick
 /// Destroying the parent destroys the child too.
 /// </summary>
 /// <param name="Value">The entity to count from.</param>
-/// <param name="Bone">A joint of the parent's rig to count from, or null for the parent itself.</param>
+/// <param name="Bone">
+/// A joint or socket of the parent's rig to count from, or null for the parent itself. A socket leaves out the joint's
+/// scale, so what's attached keeps its own size.
+/// </param>
 public record struct Parent(Entity Value, string? Bone = null);
 
 /// <summary>

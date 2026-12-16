@@ -163,17 +163,25 @@ public sealed class Rig
     /// <summary>
     /// Where a joint is in the model at a moment of a clip, played alone: the hand at the
     /// height of a swing, say, for working out where a blow will land before it's played.
-    /// It works the whole skeleton out, so it's for planning rather than every frame.
+    /// It works the whole skeleton out, so it's for planning rather than every frame. A socket's name gives the socket,
+    /// without the joint's scale.
     /// </summary>
     public Matrix4x4 Joint(ClipRef clip, float seconds, string joint)
     {
         ClipIndex.Check(clip);
         int index = Skeleton.IndexOf(joint);
-        if (index < 0)
+        if (index >= 0)
         {
-            throw new ArgumentException($"The rig has no joint called {joint}. It has: {string.Join(", ", Skeleton.Names)}.", nameof(joint));
+            return JointAt(clip, seconds, index);
         }
 
+        return Skeleton.SocketNamed(joint) is { } socket
+            ? socket.On(JointAt(clip, seconds, socket.Joint))
+            : throw new ArgumentException($"The rig has no joint or socket called {joint}. {AnimatorJoints.Choices(Skeleton)}", nameof(joint));
+    }
+
+    private Matrix4x4 JointAt(ClipRef clip, float seconds, int index)
+    {
         var locals = new JointPose[Skeleton.Count];
         Clips[clip.Index].Sample(seconds, locals);
         var globals = new Matrix4x4[index + 1];
