@@ -74,8 +74,12 @@ A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constan
 A depth texture is `R32_TYPELESS`, so it can be both a `D32_FLOAT` depth target and a `R32_FLOAT` texture shaders sample.
 A texture has one resting state, which it's in between commands: depth read for depth, unordered access for storage that's neither sampled nor drawn to, and shader resource for the rest.
 That is where Vulkan's backend puts the same textures, in `General` or ready to sample.
-A command that needs another state moves the subresources it touches there and back within the command, so the player never tracks a texture's state across commands.
-A draw or dispatch does the same for images: a storage image it writes moves to unordered access, and a texture resting in unordered access that it samples moves to shader resource, of every mip and layer the view covers, and `D3D12Draws.Restore` moves them back once it's made.
+A command that needs another state moves the subresources it touches there and back within the command.
+A draw or dispatch lends images instead: a storage image it writes moves to unordered access, and a texture resting in unordered access that it samples moves to shader resource, of every mip and layer the view covers.
+`D3D12Lending` tracks the state of each subresource of a texture it lent, in an array the texture keeps, so a lend moves only what isn't there yet and a run of draws sampling the same texture moves it once.
+A texture sampled where it would rest as unordered access stays lent until a command needs it otherwise: a pass that draws to it, a copy, or a dispatch that writes it.
+A storage image a draw writes, of a texture that rests ready to sample, goes back as soon as the draw is made, since the material table may sample it.
+Whatever is still lent goes back when the play ends, so every texture is at rest between lists, and the barriers of a lend or a return go in one `ResourceBarrier` call.
 Vulkan's `General` layout lets shaders sample such a texture where it rests, and Direct3D 12 doesn't; The debug layer alone doesn't see a texture sampled in the wrong state; GPU-based validation does, and found the one that made Forest's picture differ from Vulkan's.
 Buffers start and end each list in the common state: a list moves each buffer it uses into the state a command needs, and every one back to common when it closes.
 `D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
@@ -103,9 +107,9 @@ Not yet:
 - Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
 - More than one material table on a device, since the table's runs in both heaps belong to the device.
 - Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
-- Moving a storage image only once for a run of draws or dispatches that write it; each moves it and back, a barrier pair per subresource.
+- Moving a storage image only once for a run of draws that write it, when its texture rests ready to sample; each moves it and back, a barrier pair per subresource.
 - A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
-- Drawing as fast as Vulkan: Shapes takes 28 ms of CPU a frame and allocates about 600 MB, against 1.3 ms and 26 KB on Vulkan, while light probes capture a face a pass; the cause isn't found yet.
+- View instancing, Direct3D 12's multiview, so light probes capture one face a pass and copy each face into its layer, which makes about three times Vulkan's draws and leaves Shapes and Forest at 2.5 to 3.5 times its CPU time a frame (about 2.5 ms against 0.7 to 1 ms).
 - Counting GPU memory, which the stats panel shows as 0 of 0 MB.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
 - Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
@@ -137,6 +141,7 @@ Each pipeline makes its own root signature from what its shaders declare, `D3D12
 - A root signature is at most 64 words, a table costing one and a constant one, and a pipeline over that throws.
 
 `PSV0` also says which bindings a shader writes, which picks the written half of a storage binding and moves its buffer to unordered access at the draw.
+A pipeline works out once whether its shaders write a binding and keeps the answer, since every draw asks for each binding it binds.
 A pipeline's groups come from the shaders' layout files, or from the layouts it's lent, checked as on Vulkan.
 
 `SetPipeline` and `SetBindGroup` only note what's asked, and the tables, constants and vertex buffers are set at the next draw, so groups can be set before or after the pipeline.
