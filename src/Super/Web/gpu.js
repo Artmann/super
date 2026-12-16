@@ -80,6 +80,8 @@ export function init(gpuDevice, info, page) {
 export const imports = {
   adapterName: () => adapterName,
   maxTextureSize: () => device.limits.maxTextureDimension2D,
+  // Whether the page got an optional WebGPU feature for the device, which the renderer does without otherwise.
+  hasFeature: name => device.features.has(name),
   createTexture,
   createView,
   destroyTexture,

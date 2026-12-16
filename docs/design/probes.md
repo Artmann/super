@@ -34,7 +34,7 @@ It makes them again, cleared, after `Renderer.Settings.ProbeQuality` changes (Hi
 Each of the three waits for the device once, in `SceneLighting.KeepProbeStorage` (through `LightProbes.Ensure` and `Release` in `src/Rendition/LightProbes.cs`), before the frame's fence.
 With the switch off nothing else is allocated and nothing is recorded, and switching it back on starts every probe uncaptured.
 
-Without `GpuAbilities.HalfFloatPairs`, a format compute can read and write two half floats in, the probes are off.
+Without `GpuAbilities.HalfFloatPairs`, a format compute can write two half floats in, the probes are off.
 
 A probe's irradiance alpha is its valid flag: 1 once it has been captured, 0 while it is still cleared.
 The lookup multiplies each probe's trilinear weight by it, so a probe never captured counts for nothing rather than for black.
@@ -122,7 +122,10 @@ One dispatch per probe would make the GPU layer put a barrier between each, sinc
 
 The fold doesn't write the atlases.
 It writes a slot of the staging buffer (`ProbeVolumeAtlases.Staging`, one bordered tile pair of 4,192 bytes per slot, as many slots as the traced budget: about 4.3 MB at High).
-`RecordBlend(list, frame, ids, alpha, snap)` then moves staging slot i into probe `ids[i]` with `probe_blend.comp`, one workgroup per probe.
+`RecordBlend(list, frame, ids, alpha, snap)` then moves staging slot i into probe `ids[i]` in two dispatches, one workgroup per probe.
+`probe_blend.comp` reads the atlases through a sampler, blends, and writes the blended tile back into the slot.
+`probe_store.comp` writes the slots into the atlases.
+The blend is split because WebGPU reads and writes no `rgba16float` storage in one shader without `texture-formats-tier2`, which many browsers lack.
 A probe not yet captured takes the new tile whole.
 One that was moves towards it by alpha, so its light settles over a few updates instead of flickering.
 The inside mark in the depth tile's first texel is never blended: when the old or the new tile has it, the new texel is copied.

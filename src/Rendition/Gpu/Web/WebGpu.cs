@@ -15,7 +15,11 @@ internal sealed class WebGpu : GpuDevice
 
     private WebGpu()
         : base(new GpuAbilities(new GpuInfo(WebPageCalls.AdapterName(), GpuKind.Unknown, 0, false), "WebGPU can't trace rays",
-            Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false))
+            Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false)
+        {
+            // An optional feature the page asked for where the adapter has it. See "Browsers that can play it" in docs/web.md.
+            LightTargetFormat = WebPageCalls.HasFeature("rg11b10ufloat-renderable") ? GpuFormat.Rg11b10Ufloat : GpuFormat.Rgba16Float,
+        })
     {
         int last = 0;
         Func<int> nextId = () => ++last;

@@ -3,19 +3,22 @@
 #include "sampling.glsl"
 #include "probe_fold.glsl"
 
-// Blends a batch of freshly folded tiles from the staging buffer into the probes' atlases, one
-// workgroup per probe. Entry i of the batch is staging slot i, and goes to the probe ids[i] names:
-// its layer (cascades 0 to 3, or 4 for the fixed grid) and its slot in that layer. A probe that has
-// never been captured (irradiance alpha 0) takes the new tile whole; one that has moves towards it
-// by blend.alpha, so a probe's light settles over a few updates instead of flickering. With
-// blend.snap above 0, a probe whose mean light changed by a big share moves further: all the way at
-// blend.snap or more, so a lamp turned on or bounce still building up fills in within a few updates,
-// while the small changes of noise still move only blend.alpha. A change no bigger than three standard errors of the
-// update's own noise, which a traced update measures, never snaps. See "Light probes" in docs/design/probes.md.
+// Blends a batch of freshly folded tiles from the staging buffer with what the probes' atlases hold, one workgroup per
+// probe, and writes the blended tiles back into their staging slots for probe_store.comp to write into the atlases. Entry
+// i of the batch is staging slot i, and goes to the probe ids[i] names: its layer (cascades 0 to 3, or 4 for the fixed
+// grid) and its slot in that layer. A probe that has never been captured (irradiance alpha 0) takes the new tile whole;
+// one that has moves towards it by blend.alpha, so a probe's light settles over a few updates instead of flickering.
+// With blend.snap above 0, a probe whose mean light changed by a big share moves further: all the way at blend.snap or
+// more, so a lamp turned on or bounce still building up fills in within a few updates, while the small changes of noise
+// still move only blend.alpha. A change no bigger than three standard errors of the update's own noise, which a traced
+// update measures, never snaps. See "Light probes" in docs/design/probes.md.
+//
+// The atlases are read through a sampler and written by another dispatch, as WebGPU reads and writes no rgba16float
+// storage in one shader without texture-formats-tier2.
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, set = 0, binding = 1) readonly buffer StagingTiles {
+layout(std430, set = 0, binding = 1) buffer StagingTiles {
     StagedTile tiles[];
 };
 
@@ -23,16 +26,10 @@ layout(std430, set = 0, binding = 2) readonly buffer BatchIds {
     ivec2 ids[]; // x: layer; y: slot
 };
 
-layout(rgba16f, set = 0, binding = 3) uniform image2DArray irradianceAtlas;
-// WebGPU reads and writes no two-channel half floats in one shader, so there the depth atlas has four. See
-// GpuAbilities.HalfFloatPairs.
-#ifdef SUPER_WEB
-layout(rgba16f, set = 0, binding = 4) uniform image2DArray depthAtlas;
-#else
-layout(rg16f, set = 0, binding = 4) uniform image2DArray depthAtlas;
-#endif
+layout(set = 0, binding = 3) uniform sampler2DArray irradianceAtlas;
+layout(set = 0, binding = 4) uniform sampler2DArray depthAtlas;
 
-// Must match BlendConstants in Vulkan/ProbeVolume.cs.
+// Must match BlendConstants in Vulkan/ProbeVolumePasses.cs.
 #include "constants.glsl"
 layout(CONSTANTS) uniform Blend {
     float alpha;
@@ -57,7 +54,7 @@ float blendShare(ivec2 irradianceTile, int layer, int entry) {
     vec3 freshSum = vec3(0.0);
     for (int t = 0; t < IRRADIANCE_SIDE * IRRADIANCE_SIDE; t++) {
         ivec3 texel = ivec3(irradianceTile + ivec2(t % IRRADIANCE_SIDE, t / IRRADIANCE_SIDE), layer);
-        oldSum += imageLoad(irradianceAtlas, texel).rgb;
+        oldSum += texelFetch(irradianceAtlas, texel, 0).rgb;
         freshSum += tiles[entry].irradiance[t].rgb;
     }
 
@@ -84,13 +81,14 @@ void main() {
     int layer = inRange ? ids[entry].x : 0;
     int slot = inRange ? ids[entry].y : 0;
 
-    int irradianceColumns = imageSize(irradianceAtlas).x / IRRADIANCE_SIDE;
+    int irradianceColumns = textureSize(irradianceAtlas, 0).x / IRRADIANCE_SIDE;
     ivec2 irradianceTile = ivec2(slot % irradianceColumns, slot / irradianceColumns) * IRRADIANCE_SIDE;
-    int depthColumns = imageSize(depthAtlas).x / DEPTH_SIDE;
+    int depthColumns = textureSize(depthAtlas, 0).x / DEPTH_SIDE;
     ivec2 depthTile = ivec2(slot % depthColumns, slot / depthColumns) * DEPTH_SIDE;
 
+    // The share is worked out from the staged tile before any invocation writes the blend over it.
     if (local == 0 && inRange) {
-        bool captured = imageLoad(irradianceAtlas, ivec3(irradianceTile + 1, layer)).a > 0.5;
+        bool captured = texelFetch(irradianceAtlas, ivec3(irradianceTile + 1, layer), 0).a > 0.5;
         share = captured ? blendShare(irradianceTile, layer, entry) : 1.0;
     }
 
@@ -103,19 +101,19 @@ void main() {
 
     if (local < IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
         ivec3 texel = ivec3(irradianceTile + ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE), layer);
-        vec3 old = imageLoad(irradianceAtlas, texel).rgb;
+        vec3 old = texelFetch(irradianceAtlas, texel, 0).rgb;
         vec3 fresh = tiles[entry].irradiance[local].rgb;
-        imageStore(irradianceAtlas, texel, vec4(mix(old, fresh, a), 1.0));
+        tiles[entry].irradiance[local] = vec4(mix(old, fresh, a), 1.0);
     }
 
     for (int b = local; b < DEPTH_SIDE * DEPTH_SIDE; b += 256) {
         ivec3 texel = ivec3(depthTile + ivec2(b % DEPTH_SIDE, b / DEPTH_SIDE), layer);
-        vec2 old = imageLoad(depthAtlas, texel).rg;
+        vec2 old = texelFetch(depthAtlas, texel, 0).rg;
         vec2 fresh = tiles[entry].depth[b];
 
         // The first corner may carry the inside mark, -1, which must never be blended: the new
         // tile's corner says whether the probe is inside now.
         bool marked = b == 0 && (fresh.y < 0.0 || old.y < 0.0);
-        imageStore(depthAtlas, texel, vec4(marked ? fresh : mix(old, fresh, a), 0.0, 0.0));
+        tiles[entry].depth[b] = marked ? fresh : mix(old, fresh, a);
     }
 }

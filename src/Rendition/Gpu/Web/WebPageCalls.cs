@@ -19,6 +19,10 @@ internal static partial class WebPageCalls
     [JSImport("maxTextureSize", Module)]
     public static partial int MaxTextureSize();
 
+    /// <summary>Whether the page got WebGPU feature <paramref name="name"/> for the device, such as rg11b10ufloat-renderable.</summary>
+    [JSImport("hasFeature", Module)]
+    public static partial bool HasFeature(string name);
+
     [JSImport("useCanvas", Module)]
     public static partial void UseCanvas(int view);
 

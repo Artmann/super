@@ -46,7 +46,7 @@ internal sealed class ProbeVolumeAtlases : IDisposable
         const int irradianceTile = IrradianceTexels + 2;
         const int depthTile = DepthTexels + 2;
         (var irradiance, IrradianceView) = CreateAtlas(Columns * irradianceTile, Rows * irradianceTile, GpuFormat.Rgba16Float, storage);
-        // Two half floats a texel, in four on WebGPU, which reads and writes no two-channel half floats in one shader.
+        // Two half floats a texel, in four on WebGPU, which writes no two-channel half floats without texture-formats-tier1.
         (var depth, DepthView) = CreateAtlas(Columns * depthTile, Rows * depthTile, gpu.Abilities.HalfFloatPairs ?? GpuFormat.Rg16Float, storage);
         _atlases = (irradiance, depth);
         Staging = gpu.CreateBuffer(new BufferDescription((long)stagingSlots * StagedTileBytes,
