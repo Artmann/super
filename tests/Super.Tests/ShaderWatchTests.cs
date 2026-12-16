@@ -28,7 +28,16 @@ public sealed class ShaderWatchTests : IDisposable
 
     private string Output => Path.Combine(_root, "out");
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        // Git makes its objects read-only, and Windows won't delete a read-only file.
+        foreach (string file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(_root, recursive: true);
+    }
 
     [Fact]
     public void A_saved_shader_is_compiled_over_the_old_one_and_named_once()
