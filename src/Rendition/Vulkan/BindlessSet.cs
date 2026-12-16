@@ -9,7 +9,7 @@ namespace Rendition.Vulkan;
 /// textures, binding 1 the materials' buffer and binding 2 the texture arrays. The table writes a slot here each time
 /// one is taken or freed.
 /// </summary>
-internal sealed unsafe class BindlessSet : IDisposable
+internal sealed unsafe class BindlessSet : IMaterialTable
 {
     /// <summary>
     /// Fragment shaders draw with the set, a surface shader's vertex part reads its material, and compute shaders that
@@ -55,12 +55,17 @@ internal sealed unsafe class BindlessSet : IDisposable
     /// <summary>The set's layout and the set as the GPU layer's ids.</summary>
     public (GroupLayoutId Layout, BindGroupId Group) Group { get; }
 
-    /// <summary>Points slot <paramref name="slot"/> of a texture binding at a texture's image, repeating or clamped.</summary>
-    public void WriteTexture(uint binding, int slot, GpuTexture texture, bool clampEdges)
+    /// <summary>
+    /// Points slot <paramref name="slot"/> of a texture binding at a texture's image, with the sampler its kind picks. A
+    /// texture made to be read nearest stays nearest when clamped, through a nearest sampler that clamps.
+    /// </summary>
+    public void WriteTexture(uint binding, int slot, GpuTexture texture, SamplerKind sampler)
     {
-        var samplers = texture.Filter == TextureFilter.Nearest ? _nearest : _samplers;
+        bool nearest = sampler == SamplerKind.Nearest || texture.Filter == TextureFilter.Nearest;
+        var samplers = nearest ? _nearest : _samplers;
         var imageInfo = new DescriptorImageInfo(
-            clampEdges ? samplers.Clamp : samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView), ImageLayout.ShaderReadOnlyOptimal);
+            sampler == SamplerKind.Clamp ? samplers.Clamp : samplers.Repeat, _device.Gpu.Bridge.HandleOf(texture.WholeView),
+            ImageLayout.ShaderReadOnlyOptimal);
         var write = Descriptors.ImageWrite(Set, binding, DescriptorType.CombinedImageSampler, &imageInfo);
         write.DstArrayElement = (uint)slot;
         _device.Context.Api.UpdateDescriptorSets(_device.Context.Device, 1, &write, 0, null);

@@ -6,8 +6,8 @@
 
 #ifndef SUPER_WEB
 #include "texture_table.glsl"
-layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
-layout(TEXTURE_ARRAYS(1)) uniform sampler2DArray textureArrays[];
+TEXTURE_TABLE_DECLARED(1)
+TEXTURE_ARRAYS_DECLARED(1)
 #endif
 #include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {

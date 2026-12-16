@@ -41,7 +41,7 @@ layout(CONSTANTS) uniform Draw {
 
 #ifndef SUPER_WEB
 #include "texture_table.glsl"
-layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
+TEXTURE_TABLE_DECLARED(1)
 #endif
 #include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {

@@ -64,6 +64,9 @@ internal sealed unsafe class D3D12SamplerHeap : IDisposable
         return start;
     }
 
+    /// <summary>Writes <paramref name="sampler"/> into slot <paramref name="index"/>, of a run its holder owns alone.</summary>
+    public void Write(int index, SamplerDesc sampler) => _device.CreateSampler(&sampler, At(index));
+
     public void Free(string key, int count)
     {
         if (count == 0)

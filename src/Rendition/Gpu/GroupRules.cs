@@ -90,6 +90,8 @@ internal static class GroupRules
             return $"holds as {entry.Kind}, not {binding.Kind}";
         }
 
-        return entry.Count < binding.Count ? $"holds {entry.Count} of, not {binding.Count}" : null;
+        // An entry of 0 is an array without a size, as Direct3D 12's material table lends, which holds any number. A
+        // shader that never reads the array still declares it, sized 1.
+        return entry.Count != 0 && entry.Count < binding.Count ? $"holds {entry.Count} of, not {binding.Count}" : null;
     }
 }

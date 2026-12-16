@@ -29,7 +29,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     private readonly PartPipelines<LightingParts, PipelineId> _pipelines;
     private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
-    private readonly BindlessSet? _textures;
+    private readonly IMaterialTable? _textures;
     private readonly ParticleOrder _order = new();
 
     /// <summary>Must match the Camera block in particle.vert and particle.frag.</summary>
@@ -41,7 +41,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler, BindlessSet? textures)
+    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler, IMaterialTable? textures)
     {
         _gpu = gpu;
         _textures = textures;

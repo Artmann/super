@@ -22,13 +22,13 @@ internal sealed class SceneStores
         start ??= options.Surface.Start;
         if (start is not null)
         {
-            // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR.
+            // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR, and maybe no material table.
             Gpu = start.Device;
             MaxImageSize = start.MaxImageSize;
             CreateSurface = start.CreateSurface;
             Kit = new DescriptorKit(Gpu);
             Frames = new FrameSlots(Kit, Gpu);
-            Resources = new ResourceTable(Gpu, bindless: null);
+            Resources = new ResourceTable(Gpu, start.CreateMaterialTable?.Invoke());
             Retired = new RetiredResources(Ring, Meshes, Resources);
             return;
         }

@@ -13,4 +13,10 @@ internal sealed record GpuStart(
     /// the device, when the renderer fails before taking it. Null when the surface is made only when asked for.
     /// </summary>
     public IDisposable? Unclaimed { get; init; }
+
+    /// <summary>
+    /// Makes the device's table of every texture the scene's shaders index, which the caller owns, as Direct3D 12 has.
+    /// Null on a device without one, such as the browser's, where each material has a bind group of its own.
+    /// </summary>
+    public Func<IMaterialTable>? CreateMaterialTable { get; init; }
 }

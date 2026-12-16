@@ -7,8 +7,9 @@ namespace Rendition.Gpu.D3D12;
 /// The two descriptor heaps shaders see, one of buffer and image views and one of samplers, which every command list
 /// binds once as it opens. A bind group is a run in each, written when it's made, so setting it is two table handles.
 /// Bind groups that sample the same samplers share one run of them, as the sampler heap is small. The renderer's texture
-/// table and the material's texture arrays, arrays without a size, read runs of their own that hold nothing yet, so
-/// shaders that declare them read zeros. See "Direct3D 12" in docs/design/gpu-layer.md.
+/// table and the material's texture arrays, arrays without a size, read runs of their own, a texture and a sampler for
+/// each slot, which hold views of nothing until <see cref="D3D12MaterialTable"/> writes them. See "Direct3D 12" in
+/// docs/design/gpu-layer.md.
 /// </summary>
 internal sealed unsafe class D3D12Heaps : IDisposable
 {
@@ -40,11 +41,11 @@ internal sealed unsafe class D3D12Heaps : IDisposable
 
     public D3D12SamplerHeap Samplers { get; }
 
-    /// <summary>The texture table's runs, for the array without a size at space 16.</summary>
-    public (GpuDescriptorHandle Resources, GpuDescriptorHandle Samplers) Table { get; }
+    /// <summary>The texture table's runs, for the arrays without a size at space 16.</summary>
+    public D3D12TableRun Table { get; }
 
-    /// <summary>The material's texture arrays' runs, for the array without a size at space 17.</summary>
-    public (GpuDescriptorHandle Resources, GpuDescriptorHandle Samplers) Arrays { get; }
+    /// <summary>The material's texture arrays' runs, for the arrays without a size at space 17.</summary>
+    public D3D12TableRun Arrays { get; }
 
     /// <summary>A descriptor heap shaders see, of <paramref name="count"/> descriptors of <paramref name="type"/>.</summary>
     public static ComPtr<ID3D12DescriptorHeap> MakeHeap(ComPtr<ID3D12Device> device, DescriptorHeapType type, int count)
@@ -84,7 +85,7 @@ internal sealed unsafe class D3D12Heaps : IDisposable
     }
 
     // A run of count views of nothing and count default samplers, for an array without a size to read.
-    private (GpuDescriptorHandle, GpuDescriptorHandle) MakeShared(int count, SrvDimension dimension)
+    private D3D12TableRun MakeShared(int count, SrvDimension dimension)
     {
         int resources = _runs.Take(count);
         for (int i = 0; i < count; i++)
@@ -92,9 +93,16 @@ internal sealed unsafe class D3D12Heaps : IDisposable
             D3D12Slots.WriteNullTexture(_device, ResourceAt(resources + i), dimension);
         }
 
-        return (GpuResourceAt(resources), Samplers.GpuAt(Samplers.TakeDefaults(count)));
+        int samplers = Samplers.TakeDefaults(count);
+        return new D3D12TableRun(resources, samplers, GpuResourceAt(resources), Samplers.GpuAt(samplers));
     }
 }
+
+/// <summary>
+/// A run of views and the run of samplers beside it that a table without a size reads: where each starts in its heap,
+/// and the same as handles shaders see.
+/// </summary>
+internal readonly record struct D3D12TableRun(int Resource, int Sampler, GpuDescriptorHandle Resources, GpuDescriptorHandle Samplers);
 
 /// <summary>Hands out runs of slots from a heap of <see cref="Size"/>, first fit, joining a run given back to the free ones beside it.</summary>
 internal sealed class D3D12Runs(int size, string holds)

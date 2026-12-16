@@ -9,8 +9,8 @@ layout(set = 1, binding = 0) uniform sampler2D densityTexture;
 #define DENSITY_TEXTURE(slot) densityTexture
 #else
 #include "texture_table.glsl"
-layout(TEXTURE_TABLE(1)) uniform sampler2D textures[];
-#define DENSITY_TEXTURE(slot) textures[nonuniformEXT(slot)]
+TEXTURE_TABLE_DECLARED(1)
+#define DENSITY_TEXTURE(slot) TABLE_TEXTURE(nonuniformEXT(slot))
 #endif
 
 // Must match GrassConstants in GrassStage.cs.

@@ -43,9 +43,14 @@ internal static unsafe class D3D12Start
 
             Check(dxgi.CreateDXGIFactory2(options.EnableValidation ? FactoryDebug : 0, out factory), "make a DXGI factory");
             var (device, info) = options.UseWarp ? Warp(d3d12, factory) : Fastest(d3d12, factory);
-            gpu = new D3D12Gpu(d3d12, device, Abilities(device, info), Health(device, factory, info, options.EnableValidation));
-            var surface = new D3D12Surface(gpu.Native, factory, hwnd, FrameRing.Count, (options.Width, options.Height, !options.DisableVsync));
-            return new GpuStart(gpu, (frames, window) => surface.Take(frames, window), MaxImageSize) { Unclaimed = surface };
+            var made = new D3D12Gpu(d3d12, device, Abilities(device, info), Health(device, factory, info, options.EnableValidation));
+            gpu = made;
+            var surface = new D3D12Surface(made.Native, factory, hwnd, FrameRing.Count, (options.Width, options.Height, !options.DisableVsync));
+            return new GpuStart(made, (frames, window) => surface.Take(frames, window), MaxImageSize)
+            {
+                Unclaimed = surface,
+                CreateMaterialTable = () => new D3D12MaterialTable(made),
+            };
         }
         catch
         {

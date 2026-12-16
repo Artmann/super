@@ -32,7 +32,7 @@ internal sealed class SceneList : IDisposable
         var materials = resources.Group.Layout;
         _groups = own.Value == 0 ? [frame, materials] : [frame, materials, own];
         _constantsSize = constantsSize;
-        _materials = resources.Bindless is null ? new MaterialGroups(gpu, resources) : null;
+        _materials = resources.Table is null ? new MaterialGroups(gpu, resources) : null;
         _target = new SceneTarget(new CommandList(), _materials ?? (MaterialBinding)new GlobalMaterialBinding(resources));
     }
 

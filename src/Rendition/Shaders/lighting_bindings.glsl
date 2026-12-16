@@ -79,7 +79,7 @@ layout(set = 2, binding = 0) uniform texture2DArray toonRampTexture_image;
 #define BAKED_PROBE_SAMPLER mipSampler
 #else
 #include "texture_table.glsl"
-layout(TEXTURE_TABLE(2)) uniform sampler2D textures[];
+TEXTURE_TABLE_DECLARED(2)
 #endif
 
 layout(location = 0) out vec4 outColor;

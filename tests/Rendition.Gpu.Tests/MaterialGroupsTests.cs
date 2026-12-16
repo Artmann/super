@@ -14,7 +14,7 @@ public sealed class MaterialGroupsTests : IDisposable
 
     public MaterialGroupsTests()
     {
-        _table = new ResourceTable(_gpu, bindless: null);
+        _table = new ResourceTable(_gpu, table: null);
         _groups = new MaterialGroups(_gpu, _table);
         _pipeline = _gpu.CreateRenderPipeline(new RenderPipelineDescription { VertexShader = _gpu.CreateShader("x.vert"), Targets = [] });
     }

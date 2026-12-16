@@ -30,8 +30,8 @@ void toonLight(Surface s, vec3 l, float visibility, Material m, out vec3 diffuse
         band = textureLod(sampler2DArray(toonRampTexture_image, mipSampler),
             vec3(clamp(arriving, texel, 1.0 - texel), 0.5, float(m.toonRamp)), 0.0).rgb;
 #else
-        float texel = 0.5 / float(textureSize(textures[m.toonRamp], 0).x);
-        band = textureLod(textures[m.toonRamp], vec2(clamp(arriving, texel, 1.0 - texel), 0.5), 0.0).rgb;
+        float texel = 0.5 / float(textureSize(TABLE_TEXTURE(m.toonRamp), 0).x);
+        band = textureLod(TABLE_TEXTURE(m.toonRamp), vec2(clamp(arriving, texel, 1.0 - texel), 0.5), 0.0).rgb;
 #endif
     }
 

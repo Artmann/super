@@ -282,8 +282,7 @@ internal sealed class BackendDevice : IDisposable
         var window = new GlfwSurface(Size);
         try
         {
-            bool warp = Environment.GetEnvironmentVariable("SUPER_TEST_WARP") == "1";
-            var start = Start(window, warp);
+            var start = Start(window);
             return new BackendDevice(start.Device, window, start.Unclaimed);
         }
         catch
@@ -300,8 +299,13 @@ internal sealed class BackendDevice : IDisposable
         _window?.Dispose();
     }
 
-    private static GpuStart Start(GlfwSurface window, bool warp)
+    /// <summary>
+    /// A Direct3D 12 start on <paramref name="window"/>, as <see cref="GpuStarter"/> hands the renderer, on WARP when
+    /// <c>SUPER_TEST_WARP</c> is 1 or no GPU can. Its device and unclaimed surface are the caller's.
+    /// </summary>
+    public static GpuStart Start(GlfwSurface window)
     {
+        bool warp = Environment.GetEnvironmentVariable("SUPER_TEST_WARP") == "1";
         try
         {
             return D3D12Start.Make(Options(window, warp), window.Surface.Win32Window);

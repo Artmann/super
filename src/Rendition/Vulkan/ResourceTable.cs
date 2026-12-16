@@ -4,10 +4,10 @@ using Rendition.Gpu;
 namespace Rendition.Vulkan;
 
 /// <summary>
-/// Every texture and material. On Vulkan they sit in one <see cref="BindlessSet"/> that shaders index directly, so a
-/// draw only has to say which material it uses, and thousands of materials cost no extra binding work: binding 0 holds
-/// the <see cref="Textures"/>, binding 1 the <see cref="Materials"/> and binding 2 the <see cref="TextureArrays"/>. A
-/// backend without bindless arrays binds textures by name instead, through <see cref="GroupFor"/>.
+/// Every texture and material. On Vulkan and Direct3D 12 they sit in one <see cref="IMaterialTable"/> that shaders
+/// index directly, so a draw only has to say which material it uses, and thousands of materials cost no extra binding
+/// work: binding 0 holds the <see cref="Textures"/>, binding 1 the <see cref="Materials"/> and binding 2 the
+/// <see cref="TextureArrays"/>. A backend without the table binds textures by name instead, through <see cref="GroupFor"/>.
 /// </summary>
 internal sealed class ResourceTable : IDisposable
 {
@@ -20,18 +20,21 @@ internal sealed class ResourceTable : IDisposable
     private readonly SamplerId _sampler;
     private readonly Dictionary<(PipelineId Pipeline, int Group), (BindGroupId Group, int Version)> _groups = [];
 
-    /// <summary>The Vulkan set behind the table, or null on a backend without bindless arrays.</summary>
-    public BindlessSet? Bindless { get; }
+    /// <summary>The backend's table behind this one, or null on a backend without one, such as the web.</summary>
+    public IMaterialTable? Table { get; }
+
+    /// <summary>The Vulkan set behind the table, for the passes only Vulkan runs, or null on every other backend.</summary>
+    public BindlessSet? Bindless => Table as BindlessSet;
 
     /// <summary>
-    /// The loaded bake's textures by name, for a backend without <see cref="Bindless"/>, or null on Vulkan, whose shaders
-    /// read them from the table.
+    /// The loaded bake's textures by name, for a backend without a <see cref="Table"/>, or null where the shaders read
+    /// them from the table.
     /// </summary>
     public BakeBinds? Baked { get; }
 
     /// <summary>
-    /// The table's layout and set as the GPU layer's ids, for pipelines made with it. Both are 0 without
-    /// <see cref="Bindless"/>, where the backend reads the layout from the shader.
+    /// The table's layout and group as the GPU layer's ids, for pipelines made with it. Both are 0 without a
+    /// <see cref="Table"/>, where the backend reads the layout from the shader.
     /// </summary>
     public (GroupLayoutId Layout, BindGroupId Group) Group { get; }
 
@@ -62,16 +65,15 @@ internal sealed class ResourceTable : IDisposable
                 $"This GPU allows {perSetDescriptors} descriptors in one set, too few for the renderer's table of every texture.");
     }
 
-    public ResourceTable(GpuDevice gpu, BindlessSet? bindless)
+    public ResourceTable(GpuDevice gpu, IMaterialTable? table)
     {
         _gpu = gpu;
-        Bindless = bindless;
-        Baked = bindless is null ? new BakeBinds(gpu, this) : null;
-        Group = bindless?.Group ?? default;
-        Textures = new BindlessSlots((int)(bindless?.MaxTextures ?? WantedTextures), "textures",
-            bindless is null ? null : (slot, texture, clamp) => bindless.WriteTexture(0, slot, texture, clamp));
+        Table = table;
+        Baked = table is null ? new BakeBinds(gpu, this) : null;
+        Textures = new BindlessSlots((int)(table?.MaxTextures ?? WantedTextures), "textures",
+            table is null ? null : (slot, texture, clamp) => table.WriteTexture(0, slot, texture, SamplerKinds.For(texture, clamp)));
         TextureArrays = new BindlessSlots((int)MaxTextureArrays, "texture arrays",
-            bindless is null ? null : (slot, texture, clamp) => bindless.WriteTexture(2, slot, texture, clamp));
+            table is null ? null : (slot, texture, clamp) => table.WriteTexture(2, slot, texture, SamplerKinds.For(texture, clamp)));
 
         var white = AddTexture(SolidTexture(255, 255, 255));
         Defaults = new MaterialDefaults(
@@ -83,20 +85,21 @@ internal sealed class ResourceTable : IDisposable
         _materialBuffer = gpu.CreateBuffer(new BufferDescription(
             (long)MaterialTable.BufferSize, BufferUsage.Storage | BufferUsage.CopyDestination));
         Materials = new MaterialTable((gpu, _materialBuffer), Defaults);
-        bindless?.WriteMaterials(_materialBuffer);
+        table?.WriteMaterials(_materialBuffer);
+        Group = table?.Group ?? default;
         _sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, SamplerAddress.Repeat));
     }
 
     /// <summary>
-    /// The group a pipeline binds the table through at <paramref name="group"/>. On Vulkan that is the table's own
-    /// set. Elsewhere it is a group made the first time a pipeline asks and kept, which binds the materials' buffer and
+    /// The group a pipeline binds the table through at <paramref name="group"/>. With a <see cref="Table"/> that is the
+    /// table's own group. Elsewhere it is a group made the first time a pipeline asks and kept, which binds the materials' buffer and
     /// the plain defaults by the names the web shaders give them: white for colour and for the drawn bake's probe
     /// atlases, unless a bake is loaded, flat for normals, a white array for the shader arrays and the toon ramp. A
     /// pipeline whose shader declares fewer of them binds only those. The group is made again once the loaded bake changes.
     /// </summary>
     public BindGroupId GroupFor(PipelineId pipeline, int group)
     {
-        if (Bindless is not null)
+        if (Table is not null)
         {
             return Group.Group;
         }
@@ -165,7 +168,7 @@ internal sealed class ResourceTable : IDisposable
         Textures.Dispose();
         TextureArrays.Dispose();
         _gpu.Destroy(_materialBuffer);
-        Bindless?.Dispose();
+        Table?.Dispose();
     }
 
     private static TextureData SolidTexture(byte r, byte g, byte b) => new()
