@@ -2287,6 +2287,9 @@ A quick unwrap such as Smart UV Project doesn't keep that scale, so add `"metreU
 { "match": "bark", "graph": "../materials/bark.material.cs", "metreUvs": true }
 ```
 
+The metres are in-game metres.
+The cook measures each island once the model is in its final place and size, after the file's unit scale, a rig's rest pose and the settings' `targetLength`.
+So a model made in centimetres gets the same UVs as the same model made in metres, and a model that `targetLength` doubles in size gets UVs twice as big.
 Islands may overlap afterwards, which a tiling texture doesn't mind.
 An island stretched in one direction stays stretched, so unwrap curved shapes with a low angle limit.
 

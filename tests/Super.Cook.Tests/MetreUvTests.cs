@@ -24,15 +24,22 @@ public sealed class MetreUvTests : TempFolders
 
     private static readonly ushort[] Triangles = [0, 1, 2, 0, 2, 3, 4, 5, 6];
 
-    private string Folder(string rule, string? graph = null)
+    /// <param name="centimetres">
+    /// Makes the model a rig authored in centimetres, the way Blender exports one without applying its unit scale: the
+    /// positions are a hundred times bigger, and the armature holding the mesh and its one joint scales them back down.
+    /// A rig's meshes aren't flattened, so the cook only gets to metres when it moves them to the rest pose.
+    /// </param>
+    private string Folder(string rule, string? graph = null, bool centimetres = false, string settings = "")
     {
         string src = Temp();
         Directory.CreateDirectory(Path.Combine(src, "models"));
         var gltf = new GltfBuilder();
-        int position = gltf.Accessor(GltfBuilder.Floats(Positions), 5126, 7, "VEC3", [0f, 0f, 0f], [5f, 2f, 0f]);
+        float unit = centimetres ? 100f : 1f;
+        int position = gltf.Accessor(GltfBuilder.Floats([.. Positions.Select(p => p * unit)]), 5126, 7, "VEC3", [0f, 0f, 0f], [5f * unit, 2f * unit, 0f]);
         int uv = gltf.Accessor(GltfBuilder.Floats(Uvs), 5126, 7, "VEC2");
         int indices = gltf.Accessor(GltfBuilder.Shorts(Triangles), 5123, Triangles.Length, "SCALAR");
-        gltf.Write(Path.Combine(src, "models", "islands.gltf"), new JsonObject
+        var attributes = new JsonObject { ["POSITION"] = position, ["TEXCOORD_0"] = uv };
+        var parts = new JsonObject
         {
             ["nodes"] = new JsonArray(new JsonObject { ["name"] = "islands", ["mesh"] = 0 }),
             ["meshes"] = new JsonArray(new JsonObject
@@ -40,13 +47,26 @@ public sealed class MetreUvTests : TempFolders
                 ["name"] = "islands",
                 ["primitives"] = new JsonArray(new JsonObject
                 {
-                    ["attributes"] = new JsonObject { ["POSITION"] = position, ["TEXCOORD_0"] = uv },
+                    ["attributes"] = attributes,
                     ["indices"] = indices,
                     ["material"] = 0,
                 }),
             }),
             ["materials"] = new JsonArray(new JsonObject { ["name"] = "bark" }),
-        });
+        };
+        if (centimetres)
+        {
+            attributes["JOINTS_0"] = gltf.Accessor(GltfBuilder.Shorts(new ushort[7 * 4]), 5123, 7, "VEC4");
+            attributes["WEIGHTS_0"] = gltf.Accessor(GltfBuilder.Floats([.. Enumerable.Range(0, 7).SelectMany(_ => new[] { 1f, 0f, 0f, 0f })]), 5126, 7, "VEC4");
+            int inverseBind = gltf.Accessor(GltfBuilder.Floats([1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f]), 5126, 1, "MAT4");
+            parts["nodes"] = new JsonArray(
+                new JsonObject { ["name"] = "armature", ["scale"] = new JsonArray(0.01f, 0.01f, 0.01f), ["children"] = new JsonArray(1, 2) },
+                new JsonObject { ["name"] = "root" },
+                new JsonObject { ["name"] = "islands", ["mesh"] = 0, ["skin"] = 0 });
+            parts["skins"] = new JsonArray(new JsonObject { ["joints"] = new JsonArray(1), ["inverseBindMatrices"] = inverseBind });
+        }
+
+        gltf.Write(Path.Combine(src, "models", "islands.gltf"), parts);
         if (graph is not null)
         {
             Directory.CreateDirectory(Path.Combine(src, "materials"));
@@ -55,7 +75,7 @@ public sealed class MetreUvTests : TempFolders
         }
 
         File.WriteAllText(Path.Combine(src, "models", "islands.gltf.cook.json"),
-            $$"""{ "compressTextures": false, "materials": [ {{rule}} ] }""");
+            $$"""{ "compressTextures": false, {{settings}} "materials": [ {{rule}} ] }""");
         return src;
     }
 
@@ -94,6 +114,29 @@ public sealed class MetreUvTests : TempFolders
         Near(new Vector2(-0.45f, -0.45f), UvAt(model, 3f, 0f));
         Near(new Vector2(1.55f, -0.45f), UvAt(model, 5f, 0f));
         Near(new Vector2(-0.45f, 1.55f), UvAt(model, 3f, 2f));
+    }
+
+    [Fact]
+    public void A_model_made_in_centimetres_gets_a_unit_of_uv_per_metre_not_per_centimetre()
+    {
+        var model = Cook(Folder("""{ "match": "bark", "metreUvs": true }""", centimetres: true));
+
+        // The same as the model made in metres: the square four times as big, the triangle twenty.
+        Near(new Vector2(-0.375f, -0.375f), UvAt(model, 0f, 0f));
+        Near(new Vector2(0.625f, 0.625f), UvAt(model, 1f, 1f));
+        Near(new Vector2(1.55f, -0.45f), UvAt(model, 5f, 0f));
+    }
+
+    [Fact]
+    public void Metres_are_measured_after_the_target_length_scales_the_model()
+    {
+        // The model is 5 m long and scaled to 10, so the square is 2 m across and covers two units of UV, and the
+        // triangle is 4 m on a side and covers four.
+        var model = Cook(Folder("""{ "match": "bark", "metreUvs": true }""", settings: "\"targetLength\": 10,"));
+
+        Near(new Vector2(-0.875f, -0.875f), UvAt(model, 0f, 0f));
+        Near(new Vector2(1.125f, 1.125f), UvAt(model, 2f, 2f));
+        Near(new Vector2(-1.45f, -1.45f), UvAt(model, 6f, 0f));
     }
 
     [Fact]

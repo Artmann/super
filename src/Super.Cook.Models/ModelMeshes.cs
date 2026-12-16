@@ -26,6 +26,9 @@ internal sealed class ModelMeshes
     /// <summary>For each material, how many of the meshes placed with it have a second UV set of their own, and how many don't.</summary>
     public Dictionary<int, (int With, int Without)> Uv2Meshes { get; } = [];
 
+    // The meshes whose UV islands ToMetres scales: their part, their run of vertices and their graph's width.
+    private readonly List<(int Part, uint BaseVertex, int Count, float GraphWidth)> _metres = [];
+
     /// <summary>
     /// Adds a mesh's vertices, placed by <paramref name="world"/>, and returns them so a rig can skin them before more are
     /// added. A graph's UVs are in metres, so with a <paramref name="graphWidth"/> above 0 they're divided by it.
@@ -78,25 +81,38 @@ internal sealed class ModelMeshes
     }
 
     /// <summary>
-    /// Scales each UV island of the last mesh added, whose vertices start at <paramref name="baseVertex"/>, about its
-    /// centre until a metre of surface covers one unit of UV, and then divides by <paramref name="graphWidth"/> when it's
-    /// above 0. Its vertices must have been added with no graph width. An island is the triangles joined by shared
-    /// vertices, or by vertices with the same place and UV. One with no UV area is left as it is.
+    /// Marks the last mesh added, whose vertices start at <paramref name="baseVertex"/>, to have its UV islands scaled to
+    /// metres by <see cref="ToMetres"/>, and then divided by <paramref name="graphWidth"/> when it's above 0. Its
+    /// vertices must have been added with no graph width.
     /// </summary>
-    public void ToMetres(uint baseVertex, float graphWidth)
+    public void MarkMetres(uint baseVertex, float graphWidth)
     {
-        var part = Parts[^1];
-        int count = Vertices.Count - (int)baseVertex;
-        var vertices = CollectionsMarshal.AsSpan(Vertices).Slice((int)baseVertex, count);
-        var triangles = CollectionsMarshal.AsSpan(Indices).Slice((int)part.FirstIndex, (int)part.IndexCount);
-        var islands = UvIslands.Find(vertices, triangles, baseVertex);
-        UvIslands.ToMetres(vertices, triangles, baseVertex, islands);
-        if (graphWidth > 0f)
+        _metres.Add((Parts.Count - 1, baseVertex, Vertices.Count - (int)baseVertex, graphWidth));
+    }
+
+    /// <summary>
+    /// Scales each UV island of every mesh <see cref="MarkMetres"/> marked about its centre until a metre of surface
+    /// covers one unit of UV, and then divides by the mesh's graph width. <paramref name="vertices"/> are the model's
+    /// vertices in their final place, turned, scaled to the model's size and in metres, so a model made in centimetres
+    /// or scaled by its settings gets the same UVs as one made at that size in metres. An island is the triangles
+    /// joined by shared vertices, or by vertices with the same place and UV. One with no UV area is left as it is.
+    /// </summary>
+    public void ToMetres(Span<Vertex> vertices)
+    {
+        foreach (var (p, baseVertex, count, graphWidth) in _metres)
         {
-            foreach (ref var vertex in vertices)
+            var part = Parts[p];
+            var run = vertices.Slice((int)baseVertex, count);
+            var triangles = CollectionsMarshal.AsSpan(Indices).Slice((int)part.FirstIndex, (int)part.IndexCount);
+            var islands = UvIslands.Find(run, triangles, baseVertex);
+            UvIslands.ToMetres(run, triangles, baseVertex, islands);
+            if (graphWidth > 0f)
             {
-                var uv = GraphUv(new Vector3(vertex.Uv, 0f), graphWidth);
-                vertex.Uv = new Vector2(uv.X, uv.Y);
+                foreach (ref var vertex in run)
+                {
+                    var uv = GraphUv(new Vector3(vertex.Uv, 0f), graphWidth);
+                    vertex.Uv = new Vector2(uv.X, uv.Y);
+                }
             }
         }
     }
