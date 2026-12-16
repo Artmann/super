@@ -1,7 +1,7 @@
 # Rendering
 
 This page covers how your game looks: lights, shadows, the sky, materials, effects and the settings a player can change.
-Super draws with [Rendition](../src/Rendition/README.md), a Vulkan renderer.
+Super draws with [Rendition](../src/Rendition/README.md), a renderer that draws with Vulkan or, on Windows, [Direct3D 12](#choosing-the-gpu-backend).
 You don't call it directly.
 You describe the world with entities, or with `Draw` on a `View`, and Super hands that to Rendition each frame.
 
@@ -316,11 +316,26 @@ The two backends draw the same picture, but some of the renderer's features run 
 
 The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
 
+Direct3D 12 spends more CPU time on the same frame, about 2.5 to 3.5 ms for Shapes and Forest against Vulkan's 0.7 to 1.6 ms, mostly because it captures cubes one face at a time.
+
 Not yet:
 
+- Ray tracing on Direct3D 12 (DXR).
+- FSR on Direct3D 12.
+- Baking on Direct3D 12.
+- Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
+- Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
-- Remembering a crash on Direct3D 12: a lost Direct3D 12 device isn't caught, and nothing makes `auto` go back to Vulkan.
+- Switching backend without restarting the game.
+- Multiview on Direct3D 12, so cube captures draw every face in one pass as on Vulkan.
+- FSR on Windows on ARM, as AMD's library is built for x64 alone.
+- A list of known bad drivers that `auto` sends straight to Direct3D 12.
+- Falling back to Direct3D 12 when Vulkan starts but can't make the window's swapchain.
+- Remembering a crash on Direct3D 12: a removed Direct3D 12 device isn't caught, and nothing makes `auto` go back to Vulkan.
 - Remembering a crash anywhere but Windows, where `auto` has no other backend to fall back to.
+- Telling Vulkan's crashes apart from the game's own: a game that crashes in its first 5 seconds on Vulkan, for any reason, starts on Direct3D 12 next time.
+- The renderer's own GPU memory in the stats panel on Direct3D 12, which shows 0 of 0 MB.
+- A run on a real Snapdragon laptop; Windows on ARM is checked in CI on WARP only.
 
 ### The debug view from a game
 
@@ -3195,7 +3210,7 @@ Writable textures clamp at their edges and have one mip level.
 
 ### Compute shaders
 
-On Vulkan, a game can run compute work before the scene draws, such as spreading light across a grid.
+On the desktop, on Vulkan or Direct3D 12, a game can run compute work before the scene draws, such as spreading light across a grid.
 Create a `ShaderFrameTexture(width, height, computeWritable: true)` and bind it with `WritableTexture`.
 Then call `view.Effects.ShaderInputs.Dispatch("ripple.comp", slot, groups, parameters)` in `Draw`.
 The shader lives in the game's `Shaders` folder and includes `game_compute.glsl`.
@@ -3356,6 +3371,8 @@ Give it the window to draw into with `RendererOptions.Surface`.
 `RendererSurface.Window(handle)` takes a GLFW window made with no OpenGL context (`ClientApi.NoApi`).
 Start GLFW on the renderer's Vulkan loader first, by handing GLFW's `glfwInitVulkanLoader` to `VulkanLibrary.ShareWithGlfw`, as the sample does.
 `RendererSurface.Headless` draws without a window, for tests and machines without a display; it needs a driver with `VK_EXT_headless_surface`.
+`RendererOptions.Backend` picks the [GPU backend](#choosing-the-gpu-backend), `GpuBackend.Auto` by default.
+Direct3D 12 draws only into a window, so a headless renderer asked for it stops with `Direct3D 12 draws into a window, and this renderer has none.`
 
 ```csharp
 using var renderer = new Renderer(new RendererOptions

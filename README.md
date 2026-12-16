@@ -96,7 +96,7 @@ Hot paths allocate nothing, and Super keeps no global state, so many games can r
 
 ### A modern 3D renderer
 
-[Rendition](src/Rendition/README.md) is a physically based Vulkan renderer with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
+[Rendition](src/Rendition/README.md) is a physically based renderer, on Vulkan or Direct3D 12, with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
 It also works on its own, without the engine.
 
 ![The Courtyard example: a brick wall with ivy, a barrel, a cart wheel and a puddle on flagstones and dirt](docs/media/courtyard.webp)
@@ -117,7 +117,7 @@ Drawing only looks at it, so the game runs with no screen at all, and the same s
 
 ## Try it
 
-You need Windows and a GPU with Vulkan 1.3, or a Mac with Apple silicon, and the .NET 10 SDK.
+You need Windows and a GPU with Vulkan 1.3 or Direct3D 12, or a Mac with Apple silicon, and the .NET 10 SDK.
 Super is one [NuGet package](https://www.nuget.org/packages/Super):
 
 ```
