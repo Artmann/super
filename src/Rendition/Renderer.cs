@@ -133,6 +133,13 @@ public sealed class Renderer : IDisposable
     public void Dispose()
     {
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
+
+        // Closing often follows a lost device, and the error that lost it is the one to report.
+        if (stores.Vulkan is { } vulkan)
+        {
+            vulkan.Context.Waits.Closing = true;
+        }
+
         stores.Gpu.Queue.WaitIdle();
         Baking.Background?.DropAll();
         for (int slot = 0; slot < FrameRing.Count; slot++)

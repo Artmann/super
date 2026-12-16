@@ -33,11 +33,23 @@ internal sealed unsafe class GpuWaits : IDisposable
     /// <summary>How many times <see cref="WaitIdle"/> has run, so a profile can tell a frame that stopped for the GPU.</summary>
     public int WaitIdleCount { get; private set; }
 
+    /// <summary>
+    /// Set when the renderer starts to close. A device lost by then runs nothing more, so there is nothing left to wait
+    /// for: closing goes on and frees what it can, in place of throwing a second error over the one that lost it.
+    /// </summary>
+    public bool Closing { get; set; }
+
     /// <summary>Waits until the GPU has finished everything it was given.</summary>
     public void WaitIdle()
     {
         WaitIdleCount++;
-        _api.DeviceWaitIdle(_device).Check();
+        var result = _api.DeviceWaitIdle(_device);
+        if (result == Result.ErrorDeviceLost && Closing)
+        {
+            return;
+        }
+
+        result.Check();
     }
 
     /// <summary>Records and runs one-off GPU work, then waits for it.</summary>
