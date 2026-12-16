@@ -125,4 +125,4 @@ public sealed class Input
 /// What <c>input.Mouse.Cursor</c> shows: an <see cref="Image"/> drawn <see cref="Size"/> interface units
 /// square, with the mouse at <see cref="Hotspot"/>, in the image's own pixels from its top left.
 /// </summary>
-public sealed record CursorLook(Ui.GameImage Image, float Size, System.Numerics.Vector2 Hotspot);
+public sealed record CursorLook(Ui.GameImage Image, float Size, Vector2 Hotspot);

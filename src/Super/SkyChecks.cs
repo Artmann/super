@@ -32,13 +32,13 @@ internal static class SkyChecks
         }
 
         float turbidity = settings.Turbidity;
-        if (!(turbidity == 0f || turbidity is >= Super.SkySettings.MinTurbidity and <= Super.SkySettings.MaxTurbidity))
+        if (!(turbidity == 0f || turbidity is >= SkySettings.MinTurbidity and <= SkySettings.MaxTurbidity))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(settings),
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The sky's turbidity must be 0 for the gradient sky, or from {Super.SkySettings.MinTurbidity} to {Super.SkySettings.MaxTurbidity} for a clear one, but it is {turbidity}."));
+                    $"The sky's turbidity must be 0 for the gradient sky, or from {SkySettings.MinTurbidity} to {SkySettings.MaxTurbidity} for a clear one, but it is {turbidity}."));
         }
     }
 

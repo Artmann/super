@@ -11,7 +11,7 @@ public sealed class ContentModels
 {
     private readonly ContentItems _items;
     private readonly Dictionary<int, string[]> _meshNames = [];
-    private readonly List<Super.DynamicMesh> _dynamic = [];
+    private readonly List<DynamicMesh> _dynamic = [];
 
     internal ContentModels(ContentItems items, AnimatorRunner animators)
     {
@@ -20,7 +20,7 @@ public sealed class ContentModels
     }
 
     /// <summary>The dynamic meshes not yet let go, whose writes the window sends before each frame.</summary>
-    internal IReadOnlyList<Super.DynamicMesh> DynamicMeshes => _dynamic;
+    internal IReadOnlyList<DynamicMesh> DynamicMeshes => _dynamic;
 
     /// <summary>The animators the game loop moves on each tick: every one started from a rig this content read.</summary>
     internal AnimatorRunner Animators { get; }
@@ -32,10 +32,10 @@ public sealed class ContentModels
     /// vertex. Unlike <see cref="Content.Mesh"/>, rewriting it doesn't make a new model each time, so it allocates nothing
     /// once it's big enough. Let go of it with <see cref="Super.DynamicMesh.Dispose"/>.
     /// </summary>
-    public Super.DynamicMesh DynamicMesh(Surface surface, bool channels = false)
+    public DynamicMesh DynamicMesh(Surface surface, bool channels = false)
     {
         ItemChecks.RequireSurface(_items, surface);
-        var mesh = new Super.DynamicMesh(this, surface, channels);
+        var mesh = new DynamicMesh(this, surface, channels);
         mesh.Model = _items.AddReusable(mesh);
         _items.Identities.MarkDynamic(mesh.Model.Index);
         _dynamic.Add(mesh);
@@ -124,7 +124,7 @@ public sealed class ContentModels
 
         _items.MarkUnloaded(model.Index);
         _meshNames.Remove(model.Index);
-        if (item is Super.DynamicMesh dynamic)
+        if (item is DynamicMesh dynamic)
         {
             dynamic.IsDisposed = true;
             _dynamic.Remove(dynamic);

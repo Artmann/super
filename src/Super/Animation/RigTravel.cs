@@ -111,12 +111,12 @@ internal sealed class RigTravel
         // On the ground a turn by a is multiplying x - iz by e^(ia), so the laps' travel is the lap's times
         // 1 + e^(ia) + ... + e^(i(n-1)a) = (1 - e^(ina)) / (1 - e^(ia)), which holds for negative n too.
         double turn = lap.Turn;
-        var step = System.Numerics.Complex.FromPolarCoordinates(1, turn);
+        var step = Complex.FromPolarCoordinates(1, turn);
         var denominator = 1 - step;
         var sum = denominator.Magnitude < 1e-9
-            ? new System.Numerics.Complex(count, 0)
-            : (1 - System.Numerics.Complex.FromPolarCoordinates(1, turn * count)) / denominator;
-        var travel = new System.Numerics.Complex(lap.Travel.X, -lap.Travel.Z) * sum;
+            ? new Complex(count, 0)
+            : (1 - Complex.FromPolarCoordinates(1, turn * count)) / denominator;
+        var travel = new Complex(lap.Travel.X, -lap.Travel.Z) * sum;
         return new RootStep(new Vector3((float)travel.Real, lap.Travel.Y * count, (float)-travel.Imaginary), (float)(turn * count));
     }
 

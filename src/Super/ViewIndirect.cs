@@ -185,7 +185,7 @@ public sealed class ViewIndirect
     /// </summary>
     public void BakedChunk(
         string name, Matrix4x4 transform, Vector3 min, Vector3 max,
-        int texelsPerMetre = BakeSettings.DefaultTexelsPerMetre, float edgeBlend = global::Rendition.BakedChunk.DefaultEdgeBlend)
+        int texelsPerMetre = BakeSettings.DefaultTexelsPerMetre, float edgeBlend = Rendition.BakedChunk.DefaultEdgeBlend)
     {
         BakeFiles.CheckName(name);
         if (_bakedChunks.Count == BakeFiles.MaxChunks)

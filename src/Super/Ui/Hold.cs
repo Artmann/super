@@ -102,7 +102,7 @@ internal sealed record HoldModifier(UiView Child, Action? Done, float Seconds, S
 
         for (int i = 0; i < node.Children.Count; i++)
         {
-            if (node.Children[i] is { View: not LayerView } child && PrimitiveView.IsShown(node, i) && WithKey(child, key) is { } found)
+            if (node.Children[i] is { View: not LayerView } child && IsShown(node, i) && WithKey(child, key) is { } found)
             {
                 return found;
             }

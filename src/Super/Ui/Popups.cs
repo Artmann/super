@@ -155,7 +155,7 @@ internal sealed record LayerView(UiView Content, LayerPlace Spot, Action? Dismis
     }
 
     /// <summary>Where the view this hangs off shows.</summary>
-    private static UiRect Owner(UiNode node) => node.Parent is { } popup ? PrimitiveView.ShownArea(popup.Children[0]!) : default;
+    private static UiRect Owner(UiNode node) => node.Parent is { } popup ? ShownArea(popup.Children[0]!) : default;
 
     private static UiRect Below(UiNode node, UiSize size, UiRect room)
     {
