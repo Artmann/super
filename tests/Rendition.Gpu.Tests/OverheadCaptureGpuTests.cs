@@ -88,6 +88,35 @@ public sealed class OverheadCaptureGpuTests : IDisposable
     }
 
     [Fact]
+    public void A_light_limit_that_counts_own_light_bends_it_in_the_picture()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        string root = Path.Combine(Path.GetTempPath(), "rendition-overhead-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var shader = gpu.Renderer.Assets.CreateSurfaceShader(
+                File.ReadAllBytes(TestShaders.Compile(root, "own_light.frag", TestShaders.SurfaceText("lightSurfaceBy(vec3(1.5));"))), "own_light.frag");
+            var painted = gpu.Renderer.Assets.CreateMaterial(new Material
+            {
+                BaseColor = new Vector4(Paint, 1f), Roughness = 0.8f, Flags = MaterialFlags.OverheadSource,
+                Custom = new CustomSurface { Shader = shader },
+            });
+            var limit = new LightResponse(new LightLimit(0.5f, Knee: 1f, OwnLight: true), default);
+            var seen = Capture(gpu, Scene(gpu, painted, roof: null), [], [], limit);
+
+            AssertNear(new Vector4(Paint * 0.5f, 1f), seen[4 * Size + 4], "the floor's own light held to half");
+            Assert.Equal(0, gpu.ValidationErrors);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void A_surface_that_is_not_marked_is_left_out_and_nothing_drawn_reads_zero()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -146,13 +175,14 @@ public sealed class OverheadCaptureGpuTests : IDisposable
     }
 
     // Captures the square from -2 to 2 from 5 metres up down to -1, then reads the picture back, row by row.
-    private static Vector4[] Capture(GpuFixture gpu, DrawItem[] draws, DirectionalLight[] suns, LocalLight[] lamps)
+    private static Vector4[] Capture(GpuFixture gpu, DrawItem[] draws, DirectionalLight[] suns, LocalLight[] lamps, LightResponse response = default)
     {
         var storage = gpu.Renderer.StorageBuffers();
         var buffer = storage.Create(Size * Size * 4 * sizeof(float), readable: true);
         var view = gpu.View(DebugView.None);
         view.Lights = suns;
         view.LocalLights = lamps;
+        view.Picture.LightResponse = response;
         view.Extras.OverheadCapture = new OverheadCapture(new Vector2(-2f), new Vector2(2f), 5f, -1f, Size, Size);
         gpu.Renderer.Render(view, draws);
 

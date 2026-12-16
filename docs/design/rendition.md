@@ -562,6 +562,7 @@ A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `lig
 
 The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
 At the end, so no other offset moved.
+A limit that counts the surfaces' own light stores its most as a negative number, so the flag takes no room; the shaders read its size with `abs()`.
 `lighting.frag` adds up the light that falls on the pixel, counted in times the base colour it shows: the soft light, each sun and each local light over π.
 The fade reads the suns and the soft light before occlusion, ahead of the local lights' loop, and scales every local light by it.
 The limit reads the whole sum after the loops and scales what the lights and the soft light added to the colour, leaving the reflections, glow and toon rim, which it takes from the colour first.

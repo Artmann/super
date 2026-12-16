@@ -90,7 +90,9 @@ void main() {
 
     // The share of the glow that is the surface's own light fades with the local lights; see lightSurfaceBy.
     float localFade = localLightFade(suns);
-    emissive *= 1.0 - ownLightShareOf(bakedAlpha) * (1.0 - localFade);
+    float ownLightShare = ownLightShareOf(bakedAlpha);
+    vec3 ownGlow = emissive * (ownLightShare * localFade);
+    emissive *= 1.0 - ownLightShare * (1.0 - localFade);
 
     // Every point and spot light of the frame, not only those the camera sees: the picture reaches past its view.
     vec3 arrived = suns;
@@ -117,8 +119,15 @@ void main() {
         arrived += light.radianceShadow.rgb * (reaching * localFade * visibility * angle / PI);
     }
 
-    // The light limit, as the lighting pass bends it: left alone under its knee, and towards the most above it.
-    arrived *= lightLimitKept(max(arrived.r, max(arrived.g, arrived.b)));
+    // The light limit, as the lighting pass bends it: left alone under its knee, and towards the most above it. When the
+    // surface's own light counts, it is counted with what arrives and bends by the same share.
+    if (frame.lightResponse.x >= 0.0) {
+        ownGlow = vec3(0.0);
+    }
+    vec3 counted = arrived + ownLightOf(ownGlow, baseColorMetallic.rgb, baseColorMetallic.a);
+    float kept = lightLimitKept(max(counted.r, max(counted.g, counted.b)));
+    arrived *= kept;
+    emissive -= ownGlow * (1.0 - kept);
 
     vec3 color = baseColorMetallic.rgb * (1.0 - baseColorMetallic.a) * arrived + emissive;
     outColor = vec4(color, max(position.y - frame.overhead.y, 0.0));

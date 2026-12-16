@@ -382,6 +382,7 @@ public class LocalLightTests
     {
         Assert.Equal(Vector4.Zero, default(LightResponse).Pack());
         Assert.Equal(new Vector4(1.2f, 0.6f, 0f, 0f), new LightResponse(new LightLimit(1.2f), default).Pack());
+        Assert.Equal(new Vector4(-1.2f, 0.6f, 0f, 0f), new LightResponse(new LightLimit(1.2f, OwnLight: true), default).Pack());
         Assert.Equal(new Vector4(0f, 0f, 0.25f, 1f), new LightResponse(default, new LocalLightFade(0.25f, 1f)).Pack());
         Assert.Equal(Vector4.Zero, new LightResponse(new LightLimit(float.NaN), new LocalLightFade(1f, 1f)).Pack());
 

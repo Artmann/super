@@ -245,7 +245,7 @@ void main() {
     // the fade reads, and arrived is everything that lights the surface, which the limit reads. Reflections, glow and
     // a toon rim aren't light falling on the surface, so the limit leaves them as they are. A light added to the
     // colour below has to be added to these too.
-    bool limited = frame.lightResponse.x > 0.0;
+    bool limited = frame.lightResponse.x != 0.0;
     bool fading = frame.lightResponse.w > 0.0;
     vec3 unlimited = color - environmentDiffuse;
     vec3 suns = vec3(0.0);
@@ -371,10 +371,19 @@ void main() {
     }
 
     // The light limit: under its knee the light is left alone, and above it bends towards the most, keeping its colour.
+    // When the surface's own light counts, it is taken back out of the glow, where the daylight fade left it, as light
+    // in times the base colour, and bends with the rest.
     if (limited) {
+        vec3 ownGlow = vec3(0.0);
+        if (frame.lightResponse.x < 0.0) {
+            ownGlow = emissiveClearcoat.rgb * (ownLightShare * localFade);
+            // Not baseColor, which puddle water has darkened by now.
+            arrived += ownLightOf(ownGlow, baseColorMetallic.rgb, baseColorMetallic.a);
+        }
+
         float kept = lightLimitKept(max(arrived.r, max(arrived.g, arrived.b)));
         if (kept < 1.0) {
-            color = unlimited + (color - unlimited) * kept;
+            color = unlimited + (color - unlimited) * kept - ownGlow * (1.0 - kept);
             scattered *= kept;
         }
     }
