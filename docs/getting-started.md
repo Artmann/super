@@ -9,6 +9,8 @@ This page takes you from an empty folder to a game on screen, and shows where yo
 - The Vulkan SDK, to compile shaders: `winget install KhronosGroup.VulkanSDK`, or on a Mac `brew install shaderc`.
   A game with no shaders of its own doesn't need it.
   Building this repository does.
+  On Windows the build also turns every shader into DXIL for Direct3D 12 with the SDK's `spirv-cross` and `dxc`, so a Windows build runs on both Vulkan and Direct3D 12.
+  Build with `-p:SuperD3D12Shaders=false` to skip that and run on Vulkan only.
 
 ## Start a game
 

@@ -81,6 +81,16 @@
     <WebShaderUnoptimized Include="Shaders\probe_fold.comp" />
   </ItemGroup>
 
+  <!--
+    The shaders the Direct3D 12 pass in Shaders.targets leaves out: the bakers, the ray-traced probes, which need ray
+    queries, and probe_capture.vert, which needs multiview; Direct3D 12 captures with probe_capture_face.vert. Unlike
+    the web, it needs the mirror_surface vertex shaders, for planar mirrors.
+  -->
+  <ItemGroup>
+    <VulkanOnlyShader Include="Shaders\bake_*.vert;Shaders\bake_*.frag;Shaders\bake_*.comp" />
+    <VulkanOnlyShader Include="Shaders\probe_trace.comp;Shaders\trace_debug.comp;Shaders\probe_capture.vert" />
+  </ItemGroup>
+
   <Import Project="..\Shaders.targets" />
 
 </Project>

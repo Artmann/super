@@ -15,7 +15,8 @@ layout(set = 1, binding = 1) uniform sampler2D heldTexture;
 layout(set = 2, binding = 0) uniform sampler2D paperTexture;
 #define PAPER_TEXTURE(paper) paperTexture
 #else
-layout(set = 2, binding = 0) uniform sampler2D textures[];
+#include "texture_table.glsl"
+layout(TEXTURE_TABLE(2)) uniform sampler2D textures[];
 #define PAPER_TEXTURE(paper) textures[paper]
 #endif
 
