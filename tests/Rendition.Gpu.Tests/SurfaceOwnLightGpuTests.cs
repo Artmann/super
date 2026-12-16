@@ -80,6 +80,65 @@ public sealed class SurfaceOwnLightGpuTests(GpuFixture gpu) : IDisposable
         }
     }
 
+    [Fact]
+    public void A_glow_in_a_colour_the_surface_lacks_does_not_count_as_that_much_own_light()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = TestWall.Facing(gpu);
+        var lit = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("mixed", "lightSurfaceBy(vec3(0.5)); surface.emissive += vec3(0.0, 0.0, 0.5);"))
+            with { BaseColor = new Vector4(0.5f, 0f, 0f, 1f) });
+        try
+        {
+            var unlimited = Shade(wall, lit, [], default);
+            var limited = Shade(wall, lit, [], new LightResponse(new LightLimit(1.2f, OwnLight: true), default));
+
+            TestPixels.AssertNear(Middle3(unlimited), Middle3(limited), 2f, "own light under the limit, beside a blue glow on red");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(lit);
+        }
+    }
+
+    [Fact]
+    public void Puddle_water_seen_at_a_low_angle_counts_its_own_light_no_higher()
+    {
+        int errors = gpu.ValidationErrors;
+        var (vertices, indices) = TestMeshes.Quad();
+        var floor = gpu.Renderer.Assets.CreateMaterial(Wall(Shader("puddle", "lightSurfaceBy(vec3(0.5));")) with { Flags = MaterialFlags.Puddles });
+        DrawItem[] draws =
+        [
+            gpu.Renderer.Assets.CreateDrawItem(vertices, indices, floor) with
+            {
+                Transform = Matrix4x4.CreateRotationX(-MathF.PI / 2f) * Matrix4x4.CreateScale(8f) * Matrix4x4.CreateTranslation(0f, -1f, 0f),
+            },
+        ];
+        gpu.RenderOneFrame(); // Uploads the mesh.
+        try
+        {
+            byte[] Low(LightResponse response) => TestWall.Shade(gpu, draws, [], view =>
+            {
+                var eye = new Vector3(0f, -0.6f, 3f);
+                view.View = Matrix4x4.CreateLookAt(eye, new Vector3(0f, -1f, 0f), Vector3.UnitY);
+                view.CameraPosition = eye;
+                view.Weather = new WeatherSettings { Puddles = new PuddleSettings(Level: -0.996f) }; // 4 mm of water, too shallow for silt to darken it.
+                view.Picture.LightResponse = response;
+                return view;
+            });
+
+            var unlimited = Low(default);
+            var limited = Low(new LightResponse(new LightLimit(0.8f, Knee: 1f, OwnLight: true), default));
+
+            TestPixels.AssertNear(Middle3(unlimited), Middle3(limited), 2f, "a puddle's own light under the limit");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(floor);
+        }
+    }
+
     private static Material Wall(SurfaceShaderHandle shader) =>
         new() { BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 1f, Custom = new CustomSurface { Shader = shader } };
 

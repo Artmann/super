@@ -142,9 +142,14 @@ float ownLightShareOf(float bakedAlpha) {
 }
 
 // The surface's own light in times its base colour, as the light limit counts it, from the share of the glow that is
-// that light: see lightSurfaceBy. A channel the base colour hardly has counts for less, as it shows little of it.
+// that light: see lightSurfaceBy. baseColor is the G-buffer's, which the own light was made with, not one the lighting
+// has darkened since. The share is one for all three channels, so where the surface also glows in another colour, some
+// of that glow lands in a channel the base colour hardly has. So no channel counts for more than all the own light
+// would on the base colour's strongest.
 vec3 ownLightOf(vec3 ownGlow, vec3 baseColor, float metallic) {
-    return ownGlow / max(baseColor * (1.0 - metallic), vec3(1.0 / 255.0));
+    vec3 diffuse = max(baseColor * (1.0 - metallic), vec3(1.0 / 255.0));
+    float total = ownGlow.r + ownGlow.g + ownGlow.b;
+    return min(ownGlow / diffuse, vec3(total / max(diffuse.r, max(diffuse.g, diffuse.b))));
 }
 
 // How much of the daylight a pixel takes, from the G-buffer's baked alpha and its mask: x of the soft light, y of the

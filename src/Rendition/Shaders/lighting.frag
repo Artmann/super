@@ -377,7 +377,8 @@ void main() {
         vec3 ownGlow = vec3(0.0);
         if (frame.lightResponse.x < 0.0) {
             ownGlow = emissiveClearcoat.rgb * (ownLightShare * localFade);
-            arrived += ownLightOf(ownGlow, baseColor, baseColorMetallic.a);
+            // Not baseColor, which puddle water has darkened by now.
+            arrived += ownLightOf(ownGlow, baseColorMetallic.rgb, baseColorMetallic.a);
         }
 
         float kept = lightLimitKept(max(arrived.r, max(arrived.g, arrived.b)));

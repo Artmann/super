@@ -2925,7 +2925,7 @@ The sky's light, reflections, ambient occlusion and fog stay the pixel's own, an
 
 `lightSurfaceBy(light)`, called before `writeSurface`, lights the pixel with light of the shader's own, such as from a light map the game computes: a white light of 1 shows the surface in its base colour.
 The frame's light limit leaves it alone unless the limit counts own light (`Limit(most, ownLight: true)`), and where the view fades its point and spot lights in daylight (`FadeInDaylight`), it fades with them.
-A lightmapped surface doesn't fade it.
+A lightmapped surface doesn't fade it, and the limit doesn't count it there.
 
 `takeDaylight(share, shadows)`, called before `writeSurface`, says how much of the daylight the pixel takes, each from 0 to 1.
 `share` scales the suns' light and the soft light on it.

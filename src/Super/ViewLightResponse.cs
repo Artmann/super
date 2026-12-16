@@ -20,7 +20,7 @@ public sealed class ViewLightResponse
     /// so 1 shows the color as painted. Light under <paramref name="knee"/>, a share of the most from 0 to 1, is left
     /// alone; above it the light bends towards the most without reaching it, and a knee of 1 cuts off hard.
     /// Reflections and glow aren't limited. The light a surface shader hands over with lightSurfaceBy is limited with
-    /// the rest only with <paramref name="ownLight"/>. Without this call there is no limit. See "Light limit" in
+    /// the rest only with <paramref name="ownLight"/>, and never on a lightmapped surface. Without this call there is no limit. See "Light limit" in
     /// docs/rendering.md.
     /// </summary>
     public void Limit(float most, float knee = LightLimit.DefaultKnee, bool ownLight = false)

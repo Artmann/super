@@ -58,7 +58,8 @@ public readonly record struct LightFalloff(float FadeStart = LightFalloff.Defaul
 /// straight on: 1 shows the colour as painted. Light under <paramref name="Knee"/>, a share of the most from 0 to 1,
 /// is left alone, and above it the light bends towards the most without reaching it, so brighter still shows as
 /// brighter. A knee of 1 cuts off hard. 0 or less for the most means no limit. With <paramref name="OwnLight"/>, the
-/// light a surface shader hands over with lightSurfaceBy counts and bends with the rest; without it, it is left alone.
+/// light a surface shader hands over with lightSurfaceBy counts and bends with the rest; without it, it is left alone,
+/// as it always is on a lightmapped surface.
 /// </summary>
 public readonly record struct LightLimit(float Most, float Knee = LightLimit.DefaultKnee, bool OwnLight = false)
 {
