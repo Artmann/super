@@ -41,6 +41,16 @@ public class GraphicsProfileBackendTests
     }
 
     [Fact]
+    public void Applying_a_preset_from_code_keeps_the_players_backend()
+    {
+        var graphics = new Graphics { Screen = { Backend = GpuBackend.Direct3D12 } };
+
+        graphics.Apply(Graphics.For(GraphicsQuality.Low));
+
+        Assert.Equal(GpuBackend.Direct3D12, graphics.Screen.Backend);
+    }
+
+    [Fact]
     public void A_graphics_profile_file_that_names_a_backend_picks_it()
     {
         string folder = Directory.CreateTempSubdirectory("super-backend-").FullName;

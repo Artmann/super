@@ -123,14 +123,15 @@ public sealed class GraphicsScreen
     }
 
     /// <summary>
-    /// Takes back vsync, the frame limits and the backend from <paramref name="before"/>, except those
-    /// <paramref name="named"/> holds.
+    /// Takes back vsync and the frame limits from <paramref name="before"/>, except those <paramref name="named"/> holds,
+    /// and takes the backend from <paramref name="profile"/> only when <paramref name="named"/> holds it, as applying a
+    /// profile leaves the backend alone.
     /// </summary>
-    internal void KeepGameChoices(GraphicsScreen before, IReadOnlySet<string> named)
+    internal void KeepGameChoices(GraphicsScreen before, GraphicsScreen profile, IReadOnlySet<string> named)
     {
-        if (!named.Contains(nameof(Backend)))
+        if (named.Contains(nameof(Backend)))
         {
-            Backend = before.Backend;
+            Backend = profile.Backend;
         }
 
         if (!named.Contains(nameof(Vsync)))
@@ -149,7 +150,10 @@ public sealed class GraphicsScreen
         }
     }
 
-    /// <summary>Takes every setting from <paramref name="other"/>.</summary>
+    /// <summary>
+    /// Takes every setting from <paramref name="other"/> but <see cref="Backend"/>, which is the player's or the game's
+    /// choice rather than a quality, so applying a preset keeps it.
+    /// </summary>
     internal void CopyFrom(GraphicsScreen other)
     {
         Vsync = other.Vsync;
@@ -159,7 +163,6 @@ public sealed class GraphicsScreen
         Upscaler = other.Upscaler;
         UploadBudget = other.UploadBudget;
         AntiAliasing = other.AntiAliasing;
-        Backend = other.Backend;
     }
 
     /// <summary>Writes and reads <see cref="Backend"/> by its <c>--gpu</c> name.</summary>

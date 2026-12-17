@@ -107,14 +107,17 @@ public class GraphicsProfileTests
     }
 
     [Fact]
-    public void Apply_copies_every_setting_but_the_debug_view()
+    public void Apply_copies_every_setting_but_the_debug_view_and_the_backend()
     {
         var graphics = new Graphics { DebugView = DebugView.Trace };
 
         graphics.Apply(Unusual());
 
-        Assert.All(Settings(), setting => Assert.Equal(Value(Unusual(), setting), Value(graphics, setting)));
+        // The backend is the player's choice, not a quality, so a preset leaves it alone.
+        Assert.All(Settings().Where(setting => setting.Setting.Name != nameof(GraphicsScreen.Backend)),
+            setting => Assert.Equal(Value(Unusual(), setting), Value(graphics, setting)));
         Assert.Equal(DebugView.Trace, graphics.DebugView);
+        Assert.Equal(GpuBackend.Auto, graphics.Screen.Backend);
     }
 
     [Fact]
