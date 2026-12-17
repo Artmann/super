@@ -308,6 +308,9 @@ That Direct3D 12 start writes its own mark, and puts the record of Vulkan failin
 When Direct3D 12 crashes too before then, its mark is left behind, and the next start tries Vulkan again, saying `Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.`
 A game that crashes on both backends so goes back and forth between them rather than staying on one that doesn't work.
 When the GPU stops responding on Direct3D 12, the game exits at once with `The GPU stopped responding on Direct3D 12.`
+Direct3D 12 needs each shader's DXIL from the build, so it can't run a surface shader a game makes while it plays, such as a material graph's.
+When `auto` started such a game on Direct3D 12, making that shader throws `NotSupportedException` with `Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs, so the next start draws with Vulkan.`, and the record then keeps that game on Vulkan from the next start on, whichever driver it has.
+On a backend picked by name, the message says to draw the game with `--gpu vulkan` instead.
 `--gpu vulkan`, `--gpu d3d12` and a backend picked in the settings ignore the record, and screenshots, recordings, profiles, bakes and tests never read or write it.
 
 The two backends draw the same picture, but some of the renderer's features run on Vulkan only:
@@ -332,7 +335,7 @@ Not yet:
 - Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
 - Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
-  The `.dxil` check at start doesn't see them, so only the crash record sends such a game back to Vulkan.
+  Under `auto`, such a game stays on Vulkan once it has made one.
 - Switching backend without restarting the game.
 - Multiview on Direct3D 12, so cube captures draw every face in one pass as on Vulkan.
 - FSR on Windows on ARM, as AMD's library is built for x64 alone.

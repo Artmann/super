@@ -84,7 +84,8 @@ internal static class GpuStarter
     /// With a <paramref name="history"/> under <see cref="GpuBackend.Auto"/> on Windows, Vulkan failing on this GPU and
     /// driver before puts Direct3D 12 first, with a line saying so, and starting on Vulkan first writes the start mark,
     /// which is taken away again when Vulkan can't start or throws. Direct3D 12 put first marks its start too, and when that mark
-    /// is left behind, the next start goes back to Vulkan first, with a line saying so.
+    /// is left behind, by a crash or by any exception other than one that falls back, the next start goes back to Vulkan
+    /// first, with a line saying so.
     /// </remarks>
     public static GpuStartResult<T> Start<T>(GpuBackend asked, bool isWindows, BackendHistory? history, Func<GpuBackend, T> make, Action<string> log)
     {
@@ -95,12 +96,7 @@ internal static class GpuStarter
         {
             try
             {
-                // Vulkan is marked whenever it has a fallback; Direct3D 12 only when the record put it first.
-                if (order.Length > 1 && (backend == GpuBackend.Vulkan || remembered is not null))
-                {
-                    history?.MarkStarting(backend);
-                }
-
+                Mark(history, backend, order.Length > 1, remembered is not null);
                 var start = make(backend);
                 foreach (var (failedBackend, error) in failed)
                 {
@@ -116,14 +112,32 @@ internal static class GpuStarter
             }
             catch
             {
-                // Thrown rather than crashed, so this run lives to say why, and the mark would blame the backend wrongly.
-                history?.Unmark();
+                // Thrown rather than crashed, so this run lives to say why, and Vulkan's mark would blame it wrongly. A
+                // Direct3D 12 start keeps its mark, which only a remembered one has, so the next start tries Vulkan
+                // again rather than a Direct3D 12 that throws on every start.
+                if (backend != GpuBackend.Direct3D12)
+                {
+                    history?.Unmark();
+                }
+
                 throw;
             }
         }
 
         throw new GpuStartException(
             string.Join(" ", failed.Select(f => $"{GpuBackends.Title(f.Backend)} couldn't start ({Reason(f.Error)}).")), failed[0].Error);
+    }
+
+    /// <summary>
+    /// Marks <paramref name="backend"/>'s start in <paramref name="history"/>: Vulkan whenever it has a fallback, and
+    /// Direct3D 12 only when the record put it first.
+    /// </summary>
+    private static void Mark(BackendHistory? history, GpuBackend backend, bool hasFallback, bool remembered)
+    {
+        if (hasFallback && (backend == GpuBackend.Vulkan || remembered))
+        {
+            history?.MarkStarting(backend);
+        }
     }
 
     /// <summary>

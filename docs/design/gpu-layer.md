@@ -33,7 +33,7 @@ The window has no client API, so the same window serves whichever backend starts
 
 ### The crash record
 
-`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting`, `Failed` or `Direct3D12Starting`) and a reason.
+`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting`, `Failed`, `Direct3D12Starting` or `VulkanOnly`) and a reason.
 It is serialised through a source-generated JSON context, so a trimmed build keeps its fields, and a file missing one, or one that isn't JSON, reads as no record with one line on the error output.
 `BackendHistory` is the one reader.
 `GameWindow` opens it, only under `Auto` and only for live play, as `Game` leaves `WindowSetup.BackendRecordFolder` null for screenshots, recordings, profiles and bakes, and hands the same history to `GpuBackends.Order` for the window and to `RendererOptions.History` for the renderer.
@@ -46,8 +46,15 @@ When `Auto` is about to try Vulkan with Direct3D 12 after it, `GpuStarter.Start`
 When the record put Direct3D 12 first, `BackendHistory.MarkStarting` writes the same record in the `Direct3D12Starting` state, keeping Vulkan's reason, before Direct3D 12 makes its device.
 A crash leaves that behind, so the next start goes back to Vulkan first rather than staying on a backend that crashes too.
 A game that crashes on both goes back and forth between them.
-A backend that fails to start the usual way takes its mark away, putting the record back as the run found it, as the fallback already covers that run; so does any other exception from the start, which is thrown rather than crashed.
-`D3D12Start.Make` checks with `D3D12Shaders.CheckBuilt` that every shader beside the game has its `.dxil`, leaving out the Vulkan-only ones in `Rendition.csproj`'s `VulkanOnlyShader` list, so a build without dxc fails Direct3D 12's start and `Auto` stays on Vulkan.
+A backend that fails to start the usual way takes its mark away, putting the record back as the run found it, as the fallback already covers that run.
+Any other exception from the start is thrown rather than crashed: Vulkan's mark goes, as it would blame Vulkan wrongly, but a Direct3D 12 mark, which only the record puts there, stays, so a Direct3D 12 that throws on every start sends the next one back to Vulkan.
+`D3D12Start.Make` checks with `D3D12Shaders.CheckBuilt` that every shader beside the game has its `.dxil`, so a build without dxc fails Direct3D 12's start and `Auto` stays on Vulkan.
+It leaves out the shaders a project lists as `VulkanOnlyShader`, Rendition's in `Rendition.csproj` and a game's in its own project, which the Direct3D 12 pass in `Shaders.targets` writes to `shaders\<project>.vulkan-only`, one name a line, and the package carries.
+A game's own Vulkan-only shader so doesn't keep the whole game off Direct3D 12; making it there throws when the game asks for it.
+Surface shaders a game makes while it plays, such as a material graph's, have no `.dxil`, which `CheckBuilt` can't see.
+`MaterialAssets.CreateShader` catches the `NotSupportedException` Direct3D 12 throws for one, and with a history, which `AssetsAndBakes.Make` hands it from `RendererOptions.History`, `BackendHistory.KeepOnVulkan` writes a `VulkanOnly` record and takes this run's mark away, before it throws again saying the next start draws with Vulkan.
+`GpuChoice.Remembered` reads only `Starting` and `Failed`, so a `VulkanOnly` record keeps Vulkan first, and `BackendHistory.MarkStarting` writes no mark over it, so the record stays whatever the driver and a Vulkan crash doesn't send the game to Direct3D 12 again.
+Under a backend picked by name there is no history, and the message says to use `--gpu vulkan`.
 `BackendWatch` in Super calls `BackendHistory.Settled` after 5 seconds of presented frames, counted from the first one, or when play returns normally.
 That clears a Vulkan mark and puts the record back over a Direct3D 12 one, so Direct3D 12 stays first; it leaves a record that changed since, such as a `Failed` one, alone.
 The run stays marked, so a device lost later is still recorded.
@@ -57,7 +64,7 @@ The run stays marked, so a device lost later is still recorded.
 Not yet:
 
 - Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines, in `FrameStages`.
-- Checking the shaders material graphs compile at run time, which `CheckBuilt` can't see.
+- Running the shaders material graphs compile at run time on Direct3D 12, which would need dxc in the game; such a game stays on Vulkan.
 
 ## Direct3D 12
 
@@ -231,7 +238,7 @@ A view of one face of a cube is a 2D array of one layer, since a plain 2D view c
 `D3D12Views` makes each plain 2D view an array descriptor of its one layer too, and a bind group writes that one for a binding whose `PSV0` dimension says the shader reads an array.
 Cube captures draw one face a pass on Direct3D 12, as multiview runs on Vulkan only.
 
-The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`.
+The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`; the build lists them in `shaders\Rendition.vulkan-only`.
 The Vulkan SDK's dxc signs what it compiles with its own validator, so the shaders load outside Windows' developer mode without `dxil.dll`.
 
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.

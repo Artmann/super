@@ -12,7 +12,8 @@ internal sealed class MaterialAssets(
     SceneStores stores,
     Action<Func<BakeJob, bool>> stopBakesThat,
     (GBufferPass Opaque, TransparentPass Glass, FrameComputeStage? Compute, ShadowPass Shadows, PlanarStage Planar) shaders,
-    TextureAssets textures)
+    TextureAssets textures,
+    BackendHistory? history)
 {
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
     public MaterialHandle Create(in Material material)
@@ -72,8 +73,31 @@ internal sealed class MaterialAssets(
         }
     }
 
-    /// <summary>See <see cref="RendererAssets.CreateSurfaceShader"/>.</summary>
+    /// <summary>
+    /// See <see cref="RendererAssets.CreateSurfaceShader"/>. A shader Direct3D 12 can't make, as for one made while the
+    /// game plays, which has no DXIL built from it, keeps the game on Vulkan from the next start under
+    /// <see cref="GpuBackend.Auto"/>, so it doesn't fail the same way on every start.
+    /// </summary>
     public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceVertexCode? vertex = null, byte[]? mirror = null)
+    {
+        try
+        {
+            return MakeShader(spirv, name, vertex, mirror);
+        }
+        catch (NotSupportedException e) when (stores.Gpu.Abilities.Info.Backend == GpuBackend.Direct3D12)
+        {
+            const string cant = "Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs";
+            if (history is not null)
+            {
+                history.KeepOnVulkan("Direct3D 12 can't run the surface shaders it makes while it plays");
+                throw new NotSupportedException($"{cant}, so the next start draws with Vulkan. {e.Message}", e);
+            }
+
+            throw new NotSupportedException($"{cant}; draw this game with Vulkan (--gpu vulkan). {e.Message}", e);
+        }
+    }
+
+    private SurfaceShaderHandle MakeShader(byte[] spirv, string? name, SurfaceVertexCode? vertex, byte[]? mirror)
     {
         const uint spirvMagic = 0x07230203;
         if (spirv.Length < 20 || spirv.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(spirv, 0) != spirvMagic)

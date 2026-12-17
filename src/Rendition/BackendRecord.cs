@@ -18,6 +18,12 @@ public enum BackendState
     /// that doesn't work either.
     /// </summary>
     Direct3D12Starting,
+
+    /// <summary>
+    /// Direct3D 12 couldn't make a shader the game makes while it plays, such as a material graph's, so
+    /// <see cref="GpuBackend.Auto"/> keeps this game on Vulkan, whichever GPU and driver it runs on.
+    /// </summary>
+    VulkanOnly,
 }
 
 /// <summary>
@@ -27,7 +33,10 @@ public enum BackendState
 /// </summary>
 /// <param name="GpuName">The GPU's name, as Windows gives it.</param>
 /// <param name="DriverVersion">The GPU driver's version, as Windows gives it, such as <c>32.0.15.6094</c>.</param>
-/// <param name="State">Whether a run is starting on Vulkan, Vulkan failed, or a run is starting on Direct3D 12 after that.</param>
+/// <param name="State">
+/// Whether a run is starting on Vulkan, Vulkan failed, a run is starting on Direct3D 12 after that, or the game has to
+/// stay on Vulkan.
+/// </param>
 /// <param name="Reason">Why Vulkan counts as failed, as a phrase that fits in brackets in a sentence.</param>
 public sealed partial record BackendRecord(string GpuName, string DriverVersion, BackendState State, string Reason)
 {

@@ -144,13 +144,7 @@ public sealed class BackendRecordTests : IDisposable
         // Direct3D 12 starts, then crashes, so nothing puts the record back.
         GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, _ => { });
 
-        var lines = new List<string>();
-        var next = GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, lines.Add);
-
-        Assert.Equal(GpuBackend.Vulkan, next.Backend);
-        Assert.Equal(
-            "Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.",
-            Assert.Single(lines));
+        AssertNextStartTriesVulkanAgain();
         Assert.Equal(new BackendRecord(Driver.Name, Driver.Version, BackendState.Starting, "it stopped before it had drawn for 5 seconds"),
             BackendRecord.Read(_folder));
     }
@@ -177,16 +171,58 @@ public sealed class BackendRecordTests : IDisposable
     }
 
     [Fact]
-    public void A_start_that_throws_puts_the_record_back()
+    public void A_remembered_direct3d12_start_that_throws_sends_the_next_start_back_to_vulkan()
     {
         var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
         failed.Write(_folder);
 
-        var error = Assert.Throws<NotSupportedException>(() => GpuStarter.Start<GpuBackend>(GpuBackend.Auto, isWindows: true, Opened(),
-            _ => throw new NotSupportedException("The validation layer isn't installed."), _ => { }));
+        var error = Assert.Throws<InvalidOperationException>(() => GpuStarter.Start<GpuBackend>(GpuBackend.Auto, isWindows: true,
+            Opened(), _ => throw new InvalidOperationException("The swapchain's format isn't there."), _ => { }));
 
-        Assert.Equal("The validation layer isn't installed.", error.Message);
-        Assert.Equal(failed, BackendRecord.Read(_folder));
+        Assert.Equal("The swapchain's format isn't there.", error.Message);
+        Assert.Equal(failed with { State = BackendState.Direct3D12Starting }, BackendRecord.Read(_folder));
+        AssertNextStartTriesVulkanAgain();
+    }
+
+    [Fact]
+    public void A_game_kept_on_vulkan_starts_on_vulkan_and_stays_there()
+    {
+        // Vulkan failed, so Direct3D 12 starts, draws for a while, then can't make a material graph's shader.
+        new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost").Write(_folder);
+        var history = Opened();
+        Assert.Equal(GpuBackend.Direct3D12, GpuStarter.Start(GpuBackend.Auto, isWindows: true, history, backend => backend, _ => { }).Backend);
+        history.Settled();
+        history.KeepOnVulkan("Direct3D 12 can't run the surface shaders it makes while it plays");
+        // The crash that follows leaves nothing to clear, and a clean close puts nothing back either.
+        history.Settled();
+        var kept = new BackendRecord(Driver.Name, Driver.Version, BackendState.VulkanOnly,
+            "Direct3D 12 can't run the surface shaders it makes while it plays");
+        Assert.Equal(kept, BackendRecord.Read(_folder));
+
+        var lines = new List<string>();
+        var next = Opened();
+        var start = GpuStarter.Start(GpuBackend.Auto, isWindows: true, next, backend => backend, lines.Add);
+
+        Assert.Equal(GpuBackend.Vulkan, start.Backend);
+        Assert.Empty(lines);
+        Assert.False(next.Marked);
+        // Vulkan losing its device, or crashing, doesn't send it to Direct3D 12 again.
+        Assert.False(next.Failed(GpuLostException.Reason));
+        Assert.Equal(kept, BackendRecord.Read(_folder));
+        Assert.Equal(GpuBackend.Vulkan, GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, _ => { }).Backend);
+    }
+
+    [Fact]
+    public void A_game_kept_on_vulkan_keeps_its_record_on_a_new_driver_where_vulkan_cant_start()
+    {
+        new BackendRecord(Driver.Name, "31.0.15.5000", BackendState.VulkanOnly, "it makes shaders while it plays").Write(_folder);
+
+        var start = GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(),
+            backend => backend == GpuBackend.Vulkan ? throw new GpuStartException("No Vulkan driver.") : backend, _ => { });
+
+        // Vulkan can't start at all here, so Direct3D 12 is all there is, but the record stays for the next start.
+        Assert.Equal(GpuBackend.Direct3D12, start.Backend);
+        Assert.Equal(BackendState.VulkanOnly, BackendRecord.Read(_folder)?.State);
     }
 
     [Fact]
@@ -271,4 +307,16 @@ public sealed class BackendRecordTests : IDisposable
 
     // The record as a new start reads it, on a machine with Driver.
     private BackendHistory Opened() => new(_folder, Driver, BackendRecord.Read(_folder));
+
+    /// <summary>Starts again and checks the left-behind Direct3D 12 mark sends it to Vulkan, with the line saying so.</summary>
+    private void AssertNextStartTriesVulkanAgain()
+    {
+        var lines = new List<string>();
+        var next = GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, lines.Add);
+
+        Assert.Equal(GpuBackend.Vulkan, next.Backend);
+        Assert.Equal(
+            "Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.",
+            Assert.Single(lines));
+    }
 }

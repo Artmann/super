@@ -83,6 +83,7 @@ On Windows, the engine keeps one file of its own in the same folder: `gpu-backen
 It names the GPU and its driver version, and says whether a run is starting on Vulkan or Vulkan failed, and why.
 While it's there for the machine's GPU and driver, the [`auto` backend](rendering.md#choosing-the-gpu-backend) draws with Direct3D 12.
 While Direct3D 12 starts, the file says so too, so when Direct3D 12 crashes as well the next start tries Vulkan again.
+When the game makes a shader while it plays that Direct3D 12 can't run, such as a material graph's, the file says the game stays on Vulkan, and `auto` then starts on Vulkan whatever the GPU and driver.
 It's safe to delete, and then the next start tries Vulkan first again.
 A file that isn't a record is ignored, with a line to the error output saying so.
 
