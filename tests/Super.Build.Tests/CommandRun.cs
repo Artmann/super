@@ -22,11 +22,9 @@ internal static class CommandRun
 
         var printed = new StringBuilder();
         using var process = new Process { StartInfo = start };
-        process.OutputDataReceived += (_, line) => Keep(printed, line.Data);
-        process.ErrorDataReceived += (_, line) => Keep(printed, line.Data);
         process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        var output = ReadLines(process.StandardOutput, printed);
+        var errors = ReadLines(process.StandardError, printed);
 
         if (!process.WaitForExit(limit))
         {
@@ -38,12 +36,8 @@ internal static class CommandRun
 
         // The output ends when every process that holds it has ended, and one the program left running, such as a
         // compiler server, may hold it for many minutes. The program's own output is in by then.
-        using var grace = new CancellationTokenSource(OutputGrace);
-        try
-        {
-            process.WaitForExitAsync(grace.Token).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException)
+        var grace = Stopwatch.StartNew();
+        if (!output.Join(OutputGrace) || !errors.Join(Remaining(OutputGrace, grace)))
         {
             Keep(printed, $"(A process that {start.FileName} started still holds its output.)");
         }
@@ -51,14 +45,37 @@ internal static class CommandRun
         return (process.ExitCode, Read(printed));
     }
 
-    private static void Keep(StringBuilder printed, string? line)
+    /// <summary>
+    /// Keeps each line as it comes, on a thread of its own. <see cref="Process.BeginOutputReadLine"/> reads on the thread
+    /// pool, which the tests of a busy machine can fill for longer than the grace, and then the output is lost.
+    /// </summary>
+    private static Thread ReadLines(StreamReader reader, StringBuilder printed)
     {
-        if (line is not null)
+        var thread = new Thread(() =>
         {
-            lock (printed)
+            while (reader.ReadLine() is { } line)
             {
-                printed.AppendLine(line);
+                Keep(printed, line);
             }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.Start();
+        return thread;
+    }
+
+    private static TimeSpan Remaining(TimeSpan limit, Stopwatch since)
+    {
+        var left = limit - since.Elapsed;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    private static void Keep(StringBuilder printed, string line)
+    {
+        lock (printed)
+        {
+            printed.AppendLine(line);
         }
     }
 

@@ -52,3 +52,46 @@ public sealed class CommandRunTests
             : new ProcessStartInfo("/bin/sh", ["-c", unix]);
     }
 }
+
+/// <summary>Fills the thread pool, which every test in the process shares, so it runs by itself.</summary>
+[Collection(nameof(FullThreadPool))]
+[Trait("Speed", "Slow")]
+public sealed class CommandRunThreadPoolTests
+{
+    [Fact]
+    public async Task The_output_is_read_while_the_thread_pool_is_full()
+    {
+        using var release = new ManualResetEventSlim();
+        // The pool adds a thread or two a second, so this many keep it full for far longer than the output may take. They
+        // go in the queue every thread shares, or what the command queues after them could run first.
+        int started = 0;
+        var blocked = Enumerable.Range(0, 500).Select(_ => Task.Factory.StartNew(() =>
+        {
+            Interlocked.Increment(ref started);
+            release.Wait();
+        }, CancellationToken.None, TaskCreationOptions.PreferFairness, TaskScheduler.Default)).ToArray();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref started) >= Environment.ProcessorCount - 1, TimeSpan.FromSeconds(30)));
+            // Called from a thread outside the pool, or what it queues could go first on the caller's own queue.
+            var start = new ProcessStartInfo("dotnet", ["--version"]);
+            (int ExitCode, string Output) result = default;
+            var caller = new Thread(() => result = CommandRun.Run(start, CommandRun.DefaultLimit));
+            caller.Start();
+            caller.Join();
+            var (exitCode, output) = result;
+
+            Assert.Equal(0, exitCode);
+            Assert.Matches(@"^\d+\.\d+\.\d+", output);
+            Assert.DoesNotContain("still holds its output", output);
+        }
+        finally
+        {
+            release.Set();
+            await Task.WhenAll(blocked);
+        }
+    }
+}
+
+[CollectionDefinition(nameof(FullThreadPool), DisableParallelization = true)]
+public sealed class FullThreadPool;
