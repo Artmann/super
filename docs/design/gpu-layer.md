@@ -142,6 +142,7 @@ The debug layer stays on for the rest of the process once it's on, and a Vulkan 
 `RendererOptions.CheckOnGpu`, which only tests set, turns on GPU-based validation with the debug layer, which checks the state of each texture and buffer shaders reach; it's the process's too, so those tests turn it on and never off.
 They leave it off on WARP on ARM64, whose pixel JIT crashes with it on, so the Windows on ARM job checks on the CPU only.
 `BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, which keeps the debug layer out of the test process, and checks the pictures match.
+Its shots pass `--probe-frames 128`, since waiting for every light probe took most of the test's time and the backends match as closely without it.
 
 Not yet:
 

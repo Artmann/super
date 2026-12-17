@@ -25,6 +25,28 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Probe_frames_cap_a_screenshots_wait_for_the_light_probes()
+    {
+        Assert.Equal(128, GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "128"]).ProbeFrames);
+        Assert.Equal(0, GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "0"]).ProbeFrames);
+        Assert.Null(GameArguments.Parse(["--screenshot", "a.png"]).ProbeFrames);
+    }
+
+    [Fact]
+    public void Probe_frames_need_a_screenshot()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--record", "a.mp4", "--seconds", "1", "--probe-frames", "128"]));
+        Assert.Equal("--probe-frames needs --screenshot, since only a screenshot waits for the light probes.", error.Message);
+    }
+
+    [Fact]
+    public void Probe_frames_cant_be_negative()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "-1"]));
+        Assert.Equal("--probe-frames can't be negative.", error.Message);
+    }
+
+    [Fact]
     public void A_script_needs_a_name()
     {
         var thrown = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--script"]));

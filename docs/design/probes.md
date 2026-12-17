@@ -252,6 +252,7 @@ The public `ProbesSettled` is the scheduler's `Settled`; it is false while the p
 ### Screenshots wait for the probes
 
 Super's `WindowFrames.Screenshot` renders on after its 48 settle frames until `ProbesSettled`, at most `ScreenshotProbeFrames` (2,048) more, through `ExtraSettleFrames`.
+`--probe-frames` gives another cap for the run, which `Screenshot` takes as `probeFrames`.
 It prints how many frames it took or that it hit the cap.
 With `Graphics.Lighting.LightProbes` off it doesn't wait.
 Recordings don't wait.

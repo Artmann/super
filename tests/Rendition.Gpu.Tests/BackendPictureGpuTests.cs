@@ -17,9 +17,14 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
 {
     // Measured on an NVIDIA GeForce RTX 4060 Ti at 640x360, seed 1, 120 ticks, without ray tracing on either backend:
     // Shapes 0.007, Forest 0.008, Reef 0.36 without its panel, Showroom 0.93 and Bricks 1.05, whose brick edges, fine
-    // detail at a slant, sample a little differently. Forest was 11 before textures written by compute rested as
+    // detail at a slant, sample a little differently. With the probe wait capped at ProbeFrames they are 0.006, 0.007,
+    // 0.36, 0.14 and 1.04. Forest was 11 before textures written by compute rested as
     // Vulkan's do, as a pass that reads the wrong thing changes a whole region of the picture.
     private const double MostDifference = 2.0;
+
+    // How long each shot waits for the light probes. Both backends draw the nearest probes first, so they match as
+    // closely here as after the full wait of 2,048 frames, which made the ten shots take 260 s instead of 70 s.
+    private const int ProbeFrames = 128;
 
     [WindowsFact]
     public Task Shapes_on_direct3d_12_looks_like_vulkan() => Compare("Shapes");
@@ -66,7 +71,8 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
         string[] arguments =
         [
             "run", "--project", project, "-c", "Release", .. build ? Array.Empty<string>() : ["--no-build"], "--",
-            "--gpu", gpu, "--no-trace", "--seed", "1", "--ticks", "120", "--size", "640x360", "--screenshot", shot,
+            "--gpu", gpu, "--no-trace", "--seed", "1", "--ticks", "120", "--size", "640x360", "--probe-frames", $"{ProbeFrames}",
+            "--screenshot", shot,
         ];
         string said = await Run(arguments);
         Match counted = ValidationLine().Match(said);
