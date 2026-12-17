@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Super.Cook.Materials;
 
 namespace Super.Cook.Models;
@@ -5,6 +6,21 @@ namespace Super.Cook.Models;
 /// <summary>Which graph and detail graph a material rule runs, and whether it can.</summary>
 internal static class GraphRules
 {
+    /// <summary>
+    /// Whether a model's settings name a graph. Looks at every setting, at any depth, so a new place to name one can't be
+    /// missed.
+    /// </summary>
+    public static bool NamesGraph(JsonNode? settings) => settings switch
+    {
+        JsonObject named => named.Any(setting => IsGraphSetting(setting.Key) || NamesGraph(setting.Value)),
+        JsonArray list => list.Any(NamesGraph),
+        _ => false,
+    };
+
+    // Settings are read whatever their case.
+    private static bool IsGraphSetting(string name) =>
+        name.Equals("graph", StringComparison.OrdinalIgnoreCase) || name.Equals("detailGraph", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The graphs a rule will run, by the same rules <see cref="RunGraph"/> and <see cref="RunDetailGraph"/> follow, so
     /// none runs ahead that they wouldn't. Null when it runs none.
