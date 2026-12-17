@@ -52,6 +52,8 @@ public sealed class GpuFixture : IDisposable
                 Width = _width,
                 Height = _height,
                 EnableValidation = true,
+                // Nobody watches this window, and waiting for the screen takes longer than drawing most of the frames.
+                DisableVsync = true,
                 DisableRayTracing = disableRayTracing,
                 DisableMultiview = disableMultiview,
                 LiveShaders = liveShaders,

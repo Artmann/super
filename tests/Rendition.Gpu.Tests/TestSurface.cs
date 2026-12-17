@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Silk.NET.GLFW;
 
 namespace Rendition.Gpu.Tests;
@@ -19,53 +20,108 @@ internal interface ITestSurface : IDisposable
 /// <summary>A hidden GLFW window.</summary>
 internal sealed unsafe class GlfwSurface : ITestSurface
 {
-    // GLFW is process-wide and starts once, with the first window, and stays up until the process ends. Ending it with
-    // a collection's last window and starting it again for the next collection failed, or crashed the test process.
-    private static readonly Lock GlfwLock = new();
-    private static bool _glfwStarted;
-
-    private readonly Glfw _glfw;
     private readonly WindowHandle* _window;
 
     public GlfwSurface(int size)
     {
-        _glfw = Glfw.GetApi();
-        lock (GlfwLock)
+        nint window = 0;
+        int width = 0;
+        int height = 0;
+        GlfwThread.Run(glfw =>
         {
-            if (!_glfwStarted)
+            glfw.WindowHint(WindowHintClientApi.ClientApi, ClientApi.NoApi);
+            glfw.WindowHint(WindowHintBool.Visible, false);
+            var made = glfw.CreateWindow(size, size, "Rendition GPU tests", null, null);
+            if (made is null)
             {
-                _glfw.Context.TryGetProcAddress("glfwInitVulkanLoader", out nint initVulkanLoader);
-                VulkanLibrary.ShareWithGlfw(initVulkanLoader);
-                if (!_glfw.Init())
-                {
-                    throw new InvalidOperationException("Could not initialize GLFW.");
-                }
-
-                _glfwStarted = true;
+                throw new InvalidOperationException("Could not create a window.");
             }
-        }
 
-        _glfw.WindowHint(WindowHintClientApi.ClientApi, ClientApi.NoApi);
-        _glfw.WindowHint(WindowHintBool.Visible, false);
-        _window = _glfw.CreateWindow(size, size, "Rendition GPU tests", null, null);
-        if (_window is null)
-        {
-            throw new InvalidOperationException("Could not create a window.");
-        }
-
-        _glfw.GetFramebufferSize(_window, out int width, out int height);
+            glfw.GetFramebufferSize(made, out width, out height);
+            window = (nint)made;
+        });
+        _window = (WindowHandle*)window;
         Width = width;
         Height = height;
-        Surface = RendererSurface.Window((nint)_window);
+        Surface = RendererSurface.Window(window);
     }
 
     public int Width { get; }
     public int Height { get; }
     public RendererSurface Surface { get; }
 
-    public void Dispose()
+    public void Dispose() => GlfwThread.Run(glfw => glfw.DestroyWindow(_window));
+}
+
+/// <summary>
+/// The thread that makes and destroys every test window, for as long as the process runs. Windows destroys a window
+/// when the thread that made it ends, and xunit makes fixtures on a pool thread, which .NET ends once it has had
+/// nothing to do for a while, such as during a long test that waits for another program.
+/// </summary>
+internal static class GlfwThread
+{
+    // GLFW is process-wide and starts once, with the first window, and stays up until the process ends. Ending it with
+    // a collection's last window and starting it again for the next collection failed, or crashed the test process.
+    private static readonly Lazy<Glfw> Started = new(Start);
+    private static readonly BlockingCollection<Action> Work = StartThread();
+
+    /// <summary>Runs something on the thread and waits for it. What it throws is thrown here.</summary>
+    public static void Run(Action<Glfw> action)
     {
-        _glfw.DestroyWindow(_window);
+        var done = new TaskCompletionSource();
+        Work.Add(() =>
+        {
+            try
+            {
+                action(Started.Value);
+                done.SetResult();
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        });
+        done.Task.GetAwaiter().GetResult();
+    }
+
+    private static BlockingCollection<Action> StartThread()
+    {
+        var work = new BlockingCollection<Action>();
+        var thread = new Thread(() =>
+        {
+            while (true)
+            {
+                // Windows sends a window messages through the thread that made it, and whoever sends one can wait for
+                // the answer, so they are answered while there is nothing else to do.
+                if (work.TryTake(out var next, millisecondsTimeout: 10))
+                {
+                    next();
+                }
+                else if (Started.IsValueCreated)
+                {
+                    Started.Value.PollEvents();
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "GLFW test windows",
+        };
+        thread.Start();
+        return work;
+    }
+
+    private static Glfw Start()
+    {
+        var glfw = Glfw.GetApi();
+        glfw.Context.TryGetProcAddress("glfwInitVulkanLoader", out nint initVulkanLoader);
+        VulkanLibrary.ShareWithGlfw(initVulkanLoader);
+        if (!glfw.Init())
+        {
+            throw new InvalidOperationException("Could not initialize GLFW.");
+        }
+
+        return glfw;
     }
 }
 

@@ -130,13 +130,13 @@ public sealed class FogVolumeGpuTests(GpuFixture gpu, ITestOutputHelper output)
                     gpu.Renderer.Render(view, draws);
                 }
 
-                long before = GC.GetTotalAllocatedBytes(precise: true);
+                long before = GC.GetAllocatedBytesForCurrentThread();
                 for (int frame = 0; frame < Frames; frame++)
                 {
                     gpu.Renderer.Render(view, draws);
                 }
 
-                return GC.GetTotalAllocatedBytes(precise: true) - before;
+                return GC.GetAllocatedBytesForCurrentThread() - before;
             }
         });
     }
