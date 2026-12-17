@@ -8,7 +8,7 @@ namespace Rendition.Gpu.Tests;
 [Collection(DebugLayerCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
-public sealed class EnvironmentBackendGpuTests(GpuFixture gpu)
+public sealed class EnvironmentBackendGpuTests(VulkanIfAny gpu)
 {
     public static TheoryData<GpuBackend> Backends => GpuLayerBackendGpuTests.Backends;
 
@@ -26,7 +26,9 @@ public sealed class EnvironmentBackendGpuTests(GpuFixture gpu)
         Assert.True(Vector3.Distance(colour, reflection) < 2e-3f, $"Expected the roughest reflection {colour}, got {reflection}");
     }
 
+    // It compares with Vulkan, so CI's WARP runs, which have no Vulkan GPU, leave it out.
     [WindowsFact]
+    [Trait("Needs", "Vulkan")]
     public void A_clear_sky_at_sunrise_gives_Direct3D12_the_flat_light_Vulkan_gives()
     {
         // Forest's morning sun, low over the horizon.

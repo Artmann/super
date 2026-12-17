@@ -10,7 +10,7 @@ namespace Rendition.Gpu.Tests;
 /// </summary>
 [Collection(DebugLayerCollection.Name)]
 [Trait("Needs", "GPU")]
-public sealed class GpuLayerBackendGpuTests(GpuFixture gpu)
+public sealed class GpuLayerBackendGpuTests(VulkanIfAny gpu)
 {
     // 13 texels of four bytes is 52 bytes a row, so a backend that copies rows 256 bytes apart has to pad them.
     private const int OddWidth = 13;
@@ -371,11 +371,11 @@ internal sealed class BackendDevice : IDisposable
     /// <summary>Direct3D 12's surface, for a frame's submit; none on Vulkan.</summary>
     public GpuSurface? Surface => _surface as GpuSurface;
 
-    public static BackendDevice Open(GpuBackend backend, GpuFixture gpu)
+    public static BackendDevice Open(GpuBackend backend, VulkanIfAny gpu)
     {
         if (backend == GpuBackend.Vulkan)
         {
-            return new BackendDevice(new VulkanGpu(gpu.Context), null, null);
+            return new BackendDevice(new VulkanGpu(gpu.Fixture.Context), null, null);
         }
 
         return OpenDirect3D12();

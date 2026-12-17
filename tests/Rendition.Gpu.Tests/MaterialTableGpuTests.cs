@@ -12,7 +12,7 @@ namespace Rendition.Gpu.Tests;
 /// </summary>
 [Collection(DebugLayerCollection.Name)]
 [Trait("Needs", "GPU")]
-public sealed class MaterialTableGpuTests(GpuFixture gpu)
+public sealed class MaterialTableGpuTests(VulkanIfAny gpu)
 {
     // Twelve pixels across uvs from -1 to 2, so pixels 0-3 read below 0, 4-7 inside and 8-11 past 1.
     private const int Width = 12;
