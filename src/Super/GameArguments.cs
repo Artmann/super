@@ -38,7 +38,8 @@ internal sealed record GameArguments(
     bool LogInput = false,
     string? SavesFolder = null,
     long ParentWindow = 0,
-    Rendition.GpuBackend? Gpu = null)
+    Rendition.GpuBackend? Gpu = null,
+    int? ProbeFrames = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -53,6 +54,7 @@ internal sealed record GameArguments(
         ["--seed"] = (parsed, reader) => parsed with { Seed = reader.Int() },
         ["--ticks"] = (parsed, reader) => parsed with { Ticks = reader.Long() },
         ["--screenshot"] = (parsed, reader) => parsed with { ScreenshotPath = reader.Value() },
+        ["--probe-frames"] = (parsed, reader) => parsed with { ProbeFrames = reader.Int() },
         ["--record"] = (parsed, reader) => parsed with { RecordPath = reader.Value() },
         ["--seconds"] = (parsed, reader) => parsed with { Seconds = PositiveSeconds(reader.Value()) },
         ["--fps"] = (parsed, reader) => parsed with { FramesPerSecond = reader.Int() },
@@ -155,7 +157,7 @@ internal sealed record GameArguments(
             throw new ArgumentException("--screenshot, --record and --profile can't run together.");
         }
 
-        CheckNeutralLut();
+        CheckScreenshotOptions();
 
         // A run without a window decides for itself whether to wait for the display.
         if (Vsync && Captures)
@@ -170,7 +172,8 @@ internal sealed record GameArguments(
         }
     }
 
-    private void CheckNeutralLut()
+    /// <summary>The options that only change a screenshot.</summary>
+    private void CheckScreenshotOptions()
     {
         if (NeutralLut && ScreenshotPath is null)
         {
@@ -180,6 +183,16 @@ internal sealed record GameArguments(
         if (NeutralLut && Width < NeutralLutStrip.Width)
         {
             throw new ArgumentException($"--neutral-lut needs a picture at least {NeutralLutStrip.Width} pixels wide to hold the colour table, but --size asks for {Width}.");
+        }
+
+        if (ProbeFrames is not null && ScreenshotPath is null)
+        {
+            throw new ArgumentException("--probe-frames needs --screenshot, since only a screenshot waits for the light probes.");
+        }
+
+        if (ProbeFrames < 0)
+        {
+            throw new ArgumentException("--probe-frames can't be negative.");
         }
     }
 

@@ -24,6 +24,7 @@ dotnet run -c Release --project MyColony -- --script tooltip --ticks 40 --screen
 | `--frames N` | How many frames `--profile` measures, 60 by default |
 | `--script name` | Plays one of the game's [input scripts](#scripted-input) |
 | `--no-validate` | Runs `--screenshot` or `--record` without the GPU backend's validation, which about halves how long a shot takes |
+| `--probe-frames N` | The most frames `--screenshot` waits for the light probes, 2,048 by default. See [Screenshots](#screenshots) |
 | `--neutral-lut` | Stamps a colour table that changes nothing in the top left corner of the `--screenshot`, and turns the game's own table off. Grade the picture in a paint program and cut the strip back out as a `.lut.png`; see [A colour table](rendering.md#a-colour-table). Needs a picture at least 1024 pixels wide |
 
 `--screenshot`, `--record` and `--profile` can't run together.
@@ -76,6 +77,9 @@ The same seed and ticks give the same picture, down to the byte, for a game buil
 
 Before it saves, it keeps rendering that moment until the [light probes](rendering.md#bounced-light) near the camera are all drawn, so the bounced light is settled rather than still filling in.
 It stops waiting after 2,048 frames, which a big scene without ray tracing can reach, and then says so.
+`--probe-frames N` waits at most `N` frames instead, such as `--probe-frames 128` for a quicker shot.
+The nearest probes are drawn first, so a shot that stops early has most of its bounced light, but it isn't the picture the full wait gives.
+Use the same number for shots you compare.
 No frame of a screenshot run waits for the display, so this goes as fast as the GPU can draw.
 
 A screenshot or a recording runs under the GPU backend's validation and prints how many messages it gave.

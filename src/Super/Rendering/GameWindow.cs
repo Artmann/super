@@ -125,9 +125,12 @@ internal sealed class GameWindow : IDisposable
         }
     }
 
-    /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
-    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false) =>
-        _frames.Screenshot(host, ticks, path, neutralLut);
+    /// <summary>
+    /// Plays the given number of ticks and saves the picture. Returns the validation message count.
+    /// <paramref name="probeFrames"/> is the most frames it waits for the light probes, when <c>--probe-frames</c> gave one.
+    /// </summary>
+    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false, int? probeFrames = null) =>
+        _frames.Screenshot(host, ticks, path, neutralLut, probeFrames);
 
     /// <summary>
     /// Plays the request's ticks, then saves a video of its frames at its rate. Returns the frames saved and the

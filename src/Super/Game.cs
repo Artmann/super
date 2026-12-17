@@ -239,7 +239,7 @@ public static class Game
 
         if (arguments.ScreenshotPath is { } path)
         {
-            int problems = window.Screenshot(host, arguments.Ticks ?? 0, path, arguments.NeutralLut);
+            int problems = window.Screenshot(host, arguments.Ticks ?? 0, path, arguments.NeutralLut, arguments.ProbeFrames);
             Console.WriteLine(arguments.NoValidate ? $"{path}: not validated" : $"{path}: {problems} validation messages");
             Environment.ExitCode = problems == 0 ? 0 : 1;
             return true;
