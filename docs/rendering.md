@@ -497,6 +497,21 @@ A light can dim by a [drawn falloff](#drawn-falloff) instead.
 A spot light is full inside its inner angle and fades out by its outer one.
 Both angles are in radians from the light's direction, and the outer one must be under a right angle.
 
+#### Light cookies
+
+A spot light can shine through a grayscale picture, such as the gaps in a roof or the bars of a window.
+White lets the light through and black stops it:
+
+```csharp
+var cookie = new LightCookie(width, height, values); // One byte a pixel. Make it once and share it.
+view.Lights.Spot(key, spot with { Cookie = cookie, CookieRoll = 1.2f });
+```
+
+The picture spans the outer angle, so it is dark outside the picture, and `CookieRoll` turns it around the direction.
+The cone's own fade still applies, so set the inner angle near the outer one to let the picture give the shape.
+It is kept at 128 pixels square, and one frame's lights can use 16 different cookies.
+Bakes leave cookies out.
+
 `Radius` is the size of the light's glowing part, 0.1 m by default, and must be less than the range.
 No surface gets brighter than it would be that far from the light.
 Without it, a torch a hand from a wall blows the stone out white while the room stays dim.

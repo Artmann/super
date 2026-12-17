@@ -161,6 +161,12 @@ public struct LocalLight
     /// </summary>
     public float OuterAngle;
 
+    /// <summary>For a spot, the picture it shines through; null for none. Ignored for a point light, and by bakes.</summary>
+    public LightCookie? Cookie;
+
+    /// <summary>How far the <see cref="Cookie"/> is turned around the direction, in radians.</summary>
+    public float CookieRoll;
+
     /// <summary>Whether things block it. Shadows are drawn into a shared atlas; see docs/rendering.md.</summary>
     public bool CastsShadow;
 

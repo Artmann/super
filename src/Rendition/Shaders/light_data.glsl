@@ -20,6 +20,7 @@ struct LocalLight {
                          // tile or not; the bits above hold one more than its baked shadow mask channel, 0 for none
     vec4 falloff;        // x: the exponent of a drawn falloff, 0 to dim by the square of the distance; y: where it starts
                          // to fade, as a share of the range; z: its core; w: how far the light wraps round a surface
+    vec4 cookie;         // xyz: the cookie's right axis, scaled to the spot's angle; w: one more than its slot, or 0
 };
 
 // Whether a local light casts a shadow, with a shadow tile or not. Traced probe updates trace these.
@@ -39,7 +40,13 @@ struct ShadowTile {
     vec4 depth;  // x, y: near and far planes; z: 1 / tan of half the view
 };
 
+// Must match LightCookie in Lights: COOKIE_SLOTS grayscale pictures COOKIE_SIDE square, a byte a pixel.
+const uint COOKIE_SIDE = 128;
+const uint COOKIE_SLOTS = 16;
+const uint COOKIE_WORDS = COOKIE_SIDE * COOKIE_SIDE / 4;
+
 layout(std430, set = 0, binding = 3) readonly buffer LocalLights {
+    uint cookieTexels[COOKIE_SLOTS * COOKIE_WORDS];
     LocalLight localLights[];
 };
 
@@ -160,6 +167,39 @@ vec3 daylightTakenOf(float bakedAlpha, vec4 mask) {
     return bakedAlpha > 0.0 ? vec3(1.0) : vec3(mask.rg, mask.r * mask.b);
 }
 
+float cookieTexel(uint slot, ivec2 at) {
+    uvec2 p = uvec2(clamp(at, ivec2(0), ivec2(int(COOKIE_SIDE) - 1)));
+    uint word = cookieTexels[slot * COOKIE_WORDS + (p.y * COOKIE_SIDE + p.x) / 4u];
+    return float((word >> (8u * (p.x & 3u))) & 0xFFu) / 255.0;
+}
+
+// What a spot's cookie lets through towards a point, filtered between its four nearest pixels. 1 without one.
+float localCookie(LocalLight light, vec3 position) {
+    if (light.cookie.w < 0.5) {
+        return 1.0;
+    }
+
+    vec3 v = position - light.positionRange.xyz;
+    float along = dot(v, light.directionCone.xyz);
+    if (along <= 0.0) {
+        return 0.0;
+    }
+
+    vec3 up = cross(light.cookie.xyz, light.directionCone.xyz);
+    vec2 uv = vec2(dot(v, light.cookie.xyz), -dot(v, up)) / along + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+        return 0.0;
+    }
+
+    uint slot = uint(light.cookie.w - 0.5);
+    vec2 texel = uv * float(COOKIE_SIDE) - 0.5;
+    ivec2 base = ivec2(floor(texel));
+    vec2 f = texel - vec2(base);
+    float top = mix(cookieTexel(slot, base), cookieTexel(slot, base + ivec2(1, 0)), f.x);
+    float bottom = mix(cookieTexel(slot, base + ivec2(0, 1)), cookieTexel(slot, base + ivec2(1, 1)), f.x);
+    return mix(top, bottom, f.y);
+}
+
 float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     vec3 toLight = light.positionRange.xyz - position;
     float d2 = dot(toLight, toLight);
@@ -180,6 +220,9 @@ float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     if (cosOuter > -1.5) {
         float t = clamp((dot(-l, light.directionCone.xyz) - cosOuter) * light.fade.x, 0.0, 1.0);
         reaching *= t * t;
+        if (reaching > 0.0) {
+            reaching *= localCookie(light, position);
+        }
     }
 
     return reaching;

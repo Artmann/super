@@ -107,6 +107,31 @@ internal struct GpuLocalLight
     /// </summary>
     public Vector4 Falloff;
 
+    /// <summary>
+    /// xyz: the cookie's right axis, scaled so that over the distance along the direction it spans the picture; w: one
+    /// more than its cookie's slot, or 0 for none. <see cref="CookieOf"/> makes it.
+    /// </summary>
+    public Vector4 Cookie;
+
+    /// <summary><see cref="Cookie"/> for a light whose cookie is in <paramref name="slot"/>, -1 for none.</summary>
+    public static Vector4 CookieOf(in LocalLight light, int slot)
+    {
+        if (slot < 0)
+        {
+            return default;
+        }
+
+        var direction = Vector3.Normalize(light.Direction);
+        var reference = MathF.Abs(direction.Y) < 0.99f ? Vector3.UnitY : Vector3.UnitZ;
+        var right = Vector3.Normalize(Vector3.Cross(direction, reference));
+        if (float.IsFinite(light.CookieRoll))
+        {
+            right = Vector3.Transform(right, Quaternion.CreateFromAxisAngle(direction, light.CookieRoll));
+        }
+
+        return new Vector4(right * (0.5f / MathF.Tan(light.OuterAngle)), slot + 1);
+    }
+
     /// <summary><see cref="Falloff"/> for a light: all zero for a physical light that doesn't wrap.</summary>
     public static Vector4 FalloffOf(in LocalLight light)
     {

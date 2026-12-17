@@ -16,11 +16,51 @@ public class LocalLightTests
     [Fact]
     public void The_gpu_lights_and_tiles_match_light_data_glsl()
     {
-        Assert.Equal(80, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(96, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(80, (int)Marshal.OffsetOf<GpuLocalLight>(nameof(GpuLocalLight.Cookie)));
         Assert.Equal(64, (int)Marshal.OffsetOf<GpuLocalLight>(nameof(GpuLocalLight.Falloff)));
         Assert.Equal(96, Marshal.SizeOf<GpuShadowTile>());
         Assert.Equal(64, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Rect)));
         Assert.Equal(80, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Depth)));
+    }
+
+    [Fact]
+    public void Spots_sharing_a_cookie_share_its_slot_and_point_lights_take_none()
+    {
+        var first = new LightCookie(1, 1, [255]);
+        var second = new LightCookie(1, 1, [255]);
+        var spot = new LocalLight
+        {
+            Position = new Vector3(0f, 2f, -5f), Radiance = Vector3.One, Range = 4f,
+            Direction = -Vector3.UnitY, OuterAngle = MathF.PI / 4f,
+        };
+        LocalLight[] lights =
+        [
+            spot with { Key = 1, Cookie = first },
+            spot with { Key = 2, Cookie = second },
+            spot with { Key = 3, Cookie = first },
+            Point(4, new Vector3(0f, 0f, -5f), 2f) with { Cookie = second },
+        ];
+
+        var (prepared, gpu, _) = Prepare(lights);
+
+        Assert.Equal([first, second], prepared.Cookies);
+        Assert.Equal([1f, 2f, 1f, 0f], gpu.Take(4).Select(light => light.Cookie.W));
+        Assert.Equal(0.5f, new Vector3(gpu[0].Cookie.X, gpu[0].Cookie.Y, gpu[0].Cookie.Z).Length(), 5);
+    }
+
+    [Fact]
+    public void A_bigger_cookie_is_averaged_down()
+    {
+        var values = new byte[256 * 256];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = (byte)(i % 2 == 0 ? 0 : 200);
+        }
+
+        var cookie = new LightCookie(256, 256, values);
+
+        Assert.All(cookie.Texels.ToArray(), texel => Assert.Equal(100, texel));
     }
 
     [Fact]
