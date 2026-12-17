@@ -84,7 +84,8 @@
   <!--
     The shaders the Direct3D 12 pass in Shaders.targets leaves out: the bakers, the ray-traced probes, which need ray
     queries, and probe_capture.vert, which needs multiview; Direct3D 12 captures with probe_capture_face.vert. Unlike
-    the web, it needs the mirror_surface vertex shaders, for planar mirrors.
+    the web, it needs the mirror_surface vertex shaders, for planar mirrors. The build writes this list to
+    shaders\Rendition.vulkan-only, which Direct3D 12's start check reads, so it is the only copy.
   -->
   <ItemGroup>
     <VulkanOnlyShader Include="Shaders\bake_*.vert;Shaders\bake_*.frag;Shaders\bake_*.comp" />

@@ -53,7 +53,8 @@ internal sealed class D3D12Shaders(string folder)
     /// Throws <see cref="GpuStartException"/> naming the first desktop shader in <paramref name="folder"/> without the
     /// <c>.dxil</c> the build writes beside it, so a game built without the Direct3D 12 pass refuses to start on it before
     /// a device is made, and <see cref="GpuBackend.Auto"/> stays on Vulkan, rather than failing once a pass asks for it.
-    /// The shaders only Vulkan runs are left out.
+    /// The shaders only Vulkan runs are left out: those each project lists as <c>VulkanOnlyShader</c>, which the build
+    /// writes to <c>project.vulkan-only</c> in the folder, one a line.
     /// </summary>
     public static void CheckBuilt(string folder)
     {
@@ -62,10 +63,14 @@ internal sealed class D3D12Shaders(string folder)
             throw new GpuStartException($"The shaders folder {folder} is missing; rebuild the game.");
         }
 
+        var vulkanOnly = Directory.EnumerateFiles(folder, "*.vulkan-only")
+            .SelectMany(File.ReadLines)
+            .Select(line => line.Trim())
+            .ToHashSet(StringComparer.Ordinal);
         foreach (string path in Directory.EnumerateFiles(folder, "*.spv").Order(StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            if (name.EndsWith(".layout", StringComparison.Ordinal) || VulkanOnly(name))
+            if (name.EndsWith(".layout", StringComparison.Ordinal) || vulkanOnly.Contains(name))
             {
                 continue;
             }
@@ -76,11 +81,6 @@ internal sealed class D3D12Shaders(string folder)
             }
         }
     }
-
-    // The VulkanOnlyShader list in Rendition.csproj: the bakers, the ray-traced probes and the multiview probe capture.
-    private static bool VulkanOnly(string name) =>
-        name.StartsWith("bake_", StringComparison.Ordinal)
-        || name is "probe_trace.comp" or "trace_debug.comp" or "probe_capture.vert";
 
     /// <summary>
     /// The shader <paramref name="name"/>, such as <c>tonemap.frag</c>. A missing <c>.dxil</c> throws

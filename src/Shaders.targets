@@ -536,13 +536,26 @@
     <RunShaderCommands Commands="@(_D3D12ShaderCommand)" />
   </Target>
 
-  <!-- The .dxil files ship in shaders\ beside the .spv ones; listed in a target, as they only exist once the pass has run. -->
+  <!--
+    The .dxil files ship in shaders\ beside the .spv ones; listed in a target, as they only exist once the pass has run.
+    So does the project's VulkanOnlyShader list, as name.vulkan-only, one shader a line, which Direct3D 12's start
+    check reads to know which shaders have no .dxil on purpose.
+  -->
   <Target Name="IncludeD3D12Shaders"
           BeforeTargets="AssignTargetPaths"
           DependsOnTargets="CompileD3D12Shaders"
           Condition="'$(SuperD3D12Shaders)' == 'true'">
+    <PropertyGroup>
+      <_VulkanOnlyShadersFile>$(ShaderOutputDir)$(MSBuildProjectName).vulkan-only</_VulkanOnlyShadersFile>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'@(VulkanOnlyShader)' != ''"
+                      File="$(_VulkanOnlyShadersFile)"
+                      Lines="@(VulkanOnlyShader->'%(Filename)%(Extension)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <_D3D12ShaderFile Include="@(D3D12Shader->'$(ShaderOutputDir)%(BuildName).dxil')" />
+      <_D3D12ShaderFile Include="$(_VulkanOnlyShadersFile)" Condition="'@(VulkanOnlyShader)' != ''" />
       <None Include="@(_D3D12ShaderFile)"
             Link="shaders\%(_D3D12ShaderFile.Filename)%(_D3D12ShaderFile.Extension)"
             CopyToOutputDirectory="PreserveNewest"

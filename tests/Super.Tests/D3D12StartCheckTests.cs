@@ -21,12 +21,26 @@ public sealed class D3D12StartCheckTests : IDisposable
     }
 
     [Fact]
-    public void Vulkan_only_shaders_and_layouts_need_no_dxil()
+    public void Shaders_a_project_lists_as_vulkan_only_and_layouts_need_no_dxil()
     {
         Touch("tonemap.frag.spv", "tonemap.frag.dxil", "tonemap.frag.layout.spv", "bake_direct.comp.spv",
-            "probe_trace.comp.spv", "trace_debug.comp.spv", "probe_capture.vert.spv");
+            "probe_capture.vert.spv", "rain_trace.comp.spv");
+        // Rendition's list, and a game's own, as the build writes them.
+        File.WriteAllLines(Path.Combine(_folder, "Rendition.vulkan-only"), ["bake_direct.comp", "probe_capture.vert"]);
+        File.WriteAllLines(Path.Combine(_folder, "Rain.vulkan-only"), ["rain_trace.comp"]);
 
         D3D12Shaders.CheckBuilt(_folder);
+    }
+
+    [Fact]
+    public void A_shader_no_list_names_still_needs_its_dxil()
+    {
+        Touch("bake_direct.comp.spv", "bake_sky.comp.spv");
+        File.WriteAllLines(Path.Combine(_folder, "Rendition.vulkan-only"), ["bake_direct.comp"]);
+
+        var error = Assert.Throws<GpuStartException>(() => D3D12Shaders.CheckBuilt(_folder));
+
+        Assert.Equal("bake_sky.comp.dxil is missing; rebuild the game with the Vulkan SDK's dxc.", error.Message);
     }
 
     [Fact]
