@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition.Gpu.D3D12;
 using Rendition.Gpu.Vulkan;
 
@@ -421,8 +422,11 @@ internal sealed class BackendDevice : IDisposable
         }
     }
 
+    // WARP on ARM64 crashes in its pixel JIT, at PixelJITProcessor::ExecuteJIT, once GPU-based validation is on, so
+    // there the tests check on the CPU only.
     private static RendererOptions Options(GlfwSurface window, bool warp) => new()
     {
-        Surface = window.Surface, Width = Size, Height = Size, EnableValidation = true, UseWarp = warp, CheckOnGpu = true,
+        Surface = window.Surface, Width = Size, Height = Size, EnableValidation = true, UseWarp = warp,
+        CheckOnGpu = !(warp && RuntimeInformation.ProcessArchitecture == Architecture.Arm64),
     };
 }
