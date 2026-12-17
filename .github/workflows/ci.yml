@@ -275,24 +275,10 @@ jobs:
           SUPER_TEST_WARP: 1
           _NT_SYMBOL_PATH: srv*${{ runner.temp }}\symbols*https://msdl.microsoft.com/download/symbols
         run: |
-          $dumps = "$env:GITHUB_WORKSPACE\TestResults\dumps"
-          New-Item -ItemType Directory -Force $dumps | Out-Null
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-          New-Item -Force $key | Out-Null
-          Set-ItemProperty $key -Name DumpFolder -Value $dumps
-          Set-ItemProperty $key -Name DumpType -Value 2 -Type DWord
-          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name Disabled -Value 0 -Type DWord
-          dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter 'FullyQualifiedName~A_render_pass_that_clears_fills_its_target&DisplayName~Direct3D12' 2>&1 |
-            Select-String -Pattern 'Passed |Failed |crash' | ForEach-Object { $_.Line }
-          Start-Sleep -Seconds 5
-          Get-ChildItem $dumps | ForEach-Object { "dump: $($_.Name) $($_.Length)" }
-          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue |
-            Sort-Object { $_.FullName -notmatch 'arm64' } | Select-Object -First 1
-          "cdb: $($cdb.FullName)"
-          $dump = Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1
-          if ($cdb -and $dump) {
-            & $cdb.FullName -z $dump.FullName -c '.ecxr; kn 40; r; q' 2>&1 | Select-Object -Last 90
-          }
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\arm64\cdb.exe'
+          $dotnet = (Get-Command dotnet).Source
+          & $cdb -g -G -o -xd av -xd ch -xd sov -c '.echo ==== FAULT; |; .lastevent; kn 80; r; lm o; q' $dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter 'FullyQualifiedName~A_render_pass_that_clears_fills_its_target&DisplayName~Direct3D12' 2>&1 |
+            Select-Object -Last 200
 
       - uses: actions/upload-artifact@v4
         if: failure()
