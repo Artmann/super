@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using BCnEncoder.Encoder;
 using Rendition;
 using Super.Cook.Models;
@@ -211,6 +212,39 @@ public sealed class StepCacheTests : IDisposable
         Assert.Contains("recall graph runs", PhasesOf(second));
         Assert.DoesNotContain("run graphs", PhasesOf(second));
         Assert.Equal(firstStore.Manifest.Assets["models/a.gltf"].Hash, secondStore.Manifest.Assets["models/a.gltf"].Hash);
+    }
+
+    [Fact]
+    public void A_graph_runs_again_when_the_code_it_reaches_changed()
+    {
+        string src = Folder(Graph);
+        string cache = Temp();
+        Cook(src, cache);
+        ForgetCookedSources(cache);
+        // What the cook would find after a change to a node the graph uses.
+        string entry = Assert.Single(Directory.GetFiles(Path.Combine(cache, "steps", "graph-code"), "*", SearchOption.AllDirectories));
+        byte[] other = "another id"u8.ToArray();
+        File.WriteAllBytes(entry, [.. other, .. SHA256.HashData(other)]);
+
+        var (second, _) = Cook(src, cache);
+
+        Assert.Contains("run graphs", PhasesOf(second));
+    }
+
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{ "materials": [ { "match": "bark", "roughness": 0.5 } ] }""", false)]
+    [InlineData("""{ "materials": [ { "match": "a graph", "baseColor": "graph" } ] }""", false)]
+    [InlineData("""{ "materials": [ { "match": "bark", "graph": "a.material.cs" } ] }""", true)]
+    [InlineData("""{ "Materials": [ { "match": "bark", "DetailGraph": "a.material.cs" } ] }""", true)]
+    [InlineData("""{ "parts": [ { "file": "b.gltf", "materials": [ { "match": "bark", "graph": "a.material.cs" } ] } ] }""", true)]
+    public void Only_a_model_that_names_a_graph_depends_on_the_material_libraries(string settings, bool depends)
+    {
+        var cooker = new ModelCooker();
+
+        int version = cooker.VersionFor((JsonObject)JsonNode.Parse(settings)!);
+
+        Assert.Equal(depends, version != cooker.Version);
     }
 
     [Fact]

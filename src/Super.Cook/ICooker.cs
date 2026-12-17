@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Super.Cook;
 
 /// <summary>Turns one kind of source into cooked content. Cooking must be a pure function of its input.</summary>
@@ -8,6 +10,12 @@ public interface ICooker
 
     /// <summary>Bump this when the output for the same input changes, so cached results are dropped.</summary>
     int Version { get; }
+
+    /// <summary>
+    /// The version for a source with these settings. A cooker that uses some code only when a setting asks for it folds
+    /// that code's version in here, so a change to it leaves the other sources cached. <see cref="Version"/> by default.
+    /// </summary>
+    int VersionFor(JsonObject settings) => Version;
 
     /// <summary>Lowercase, with the dot. The longest matching suffix wins.</summary>
     IReadOnlyList<string> Extensions { get; }
