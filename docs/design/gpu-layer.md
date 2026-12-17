@@ -140,6 +140,7 @@ A clear to a colour other than the one the target was made with is left out, sin
 `GpuDevice.Health` is how a backend reports such things: `ValidationErrors`, which `Renderer.ValidationErrors` and `--validate` read, and `Memory`, the GPU memory's use and budget for the stats panel, which Direct3D 12 reads from DXGI's `QueryVideoMemoryInfo`.
 The debug layer stays on for the rest of the process once it's on, and a Vulkan swapchain made after it can lose its device on present, so the GPU tests that turn it on run in a collection of their own, last.
 `RendererOptions.CheckOnGpu`, which only tests set, turns on GPU-based validation with the debug layer, which checks the state of each texture and buffer shaders reach; it's the process's too, so those tests turn it on and never off.
+They leave it off on WARP on ARM64, whose pixel JIT crashes with it on, so the Windows on ARM job checks on the CPU only.
 `BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, which keeps the debug layer out of the test process, and checks the pictures match.
 
 Not yet:
