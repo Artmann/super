@@ -264,7 +264,23 @@ jobs:
         env:
           SuperWebShaders: false
           SUPER_TEST_WARP: 1
-        run: dotnet test tests/Rendition.Gpu.Tests -c Release --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none
+        run: dotnet test tests/Rendition.Gpu.Tests -c Release --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-crash --blame-crash-dump-type mini --blame-hang-timeout 5m --blame-hang-dump-type none --logger "console;verbosity=normal" --results-directory TestResults
+
+      # A crash in native code leaves no stack in the test log. Windows' own records name the module that faulted, and
+      # .NET's the managed stack of a fatal error.
+      - name: Show why the test host crashed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026 } -MaxEvents 6 -ErrorAction SilentlyContinue |
+            ForEach-Object { "---- $($_.TimeCreated) $($_.ProviderName) $($_.Id)"; $_.Message }
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-arm-crash
+          path: TestResults
+          retention-days: 7
 
   build-and-test:
     # Super runs on Windows and on Apple silicon Macs. The tests need no GPU, so the Mac runner's lack of one doesn't
