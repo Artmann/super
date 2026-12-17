@@ -128,6 +128,36 @@ public sealed class ShaderWatchTests : IDisposable
     }
 
     [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_checkout_whose_branch_git_has_packed_is_seen_to_move()
+    {
+        CommittedShader();
+        Git("pack-refs", "--all");
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, ".git", "refs", "heads")));
+
+        var checkouts = SourceCheckouts.Read([Sources]);
+
+        Assert.False(checkouts.Moved());
+        Git("commit", "--quiet", "--allow-empty", "--message", "Second");
+        Assert.True(checkouts.Moved());
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_worktree_moves_with_its_own_branch_and_not_with_the_main_checkouts()
+    {
+        CommittedShader();
+        Git("worktree", "add", "--quiet", "-b", "other", "tree");
+        var checkouts = SourceCheckouts.Read([Path.Combine(_root, "tree", "src")]);
+
+        Git("commit", "--quiet", "--allow-empty", "--message", "In the main checkout");
+        Assert.False(checkouts.Moved());
+
+        Git("-C", "tree", "commit", "--quiet", "--allow-empty", "--message", "In the worktree");
+        Assert.True(checkouts.Moved());
+    }
+
+    [Fact]
     public void A_folder_whose_sources_are_gone_cannot_be_watched()
     {
         Assert.True(ShaderWatch.CanWatch(Output));

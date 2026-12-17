@@ -212,7 +212,7 @@ Frames need nothing of their own: the queue keeps a fence value for each slot, a
 ### Shaders for Direct3D 12
 
 `src/Shaders.targets` builds every desktop shader a second time for Direct3D 12, on Windows or wherever `SuperD3D12Shaders` is true.
-Each shader is compiled by glslc with `SUPER_D3D12` defined, turned into HLSL by `spirv-cross --hlsl --shader-model 60`, and compiled by `dxc` for shader model 6.0 into `name.ext.dxil` beside `name.ext.spv`.
+Each shader is compiled by glslc with `SUPER_D3D12` defined, many to a run, turned into HLSL by `spirv-cross --hlsl --shader-model 60`, and compiled by `dxc` for shader model 6.0 into `name.ext.dxil` beside `name.ext.spv`.
 The pass runs the shaders in parallel, rebuilds only when a shader or an include changes, and covers a game's own shaders and the surface builds too.
 The work files, the SPIR-V and HLSL, stay in `obj/shaders/d3d12`.
 A missing tool stops the build with `Building Direct3D 12 shaders needs dxc from the Vulkan SDK; install it or set SuperD3D12Shaders=false.`
@@ -901,7 +901,7 @@ window changed size during that frame, so nothing was drawn, it throws.
 The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
 compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
 samplers with `spirv-opt --split-combined-image-sampler`, as WGSL keeps textures and samplers
-apart, numbers the bindings, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
+apart, optimizes it with `-O` in the same run, numbers the bindings, and turns the SPIR-V into WGSL with
 naga. The numbering is the same in every shader, so two stages of one pipeline agree: binding n
 becomes 2n, and a sampler split from it 2n + 1.
 glslc's `--resolve-binding-conflicts` isn't used, because it numbers each shader on its own, so two stages of one pipeline could give different bindings the same number in one group.
@@ -910,14 +910,17 @@ because browsers refuse a derivative or an implicit-lod sample after a branch th
 Vulkan allows it.
 
 Every step of the build, desktop and web, runs through the `RunShaderCommands` task in
-`Shaders.targets` rather than `Exec`, so one shader's command runs per core at once. glslc writes its errors
+`Shaders.targets` rather than `Exec`, so one command runs per core at once. glslc writes its errors
 as `file:line: error:`, which MSBuild doesn't read as an error, so the task logs each one as an
-error at that file and line. The web pass is two runs with `MoveSplitSamplers` between them,
-since that task needs every split shader written.
+error at that file and line.
+Starting a program costs time of its own, and far more on a PC where an antivirus or a game's anti-cheat looks at each one, so the passes start as few as they can.
+glslc takes many files at once, so each pass runs it once per core with a share of the shaders, and the other tools run once per shader without a shell around them.
+The surface builds of a shader have defines and output names of their own, so they still run glslc once each.
+The web pass runs spirv-opt for every shader, then `MoveSplitSamplers` and the numbering, which need every split shader written, and then naga.
 
 The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
 `hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
-does. glslc compiles without optimizing so the split SPIR-V keeps every name. Optimizing after the
+does. glslc compiles without optimizing so the split keeps every name. Optimizing after the
 split keeps the numbers and the names and drops only the bindings the code never reads, and its
 output, which naga turns into WGSL, is kept beside the WGSL as `<shader>.layout.spv`, the web layout
 `ShaderLayout` reads. The layout can't come from before the optimizing: the split can number an
