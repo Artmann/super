@@ -17,9 +17,12 @@
     <SuperWebShaders Condition="'$(SuperWebShaders)' == ''">false</SuperWebShaders>
   </PropertyGroup>
 
-  <!-- Rendition's compiled shaders, which it reads from a shaders folder next to the game: SPIR-V for Vulkan, DXIL for Direct3D 12. -->
+  <!--
+    Rendition's compiled shaders, which it reads from a shaders folder next to the game: SPIR-V for Vulkan, DXIL for
+    Direct3D 12, and the list of the ones only Vulkan runs.
+  -->
   <ItemGroup>
-    <None Include="$(SuperPackageFolder)shaders\*.spv;$(SuperPackageFolder)shaders\*.dxil"
+    <None Include="$(SuperPackageFolder)shaders\*.spv;$(SuperPackageFolder)shaders\*.dxil;$(SuperPackageFolder)shaders\*.vulkan-only"
           Link="shaders\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />

@@ -1,3 +1,5 @@
+using Rendition.Gpu.D3D12;
+
 namespace Super.Tests;
 
 // What the shader build leaves in the output: on Windows, every desktop shader also comes as DXIL for Direct3D 12.
@@ -22,6 +24,11 @@ public sealed class ShaderBuildTests
             .ToArray();
         Assert.Contains("tonemap.frag", shaders);
         Assert.Contains("bake_trace.comp", shaders);
+        // The build writes Rendition.csproj's VulkanOnlyShader list beside the shaders, for Direct3D 12's start check.
+        var vulkanOnly = File.ReadAllLines(Path.Combine(Folder, "Rendition.vulkan-only")).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("bake_trace.comp", vulkanOnly);
+        Assert.Contains("probe_capture.vert", vulkanOnly);
+        Assert.DoesNotContain("tonemap.frag", vulkanOnly);
 
         var missing = new List<string>();
         var unsigned = new List<string>();
@@ -29,7 +36,7 @@ public sealed class ShaderBuildTests
         foreach (string shader in shaders)
         {
             string dxil = Path.Combine(Folder, shader + ".dxil");
-            if (IsVulkanOnly(shader))
+            if (vulkanOnly.Contains(shader))
             {
                 if (File.Exists(dxil))
                 {
@@ -49,13 +56,9 @@ public sealed class ShaderBuildTests
         Assert.Empty(missing);
         Assert.Empty(unsigned);
         Assert.Empty(unexpected);
+        // So Direct3D 12's start check, which reads the same list, passes on what the build made.
+        D3D12Shaders.CheckBuilt(Folder);
     }
-
-    // The ray tracing and baking shaders, which need Vulkan's ray queries, and the probe capture vertex shader, which
-    // needs multiview. Rendition.csproj lists them as VulkanOnlyShader.
-    private static bool IsVulkanOnly(string shader) =>
-        shader.StartsWith("bake_", StringComparison.Ordinal)
-        || shader is "probe_trace.comp" or "trace_debug.comp" or "probe_capture.vert";
 
     // A DXIL container starts with "DXBC" and then a 16-byte digest, which the validator writes when it signs the
     // shader. An unsigned one has zeros there, and Direct3D 12 refuses it outside developer mode.

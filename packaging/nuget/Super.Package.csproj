@@ -119,6 +119,8 @@
       <TfmSpecificPackageFile Include="$(OutDir)shaders\*.spv" PackagePath="shaders" />
       <!-- The same shaders as DXIL for Direct3D 12, which a package packed on Windows with the Vulkan SDK carries. -->
       <TfmSpecificPackageFile Include="$(OutDir)shaders\*.dxil" PackagePath="shaders" />
+      <!-- And the list of the shaders that have no DXIL on purpose, which Direct3D 12's start check reads. -->
+      <TfmSpecificPackageFile Include="$(OutDir)shaders\*.vulkan-only" PackagePath="shaders" />
       <!--
         The same shaders for the browser, from Rendition's web pass, which runs where naga is installed: the WGSL, the
         web layouts and the desktop shaders' hashes. A game's browser build puts them in its bundle at /shaders/web.
