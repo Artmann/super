@@ -12,6 +12,7 @@ namespace Rendition.Gpu.Tests;
 [Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 [Trait("Speed", "Slow")]
+[Trait("Needs", "Vulkan")]
 public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
 {
     // Measured on an NVIDIA GeForce RTX 4060 Ti at 640x360, seed 1, 120 ticks, without ray tracing on either backend:

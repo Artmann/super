@@ -19,6 +19,9 @@ public sealed class D3D12StartGpuTests
         var start = Start(window);
         using var device = start.Device;
 
+        // Declared after the device, so it goes first, as it uses the device.
+        using var surface = start.Unclaimed;
+
         Assert.Contains("Microsoft Basic Render Driver", device.Abilities.Info.Name, StringComparison.Ordinal);
         Assert.Equal(GpuKind.Virtual, device.Abilities.Info.Kind);
         Assert.True(device.Abilities.MaterialTable);

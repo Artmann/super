@@ -162,6 +162,7 @@ A storage buffer or image has its views twice, read and written, so one bind gro
 A bind group is one run in each heap, written when it's made, from the views `D3D12Views` made in its CPU-only heaps.
 A binding nothing is bound to gets a null view of its kind, and an empty sampler slot the nearest, clamped sampler.
 Bind groups that hold the same samplers share one run of them, as the sampler heap is small.
+That makes one sampler a slot rather than one a sampler kind, as the spec first had it: the texture table's 1,280 slots take 1,280 of the 2,048, which leaves room, and sharing runs keeps the rest from filling.
 `GroupRules` checks bind groups and lent layouts with the same messages on Vulkan and Direct3D 12.
 A lent entry with a count of 0, an array without a size such as the material table's, fills a shader's array without a size, or one sized 1, which a shader that never reads the array declares; a sized array of more is refused.
 

@@ -33,7 +33,11 @@ public sealed class D3D12ShaderGpuTests : IDisposable
 
         using var window = new GlfwSurface(Size);
         var options = new RendererOptions { Surface = window.Surface, Width = Size, Height = Size, UseWarp = true };
-        using var device = D3D12Start.Make(options, window.Surface.Win32Window).Device;
+        var start = D3D12Start.Make(options, window.Surface.Win32Window);
+        using var device = start.Device;
+
+        // Declared after the device, so it goes first, as it uses the device.
+        using var surface = start.Unclaimed;
 
         var ids = names.Select(device.CreateShader).ToHashSet();
 

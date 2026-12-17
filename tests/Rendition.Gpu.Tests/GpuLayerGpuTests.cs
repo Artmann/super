@@ -11,7 +11,7 @@ namespace Rendition.Gpu.Tests;
 /// </summary>
 [Collection(DebugLayerCollection.Name)]
 [Trait("Needs", "GPU")]
-public sealed class GpuLayerGpuTests(GpuFixture gpu)
+public sealed class GpuLayerGpuTests(VulkanIfAny gpu)
 {
     private const int Size = 4;
 

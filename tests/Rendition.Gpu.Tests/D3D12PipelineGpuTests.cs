@@ -35,7 +35,11 @@ public sealed class D3D12PipelineGpuTests
 
         using var window = new GlfwSurface(Size);
         var options = new RendererOptions { Surface = window.Surface, Width = Size, Height = Size, UseWarp = true, EnableValidation = true };
-        using var device = D3D12Start.Make(options, window.Surface.Win32Window).Device;
+        var start = D3D12Start.Make(options, window.Surface.Win32Window);
+        using var device = start.Device;
+
+        // Declared after the device, so it goes first, as it uses the device.
+        using var surface = start.Unclaimed;
 
         var failures = new List<(string Name, string Message)>();
         foreach (var (name, _) in computes.Where(compute => !NotYet.Contains(compute.Name)))
