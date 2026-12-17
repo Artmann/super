@@ -386,7 +386,7 @@ public static class Game
             var before = new GraphicsScreen();
             before.CopyFrom(graphics.Screen);
             graphics.Apply(profile);
-            graphics.Screen.KeepGameChoices(before, GraphicsProfile.ScreenSettingsIn(name));
+            graphics.Screen.KeepGameChoices(before, profile.Screen, GraphicsProfile.ScreenSettingsIn(name));
         }
 
         if (arguments.Vsync)

@@ -221,9 +221,9 @@ The others change:
 ![The Courtyard's barrel, window and puddle at High, Medium and Low, with the GPU time of each](media/graphics-quality.webp)
 
 Presets keep vsync off and no frame limit, since those are the player's choice rather than a quality.
-They keep `Screen.Backend` at `Auto` for the same reason, so a menu that applies a preset should set the player's backend again afterwards.
+For the same reason, `graphics.Apply` leaves `Screen.Backend` as it is, so a menu that applies a preset keeps the player's backend.
 `graphics.Apply(profile)` switches a running game to another set of settings.
-It copies every setting but `DebugView`, and the next frame follows.
+It copies every setting but `DebugView` and `Screen.Backend`, and the next frame follows.
 An options menu can do this:
 
 ```csharp
