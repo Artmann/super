@@ -69,9 +69,10 @@ public sealed class BackendRecordTests : IDisposable
     [Fact]
     public void The_mark_is_cleared_after_five_seconds_of_frames()
     {
-        Opened().MarkStarting();
+        var history = Opened();
+        history.MarkStarting(GpuBackend.Vulkan);
         var time = new FakeTimeProvider();
-        var watch = new BackendWatch(time, _folder);
+        var watch = new BackendWatch(time, history);
 
         watch.Presented();
         time.Advance(TimeSpan.FromSeconds(4.9));
@@ -87,10 +88,13 @@ public sealed class BackendRecordTests : IDisposable
     [Fact]
     public void The_watch_leaves_a_failure_in_place()
     {
-        var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
-        failed.Write(_folder);
+        var history = Opened();
+        history.MarkStarting(GpuBackend.Vulkan);
+        Assert.True(history.Failed(GpuLostException.Reason));
+        var failed = BackendRecord.Read(_folder);
+        Assert.Equal(BackendState.Failed, failed?.State);
         var time = new FakeTimeProvider();
-        var watch = new BackendWatch(time, _folder);
+        var watch = new BackendWatch(time, history);
 
         watch.Presented();
         time.Advance(TimeSpan.FromSeconds(10));
@@ -102,12 +106,96 @@ public sealed class BackendRecordTests : IDisposable
     [Fact]
     public void Closing_the_game_early_clears_the_mark()
     {
-        Opened().MarkStarting();
-        var watch = new BackendWatch(new FakeTimeProvider(), _folder);
+        var history = Opened();
+        history.MarkStarting(GpuBackend.Vulkan);
+        var watch = new BackendWatch(new FakeTimeProvider(), history);
 
         watch.Presented();
         watch.Closed();
 
+        Assert.Null(BackendRecord.Read(_folder));
+    }
+
+    [Fact]
+    public void Direct3D12_that_draws_for_five_seconds_keeps_the_record_of_vulkan_failing()
+    {
+        var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
+        failed.Write(_folder);
+        var history = Opened();
+        var time = new FakeTimeProvider();
+        var watch = new BackendWatch(time, history);
+
+        var start = GpuStarter.Start(GpuBackend.Auto, isWindows: true, history, backend => backend, _ => { });
+        Assert.Equal(GpuBackend.Direct3D12, start.Backend);
+        Assert.Equal(failed with { State = BackendState.Direct3D12Starting }, BackendRecord.Read(_folder));
+
+        watch.Presented();
+        time.Advance(TimeSpan.FromSeconds(5));
+        watch.Presented();
+
+        Assert.Equal(failed, BackendRecord.Read(_folder));
+    }
+
+    [Fact]
+    public void Direct3D12_that_crashes_too_sends_the_next_start_back_to_vulkan()
+    {
+        var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
+        failed.Write(_folder);
+        // Direct3D 12 starts, then crashes, so nothing puts the record back.
+        GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, _ => { });
+
+        var lines = new List<string>();
+        var next = GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(), backend => backend, lines.Add);
+
+        Assert.Equal(GpuBackend.Vulkan, next.Backend);
+        Assert.Equal(
+            "Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.",
+            Assert.Single(lines));
+        Assert.Equal(new BackendRecord(Driver.Name, Driver.Version, BackendState.Starting, "it stopped before it had drawn for 5 seconds"),
+            BackendRecord.Read(_folder));
+    }
+
+    [Fact]
+    public void Direct3D12_put_first_that_cant_start_hands_over_to_vulkan()
+    {
+        var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
+        failed.Write(_folder);
+        var lines = new List<string>();
+
+        var start = GpuStarter.Start(GpuBackend.Auto, isWindows: true, Opened(),
+            backend => backend == GpuBackend.Direct3D12 ? throw new GpuStartException("tonemap.frag.dxil is missing.") : backend, lines.Add);
+
+        Assert.Equal(GpuBackend.Vulkan, start.Backend);
+        Assert.Equal(
+            [
+                "Vulkan failed on this GPU last time (its device was lost), so this run draws with Direct3D 12.",
+                "Direct3D 12 couldn't start (tonemap.frag.dxil is missing), so this run draws with Vulkan.",
+            ],
+            lines);
+        Assert.Equal(new BackendRecord(Driver.Name, Driver.Version, BackendState.Starting, "it stopped before it had drawn for 5 seconds"),
+            BackendRecord.Read(_folder));
+    }
+
+    [Fact]
+    public void A_start_that_throws_puts_the_record_back()
+    {
+        var failed = new BackendRecord(Driver.Name, Driver.Version, BackendState.Failed, "its device was lost");
+        failed.Write(_folder);
+
+        var error = Assert.Throws<NotSupportedException>(() => GpuStarter.Start<GpuBackend>(GpuBackend.Auto, isWindows: true, Opened(),
+            _ => throw new NotSupportedException("The validation layer isn't installed."), _ => { }));
+
+        Assert.Equal("The validation layer isn't installed.", error.Message);
+        Assert.Equal(failed, BackendRecord.Read(_folder));
+    }
+
+    [Fact]
+    public void A_vulkan_start_that_throws_takes_its_mark_away()
+    {
+        var error = Assert.Throws<NotSupportedException>(() => GpuStarter.Start<GpuBackend>(GpuBackend.Auto, isWindows: true, Opened(),
+            _ => throw new NotSupportedException("The validation layer isn't installed."), _ => { }));
+
+        Assert.Equal("The validation layer isn't installed.", error.Message);
         Assert.Null(BackendRecord.Read(_folder));
     }
 

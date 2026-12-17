@@ -12,7 +12,9 @@ It takes whether the machine runs Windows as an argument, so the rule is tested 
 `GpuBackends.Parse` and `GpuBackends.Name` hold the `--gpu` spellings, which the graphics profile writes too, through a converter on `GraphicsScreen.Backend`.
 
 `GpuChoice.Order` lists the backends to try: `Auto` is Vulkan then Direct3D 12 on Windows and Vulkan alone elsewhere, and a backend asked for by name is tried alone.
-`GpuStarter.StartStores` makes the `SceneStores` on the first one that starts, through `GpuStarter.Start`, which is generic over what starting makes so its rules are tested without a GPU.
+`GpuStarter.StartStores` makes the `SceneStores` and the window's `GpuSurface` on the first one that starts, through `GpuStarter.Start`, which is generic over what starting makes so its rules are tested without a GPU.
+`FrameTargets.Start` takes that surface rather than making it.
+On Vulkan, `GpuStarter.OnVulkan` makes the swapchain inside the start, and turns an `InvalidOperationException` from it into a `GpuStartException`, after disposing the stores and the device, so a swapchain an overlay breaks falls back too.
 A backend that can't start throws `DllNotFoundException` or `GpuStartException`, and the next one is tried.
 Once one starts, each that didn't gets one line on the error output with its reason; when all fail, one `GpuStartException` names every reason and keeps the first as its inner exception.
 Any other exception, and any failure when there's nothing after it, is thrown as it is, so a bug isn't hidden behind a fallback.
@@ -21,33 +23,41 @@ A device from `RendererSurface.Start`, such as the browser's, skips the starter.
 
 `VulkanStartup.Context`, which `SceneStores` makes its context through, turns what `VulkanContext` throws while starting (an `InvalidOperationException` for no instance, surface, device or extension, or Silk's `FileNotFoundException` for a missing `vulkan-1.dll`) into a `GpuStartException` carrying the same message.
 `GpuStartException` is an `InvalidOperationException`, so callers that caught Vulkan's start errors still do.
+`SceneStores` does the same for an `InvalidOperationException` while it makes Vulkan's stores after the context, disposing what it had made first.
+`VulkanValidation.Require` throws `NotSupportedException` instead, so a missing validation layer stops the run rather than falling back to an unvalidated Direct3D 12.
 A `VulkanContext` whose constructor throws frees what it had made, through `Dispose`, which skips what wasn't made, so a failed Vulkan leaves no instance, device or surface on the window for the next backend.
 
 The window is made before the renderer, so `GameWindow` asks `GpuBackends.Order`, the public face of `GpuChoice.Order`, and hands the list to `OsWindow` in `WindowSetup.Backends`.
-GLFW is started on `VulkanLibrary.ShareWithGlfw` only when Vulkan is first, and checks `glfwVulkanSupported` only when Vulkan is the only backend, so a machine without Vulkan still opens the window under `Auto`.
+GLFW is started on `VulkanLibrary.ShareWithGlfw` whenever Vulkan is in the list, first or not, and checks `glfwVulkanSupported` only when Vulkan is the only backend, so a machine without Vulkan still opens the window under `Auto`.
 The window has no client API, so the same window serves whichever backend starts, and Direct3D 12 finds it through its `HWND`.
 
 ### The crash record
 
-`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting` or `Failed`) and a reason.
+`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting`, `Failed` or `Direct3D12Starting`) and a reason.
 It is serialised through a source-generated JSON context, so a trimmed build keeps its fields, and a file missing one, or one that isn't JSON, reads as no record with one line on the error output.
 `BackendHistory` is the one reader.
 `GameWindow` opens it, only under `Auto` and only for live play, as `Game` leaves `WindowSetup.BackendRecordFolder` null for screenshots, recordings, profiles and bakes, and hands the same history to `GpuBackends.Order` for the window and to `RendererOptions.History` for the renderer.
 `BackendHistory.Open` reads the record and, on Windows, which GPU and driver the machine has, through `D3D12Driver.Fastest`: DXGI's first hardware adapter by high-performance preference and the user-mode driver version from `CheckInterfaceSupport`.
 That needs no Vulkan, so it's known before the window, and it's the GPU Vulkan's device pick usually lands on too, since that also prefers a discrete GPU.
-`GpuChoice.Order` puts Direct3D 12 first when the record names that GPU and driver, in either state, and `GpuStarter.Start` logs why.
+`GpuChoice.Order` puts Direct3D 12 first when `GpuChoice.Remembered` finds the record names that GPU and driver in the `Starting` or `Failed` state, and `GpuStarter.Start` logs why.
+`GpuChoice.Retried` finds a `Direct3D12Starting` record instead, which keeps Vulkan first, and `GpuStarter.Start` logs that it tries Vulkan again.
 
 When `Auto` is about to try Vulkan with Direct3D 12 after it, `GpuStarter.Start` has the history write a `Starting` mark, before Vulkan makes its instance, so a crash anywhere in Vulkan's start leaves it behind.
-A Vulkan that fails to start the usual way takes its mark away, as the fallback already covers that run.
-`BackendWatch` in Super clears the mark after 5 seconds of presented frames, counted from the first one, or when play returns normally; it leaves a `Failed` record alone.
-`VulkanExtensions.Check` throws `GpuLostException` for `VK_ERROR_DEVICE_LOST`.
-`GameWindow.Run` catches it, has the history write a `Failed` record when this run marked, and calls `Environment.Exit(1)`, as disposing a lost device can hang.
+When the record put Direct3D 12 first, `BackendHistory.MarkStarting` writes the same record in the `Direct3D12Starting` state, keeping Vulkan's reason, before Direct3D 12 makes its device.
+A crash leaves that behind, so the next start goes back to Vulkan first rather than staying on a backend that crashes too.
+A game that crashes on both goes back and forth between them.
+A backend that fails to start the usual way takes its mark away, putting the record back as the run found it, as the fallback already covers that run; so does any other exception from the start, which is thrown rather than crashed.
+`D3D12Start.Make` checks with `D3D12Shaders.CheckBuilt` that every shader beside the game has its `.dxil`, leaving out the Vulkan-only ones in `Rendition.csproj`'s `VulkanOnlyShader` list, so a build without dxc fails Direct3D 12's start and `Auto` stays on Vulkan.
+`BackendWatch` in Super calls `BackendHistory.Settled` after 5 seconds of presented frames, counted from the first one, or when play returns normally.
+That clears a Vulkan mark and puts the record back over a Direct3D 12 one, so Direct3D 12 stays first; it leaves a record that changed since, such as a `Failed` one, alone.
+The run stays marked, so a device lost later is still recorded.
+`VulkanExtensions.Check` throws `GpuLostException` for `VK_ERROR_DEVICE_LOST`, and `D3D12Errors.Check` throws it, naming Direct3D 12, for a removed, hung or reset device.
+`GameWindow.Run` catches it, has the history write a `Failed` record when this run marked Vulkan, and calls `Environment.Exit(1)`, as disposing a lost device can hang.
 
 Not yet:
 
-- Catching a removed Direct3D 12 device the way `GpuLostException` catches a lost Vulkan one, so the game exits at once.
-- Falling back when Vulkan's swapchain can't be made, which happens after `SceneStores`, in `FrameTargets.Start`.
-  Direct3D 12 makes its swapchain while it starts, so its swapchain failing does fall back.
+- Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines, in `FrameStages`.
+- Checking the shaders material graphs compile at run time, which `CheckBuilt` can't see.
 
 ## Direct3D 12
 
@@ -61,7 +71,9 @@ It takes the GPU Windows ranks fastest, through `EnumAdapterByGpuPreference`, le
 The tests set it when `SUPER_TEST_WARP=1` or no GPU can start Direct3D 12.
 The Direct3D 12 test classes that need no Vulkan renderer sit in their own collections, `Direct3D12Collection` and `Direct3D12DebugLayerCollection`, without a `GpuFixture`, so they run on a machine with no Vulkan GPU.
 They need no fixture: GLFW starts with the first test window and stays up until the process ends.
-CI runs them on WARP with `--filter "FullyQualifiedName~D3D12&Needs!=HardwareGpu"`, on the x64 Windows job and the Windows on ARM job, whose runners have no GPU; `Needs=HardwareGpu` marks the driver check, which needs a real GPU.
+The tests shared by both backends take the Vulkan device through `VulkanIfAny`, the `DebugLayerCollection` fixture, which holds the error rather than throwing when Vulkan can't start, so their Direct3D 12 rows still run and only the Vulkan rows fail.
+CI runs them on WARP with `--filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan"`, which takes the Direct3D 12 rows of the shared tests too, on the x64 Windows job and the Windows on ARM job, whose runners have no GPU.
+`Needs=HardwareGpu` marks the driver check, which needs a real GPU, and `Needs=Vulkan` the tests that compare a Direct3D 12 picture with Vulkan's.
 Both jobs install Windows' Graphics Tools first, for the debug layer.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
@@ -151,6 +163,7 @@ A bind group is one run in each heap, written when it's made, from the views `D3
 A binding nothing is bound to gets a null view of its kind, and an empty sampler slot the nearest, clamped sampler.
 Bind groups that hold the same samplers share one run of them, as the sampler heap is small.
 `GroupRules` checks bind groups and lent layouts with the same messages on Vulkan and Direct3D 12.
+A lent entry with a count of 0, an array without a size such as the material table's, fills a shader's array without a size, or one sized 1, which a shader that never reads the array declares; a sized array of more is refused.
 
 Each pipeline makes its own root signature from what its shaders declare, `D3D12Signature`:
 

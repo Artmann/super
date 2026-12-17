@@ -208,8 +208,8 @@ public sealed class RenderSettings
 
     /// <summary>
     /// What anti-aliases the scene: the engine's own TAA, or AMD's FSR 3.1, which also rebuilds a scene drawn
-    /// below a <see cref="RenderScale"/> of 1 at the window's size instead of stretching it. FSR needs its library,
-    /// amd_fidelityfx_vk.dll, next to the game; without it, or above a render scale of 1, TAA is used, and a missing
+    /// below a <see cref="RenderScale"/> of 1 at the window's size instead of stretching it. FSR needs Vulkan and its
+    /// library, amd_fidelityfx_vk.dll, next to the game; without them, or above a render scale of 1, TAA is used, and a missing
     /// library is said once on the error stream. A change takes effect on the next frame and starts the history again.
     /// </summary>
     public Upscaler Upscaler

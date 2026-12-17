@@ -109,7 +109,8 @@
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
                              Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('x86\'))
-                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('amd64\'))                                        or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
+                                        or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('amd64\'))
+                                        or '%(ResolvedFileToPublish.RelativePath)' == 'amd_fidelityfx_vk.dll'" />
     </ItemGroup>
   </Target>
 

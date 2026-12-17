@@ -40,12 +40,9 @@ internal sealed class FrameTargets
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
     public string? UpscalerVersion => Main.Upscaling ? Fsr!.Version : null;
 
-    /// <summary>The window's surface, for its size and vsync, and the first scene targets.</summary>
-    public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, RendererOptions options)
-    {
-        var surface = stores.CreateSurface(FrameRing.Count, (options.Width, options.Height, stores.Settings.Vsync));
-        return (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
-    }
+    /// <summary>The window's surface, made while the backend started, and the first scene targets for it.</summary>
+    public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, GpuSurface surface) =>
+        (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
 
     // Whether FSR draws this frame. Without Vulkan there is no FSR, and TAA draws.
     private bool Upscales(RenderSettings settings, RenderEffects viewOff) =>
@@ -59,6 +56,12 @@ internal sealed class FrameTargets
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
+        if (Fsr is null && settings.UpscalerUsed == Upscaler.Fsr)
+        {
+            // Without Vulkan there is no FSR, so TAA draws, and the upscaler in use says so.
+            settings.UpscalerUsed = Upscaler.Taa;
+        }
+
         // FSR draws the picture at the window's size, so starting or stopping it changes the targets.
         bool upscaling = Upscales(settings, viewOff);
         bool upscalingChanged = upscaling != Main.Upscaling;

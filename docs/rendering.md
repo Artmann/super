@@ -290,7 +290,9 @@ It's read when the window opens, so a change takes effect at the next start.
 Asking for Direct3D 12 anywhere but Windows stops the game with `Direct3D 12 needs Windows; pick --gpu vulkan or auto on this machine.`
 In the browser the game always draws with WebGPU, whatever the setting says.
 
-`auto` falls back when Vulkan's library is missing, or Vulkan can't make an instance, a device or the window's surface, or the GPU lacks what the renderer needs.
+`auto` falls back when Vulkan's library is missing, or Vulkan can't make an instance, a device, its stores, the window's surface or the window's swapchain, or the GPU lacks what the renderer needs.
+`--validate` without the Vulkan SDK's validation layer stops the game rather than falling back, so the run doesn't quietly validate Direct3D 12 instead.
+Under `auto`, Direct3D 12 refuses to start when the game's shaders folder lacks a `.dxil` it needs, which happens when the game was built without the Vulkan SDK's `dxc`, and the run stays on Vulkan.
 It writes one line to the error output saying why, such as `Vulkan couldn't start (No GPU supports Vulkan 1.3 with presentation), so this run draws with Direct3D 12.`
 When every backend fails, the game stops with an error that gives each one's reason.
 A backend picked by name has no fallback, so its own error stops the game.
@@ -302,6 +304,10 @@ When the GPU stops responding on Vulkan, the game writes that down and exits at 
 A mark left behind by a crash counts the same way.
 The next `auto` start on the same GPU and driver then starts on Direct3D 12, with Vulkan as its fallback, and says why, such as `Vulkan failed on this GPU last time (its device was lost), so this run draws with Direct3D 12.`
 A new driver version tries Vulkan again.
+That Direct3D 12 start writes its own mark, and puts the record of Vulkan failing back once the game has shown frames for 5 seconds, so later starts stay on Direct3D 12.
+When Direct3D 12 crashes too before then, its mark is left behind, and the next start tries Vulkan again, saying `Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.`
+A game that crashes on both backends so goes back and forth between them rather than staying on one that doesn't work.
+When the GPU stops responding on Direct3D 12, the game exits at once with `The GPU stopped responding on Direct3D 12.`
 `--gpu vulkan`, `--gpu d3d12` and a backend picked in the settings ignore the record, and screenshots, recordings, profiles, bakes and tests never read or write it.
 
 The two backends draw the same picture, but some of the renderer's features run on Vulkan only:
@@ -309,7 +315,7 @@ The two backends draw the same picture, but some of the renderer's features run 
 | Feature | Vulkan | Direct3D 12 |
 |---|---|---|
 | [Ray tracing](#ray-tracing) | Yes, on a GPU that can trace | No: probes and shadows fall back as on a GPU that can't trace |
-| [FSR upscaling](#upscaling) | Yes | No: a render scale below 1 stretches the picture |
+| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges instead, and a render scale below 1 stretches the picture |
 | [Baking](#making-a-bake) | Yes | No |
 | Multiview | Yes | No |
 | Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
@@ -326,12 +332,13 @@ Not yet:
 - Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
 - Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
+  The `.dxil` check at start doesn't see them, so only the crash record sends such a game back to Vulkan.
 - Switching backend without restarting the game.
 - Multiview on Direct3D 12, so cube captures draw every face in one pass as on Vulkan.
 - FSR on Windows on ARM, as AMD's library is built for x64 alone.
 - A list of known bad drivers that `auto` sends straight to Direct3D 12.
-- Falling back to Direct3D 12 when Vulkan starts but can't make the window's swapchain.
-- Remembering a crash on Direct3D 12: a removed Direct3D 12 device isn't caught, and nothing makes `auto` go back to Vulkan.
+- Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines.
+- Exclusive fullscreen on Direct3D 12, which draws fullscreen in a borderless window.
 - Remembering a crash anywhere but Windows, where `auto` has no other backend to fall back to.
 - Telling Vulkan's crashes apart from the game's own: a game that crashes in its first 5 seconds on Vulkan, for any reason, starts on Direct3D 12 next time.
 - The renderer's own GPU memory in the stats panel on Direct3D 12, which shows 0 of 0 MB.
