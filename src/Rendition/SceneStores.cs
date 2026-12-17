@@ -133,6 +133,7 @@ internal sealed class SceneStores
         Meshes.Dispose();
         Frames?.Dispose();
         Kit?.Dispose();
-        Gpu?.Dispose();
+        // A constructor that failed before it took the device from Vulkan's parts still frees Vulkan's layer.
+        (Gpu ?? Vulkan?.Gpu)?.Dispose();
     }
 }
