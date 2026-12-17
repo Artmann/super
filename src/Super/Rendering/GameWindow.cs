@@ -108,7 +108,7 @@ internal sealed class GameWindow : IDisposable
     /// </summary>
     public void Run(GameLoop host, GameDisplay display)
     {
-        var watch = _history is { Marked: true } ? new BackendWatch(TimeProvider.System, _history.Folder) : null;
+        var watch = _history is { Marked: true } ? new BackendWatch(TimeProvider.System, _history) : null;
         try
         {
             new WindowPlay(_window, _scene, _frames, _cursor, _frames.Hidden, _joysticksReady) { Watch = watch }.Run(host, display);

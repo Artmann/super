@@ -20,9 +20,13 @@ internal sealed class SceneStores
     {
         Settings = new RenderSettings(options);
         start ??= options.Surface.Start;
-        if (start is not null)
+
+        // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR, and maybe no material table.
+        var context = start is null ? VulkanContextFor(options) : null;
+        try
         {
-            // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR, and maybe no material table.
+            Vulkan = context is null ? null : new VulkanParts(new VulkanGpu(context));
+            start ??= Vulkan!.AsStart();
             Gpu = start.Device;
             MaxImageSize = start.MaxImageSize;
             CreateSurface = start.CreateSurface;
@@ -30,40 +34,37 @@ internal sealed class SceneStores
             Frames = new FrameSlots(Kit, Gpu);
             Resources = new ResourceTable(Gpu, start.CreateMaterialTable?.Invoke());
             Retired = new RetiredResources(Ring, Meshes, Resources);
-            return;
+            if (Vulkan is { Context.CanTrace: true } vulkan)
+            {
+                Tracing = new RayTracing(vulkan.Context, Resources, (MeshFor, vulkan.Gpu.Bridge.Writing),
+                    (AfterSubmitted: structure => Retired.AfterLastSubmitted.FreedOthers.Add(structure),
+                    AfterRecorded: used => Retired.AfterRecording.FreedOthers.Add(used)));
+            }
         }
-
-        if (OperatingSystem.IsBrowser())
+        catch (Exception e) when (context is not null)
         {
-            throw NoVulkanInBrowser();
-        }
+            // What was made goes, newest first, so a Vulkan that fails while making its stores leaves nothing behind
+            // for the fallback.
+            Tracing?.Dispose();
+            DisposeStores();
+            context.Dispose();
+            if (e is InvalidOperationException)
+            {
+                throw new GpuStartException($"Vulkan couldn't make its stores: {e.Message}", e);
+            }
 
-        var context = VulkanStartup.Context(options);
-        context.Api.GetPhysicalDeviceProperties(context.PhysicalDevice, out var deviceProperties);
-        MaxImageSize = (int)Math.Min(deviceProperties.Limits.MaxImageDimension2D, int.MaxValue);
-        var gpu = new VulkanGpu(context);
-        Gpu = gpu;
-        var vulkan = new VulkanParts(gpu);
-        Vulkan = vulkan;
-        CreateSurface = vulkan.CreateSurface;
-        Kit = new DescriptorKit(Gpu);
-        Frames = new FrameSlots(Kit, Gpu);
-        Resources = new ResourceTable(gpu, new BindlessSet(gpu));
-        Retired = new RetiredResources(Ring, Meshes, Resources);
-        if (context.CanTrace)
-        {
-            Tracing = new RayTracing(context, Resources, (MeshFor, gpu.Bridge.Writing),
-                (AfterSubmitted: structure => Retired.AfterLastSubmitted.FreedOthers.Add(structure),
-                AfterRecorded: used => Retired.AfterRecording.FreedOthers.Add(used)));
+            throw;
         }
     }
 
     /// <summary>
-    /// Why a browser can't make a Vulkan renderer. The constructor checks for the browser where Vulkan is made, as a
-    /// browser build knows the answer at build time and its trimmer then drops Vulkan.
+    /// Vulkan's context, or in a browser, which has no Vulkan, an exception saying so. The browser is checked where
+    /// Vulkan is made, as a browser build knows the answer at build time and its trimmer then drops Vulkan.
     /// </summary>
-    private static PlatformNotSupportedException NoVulkanInBrowser() => new(
-        "A browser has no Vulkan. Make the renderer with RendererSurface.Canvas(), which draws through WebGPU.");
+    private static VulkanContext VulkanContextFor(RendererOptions options) => OperatingSystem.IsBrowser()
+        ? throw new PlatformNotSupportedException(
+            "A browser has no Vulkan. Make the renderer with RendererSurface.Canvas(), which draws through WebGPU.")
+        : VulkanStartup.Context(options);
 
     /// <summary>What only Vulkan has, such as the context, for baking, tracing and FSR, or null on another backend.</summary>
     public VulkanParts? Vulkan { get; }
@@ -123,14 +124,15 @@ internal sealed class SceneStores
     /// <summary>
     /// Frees the GPU layer, the bindless table, the meshes, the frame slots and the shared samplers, but not the
     /// device. The passes go first, so nothing drawn through the layer is left, and the table, the meshes and the frame
-    /// slots before the layer, as their textures and buffers are the layer's.
+    /// slots before the layer, as their textures and buffers are the layer's. Skips what a constructor that failed
+    /// partway didn't make.
     /// </summary>
     public void DisposeStores()
     {
-        Resources.Dispose();
+        Resources?.Dispose();
         Meshes.Dispose();
-        Frames.Dispose();
-        Kit.Dispose();
-        Gpu.Dispose();
+        Frames?.Dispose();
+        Kit?.Dispose();
+        Gpu?.Dispose();
     }
 }

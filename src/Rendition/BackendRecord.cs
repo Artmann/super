@@ -11,16 +11,23 @@ public enum BackendState
 
     /// <summary>Vulkan lost its device while the game played.</summary>
     Failed,
+
+    /// <summary>
+    /// Vulkan failed before, and a run began on Direct3D 12 and hasn't drawn for long enough yet. Left behind, it means
+    /// Direct3D 12 crashed too, so <see cref="GpuBackend.Auto"/> tries Vulkan again rather than staying on a backend
+    /// that doesn't work either.
+    /// </summary>
+    Direct3D12Starting,
 }
 
 /// <summary>
 /// What <see cref="GpuBackend.Auto"/> remembers of Vulkan on this GPU and driver, kept in <see cref="FileName"/> in the
-/// player's user data. While it names the GPU and driver the machine has, <c>auto</c> draws with Direct3D 12. A player
-/// can delete it.
+/// player's user data. While it names the GPU and driver the machine has, <c>auto</c> draws with Direct3D 12, until
+/// Direct3D 12 crashes there too (<see cref="BackendState.Direct3D12Starting"/>). A player can delete it.
 /// </summary>
 /// <param name="GpuName">The GPU's name, as Windows gives it.</param>
 /// <param name="DriverVersion">The GPU driver's version, as Windows gives it, such as <c>32.0.15.6094</c>.</param>
-/// <param name="State">Whether a run is starting on Vulkan, or Vulkan failed.</param>
+/// <param name="State">Whether a run is starting on Vulkan, Vulkan failed, or a run is starting on Direct3D 12 after that.</param>
 /// <param name="Reason">Why Vulkan counts as failed, as a phrase that fits in brackets in a sentence.</param>
 public sealed partial record BackendRecord(string GpuName, string DriverVersion, BackendState State, string Reason)
 {

@@ -82,6 +82,7 @@ Values the file doesn't have keep the class's defaults, and values the class no 
 On Windows, the engine keeps one file of its own in the same folder: `gpu-backend.json`.
 It names the GPU and its driver version, and says whether a run is starting on Vulkan or Vulkan failed, and why.
 While it's there for the machine's GPU and driver, the [`auto` backend](rendering.md#choosing-the-gpu-backend) draws with Direct3D 12.
+While Direct3D 12 starts, the file says so too, so when Direct3D 12 crashes as well the next start tries Vulkan again.
 It's safe to delete, and then the next start tries Vulkan first again.
 A file that isn't a record is ignored, with a line to the error output saying so.
 

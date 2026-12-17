@@ -77,8 +77,8 @@ internal static class GroupRules
         ? bind.View
         : throw new ArgumentException($"'{bind.Name}' in '{maker}' is an image; bind it with Bind.Image or Bind.StorageImage.");
 
-    // What the entry lacks for the binding, or null when it has all of it. A missing entry has no name.
-    private static string? Lack(GroupEntry entry, ShaderBinding binding)
+    /// <summary>What the entry lacks for the binding, or null when it has all of it. A missing entry has no name.</summary>
+    internal static string? Lack(GroupEntry entry, ShaderBinding binding)
     {
         if (entry.Name is null)
         {
@@ -90,8 +90,14 @@ internal static class GroupRules
             return $"holds as {entry.Kind}, not {binding.Kind}";
         }
 
-        // An entry of 0 is an array without a size, as Direct3D 12's material table lends, which holds any number. A
-        // shader that never reads the array still declares it, sized 1.
-        return entry.Count != 0 && entry.Count < binding.Count ? $"holds {entry.Count} of, not {binding.Count}" : null;
+        // An entry of 0 is an array without a size, as Direct3D 12's material table lends. It fills a shader's array
+        // without a size, or one sized 1, which a shader that never reads the array declares; a sized array of more
+        // would read past the slots the table hands out.
+        if (entry.Count == 0)
+        {
+            return binding.Count > 1 ? $"holds as an array without a size, not {binding.Count}" : null;
+        }
+
+        return entry.Count < binding.Count ? $"holds {entry.Count} of, not {binding.Count}" : null;
     }
 }

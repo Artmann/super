@@ -81,6 +81,8 @@ No frame of a screenshot run waits for the display, so this goes as fast as the 
 A screenshot or a recording runs under the GPU backend's validation and prints how many messages it gave.
 On Vulkan that's the validation layer, and on Direct3D 12 (`--gpu d3d12`) it's the debug layer, which comes with Windows' Graphics Tools, an optional feature in Windows' settings.
 Without that feature a validated Direct3D 12 shot stops with `Direct3D 12's debug layer was asked for but isn't installed. Add Graphics Tools in Windows' optional features.`
+On Windows 10 the debug layer still runs, but Direct3D 12 can't hand its messages to the engine there, so the count stays at 0; check Direct3D 12 changes on Windows 11.
+Without the Vulkan SDK's validation layer, a validated Vulkan shot stops too, rather than quietly validating Direct3D 12 instead.
 Check that count before showing a change.
 When only the picture matters, `--no-validate` leaves validation out, which about halves the time, and the line says `not validated` instead.
 

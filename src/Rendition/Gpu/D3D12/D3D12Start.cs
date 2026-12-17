@@ -28,6 +28,7 @@ internal static unsafe class D3D12Start
     public static GpuStart Make(RendererOptions options, nint hwnd)
     {
         CheckWindow(hwnd);
+        D3D12Shaders.CheckBuilt(D3D12Shaders.GameFolder);
 
         // The device owns the Direct3D 12 API once it's made; until then a failure lets the API go here.
         var d3d12 = D3D12Api.GetApi();

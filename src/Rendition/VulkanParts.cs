@@ -41,6 +41,16 @@ internal sealed class VulkanParts(VulkanGpu gpu)
     public GpuSurface CreateSurface(int framesInFlight, (int Width, int Height, bool Vsync) window) =>
         new VulkanSurface(Context, gpu, framesInFlight, window);
 
+    /// <summary>The device as a <see cref="GpuStart"/>, as another backend hands it to <see cref="SceneStores"/>.</summary>
+    public GpuStart AsStart()
+    {
+        Context.Api.GetPhysicalDeviceProperties(Context.PhysicalDevice, out var properties);
+        return new GpuStart(gpu, CreateSurface, (int)Math.Min(properties.Limits.MaxImageDimension2D, int.MaxValue))
+        {
+            CreateMaterialTable = () => new BindlessSet(gpu),
+        };
+    }
+
     /// <inheritdoc cref="RendererAssets.ReloadShaders"/>
     public int ReloadShaders(IReadOnlySet<string> names)
     {

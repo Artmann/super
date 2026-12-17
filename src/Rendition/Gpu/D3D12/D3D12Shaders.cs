@@ -50,6 +50,39 @@ internal sealed class D3D12Shaders(string folder)
     public D3D12Shader this[ShaderId id] => _shaders[id.Value];
 
     /// <summary>
+    /// Throws <see cref="GpuStartException"/> naming the first desktop shader in <paramref name="folder"/> without the
+    /// <c>.dxil</c> the build writes beside it, so a game built without the Direct3D 12 pass refuses to start on it before
+    /// a device is made, and <see cref="GpuBackend.Auto"/> stays on Vulkan, rather than failing once a pass asks for it.
+    /// The shaders only Vulkan runs are left out.
+    /// </summary>
+    public static void CheckBuilt(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            throw new GpuStartException($"The shaders folder {folder} is missing; rebuild the game.");
+        }
+
+        foreach (string path in Directory.EnumerateFiles(folder, "*.spv").Order(StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (name.EndsWith(".layout", StringComparison.Ordinal) || VulkanOnly(name))
+            {
+                continue;
+            }
+
+            if (!File.Exists(Path.Combine(folder, name + ".dxil")))
+            {
+                throw new GpuStartException($"{name}.dxil is missing; rebuild the game with the Vulkan SDK's dxc.");
+            }
+        }
+    }
+
+    // The VulkanOnlyShader list in Rendition.csproj: the bakers, the ray-traced probes and the multiview probe capture.
+    private static bool VulkanOnly(string name) =>
+        name.StartsWith("bake_", StringComparison.Ordinal)
+        || name is "probe_trace.comp" or "trace_debug.comp" or "probe_capture.vert";
+
+    /// <summary>
     /// The shader <paramref name="name"/>, such as <c>tonemap.frag</c>. A missing <c>.dxil</c> throws
     /// <see cref="GpuStartException"/>, as the game was built without the Direct3D 12 pass.
     /// </summary>

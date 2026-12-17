@@ -164,14 +164,14 @@ internal sealed unsafe class OsWindow : IDisposable
     public void PollEvents() => GlfwApi.PollEvents();
 
     /// <summary>
-    /// Starts GLFW, on the Vulkan the renderer uses when Vulkan is the first of <paramref name="backends"/>, and sets the
-    /// hints every window shares: no client API, and hidden, so a shown one appears already in its place rather than
-    /// jumping there. A window with no client API needs no Vulkan, so when Vulkan fails to start and the renderer falls
-    /// back, the same window serves the next backend, which finds it by its handle.
+    /// Starts GLFW, on the Vulkan the renderer uses when Vulkan is any of <paramref name="backends"/>, even after
+    /// Direct3D 12, and sets the hints every window shares: no client API, and hidden, so a shown one appears already in
+    /// its place rather than jumping there. A window with no client API needs no Vulkan, so when a backend fails to start
+    /// and the renderer falls back, the same window serves the next backend, which finds it by its handle.
     /// </summary>
     private static void StartGlfw(Glfw glfw, bool hidden, IReadOnlyList<GpuBackend> backends)
     {
-        bool useVulkan = backends[0] == GpuBackend.Vulkan;
+        bool useVulkan = backends.Contains(GpuBackend.Vulkan);
         if (useVulkan)
         {
             glfw.Context.TryGetProcAddress("glfwInitVulkanLoader", out nint initVulkanLoader);
@@ -183,7 +183,7 @@ internal sealed unsafe class OsWindow : IDisposable
             throw new InvalidOperationException("Could not initialize GLFW.");
         }
 
-        // With a backend after Vulkan, the renderer says why Vulkan couldn't start and moves on, so only a window that
+        // With another backend in the order, the renderer says why Vulkan couldn't start and moves on, so only a window that
         // has nothing else refuses here.
         if (useVulkan && backends.Count == 1 && !glfw.VulkanSupported())
         {
