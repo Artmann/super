@@ -80,6 +80,27 @@ internal static class CommandRun
         list.RedirectStandardOutput = true;
         using var process = Process.Start(list)!;
         var output = process.StandardOutput.ReadToEndAsync();
-        return output.Wait(TimeSpan.FromSeconds(30)) ? output.Result : "(listing the processes took too long)";
+        if (output.Wait(TimeSpan.FromSeconds(30)))
+        {
+            return output.Result;
+        }
+
+        // A machine busy enough to hang a build can be too busy to start PowerShell. The names alone need no program.
+        process.Kill(entireProcessTree: true);
+        return "(The command lines took too long to list, so these are only the names.)\n" + Names();
+    }
+
+    private static string Names()
+    {
+        var names = new StringBuilder();
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                names.AppendLine($"{process.Id} {process.ProcessName}");
+            }
+        }
+
+        return names.ToString();
     }
 }
