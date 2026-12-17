@@ -129,8 +129,6 @@ public sealed class CookSkipTests : IDisposable
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = game,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
         };
 
         foreach (var argument in arguments)
@@ -145,12 +143,7 @@ public sealed class CookSkipTests : IDisposable
         start.Environment.Remove("SUPER_COOK_TIMINGS");
         start.Environment.Remove("SUPER_COOK_VERBOSE");
 
-        using var process = Process.Start(start)!;
-        var errors = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-
-        return (process.ExitCode, output + errors.Result);
+        return CommandRun.Run(start, CommandRun.DefaultLimit);
     }
 
     private string Game(params string[] parts)

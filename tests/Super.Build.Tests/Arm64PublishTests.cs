@@ -63,7 +63,7 @@ public sealed class Arm64Skylark : IDisposable
         }
 
         var project = Path.Combine(ProjectGraphTests.RepositoryRoot(), "examples", "Skylark", "Skylark.csproj");
-        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo");
+        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo", "-v:n");
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"Publishing Skylark for win-arm64 failed:{Environment.NewLine}{printed}");
