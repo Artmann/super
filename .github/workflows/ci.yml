@@ -273,25 +273,25 @@ jobs:
         shell: pwsh
         env:
           SUPER_TEST_WARP: 1
-          DOTNET_DbgEnableMiniDump: 1
-          DOTNET_DbgMiniDumpType: 1
-          DOTNET_DbgMiniDumpName: ${{ github.workspace }}\TestResults\host-%p.dmp
+          _NT_SYMBOL_PATH: srv*${{ runner.temp }}\symbols*https://msdl.microsoft.com/download/symbols
         run: |
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001, 1026 } -MaxEvents 6 -ErrorAction SilentlyContinue |
-            ForEach-Object { "---- $($_.TimeCreated) $($_.ProviderName) $($_.Id)"; $_.Message }
-          $tests = @(
-            'FullyQualifiedName~Two_writes_into_a_buffer_land_in_order&DisplayName~Direct3D12',
-            'FullyQualifiedName~A_render_pass_that_clears_fills_its_target&DisplayName~Direct3D12',
-            'FullyQualifiedName~Every_engine_shader_makes_a_pipeline_on_direct3d12',
-            'FullyQualifiedName~A_repeating_texture_tiles_past_its_edges&DisplayName~Direct3D12')
-          $i = 0
-          foreach ($filter in $tests) {
-            $i++
-            Write-Output "==== $filter"
-            dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter $filter --diag "TestResults/diag-$i/log.txt" --logger "console;verbosity=normal" 2>&1 |
-              Select-String -Pattern 'Passed |Failed |crash|Error Message' | ForEach-Object { $_.Line }
-            Get-ChildItem "TestResults/diag-$i" -File | Select-String -Pattern 'exit code|ExitCode|exited|0xC0|0x80000003|Unhandled' |
-              Select-Object -Last 8 | ForEach-Object { $_.Line }
+          $dumps = "$env:GITHUB_WORKSPACE\TestResults\dumps"
+          New-Item -ItemType Directory -Force $dumps | Out-Null
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Force $key | Out-Null
+          Set-ItemProperty $key -Name DumpFolder -Value $dumps
+          Set-ItemProperty $key -Name DumpType -Value 2 -Type DWord
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name Disabled -Value 0 -Type DWord
+          dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter 'FullyQualifiedName~A_render_pass_that_clears_fills_its_target&DisplayName~Direct3D12' 2>&1 |
+            Select-String -Pattern 'Passed |Failed |crash' | ForEach-Object { $_.Line }
+          Start-Sleep -Seconds 5
+          Get-ChildItem $dumps | ForEach-Object { "dump: $($_.Name) $($_.Length)" }
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue |
+            Sort-Object { $_.FullName -notmatch 'arm64' } | Select-Object -First 1
+          "cdb: $($cdb.FullName)"
+          $dump = Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1
+          if ($cdb -and $dump) {
+            & $cdb.FullName -z $dump.FullName -c '.ecxr; kn 40; r; q' 2>&1 | Select-Object -Last 90
           }
 
       - uses: actions/upload-artifact@v4
