@@ -213,7 +213,7 @@ Frames need nothing of their own: the queue keeps a fence value for each slot, a
 
 `src/Shaders.targets` builds every desktop shader a second time for Direct3D 12, on Windows or wherever `SuperD3D12Shaders` is true.
 Each shader is compiled by glslc with `SUPER_D3D12` defined, many to a run, turned into HLSL by `spirv-cross --hlsl --shader-model 60`, and compiled by `dxc` for shader model 6.0 into `name.ext.dxil` beside `name.ext.spv`.
-The pass runs the shaders in parallel, rebuilds only when a shader or an include changes, and covers a game's own shaders and the surface builds too.
+The pass runs the shaders in parallel, rebuilds [only the shaders that changed](#which-shaders-are-built-again), and covers a game's own shaders and the surface builds too.
 The work files, the SPIR-V and HLSL, stay in `obj/shaders/d3d12`.
 A missing tool stops the build with `Building Direct3D 12 shaders needs dxc from the Vulkan SDK; install it or set SuperD3D12Shaders=false.`
 The NuGet package carries the `.dxil`, and the release packs with `SuperRequireD3D12Shaders`, which fails a package without them.
@@ -896,6 +896,22 @@ the capture with that frame slot. When a later frame waits on that slot's fence,
 capture ready. `Renderer.Capture` is the same request, then `WaitIdle` and `Collect`. If the
 window changed size during that frame, so nothing was drawn, it throws.
 
+### Which shaders are built again
+
+Every pass in `src/Shaders.targets` starts with the `FindStaleShaders` task, which picks the shaders to build.
+A shader's key is a hash of its text, the text of every include it reaches, the pass's tools and flags, and `Shaders.targets` itself.
+Each pass keeps the keys of what it built in `obj/shaders`, such as `desktop.keys`, `web.keys` and `d3d12.keys`, and builds the shaders whose key changed or whose output is missing.
+So a changed `probes.glsl` builds the few shaders that use it, a changed `common.glsl` builds about half of them, and a file that git wrote again with the same text builds none.
+The task follows every `#include` without reading the `#if` around it, so a shader can be built when it didn't need to be, but never the other way round.
+When a shader fails, its key is gone, so every build reports it until it's fixed.
+A build at normal verbosity says how much it did, such as `desktop.keys: building 8 of 102 shaders.`
+
+A shader with the same key but a newer source still gets a new date on its output.
+[Live reload](hot-reload.md) writes compiled shaders straight into the program's folder, and after an undone edit the build has to copy its own over them, which it only does when they're newer.
+
+The keys don't cover the tools' own versions, only where they are.
+Delete `obj/shaders` after updating naga, or the Vulkan SDK in place.
+
 ### Shaders for the web
 
 The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
@@ -917,6 +933,7 @@ Starting a program costs time of its own, and far more on a PC where an antiviru
 glslc takes many files at once, so each pass runs it once per core with a share of the shaders, and the other tools run once per shader without a shell around them.
 The surface builds of a shader have defines and output names of their own, so they still run glslc once each.
 The web pass runs spirv-opt for every shader, then `MoveSplitSamplers` and the numbering, which need every split shader written, and then naga.
+In each pass, only [the shaders that changed](#which-shaders-are-built-again) go through these steps.
 
 The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
 `hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan

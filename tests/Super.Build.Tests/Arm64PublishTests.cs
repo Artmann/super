@@ -11,7 +11,7 @@ namespace Super.Build.Tests;
 [Trait("Speed", "Slow")]
 public sealed class Arm64PublishTests(Arm64Skylark skylark)
 {
-    [WindowsPublishFact]
+    [WindowsFact]
     public void A_win_arm64_publish_has_only_arm64_natives()
     {
         var natives = skylark.Images.Where(image => !image.Managed).ToList();
@@ -20,7 +20,7 @@ public sealed class Arm64PublishTests(Arm64Skylark skylark)
         Assert.True(wrong.Count == 0, $"Not ARM64:{Environment.NewLine}{string.Join(Environment.NewLine, wrong)}");
     }
 
-    [WindowsPublishFact]
+    [WindowsFact]
     public void A_win_arm64_publish_has_the_natives_the_game_needs()
     {
         var natives = skylark.Images.Where(image => !image.Managed).Select(image => image.Path).ToList();
@@ -31,14 +31,14 @@ public sealed class Arm64PublishTests(Arm64Skylark skylark)
         Assert.Contains("joltc.dll", natives);
     }
 
-    [WindowsPublishFact]
+    [WindowsFact]
     public void A_win_arm64_publish_leaves_out_the_x64_upscaler()
     {
         Assert.True(File.Exists(Path.Combine(skylark.Folder, "Skylark.dll")));
         Assert.False(File.Exists(Path.Combine(skylark.Folder, "amd_fidelityfx_vk.dll")), "The x64 FidelityFX library was published for ARM.");
     }
 
-    [WindowsPublishFact]
+    [WindowsFact]
     public void A_win_arm64_publish_compiles_the_engine_ahead_of_time_for_arm64()
     {
         var engine = skylark.Images.Single(image => image.Path == "Super.dll");
@@ -110,14 +110,14 @@ public sealed class PublishExamplesCollection : ICollectionFixture<Arm64Skylark>
     public const string Name = "Publishing the examples";
 }
 
-/// <summary>A fact that runs only on Windows, where the engine's build makes the Direct3D 12 shaders a Windows game ships.</summary>
-internal sealed class WindowsPublishFactAttribute : FactAttribute
+/// <summary>A fact that runs only on Windows, where builds make the Direct3D 12 shaders.</summary>
+internal sealed class WindowsFactAttribute : FactAttribute
 {
-    public WindowsPublishFactAttribute()
+    public WindowsFactAttribute()
     {
         if (!OperatingSystem.IsWindows())
         {
-            Skip = "Publishing for Windows is checked on Windows.";
+            Skip = "Checked on Windows, where builds make the Direct3D 12 shaders.";
         }
     }
 }
