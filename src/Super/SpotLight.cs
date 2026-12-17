@@ -18,6 +18,15 @@ public readonly record struct SpotLight(Vector3 Position, Vector3 Direction, Vec
     /// <summary>The angle from the direction, in radians, where it has faded to nothing. More than 0 and under π/2.</summary>
     public required float OuterAngle { get; init; }
 
+    /// <summary>
+    /// The picture it shines through, such as the gaps in a roof: it spans the outer angle. Null, as unless set, shines
+    /// the whole cone. Bakes leave it out. See "Light cookies" in docs/rendering.md.
+    /// </summary>
+    public LightCookie? Cookie { get; init; }
+
+    /// <summary>How far the <see cref="Cookie"/> is turned around the direction, in radians.</summary>
+    public float CookieRoll { get; init; }
+
     /// <inheritdoc cref="PointLight.Shadows"/>
     public bool Shadows { get; init; } = true;
 
@@ -46,6 +55,8 @@ public readonly record struct SpotLight(Vector3 Position, Vector3 Direction, Vec
         light.Direction = Vector3.Normalize(Direction);
         light.InnerAngle = InnerAngle;
         light.OuterAngle = OuterAngle;
+        light.Cookie = Cookie;
+        light.CookieRoll = CookieRoll;
         return light;
     }
 }

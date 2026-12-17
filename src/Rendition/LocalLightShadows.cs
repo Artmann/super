@@ -15,6 +15,11 @@ internal sealed unsafe class LocalLightShadows
     private readonly FrameSwitches _switches;
     private readonly LocalLights _lights = new();
     private readonly ComputePass _clusters;
+    // What each frame's light buffer holds in its cookie slots, so a cookie is only copied when it changes.
+    private readonly Dictionary<BufferId, LightCookie?[]> _cookies = [];
+
+    /// <summary>Bytes of the cookies at the front of a frame's light buffer, before the lights.</summary>
+    public const int CookieBytes = LightCookie.MaxPerFrame * LightCookie.Side * LightCookie.Side;
 
     public LocalLightShadows(
         GpuDevice device, GroupLayoutId frameSetLayout, ShadowPass pass, FrameSwitches switches,
@@ -53,18 +58,37 @@ internal sealed unsafe class LocalLightShadows
         _lights.Prepare(
             _switches.DrawnLocalLights(view),
             (view.View, view.Projection, (int)scene.Height),
-            frame.Lights.Items<GpuLocalLight>(0, LocalLight.MaxPerFrame),
+            frame.Lights.Items<GpuLocalLight>(CookieBytes, LocalLight.MaxPerFrame),
             frame.ShadowTiles.Items<GpuShadowTile>(0, LocalLights.MaxTiles),
             shadows: !_switches.Off.HasFlag(RenderEffects.LightShadows),
             maskChannels: sorting.MaskChannels,
             cover: probes.Count > 0 ? (probes.NearDepth, probes.FarDepth) : null);
         // The lights the view sees, then the ones only the probes see.
-        frame.Lights.Mark(0, (long)_lights.ProbeLightCount * sizeof(GpuLocalLight));
+        frame.Lights.Mark(CookieBytes, (long)_lights.ProbeLightCount * sizeof(GpuLocalLight));
+        WriteCookies(frame.Lights);
         frame.ShadowTiles.Mark(0, (long)_lights.TileCount * sizeof(GpuShadowTile));
         ClustersNeeded = _lights.LightCount > 0 || probes.Count > 0;
         uniforms->CountBlock.LocalLightCount = _lights.LightCount;
         uniforms->ClusterBlock.Clusters = new Vector4(_lights.NearDepth, _lights.FarDepth, _lights.Parallel ? 1f : 0f, 0f);
         uniforms->ClusterBlock.Screen = new Vector4(scene.Width, scene.Height, 1f / scene.Width, 1f / scene.Height);
+    }
+
+    private void WriteCookies(in CpuBuffer buffer)
+    {
+        if (!_cookies.TryGetValue(buffer.Id, out var held))
+        {
+            held = _cookies[buffer.Id] = new LightCookie?[LightCookie.MaxPerFrame];
+        }
+
+        for (int slot = 0; slot < _lights.Cookies.Count; slot++)
+        {
+            var cookie = _lights.Cookies[slot];
+            if (held[slot] != cookie)
+            {
+                buffer.Write((long)slot * cookie.Texels.Length, cookie.Texels);
+                held[slot] = cookie;
+            }
+        }
     }
 
     /// <summary>
