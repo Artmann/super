@@ -11,6 +11,8 @@
     <GlslcFlags>--target-env=vulkan1.3 -O -Werror</GlslcFlags>
     <GlslcLayoutFlags>--target-env=vulkan1.3 -Werror</GlslcLayoutFlags>
     <ShaderOutputDir>$(MSBuildProjectDirectory)\obj\shaders\</ShaderOutputDir>
+    <!-- glslc names its output after the shader, so the layouts are built here and moved to their own names. -->
+    <ShaderLayoutDir>$(ShaderOutputDir)layouts\</ShaderLayoutDir>
     <ShaderIncludeDir>$(MSBuildThisFileDirectory)Rendition\Shaders</ShaderIncludeDir>
     <!-- Where this project's shaders come from and how they compile, for live shader reload (ShaderWatch). -->
     <ShaderSourcesFile>$(ShaderOutputDir)$(MSBuildProjectName).sources</ShaderSourcesFile>
@@ -19,10 +21,10 @@
   <!--
     The web pass: the same shaders built for the browser, as WGSL. glslc builds them for Vulkan 1.1 with SUPER_WEB
     defined, and spirv-opt splits the combined image samplers WGSL has no room for. The split renames them (hdrTexture
-    becomes hdrTexture_image and hdrTexture_sampler) and numbers the bindings again. Then spirv-opt optimizes it, which
-    keeps the numbers and the names, and its output is both the web layout, web\*.layout.spv, and what naga turns into
-    WGSL. The layout has to come from after the optimizing: the split can give a binding the code never reads the same
-    number as one it does, and only the optimizing drops it.
+    becomes hdrTexture_image and hdrTexture_sampler), and the same run optimizes it, which keeps the names. Then the
+    bindings are numbered, the same way in every shader, and the result is both the web layout, web\*.layout.spv, and
+    what naga turns into WGSL. The layout has to come from after the optimizing: the split can give a binding the code
+    never reads the same number as one it does, and only the optimizing drops it.
     It runs where naga is installed (cargo install naga-cli), or with SuperWebShaders=true, and a shader that stops
     converting fails the build. Shaders that never run in a browser are listed as DesktopOnlyShader.
     WebShaderUnoptimized lists the ones naga only takes unoptimized.
@@ -122,10 +124,7 @@
           Inputs="@(Shader);@(ShaderDependency)"
           Outputs="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).spv')">
     <MakeDir Directories="$(ShaderOutputDir)" />
-    <ItemGroup>
-      <_ShaderCommand Include="@(Shader)" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename)%(Extension).spv&quot;" />
-    </ItemGroup>
-    <RunShaderCommands Commands="@(_ShaderCommand)" />
+    <RunShaderCommands FilesCommand="&quot;$(Glslc)&quot; -c $(GlslcFlags) -I &quot;$(ShaderIncludeDir)&quot;" Files="@(Shader)" Folder="$(ShaderOutputDir)" />
   </Target>
 
   <Target Name="CompileSurfaceVertexShaders"
@@ -157,72 +156,106 @@
           BeforeTargets="AssignTargetPaths"
           Inputs="@(Shader);@(ShaderDependency)"
           Outputs="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).layout.spv')">
-    <MakeDir Directories="$(ShaderOutputDir)" />
-    <ItemGroup>
-      <_ShaderLayoutCommand Include="@(Shader)" Command="&quot;$(Glslc)&quot; $(GlslcLayoutFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename)%(Extension).layout.spv&quot;" />
-    </ItemGroup>
-    <RunShaderCommands Commands="@(_ShaderLayoutCommand)" />
+    <MakeDir Directories="$(ShaderLayoutDir)" />
+    <RunShaderCommands FilesCommand="&quot;$(Glslc)&quot; -c $(GlslcLayoutFlags) -I &quot;$(ShaderIncludeDir)&quot;" Files="@(Shader)" Folder="$(ShaderLayoutDir)" />
+    <Move SourceFiles="@(Shader->'$(ShaderLayoutDir)%(Filename)%(Extension).spv')" DestinationFiles="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
   </Target>
 
   <!--
-    Runs each item's Command at once, as many side by side as the machine has cores; one at a time, as Exec runs
-    them, the shaders took about a minute to build. A command that fails fails the build, and what each one wrote is
-    logged together, after it ends, so the lines of two shaders don't mix. Environment holds NAME=value pairs, split
-    by semicolons, to run the commands with.
+    Runs shader tools, as many side by side as the machine has cores; one at a time, as Exec runs them, the shaders took
+    about a minute to build. Starting a program costs time of its own, and far more on a PC where an
+    antivirus or a game's anti-cheat looks at each one, so there are two ways to start few:
+
+    Files are shared out over one run of FilesCommand per core, each with its share of them at the end and Folder as
+    its working folder, where glslc -c writes name.ext.spv for each.
+
+    Commands are run one for each item, its Command, without a shell. A Command can be several, one after another while
+    they succeed, with && between them.
+
+    A command that fails fails the build, and what each one wrote is logged together, after it ends, so the lines of two
+    shaders don't mix. Environment holds NAME=value pairs, split by semicolons, to run the commands with.
   -->
   <UsingTask TaskName="RunShaderCommands"
              TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
-      <Commands ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Commands ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <FilesCommand ParameterType="System.String" />
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Folder ParameterType="System.String" />
       <Environment ParameterType="System.String" />
     </ParameterGroup>
     <Task>
       <Code Type="Fragment" Language="cs"><![CDATA[
-        var windows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
-        var codes = new int[Commands.Length];
-        var outputs = new string[Commands.Length];
-        var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = System.Environment.ProcessorCount };
-        System.Threading.Tasks.Parallel.For(0, Commands.Length, options, i =>
+        var names = new System.Collections.Generic.List<string>();
+        var commands = new System.Collections.Generic.List<string>();
+        foreach (var item in Commands ?? new Microsoft.Build.Framework.ITaskItem[0])
         {
-            var command = Commands[i].GetMetadata("Command");
-            // Elsewhere sh runs the command from a file, as Exec does, so it needs no quoting of its own.
-            string script = null;
-            if (!windows)
-            {
-                script = System.IO.Path.GetTempFileName();
-                System.IO.File.WriteAllText(script, command + "\n");
-            }
-            var start = windows
-                ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /s /c \"" + command + "\"")
-                : new System.Diagnostics.ProcessStartInfo("/bin/sh", "\"" + script + "\"");
-            start.UseShellExecute = false;
-            start.CreateNoWindow = true;
-            start.RedirectStandardOutput = true;
-            start.RedirectStandardError = true;
-            foreach (var pair in (Environment ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
-            {
-                var equals = pair.IndexOf('=');
-                start.Environment[pair.Substring(0, equals)] = pair.Substring(equals + 1);
-            }
+            names.Add(item.ItemSpec);
+            commands.Add(item.GetMetadata("Command"));
+        }
 
-            using (var process = System.Diagnostics.Process.Start(start))
+        // Dealt out like cards, so neighbours by name, which are often alike in size, land in different runs.
+        var files = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(Files ?? new Microsoft.Build.Framework.ITaskItem[0], file => file.GetMetadata("FullPath")));
+        int runs = System.Math.Min(files.Length, System.Environment.ProcessorCount);
+        for (int run = 0; run < runs; run++)
+        {
+            var share = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(files, (file, index) => index % runs == run));
+            names.Add(string.Join(", ", System.Linq.Enumerable.Select(share, System.IO.Path.GetFileName)));
+            commands.Add(FilesCommand + " \"" + string.Join("\" \"", share) + "\"");
+        }
+
+        var codes = new int[commands.Count];
+        var outputs = new string[commands.Count];
+        var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = System.Environment.ProcessorCount };
+        System.Threading.Tasks.Parallel.For(0, commands.Count, options, i =>
+        {
+            outputs[i] = "";
+            foreach (var step in commands[i].Split(new[] { " && " }, System.StringSplitOptions.None))
             {
-                var error = process.StandardError.ReadToEndAsync();
-                var output = process.StandardOutput.ReadToEnd();
-                process.WaitForExit();
-                outputs[i] = output + error.Result;
-                codes[i] = process.ExitCode;
-            }
-            if (script != null)
-            {
-                System.IO.File.Delete(script);
+                // The program comes first, in quotes.
+                var end = step.IndexOf('"', 1);
+                var start = new System.Diagnostics.ProcessStartInfo(step.Substring(1, end - 1), step.Substring(end + 1))
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = Folder ?? "",
+                };
+                foreach (var pair in (Environment ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var equals = pair.IndexOf('=');
+                    start.Environment[pair.Substring(0, equals)] = pair.Substring(equals + 1);
+                }
+
+                try
+                {
+                    using (var process = System.Diagnostics.Process.Start(start))
+                    {
+                        var error = process.StandardError.ReadToEndAsync();
+                        var output = process.StandardOutput.ReadToEnd();
+                        process.WaitForExit();
+                        outputs[i] += output + error.Result;
+                        codes[i] = process.ExitCode;
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception e)
+                {
+                    outputs[i] += "Could not run " + start.FileName + ": " + e.Message;
+                    codes[i] = -1;
+                }
+
+                if (codes[i] != 0)
+                {
+                    break;
+                }
             }
         });
 
         // glslc reports file:line: error: text, which MSBuild doesn't read as an error, so it is turned into one.
         var located = new System.Text.RegularExpressions.Regex(@"^(.+?):(\d+): (error|warning): (.*)$");
-        for (int i = 0; i < Commands.Length; i++)
+        for (int i = 0; i < commands.Count; i++)
         {
             bool explained = false;
             foreach (var line in outputs[i].Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries))
@@ -245,7 +278,7 @@
             // Without a located error, such as when naga refuses one, what the command wrote goes in the error itself.
             if (codes[i] != 0)
             {
-                Log.LogError("Building the shader {0} failed with exit code {1}: {2}{3}", Commands[i].ItemSpec, codes[i], Commands[i].GetMetadata("Command"), explained ? "" : "\n" + outputs[i].Trim());
+                Log.LogError("Building the shader {0} failed with exit code {1}: {2}{3}", names[i], codes[i], commands[i], explained ? "" : "\n" + outputs[i].Trim());
             }
         }
         // The task factory ends the fragment with return true, which would let the next step run on a failed shader.
@@ -282,12 +315,13 @@
           Outputs="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).wgsl')">
     <MakeDir Directories="$(WebShaderOutputDir)" />
     <ItemGroup>
-      <_WebShaderSplitCommand Include="@(WebShader)" Command="&quot;$(Glslc)&quot; $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; &amp;&amp; &quot;$(SpirvOpt)&quot; --split-combined-image-sampler &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot;" />
-      <_WebShaderConvertCommand Include="@(WebShader)" Command="&quot;$(SpirvOpt)&quot; %(WebOptimize) &quot;$(WebShaderOutputDir)%(Filename)%(Extension).split.spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &amp;&amp; &quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).wgsl&quot;" />
+      <_WebShaderSplitCommand Include="@(WebShader)" Command="&quot;$(SpirvOpt)&quot; --split-combined-image-sampler %(WebOptimize) &quot;$(WebShaderOutputDir)%(Filename)%(Extension).spv&quot; -o &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot;" />
+      <_WebShaderConvertCommand Include="@(WebShader)" Command="&quot;$(Naga)&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv&quot; &quot;$(WebShaderOutputDir)%(Filename)%(Extension).wgsl&quot;" />
     </ItemGroup>
+    <RunShaderCommands FilesCommand="&quot;$(Glslc)&quot; -c $(GlslcWebFlags) -I &quot;$(ShaderIncludeDir)&quot;" Files="@(WebShader)" Folder="$(WebShaderOutputDir)" />
     <RunShaderCommands Commands="@(_WebShaderSplitCommand)" />
-    <MoveSplitSamplers Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).split.spv')" />
-    <NumberSplitBindings Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).split.spv')" />
+    <MoveSplitSamplers Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
+    <NumberSplitBindings Files="@(WebShader->'$(WebShaderOutputDir)%(Filename)%(Extension).layout.spv')" />
     <RunShaderCommands Commands="@(_WebShaderConvertCommand)" Environment="RUST_LOG=error" />
   </Target>
 
@@ -531,8 +565,13 @@
     <RequireShaderTools Tools="$(Glslc);$(SpirvCross);$(Dxc)" />
     <MakeDir Directories="$(D3D12ShaderOutputDir)" />
     <ItemGroup>
-      <_D3D12ShaderCommand Include="@(D3D12Shader->'%(FullPath)-%(BuildName)')" Command="&quot;$(Glslc)&quot; $(GlslcD3D12Flags) %(Defines) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; &amp;&amp; &quot;$(SpirvCross)&quot; --hlsl --shader-model 60 %(CrossFlags) &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; --output &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; &amp;&amp; &quot;$(Dxc)&quot; -nologo -no-warnings -T %(Profile) -E main &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; -Fo &quot;$(ShaderOutputDir)%(BuildName).dxil&quot;" />
+      <!-- A surface's other builds have names of their own, so glslc builds those one at a time. -->
+      <D3D12Shader Compile="" />
+      <D3D12Shader Condition="'%(Defines)' != ''" Compile="&quot;$(Glslc)&quot; $(GlslcD3D12Flags) %(Defines) -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; &amp;&amp; " />
+      <_D3D12PlainShader Include="@(D3D12Shader)" Condition="'%(Defines)' == ''" />
+      <_D3D12ShaderCommand Include="@(D3D12Shader->'%(FullPath)-%(BuildName)')" Command="%(Compile)&quot;$(SpirvCross)&quot; --hlsl --shader-model 60 %(CrossFlags) &quot;$(D3D12ShaderOutputDir)%(BuildName).spv&quot; --output &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; &amp;&amp; &quot;$(Dxc)&quot; -nologo -no-warnings -T %(Profile) -E main &quot;$(D3D12ShaderOutputDir)%(BuildName).hlsl&quot; -Fo &quot;$(ShaderOutputDir)%(BuildName).dxil&quot;" />
     </ItemGroup>
+    <RunShaderCommands FilesCommand="&quot;$(Glslc)&quot; -c $(GlslcD3D12Flags) -I &quot;$(ShaderIncludeDir)&quot;" Files="@(_D3D12PlainShader)" Folder="$(D3D12ShaderOutputDir)" />
     <RunShaderCommands Commands="@(_D3D12ShaderCommand)" />
   </Target>
 
