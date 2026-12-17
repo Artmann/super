@@ -47,7 +47,8 @@ public class StatsOverlayTests
                     new("  On the GPU", "900 of 3,500 MB allowed, 4,096 MB in all"),
                     new("Heap", "34.5 MB, 1,792 B a frame"),
                     new("Collections", "12"),
-                    new("1920x1080", "Test GPU, Direct3D 12"),
+                    new("1920x1080", "Test GPU"),
+                    new("Backend", "Direct3D 12"),
                 ],
                 StatsOverlay.Rows(stats, TestGpu));
         }
