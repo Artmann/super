@@ -22,7 +22,7 @@ internal static class StatsOverlay
 
     /// <summary>
     /// The panel's lines for the stats. The renderer's lines appear once it was measured, and the GPU's times once it
-    /// could time its passes, and the last line names the GPU and the library it draws with. Every number is written
+    /// could time its passes, and the last two lines name the GPU and the backend it draws with. Every number is written
     /// the same way in every language.
     /// </summary>
     public static IReadOnlyList<Row> Rows(in FrameStats stats, GpuInfo gpu)
@@ -44,7 +44,8 @@ internal static class StatsOverlay
         rows.Add(new Row("Collections", Format($"{stats.Collections:N0}")));
         if (render.Measured)
         {
-            rows.Add(new Row(Format($"{render.Width}x{render.Height}"), $"{gpu.Name}, {GpuBackends.Title(gpu.Backend)}"));
+            rows.Add(new Row(Format($"{render.Width}x{render.Height}"), gpu.Name));
+            rows.Add(new Row("Backend", GpuBackends.Title(gpu.Backend)));
         }
 
         return rows;
