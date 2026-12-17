@@ -264,7 +264,7 @@ jobs:
         env:
           SuperWebShaders: false
           SUPER_TEST_WARP: 1
-        run: dotnet test tests/Rendition.Gpu.Tests -c Release --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none --blame-crash --blame-crash-dump-type none
+        run: dotnet test tests/Rendition.Gpu.Tests -c Release --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none --blame-crash --blame-crash-dump-type mini
 
       # A crash in WARP's native code ends the test host with a fast fail, which leaves no dump and no stack in the test
       # log. The tests run again under the ARM64 debugger, which prints the faulting thread's stack.
