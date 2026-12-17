@@ -116,10 +116,11 @@ public sealed class Hall(World world, Content content)
         const float Depth = 0.01f;
         float ix = x - band;
         float iz = z - band;
-        Box(new(-ix, low, -iz - Depth), new(ix, low + Strip, -iz), _strip);
-        Box(new(-ix, low, iz), new(ix, low + Strip, iz + Depth), _strip);
-        Box(new(-ix - Depth, low, -iz), new(-ix, low + Strip, iz), _strip);
-        Box(new(ix, low, -iz), new(ix + Depth, low + Strip, iz), _strip);
+        // Each strip stands proud of the step toward the middle, so its face never shares a plane with the step's.
+        Box(new(-ix, low, -iz), new(ix, low + Strip, -iz + Depth), _strip);
+        Box(new(-ix, low, iz - Depth), new(ix, low + Strip, iz), _strip);
+        Box(new(-ix, low, -iz), new(-ix + Depth, low + Strip, iz), _strip);
+        Box(new(ix - Depth, low, -iz), new(ix, low + Strip, iz), _strip);
 
         // Each downlight is a bright disc in a thin metal ring, flush with the ceiling.
         var disc = content.Mesh(Shapes.Cylinder(0.075f, 0.075f, 0.01f, 32, _downlight), isStatic: true);
