@@ -79,6 +79,39 @@ internal readonly ref struct SkeletonSpace
     }
 
     /// <summary>
+    /// Turns a chain so its last joint looks towards <paramref name="target"/> in the skeleton's space. The whole turn
+    /// is worked out from where the last joint is now, held to <paramref name="maxAngle"/> and mixed in by
+    /// <paramref name="weight"/>, then each joint, from the top, takes an even share of what's left.
+    /// </summary>
+    public void Look(GazeJoints look, Vector3 target, float weight, float maxAngle)
+    {
+        var chain = look.Chain;
+        int last = chain[^1];
+        var toTarget = target - Globals[last].Translation;
+        if (toTarget.LengthSquared() < 1e-12f)
+        {
+            return;
+        }
+
+        var facing = Facing(look);
+        var whole = Between(facing, Vector3.Normalize(toTarget));
+        float angle = 2f * MathF.Acos(Math.Clamp(whole.W, -1f, 1f));
+        float share = angle > maxAngle ? maxAngle / angle : 1f;
+        var goal = Vector3.Transform(facing, Quaternion.Slerp(Quaternion.Identity, whole, share * weight));
+
+        // Turning a joint turns the last one with it, so each takes its share of the turn still needed.
+        for (int i = 0; i < chain.Length; i++)
+        {
+            var left = Between(Facing(look), goal);
+            Turn(chain[i], Quaternion.Slerp(Quaternion.Identity, left, 1f / (chain.Length - i)));
+            Refresh(chain[i]);
+        }
+    }
+
+    // The way a look's last joint looks now, in the skeleton's space.
+    private Vector3 Facing(GazeJoints look) => Vector3.Normalize(Vector3.Transform(look.Forward, Turned[look.Chain[^1]]));
+
+    /// <summary>
     /// Where the lower joint goes, and where the end can get to, for a limb whose end reaches for
     /// <paramref name="wrist"/>: as near as the bones' lengths let it, bent to the side it's on now.
     /// Null for a limb with no length, or a goal on the upper joint.

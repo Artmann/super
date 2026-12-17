@@ -355,7 +355,7 @@ A set joint stays until it's set again or `pose.Joints.Clear()` hands every join
 It works on an animator's pose too (`animator.Pose`), so you can adjust a walk clip.
 The skeleton's `Rest`, `Parents` and `Names` give what you need to work out where joints are in the model.
 
-Set joints, turns and reaches aren't blended between ticks, so set them in `Draw` from blended values; the clips under them still are.
+Set joints, turns, looks and reaches aren't blended between ticks, so set them in `Draw` from blended values; the clips under them still are.
 
 ### Turning joints
 
@@ -363,6 +363,28 @@ Set joints, turns and reaches aren't blended between ticks, so set them in `Draw
 A struck body bending back, or a head turned to look, is a turn shared along a few joints.
 Turns go on in order down the skeleton, so turning the waist and the chest each by half bends the back by the whole.
 `Quaternion.Identity` takes the turn away.
+
+### Looking
+
+`pose.Look(gaze, target)` turns a chain of joints so its last joint, such as the head, looks at a point in the model's space.
+Name the chain once as a `Gaze` on the rig, from the top down to the joint that looks, each under the one before:
+
+```csharp
+var gaze = new Gaze(rig, ["b_Neck_04", "b_Head_05"]);
+
+// The butterfly in the fox's own space, at most about 60 degrees from where the clip has the head looking.
+animator.Pose.Look(gaze, butterflyInModel, maxAngle: 1.1f);
+```
+
+The turn is shared evenly along the chain, so here the neck and the head each take half.
+Leave out joints that carry limbs, such as a four-legged animal's chest, or the legs swing with the look.
+`maxAngle`, in radians, is how far the head can turn from where the clip has it looking; past that it stops at the edge.
+The head looks along the way the model faces, +z, as it is in the skeleton's rest pose.
+For a rig whose head isn't facing forward at rest, give its forward axis in the joint's own space, such as `new Gaze(rig, ["head"], forward: Vector3.UnitX)`.
+`weight` mixes from the clip at 0 to the whole turn at 1.
+Looks go on after turns and before reaches, so a hand still reaches its goal from a turned chest.
+A look on the same chain replaces the last, and weight 0 takes it away.
+The Fox example's head follows a butterfly this way.
 
 ### Reaching
 
@@ -380,11 +402,11 @@ animator.Pose.Reach(arm, goalInModel, weight, point: new Vector3(80f, 0f, 0f));
 The hand keeps the turn the clip gives it, and the elbow stays bent the way the clip bends it.
 A goal out of reach straightens the limb towards it.
 `weight` mixes from the clip at 0 to the goal at 1; ease it in and out around a moment read from `animator.Moves.TimeOf(action)` to land a swing on its mark.
-A reach on the same limb replaces the last, weight 0 takes it away, and `Joints.Clear()` takes away turns and reaches too.
+A reach on the same limb replaces the last, weight 0 takes it away, and `Joints.Clear()` takes away turns, looks and reaches too.
 
 ## Ragdolls
 
-A [ragdoll](physics.md#ragdolls) from `Super.Physics` drives the joints it simulates over everything else: the clips, set joints, turns and reaches.
+A [ragdoll](physics.md#ragdolls) from `Super.Physics` drives the joints it simulates over everything else: the clips, set joints, turns, looks and reaches.
 The animator keeps playing underneath, so a ragdoll with some `Strength` pulls towards the clip, and one switched off blends back into whatever the animator plays by then, such as a get-up.
 `animator.Joint(name)` gives where a joint is as of the last tick, ragdoll and all.
 
@@ -451,6 +473,9 @@ The Fox example carries a stick in its mouth this way.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
 - Clips can be marked as turning for root motion only in code, not in the import settings.
 - A separate model follows a bone only as an entity with a bone `Parent`. Drawn with `view.Model`, place it yourself at `animator.Joint(name)` times the character's transform.
+- A look shares its turn evenly along the chain. It can't give one joint more than another, or limit a joint on its own.
+- A look's largest turn is one angle all round, so it can't let a head turn further sideways than up and down.
+- A look doesn't ease towards its target. Move the target smoothly, or the head snaps to it.
 - Sockets can be set only in the sidecar, not from code.
 - A socket leaves out all of its joint's scale, so a joint that a clip squashes or stretches doesn't squash what's attached.
 - Blends keep their clips in step by phase, not by markers such as a left foot down.
