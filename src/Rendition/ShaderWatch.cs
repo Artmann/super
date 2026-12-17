@@ -143,11 +143,19 @@ public sealed class ShaderWatch : IDisposable
     {
         lock (_compiling)
         {
-            foreach (var stage in _sources.StagesFor(saved))
+            // Each shader runs two glslc, so half as many shaders as cores compile at once.
+            var compiled = _sources.StagesFor(saved)
+                .AsParallel().AsOrdered()
+                .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2))
+                .WithMergeOptions(ParallelMergeOptions.NotBuffered)
+                .Select(stage =>
+                {
+                    var time = Stopwatch.StartNew();
+                    string? error = _sources.Compile(stage);
+                    return (stage.Name, Error: error, time.Elapsed);
+                });
+            foreach (var (name, error, elapsed) in compiled)
             {
-                string name = stage.Name;
-                var time = Stopwatch.StartNew();
-                string? error = _sources.Compile(stage);
                 if (error is not null)
                 {
                     _log($"{name} didn't compile, so the game keeps the old one:{Environment.NewLine}{error.TrimEnd()}");
@@ -166,7 +174,7 @@ public sealed class ShaderWatch : IDisposable
                     _changed.Add(name);
                 }
 
-                _log(FormattableString.Invariant($"Compiled {name} in {time.Elapsed.TotalSeconds:0.00} s."));
+                _log(FormattableString.Invariant($"Compiled {name} in {elapsed.TotalSeconds:0.00} s."));
             }
         }
     }

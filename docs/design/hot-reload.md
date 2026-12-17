@@ -64,14 +64,18 @@ It follows `#include` lines itself, beside the file first and then in the includ
 `glslc` writes to `<name>.spv.new`, which is moved over the old file only when the compile succeeded, so a broken shader leaves the old one in place.
 A second `glslc` runs beside it without `-O`, writing `<name>.layout.spv`, which keeps the binding names the GPU layer reads, as the build does.
 Both are swapped in only when both compiled; if a swap fails, the log says so and the next save puts the pair together again.
+A save that reaches several stages, such as one of an include, compiles half as many at once as the machine has cores, and hands them out in order.
 All of this is on the timer's thread.
 The game's thread calls `TakeChanged` before each frame, which returns the names compiled since the last call, and is one lock and a count when there are none.
 
 A pull changes the shaders under a running game, and swapping them in pairs new shaders with the old C# that fills their bindings, which can lose the GPU device.
-So `SourceCheckouts` asks `git rev-parse` which commit each watched folder's checkout is on when the watch opens, once for each checkout.
-After each shader compiles, and before it is handed out, it asks again, and when a checkout has moved the compile stops and the log says to restart.
-It asks after compiling because git writes the files first and moves to the new commit last, which can come after the 100 ms timer fires.
-A folder outside git, or a machine without git, is never seen as moved; a checkout git can no longer read counts as moved.
+So `SourceCheckouts` reads which commit each watched folder's checkout is on when the watch opens, once for each checkout.
+It reads git's own files, `HEAD` and the branch it names, because starting git for every shader takes far longer.
+A worktree's `.git` file and branches packed into `packed-refs` are followed too.
+After each shader compiles, and before it is handed out, it reads again, and when a checkout has moved the compile stops and the log says to restart.
+It reads after compiling because git writes the files first and moves to the new commit last, which can come after the 100 ms timer fires.
+A folder outside git is never seen as moved, and neither is a repository that keeps its branches in git's newer reftable format, which it can't read.
+A checkout whose commit can no longer be read counts as moved.
 
 A game compute kernel is made again from both files, so it binds what the saved shader now declares.
 A pass on the GPU layer made once at start keeps the bindings it was made with until the game starts again.
