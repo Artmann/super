@@ -41,12 +41,12 @@ public sealed class BackendHistory
     /// <summary>
     /// Writes the start mark for <paramref name="backend"/>, before it makes its device, so a crash leaves it behind:
     /// "starting on Vulkan", or for Direct3D 12 after Vulkan failed, the record kept as it is with
-    /// <see cref="BackendState.Direct3D12Starting"/>. Does nothing when the GPU isn't known, or for Direct3D 12 without a
-    /// record of Vulkan failing.
+    /// <see cref="BackendState.Direct3D12Starting"/>. Does nothing when the GPU isn't known, for Direct3D 12 without a
+    /// record of Vulkan failing, or when the game has to stay on Vulkan, so that record stays.
     /// </summary>
     internal void MarkStarting(GpuBackend backend)
     {
-        if (Driver is not { } driver)
+        if (Driver is not { } driver || Record?.State == BackendState.VulkanOnly)
         {
             return;
         }
@@ -115,6 +115,17 @@ public sealed class BackendHistory
         {
             BackendRecord.Clear(Folder);
         }
+    }
+
+    /// <summary>
+    /// Records that this game makes shaders Direct3D 12 can't run, because of <paramref name="reason"/>, so every later
+    /// start under <see cref="GpuBackend.Auto"/> uses Vulkan first and never marks or records it again. This run's mark
+    /// goes, so nothing later puts the record of Vulkan failing back.
+    /// </summary>
+    internal void KeepOnVulkan(string reason)
+    {
+        new BackendRecord(Driver?.Name ?? "", Driver?.Version ?? "", BackendState.VulkanOnly, reason).Write(Folder);
+        _marked = null;
     }
 
     /// <summary>

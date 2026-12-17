@@ -10,12 +10,19 @@ internal sealed class CountingGpu : GpuDevice
     private readonly Dictionary<int, byte[]> _buffers = [];
     private int _nextId;
 
-    public CountingGpu()
+    /// <summary>A device that says it is <paramref name="backend"/>, which the renderer reads to tell the backends apart.</summary>
+    public CountingGpu(GpuBackend backend = GpuBackend.Vulkan)
     {
-        Abilities = new GpuAbilities(new GpuInfo("Counting GPU", GpuKind.Unknown, 0, false, GpuBackend.Vulkan), "a counting GPU can't trace rays",
+        Abilities = new GpuAbilities(new GpuInfo("Counting GPU", GpuKind.Unknown, 0, false, backend), "a counting GPU can't trace rays",
             Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false);
         Queue = new CountingQueue();
     }
+
+    /// <summary>
+    /// The names of shaders it can't make from code, as Direct3D 12 can't make one with no DXIL built from it: making one
+    /// throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    public HashSet<string> Unbuilt { get; } = [];
 
     /// <summary>The binds each bind group was made with.</summary>
     public Dictionary<BindGroupId, Bind[]> Groups { get; } = [];
@@ -87,7 +94,10 @@ internal sealed class CountingGpu : GpuDevice
 
     public override ShaderId CreateShader(string name) => new(NextId());
 
-    public override ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null) => new(NextId());
+    public override ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null) =>
+        name is not null && Unbuilt.Contains(name)
+            ? throw new NotSupportedException($"'{name}' has no DXIL built from it.")
+            : new(NextId());
 
     public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => new(NextId());
 

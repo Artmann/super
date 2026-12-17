@@ -32,10 +32,13 @@ internal static class GpuChoice
     /// <summary>
     /// <paramref name="record"/> when it sends <see cref="GpuBackend.Auto"/> to Direct3D 12 first: on Windows, for the
     /// same GPU name and driver version as <paramref name="driver"/>, when Vulkan was starting or failed. Otherwise null,
-    /// as for a newer driver, which tries Vulkan again, or when Direct3D 12 crashed too (<see cref="Retried"/>).
+    /// as for a newer driver, which tries Vulkan again, when Direct3D 12 crashed too (<see cref="Retried"/>), or when
+    /// the game makes shaders Direct3D 12 can't run (<see cref="BackendState.VulkanOnly"/>).
     /// </summary>
     public static BackendRecord? Remembered(GpuBackend asked, bool isWindows, BackendRecord? record, GpuDriver? driver) =>
-        ForThisGpu(asked, isWindows, record, driver) is { State: not BackendState.Direct3D12Starting } found ? found : null;
+        ForThisGpu(asked, isWindows, record, driver) is { State: BackendState.Starting or BackendState.Failed } found
+            ? found
+            : null;
 
     /// <summary>
     /// <paramref name="record"/> when Direct3D 12, used because Vulkan failed on this GPU and driver, then crashed too,

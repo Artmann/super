@@ -8,9 +8,10 @@ internal static class AssetsAndBakes
     /// <summary>
     /// Makes the bakes' parts, where bakes are read from, the chunk bakes on the GPU, the frame's baked areas, the
     /// jobs that bake and the bakes made in the background, and the assets, which stop the background bake when it
-    /// reads what they let go.
+    /// reads what they let go. The <paramref name="history"/> under auto is told when Direct3D 12 can't make a shader the
+    /// game makes while it plays, so the next start stays on Vulkan.
     /// </summary>
-    public static (RendererBaking Baking, RendererAssets Assets) Make(FrameParts parts)
+    public static (RendererBaking Baking, RendererAssets Assets) Make(FrameParts parts, BackendHistory? history)
     {
         var (stores, sky, stages) = (parts.SceneStores, parts.SceneLighting.EnvironmentSky, parts.FrameStages);
         var (resources, retired) = (stores.Resources, stores.Retired);
@@ -45,7 +46,7 @@ internal static class AssetsAndBakes
         var baking = new RendererBaking((stores, sky), frameBakes, (bakeJobs, background, chunkPool));
 
         var assets = new RendererAssets(new MeshAssets(stores, StopBakesThat),
-            textures, new MaterialAssets(stores, StopBakesThat, (stages.OpaqueStage.Pass, stages.BlendStage.Glass, stages.GameCompute, parts.SceneLighting.ShadowPass, parts.SceneLighting.Planar), textures));
+            textures, new MaterialAssets(stores, StopBakesThat, (stages.OpaqueStage.Pass, stages.BlendStage.Glass, stages.GameCompute, parts.SceneLighting.ShadowPass, parts.SceneLighting.Planar), textures, history));
         return (baking, assets);
     }
 }

@@ -21,7 +21,7 @@ public sealed class Renderer : IDisposable
         Stats = new RendererStats((() => stores.Vulkan?.Memory ?? (0, 0), () => stores.Gpu.Health.Memory, () => stores.Vulkan?.IdleWaits ?? 0), stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
         targets.WriteDescriptors();
 
-        (Baking, Assets) = AssetsAndBakes.Make(FrameParts);
+        (Baking, Assets) = AssetsAndBakes.Make(FrameParts, options.History);
         Luts = new RendererLuts(targets.Main.Stages.PostStage.Grade, stores.Retired);
         FrameDrawer = new FrameDrawer(FrameParts, Baking, Stats);
         Reflections = new RendererReflections(
