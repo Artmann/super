@@ -225,12 +225,13 @@ A pool's slots are the emitter's count, and birth number n goes to slot n mod th
 A pool not drawn in a frame, or drawn past its end, is freed when the frame ends.
 A pool that's new or starting again clears its run in its first step, so whatever was left there is gone.
 One that doesn't fit gets no work that frame and asks again next frame.
-The same key twice in a frame is one pool, stepped once.
+Keys needn't be unique, so the n-th draw of a key in a frame gets the key mixed with n, and keeps its pool as long as the draws come in the same order.
 
 A pool's states sit on its tick from age 0, so the same ages give the same steps whatever the frame rate.
 Each frame `ParticlePools` steps a pool on its tick until its last state is past the age, then draws it blended that far from the state before.
 A new pool, or one drawn at a smaller age than before, starts one lifetime back (`Lifetime × (1 + LifetimeSpread)`), since anything born earlier is gone by then.
 That warms it up, so an emitter is already going the first time it's seen.
+An age more than a lifetime past the last state starts it again too, since stepping there would give the same particles in more steps, and steps longer than a lifetime would let their births die inside them.
 A pool takes at most `MaxStepsPerFrame` (240) steps in a frame. A longer gap is crossed in longer steps, every birth still in.
 
 `SimulatedParticles` records four compute passes, each with a workgroup row per pool and a thread per slot:

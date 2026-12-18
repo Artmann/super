@@ -496,6 +496,8 @@ What changes:
 - `Rate(perSecond)` keeps making particles for as long as the effect is drawn. An emitter with a rate never ends, so its effect's `Duration` is infinite and a `Burst` refuses it.
 - New particles are born where the effect is drawn now, then move on their own, so a moving torch leaves its smoke behind it.
 - An effect first seen partway through its life is warmed up: it runs from one lifetime before the age you pass, so a fire is already burning. More than 240 ticks at once are crossed in longer steps.
+- An age that jumps ahead by more than a lifetime, as a skipped cutscene can, warms it up again the same way, since nothing from before would still be alive.
+- Each draw is its own simulation, even when draws share a key. The second draw of a key in a frame keeps the second one's particles next frame, so draw them in the same order every frame, as a loop over your torches does.
 - It steps on game ticks, so pausing stops it and slow motion slows it, and it's drawn between its last two ticks, so it moves smoothly at any frame rate.
 - Passing a smaller age than last frame, as a rewind does, starts it again and warms it up.
 - A replay is exact on the same machine. Another GPU or driver can differ slightly.
@@ -507,6 +509,7 @@ Not yet:
 - Ribbons, such as a sword trail.
 - Particles drawn as models.
 - `Bounce` and `WithCount(from, to)` on a simulated emitter, which throw.
+- A sprite's `StretchSeconds` on a simulated emitter follows the flight's speed only, so wobbles and orbits don't stretch it.
 - Glass behind a simulated emitter copies the whole screen for its refraction, since where the particles are isn't known on the CPU.
 
 The `Dust` example has a 100,000-drop fountain, which takes about 2 ms of GPU time at 1920×1080 on an RTX 4060 Ti.
