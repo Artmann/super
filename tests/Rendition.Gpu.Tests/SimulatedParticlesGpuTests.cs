@@ -10,7 +10,7 @@ namespace Rendition.Gpu.Tests;
 [Collection(GpuCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
-public sealed class SimulatedParticlesGpuTests : IDisposable
+public sealed partial class SimulatedParticlesGpuTests : IDisposable
 {
     private const string DiceKernel = "particle_dice_test.comp";
     private const string OpsKernel = "particle_ops_test.comp";
@@ -75,7 +75,7 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
                 mat4 toWorld = mat4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, place, 1.0);
                 ParticleState s = particleSpawn(0u, spawnCount, particle, i, toWorld, settings.lifetime.x, settings.lifetime.y);
                 for (int tick = 0; tick < {{Ticks}}; tick++) {
-                    particleUpdate(spawnCount, updateCount, 1.0 / 60.0, s);
+                    particleUpdate(spawnCount, updateCount, 1.0 / 60.0, toWorld, s);
                 }
 
                 uint first = spawnCount + updateCount;
@@ -421,7 +421,7 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
         return list.Stateless;
     }
 
-    private readonly record struct State(Vector3 Position, float Age, uint Birth, bool Alive);
+    private readonly record struct State(Vector3 Position, float Age, Vector3 Velocity, uint Birth, bool Alive);
 
     // ParticleState in particle_ops.glsl: where it is and its age, its speed and lifetime, where it was, then its
     // birth number, whether it is alive, its dice number and a spare word.
@@ -433,7 +433,8 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
         for (int i = 0; i < states.Length; i++)
         {
             int at = i * 16;
-            states[i] = new State(new Vector3(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], words[at + 12], words[at + 13] != 0);
+            states[i] = new State(
+                new Vector3(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], new Vector3(floats[at + 4], floats[at + 5], floats[at + 6]), words[at + 12], words[at + 13] != 0);
         }
 
         return states;
@@ -466,10 +467,10 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
             Device.Queue.SubmitNow(list => Particles.Record(list, _frame++ % FrameRing.Count, Eye, Forward));
         }
 
-        // The first pool's states as the last frame left them, one 64-byte state per slot.
-        public byte[] State()
+        // A pool's states as the last frame left them, one 64-byte state per slot: the first pool's unless told.
+        public byte[] State(int pool = 0)
         {
-            var draw = Particles.Draws[0];
+            var draw = Particles.Draws[pool];
             return ReadBack(Device, Particles.States, draw.Range.First * 64, draw.Range.Count * 64);
         }
 

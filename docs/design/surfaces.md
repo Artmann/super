@@ -216,7 +216,7 @@ An emitter with `Simulated()` is stepped on the GPU instead, the way Unreal's Ni
 The CPU side stays the same chain of nodes.
 `ParticleCompiler` turns each simulated emitter into a `ParticleProgram`: its spawn, update and write ops (`ParticleOpCode`, 48 bytes each), the tables they point into for stops, curves and triangles, and its birth (burst, over, pulses or rate).
 A program is made once per emitter and cached.
-The two nodes that have no op yet, a floor and a count range, throw when compiled.
+A count range has no op yet and throws when compiled.
 `FrameView.Extras` carries a `SimulatedParticleDraw` per drawn simulated emitter: its key, program, transform, age and seed.
 
 `ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
@@ -233,6 +233,22 @@ A new pool, or one drawn at a smaller age than before, starts one lifetime back 
 That warms it up, so an emitter is already going the first time it's seen.
 An age more than a lifetime past the last state starts it again too, since stepping there would give the same particles in more steps, and steps longer than a lifetime would let their births die inside them.
 A pool takes at most `MaxStepsPerFrame` (240) steps in a frame. A longer gap is crossed in longer steps, every birth still in.
+
+An emitter with `OnHit` or `OnDeath` lists the emitters they start in `ParticleProgram.Children`, compiled like any other.
+`ParticlePools` gives each drawn pool a child pool for each, keyed by the parent's key mixed with the child's place, so a family is freed together.
+A child pool runs the parent's steps with no births of its own, its generation one more than its parent's, and shares its parent's transform and blend.
+It starts again whenever its parent does.
+An emitter's `Duration` adds the longest lifetime chain of the emitters its events start, so a burst is drawn until its children have gone too.
+
+A child pool's events sit at the start of its run in a buffer of 16 bytes a slot: a header with how many came this frame and the birth cursor, then one record per event with its place and its seconds into the frame, so a pool of n slots takes n − 1 events.
+`particle_step.comp` is dispatched once per generation, so a parent has stepped, and written its events with `atomicAdd`, before its children read them.
+A child spawns each event's particles in the slots after its cursor, placed at the event and aged minus its seconds into the frame, so they wait out the time before it.
+A last settle dispatch moves each child's cursor on and empties its header for the next frame.
+The header of a pool that starts again is cleared with `ClearBuffer` before the first dispatch.
+Which event takes which slot depends on the order of the `atomicAdd`s, so children aren't the same from run to run.
+
+Curl noise, attraction and vortices change with where a particle is, so they can't be stepped in closed form: they push it as they are at the start of each step, and a vortex turns it round its axis after.
+A floor keeps it out at the end of the step, and counts as a hit only when it came down from above, faster than it would rest.
 
 `SimulatedParticles` records four compute passes, each with a workgroup row per pool and a thread per slot:
 

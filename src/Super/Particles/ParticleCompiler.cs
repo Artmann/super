@@ -37,8 +37,13 @@ internal static class ParticleCompiler
         var nodes = emitter.Nodes;
         for (int i = 0; i < nodes.Length; i++)
         {
+            if (nodes[i] is EventNode || Replaced(nodes, i))
+            {
+                continue;
+            }
+
             var op = Salted(nodes[i].Op(tables), ParticleStages.SaltOf(i));
-            (op.Code <= ParticleOpCode.SpeedCone ? spawn : op.Code <= ParticleOpCode.ForceWind ? update : write).Add(op);
+            (op.Code <= ParticleOpCode.SpeedCone ? spawn : op.Code <= ParticleOpCode.CollideDepth ? update : write).Add(op);
         }
 
         return new ParticleProgram
@@ -47,6 +52,7 @@ internal static class ParticleCompiler
             Update = WithDrag(update),
             Write = [.. write],
             Tables = [.. tables],
+            Children = ChildrenOf(nodes),
             Duration = emitter.Duration,
             Settings = new ParticleProgramSettings(
                 settings.Count, settings.Lifetime, settings.LifetimeSpread, ParticleHash.Seed(settings.Seed), settings.Birth.Compiled(), SpriteOf(settings.Sprite)),
@@ -63,6 +69,32 @@ internal static class ParticleCompiler
         tables.AddRange(rows);
         return start;
     }
+
+    /// <summary>Whether a later node of the same kind takes this one's place: an emitter has one floor and one collide.</summary>
+    private static bool Replaced(ReadOnlySpan<ParticleNode> nodes, int i)
+    {
+        if (nodes[i] is not (FloorNode or CollideNode))
+        {
+            return false;
+        }
+
+        foreach (var later in nodes[(i + 1)..])
+        {
+            if (later.GetType() == nodes[i].GetType())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The last emitter added for each event, compiled.</summary>
+    private static (ParticleProgram Program, int PerEvent, ParticleEvent On)[] ChildrenOf(ReadOnlySpan<ParticleNode> nodes) =>
+        [.. nodes.ToArray().OfType<EventNode>()
+            .GroupBy(node => node.On)
+            .Select(group => group.Last())
+            .Select(node => (ProgramOf(node.Emitter), node.PerEvent, node.On))];
 
     private static ParticleOp Salted(ParticleOp op, uint salt)
     {

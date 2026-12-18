@@ -44,17 +44,22 @@ const uint PARTICLE_SPEED_CONE = 9u;
 const uint PARTICLE_FORCE_GRAVITY = 10u;
 const uint PARTICLE_FORCE_DRAG = 11u;
 const uint PARTICLE_FORCE_WIND = 12u;
-const uint PARTICLE_MOTION_WOBBLE = 13u;
-const uint PARTICLE_MOTION_SWIRL = 14u;
-const uint PARTICLE_LOOK_SIZE = 15u;
-const uint PARTICLE_LOOK_GRADIENT = 16u;
-const uint PARTICLE_LOOK_GRADIENT_BETWEEN = 17u;
-const uint PARTICLE_LOOK_OPACITY_STOPS = 18u;
-const uint PARTICLE_LOOK_OPACITY = 19u;
-const uint PARTICLE_LOOK_GLOW = 20u;
-const uint PARTICLE_LOOK_FADE = 21u;
-const uint PARTICLE_LOOK_FLICKER = 22u;
-const uint PARTICLE_LOOK_SPIN = 23u;
+const uint PARTICLE_FORCE_CURL = 13u;
+const uint PARTICLE_FORCE_ATTRACT = 14u;
+const uint PARTICLE_FORCE_VORTEX = 15u;
+const uint PARTICLE_COLLIDE_FLOOR = 16u;
+const uint PARTICLE_COLLIDE_DEPTH = 17u;
+const uint PARTICLE_MOTION_WOBBLE = 18u;
+const uint PARTICLE_MOTION_SWIRL = 19u;
+const uint PARTICLE_LOOK_SIZE = 20u;
+const uint PARTICLE_LOOK_GRADIENT = 21u;
+const uint PARTICLE_LOOK_GRADIENT_BETWEEN = 22u;
+const uint PARTICLE_LOOK_OPACITY_STOPS = 23u;
+const uint PARTICLE_LOOK_OPACITY = 24u;
+const uint PARTICLE_LOOK_GLOW = 25u;
+const uint PARTICLE_LOOK_FADE = 26u;
+const uint PARTICLE_LOOK_FLICKER = 27u;
+const uint PARTICLE_LOOK_SPIN = 28u;
 
 // A live particle, 64 bytes. birth_flags holds its birth number, whether it is alive, and the number its dice are
 // rolled from. previousPosition is where it was before the last step, to blend between when drawn.
@@ -187,13 +192,110 @@ ParticleState particleSpawn(uint first, uint count, uint particle, uint birth, m
     return s;
 }
 
-// Steps a particle's flight on by this many seconds with the update ops first to first + count. The forces add up to
-// one drag and one steady pull; wind is a push of the drag times its speed. With drag k and pull g the travel is
-// v (1 - e^-kt) / k plus g (t - that) / k, and without drag it is v t + g t² / 2.
-void particleUpdate(uint first, uint count, float seconds, inout ParticleState s) {
+// The gradient of the lattice point at this cell of the noise: a direction, the same every time.
+vec3 particleLatticeGradient(ivec3 cell, uint salt) {
+    uint key = uint(cell.x) * 0x8DA6B343u ^ uint(cell.y) * 0xD8163841u ^ uint(cell.z) * 0xCB1AB31Fu;
+    return particleDirection(particleHash(key), salt, 0u);
+}
+
+// How steeply gradient noise rises along each axis at x, worked out exactly rather than by sampling round it. The noise
+// is the usual quintic one: each corner's gradient dotted with the way to x, blended by 6t⁵ - 15t⁴ + 10t³.
+vec3 particleNoiseSlope(vec3 x, uint salt) {
+    ivec3 i = ivec3(floor(x));
+    vec3 f = x - floor(x);
+    vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    vec3 ga = particleLatticeGradient(i, salt);
+    vec3 gb = particleLatticeGradient(i + ivec3(1, 0, 0), salt);
+    vec3 gc = particleLatticeGradient(i + ivec3(0, 1, 0), salt);
+    vec3 gd = particleLatticeGradient(i + ivec3(1, 1, 0), salt);
+    vec3 ge = particleLatticeGradient(i + ivec3(0, 0, 1), salt);
+    vec3 gf = particleLatticeGradient(i + ivec3(1, 0, 1), salt);
+    vec3 gg = particleLatticeGradient(i + ivec3(0, 1, 1), salt);
+    vec3 gh = particleLatticeGradient(i + ivec3(1, 1, 1), salt);
+    float va = dot(ga, f);
+    float vb = dot(gb, f - vec3(1.0, 0.0, 0.0));
+    float vc = dot(gc, f - vec3(0.0, 1.0, 0.0));
+    float vd = dot(gd, f - vec3(1.0, 1.0, 0.0));
+    float ve = dot(ge, f - vec3(0.0, 0.0, 1.0));
+    float vf = dot(gf, f - vec3(1.0, 0.0, 1.0));
+    float vg = dot(gg, f - vec3(0.0, 1.0, 1.0));
+    float vh = dot(gh, f - vec3(1.0, 1.0, 1.0));
+    float all8 = -va + vb + vc - vd + ve - vf - vg + vh;
+    return ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga)
+        + u.x * u.y * (ga - gb - gc + gd) + u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf)
+        + u.x * u.y * u.z * (-ga + gb + gc - gd + ge - gf - gg + gh)
+        + du * (vec3(vb - va, vc - va, ve - va)
+            + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf)
+            + u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg)
+            + u.yzx * u.zxy * all8);
+}
+
+// The curl of three noise fields at x: a flow that swirls without ever bunching particles up or thinning them out.
+// Halved, so it seldom goes past one.
+vec3 particleCurl(vec3 x, uint salt) {
+    vec3 a = particleNoiseSlope(x, salt);
+    vec3 b = particleNoiseSlope(x + vec3(31.4, 17.9, 47.2), salt);
+    vec3 c = particleNoiseSlope(x + vec3(-23.1, 61.7, 5.3), salt);
+    return 0.5 * vec3(c.y - b.z, a.z - c.x, b.x - a.y);
+}
+
+// Turns v round the unit axis by this angle; positive is anticlockwise looking down the axis.
+vec3 particleTurnedRound(vec3 v, vec3 axis, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
+}
+
+// A particle leaving the floor slower than this, in metres per second, lies on it, as on the CPU.
+const float PARTICLE_REST_SPEED = 0.05;
+
+// Keeps a particle that started at start out of the floor op's floor at floorY: one coming down on it keeps all but
+// the friction's share of its speed along and bounces up with the bounce's share of its speed down, or lies on it if
+// that is too slow, and one lying on it slides to a stop. True when it came down on the floor, a hit, rather than
+// lying there already.
+bool particleFloor(ParticleOp op, float floorY, vec3 start, vec3 pull, float seconds, inout vec3 position, inout vec3 velocity) {
+    if (position.y >= floorY) {
+        return false;
+    }
+
+    bool landed = start.y > floorY + 1e-4 && velocity.y < -PARTICLE_REST_SPEED;
+    float up = -velocity.y * op.a.y;
+    position.y = floorY;
+    if (landed) {
+        velocity.xz *= 1.0 - op.a.z;
+        if (up >= PARTICLE_REST_SPEED) {
+            velocity.y = up;
+            return true;
+        }
+    }
+
+    velocity.y = 0.0;
+    float along = length(velocity.xz);
+    float slower = max(along - op.a.z * max(-pull.y, 0.0) * seconds, 0.0);
+    velocity.xz *= along > 0.0 ? slower / along : 0.0;
+    return landed;
+}
+
+// Steps a particle's flight on by this many seconds with the update ops first to first + count. Gravity, drag and wind
+// add up to one drag and one steady pull; wind is a push of the drag times its speed. With drag k and pull g the travel
+// is v (1 - e^-kt) / k plus g (t - that) / k, and without drag it is v t + g t² / 2. The forces that change with where
+// the particle is, curl noise and attractors, push it as they are at its start, and vortices turn it round their axes
+// through toWorld's origin after. Last the floor keeps it out. One stuck where it hit only ages. True when it hit the
+// floor.
+bool particleUpdate(uint first, uint count, float seconds, mat4 toWorld, inout ParticleState s) {
     uint particle = s.birth_flags.z;
+    if (s.birth_flags.w != 0u) {
+        s.previousPosition = vec4(s.position_age.xyz, 0.0);
+        s.position_age.w += seconds;
+        return false;
+    }
+
+    vec3 position = s.position_age.xyz;
+    vec3 velocity = s.velocity_lifetime.xyz;
     float drag = 0.0;
     vec3 pull = vec3(0.0);
+    vec3 push = vec3(0.0);
     for (uint i = first; i < first + count; i++) {
         ParticleOp op = particleOps.ops[i];
         if (op.code == PARTICLE_FORCE_GRAVITY) {
@@ -202,11 +304,15 @@ void particleUpdate(uint first, uint count, float seconds, inout ParticleState s
             drag += op.a.x;
         } else if (op.code == PARTICLE_FORCE_WIND) {
             pull += op.a.xyz * op.a.w;
+        } else if (op.code == PARTICLE_FORCE_CURL) {
+            push += particleCurl(position * op.a.y, op.salt) * op.a.x;
+        } else if (op.code == PARTICLE_FORCE_ATTRACT) {
+            vec3 toward = (toWorld * vec4(op.a.xyz, 1.0)).xyz - position;
+            float distance = length(toward);
+            push += distance > 1e-5 ? toward * (op.a.w / distance) : vec3(0.0);
         }
     }
 
-    vec3 position = s.position_age.xyz;
-    vec3 velocity = s.velocity_lifetime.xyz;
     s.previousPosition = vec4(position, 0.0);
     if (drag > 0.0) {
         float kept = exp(-drag * seconds);
@@ -218,8 +324,30 @@ void particleUpdate(uint first, uint count, float seconds, inout ParticleState s
         velocity += pull * seconds;
     }
 
+    position += push * (0.5 * seconds * seconds);
+    velocity += push * seconds;
+    vec3 origin = toWorld[3].xyz;
+    for (uint i = first; i < first + count; i++) {
+        ParticleOp op = particleOps.ops[i];
+        if (op.code == PARTICLE_FORCE_VORTEX) {
+            vec3 axis = normalize(mat3(toWorld) * op.b.xyz);
+            float angle = op.a.x * seconds;
+            position = origin + particleTurnedRound(position - origin, axis, angle);
+            velocity = particleTurnedRound(velocity, axis, angle);
+        }
+    }
+
+    bool hit = false;
+    for (uint i = first; i < first + count; i++) {
+        ParticleOp op = particleOps.ops[i];
+        if (op.code == PARTICLE_COLLIDE_FLOOR) {
+            hit = particleFloor(op, origin.y + op.a.x, s.previousPosition.xyz, pull, seconds, position, velocity) || hit;
+        }
+    }
+
     s.position_age = vec4(position, s.position_age.w + seconds);
     s.velocity_lifetime.xyz = velocity;
+    return hit;
 }
 
 float particleWobbleAxis(uint particle, uint salt, uint channel, float w, float age) {
@@ -241,11 +369,7 @@ vec3 particleMoved(uint first, uint count, uint particle, float age, vec3 positi
                 particleWobbleAxis(particle, op.salt, 4u, w, age));
             position += wobble * op.a.xyz;
         } else if (op.code == PARTICLE_MOTION_SWIRL) {
-            float angle = op.a.x * PARTICLE_TAU * age;
-            vec3 v = position - centre;
-            float c = cos(angle);
-            float s = sin(angle);
-            position = centre + v * c + cross(up, v) * s + up * (dot(up, v) * (1.0 - c));
+            position = centre + particleTurnedRound(position - centre, up, op.a.x * PARTICLE_TAU * age);
         }
     }
 

@@ -371,7 +371,79 @@ internal sealed record WindNode(Vector3 Velocity) : ForceNode
 /// A floor this high above where the emitter is drawn. A particle that reaches it keeps
 /// <paramref name="Bounce"/> of its speed up and loses <paramref name="Friction"/> of its speed along.
 /// </summary>
-internal sealed record FloorNode(float Height, float Bounce, float Friction) : ParticleNode;
+internal sealed record FloorNode(float Height, float Bounce, float Friction) : ParticleNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.CollideFloor, new Vector4(Height, Bounce, Friction, 0f));
+}
+
+// Forces only a simulated emitter has, since they depend on where a particle is now.
+
+/// <summary>Swirling air that never piles particles up: the curl of a noise field, with eddies about this size.</summary>
+internal sealed record CurlNoiseNode(float Strength, float Size) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceCurl, new Vector4(Strength, 1f / Size, 0f, 0f));
+}
+
+/// <summary>A pull towards a point in the emitter's space, the same strength however far away.</summary>
+internal sealed record AttractNode(Vector3 Point, float Strength) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceAttract, new Vector4(Point, Strength));
+}
+
+/// <summary>Turns particles round an axis through the emitter, carrying their speed round with them.</summary>
+internal sealed record VortexNode(float TurnsPerSecond, Vector3 Axis) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) =>
+        ParticleCompiler.Op(ParticleOpCode.ForceVortex, new Vector4(TurnsPerSecond * MathF.Tau, 0f, 0f, 0f), new Vector4(Axis, 0f));
+}
+
+// The scene: what the depth and normals on screen say is there. An emitter has one at most; the last one added counts.
+
+internal sealed record CollideNode(float Bounce, float Friction, ParticleHit OnHit) : ParticleNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.CollideDepth, new Vector4(Bounce, Friction, (float)OnHit, 0f));
+}
+
+// Events: another emitter that starts particles where these hit or die. Each event has one at most; the last one counts.
+
+internal abstract record EventNode(ParticleEmitter Emitter, int PerEvent) : ParticleNode
+{
+    public abstract ParticleEvent On { get; }
+
+    // How long after its own last particle goes an emitter with these nodes still has particles its events started.
+    // A started particle is born at the event, so only its lifetime and its own events count.
+    public static float Lingering(ReadOnlySpan<ParticleNode> nodes)
+    {
+        float longest = 0f;
+        foreach (var node in nodes)
+        {
+            if (node is EventNode started)
+            {
+                var emitter = started.Emitter;
+                longest = Math.Max(longest, emitter.Duration - emitter.Settings.Birth.LastBirth());
+            }
+        }
+
+        return longest;
+    }
+
+    // The emitter lists itself, which would make the line too long to read: the count is what tells events apart.
+    protected override bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"PerEvent = {PerEvent}");
+        return true;
+    }
+}
+
+internal sealed record OnHitNode(ParticleEmitter Emitter, int PerEvent) : EventNode(Emitter, PerEvent)
+{
+    public override ParticleEvent On => ParticleEvent.Hit;
+}
+
+internal sealed record OnDeathNode(ParticleEmitter Emitter, int PerEvent) : EventNode(Emitter, PerEvent)
+{
+    public override ParticleEvent On => ParticleEvent.Death;
+}
 
 // Motion: moves a particle after its flight is worked out, in the world.
 

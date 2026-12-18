@@ -4,11 +4,24 @@
 // to slot n mod the pool's slots, and only when that slot is free, so a full pool drops new births. Each step flies
 // the live particles on, lets the ones past their lifetime go, then spawns the births of the step and flies each on
 // from its own birth to the end of the step. One born after that waits with a negative age.
+//
+// A pool can start another's particles where its own hit the floor or die. Each such event goes into the other's
+// events as where and when in the frame it happened, so a dispatch steps one generation of pools: the pools started
+// by nothing first, then the ones they start, which spawn their events' particles before stepping, waiting out each
+// one's time. A last dispatch moves each started pool's cursor on past what it spawned and empties its events.
+#define POOL_PARAMETERS
 #include "particle_pool.glsl"
 
 layout(std430, set = 0, binding = 0) buffer States { ParticleState items[]; } states;
 layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
 layout(std430, set = 0, binding = 4) readonly buffer Steps { PoolStep items[]; } steps;
+
+// Each started pool's events, 16 bytes each from where its slots start: first how many came this frame and the cursor
+// its next particle's birth number is counted from, then each event's place and its seconds into the frame.
+layout(std430, set = 0, binding = 5) buffer Events { uint words[]; } events;
+
+// The dispatch that settles the started pools after every generation has stepped.
+const int POOL_SETTLE = -1;
 
 // The order a birth number takes among the CPU's particles, which its dice are rolled from. Pulses number their
 // particles round the pulses, the i-th in pulse i mod the pulses; the rest number them in birth order.
@@ -53,27 +66,99 @@ float advanceOf(PoolJob job, PoolStep step, uint offset, uint index, uint partic
     return step.times.y;
 }
 
-// Flies a live particle on by seconds, holding it while it waits to be born.
-void fly(PoolJob job, float seconds, inout ParticleState s) {
+// Puts an event into the events of the pool at first, which takes at most most, when there is one.
+void tell(uint first, uint most, vec3 position, float seconds) {
+    if (first == POOL_NONE) {
+        return;
+    }
+
+    uint at = atomicAdd(events.words[first * 4u], 1u);
+    if (at < most) {
+        uint word = (first + 1u + at) * 4u;
+        events.words[word] = floatBitsToUint(position.x);
+        events.words[word + 1u] = floatBitsToUint(position.y);
+        events.words[word + 2u] = floatBitsToUint(position.z);
+        events.words[word + 3u] = floatBitsToUint(seconds);
+    }
+}
+
+// Lets a particle go once it is past its lifetime, telling the pool its deaths start. True when it went.
+bool outlived(PoolJob job, inout ParticleState s, float seconds) {
+    if (s.position_age.w < s.velocity_lifetime.w) {
+        return false;
+    }
+
+    s.birth_flags.y = 0u;
+    tell(job.links.z, job.links.w, s.position_age.xyz, seconds);
+    return true;
+}
+
+// Flies a live particle on by seconds, holding it while it waits to be born. True when it hit the floor.
+bool fly(PoolJob job, float seconds, inout ParticleState s) {
     float age = s.position_age.w;
     if (age < 0.0) {
         if (age + seconds <= 0.0) {
             s.position_age.w = age + seconds;
-            return;
+            return false;
         }
 
         seconds += age;
         s.position_age.w = 0.0;
     }
 
-    particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, seconds, s);
+    return particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, seconds, job.toWorld, s);
+}
+
+// How many particles a started pool spawns this frame: each event's, the events past its most dropped, up to its slots.
+uint startedCount(PoolJob job) {
+    uint told = min(events.words[job.events.x * 4u], job.events.y);
+    return min(told * job.events.z, job.range.y);
+}
+
+// The cursor a started pool's births count from: none yet when it starts again.
+uint startedCursor(PoolJob job) {
+    return job.steps.z != 0u ? 0u : events.words[job.events.x * 4u + 1u];
+}
+
+// Spawns a started pool's particle for this slot, when an event's falls to it and it is free: at the event's place,
+// waiting out the event's seconds into the frame.
+void spawnTold(PoolJob job, uint slot, inout ParticleState s) {
+    uint count = job.range.y;
+    uint cursor = startedCursor(job);
+    uint j = (slot + count - cursor % count) % count;
+    if (j >= startedCount(job) || poolAlive(s)) {
+        return;
+    }
+
+    uint word = (job.events.x + 1u + j / job.events.z) * 4u;
+    mat4 there = job.toWorld;
+    there[3].xyz = vec3(uintBitsToFloat(events.words[word]), uintBitsToFloat(events.words[word + 1u]), uintBitsToFloat(events.words[word + 2u]));
+    uint n = cursor + j;
+    s = particleSpawn(job.spawnUpdate.x, job.spawnUpdate.y, particleNumber(job.writeSeed.z, n), n, there, job.life.x, job.life.y);
+    s.position_age.w = -uintBitsToFloat(events.words[word + 3u]);
+}
+
+// Moves a started pool's cursor past what it spawned this frame and empties its events for the next.
+void settle(PoolJob job) {
+    if (job.events.x == POOL_NONE || gl_GlobalInvocationID.x != 0u) {
+        return;
+    }
+
+    uint header = job.events.x * 4u;
+    events.words[header + 1u] = startedCursor(job) + startedCount(job);
+    events.words[header] = 0u;
 }
 
 void main() {
     PoolJob job = jobs.items[gl_WorkGroupID.y];
+    if (parameters.value.x == POOL_SETTLE) {
+        settle(job);
+        return;
+    }
+
     uint slot = gl_GlobalInvocationID.x;
     uint count = job.range.y;
-    if (slot >= count) {
+    if (job.events.w != uint(parameters.value.x) || slot >= count) {
         return;
     }
 
@@ -82,13 +167,20 @@ void main() {
         s.birth_flags.y = 0u;
     }
 
+    if (job.events.x != POOL_NONE) {
+        spawnTold(job, slot, s);
+    }
+
+    float elapsed = 0.0;
     for (uint i = 0u; i < job.steps.y; i++) {
         PoolStep step = steps.items[job.steps.x + i];
+        elapsed += step.times.x;
         if (poolAlive(s)) {
-            fly(job, step.times.x, s);
-            if (s.position_age.w >= s.velocity_lifetime.w) {
-                s.birth_flags.y = 0u;
+            if (fly(job, step.times.x, s)) {
+                tell(job.links.x, job.links.y, s.position_age.xyz, elapsed);
             }
+
+            outlived(job, s, elapsed);
         }
 
         uint offset = (slot + count - step.births.z) % count;
@@ -103,13 +195,11 @@ void main() {
         float advance = advanceOf(job, step, offset, index, particle);
         if (advance < 0.0) {
             s.position_age.w = advance;
-        } else {
-            particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, advance, s);
+        } else if (particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, advance, job.toWorld, s)) {
+            tell(job.links.x, job.links.y, s.position_age.xyz, elapsed);
         }
 
-        if (s.position_age.w >= s.velocity_lifetime.w) {
-            s.birth_flags.y = 0u;
-        }
+        outlived(job, s, elapsed);
     }
 
     states.items[job.range.x + slot] = s;

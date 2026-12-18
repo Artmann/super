@@ -186,6 +186,79 @@ public class ParticlePoolsTests
         Assert.Equal(new PoolRange(0, 20), Assert.Single(work, w => w.Range.Count == 20).Range);
     }
 
+    [Fact]
+    public void A_hit_emitter_steps_in_its_own_pool_after_its_parent_with_no_births_of_its_own()
+    {
+        var pools = new ParticlePools();
+        var splash = new ParticleEmitter(30, 0.5f).Simulated();
+        var program = ParticleCompiler.ProgramOf(Raining().Bounce().OnHit(splash, perHit: 3));
+
+        var work = Frame(pools, At(program, 2.05f));
+
+        Assert.Equal(2, work.Length);
+        var (parent, child) = (work[0], work[1]);
+        Assert.Equal(new PoolRange(100, 30), child.Range);
+        Assert.Equal(new PoolFamily(0, 0, 1, -1), parent.Family);
+        Assert.Equal(new PoolFamily(1, 3, -1, -1), child.Family);
+        Assert.Equal(parent.Steps.ToArray().Select(s => (s.Time, s.Seconds)), child.Steps.ToArray().Select(s => (s.Time, s.Seconds)));
+        Assert.All(child.Steps.ToArray(), s => Assert.Equal(s.FirstBirth, s.EndBirth));
+        Assert.Equal((parent.Reset, parent.Blend), (child.Reset, child.Blend));
+    }
+
+    [Fact]
+    public void A_death_emitter_of_a_death_emitter_is_a_generation_further_on()
+    {
+        var pools = new ParticlePools();
+        var smoke = new ParticleEmitter(10, 1f).Simulated();
+        var embers = new ParticleEmitter(20, 1f).Simulated().OnDeath(smoke, perDeath: 2);
+        var program = ParticleCompiler.ProgramOf(Raining().OnDeath(embers));
+
+        var work = Frame(pools, At(program, 0.25f));
+
+        Assert.Equal(
+            [new PoolFamily(0, 0, -1, 1), new PoolFamily(1, 1, -1, 2), new PoolFamily(2, 2, -1, -1)],
+            work.Select(w => w.Family));
+    }
+
+    [Fact]
+    public void A_started_pool_starts_again_with_its_parent_and_carries_on_with_it()
+    {
+        var pools = new ParticlePools();
+        var program = ParticleCompiler.ProgramOf(Raining().OnDeath(new ParticleEmitter(10, 1f).Simulated()));
+        Frame(pools, At(program, 1.05f));
+
+        var carried = Frame(pools, At(program, 1.15f));
+        var restarted = Frame(pools, At(program, 0.55f));
+
+        Assert.Equal([false, false], carried.Select(w => w.Reset));
+        Assert.Equal([true, true], restarted.Select(w => w.Reset));
+    }
+
+    [Fact]
+    public void A_parent_whose_started_pool_doesnt_fit_starts_nothing()
+    {
+        var pools = new ParticlePools(150);
+        var program = ParticleCompiler.ProgramOf(Raining().OnDeath(new ParticleEmitter(60, 1f).Simulated()));
+
+        var work = Assert.Single(Frame(pools, At(program, 0.25f)));
+
+        Assert.Equal(new PoolFamily(0, 0, -1, -1), work.Family);
+    }
+
+    [Fact]
+    public void A_started_pool_whose_parent_doesnt_fit_gets_no_work()
+    {
+        var pools = new ParticlePools(150);
+        var program = ParticleCompiler.ProgramOf(Raining().OnDeath(new ParticleEmitter(10, 1f).Simulated()));
+        Frame(pools, At(Rate(count: 100), 0.25f, key: 9));
+
+        var work = Frame(pools, At(Rate(count: 100), 0.35f, key: 9), At(program, 0.25f));
+
+        Assert.Equal([new PoolRange(0, 100)], work.Select(w => w.Range));
+    }
+
+    private static ParticleEmitter Raining() => new ParticleEmitter(100, 1f, lifetimeSpread: 0f).Simulated().Rate(10f);
+
     private static ParticleProgram Rate(float lifetime = 1f, int count = 100) =>
         ParticleCompiler.ProgramOf(new ParticleEmitter(count, lifetime, lifetimeSpread: 0f).Simulated().Rate(10f));
 

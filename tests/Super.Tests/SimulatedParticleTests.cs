@@ -167,14 +167,6 @@ public class SimulatedParticleTests
     }
 
     [Fact]
-    public void A_floor_on_a_simulated_emitter_says_it_comes_later()
-    {
-        var error = Assert.Throws<NotSupportedException>(() => ParticleCompiler.Compile(new ParticleEmitter(100, 1f).Simulated().Bounce()));
-
-        Assert.Equal("Floor on a simulated emitter comes in a later version.", error.Message);
-    }
-
-    [Fact]
     public void A_count_range_on_a_simulated_emitter_says_it_comes_later()
     {
         var error = Assert.Throws<NotSupportedException>(() => ParticleCompiler.Compile(new ParticleEmitter(100, 1f).Simulated().WithCount(10, 20)));

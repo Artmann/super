@@ -27,7 +27,13 @@ struct PoolJob {
     uvec4 steps;          // x: first step; y: how many; z: 1 to start the pool again; w: the count births are of.
     ivec4 spriteIds;      // x: texture index plus one, or 0 for none; y: its generation; z: flags; w: 1 to pick a frame.
     ivec4 book;           // x: flipbook columns; y: rows.
+    uvec4 events;         // A pool started by another's events: x: where its events sit, or POOL_NONE; y: the most it
+                          // takes a frame; z: particles each; w: its generation, how many pools up its first one is.
+    uvec4 links;          // Where this pool's hits go and the most there, x and y, and its deaths, z and w; POOL_NONE for none.
 };
+
+// No pool: a pool started by nothing, or one whose events start nothing.
+const uint POOL_NONE = 0xFFFFFFFFu;
 
 // Must match GpuStep in SimulatedJobs.cs.
 struct PoolStep {

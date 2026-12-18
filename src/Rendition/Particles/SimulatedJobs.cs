@@ -7,7 +7,7 @@ namespace Rendition;
 [StructLayout(LayoutKind.Sequential)]
 internal readonly record struct GpuWords(uint X, uint Y, uint Z, uint W = 0);
 
-/// <summary>One pool's job as the shaders read it: PoolJob in particle_pool.glsl, 240 bytes.</summary>
+/// <summary>One pool's job as the shaders read it: PoolJob in particle_pool.glsl, 272 bytes.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuJob
 {
@@ -23,6 +23,8 @@ internal struct GpuJob
     public GpuWords Steps;
     public GpuWords SpriteIds;
     public GpuWords Book;
+    public GpuWords Events;
+    public GpuWords Links;
 }
 
 /// <summary>One step of a pool as the shaders read it: PoolStep in particle_pool.glsl, 32 bytes.</summary>
@@ -39,6 +41,12 @@ internal struct GpuStep
 /// </summary>
 internal sealed class SimulatedJobs
 {
+    // No pool, POOL_NONE in particle_pool.glsl.
+    private const uint None = uint.MaxValue;
+
+    /// <summary>The most generations of pools started by others' events, after which a frame's work has them all.</summary>
+    public int Generations { get; private set; }
+
     private readonly Dictionary<ParticleProgram, (uint Ops, uint Tables)> _packed = new(ReferenceEqualityComparer.Instance);
     private readonly List<ParticleOp> _ops = [];
     private readonly List<Vector4> _tables = [];
@@ -65,9 +73,10 @@ internal sealed class SimulatedJobs
         _jobs.Clear();
         _steps.Clear();
         Most = (0, 0);
+        Generations = 1;
         foreach (var one in work)
         {
-            Add(one);
+            Add(one, work);
         }
 
         // A buffer can't be empty, so there is always one op, one row and one step.
@@ -87,10 +96,19 @@ internal sealed class SimulatedJobs
         }
     }
 
-    private void Add(in PoolWork work)
+    private void Add(in PoolWork work, ReadOnlySpan<PoolWork> all)
     {
         int keyCount = (int)BitOperations.RoundUpToPowerOf2((uint)work.Range.Count);
-        _jobs.Add(JobOf(work, PackProgram(work.Program).Ops, (uint)_steps.Count, keyCount));
+        var job = JobOf(work, PackProgram(work.Program).Ops, (uint)_steps.Count, keyCount);
+        var family = work.Family;
+        job.Events = family.PerEvent > 0
+            ? new GpuWords((uint)work.Range.First, (uint)work.Range.Count - 1, (uint)family.PerEvent, (uint)family.Generation)
+            : new GpuWords(None, 0, 0, (uint)family.Generation);
+        var (hits, hitsMost) = EventsOf(family.Hits, all);
+        var (deaths, deathsMost) = EventsOf(family.Deaths, all);
+        job.Links = new GpuWords(hits, hitsMost, deaths, deathsMost);
+        _jobs.Add(job);
+        Generations = Math.Max(Generations, family.Generation + 1);
         foreach (var step in work.Steps.Span)
         {
             _steps.Add(StepOf(step, work.Program.Settings));
@@ -98,6 +116,11 @@ internal sealed class SimulatedJobs
 
         Most = (Math.Max(Most.Slots, work.Range.Count), Math.Max(Most.Keys, keyCount));
     }
+
+    // Where the events of the work at index sit and the most they take: the first of its slots holds how many came, and
+    // each slot after it one event. None when there is no such work.
+    private static (uint First, uint Most) EventsOf(int index, ReadOnlySpan<PoolWork> all) =>
+        index < 0 ? (None, 0u) : ((uint)all[index].Range.First, (uint)all[index].Range.Count - 1);
 
     // The pool's job, its ops from ops in the packed ops and its steps from firstStep in the packed steps.
     private static GpuJob JobOf(in PoolWork work, uint ops, uint firstStep, int keyCount)

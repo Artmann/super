@@ -330,7 +330,12 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | | `Gravity(pull, spread)` | A pull in the world, in metres per second per second. A positive y rises. A spread of 0.2 gives each particle 80% to 120% of it |
 | | `Gravity(down, spread)` | The same with one number, straight down: `Gravity(9.8f)` falls as things do on Earth |
 | | `Wind(velocity)` | Moving air. It needs drag to catch them; the more drag, the sooner they go with it |
+| | `CurlNoise(strength, size)` | Swirling air that curls particles round each other without bunching them up, like smoke. Needs `Simulated()` |
+| | `Attract(point, strength)` | A pull towards a point in the emitter's space, the same at any distance. Negative pushes away. Needs `Simulated()` |
+| | `Vortex(turnsPerSecond, axis)` | Carries them round an axis through where the emitter is, like a whirlwind or a portal. Needs `Simulated()` |
 | Ground | `Bounce(floor, bounce, friction)` | A level floor that many metres above where the emitter is drawn, which falling particles bounce off. See [Bouncing](#bouncing) |
+| Events | `OnHit(emitter, perHit)` | Starts another simulated emitter's particles where each one hits the floor, such as a splash where rain lands. Needs `Simulated()`. See [Hits and deaths](#hits-and-deaths) |
+| | `OnDeath(emitter, perDeath)` | Starts another simulated emitter's particles where each one dies, such as smoke where a spark burns out. Needs `Simulated()` |
 | Motion | `Wobble(metres, perSecond)` | A smooth wandering sway, like eddies in the air. Give metres as a `Vector3` for a sway of its own on each world axis, or none on one |
 | | `Swirl(turnsPerSecond)` | Turns them round the upright axis through the middle, like a dust devil |
 | Look | `Size(start, end, easing, spread)` | Width in metres over the life. The default `Easing.Out` grows fast, then slowly |
@@ -502,13 +507,64 @@ What changes:
 - Passing a smaller age than last frame, as a rewind does, starts it again and warms it up.
 - A replay is exact on the same machine. Another GPU or driver can differ slightly.
 
+#### Forces that follow the particle
+
+Since a simulated particle knows where it is, it can be pushed by forces that change from place to place:
+
+```csharp
+static readonly ParticleEmitter Smoke = new ParticleEmitter(count: 4_000, lifetime: 4f, lifetimeSpread: 0.3f)
+    .Simulated()
+    .Rate(1_000f)
+    .Velocity(new Vector3(0f, 0.8f, 0f), 0.3f)
+    .CurlNoise(strength: 1.5f, size: 0.8f)  // eddies about 0.8 m across
+    .Vortex(turnsPerSecond: 0.2f)           // and a slow turn round the chimney
+    .Opacity(0.3f)
+    .Size(0.2f, 0.8f);
+```
+
+- `CurlNoise` pushes them through swirling air. It's the curl of a noise field, as in Niagara, so particles curl round each other instead of gathering in clumps.
+- `Attract` pulls them towards a point in the emitter's space at the same strength however far away they are, and a negative strength pushes them away.
+- `Vortex` carries them round an axis through where the emitter is, up unless you give one, speed and all.
+- They add to `Gravity`, `Drag` and `Wind`, which keep meaning what they did.
+
+`Bounce` works on a simulated emitter too.
+Its floor is measured from where the emitter is, its offset in the effect included.
+
+#### Hits and deaths
+
+`OnHit` and `OnDeath` start another simulated emitter's particles where one of this emitter's particles hits the floor or dies, the way Niagara's events do:
+
+```csharp
+static readonly ParticleEmitter Splash = new ParticleEmitter(count: 3_000, lifetime: 0.4f)
+    .Simulated()
+    .Scatter(1.5f)
+    .Gravity(9.8f)
+    .Size(0.02f, 0.01f);
+
+static readonly ParticleEmitter Rain = new ParticleEmitter(count: 20_000, lifetime: 2f)
+    .Simulated()
+    .Rate(10_000f)
+    .FromBox(new Vector3(20f, 0f, 20f))
+    .Velocity(new Vector3(0f, -9f, 0f))
+    .Bounce(floor: -10f, bounce: 0f)
+    .OnHit(Splash, perHit: 3);              // three droplets where each drop lands
+```
+
+- The started emitter's particles begin at the event, in the same frame, with its own shape, speeds and looks round that place. Its birth settings don't count: it makes particles only when told to.
+- Its `count` is the most of its particles alive at once, and the most events it takes in a frame is one less than that. Events past those are dropped.
+- `perHit` and `perDeath` go up to 1,024.
+- An emitter has one of each at most; a second `OnHit` replaces the first.
+- `OnHit` needs a `Bounce` before it, since that's what particles can hit. A particle resting on the floor doesn't hit it again.
+- A started emitter can start its own, so a firework's sparks can leave smoke that leaves ash.
+- Started particles share the effect's transform and draw order, and its `Duration` waits for them, so a burst isn't destroyed while its splashes are still falling.
+- When several particles hit in the same tick, which of them gets the started emitter's free slots first isn't fixed, so the started particles can differ from run to run.
+
 Not yet:
 
-- Colliding with what's on screen, and starting particles where one hits or dies.
-- Curl noise, attraction and vortex forces.
+- Colliding with what's on screen.
 - Ribbons, such as a sword trail.
 - Particles drawn as models.
-- `Bounce` and `WithCount(from, to)` on a simulated emitter, which throw.
+- `WithCount(from, to)` on a simulated emitter, which throws.
 - A sprite's `StretchSeconds` on a simulated emitter follows the flight's speed only, so wobbles and orbits don't stretch it.
 - Glass behind a simulated emitter copies the whole screen for its refraction, since where the particles are isn't known on the CPU.
 

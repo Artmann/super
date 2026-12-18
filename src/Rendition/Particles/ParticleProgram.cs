@@ -25,6 +25,13 @@ public enum ParticleOpCode : uint
     ForceGravity,
     ForceDrag,
     ForceWind,
+    ForceCurl,
+    ForceAttract,
+    ForceVortex,
+
+    // Update, after the flight: what the particle runs into.
+    CollideFloor,
+    CollideDepth,
 
     // Write: motions on top of where the flight put it, then the looks.
     MotionWobble,
@@ -72,6 +79,22 @@ public sealed class ParticleProgram
 
     /// <summary>Seconds from the start until the last particle has gone; endless for a rate.</summary>
     public required float Duration { get; init; }
+
+    /// <summary>
+    /// The emitters this one starts particles in when its particles hit something or die, one for each event at most:
+    /// each starts PerEvent particles where one of this emitter's particles has the event On.
+    /// </summary>
+    public (ParticleProgram Program, int PerEvent, ParticleEvent On)[] Children { get; init; } = [];
+}
+
+/// <summary>What a simulated particle hands on to another emitter.</summary>
+public enum ParticleEvent
+{
+    /// <summary>It ran into the floor or the scene hard enough to bounce, stick or die.</summary>
+    Hit,
+
+    /// <summary>It came to the end of its life or died on a hit.</summary>
+    Death,
 }
 
 /// <param name="Count">How many particles are alive at most, and so how many slots the emitter's pool has.</param>
