@@ -1,0 +1,11 @@
+{
+  "keepOrigin": true,
+  "materials": [
+    { "match": "Honey", "emissiveColor": [5, 1.65, 0.32] },
+    { "match": "Shoji", "emissiveColor": [1.14, 0.32, 0.078] },
+    { "match": "Vermilion", "emissiveColor": [4, 0.11, 0.021] },
+    { "match": "Ramen", "emissiveColor": [18, 1.4, 5] },
+    { "match": "Ice", "emissiveColor": [0.09, 3, 5] },
+    { "match": "Lamp", "emissiveColor": [8, 4, 1.3] }
+  ]
+}
