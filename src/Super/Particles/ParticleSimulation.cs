@@ -13,4 +13,16 @@ public static class ParticleSimulation
     /// </summary>
     public static ParticleEmitter Simulated(this ParticleEmitter emitter) =>
         emitter.With(emitter.Settings with { Simulated = true });
+
+    /// <summary>
+    /// Draws the particles as one ribbon, as Niagara's ribbon renderer does: each particle is a strip back to the one born
+    /// just before it, always facing the camera, as wide as the particle's size and its opacity, so
+    /// <see cref="ParticleLooks.Size"/> tapers it and <see cref="ParticleLooks.Fade"/> fades its tail. Born at a moving
+    /// emitter, they leave a trail, such as a sword's swing or a comet's tail. A sprite is drawn along each strip.
+    /// </summary>
+    public static ParticleEmitter Ribbon(this ParticleEmitter emitter)
+    {
+        ParticleChecks.NeedsSimulated(emitter, nameof(Ribbon));
+        return emitter.With(emitter.Settings with { Ribbon = true });
+    }
 }

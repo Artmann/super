@@ -13,11 +13,34 @@ layout(std430, set = 0, binding = 7) buffer Instances { uint words[]; } instance
 
 const uint PARTICLE_WORDS = 25u;
 const int PARTICLE_FLAT = 4;
+const int PARTICLE_RIBBON = 64;
 
 void putFloats(uint at, vec4 value, uint count) {
     for (uint i = 0u; i < count; i++) {
         instances.words[at + i] = floatBitsToUint(value[i]);
     }
+}
+
+// The way a particle is turned when drawn: the pool's start angle, or one of its own.
+float turnOf(PoolJob pool, uint particle) {
+    return pool.sprite.w != 0.0 ? pool.sprite.z : particleRoll(particle, 0u, 2u) * PARTICLE_TAU;
+}
+
+// A ribbon's segment back to the particle born just before this one, in the slot before it: how far it reaches, and how
+// wide and opaque the other end is. Reaching nowhere draws nothing, as for the oldest, whose one before has died.
+void reachBack(PoolJob pool, uint slot, ParticleState s, vec3 position, out vec3 reach, out vec4 end) {
+    reach = vec3(0.0);
+    end = vec4(0.0);
+    ParticleState before = states.items[pool.range.x + (slot + pool.range.y - 1u) % pool.range.y];
+    if (!poolAlive(before) || before.birth_flags.x != s.birth_flags.x - 1u) {
+        return;
+    }
+
+    uint particle = before.birth_flags.z;
+    float age = poolDrawnAge(pool, before);
+    ParticleLook look = particleLook(pool.writeSeed.x, pool.writeSeed.y, particle, age, age / before.velocity_lifetime.w, turnOf(pool, particle));
+    reach = poolDrawnPosition(pool, before) - position;
+    end = vec4(look.size, look.opacity, 0.0, 0.0);
 }
 
 // The flipbook frame shown at this age, as ParticleSprites.Frame.
@@ -51,8 +74,7 @@ void main() {
     float age = poolDrawnAge(pool, s);
     float life = s.velocity_lifetime.w;
     vec3 position = poolDrawnPosition(pool, s);
-    float turn = pool.sprite.w != 0.0 ? pool.sprite.z : particleRoll(particle, 0u, 2u) * PARTICLE_TAU;
-    ParticleLook look = particleLook(pool.writeSeed.x, pool.writeSeed.y, particle, age, age / life, turn);
+    ParticleLook look = particleLook(pool.writeSeed.x, pool.writeSeed.y, particle, age, age / life, turnOf(pool, particle));
 
     bool sprite = pool.spriteIds.x != 0;
     vec4 uv = vec4(0.0);
@@ -70,13 +92,18 @@ void main() {
         stretch = s.velocity_lifetime.xyz * pool.sprite.y;
     }
 
+    // A ribbon's segment takes the place of the stretch, and its far end that of a flat sprite's facing.
+    if ((pool.spriteIds.z & PARTICLE_RIBBON) != 0) {
+        reachBack(pool, key.z, s, position, stretch, facing);
+    }
+
     uint at = (pool.range.x + i) * PARTICLE_WORDS;
     putFloats(at, vec4(position, look.size), 4u);
     putFloats(at + 4u, vec4(look.color, look.opacity), 4u);
     putFloats(at + 8u, vec4(look.rotation, particleRoll(particle, 0u, 3u) * 64.0, look.glow, 0.0), 3u);
     putFloats(at + 11u, uv, 4u);
     instances.words[at + 15u] = uint(pool.spriteIds.x);
-    instances.words[at + 16u] = uint(sprite ? pool.spriteIds.z : 0);
+    instances.words[at + 16u] = uint(pool.spriteIds.z);
     instances.words[at + 17u] = uint(sprite ? pool.spriteIds.y : 0);
     putFloats(at + 18u, vec4(stretch, 0.0), 3u);
     putFloats(at + 21u, facing, 4u);

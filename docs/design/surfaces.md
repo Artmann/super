@@ -265,6 +265,8 @@ The groups are made again when a slot's buffers grow or the scene's images chang
 - `particle_gather.comp` gives each live particle a sort key with its depth along the view, its birth number and its slot, and counts it into the pool's indirect draw.
 - `particle_sort.comp` is one compare and swap of a bitonic sort over the pool's keys, a power of two of them, dispatched for each block size and distance. The furthest come first, and at the same depth the earliest born, so the order never depends on which thread gathered first.
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
+  For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
+  `particle.vert` draws the strip between the two ends facing the camera.
 
 The ops in `particle_ops.glsl` match `ParticleStages` on the CPU.
 Forces are stepped in closed form, so steps of any length add up to the same flight, and motions and looks are worked out from the age alone, so they never drift.
