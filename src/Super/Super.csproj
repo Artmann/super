@@ -36,6 +36,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Testing" />
     <InternalsVisibleTo Include="Super.Tests" />
+    <InternalsVisibleTo Include="Rendition.Gpu.Tests" />
     <InternalsVisibleTo Include="Super.Physics" />
     <InternalsVisibleTo Include="Super.Physics.Tests" />
     <InternalsVisibleTo Include="Super.Cook" />
