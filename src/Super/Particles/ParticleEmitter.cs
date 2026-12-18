@@ -219,6 +219,9 @@ internal readonly record struct ParticleSettings
     /// <summary>Whether each particle is drawn as a strip back to the one born before it, from <see cref="ParticleSimulation.Ribbon"/>.</summary>
     public bool Ribbon { get; init; }
 
+    /// <summary>The model each particle is drawn as, and its tint, from <see cref="ParticleSimulation.Model"/>; null for sprites.</summary>
+    public (ModelRef Model, Vector3? Color)? Model { get; init; }
+
     public required BirthNode Birth { get; init; }
 
     public required ShapeNode Shape { get; init; }

@@ -2,10 +2,16 @@ using Rendition;
 
 namespace Super;
 
-/// <summary>Resolves named particle sprites into GPU texture slots without modifying the game's frame description.</summary>
+/// <summary>
+/// Resolves named particle sprites into GPU texture slots without modifying the game's frame description, and the models
+/// simulated particles are drawn as into their parts.
+/// </summary>
 internal sealed class ParticleTextureBindings
 {
     private Particle[] _mapped = [];
+
+    /// <summary>The parts of the simulated emitters drawn as models.</summary>
+    public SimulatedModelParts Models { get; } = new();
 
     public ReadOnlySpan<Particle> Resolve(ReadOnlySpan<Particle> particles, UploadedItems items, Content content)
     {

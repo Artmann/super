@@ -3354,6 +3354,7 @@ Limits:
 - Placed copies aren't in reflections, light probes, mirrors, bakes, ray tracing or local lights' shadows.
 - A rigged model is drawn in its rest pose.
 - Up to 64 placed parts a frame, a model's parts each counting one.
+  [Simulated particles drawn as models](views.md#models) take what placed models leave of them.
 - Headless runs and browsers draw nothing.
 
 The [ReefGpu example](../examples/ReefGpu) schools Reef's 6,240 fish this way.

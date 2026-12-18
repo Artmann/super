@@ -52,7 +52,8 @@ void main() {
         return;
     }
 
-    bool history = parameters.value.z != 0;
+    // A copy that had no size last frame, such as a particle just born into its slot, has no history to move from.
+    bool history = parameters.value.z != 0 && ballOf(job, kept.copies[from].model).w > 0.0;
     previous.copies[at].model = history ? kept.copies[from].model : model;
     previous.copies[at].swim = history ? kept.copies[from].swim.xyz : swim;
     previous.copies[at].firstBone = -1;

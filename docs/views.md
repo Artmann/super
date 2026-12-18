@@ -604,6 +604,27 @@ world.Spawn(Transform.At(swordTip), new Emitter(Trail));   // move it with the b
 - Forces, `Bounce` and `Collide` move the particles, and the ribbon follows them.
 - An `OnHit` or `OnDeath` emitter can't be a ribbon, since its particles start in different places and a ribbon would join them up.
 
+#### Models
+
+`Model(model, color)` draws each particle as a copy of a model in place of a sprite, like Niagara's mesh renderer, for debris, shell casings or leaves:
+
+```csharp
+static readonly ParticleEmitter Debris = new ParticleEmitter(count: 300, lifetime: 3f)
+    .Simulated()
+    .Burst()
+    .Outward(6f)
+    .Gravity(9.8f)
+    .Collide(bounce: 0.4f)
+    .Size(0.15f, 0f, Easing.In, spread: 0.4f)   // shrink away at the end
+    .Spin(4f)
+    .Model(ModelRef.Cube, color: new Vector3(0.35f, 0.3f, 0.25f));
+```
+
+- Each copy stands where its particle is, as big as its `Size` and turned by its `Spin` about an axis of its own, so a burst tumbles.
+- Copies are lit and cast shadows like any model, and are drawn as [placed models](rendering.md#placed-models) are, so the GPU culls them and picks a simpler version for far ones.
+- `color` tints the model as `Model.Color` does; without one, a built-in model is light grey and a loaded one keeps its own colours.
+- A model can't also be a ribbon, and an `OnHit` or `OnDeath` emitter can't draw models.
+
 Not yet:
 
 - `Collide` can't hit what's off screen or behind something nearer the camera, so a particle there flies on through, as in every engine that collides on the GPU this way.
@@ -611,7 +632,12 @@ Not yet:
 - A ribbon's colour along a strip is its newer particle's only; size and opacity blend from end to end, colour doesn't.
 - Ribbon strips meet at their ends without being joined, so a sharp bend can show a small notch.
 - A ribbon doesn't break when its emitter jumps, as after a teleport; spawn a new effect there instead.
-- Particles drawn as models.
+- Particles drawn as models show where they were a frame ago, since the copies are drawn from what the last frame's particles wrote.
+- Their `Color`, `Fade` and `Glow` don't change the model; shrink them away with `Size` instead.
+- They're drawn on Vulkan only; on Direct3D 12, in browsers and headless they draw nothing.
+- They share the 64 placed parts a frame with placed models, and parts past those, or with a see-through material, are left out.
+- They aren't in reflections, probes or picture cameras, as placed models aren't.
+- The first emitter drawn as models makes a 21 MB buffer of placings that stays for the renderer's life.
 - `WithCount(from, to)` on a simulated emitter, which throws.
 - A sprite's `StretchSeconds` on a simulated emitter follows the flight's speed only, so wobbles and orbits don't stretch it.
 - Glass behind a simulated emitter copies the whole screen for its refraction, since where the particles are isn't known on the CPU.

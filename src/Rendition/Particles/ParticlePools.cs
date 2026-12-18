@@ -12,7 +12,11 @@ internal readonly record struct PoolStep(float Time, float Seconds, long FirstBi
 /// </summary>
 internal readonly record struct PoolWork(
     PoolRange Range, ParticleProgram Program, Matrix4x4 Transform, bool Reset, ReadOnlyMemory<PoolStep> Steps, float Blend, uint Seed,
-    PoolFamily Family);
+    PoolFamily Family)
+{
+    /// <summary>The draw's model parts, for a pool drawn as models; null otherwise and for a pool started by events.</summary>
+    public DrawItem[]? Model { get; init; }
+}
 
 /// <summary>
 /// How a pool takes part in events. It steps in <see cref="Generation"/>, after the pools whose events start it: how
@@ -121,7 +125,7 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         int first = _steps.Count;
         float blend = pool.Advance(_steps, draw, reset);
         pool.LastAge = draw.Age;
-        _work.Add(new PoolWork(pool.Range, draw.Program, draw.Transform, reset, _steps.Since(first), blend, draw.Seed, PoolFamily.Alone));
+        _work.Add(new PoolWork(pool.Range, draw.Program, draw.Transform, reset, _steps.Since(first), blend, draw.Seed, PoolFamily.Alone) { Model = draw.Model });
         return _work.Count - 1;
     }
 

@@ -76,6 +76,11 @@ public static class ParticleCollision
             throw new ArgumentException($"{node}'s emitter must be simulated too: call .Simulated() on it.", nameof(emitter));
         }
 
+        if (emitter.Settings.Model is not null)
+        {
+            throw new ArgumentException($"{node}'s emitter can't be drawn as models: only an emitter of its own draws models.", nameof(emitter));
+        }
+
         return !emitter.Settings.Ribbon
             ? emitter
             : throw new ArgumentException(

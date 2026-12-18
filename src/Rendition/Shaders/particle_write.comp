@@ -2,18 +2,23 @@
 #extension GL_GOOGLE_include_directive : require
 // Writes each pool's sorted particles into the instance buffer the particle pass draws, at the start of the pool's run,
 // furthest first. A workgroup row is a job, a thread one sort key. Each particle is moved, coloured and given its
-// sprite from its age the way the CPU works out a stateless one: see ParticleEmitter.At in Super.
+// sprite from its age the way the CPU works out a stateless one: see ParticleEmitter.At in Super. A pool drawn as models
+// writes a placing for each of its slots instead, which the next frame draws as placed copies.
 #include "particle_pool.glsl"
+#include "placings.glsl"
 
 layout(std430, set = 0, binding = 0) readonly buffer States { ParticleState items[]; } states;
 layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
 layout(std430, set = 0, binding = 6) readonly buffer Keys { uvec4 items[]; } keys;
 // Particles of 25 words each, as Particle in Rendition lays them out.
 layout(std430, set = 0, binding = 7) buffer Instances { uint words[]; } instances;
+// One placing a slot, for the pools drawn as models.
+layout(std430, set = 0, binding = 8) buffer Placings { Placing items[]; } placings;
 
 const uint PARTICLE_WORDS = 25u;
 const int PARTICLE_FLAT = 4;
 const int PARTICLE_RIBBON = 64;
+const int PARTICLE_MODEL = 128;
 
 void putFloats(uint at, vec4 value, uint count) {
     for (uint i = 0u; i < count; i++) {
@@ -43,6 +48,29 @@ void reachBack(PoolJob pool, uint slot, ParticleState s, vec3 position, out vec3
     end = vec4(look.size, look.opacity, 0.0, 0.0);
 }
 
+// A model pool's slot as a placing: the particle's model matrix, turned by its rotation about an axis of its own and
+// scaled by its size, or all zeros for a slot with no particle drawn, which the placed copies leave out.
+void placeModel(PoolJob pool, uint slot) {
+    uint at = pool.range.x + slot;
+    ParticleState s = states.items[at];
+    placings.items[at].swim = vec4(0.0);
+    if (!poolAlive(s) || s.position_age.w < 0.0) {
+        placings.items[at].model = mat4(0.0);
+        return;
+    }
+
+    uint particle = s.birth_flags.z;
+    float age = poolDrawnAge(pool, s);
+    ParticleLook look = particleLook(pool.writeSeed.x, pool.writeSeed.y, particle, age, age / s.velocity_lifetime.w, turnOf(pool, particle));
+    vec3 axis = particleDirection(particle, 0u, 5u);
+    float c = cos(look.rotation);
+    float n = sin(look.rotation);
+    // Rodrigues' rotation, a column at a time.
+    mat3 turn = mat3(c) + n * mat3(0.0, axis.z, -axis.y, -axis.z, 0.0, axis.x, axis.y, -axis.x, 0.0) + (1.0 - c) * mat3(axis * axis.x, axis * axis.y, axis * axis.z);
+    turn *= look.size;
+    placings.items[at].model = mat4(vec4(turn[0], 0.0), vec4(turn[1], 0.0), vec4(turn[2], 0.0), vec4(poolDrawnPosition(pool, s), 1.0));
+}
+
 // The flipbook frame shown at this age, as ParticleSprites.Frame.
 int frameOf(PoolJob pool, float age, float life, float roll) {
     int count = pool.book.x * pool.book.y;
@@ -60,6 +88,14 @@ int frameOf(PoolJob pool, float age, float life, float roll) {
 void main() {
     PoolJob pool = jobs.items[gl_WorkGroupID.y];
     uint i = gl_GlobalInvocationID.x;
+    if ((pool.spriteIds.z & PARTICLE_MODEL) != 0) {
+        if (i < pool.range.y) {
+            placeModel(pool, i);
+        }
+
+        return;
+    }
+
     if (i >= pool.range.w) {
         return;
     }

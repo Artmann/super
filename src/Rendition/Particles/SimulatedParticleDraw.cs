@@ -18,4 +18,11 @@ public readonly record struct SimulatedParticleDraw(
     Matrix4x4 Transform,
     float Age,
     float TickSeconds,
-    uint Seed);
+    uint Seed)
+{
+    /// <summary>
+    /// The parts each particle is drawn as, when the program draws models, with their tints: one placed draw each, from
+    /// the frame after the particles move. Null draws nothing for a program that draws models.
+    /// </summary>
+    public DrawItem[]? Model { get; init; }
+}

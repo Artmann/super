@@ -267,6 +267,9 @@ The groups are made again when a slot's buffers grow or the scene's images chang
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
   For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
   `particle.vert` draws the strip between the two ends facing the camera.
+  A pool drawn as models (`Particle.Model`) skips the gather, the sort and the instances: each slot writes a placing at its own index in `SimulatedParticles.Placings`, the particle's matrix turned by its rotation about an axis rolled from its birth and scaled by its size, or all zeros when the slot holds no particle drawn.
+  `Record` adds no `PoolDraw` for such a pool, and `ParticlePlacings` adds a `PlacedDraw` for each part of its model to the next frame's placed draws, over the pool's slots, so the copies are culled, simplified and lit as placed copies are, a frame late.
+  Since a slot keeps its index, the copies' motion vectors come from the placings kept the frame before.
 
 The ops in `particle_ops.glsl` match `ParticleStages` on the CPU.
 Forces are stepped in closed form, so steps of any length add up to the same flight, and motions and looks are worked out from the age alone, so they never drift.

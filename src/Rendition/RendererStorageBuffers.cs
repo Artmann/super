@@ -110,6 +110,17 @@ public sealed class RendererStorageBuffers
         return true;
     }
 
+    /// <summary>
+    /// A handle for a buffer of <paramref name="size"/> bytes that the renderer made and frees itself, such as the
+    /// placings of simulated particles drawn as models, so it can be drawn from as a game's buffer is.
+    /// </summary>
+    internal StorageBufferHandle Adopt(BufferId buffer, int size)
+    {
+        int index = _next++;
+        _live.Add(index, new Entry(_stores.Gpu, buffer, default, size));
+        return new StorageBufferHandle(index);
+    }
+
     /// <summary>The GPU buffer behind a handle, for a frame's compute bind groups.</summary>
     internal BufferId BufferOf(StorageBufferHandle handle) => EntryOf(handle).Buffer;
 

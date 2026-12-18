@@ -55,7 +55,7 @@ internal static class ParticleCompiler
             Children = ChildrenOf(nodes),
             Duration = emitter.Duration,
             Settings = new ParticleProgramSettings(
-                settings.Count, settings.Lifetime, settings.LifetimeSpread, ParticleHash.Seed(settings.Seed), settings.Birth.Compiled(), SpriteOf(settings.Sprite, settings.Ribbon)),
+                settings.Count, settings.Lifetime, settings.LifetimeSpread, ParticleHash.Seed(settings.Seed), settings.Birth.Compiled(), SpriteOf(settings.Sprite, settings)),
         };
     }
 
@@ -118,10 +118,11 @@ internal static class ParticleCompiler
         return ops;
     }
 
-    // The sprite as the GPU draws it, with the ribbon flag when each particle is a strip back to the one born before it.
-    private static ParticleSpriteSettings SpriteOf(ParticleSprite? sprite, bool ribbon)
+    // The sprite as the GPU draws it, with the ribbon flag when each particle is a strip back to the one born before it,
+    // or the model flag when each is drawn as a model.
+    private static ParticleSpriteSettings SpriteOf(ParticleSprite? sprite, in ParticleSettings settings)
     {
-        int shape = ribbon ? Particle.Ribbon : 0;
+        int shape = settings.Ribbon ? Particle.Ribbon : settings.Model is null ? 0 : Particle.Model;
         if (sprite is not { } s)
         {
             return new ParticleSpriteSettings { Flags = shape, Columns = 1, Rows = 1, StartAngle = float.NaN };
