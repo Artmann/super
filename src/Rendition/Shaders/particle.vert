@@ -96,10 +96,11 @@ void main() {
     if ((inSprite.y & 64) != 0) {
         // A ribbon's segment: a strip from here back to the particle born before it, as wide and opaque as each end,
         // turned about its length to face the camera. One that reaches nowhere folds to a point and draws nothing.
-        // Must match Particle.Ribbon.
+        // The side is the way to the camera crossed with the length, which keeps the corners turning the way a
+        // sprite's do, so the strip faces front whichever way it runs. Must match Particle.Ribbon.
         bool far = corner.x > 0.0;
         vec3 end = inPositionSize.xyz + (far ? inStretch : vec3(0.0));
-        vec3 side = cross(inStretch, frame.cameraPosition.xyz - end);
+        vec3 side = cross(frame.cameraPosition.xyz - end, inStretch);
         float reach = length(side);
         side = reach > 0.0 ? side / reach : vec3(0.0);
         position = end + side * corner.y * 0.5 * (far ? inFacing.x : inPositionSize.w);

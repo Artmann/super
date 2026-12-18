@@ -95,6 +95,28 @@ public sealed class ParticleSpriteGpuTests(GpuFixture gpu)
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void A_ribbon_segment_shows_whichever_way_it_runs()
+    {
+        int errors = gpu.ValidationErrors;
+
+        // A red strip 0.8 m wide across the middle of the picture, from one end and then from the other, as a trail runs
+        // one way or the other across the screen. Both have to face the camera to be drawn.
+        var rightwards = Middle(Shot([], Segment(new Vector3(-0.6f, 0f, 0f), new Vector3(1.2f, 0f, 0f))));
+        var leftwards = Middle(Shot([], Segment(new Vector3(0.6f, 0f, 0f), new Vector3(-1.2f, 0f, 0f))));
+
+        Assert.True(rightwards.X > rightwards.Z + 100f, $"A segment running right should show: {TestPixels.Show(rightwards)}.");
+        Assert.True(leftwards.X > leftwards.Z + 100f, $"A segment running left should show: {TestPixels.Show(leftwards)}.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // One unlit, red ribbon segment from start, reaching by reach to the particle born before it, as wide at both ends.
+    private static Particle[] Segment(Vector3 start, Vector3 reach) =>
+    [
+        new Particle { Position = start, Size = 0.8f, Color = new Vector4(1f, 0f, 0f, 1f), Stretch = reach,
+            Facing = new Quaternion(0.8f, 1f, 0f, 0f), SpriteFlags = Particle.Unlit | Particle.Ribbon },
+    ];
+
     private TextureHandle RedAndBlue() =>
         gpu.Renderer.Assets.CreateTexture(TextureData.FromPixels(2, 1, TextureKind.Linear, [255, 0, 0, 255, 0, 0, 255, 255]));
 
