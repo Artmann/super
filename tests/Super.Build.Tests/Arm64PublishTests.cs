@@ -63,9 +63,10 @@ public sealed class Arm64Skylark : IDisposable
         }
 
         var project = Path.Combine(ProjectGraphTests.RepositoryRoot(), "examples", "Skylark", "Skylark.csproj");
-        // On CI the restore has failed without printing an error, so the build also writes a detailed log of its own.
+        // On a busy CI machine the restore has failed on its worker nodes without logging an error, and the nodes outlived
+        // dotnet and held its output open, so it builds on one node. It also writes a detailed log, which says more.
         var log = Path.Combine(root.FullName, "publish.log");
-        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo", "-v:n", $"-flp:verbosity=detailed;logfile={log}");
+        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo", "-v:n", "-m:1", $"-flp:verbosity=detailed;logfile={log}");
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"Publishing Skylark for win-arm64 failed:{Environment.NewLine}{printed}{Environment.NewLine}Its log said:{Environment.NewLine}{Telling(log)}");
