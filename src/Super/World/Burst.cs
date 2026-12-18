@@ -10,6 +10,14 @@ namespace Super;
 /// <param name="Effect">What to play. A <see cref="ParticleEmitter"/> can be passed on its own.</param>
 public record struct Burst(ParticleEffect Effect)
 {
+    /// <summary>What it plays, which must end.</summary>
+    public ParticleEffect Effect { get; init; } = Ends(Effect);
+
+    private static ParticleEffect Ends(ParticleEffect effect) =>
+        effect is not null && float.IsPositiveInfinity(effect.Duration)
+            ? throw new ArgumentException("A burst plays its effect once, and this one never ends: use an Emitter for it.", nameof(Effect))
+            : effect!;
+
     /// <summary>The tick it started on, or none until the end of the tick it was spawned in.</summary>
     internal long? Started;
 }

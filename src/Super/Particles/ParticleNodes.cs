@@ -106,6 +106,14 @@ internal sealed record PulsesNode(int Times, float Every) : BirthNode
     public override float Birth(int index, int count, float roll) => index % Times * Every;
 }
 
+/// <summary>Births at a steady rate for as long as the emitter is drawn. Only a simulated emitter takes it.</summary>
+internal sealed record RateNode(float PerSecond) : BirthNode
+{
+    public override float LastBirth() => float.PositiveInfinity;
+
+    public override float Birth(int index, int count, float roll) => index / PerSecond;
+}
+
 // Shape: where in the emitter's space a particle starts, and which way is out from the middle.
 
 internal abstract record ShapeNode : ParticleNode

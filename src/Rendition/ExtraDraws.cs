@@ -44,6 +44,12 @@ public struct Particle
     /// <summary>How many fit in one frame. Past this they aren't drawn.</summary>
     public const int MaxPerFrame = 32768;
 
+    /// <summary>
+    /// How many simulated particles there can be alive at once, in all pools together. This budget is separate from
+    /// <see cref="MaxPerFrame"/>, which counts the particles worked out on the CPU.
+    /// </summary>
+    public const int MaxSimulated = 262_144;
+
     /// <summary>The middle of the puff.</summary>
     public Vector3 Position;
 
