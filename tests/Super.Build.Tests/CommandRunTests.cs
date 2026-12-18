@@ -42,6 +42,8 @@ public sealed class CommandRunTests
         // The two outputs are read side by side, so either may come first.
         Assert.Contains("done", output);
         Assert.Contains("still holds its output", output);
+        // The list of what was running names the process that holds it.
+        Assert.Contains(OperatingSystem.IsWindows() ? "ping" : "sleep 120", output[output.IndexOf("Running then:", StringComparison.Ordinal)..], StringComparison.OrdinalIgnoreCase);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(100), $"It took {watch.Elapsed}.");
     }
 

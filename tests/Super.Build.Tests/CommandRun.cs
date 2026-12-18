@@ -39,7 +39,7 @@ internal static class CommandRun
         var grace = Stopwatch.StartNew();
         if (!output.Join(OutputGrace) || !errors.Join(Remaining(OutputGrace, grace)))
         {
-            Keep(printed, $"(A process that {start.FileName} started still holds its output.)");
+            Keep(printed, $"(A process that {start.FileName} started still holds its output. Running then:{Environment.NewLine}{Running()})");
         }
 
         return (process.ExitCode, Read(printed));

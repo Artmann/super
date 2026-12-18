@@ -63,10 +63,12 @@ public sealed class Arm64Skylark : IDisposable
         }
 
         var project = Path.Combine(ProjectGraphTests.RepositoryRoot(), "examples", "Skylark", "Skylark.csproj");
-        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo", "-v:n");
+        // On CI the restore has failed without printing an error, so the build also writes a detailed log of its own.
+        var log = Path.Combine(root.FullName, "publish.log");
+        var (exitCode, printed) = CookSkipTests.Dotnet(root.FullName, "publish", project, "-c", "Release", "-r", "win-arm64", "-o", Folder, "-nologo", "-v:n", $"-flp:verbosity=detailed;logfile={log}");
         if (exitCode != 0)
         {
-            throw new InvalidOperationException($"Publishing Skylark for win-arm64 failed:{Environment.NewLine}{printed}");
+            throw new InvalidOperationException($"Publishing Skylark for win-arm64 failed:{Environment.NewLine}{printed}{Environment.NewLine}Its log said:{Environment.NewLine}{Telling(log)}");
         }
 
         Images = Read(Folder);
@@ -80,6 +82,20 @@ public sealed class Arm64Skylark : IDisposable
     public void Dispose()
     {
         root.Delete(recursive: true);
+    }
+
+    /// <summary>The log's lines that tell why a build failed, and its last lines, since the reason can be anywhere in it.</summary>
+    private static string Telling(string log)
+    {
+        if (!File.Exists(log))
+        {
+            return "(There is no log.)";
+        }
+
+        var lines = File.ReadAllLines(log);
+        string[] words = ["error", "fail", "cancel", "exception", "warning"];
+        var telling = lines.Where(line => words.Any(word => line.Contains(word, StringComparison.OrdinalIgnoreCase))).Take(100);
+        return string.Join(Environment.NewLine, [.. telling, "...", .. lines.TakeLast(60)]);
     }
 
     private static List<(string Path, Machine Machine, bool Managed)> Read(string folder)
