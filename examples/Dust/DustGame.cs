@@ -42,6 +42,24 @@ public sealed class DustGame(World world) : IGame
         .Add(StumpPuff, offset: new Vector3(-0.5f, 0f, 0f))
         .Add(GroundDust, delay: FallSeconds);
 
+    /// <summary>
+    /// A fountain of 100,000 drops, simulated on the GPU: each drop keeps where it is from frame to frame, so a
+    /// fountain can run for as long as its entity is there.
+    /// </summary>
+    public static readonly ParticleEmitter Fountain = new ParticleEmitter(count: 100_000, lifetime: 1.5f, lifetimeSpread: 0.1f)
+        .Simulated()
+        .Rate(65_000f)
+        .FromDisc(0.08f)
+        .Cone(Vector3.UnitY, angle: 0.15f, speed: 7f)
+        .Gravity(9.8f)
+        .Drag(0.3f)
+        .Color(new Vector3(0.7f, 0.85f, 1f), new Vector3(0.45f, 0.6f, 0.8f))
+        .Opacity(0.25f)
+        .Fade(0.05f, 0.25f)
+        .Size(0.025f, 0.05f);
+
+    private static readonly Vector3 FountainAt = new(1.5f, 0f, -1.5f);
+
     private static readonly Tree[] Trees =
     [
         new(new Vector3(-2f, 0f, 1f), 0.3f, 0f),
@@ -75,6 +93,9 @@ public sealed class DustGame(World world) : IGame
             world.Spawn(new Transform(foot + new Vector3(0f, 0.15f, 0f), Quaternion.Identity, new Vector3(0.45f, 0.3f, 0.45f)), new Model(ModelRef.Cube, new Vector3(0.4f, 0.3f, 0.2f)));
             _trunks[i] = world.Spawn(Trunk(Trees[i], 0f), new Model(ModelRef.Cube, new Vector3(0.36f, 0.24f, 0.15f)));
         }
+
+        world.Spawn(new Transform(FountainAt + new Vector3(0f, 0.1f, 0f), Quaternion.Identity, new Vector3(1.2f, 0.2f, 1.2f)), new Model(ModelRef.Cube, new Vector3(0.45f, 0.43f, 0.4f)));
+        world.Spawn(Transform.At(FountainAt + new Vector3(0f, 0.2f, 0f)), new Emitter(Fountain));
     }
 
     public void Update(GameTime time)
