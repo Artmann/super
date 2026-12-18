@@ -47,6 +47,7 @@ internal static class ParticleCompiler
             Update = WithDrag(update),
             Write = [.. write],
             Tables = [.. tables],
+            Duration = emitter.Duration,
             Settings = new ParticleProgramSettings(
                 settings.Count, settings.Lifetime, settings.LifetimeSpread, ParticleHash.Seed(settings.Seed), settings.Birth.Compiled(), SpriteOf(settings.Sprite)),
         };
