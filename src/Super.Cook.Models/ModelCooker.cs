@@ -42,8 +42,9 @@ public sealed class ModelCooker : ICooker
     // outline. 25: clips carry their events. 26: events carry their sounds. 27: a vertex whose normal or tangent has no
     // direction gets one along the surface. 28: triangles with no area are taken out, so every platform cooks the same
     // bytes. 29: a rule's metre UVs. 30: palette names for a rule's colours. 31: textures are scaled to whole 4x4 blocks,
-    // as WebGPU needs of a compressed one. 32: the nearest filter.
-    public int Version => 32;
+    // as WebGPU needs of a compressed one. 32: the nearest filter. 33: clips from another
+    // skeleton are retargeted, and a file of several clips keeps their names.
+    public int Version => 33;
 
     /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
     public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;

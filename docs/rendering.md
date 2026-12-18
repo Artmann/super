@@ -2123,7 +2123,7 @@ These settings apply to the whole model:
 | `filter` | `"linear"`, the default, or `"nearest"`, which keeps the textures' original pixels in one mip, uncompressed, and samples them without smoothing, for pixel art on the desktop. Textures a material graph makes stay linear |
 | `materials` | Rules for materials, below |
 | `parts` | Named pieces of one file, each cooked as its own model, below |
-| `animations`, `events` | See [animation](animation.md) |
+| `animations`, `events`, `humanoid` | See [animation](animation.md) |
 
 ### Cut-outs and leaves
 
@@ -2450,7 +2450,8 @@ Gotchas:
 - The cook stops with a clear message when a rule asks for too many parameters or textures, names a missing texture, or gives parameters without a shader.
 
 A rigged model keeps its skeleton, bone weights and clips.
-`animations` adds clips from other files of the same rig, such as Mixamo's: `"animations": [{ "file": "walk.fbx", "name": "Walk" }]`.
+`animations` adds clips from other files, such as Mixamo's: `"animations": [{ "file": "walk.fbx", "name": "Walk" }]`.
+Clips from another humanoid skeleton are retargeted onto the model; see [Clips from another skeleton](animation.md#clips-from-another-skeleton).
 `events` marks moments in them, such as `"events": [{ "clip": "Walk", "time": 0.3, "name": "step" }]`.
 See [Animation](animation.md#events).
 
