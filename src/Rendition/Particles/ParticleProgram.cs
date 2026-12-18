@@ -69,6 +69,9 @@ public sealed class ParticleProgram
     public required Vector4[] Tables { get; init; }
 
     public required ParticleProgramSettings Settings { get; init; }
+
+    /// <summary>Seconds from the start until the last particle has gone; endless for a rate.</summary>
+    public required float Duration { get; init; }
 }
 
 /// <param name="Count">How many particles are alive at most, and so how many slots the emitter's pool has.</param>
