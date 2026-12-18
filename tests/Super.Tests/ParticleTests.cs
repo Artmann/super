@@ -209,7 +209,7 @@ public class ParticleTests
         var none = Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(0, 4));
         Assert.StartsWith("The fewest particles must be from 1 to the most, 4.", none.Message);
         Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(5, 4));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(1, Particle.MaxPerFrame + 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Single.WithCount(1, Particle.MaxSimulated + 1));
     }
 
     [Fact]
@@ -834,7 +834,7 @@ public class ParticleTests
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => new ParticleEmitter(count: 0, lifetime: 1f));
 
         Assert.Equal("count", error.ParamName);
-        Assert.Contains("An emitter needs 1 to 32768 particles.", error.Message);
+        Assert.Contains("An emitter needs 1 to 262144 particles.", error.Message);
     }
 
     [Fact]

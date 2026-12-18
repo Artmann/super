@@ -65,8 +65,17 @@ public sealed class ParticleEmitter
         _stages = new ParticleStages(nodes);
     }
 
-    /// <summary>How many particles there are at most, from 1 to <see cref="Particle.MaxPerFrame"/>.</summary>
+    /// <summary>The most particles an emitter can have, the whole budget of simulated particles.</summary>
+    public const int MaxSimulated = Particle.MaxSimulated;
+
+    /// <summary>
+    /// How many particles there are at most, from 1 to <see cref="MaxSimulated"/>. A simulated emitter keeps this many
+    /// alive at once. One worked out from its age draws at most <see cref="Particle.MaxPerFrame"/> a frame in all.
+    /// </summary>
     public int Count => Settings.Count;
+
+    /// <summary>Whether it steps on the GPU every tick, from <see cref="ParticleSimulation.Simulated"/>.</summary>
+    public bool IsSimulated => Settings.Simulated;
 
     /// <summary>How long each particle lasts on average, in seconds.</summary>
     public float Lifetime => Settings.Lifetime;
@@ -107,7 +116,7 @@ public sealed class ParticleEmitter
 
     /// <summary>Lists the emitter's nodes in order, which helps when a puff doesn't look as expected.</summary>
     public override string ToString() =>
-        $"ParticleEmitter {Count} x {Lifetime} s: {string.Join(" -> ", new ParticleNode[] { Settings.Birth, Settings.Shape }.Concat(_nodes))}";
+        $"ParticleEmitter {Count} x {Lifetime} s{(IsSimulated ? ", Simulated" : "")}: {string.Join(" -> ", new ParticleNode[] { Settings.Birth, Settings.Shape }.Concat(_nodes))}";
 
     /// <summary>
     /// Adds the particles alive at this age. The seed comes from the key and the place in
@@ -197,6 +206,9 @@ internal readonly record struct ParticleSettings
     public required float LifetimeSpread { get; init; }
 
     public int Seed { get; init; }
+
+    /// <summary>Whether the particles are kept on the GPU and stepped every tick, rather than worked out from their age.</summary>
+    public bool Simulated { get; init; }
 
     public required BirthNode Birth { get; init; }
 
