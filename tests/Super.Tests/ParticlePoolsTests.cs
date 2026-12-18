@@ -51,12 +51,28 @@ public class ParticlePoolsTests
     }
 
     [Fact]
-    public void Drawn_twice_in_a_frame_steps_once()
+    public void Each_draw_of_a_shared_key_gets_its_own_pool()
     {
         var pools = new ParticlePools();
-        var program = Rate();
+        var program = Rate(count: 40);
 
-        Assert.Single(Frame(pools, At(program, 0.25f), At(program, 0.25f)));
+        var work = Frame(pools, At(program, 0.25f), At(program, 0.25f), At(program, 0.25f));
+
+        Assert.Equal([new PoolRange(0, 40), new PoolRange(40, 40), new PoolRange(80, 40)], work.Select(w => w.Range));
+    }
+
+    [Fact]
+    public void Pools_of_a_shared_key_carry_on_in_draw_order()
+    {
+        var pools = new ParticlePools();
+        var smoke = Rate(count: 40);
+        var sparks = Rate(lifetime: 2f, count: 20);
+        Frame(pools, At(smoke, 1.05f), At(sparks, 1.05f));
+
+        var work = Frame(pools, At(smoke, 1.15f), At(sparks, 1.15f));
+
+        Assert.Equal([false, false], work.Select(w => w.Reset));
+        Assert.Equal([new PoolRange(0, 40), new PoolRange(40, 20)], work.Select(w => w.Range));
     }
 
     [Fact]
@@ -79,18 +95,38 @@ public class ParticlePoolsTests
         var program = Rate(lifetime: 50f);
         Frame(pools, At(program, 0.05f));
 
-        var work = Assert.Single(Frame(pools, At(program, 99.95f)));
+        var work = Assert.Single(Frame(pools, At(program, 39.95f)));
 
+        Assert.False(work.Reset);
         var steps = work.Steps.ToArray();
         Assert.Equal(ParticlePools.MaxStepsPerFrame, steps.Length);
         Assert.Equal(0.1f, steps[0].Time, 1e-5f);
-        Assert.Equal(100f, steps[^1].Time + steps[^1].Seconds, 1e-3f);
+        Assert.Equal(40f, steps[^1].Time + steps[^1].Seconds, 1e-3f);
         Assert.Equal(1L, steps[0].FirstBirth);
-        Assert.Equal(1000L, steps[^1].EndBirth);
+        Assert.Equal(400L, steps[^1].EndBirth);
         for (int i = 1; i < steps.Length; i++)
         {
             Assert.Equal(steps[i - 1].EndBirth, steps[i].FirstBirth);
         }
+    }
+
+    [Fact]
+    public void A_jump_past_a_lifetime_starts_again_warmed_up()
+    {
+        var pools = new ParticlePools();
+        var program = Rate(lifetime: 1f);
+        Frame(pools, At(program, 0.05f));
+
+        var work = Assert.Single(Frame(pools, At(program, 1000.05f)));
+
+        Assert.True(work.Reset);
+        var steps = work.Steps.ToArray();
+        Assert.Equal(11, steps.Length);
+        Assert.Equal(999f, steps[0].Time, 1e-2f);
+        Assert.All(steps, s => Assert.Equal(0.1f, s.Seconds, 1e-3f));
+        // One birth a tick, give or take the rounding of ticks that land on birth times, never a lifetime's worth.
+        Assert.All(steps, s => Assert.InRange(s.EndBirth - s.FirstBirth, 0L, 2L));
+        Assert.InRange(steps[^1].EndBirth - steps[0].FirstBirth, 10L, 12L);
     }
 
     [Fact]

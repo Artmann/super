@@ -48,13 +48,24 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         _stepCount = 0;
     }
 
-    /// <summary>Asks for a pool for this key this frame. The same key twice is one pool, stepped once.</summary>
+    /// <summary>
+    /// Asks for a pool for this key this frame. Keys needn't be unique: each draw is its own pool, and the n-th
+    /// draw of a key in a frame keeps the n-th one's pool from frame to frame, so loops that share a key work.
+    /// </summary>
     public void Draw(in SimulatedParticleDraw draw)
     {
-        if (draw.Age < draw.Program.Duration && _drawnKeys.Add(draw.Key))
+        if (draw.Age >= draw.Program.Duration)
         {
-            _drawn.Add(draw);
+            return;
         }
+
+        long key = draw.Key;
+        for (long n = 1; !_drawnKeys.Add(key); n++)
+        {
+            key = unchecked(draw.Key + n * (long)0x9E3779B97F4A7C15UL);
+        }
+
+        _drawn.Add(draw with { Key = key });
     }
 
     /// <summary>Frees the pools not drawn, then works out the steps of the ones that were.</summary>
@@ -105,7 +116,10 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         {
             if (pool.Program == draw.Program)
             {
-                reset = draw.Age < pool.LastAge || pool.Tick != draw.TickSeconds;
+                // Past a lifetime ahead every particle would die before the age anyway, so warming up again gives the
+                // same particles in fewer steps, where longer steps would let the births in each one die in it.
+                reset = draw.Age < pool.LastAge || pool.Tick != draw.TickSeconds
+                    || draw.Age - (pool.State * (double)pool.Tick) > pool.Longest;
                 pool.Tick = draw.TickSeconds;
                 return pool;
             }
@@ -139,9 +153,7 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         double age = draw.Age;
         if (reset)
         {
-            var settings = pool.Program.Settings;
-            double longest = settings.Lifetime * (1.0 + settings.LifetimeSpread);
-            pool.State = (long)Math.Floor(Math.Max(0.0, age - longest) / tick);
+            pool.State = (long)Math.Floor(Math.Max(0.0, age - pool.Longest) / tick);
             pool.Previous = (pool.State - 1) * tick;
         }
 
@@ -178,6 +190,9 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         public PoolRange Range { get; } = range;
 
         public ParticleProgram Program { get; } = program;
+
+        /// <summary>The longest a particle lives, so nothing born earlier than this before the age is left.</summary>
+        public double Longest => Program.Settings.Lifetime * (1.0 + Program.Settings.LifetimeSpread);
 
         public float Tick { get; set; }
 
