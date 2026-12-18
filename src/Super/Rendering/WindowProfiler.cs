@@ -67,6 +67,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             int idleWaits = scene.Renderer.Stats.GpuIdleWaits;
             int captures = scene.Renderer.Reflections.CapturesDrawn;
             long allocated = GC.GetAllocatedBytesForCurrentThread();
+            double? cpuStart = ThreadCpuClock.Milliseconds();
             long start = Stopwatch.GetTimestamp();
             int due = host.Step(clock, step);
             long ticked = Stopwatch.GetTimestamp();
@@ -74,6 +75,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             long drawn = Stopwatch.GetTimestamp();
             frames.Show(host, time + (float)(frame * step));
             long shown = Stopwatch.GetTimestamp();
+            double? cpuTime = ThreadCpuClock.Milliseconds() - cpuStart;
 
             double gpuTotal = 0.0;
             foreach (ref readonly var pass in scene.Renderer.Stats.GpuTimes)
@@ -91,7 +93,8 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
                 GC.GetAllocatedBytesForCurrentThread() - allocated,
                 gpuTotal,
                 scene.Renderer.Stats.GpuIdleWaits - idleWaits,
-                scene.Renderer.Reflections.CapturesDrawn - captures);
+                scene.Renderer.Reflections.CapturesDrawn - captures,
+                cpuTime);
         }
     }
 }
