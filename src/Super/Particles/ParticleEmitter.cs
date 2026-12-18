@@ -82,8 +82,11 @@ public sealed class ParticleEmitter
 
     public float LifetimeSpread => Settings.LifetimeSpread;
 
-    /// <summary>Seconds from the start until the last particle has gone. Past this, drawing adds nothing.</summary>
-    public float Duration => Settings.Birth.LastBirth() + Lifetime * (1f + LifetimeSpread);
+    /// <summary>
+    /// Seconds from the start until the last particle has gone, with the ones its hits and deaths start. Past this,
+    /// drawing adds nothing.
+    /// </summary>
+    public float Duration => Settings.Birth.LastBirth() + Lifetime * (1f + LifetimeSpread) + EventNode.Lingering(_nodes);
 
     /// <summary>The settings with one value each: the count, the lifetime, the seed, the timing and the shape.</summary>
     internal ParticleSettings Settings { get; }

@@ -28,6 +28,10 @@ internal sealed class SimulatedParticles : IDisposable
     private const int StateSize = 64;
     private const int KeySize = 16;
     private const int ArgsSize = 16;
+    private const int EventSize = 16;
+
+    // The step dispatch that settles the pools started by events, POOL_SETTLE in particle_step.comp.
+    private const int Settle = -1;
     private static readonly int ParticleBytes = Marshal.SizeOf<Particle>();
 
     private readonly GpuDevice _gpu;
@@ -36,7 +40,7 @@ internal sealed class SimulatedParticles : IDisposable
     private readonly (ComputePass Step, ComputePass Gather, ComputePass Sort, ComputePass Write) _passes;
     private readonly SlotBuffers _slots;
     private readonly Groups?[] _groups = new Groups?[FrameRing.Count];
-    private readonly BufferId _keys;
+    private readonly (BufferId Keys, BufferId Events) _scratch;
     private readonly List<PoolDraw> _draws = [];
 
     /// <summary>Pools for at most <paramref name="capacity"/> particles in all.</summary>
@@ -50,7 +54,9 @@ internal sealed class SimulatedParticles : IDisposable
             new ComputePass(gpu, "particle_sort.comp"),
             new ComputePass(gpu, "particle_write.comp"));
         States = gpu.CreateBuffer(new BufferDescription((long)capacity * StateSize, BufferUsage.Storage | BufferUsage.CopySource));
-        _keys = gpu.CreateBuffer(new BufferDescription(2L * capacity * KeySize, BufferUsage.Storage));
+        _scratch = (
+            gpu.CreateBuffer(new BufferDescription(2L * capacity * KeySize, BufferUsage.Storage)),
+            gpu.CreateBuffer(new BufferDescription((long)capacity * EventSize, BufferUsage.Storage | BufferUsage.CopyDestination)));
         Instances = gpu.CreateBuffer(new BufferDescription((long)capacity * ParticleBytes, BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource));
         _slots = new SlotBuffers(gpu);
     }
@@ -97,7 +103,7 @@ internal sealed class SimulatedParticles : IDisposable
         var (slots, keys) = _jobs.Most;
         var parameters = new PoolParameters { Eye = new Vector4(eye, 0f), Forward = new Vector4(forward, 0f) };
         Span<byte> constants = stackalloc byte[Marshal.SizeOf<PoolParameters>()];
-        Dispatch(list, _passes.Step, groups.Step, [], (slots, jobs.Length));
+        Step(list, groups.Step, parameters, constants, (slots, jobs.Length));
         Dispatch(list, _passes.Gather, groups.Gather, parameters.Into(constants, 0, 0), (keys, jobs.Length));
         Dispatch(list, _passes.Gather, groups.Gather, parameters.Into(constants, 1, 0), (slots, jobs.Length));
         for (int size = 2; size <= keys; size *= 2)
@@ -117,6 +123,30 @@ internal sealed class SimulatedParticles : IDisposable
         }
     }
 
+    // Steps the pools a generation at a time, so a pool started by another's events steps once they are all in. A pool
+    // that starts again has no events from before: its count and cursor are cleared first. A last dispatch moves the
+    // started pools' cursors on and empties their events for the next frame.
+    private void Step(CommandList list, ImageGroup group, PoolParameters parameters, Span<byte> constants, (int Threads, int Jobs) size)
+    {
+        foreach (var work in _pools.Work)
+        {
+            if (work.Reset && work.Family.PerEvent > 0)
+            {
+                list.ClearBuffer(_scratch.Events, work.Range.First * EventSize, EventSize);
+            }
+        }
+
+        for (int generation = 0; generation < _jobs.Generations; generation++)
+        {
+            Dispatch(list, _passes.Step, group, parameters.Into(constants, generation, 0), size);
+        }
+
+        if (_jobs.Generations > 1)
+        {
+            Dispatch(list, _passes.Step, group, parameters.Into(constants, Settle, 0), size);
+        }
+    }
+
     // One dispatch with a thread for each of the threads of every job, a row of workgroups to a job.
     private static void Dispatch(CommandList list, ComputePass pass, ImageGroup group, ReadOnlySpan<byte> constants, (int Threads, int Jobs) size) =>
         pass.Record(list, [group.Id], constants, ((size.Threads + GroupSize - 1) / GroupSize, size.Jobs, 1));
@@ -133,9 +163,9 @@ internal sealed class SimulatedParticles : IDisposable
 
         _groups[slot]?.Dispose();
         var (states, ops, tables, jobs) = (("states", States), ("particleOps", binds.Ops), ("particleTables", binds.Tables), ("jobs", binds.Jobs));
-        var (args, keys) = (("args", binds.Args), ("keys", _keys));
+        var (args, keys) = (("args", binds.Args), ("keys", _scratch.Keys));
         var groups = new Groups(binds, new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
-        groups.Step.Make(_passes.Step.Pipeline, 0, [], [states, ops, tables, jobs, ("steps", binds.Steps)]);
+        groups.Step.Make(_passes.Step.Pipeline, 0, [], [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _scratch.Events)]);
         groups.Gather.Make(_passes.Gather.Pipeline, 0, [], [states, ops, tables, jobs, args, keys]);
         groups.Sort.Make(_passes.Sort.Pipeline, 0, [], [ops, tables, jobs, keys]);
         groups.Write.Make(_passes.Write.Pipeline, 0, [], [states, ops, tables, jobs, keys, ("instances", Instances)]);
@@ -156,7 +186,8 @@ internal sealed class SimulatedParticles : IDisposable
         _passes.Write.Dispose();
         _slots.Dispose();
         _gpu.Destroy(States);
-        _gpu.Destroy(_keys);
+        _gpu.Destroy(_scratch.Keys);
+        _gpu.Destroy(_scratch.Events);
         _gpu.Destroy(Instances);
     }
 
