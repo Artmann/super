@@ -63,12 +63,15 @@ internal sealed class ParticleStages
         {
             if (nodes[i] is T node)
             {
-                staged.Add((node, (uint)(i + 2) * 64));
+                staged.Add((node, SaltOf(i)));
             }
         }
 
         return [.. staged];
     }
+
+    /// <summary>The salt of the node at this place among all the nodes, clear of the shape's and the count's.</summary>
+    public static uint SaltOf(int place) => (uint)(place + 2) * 64;
 
     /// <summary>
     /// Where a particle is in the world <paramref name="age"/> seconds after its birth: thrown from

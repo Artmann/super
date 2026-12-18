@@ -35,7 +35,7 @@ namespace Super;
 /// </remarks>
 public sealed class ParticleEmitter
 {
-    private const uint ShapeSalt = 64;
+    internal const uint ShapeSalt = 64;
     private const uint CountSalt = 96;
 
     private readonly ParticleNode[] _nodes;
@@ -88,6 +88,9 @@ public sealed class ParticleEmitter
     /// <summary>The settings with one value each: the count, the lifetime, the seed, the timing and the shape.</summary>
     internal ParticleSettings Settings { get; }
 
+    /// <summary>The nodes after the timing and the shape, in the order they were added.</summary>
+    internal ReadOnlySpan<ParticleNode> Nodes => _nodes;
+
     /// <summary>An effect of this emitter alone, made once, so drawing an emitter allocates nothing.</summary>
     public static implicit operator ParticleEffect(ParticleEmitter emitter) =>
         emitter._alone ??= new ParticleEffect().Add(emitter);
@@ -130,7 +133,7 @@ public sealed class ParticleEmitter
         }
 
         var settings = Settings;
-        uint emitterSeed = ParticleHash.Mix(seed ^ ParticleHash.Mix(unchecked((uint)settings.Seed + 0x632BE5ABu)));
+        uint emitterSeed = ParticleHash.Mix(seed ^ ParticleHash.Seed(settings.Seed));
         int count = settings.Fewest > 0
             ? Math.Min(settings.Fewest + (int)(new ParticleDice(emitterSeed, CountSalt).Roll(0) * (settings.Count - settings.Fewest + 1)), settings.Count)
             : settings.Count;
