@@ -39,9 +39,11 @@ internal readonly record struct CubeShot(Vector3 Position, Vector4 Clear, BindGr
 /// them at rest in batches with the pass's own pipelines, through the GPU layer. Where the device has multiview the six
 /// faces are drawn in one pass. Elsewhere, as in the browser, each face is told its face through the probe constants,
 /// and drawn either in a pass of its own (<see cref="Record"/>) or side by side with others in one pass, a viewport each
-/// (<see cref="RecordFaces"/>), as the light probes do.
+/// (<see cref="RecordFaces"/>), as the light probes do. Draws without holes use <paramref name="solids"/> when it's
+/// given, which never discard, so the GPU skips hidden pixels before shading them.
 /// </summary>
-internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineVariants> pipelines, uint faceSize)
+internal sealed unsafe class CubeCapture(
+    ResourceTable resources, List<PipelineVariants> pipelines, uint faceSize, List<PipelineVariants>? solids = null)
 {
     /// <summary>How many pixels of a face a simpler model may stray by, as the camera allows.</summary>
     public const float DetailError = 1f;
@@ -215,7 +217,7 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
     // Draws the batches into one face, each with whichever pipeline its material needs.
     private void DrawFace(in SceneTarget target, in SceneGeometry scene, Span<int> kept, Vector3 position, int face)
     {
-        var shaded = new ScenePipelines(pipelines, resources);
+        var shaded = new ScenePipelines(pipelines, resources) { Solids = solids };
         var probe = new ProbeCapturePass.ProbeConstants { Probe = new Vector4(position, face) };
         target.Commands.SetConstants(sizeof(SceneDraws.DrawConstants), new ReadOnlySpan<byte>(&probe, sizeof(ProbeCapturePass.ProbeConstants)));
         for (int i = 0; i < _batches.Count; i++)
