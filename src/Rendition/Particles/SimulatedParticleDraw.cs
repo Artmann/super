@@ -11,9 +11,11 @@ namespace Rendition;
 /// <param name="Transform">Where the emitter is in the world, its offset in the effect taken in.</param>
 /// <param name="Age">Seconds since the emitter started, its delay in the effect taken off.</param>
 /// <param name="TickSeconds">How long one step of the simulation is: the view clock's tick.</param>
+/// <param name="Seed">The number each particle's dice number is made from with its own, as the CPU makes it for a stateless emitter.</param>
 public readonly record struct SimulatedParticleDraw(
     long Key,
     ParticleProgram Program,
     Matrix4x4 Transform,
     float Age,
-    float TickSeconds);
+    float TickSeconds,
+    uint Seed);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rendition.Gpu.Vulkan;
 using Super;
 
 namespace Rendition.Gpu.Tests;
@@ -25,9 +26,11 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
     private static readonly Vector3 Place = new(1f, 2f, 3f);
 
     private readonly InstalledShaders _shaders = new();
+    private readonly GpuFixture _shared;
 
-    public SimulatedParticlesGpuTests()
+    public SimulatedParticlesGpuTests(GpuFixture shared)
     {
+        _shared = shared;
         _shaders.Install(DiceKernel, $$"""
             #version 460
             #extension GL_GOOGLE_include_directive : require
@@ -190,6 +193,257 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
         }
 
         Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+
+    // Pools stepped on the GPU: each test draws simulated emitters frame by frame, the way the renderer does, and
+    // reads back what the pools hold.
+    private static readonly Vector3 Eye = new(0f, 1f, -10f);
+    private static readonly Vector3 Forward = Vector3.UnitZ;
+    private const long Key = 7L << 32;
+
+    private static ParticleEmitter Fountain(bool simulated)
+    {
+        var emitter = new ParticleEmitter(512, 2f, 0.3f);
+        return (simulated ? emitter.Simulated() : emitter).Rate(2000f).Scatter(2f).Gravity(9.8f);
+    }
+
+    [Fact]
+    public void The_same_ticks_give_the_same_particles_twice()
+    {
+        var (state, instances) = TwoRunsOf(Fountain(true));
+
+        Assert.Equal(state.First, state.Second);
+        Assert.Equal(instances.First, instances.Second);
+    }
+
+    [Fact]
+    public void A_simulated_burst_lands_where_the_stateless_one_does()
+    {
+        ParticleEmitter Burst(bool simulated)
+        {
+            var emitter = new ParticleEmitter(256, 2f, 0.3f);
+            return (simulated ? emitter.Simulated() : emitter).Burst().Outward(3f).Gravity(9.8f).Drag(0.5f);
+        }
+
+        var place = Matrix4x4.CreateTranslation(Place);
+        // Drawn half a tick past the 29th, the pool's last state is at the 30th: half a second.
+        using var pools = new Pools(_shared);
+        pools.Frame(DrawOf(Burst(true), place, 29.5f * Tick));
+        var states = States(pools.State());
+        var cpu = Stateless(Burst(false), place, Ticks * Tick);
+
+        Assert.Equal(256, cpu.Count);
+        Assert.Equal(256, states.Count(s => s.Alive));
+        foreach (var s in states.Where(s => s.Alive))
+        {
+            var expected = cpu[(int)s.Birth].Position;
+            Assert.True(Vector3.Distance(expected, s.Position) < 1e-3f, $"Birth {s.Birth} is at {s.Position} on the GPU and {expected} on the CPU.");
+        }
+
+        Assert.Equal(0, pools.Errors);
+    }
+
+    [Fact]
+    public void Warm_up_matches_stepping_tick_by_tick()
+    {
+        var emitter = Fountain(true);
+        using var stepped = new Pools(_shared);
+        for (int tick = 0; tick <= 60; tick++)
+        {
+            stepped.Frame(DrawOf(emitter, Matrix4x4.Identity, tick * Tick));
+        }
+
+        using var warmed = new Pools(_shared);
+        warmed.Frame(DrawOf(emitter, Matrix4x4.Identity, 60 * Tick));
+
+        Assert.Equal(stepped.State(), warmed.State());
+        Assert.Equal(0, stepped.Errors + warmed.Errors);
+    }
+
+    [Fact]
+    public void A_full_pool_drops_new_births()
+    {
+        var emitter = new ParticleEmitter(100, 1f, 0f).Simulated().Rate(1000f).Scatter(1f);
+        using var pools = new Pools(_shared);
+        for (int tick = 0; tick < 30; tick++)
+        {
+            pools.Frame(DrawOf(emitter, Matrix4x4.Identity, tick * Tick));
+        }
+
+        var alive = States(pools.State()).Where(s => s.Alive).Select(s => s.Birth).Order();
+
+        Assert.Equal(Enumerable.Range(0, 100).Select(i => (uint)i), alive);
+        Assert.Equal(0, pools.Errors);
+    }
+
+    [Fact]
+    public void Particles_are_drawn_furthest_first()
+    {
+        using var pools = new Pools(_shared);
+        for (int tick = 0; tick < 20; tick++)
+        {
+            pools.Frame(DrawOf(Fountain(true), Matrix4x4.Identity, tick * Tick));
+        }
+
+        var drawn = pools.Drawn();
+        int live = States(pools.State()).Count(s => s.Alive && s.Age >= 0f);
+        var depths = drawn.Select(p => Vector3.Dot(p.Position - Eye, Forward)).ToArray();
+
+        Assert.True(live > 100, $"Only {live} particles are alive.");
+        Assert.Equal(live, drawn.Length);
+        for (int i = 1; i < depths.Length; i++)
+        {
+            Assert.True(depths[i] <= depths[i - 1], $"Particle {i} is at depth {depths[i]}, behind the one before it at {depths[i - 1]}.");
+        }
+
+        Assert.Equal(0, pools.Errors);
+    }
+
+    [Fact]
+    public void Particles_at_the_same_depth_are_drawn_in_birth_order()
+    {
+        ParticleEmitter Dropped(bool simulated)
+        {
+            var emitter = new ParticleEmitter(200, 2f, 0f);
+            return (simulated ? emitter.Simulated() : emitter).Burst().Gravity(9.8f);
+        }
+
+        using var pools = new Pools(_shared);
+        pools.Frame(DrawOf(Dropped(true), Matrix4x4.Identity, 9.5f * Tick));
+        var drawn = pools.Drawn();
+        var cpu = Stateless(Dropped(false), Matrix4x4.Identity, 10 * Tick);
+
+        Assert.Equal(cpu.Count, drawn.Length);
+        for (int i = 0; i < drawn.Length; i++)
+        {
+            Assert.True(cpu[i].Variant == drawn[i].Variant, $"Particle {i} drawn is not birth {i}.");
+        }
+
+        Assert.Equal(0, pools.Errors);
+    }
+
+    private ((byte[] First, byte[] Second) State, (byte[] First, byte[] Second) Instances) TwoRunsOf(ParticleEmitter emitter)
+    {
+        (byte[] State, byte[] Instances) Run()
+        {
+            using var pools = new Pools(_shared);
+            for (int tick = 0; tick < 60; tick++)
+            {
+                pools.Frame(DrawOf(emitter, Matrix4x4.Identity, tick * Tick));
+            }
+
+            Assert.Equal(0, pools.Errors);
+            return (pools.State(), MemoryMarshal.AsBytes(pools.Drawn().AsSpan()).ToArray());
+        }
+
+        var (firstState, firstInstances) = Run();
+        var (secondState, secondInstances) = Run();
+        return ((firstState, secondState), (firstInstances, secondInstances));
+    }
+
+    // The emitter drawn under the test's key as an effect of its own, which is how the CPU numbers its particles too.
+    private static SimulatedParticleDraw DrawOf(ParticleEmitter emitter, Matrix4x4 place, float age)
+    {
+        var list = new ParticleDrawList();
+        list.Clear(Tick);
+        new ParticleEffect().Add(emitter).Emit((int)(Key >> 32), age, place, 1f, list);
+        return Assert.Single(list.Simulated);
+    }
+
+    private static List<Particle> Stateless(ParticleEmitter emitter, Matrix4x4 place, float age)
+    {
+        var list = new ParticleDrawList();
+        list.Clear(Tick);
+        new ParticleEffect().Add(emitter).Emit((int)(Key >> 32), age, place, 1f, list);
+        return list.Stateless;
+    }
+
+    private readonly record struct State(Vector3 Position, float Age, uint Birth, bool Alive);
+
+    // ParticleState in particle_ops.glsl: where it is and its age, its speed and lifetime, where it was, then its
+    // birth number, whether it is alive, its dice number and a spare word.
+    private static State[] States(byte[] bytes)
+    {
+        var floats = MemoryMarshal.Cast<byte, float>(bytes);
+        var words = MemoryMarshal.Cast<byte, uint>(bytes);
+        var states = new State[bytes.Length / 64];
+        for (int i = 0; i < states.Length; i++)
+        {
+            int at = i * 16;
+            states[i] = new State(new Vector3(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], words[at + 12], words[at + 13] != 0);
+        }
+
+        return states;
+    }
+
+    // A device of the test's own with simulated pools on it, drawn a frame at a time.
+    private sealed class Pools : IDisposable
+    {
+        private readonly int _errors;
+        private readonly GpuFixture _gpu;
+        private int _frame;
+
+        public Pools(GpuFixture gpu)
+        {
+            _gpu = gpu;
+            _errors = gpu.ValidationErrors;
+            Device = new VulkanGpu(gpu.Context);
+            Particles = new SimulatedParticles(Device);
+        }
+
+        public VulkanGpu Device { get; }
+
+        public SimulatedParticles Particles { get; }
+
+        public int Errors => _gpu.ValidationErrors - _errors;
+
+        public void Frame(params SimulatedParticleDraw[] draws)
+        {
+            Particles.Upload(draws);
+            Device.Queue.SubmitNow(list => Particles.Record(list, _frame++ % FrameRing.Count, Eye, Forward));
+        }
+
+        // The first pool's states as the last frame left them, one 64-byte state per slot.
+        public byte[] State()
+        {
+            var draw = Particles.Draws[0];
+            return ReadBack(Device, Particles.States, draw.Range.First * 64, draw.Range.Count * 64);
+        }
+
+        // The first pool's particles as the last frame drew them, in the order it drew them.
+        public Particle[] Drawn()
+        {
+            var draw = Particles.Draws[0];
+            uint count = MemoryMarshal.Read<uint>(ReadBack(Device, draw.Args, draw.ArgsOffset + 4, 4));
+            int size = Marshal.SizeOf<Particle>();
+            return MemoryMarshal.Cast<byte, Particle>(ReadBack(Device, draw.Instances, draw.InstanceOffset, (int)count * size)).ToArray();
+        }
+
+        public void Dispose()
+        {
+            Particles.Dispose();
+            Device.Dispose();
+        }
+    }
+
+    private static byte[] ReadBack(GpuDevice device, BufferId buffer, int offset, int size)
+    {
+        var bytes = new byte[size];
+        if (size == 0)
+        {
+            return bytes;
+        }
+
+        var read = device.CreateBuffer(new BufferDescription((size + 3) & ~3, BufferUsage.CpuReads | BufferUsage.CopyDestination));
+        device.Queue.SubmitNow(list =>
+        {
+            list.Copy(buffer, offset, read, 0, size);
+            device.Read(read, bytes);
+        });
+        Assert.True(device.Read(read, bytes), "The buffer was never read back.");
+        device.Destroy(read);
+        return bytes;
     }
 
     private static void Near(float cpu, float gpu, float within, int particle, string what) =>

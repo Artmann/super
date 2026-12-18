@@ -1,0 +1,116 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Steps each pool's slots through the pool's steps this frame. A workgroup row is a job, a thread one slot. Birth n goes
+// to slot n mod the pool's slots, and only when that slot is free, so a full pool drops new births. Each step flies
+// the live particles on, lets the ones past their lifetime go, then spawns the births of the step and flies each on
+// from its own birth to the end of the step. One born after that waits with a negative age.
+#include "particle_pool.glsl"
+
+layout(std430, set = 0, binding = 0) buffer States { ParticleState items[]; } states;
+layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
+layout(std430, set = 0, binding = 4) readonly buffer Steps { PoolStep items[]; } steps;
+
+// The order a birth number takes among the CPU's particles, which its dice are rolled from. Pulses number their
+// particles round the pulses, the i-th in pulse i mod the pulses; the rest number them in birth order.
+uint diceIndex(PoolJob job, uint n) {
+    if (job.writeSeed.w != POOL_PULSES) {
+        return n;
+    }
+
+    uint pulses = uint(job.life.z);
+    uint count = job.steps.w;
+    uint per = count / pulses;
+    uint rest = count % pulses;
+    uint pulse;
+    uint within;
+    if (n < rest * (per + 1u)) {
+        pulse = n / (per + 1u);
+        within = n % (per + 1u);
+    } else {
+        uint past = n - rest * (per + 1u);
+        pulse = rest + past / per;
+        within = past % per;
+    }
+
+    return within * pulses + pulse;
+}
+
+// Seconds from a birth to the end of its step: the step's lead less how far into it the birth's share starts.
+float advanceOf(PoolJob job, PoolStep step, uint offset, uint index, uint particle) {
+    uint kind = job.writeSeed.w;
+    if (kind == POOL_OVER) {
+        return step.times.y - job.life.z * (float(offset) + particleRoll(particle, 0u, 0u)) / float(job.steps.w);
+    }
+
+    if (kind == POOL_RATE) {
+        return step.times.y - float(offset) / job.life.z;
+    }
+
+    if (kind == POOL_PULSES) {
+        return step.times.y - float(index % uint(job.life.z)) * job.life.w;
+    }
+
+    return step.times.y;
+}
+
+// Flies a live particle on by seconds, holding it while it waits to be born.
+void fly(PoolJob job, float seconds, inout ParticleState s) {
+    float age = s.position_age.w;
+    if (age < 0.0) {
+        if (age + seconds <= 0.0) {
+            s.position_age.w = age + seconds;
+            return;
+        }
+
+        seconds += age;
+        s.position_age.w = 0.0;
+    }
+
+    particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, seconds, s);
+}
+
+void main() {
+    PoolJob job = jobs.items[gl_WorkGroupID.y];
+    uint slot = gl_GlobalInvocationID.x;
+    uint count = job.range.y;
+    if (slot >= count) {
+        return;
+    }
+
+    ParticleState s = states.items[job.range.x + slot];
+    if (job.steps.z != 0u) {
+        s.birth_flags.y = 0u;
+    }
+
+    for (uint i = 0u; i < job.steps.y; i++) {
+        PoolStep step = steps.items[job.steps.x + i];
+        if (poolAlive(s)) {
+            fly(job, step.times.x, s);
+            if (s.position_age.w >= s.velocity_lifetime.w) {
+                s.birth_flags.y = 0u;
+            }
+        }
+
+        uint offset = (slot + count - step.births.z) % count;
+        if (offset >= step.births.y || poolAlive(s)) {
+            continue;
+        }
+
+        uint n = step.births.x + offset;
+        uint index = diceIndex(job, n);
+        uint particle = particleNumber(job.writeSeed.z, index);
+        s = particleSpawn(job.spawnUpdate.x, job.spawnUpdate.y, particle, n, job.toWorld, job.life.x, job.life.y);
+        float advance = advanceOf(job, step, offset, index, particle);
+        if (advance < 0.0) {
+            s.position_age.w = advance;
+        } else {
+            particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, advance, s);
+        }
+
+        if (s.position_age.w >= s.velocity_lifetime.w) {
+            s.birth_flags.y = 0u;
+        }
+    }
+
+    states.items[job.range.x + slot] = s;
+}

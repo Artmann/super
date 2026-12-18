@@ -8,10 +8,10 @@ internal readonly record struct PoolStep(float Time, float Seconds, long FirstBi
 
 /// <summary>
 /// What one drawn pool needs this frame: clear its run first when <see cref="Reset"/>, take the steps in order,
-/// then draw it <see cref="Blend"/> of the way from its last state but one to its last.
+/// then draw it <see cref="Blend"/> of the way from its last state but one to its last. <see cref="Seed"/> is the draw's.
 /// </summary>
 internal readonly record struct PoolWork(
-    int Pool, PoolRange Range, ParticleProgram Program, Matrix4x4 Transform, bool Reset, ReadOnlyMemory<PoolStep> Steps, float Blend);
+    PoolRange Range, ParticleProgram Program, Matrix4x4 Transform, bool Reset, ReadOnlyMemory<PoolStep> Steps, float Blend, uint Seed);
 
 /// <summary>
 /// The pools of the simulated emitters, one for each key drawn, and the steps each one takes this frame.
@@ -29,7 +29,6 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
     private readonly List<SimulatedParticleDraw> _drawn = [];
     private readonly HashSet<long> _drawnKeys = [];
     private readonly List<long> _gone = [];
-    private readonly Stack<int> _freeIds = new();
     private readonly PoolRanges _ranges = new(capacity);
     private readonly List<PoolWork> _work = [];
     private PoolStep[] _steps = [];
@@ -78,7 +77,7 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
             float blend = Advance(pool, draw, reset);
             pool.LastAge = draw.Age;
             _work.Add(new PoolWork(
-                pool.Id, pool.Range, draw.Program, draw.Transform, reset, new ReadOnlyMemory<PoolStep>(_steps, first, _stepCount - first), blend));
+                pool.Range, draw.Program, draw.Transform, reset, new ReadOnlyMemory<PoolStep>(_steps, first, _stepCount - first), blend, draw.Seed));
         }
     }
 
@@ -120,7 +119,7 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
             return null;
         }
 
-        pool = new Pool(_freeIds.Count > 0 ? _freeIds.Pop() : _pools.Count, range, draw.Program) { Tick = draw.TickSeconds };
+        pool = new Pool(range, draw.Program) { Tick = draw.TickSeconds };
         _pools.Add(draw.Key, pool);
         return pool;
     }
@@ -130,7 +129,6 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         var pool = _pools[key];
         _pools.Remove(key);
         _ranges.Give(pool.Range);
-        _freeIds.Push(pool.Id);
         Freed?.Invoke(pool.Range);
     }
 
@@ -175,10 +173,8 @@ internal sealed class ParticlePools(int capacity = Particle.MaxSimulated)
         pool.Previous = to - seconds;
     }
 
-    private sealed class Pool(int id, PoolRange range, ParticleProgram program)
+    private sealed class Pool(PoolRange range, ParticleProgram program)
     {
-        public int Id { get; } = id;
-
         public PoolRange Range { get; } = range;
 
         public ParticleProgram Program { get; } = program;
