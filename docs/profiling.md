@@ -98,6 +98,10 @@ Most passes in the GPU list have a switch:
 
 Point and spot lights, subsurface scattering and particles have switches too: `Graphics.Lighting.LocalLights`, `Graphics.Surfaces.Subsurface` and `Graphics.Surfaces.Particles`.
 
+[Simulated particles](views.md#simulated-particles) are stepped, sorted and drawn in the "Glass and particles" pass.
+The `Dust` example's fountain of 100,000 takes that pass from 0.07 ms to 1.9 ms at 1920×1080 on an RTX 4060 Ti, and about 1.5 ms of that is stepping and sorting, which doesn't shrink with the window.
+Fewer particles, a shorter lifetime or a lower `Rate` cost less, since the sort and the steps grow with the pool's `count`.
+
 ## Hitches
 
 An average hides a single slow frame, so the report also lists the slowest frames:

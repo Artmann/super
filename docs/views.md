@@ -311,11 +311,13 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 
 | Stage | Call | What it does |
 | --- | --- | --- |
-| Settings | `WithCount(n)`, `WithLifetime(seconds, spread)`, `Seed(n)` | Particles from 1 to 32,768; how long each lives and how much that varies, from 0 to 0.9; a different pattern for every key |
+| Settings | `WithCount(n)`, `WithLifetime(seconds, spread)`, `Seed(n)` | Particles from 1 to 262,144, though a frame draws at most 32,768 that aren't simulated; how long each lives and how much that varies, from 0 to 0.9; a different pattern for every key |
+| | `Simulated()` | Keeps the particles on the GPU from tick to tick instead of working them out from the age. See [Simulated particles](#simulated-particles) |
 | | `WithCount(from, to)` | A number of particles of its own for every key, so two bursts aren't the same size |
 | Birth | `Burst()` | All born at once. The default |
 | | `Over(seconds)` | Births spread evenly over that long |
 | | `Pulses(times, every)` | Shared between bursts that far apart, like puffs from a chimney |
+| | `Rate(perSecond)` | That many a second, for as long as the effect is drawn, so it never ends. Needs `Simulated()` |
 | Shape | `FromPoint()` | All from the middle. The default |
 | | `FromLine(length)` | Along the x axis. Outward speed throws them sideways off it |
 | | `FromBox(size)`, `FromDisc(radius)`, `FromSphere(radius)` | Anywhere inside, evenly. A disc lies flat, such as round the foot of a tree |
@@ -466,6 +468,51 @@ It follows the entity's `Transform` and `Parent`, and `Hidden` hides it.
 The whole entity goes, so for a burst on something that stays, such as sparks on an enemy that was hit, spawn the burst as its child with a `Parent`.
 Spawn it through the [scene](ecs.md#scenes) and it's cleared with the scene too.
 
+### Simulated particles
+
+Particles worked out from their age are cheap and always the same, but they can't remember anything, so tens of thousands of them or smoke left behind a moving torch is out of reach.
+Call `Simulated()` and the emitter keeps its particles on the GPU from tick to tick instead, as Unreal's Niagara does:
+
+```csharp
+static readonly ParticleEmitter Fountain = new ParticleEmitter(count: 100_000, lifetime: 1.5f, lifetimeSpread: 0.1f)
+    .Simulated()
+    .Rate(65_000f)                          // 65,000 drops a second, for as long as it's there
+    .FromDisc(0.08f)
+    .Cone(Vector3.UnitY, angle: 0.15f, speed: 7f)
+    .Gravity(9.8f)
+    .Color(new Vector3(0.7f, 0.85f, 1f), new Vector3(0.45f, 0.6f, 0.8f))
+    .Opacity(0.25f)
+    .Fade(0.05f, 0.25f)
+    .Size(0.025f, 0.05f);
+
+world.Spawn(Transform.At(fountain), new Emitter(Fountain));
+```
+
+You draw it the same way as any other emitter, with `view.Effects.Particles`, an `Emitter` or a `Burst`, and the other nodes mean what they always did.
+What changes:
+
+- `count` is the most particles alive at once, up to 262,144. A particle born when that many are alive is dropped.
+- All simulated emitters on screen share room for 262,144 particles. An emitter that doesn't fit waits for the next frame, and that number doesn't count against the 32,768 others a frame draws.
+- `Rate(perSecond)` keeps making particles for as long as the effect is drawn. An emitter with a rate never ends, so its effect's `Duration` is infinite and a `Burst` refuses it.
+- New particles are born where the effect is drawn now, then move on their own, so a moving torch leaves its smoke behind it.
+- An effect first seen partway through its life is warmed up: it runs from one lifetime before the age you pass, so a fire is already burning. More than 240 ticks at once are crossed in longer steps.
+- It steps on game ticks, so pausing stops it and slow motion slows it, and it's drawn between its last two ticks, so it moves smoothly at any frame rate.
+- Passing a smaller age than last frame, as a rewind does, starts it again and warms it up.
+- A replay is exact on the same machine. Another GPU or driver can differ slightly.
+
+Not yet:
+
+- Colliding with what's on screen, and starting particles where one hits or dies.
+- Curl noise, attraction and vortex forces.
+- Ribbons, such as a sword trail.
+- Particles drawn as models.
+- `Bounce` and `WithCount(from, to)` on a simulated emitter, which throw.
+- Glass behind a simulated emitter copies the whole screen for its refraction, since where the particles are isn't known on the CPU.
+
+The `Dust` example has a 100,000-drop fountain, which takes about 2 ms of GPU time at 1920×1080 on an RTX 4060 Ti.
+
+![A fountain of 100,000 simulated drops in the Dust example](media/simulated-fountain.webp)
+
 ### How they look
 
 Particles are lit by the sun, the sky and point and spot lights, shaded by the sun's shadows, sit in the fog and melt softly into anything they touch.
@@ -477,4 +524,4 @@ The `Dust` example drops trees in a clearing.
 
 - Particles cast no shadow.
 - Underwater, they miss the shafts of light.
-- A frame holds at most 32,768 particles; more are dropped.
+- A frame holds at most 32,768 particles that aren't simulated; more are dropped.
