@@ -75,6 +75,19 @@ public sealed class ProfilingTests
     }
 
     [Fact]
+    public void A_driver_sleeping_inside_a_call_does_not_count_as_cpu_work()
+    {
+        // The frame takes 10 ms, but the game's thread ran on the CPU for 1.5 ms of it and slept in the driver for the
+        // rest, so the GPU's 4 ms is the limit.
+        ProfiledFrame[] frames = [new(1, 2.0, 3.0, 5.0, 0.0, 128, CpuTime: 1.5), new(0, 2.0, 3.0, 5.0, 0.0, 128, CpuTime: 1.5)];
+
+        string report = ProfileReport.Write(Run([]) with { Frames = frames });
+
+        Assert.Contains("CPU time       1.50 ms", report);
+        Assert.Contains("Limited by the GPU: CPU busy 1.5 ms, GPU busy 4.0 ms", report);
+    }
+
+    [Fact]
     public void The_report_says_when_there_are_no_gpu_times()
     {
         Assert.Contains("can't time its passes", ProfileReport.Write(Run([], new Dictionary<string, double>())));
