@@ -14,7 +14,6 @@ namespace Super;
 /// </summary>
 public sealed class ViewEffects
 {
-    private readonly List<Particle> _particles = [];
     private readonly KeyedDraws<DecalRequest> _decals = new(DecalBatch.MaxDecals, "decal", "decals");
     private readonly KeyedDraws<FogVolumeDraw> _fogVolumes = new(FogVolumeBatch.MaxVolumes, "fog volume", "fog volumes");
 
@@ -22,8 +21,11 @@ public sealed class ViewEffects
     {
     }
 
+    /// <summary>The particles drawn so far this frame, and the simulated emitters handed on to run on the GPU.</summary>
+    internal ParticleDrawList ParticleDraws { get; } = new();
+
     /// <summary>Every particle drawn so far this frame, in no particular order.</summary>
-    public ReadOnlySpan<Particle> DrawnParticles => CollectionsMarshal.AsSpan(_particles);
+    public ReadOnlySpan<Particle> DrawnParticles => CollectionsMarshal.AsSpan(ParticleDraws.Stateless);
 
     /// <summary>The decals placed so far this frame, in the order they are drawn.</summary>
     public ReadOnlySpan<DecalRequest> DrawnDecals => _decals.Items;
@@ -68,7 +70,7 @@ public sealed class ViewEffects
     public void Particles(int key, ParticleEffect effect, Matrix4x4 transform, float age)
     {
         ArgumentNullException.ThrowIfNull(effect);
-        effect.Emit(key, age, transform, _particles);
+        effect.Emit(key, age, transform, 1f, ParticleDraws);
     }
 
     /// <summary>
@@ -99,7 +101,7 @@ public sealed class ViewEffects
             z.X, z.Y, z.Z, 0f,
             middle.X, middle.Y, middle.Z, 1f);
         ArgumentNullException.ThrowIfNull(effect);
-        effect.Emit(key, age, transform, _particles, length);
+        effect.Emit(key, age, transform, length, ParticleDraws);
     }
 
     /// <summary>
@@ -214,10 +216,10 @@ public sealed class ViewEffects
     /// Forgets the last frame's particles, decals and fog volumes, and puts the picture's look back, as a frame starts.
     /// The transition's hold stays, since changing it is what tells the renderer to keep a picture.
     /// </summary>
-    internal void Clear()
+    internal void Clear(float tickSeconds)
     {
         ShaderInputs.Clear();
-        _particles.Clear();
+        ParticleDraws.Clear(tickSeconds);
         _decals.Clear();
         _fogVolumes.Clear();
         Look.Clear();

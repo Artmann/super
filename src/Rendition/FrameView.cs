@@ -300,6 +300,12 @@ public ref struct FrameExtras
     public ReadOnlySpan<Particle> Particles;
 
     /// <summary>
+    /// Simulated emitters, each run on the GPU in a pool kept by its key from frame to frame.
+    /// Empty when particles are switched off.
+    /// </summary>
+    public ReadOnlySpan<SimulatedParticleDraw> Simulated;
+
+    /// <summary>
     /// Materials laid onto what lies inside a box, after the opaque surfaces are drawn and before they're lit.
     /// At most <see cref="Passes.DecalBatch.MaxDecals"/>; more throws. Drawn in order, so a later one covers an earlier one.
     /// </summary>
