@@ -186,6 +186,7 @@ The examples are the best place to see it running:
 | [Gallery](examples/Gallery) | Plaster rooms along a sunlit colonnade: a bust between a red wall and a blue one, a bronze whale under a skylight, a lamp room and a candlelit chapel, live or baked |
 | [Wax](examples/Wax) | Skin, candle wax and jade with subsurface scattering, each beside a plain twin under a hard light |
 | [Dust](examples/Dust) | Trees falling in a clearing, throwing up soft particle dust along where they land |
+| [Forge](examples/Forge) | A smithy's yard on a rainy night, all GPU particles: a trip hammer's sparks bouncing on the floor, flipbook flames with embers, chimney smoke, 100,000 raindrops that splash where they land and a sword's ribbon trail |
 | [Cannonball](examples/Cannonball) | Ragdolls: a stuntman fired from a cannon tumbles through crates and balls, then gets up where they land; D shows the ragdoll's bodies |
 | [Forest](examples/Forest) | Sound: a looping ambience and music, a hammering builder whose sound pans as the camera circles, and channel volumes |
 | [Outpost](examples/Outpost) | A small tower defense made from built-in shapes, built step by step in [the guide](docs/guides/tower-defense.md) |

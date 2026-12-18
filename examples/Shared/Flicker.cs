@@ -6,7 +6,7 @@ namespace Examples;
 /// <summary>
 /// A fire's light that flickers: its <see cref="PointLight"/> takes <paramref name="Color"/> times a brightness that
 /// wavers round 1, by <paramref name="Depth"/> at <paramref name="Speed"/>, and by a faster <paramref name="Ripple"/>
-/// on top when there is one. The Crypt and the Gallery share it: this file is linked into both.
+/// on top when there is one. The Crypt, the Gallery and the Forge share it: this file is linked into each.
 /// </summary>
 internal readonly record struct Flicker(Vector3 Color, float Depth, float Speed, float Phase, float Ripple = 0f, float RippleSpeed = 0f, float RipplePhase = 0f)
 {

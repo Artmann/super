@@ -642,9 +642,14 @@ Not yet:
 - A sprite's `StretchSeconds` on a simulated emitter follows the flight's speed only, so wobbles and orbits don't stretch it.
 - Glass behind a simulated emitter copies the whole screen for its refraction, since where the particles are isn't known on the CPU.
 
-The `Dust` example has a 100,000-drop fountain, which takes about 2 ms of GPU time at 1920×1080 on an RTX 4060 Ti.
+The `Dust` example has a 100,000-drop fountain, which takes about 0.9 ms of GPU time at 1920×1080 on an RTX 4060 Ti.
 
 ![A fountain of 100,000 simulated drops in the Dust example](media/simulated-fountain.webp)
+
+The `Forge` example puts them all together in a smithy's yard on a rainy night: a trip hammer's sparks bounce on the floor, flipbook flames throw embers, the chimney smokes, 100,000 raindrops splash where they hit the scene and a sword swings with a ribbon trail.
+The rain and its splashes take about 1 ms of GPU time at 1280×720 on an RTX 4060 Ti.
+
+![The Forge example: sparks, flames, smoke, rain and a sword's trail, all simulated particles](media/forge.webp)
 
 ### How they look
 
