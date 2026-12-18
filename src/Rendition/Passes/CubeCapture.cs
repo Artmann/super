@@ -190,6 +190,19 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
         }
     }
 
+    /// <summary>
+    /// Records all six faces of a cube at once, with multiview, into a pass <see cref="Start"/> began over six layers, in
+    /// <paramref name="column"/> of them, each column <c>faceSize</c> across, so one pass can hold several cubes. The
+    /// draws are the capture's own at the indices <see cref="Keep"/> gave in <paramref name="kept"/>, which it reorders.
+    /// </summary>
+    public void RecordColumn(in SceneTarget target, in CubeShot shot, in SceneGeometry geometry, Span<int> kept, int column)
+    {
+        var scene = Batched(geometry, kept);
+        float size = faceSize;
+        target.Commands.SetViewport(column * size, 0f, size, size);
+        DrawFace(target, scene, kept, shot.Position, 0);
+    }
+
     // The capture's own draws with the meshes and instances of the pass, with the kept ones put in batches.
     private SceneGeometry Batched(in SceneGeometry geometry, Span<int> kept)
     {

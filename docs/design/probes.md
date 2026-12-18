@@ -43,10 +43,14 @@ The lookup multiplies each probe's trilinear weight by it, so a probe never capt
 ### Rasterised capture
 
 An update draws a probe's six faces at 16² with `ProbeCapturePass`, into the probe's slot of `ProbeVolume.Faces` (a `ProbeFaces`), through the GPU layer's `CubeCapture`.
-Where the device has multiview, one pass a probe draws all six faces at once, with view mask `0x3F` and `probe_capture.vert`, and `gl_ViewIndex` picks the face.
+Where the device has multiview, a probe draws all six faces at once, with view mask `0x3F` and `probe_capture.vert`, and `gl_ViewIndex` picks the face.
+A batch of up to `ProbeCapturePass.MaxStripTriangles` (1.5 million, counted once per probe) is drawn in one pass into `ProbeFaces.Strip`: six layers, a face each, with the slots side by side along them, each probe in its own 16-texel column through a viewport.
+The fold reads that batch's faces from the strip, through a second bind group and its `strip` constant.
+A heavier batch draws one pass a probe into the probe's own six layers instead.
+On an M4 at High a pass a probe took 1.2 ms of Troupe's 1.4 ms of captures, but in one shared pass each triangle costs more: Reef's 3 million triangles took 1.4 ms longer than in 32 passes.
 Without multiview, as in the browser, every face of the frame's batch is drawn in one pass into `ProbeFaces.Atlas`.
 That texture has a row of six faces a slot, each face its own viewport, drawn with `probe_capture_face.vert`, where the probe constant's w picks the face.
-After the pass, `ProbeFaces.CopyFromAtlas` copies each face into its layer, so the fold reads the same layers either way.
+After the pass, `ProbeFaces.CopyFromAtlas` copies each face into its layer, so the fold reads the same layers as after a pass a probe.
 One pass for the whole batch avoids the cost of beginning and ending a pass per face, which is high in the browser.
 The first face writes each batch's copies into the instance buffer and the other five draw those same copies, so a capture takes the room the frame counted for it once, not six times.
 Both vertex shaders share `probe_capture.glsl`.

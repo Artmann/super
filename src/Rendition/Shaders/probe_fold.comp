@@ -11,7 +11,7 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Six layers per slot, one per face. Alpha holds each pixel's distance from the probe, negative
+// Six layers per slot, one per face, or the strip that fold.strip says. Alpha holds each pixel's distance from the probe, negative
 // where it saw the back of a surface, and SKY_MARK where nothing was drawn.
 layout(set = 0, binding = 0) uniform sampler2DArray faces;
 
@@ -29,6 +29,7 @@ layout(CONSTANTS) uniform Fold {
     int firstSlot;
     float maxDistance;
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by
+    int strip;                  // 1 where faces is ProbeFaces.Strip: a layer per face, a FACE_SIZE column per slot
 } fold;
 
 // Must match ProbeVolume.cs and probe_capture.frag's clear.
@@ -71,7 +72,10 @@ void main() {
     for (int s = local; s < SAMPLES; s += 256) {
         int face = s / (FACE_SIZE * FACE_SIZE);
         int texel = s % (FACE_SIZE * FACE_SIZE);
-        vec4 seen = texelFetch(faces, ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face), 0);
+        ivec3 at = fold.strip != 0
+            ? ivec3(slot * FACE_SIZE + texel % FACE_SIZE, texel / FACE_SIZE, face)
+            : ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face);
+        vec4 seen = texelFetch(faces, at, 0);
         if (seen.a >= SKY_MARK * 0.5) {
             float solidAngle;
             seen = vec4(skyRadianceAlong(sampleDirection(s, solidAngle)), fold.maxDistance);
