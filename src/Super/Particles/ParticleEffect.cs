@@ -30,12 +30,27 @@ public sealed class ParticleEffect
         _layers = layers;
         foreach (var layer in layers)
         {
-            Duration = MathF.Max(Duration, layer.Delay + layer.Emitter.Duration);
+            float end = layer.Delay + layer.Emitter.Duration;
+            Duration = MathF.Max(Duration, end);
+            if (layer.IsEndless)
+            {
+                HasEndless = true;
+            }
+            else
+            {
+                EndingDuration = MathF.Max(EndingDuration, end);
+            }
         }
     }
 
     /// <summary>Seconds from the start until the last particle has gone. Past this, drawing adds nothing.</summary>
     public float Duration { get; }
+
+    /// <summary>Like <see cref="Duration"/>, but only for the layers that end.</summary>
+    internal float EndingDuration { get; }
+
+    /// <summary>Whether a layer never ends, as a simulated emitter with a rate does.</summary>
+    internal bool HasEndless { get; }
 
     /// <summary>
     /// Adds an emitter that starts this many seconds after the effect does, with its middle
@@ -78,6 +93,11 @@ public sealed class ParticleEffect
         for (int i = 0; i < _layers.Length; i++)
         {
             var layer = _layers[i];
+            if (!layer.IsIn(into.Layers))
+            {
+                continue;
+            }
+
             float layerAge = age - layer.Delay;
             uint seed = ParticleHash.Mix(unchecked(keySeed + (uint)i * 0x27D4EB2Fu));
             if (layer.Emitter.IsSimulated)
@@ -102,5 +122,15 @@ public sealed class ParticleEffect
         }
     }
 
-    private readonly record struct Layer(ParticleEmitter Emitter, float Delay, Vector3 Offset);
+    private readonly record struct Layer(ParticleEmitter Emitter, float Delay, Vector3 Offset)
+    {
+        public bool IsEndless => float.IsPositiveInfinity(Emitter.Duration);
+
+        public bool IsIn(ParticleLayers layers) => layers switch
+        {
+            ParticleLayers.Ending => !IsEndless,
+            ParticleLayers.Endless => IsEndless,
+            _ => true,
+        };
+    }
 }
