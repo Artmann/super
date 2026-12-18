@@ -85,39 +85,53 @@ void main() {
     atomicAdd(backFaces, seenBehind);
     barrier();
 
-    if (local < IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
-        ivec2 bordered = ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE);
-        vec3 direction = texelDirection(bordered, IRRADIANCE_TEXELS);
-        vec3 sum = vec3(0.0);
-        float total = 0.0;
-        for (int s = 0; s < SAMPLES; s++) {
-            float solidAngle;
-            vec3 d = sampleDirection(s, solidAngle);
-            float weight = irradianceWeight(direction, d, solidAngle);
-            sum += samples[s].rgb * weight;
-            total += weight;
+    // Each invocation sums up to three texels, an irradiance texel and two depth texels, in one walk over the samples,
+    // so a sample's direction is worked out once for all three instead of once a texel. Each texel still adds the
+    // samples in the same order, so its sum is the same.
+    bool irradiance = local < IRRADIANCE_SIDE * IRRADIANCE_SIDE;
+    int later = local + 256;
+    bool laterDepth = later < DEPTH_SIDE * DEPTH_SIDE;
+    vec3 irradianceDirection = irradiance
+        ? texelDirection(ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE), IRRADIANCE_TEXELS)
+        : vec3(0.0);
+    vec3 depthDirection = texelDirection(ivec2(local % DEPTH_SIDE, local / DEPTH_SIDE), DEPTH_TEXELS);
+    vec3 laterDirection = laterDepth ? texelDirection(ivec2(later % DEPTH_SIDE, later / DEPTH_SIDE), DEPTH_TEXELS) : vec3(0.0);
+
+    vec3 irradianceSum = vec3(0.0);
+    float irradianceTotal = 0.0;
+    vec2 depthSum = vec2(0.0);
+    float depthTotal = 0.0;
+    vec2 laterSum = vec2(0.0);
+    float laterTotal = 0.0;
+    for (int s = 0; s < SAMPLES; s++) {
+        float solidAngle;
+        vec3 d = sampleDirection(s, solidAngle);
+        vec4 sample_ = samples[s];
+        if (irradiance) {
+            float weight = irradianceWeight(irradianceDirection, d, solidAngle);
+            irradianceSum += sample_.rgb * weight;
+            irradianceTotal += weight;
         }
 
+        float seen = sample_.a;
+        float weight = depthWeight(depthDirection, d, solidAngle);
+        depthSum += vec2(seen, seen * seen) * weight;
+        depthTotal += weight;
+        if (laterDepth) {
+            float laterWeight = depthWeight(laterDirection, d, solidAngle);
+            laterSum += vec2(seen, seen * seen) * laterWeight;
+            laterTotal += laterWeight;
+        }
+    }
+
+    if (irradiance) {
         // Texel 0's alpha is how noisy the update is, which only a traced update measures (see probe_trace.comp).
-        tiles[slot].irradiance[local] = vec4(sum / max(total, 1e-6), 0.0);
+        tiles[slot].irradiance[local] = vec4(irradianceSum / max(irradianceTotal, 1e-6), 0.0);
     }
 
     bool inside = probeSawInside(backFaces, uint(SAMPLES));
-
-    for (int b = local; b < DEPTH_SIDE * DEPTH_SIDE; b += 256) {
-        ivec2 bordered = ivec2(b % DEPTH_SIDE, b / DEPTH_SIDE);
-        vec3 direction = texelDirection(bordered, DEPTH_TEXELS);
-        vec2 sum = vec2(0.0);
-        float total = 0.0;
-        for (int s = 0; s < SAMPLES; s++) {
-            float solidAngle;
-            vec3 d = sampleDirection(s, solidAngle);
-            float weight = depthWeight(direction, d, solidAngle);
-            float seen = samples[s].a;
-            sum += vec2(seen, seen * seen) * weight;
-            total += weight;
-        }
-
-        tiles[slot].depth[b] = markInside(sum / max(total, 1e-6), b, inside);
+    tiles[slot].depth[local] = markInside(depthSum / max(depthTotal, 1e-6), local, inside);
+    if (laterDepth) {
+        tiles[slot].depth[later] = markInside(laterSum / max(laterTotal, 1e-6), later, inside);
     }
 }
