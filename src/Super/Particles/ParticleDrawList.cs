@@ -15,6 +15,9 @@ internal sealed class ParticleDrawList
     /// <summary>How long one tick of the view's clock is: the step a simulated emitter takes.</summary>
     public float TickSeconds { get; private set; } = 1f / 60f;
 
+    /// <summary>Which layers of an effect drawing adds. An emitter entity draws its endless layers apart from the rest.</summary>
+    public ParticleLayers Layers { get; set; } = ParticleLayers.All;
+
     /// <summary>Empties both lists for a new frame with this tick length, or 1/60 s when the clock has none, as in a test.</summary>
     public void Clear(float tickSeconds)
     {
@@ -22,4 +25,12 @@ internal sealed class ParticleDrawList
         Simulated.Clear();
         TickSeconds = tickSeconds > 0f ? tickSeconds : 1f / 60f;
     }
+}
+
+/// <summary>Which layers of an effect to draw: all of them, only the ones that end, or only the endless ones.</summary>
+internal enum ParticleLayers
+{
+    All,
+    Ending,
+    Endless,
 }

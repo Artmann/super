@@ -449,6 +449,8 @@ A new burst starts every `Every` seconds of game time, once a second unless you 
 An effect born over one second, as these flames are, looks steady at the default.
 A torch is already burning on the first frame.
 The burst follows the entity's `Transform` and `Parent`, and `Hidden` stops it.
+A simulated emitter with a `Rate` never ends, so it doesn't burst: each entity runs one of it for as long as the entity is there, and it's already going on the first frame too.
+The other emitters in the same effect still burst every `Every` seconds.
 
 ### Particles that play once
 
