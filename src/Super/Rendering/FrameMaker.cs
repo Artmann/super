@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition;
 
 namespace Super;
@@ -164,6 +165,7 @@ internal sealed class FrameMaker
         GridOverlays = view.Overlays.Drawn,
         GridCells = view.Overlays.Words,
         Particles = off.HasFlag(RenderEffects.Particles) ? default : _particles.Resolve(view.Effects.DrawnParticles, _items, content),
+        Simulated = off.HasFlag(RenderEffects.Particles) ? default : CollectionsMarshal.AsSpan(view.Effects.ParticleDraws.Simulated),
         Decals = _decals.Drawn,
         FogVolumes = off.HasFlag(RenderEffects.FogVolumes) || off.HasFlag(RenderEffects.VolumetricFog) ? default : view.Effects.DrawnFogVolumes,
         Grass = off.HasFlag(RenderEffects.Grass) ? default : _draws.Grass,

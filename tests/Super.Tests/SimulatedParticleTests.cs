@@ -189,4 +189,74 @@ public class SimulatedParticleTests
 
         Assert.Same(ParticleCompiler.ProgramOf(emitter), ParticleCompiler.ProgramOf(emitter));
     }
+
+    [Fact]
+    public void A_simulated_layer_is_handed_on_not_evaluated()
+    {
+        var stateless = new ParticleEmitter(20, 2f);
+        var simulated = new ParticleEmitter(30, 2f).Simulated();
+        var effect = new ParticleEffect().Add(stateless).Add(simulated);
+        var view = new View();
+        view.Begin(0f, 0, 1f / 30f);
+
+        view.Effects.Particles(7, effect, Vector3.Zero, 0.5f);
+
+        Assert.Equal(20, view.Effects.DrawnParticles.Length);
+        var draw = Assert.Single(view.Effects.ParticleDraws.Simulated);
+        Assert.Equal(0.5f, draw.Age);
+        Assert.Same(ParticleCompiler.ProgramOf(simulated), draw.Program);
+        Assert.Equal(1f / 30f, draw.TickSeconds);
+    }
+
+    [Fact]
+    public void A_layers_offset_moves_its_transform()
+    {
+        var effect = new ParticleEffect().Add(new ParticleEmitter(10, 2f).Simulated(), offset: new Vector3(1f, 2f, 3f));
+        var view = new View();
+
+        view.Effects.Particles(7, effect, new Vector3(10f, 0f, 0f), 0.5f);
+
+        Assert.Equal(new Vector3(11f, 2f, 3f), view.Effects.ParticleDraws.Simulated[0].Transform.Translation);
+    }
+
+    [Fact]
+    public void A_layers_delay_comes_off_its_age()
+    {
+        var effect = new ParticleEffect().Add(new ParticleEmitter(10, 2f).Simulated(), delay: 0.2f);
+        var view = new View();
+
+        view.Effects.Particles(7, effect, Vector3.Zero, 0.5f);
+        Assert.Equal(0.3f, view.Effects.ParticleDraws.Simulated[0].Age, 5);
+
+        view.Begin(0f);
+        view.Effects.Particles(7, effect, Vector3.Zero, 0.1f);
+        Assert.Empty(view.Effects.ParticleDraws.Simulated);
+    }
+
+    [Fact]
+    public void Two_layers_of_one_draw_get_different_keys()
+    {
+        var emitter = new ParticleEmitter(10, 2f).Simulated();
+        var effect = new ParticleEffect().Add(emitter).Add(emitter);
+        var view = new View();
+
+        view.Effects.Particles(7, effect, Vector3.Zero, 0.5f);
+
+        Assert.Equal(2, view.Effects.ParticleDraws.Simulated.Count);
+        Assert.NotEqual(view.Effects.ParticleDraws.Simulated[0].Key, view.Effects.ParticleDraws.Simulated[1].Key);
+    }
+
+    [Fact]
+    public void Past_its_duration_a_simulated_layer_is_not_handed_on()
+    {
+        var burst = new ParticleEmitter(10, 1f).Simulated();
+        var rate = new ParticleEmitter(10, 1f).Simulated().Rate(10f);
+        var view = new View();
+
+        view.Effects.Particles(7, burst, Vector3.Zero, 5f);
+        Assert.Empty(view.Effects.ParticleDraws.Simulated);
+
+        view.Effects.Particles(7, rate, Vector3.Zero, 5f);
+        Assert.Single(view.Effects.ParticleDraws.Simulated);
+    }
 }

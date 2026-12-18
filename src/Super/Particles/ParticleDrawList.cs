@@ -1,0 +1,25 @@
+using Rendition;
+
+namespace Super;
+
+/// <summary>
+/// The particles a frame draws: the ones worked out here, and the simulated emitters handed on to run on the GPU
+/// with steps of the view clock's tick.
+/// </summary>
+internal sealed class ParticleDrawList
+{
+    public List<Particle> Stateless { get; } = [];
+
+    public List<SimulatedParticleDraw> Simulated { get; } = [];
+
+    /// <summary>How long one tick of the view's clock is: the step a simulated emitter takes.</summary>
+    public float TickSeconds { get; private set; } = 1f / 60f;
+
+    /// <summary>Empties both lists for a new frame with this tick length, or 1/60 s when the clock has none, as in a test.</summary>
+    public void Clear(float tickSeconds)
+    {
+        Stateless.Clear();
+        Simulated.Clear();
+        TickSeconds = tickSeconds > 0f ? tickSeconds : 1f / 60f;
+    }
+}

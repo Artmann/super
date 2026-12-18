@@ -62,8 +62,12 @@ public sealed class ParticleEffect
     public override string ToString() =>
         $"ParticleEffect [{string.Join(", ", _layers.Select(l => $"{l.Emitter} at {l.Delay} s, {l.Offset}"))}]";
 
-    /// <summary>Adds the particles alive at this age, the shapes' x stretched by the given factor.</summary>
-    internal void Emit(int key, float age, in Matrix4x4 transform, List<Particle> into, float stretch = 1f)
+    /// <summary>
+    /// Adds the particles alive at this age, the shapes' x stretched by the given factor. A simulated emitter isn't
+    /// worked out here: while it runs, it goes on the list's simulated draws for the renderer, keyed by the draw's key and
+    /// its place in the effect.
+    /// </summary>
+    internal void Emit(int key, float age, in Matrix4x4 transform, float stretch, ParticleDrawList into)
     {
         if (!(age >= 0f) || age >= Duration)
         {
@@ -74,8 +78,25 @@ public sealed class ParticleEffect
         for (int i = 0; i < _layers.Length; i++)
         {
             var layer = _layers[i];
+            float layerAge = age - layer.Delay;
+            if (layer.Emitter.IsSimulated)
+            {
+                if (layerAge >= 0f && layerAge < layer.Emitter.Duration)
+                {
+                    var offset = new Vector3(layer.Offset.X * stretch, layer.Offset.Y, layer.Offset.Z);
+                    into.Simulated.Add(new SimulatedParticleDraw(
+                        ((long)key << 32) | (uint)i,
+                        ParticleCompiler.ProgramOf(layer.Emitter),
+                        Matrix4x4.CreateTranslation(offset) * transform,
+                        layerAge,
+                        into.TickSeconds));
+                }
+
+                continue;
+            }
+
             uint seed = ParticleHash.Mix(unchecked(keySeed + (uint)i * 0x27D4EB2Fu));
-            layer.Emitter.Emit(seed, age - layer.Delay, new ParticlePlacement(transform, layer.Offset, stretch), into);
+            layer.Emitter.Emit(seed, layerAge, new ParticlePlacement(transform, layer.Offset, stretch), into.Stateless);
         }
     }
 

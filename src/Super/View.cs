@@ -235,7 +235,7 @@ public sealed class View
         Lights.Clear();
         Indirect.Clear();
         Surroundings.Clear();
-        Effects.Clear();
+        Effects.Clear(tickSeconds);
         Debug.Clear();
         Overlays.Clear();
         Camera(new Vector3(0f, 0f, 5f), Vector3.Zero);
