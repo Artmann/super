@@ -33,6 +33,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
+    private readonly List<PipelineVariants> _solids = [];
     private readonly CubeCapture _faces;
 
     // The draws kept for each probe of the batch: _kept[_starts[p] .. _starts[p + 1]).
@@ -51,9 +52,12 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
         _lights = new LitCaptureGroup(device, samplers, "probeSunShadow", environment: false);
         _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
-        _faces = new CubeCapture(resources, _pipelines, ProbeVolume.FaceSize);
+        _faces = new CubeCapture(resources, _pipelines, ProbeVolume.FaceSize, _solids);
 
         _pipelines.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
+
+        // probe_capture.frag's CUT_OUTS off, for materials without holes.
+        _solids.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false, overrides: [0u]));
     }
 
     /// <summary>How many bytes of constants a capture's draws set: the scene's, then the probe's.</summary>
@@ -62,10 +66,11 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>
     /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
     /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU has multiview, they draw
-    /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants.
+    /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants. The fragment shader's
+    /// specialization constants are <paramref name="overrides"/>, or its own defaults without them.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
-        GpuDevice gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
+        GpuDevice gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull, uint[]? overrides = null)
     {
         return list.Make(new RenderPipelineDescription
         {
@@ -75,6 +80,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
             Views = gpu.Abilities.Multiview ? 6 : 1,
+            Overrides = overrides,
         }, cull);
     }
 

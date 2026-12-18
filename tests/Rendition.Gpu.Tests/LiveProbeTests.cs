@@ -39,6 +39,19 @@ public sealed class LiveProbeTests(GpuFixture shared)
         }
     }
 
+    // Walls without holes are drawn with a pipeline that never cuts any, so a wall with holes must still get its own.
+    [Fact]
+    public void A_red_wall_cut_away_whole_does_not_tint_the_probe()
+    {
+        var point = new Vector3(0.7f, 0.3f, 0f);
+        var (cut, _) = Settled(false, ProbeScenes.CutAwayWall, point, Vector3.UnitX);
+        var (white, _) = Settled(false, gpu => ProbeScenes.RedWall(gpu, lightIsSpot: false, wallIsWhite: true), point, Vector3.UnitX);
+
+        Assert.True(cut.Y > 0.001f, $"Without the wall the probe read {cut}.");
+        Assert.True(cut.X < 1.2f * cut.Y, $"Without the wall the probe read {cut}, red, as if the wall were there.");
+        Assert.True(cut.X < 0.9f * white.X, $"Without the wall the probe read {cut}, as much as with a white one, {white}.");
+    }
+
     // The browser has no multiview, so each face is drawn in a pass of its own, and the probes must see the same.
     [Fact]
     public void Drawn_a_face_a_pass_the_red_wall_tints_the_probe_as_much_as_in_one_pass()

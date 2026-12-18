@@ -60,6 +60,8 @@ So a probe a few centimetres from a wall still sees the wall rather than through
 The depth is 32-bit float, which keeps the same relative precision whatever the near plane.
 
 It is forward shading in one pass, `probe_capture.vert` and `probe_capture.frag`, with no G-buffer.
+Materials without holes (an alpha cutoff of 0) are drawn with a second pipeline whose `CUT_OUTS` constant is off, so the shader never discards, and the GPU can skip a hidden pixel before shading it, as the G-buffer's solid pipelines do.
+In Crypt at High on an M4, that took the probes from 5.0 to 4.6 ms a frame.
 Each surface sends on the light `probeRadiance` in `probe_light.glsl` gives it: `albedo * (direct / π + bounce) + emissive`.
 Direct is the suns plus every point and spot light of the frame in range (cone included).
 Bounce is `probeIrradiance` at the surface, the light the probes already hold, which gives the second and later bounces over successive updates.

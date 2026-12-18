@@ -75,6 +75,21 @@ internal static class ProbeScenes
     }
 
     /// <summary>
+    /// <see cref="RedWall"/> with its point light and a red wall whose opacity, 0 everywhere, is under its cutoff, so
+    /// the wall is cut away whole and only the floor is left.
+    /// </summary>
+    public static ProbeScene CutAwayWall(GpuFixture gpu)
+    {
+        var scene = RedWall(gpu, lightIsSpot: false);
+        var draws = scene.Draws.ToArray();
+        draws[1].Material = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0.8f, 0.02f, 0.02f, 0f), Roughness = 1f, AlphaCutoff = 0.5f,
+        });
+        return scene with { Draws = draws };
+    }
+
+    /// <summary>
     /// <paramref name="scene"/> with <paramref name="count"/> white squares 5 cm across lying on its floor, in rows of
     /// 40, for a scene of many draws.
     /// </summary>
