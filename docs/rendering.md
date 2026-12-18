@@ -129,7 +129,7 @@ A value out of range is refused with an exception.
 | `Surfaces.Wind` | Nothing sways in the [wind](#wind) |
 | `Surfaces.Grass` | No [grass](#grass): the ground shows bare |
 | `Surfaces.Cloth` | No [cloth](physics.md#cloth) moves: every sheet hangs still in its rest pose, and its simulation costs nothing |
-| `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them |
+| `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them. [Simulated](views.md#simulated-particles) ones stop and let go of their GPU memory, and start again warmed up when it's turned back on |
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
 | `Picture.DepthOfField` | Everything is in [focus](#focus) |
