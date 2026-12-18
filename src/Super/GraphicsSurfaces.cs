@@ -58,6 +58,11 @@ public sealed class GraphicsSurfaces
     public bool Particles { get; set; } = true;
 
     /// <summary>
+    /// Simulated particles that <c>Collide</c> running into what's on screen. Off, they fly on through everything.
+    /// </summary>
+    public bool ParticleCollision { get; set; } = true;
+
+    /// <summary>
     /// The blades grown over models with a <see cref="Super.Grass"/> component. Off, no blade is scattered or drawn and the
     /// ground shows bare. It costs a scatter pass, the blades in the picture and in the two nearest shadow cascades, so
     /// <see cref="Graphics.Fastest"/> turns it off; <see cref="GraphicsDrawing.GrassDetail"/> sets how far it reaches.
@@ -82,6 +87,7 @@ public sealed class GraphicsSurfaces
         Decals = other.Decals;
         Subsurface = other.Subsurface;
         Particles = other.Particles;
+        ParticleCollision = other.ParticleCollision;
         Grass = other.Grass;
         Cloth = other.Cloth;
     }

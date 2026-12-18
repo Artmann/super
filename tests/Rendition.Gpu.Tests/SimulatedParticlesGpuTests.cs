@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rendition.Gpu.Vulkan;
+using Rendition.Passes;
 using Super;
 
 namespace Rendition.Gpu.Tests;
@@ -461,10 +462,15 @@ public sealed partial class SimulatedParticlesGpuTests : IDisposable
 
         public int Errors => _gpu.ValidationErrors - _errors;
 
+        // Where the pools are seen from, and whether they run into the scene they were given.
+        public TransparentView Camera { get; set; } = new(Eye, Forward, Matrix4x4.Identity);
+
+        public bool Collide { get; set; }
+
         public void Frame(params SimulatedParticleDraw[] draws)
         {
             Particles.Upload(draws);
-            Device.Queue.SubmitNow(list => Particles.Record(list, _frame++ % FrameRing.Count, Eye, Forward));
+            Device.Queue.SubmitNow(list => Particles.Record(list, _frame++ % FrameRing.Count, Camera, Collide));
         }
 
         // A pool's states as the last frame left them, one 64-byte state per slot: the first pool's unless told.

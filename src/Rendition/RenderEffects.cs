@@ -187,6 +187,12 @@ public enum RenderEffects : long
     Particles = 1L << 32,
 
     /// <summary>
+    /// Simulated particles running into what's on screen, from <c>Collide</c>, using the scene's depth and normals.
+    /// Without it they fly on through everything, which saves a little time on the GPU.
+    /// </summary>
+    ParticleCollision = 1L << 59,
+
+    /// <summary>
     /// Point and spot lights, from <see cref="FrameView.LocalLights"/>. Without them those lights give no light: none
     /// is clustered, shadowed or lit onto the light probes. Light a bake already holds stays, and no bake is redone.
     /// </summary>
@@ -341,7 +347,7 @@ public enum RenderEffects : long
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
         | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
-        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | LocalLights | Haze | Underwater | Fades | FogVolumes
+        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
         | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows | DetailedOcclusion,
 }

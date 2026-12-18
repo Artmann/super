@@ -250,6 +250,15 @@ Which event takes which slot depends on the order of the `atomicAdd`s, so childr
 Curl noise, attraction and vortices change with where a particle is, so they can't be stepped in closed form: they push it as they are at the start of each step, and a vortex turns it round its axis after.
 A floor keeps it out at the end of the step, and counts as a hit only when it came down from above, faster than it would rest.
 
+`Collide` runs into the scene the way Niagara's depth buffer collision does.
+`BlendStage.WriteTargets` hands `SimulatedParticles.SetScene` the GBuffer's depth and normal images, and each frame writes the view's matrix, its inverse and the switch into a small buffer per frame slot.
+With no scene given, a 1×1 depth of 0, the sky, stands in, so the step's bindings are always whole.
+`particleScene` in `particle_step.comp` projects where the particle ends the step, reads the depth and the octahedral normal at that pixel, and unprojects the surface point.
+Ending behind that surface, it's pushed back onto it, unless it's deeper than 10 cm plus how far it moved this step: then it's taken to be behind something nearer the camera, and flies on.
+It's a hit when it started the step in front of the surface and is moving into it faster than it would rest, as on the floor.
+Stick sets the particle's stuck flag and zeroes its speed, and Die sets its lifetime to its age, so the next step lets it go and `OnDeath` fires as for any death.
+The groups are made again when a slot's buffers grow or the scene's images change, counted rather than compared by id, since a remade buffer can take the id of the one it replaced.
+
 `SimulatedParticles` records four compute passes, each with a workgroup row per pool and a thread per slot:
 
 - `particle_step.comp` runs a pool's steps. Each step flies the live particles on, lets the ones past their lifetime go, then spawns the step's births and flies each on from its own birth to the end of the step.

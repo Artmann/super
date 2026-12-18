@@ -10,7 +10,9 @@
 // by nothing first, then the ones they start, which spawn their events' particles before stepping, waiting out each
 // one's time. A last dispatch moves each started pool's cursor on past what it spawned and empties its events.
 #define POOL_PARAMETERS
+#define PARTICLE_SCENE
 #include "particle_pool.glsl"
+#include "sampling.glsl"
 
 layout(std430, set = 0, binding = 0) buffer States { ParticleState items[]; } states;
 layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
@@ -19,6 +21,69 @@ layout(std430, set = 0, binding = 4) readonly buffer Steps { PoolStep items[]; }
 // Each started pool's events, 16 bytes each from where its slots start: first how many came this frame and the cursor
 // its next particle's birth number is counted from, then each event's place and its seconds into the frame.
 layout(std430, set = 0, binding = 5) buffer Events { uint words[]; } events;
+
+// The camera the scene was drawn from, and in x of collide whether particles run into it.
+layout(std430, set = 0, binding = 6) readonly buffer PoolScene {
+    mat4 viewProjection;
+    mat4 inverseViewProjection;
+    vec4 collide;
+} scene;
+
+// The scene's depth, 0 where there's only sky, and its world normals folded octahedrally into the first two channels.
+layout(set = 0, binding = 7) uniform sampler2D sceneDepthTexture;
+layout(set = 0, binding = 8) uniform sampler2D sceneNormalTexture;
+
+// How deep behind a surface a particle that went into it this step can be and still come back out, past how far it
+// travelled: deeper, it is taken to be behind something nearer the camera rather than in it.
+const float SCENE_THICKNESS = 0.1;
+
+// Keeps a particle that went from start to position out of the surface on screen where it ended up, with the collide
+// op's settings: its bounce and friction in x and y. One that came at it from the front keeps the friction's share of
+// its speed along and bounces off with the bounce's share of its speed in, or lies on it if that's too slow; one already
+// in it is pushed back out. True when it came at it from the front, a hit, rather than resting there.
+bool particleScene(vec4 settings, vec3 start, inout vec3 position, inout vec3 velocity) {
+    if (scene.collide.x == 0.0) {
+        return false;
+    }
+
+    vec4 clip = scene.viewProjection * vec4(position, 1.0);
+    if (clip.w <= 0.0) {
+        return false;
+    }
+
+    vec3 ndc = clip.xyz / clip.w;
+    if (abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0) {
+        return false;
+    }
+
+    ivec2 size = textureSize(sceneDepthTexture, 0);
+    ivec2 pixel = clamp(ivec2((ndc.xy * 0.5 + 0.5) * vec2(size)), ivec2(0), size - 1);
+    float depth = texelFetch(sceneDepthTexture, pixel, 0).r;
+    if (depth == 0.0) {
+        return false;
+    }
+
+    vec4 world = scene.inverseViewProjection * vec4(ndc.xy, depth, 1.0);
+    vec3 surface = world.xyz / world.w;
+    vec3 normal = octahedralDecode(texelFetch(sceneNormalTexture, pixel, 0).xy);
+    float endDistance = dot(position - surface, normal);
+    if (endDistance >= 0.0 || endDistance < -(SCENE_THICKNESS + length(position - start))) {
+        return false;
+    }
+
+    position -= normal * endDistance;
+    float inward = dot(velocity, normal);
+    vec3 along = velocity - normal * inward;
+    bool hit = dot(start - surface, normal) >= -1e-4 && inward < -PARTICLE_REST_SPEED;
+    if (hit) {
+        float back = -inward * settings.x;
+        velocity = along * (1.0 - settings.y) + normal * (back >= PARTICLE_REST_SPEED ? back : 0.0);
+        return true;
+    }
+
+    velocity = along + normal * max(inward, 0.0);
+    return false;
+}
 
 // The dispatch that settles the started pools after every generation has stepped.
 const int POOL_SETTLE = -1;
