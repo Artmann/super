@@ -86,6 +86,12 @@ vec4 particleSprite(float r2) {
         return vec4(0.0);
     }
 
+    // A ribbon is soft across its width only, and smooth along it, so its segments join up. Must match Particle.Ribbon.
+    if ((inSprite.y & 64) != 0) {
+        float edge = 1.0 - r2;
+        return vec4(vec3(1.0), edge * edge);
+    }
+
     // A soft ball with a lumpy edge: noise eats into it more towards the outside.
     vec2 seed = vec2(inPuff.y * 17.13, inPuff.y * 7.31);
     float lumps = valueNoise(inCorner * 1.7 + seed) * 0.65 + valueNoise(inCorner * 3.9 - seed) * 0.35;
@@ -96,7 +102,7 @@ vec4 particleSprite(float r2) {
 }
 
 void main() {
-    float r2 = dot(inCorner, inCorner);
+    float r2 = (inSprite.y & 64) != 0 ? inCorner.y * inCorner.y : dot(inCorner, inCorner);
     vec4 sprite = particleSprite(r2);
     if (sprite.a == 0.0) {
         discard;

@@ -71,9 +71,15 @@ public static class ParticleCollision
     private static ParticleEmitter Event(ParticleEmitter emitter, string node)
     {
         ArgumentNullException.ThrowIfNull(emitter);
-        return emitter.IsSimulated
+        if (!emitter.IsSimulated)
+        {
+            throw new ArgumentException($"{node}'s emitter must be simulated too: call .Simulated() on it.", nameof(emitter));
+        }
+
+        return !emitter.Settings.Ribbon
             ? emitter
-            : throw new ArgumentException($"{node}'s emitter must be simulated too: call .Simulated() on it.", nameof(emitter));
+            : throw new ArgumentException(
+                $"{node}'s emitter can't be a ribbon: its particles start at different places, so a ribbon would join them up.", nameof(emitter));
     }
 
     private static int PerEvent(int count, string name) =>

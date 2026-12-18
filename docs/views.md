@@ -581,11 +581,36 @@ static readonly ParticleEmitter Rain = new ParticleEmitter(count: 20_000, lifeti
 - Started particles share the effect's transform and draw order, and its `Duration` waits for them, so a burst isn't destroyed while its splashes are still falling.
 - When several particles hit in the same tick, which of them gets the started emitter's free slots first isn't fixed, so the started particles can differ from run to run.
 
+#### Ribbons
+
+`Ribbon()` draws each particle as a strip back to the one born before it, like Niagara's ribbon renderer, so an emitter that moves leaves a trail behind it:
+
+```csharp
+static readonly ParticleEmitter Trail = new ParticleEmitter(count: 200, lifetime: 0.4f)
+    .Simulated()
+    .Rate(120f)
+    .Size(0.3f, 0f, Easing.Linear, spread: 0f)   // wide at the blade, thin at the tail
+    .Fade(0f, 0.3f)
+    .Glow(2f)
+    .Ribbon();
+
+world.Spawn(Transform.At(swordTip), new Emitter(Trail));   // move it with the blade
+```
+
+- The strip is as wide as each particle's `Size` at its own end, and fades from one particle's opacity to the other's, so `Size` tapers the trail and `Fade` fades its tail.
+- It always turns its face to the camera.
+- Each strip is soft across its width and hard at its ends, so the strips run on into one.
+- The first particle born, or one whose older neighbour has died, has nothing to reach back to and isn't drawn.
+- Forces, `Bounce` and `Collide` move the particles, and the ribbon follows them.
+- An `OnHit` or `OnDeath` emitter can't be a ribbon, since its particles start in different places and a ribbon would join them up.
+
 Not yet:
 
 - `Collide` can't hit what's off screen or behind something nearer the camera, so a particle there flies on through, as in every engine that collides on the GPU this way.
 - A stuck particle stays in the air when what it stuck to moves away.
-- Ribbons, such as a sword trail.
+- A ribbon's colour along a strip is its newer particle's only; size and opacity blend from end to end, colour doesn't.
+- Ribbon strips meet at their ends without being joined, so a sharp bend can show a small notch.
+- A ribbon doesn't break when its emitter jumps, as after a teleport; spawn a new effect there instead.
 - Particles drawn as models.
 - `WithCount(from, to)` on a simulated emitter, which throws.
 - A sprite's `StretchSeconds` on a simulated emitter follows the flight's speed only, so wobbles and orbits don't stretch it.

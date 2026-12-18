@@ -96,8 +96,15 @@ public struct Particle
     public const int OverGlass = 32;
 
     /// <summary>
+    /// One segment of a ribbon: a strip from <see cref="Position"/> to <see cref="Position"/> plus <see cref="Stretch"/>, the
+    /// particle born before it, as wide as <see cref="Size"/> at this end and <see cref="Facing"/>'s X at the other, its
+    /// opacity at the other end in Facing's Y. It always faces the camera.
+    /// </summary>
+    public const int Ribbon = 64;
+
+    /// <summary>
     /// Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/>, <see cref="OnTop"/>
-    /// and <see cref="OverGlass"/>.
+    /// and <see cref="OverGlass"/>, and <see cref="Ribbon"/> for a simulated one.
     /// </summary>
     public int SpriteFlags;
 

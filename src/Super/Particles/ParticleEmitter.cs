@@ -216,6 +216,9 @@ internal readonly record struct ParticleSettings
     /// <summary>Whether the particles are kept on the GPU and stepped every tick, rather than worked out from their age.</summary>
     public bool Simulated { get; init; }
 
+    /// <summary>Whether each particle is drawn as a strip back to the one born before it, from <see cref="ParticleSimulation.Ribbon"/>.</summary>
+    public bool Ribbon { get; init; }
+
     public required BirthNode Birth { get; init; }
 
     public required ShapeNode Shape { get; init; }
