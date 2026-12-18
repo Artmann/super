@@ -22,7 +22,7 @@ internal sealed record ReadModel(
 /// </summary>
 internal static unsafe class ModelReader
 {
-    // FindDegenerates takes out triangles with no area before the tangents, as Assimp's tangent for one differs between
+    // FindDegenerates takes out triangles with no area before the tangents, as Assimp's tangent for one differed between
     // platforms: not a number on a Mac, a direction on Windows. Without it the cooked bytes, and so the bakes, differ.
     private const PostProcessSteps Steps = PostProcessSteps.Triangulate
         | PostProcessSteps.FindDegenerates
@@ -31,7 +31,18 @@ internal static unsafe class ModelReader
         | PostProcessSteps.CalculateTangentSpace
         | PostProcessSteps.FlipUVs;
 
-    private static readonly Lazy<Assimp> Api = new(Assimp.GetApi);
+    private static readonly Lazy<Assimp> Api = new(Load);
+
+    /// <summary>
+    /// Assimp 6 on every platform. Silk.NET loads Assimp64.dll, which is 6, on Windows, but libassimp.5 on a Mac and
+    /// on Linux, although the package carries 6 there too. Assimp 5 reads some glTF animations differently, so a
+    /// Mac cooked other frames than Windows did.
+    /// </summary>
+    private static Assimp Load()
+    {
+        string? library = OperatingSystem.IsMacOS() ? "libassimp.6.dylib" : OperatingSystem.IsLinux() ? "libassimp.so.6" : null;
+        return library is null ? Assimp.GetApi() : new Assimp(Assimp.CreateDefaultContext([library]));
+    }
 
     /// <returns>The model, or null when it failed and said why.</returns>
     public static ReadModel? Read(ModelCook cook)

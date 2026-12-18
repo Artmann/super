@@ -115,6 +115,8 @@ The order changes only which source starts when: the results still merge in sour
 
 `ModelCooker` cooks a model, or each of its parts, in steps of their own, which share a `ModelCook` (the input, the output, the part's message prefix, the settings, the textures and the graph runs).
 `ModelReader` reads the file with Assimp: the rig or the flattened scene, the embedded images, the materials (`ImportedMaterials`, each one by `MaterialImporter`, with `MaterialExtras` for its shader, toon, occlusion, wear and dirt), the meshes laid end to end (`ModelMeshes`) and the clips, and turns and scales the vertices.
+It loads Assimp 6 on every platform.
+Silk.NET would load Assimp 6 on Windows but Assimp 5 on a Mac and on Linux, and the two read some glTF animations differently, so the same clip cooked to other frames on a Mac.
 Then `LightmapUvs` settles the second UV set, `ModelMasks` bakes the masks, and `ModelCooker` checks the materials, compresses the textures and writes the model.
 
 Inside one model the slow steps also overlap.
@@ -367,7 +369,7 @@ The names are the first thing after the header in the `.rmodel`, before the rig,
 
 Assimp's `CalculateTangentSpace` can give a triangle with no area a tangent that isn't a number, and the vertices it shares with triangles that do have area keep it.
 Once it reaches the G-buffer, the lit pixel isn't a number either, and the occlusion's history spreads it into a black blob that grows frame after frame.
-What Assimp gives such a triangle also differs between platforms (not a number on a Mac, a direction on Windows), so the same model would cook to other bytes and its bake would go stale.
+What Assimp gives such a triangle also differed between platforms (not a number on a Mac, which loaded Assimp 5 then, a direction on Windows), so the same model would cook to other bytes and its bake would go stale.
 
 So `ModelReader` runs Assimp's `FindDegenerates` with `PP_FD_REMOVE` before the tangents, which takes those triangles out.
 `ModelMeshes.ReadVertex` still checks every vertex's normal and tangent, for anything else that leaves a vertex without a frame.
