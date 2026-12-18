@@ -11,7 +11,11 @@
 #define PARTICLE_TABLES_BINDING 2
 #include "particle_ops.glsl"
 
-layout(local_size_x = 64) in;
+// A pass that works in blocks of its own sets its threads to a workgroup first, as particle_sort.comp does.
+#ifndef POOL_LOCAL_SIZE
+#define POOL_LOCAL_SIZE 64
+#endif
+layout(local_size_x = POOL_LOCAL_SIZE) in;
 
 // Must match GpuJob in SimulatedJobs.cs.
 struct PoolJob {

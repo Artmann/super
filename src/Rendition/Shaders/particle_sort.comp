@@ -1,13 +1,23 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-// One compare and swap of a bitonic sort of each pool's keys, for the block size and distance in the parameters. A
-// workgroup row is a job. Keys holding a particle come first, the furthest first, and at the same depth the earliest
-// born first, so the order never depends on which thread gathered a particle first.
+// A bitonic sort of each pool's keys. A workgroup row is a job. Keys holding a particle come first, the furthest first,
+// and at the same depth the earliest born first, so the order never depends on which thread gathered a particle first.
+//
+// Most of the sort happens in blocks of SORT_BLOCK keys held in shared memory, a workgroup to a block, so it reads and
+// writes the keys once for many compare and swaps. A distance of 0 in the parameters sorts each block whole when the
+// size is 0, or finishes a merge of the given size when it isn't, for the distances that stay within a block. Any other
+// distance is one compare and swap across blocks, a thread a key. SimulatedParticles.Record runs them in order.
+#define SORT_THREADS 256
+#define SORT_BLOCK 1024
+#define POOL_LOCAL_SIZE SORT_THREADS
 #define POOL_PARAMETERS
 #include "particle_pool.glsl"
 
 layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
 layout(std430, set = 0, binding = 6) buffer Keys { uvec4 items[]; } keys;
+
+// 16 KB, the most WebGPU promises a workgroup.
+shared uvec4 block[SORT_BLOCK];
 
 bool before(uvec4 a, uvec4 b) {
     if (a.w != b.w) {
@@ -21,10 +31,16 @@ bool before(uvec4 a, uvec4 b) {
     return a.y < b.y;
 }
 
-void main() {
-    PoolJob pool = jobs.items[gl_WorkGroupID.y];
-    uint size = uint(parameters.value.x);
-    uint distance = uint(parameters.value.y);
+// Puts a pair in order: the one that goes first ahead when the run they are in rises, behind when it falls.
+void order(inout uvec4 a, inout uvec4 b, bool rising) {
+    if (rising ? before(b, a) : before(a, b)) {
+        uvec4 kept = a;
+        a = b;
+        b = kept;
+    }
+}
+
+void across(PoolJob pool, uint size, uint distance) {
     uint i = gl_GlobalInvocationID.x;
     uint other = i ^ distance;
     if (pool.range.w < size || i >= pool.range.w || other <= i) {
@@ -33,9 +49,65 @@ void main() {
 
     uvec4 a = keys.items[pool.range.z + i];
     uvec4 b = keys.items[pool.range.z + other];
-    bool rising = (i & size) == 0u;
-    if (rising ? before(b, a) : before(a, b)) {
-        keys.items[pool.range.z + i] = b;
-        keys.items[pool.range.z + other] = a;
+    order(a, b, (i & size) == 0u);
+    keys.items[pool.range.z + i] = a;
+    keys.items[pool.range.z + other] = b;
+}
+
+// Every thread takes SORT_BLOCK / SORT_THREADS / 2 of the block's pairs at the distance, pair p's first key at p with
+// a zero bit put in where the distance's bit is.
+void within(uint first, uint size, uint distance) {
+    for (uint p = gl_LocalInvocationID.x; p < SORT_BLOCK / 2u; p += SORT_THREADS) {
+        uint i = ((p & ~(distance - 1u)) << 1u) | (p & (distance - 1u));
+        uvec4 a = block[i];
+        uvec4 b = block[i + distance];
+        order(a, b, ((first + i) & size) == 0u);
+        block[i] = a;
+        block[i + distance] = b;
+    }
+
+    memoryBarrierShared();
+    barrier();
+}
+
+void main() {
+    PoolJob pool = jobs.items[gl_WorkGroupID.y];
+    uint size = uint(parameters.value.x);
+    uint distance = uint(parameters.value.y);
+    if (distance != 0u) {
+        across(pool, size, distance);
+        return;
+    }
+
+    // The same for the whole workgroup, so it leaves before any barrier or not at all.
+    uint count = pool.range.w;
+    uint first = gl_WorkGroupID.x * SORT_BLOCK;
+    if (first >= count || count < size) {
+        return;
+    }
+
+    // A pool of fewer keys than a block fills the rest with empty keys, which sort last and are never written back.
+    for (uint k = gl_LocalInvocationID.x; k < SORT_BLOCK; k += SORT_THREADS) {
+        block[k] = first + k < count ? keys.items[pool.range.z + first + k] : uvec4(0u);
+    }
+
+    memoryBarrierShared();
+    barrier();
+    if (size == 0u) {
+        for (uint run = 2u; run <= SORT_BLOCK; run *= 2u) {
+            for (uint d = run / 2u; d > 0u; d /= 2u) {
+                within(first, run, d);
+            }
+        }
+    } else {
+        for (uint d = SORT_BLOCK / 2u; d > 0u; d /= 2u) {
+            within(first, size, d);
+        }
+    }
+
+    for (uint k = gl_LocalInvocationID.x; k < SORT_BLOCK; k += SORT_THREADS) {
+        if (first + k < count) {
+            keys.items[pool.range.z + first + k] = block[k];
+        }
     }
 }

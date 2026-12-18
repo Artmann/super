@@ -303,6 +303,32 @@ public sealed partial class SimulatedParticlesGpuTests : IDisposable
     }
 
     [Fact]
+    public void Pools_of_thousands_and_of_hundreds_are_each_drawn_furthest_first()
+    {
+        // Thousands of keys sort over more than one workgroup's block, and hundreds within less than one.
+        ParticleEmitter Cloud(int count) => new ParticleEmitter(count, 3f, 0f).Simulated().Burst().FromSphere(4f).Scatter(1f);
+
+        var list = new ParticleDrawList();
+        list.Clear(Tick);
+        new ParticleEffect().Add(Cloud(5000)).Add(Cloud(300)).Emit((int)(Key >> 32), 5.5f * Tick, Matrix4x4.Identity, 1f, list);
+        using var pools = new Pools(_shared);
+        pools.Frame(list.Simulated.ToArray());
+
+        foreach (var (pool, count) in new[] { (0, 5000), (1, 300) })
+        {
+            var depths = pools.Drawn(pool).Select(p => Vector3.Dot(p.Position - Eye, Forward)).ToArray();
+
+            Assert.Equal(count, depths.Length);
+            for (int i = 1; i < depths.Length; i++)
+            {
+                Assert.True(depths[i] <= depths[i - 1], $"In pool {pool}, particle {i} is at depth {depths[i]}, behind the one before it at {depths[i - 1]}.");
+            }
+        }
+
+        Assert.Equal(0, pools.Errors);
+    }
+
+    [Fact]
     public void Particles_at_the_same_depth_are_drawn_in_birth_order()
     {
         ParticleEmitter Dropped(bool simulated)
@@ -480,10 +506,10 @@ public sealed partial class SimulatedParticlesGpuTests : IDisposable
             return ReadBack(Device, Particles.States, draw.Range.First * 64, draw.Range.Count * 64);
         }
 
-        // The first pool's particles as the last frame drew them, in the order it drew them.
-        public Particle[] Drawn()
+        // A pool's particles as the last frame drew them, in the order it drew them: the first pool's unless told.
+        public Particle[] Drawn(int pool = 0)
         {
-            var draw = Particles.Draws[0];
+            var draw = Particles.Draws[pool];
             uint count = MemoryMarshal.Read<uint>(ReadBack(Device, draw.Args, draw.ArgsOffset + 4, 4));
             int size = Marshal.SizeOf<Particle>();
             return MemoryMarshal.Cast<byte, Particle>(ReadBack(Device, draw.Instances, draw.InstanceOffset, (int)count * size)).ToArray();

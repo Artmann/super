@@ -29,6 +29,9 @@ internal sealed class SimulatedParticles : IDisposable
     private const int ArgsSize = 16;
     private const int EventSize = 16;
 
+    // The keys a workgroup of particle_sort.comp sorts in shared memory, SORT_BLOCK there.
+    private const int SortBlock = 1024;
+
     // The step dispatch that settles the pools started by events, POOL_SETTLE in particle_step.comp.
     private const int Settle = -1;
 
@@ -116,14 +119,7 @@ internal sealed class SimulatedParticles : IDisposable
         Step(list, groups.Step, parameters, constants, (slots, jobs.Length));
         _passes.Gather.RecordRows(list, groups.Gather.Id, parameters.Into(constants, 0, 0), (keys, jobs.Length));
         _passes.Gather.RecordRows(list, groups.Gather.Id, parameters.Into(constants, 1, 0), (slots, jobs.Length));
-        for (int size = 2; size <= keys; size *= 2)
-        {
-            for (int distance = size / 2; distance > 0; distance /= 2)
-            {
-                _passes.Sort.RecordRows(list, groups.Sort.Id, parameters.Into(constants, size, distance), (keys, jobs.Length));
-            }
-        }
-
+        BitonicSort.Record(list, (_passes.Sort, groups.Sort.Id), parameters, constants, (keys, jobs.Length));
         _passes.Write.RecordRows(list, groups.Write.Id, [], (keys, jobs.Length));
         var work = _pools.Work;
         for (int i = 0; i < work.Length; i++)
@@ -325,6 +321,26 @@ internal sealed class SimulatedParticles : IDisposable
         // PoolScene in particle_step.comp: the camera the scene was drawn from, and in x of Collide whether to run into it.
         [StructLayout(LayoutKind.Sequential)]
         private readonly record struct SceneCamera(Matrix4x4 ViewProjection, Matrix4x4 InverseViewProjection, Vector4 Collide);
+    }
+
+    private static class BitonicSort
+    {
+        // Sorts every pool's keys: each block whole in shared memory, then for each larger merge, the compare and swaps
+        // across blocks a dispatch a distance and the rest of the merge within the blocks. A distance of 0 is the block pass.
+        public static void Record(CommandList list, (ComputePass Pass, BindGroupId Group) sort, PoolParameters parameters, Span<byte> constants, (int Keys, int Jobs) size)
+        {
+            var blocks = (Math.Max(1, size.Keys / SortBlock), size.Jobs, 1);
+            sort.Pass.Record(list, [sort.Group], parameters.Into(constants, 0, 0), blocks);
+            for (int merge = SortBlock * 2; merge <= size.Keys; merge *= 2)
+            {
+                for (int distance = merge / 2; distance >= SortBlock; distance /= 2)
+                {
+                    sort.Pass.Record(list, [sort.Group], parameters.Into(constants, merge, distance), (size.Keys / 256, size.Jobs, 1));
+                }
+
+                sort.Pass.Record(list, [sort.Group], parameters.Into(constants, merge, 0), blocks);
+            }
+        }
     }
 
     // PoolParameters in particle_pool.glsl.

@@ -263,7 +263,10 @@ The groups are made again when a slot's buffers grow or the scene's images chang
 
 - `particle_step.comp` runs a pool's steps. Each step flies the live particles on, lets the ones past their lifetime go, then spawns the step's births and flies each on from its own birth to the end of the step.
 - `particle_gather.comp` gives each live particle a sort key with its depth along the view, its birth number and its slot, and counts it into the pool's indirect draw.
-- `particle_sort.comp` is one compare and swap of a bitonic sort over the pool's keys, a power of two of them, dispatched for each block size and distance. The furthest come first, and at the same depth the earliest born, so the order never depends on which thread gathered first.
+- `particle_sort.comp` is a bitonic sort over the pool's keys, a power of two of them. The furthest come first, and at the same depth the earliest born, so the order never depends on which thread gathered first.
+  It works in blocks of 1,024 keys held in 16 KB of shared memory by 256 threads, inside WebGPU's limits: one dispatch sorts every block, and each bigger merge runs one global compare and swap per distance down to 1,024, then finishes in the blocks.
+  A pool of 131,072 keys takes 36 dispatches instead of 153, which took the Forge's 100,000 raindrops from about 17 ms to about 1 ms.
+  The pass sets `POOL_LOCAL_SIZE` before including `particle_pool.glsl` to get its 256 threads.
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
   For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
   `particle.vert` draws the strip between the two ends facing the camera.
