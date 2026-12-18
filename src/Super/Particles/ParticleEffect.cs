@@ -79,23 +79,25 @@ public sealed class ParticleEffect
         {
             var layer = _layers[i];
             float layerAge = age - layer.Delay;
+            uint seed = ParticleHash.Mix(unchecked(keySeed + (uint)i * 0x27D4EB2Fu));
             if (layer.Emitter.IsSimulated)
             {
                 if (layerAge >= 0f && layerAge < layer.Emitter.Duration)
                 {
                     var offset = new Vector3(layer.Offset.X * stretch, layer.Offset.Y, layer.Offset.Z);
+                    var program = ParticleCompiler.ProgramOf(layer.Emitter);
                     into.Simulated.Add(new SimulatedParticleDraw(
                         ((long)key << 32) | (uint)i,
-                        ParticleCompiler.ProgramOf(layer.Emitter),
+                        program,
                         Matrix4x4.CreateTranslation(offset) * transform,
                         layerAge,
-                        into.TickSeconds));
+                        into.TickSeconds,
+                        ParticleHash.Mix(seed ^ program.Settings.Seed)));
                 }
 
                 continue;
             }
 
-            uint seed = ParticleHash.Mix(unchecked(keySeed + (uint)i * 0x27D4EB2Fu));
             layer.Emitter.Emit(seed, layerAge, new ParticlePlacement(transform, layer.Offset, stretch), into.Stateless);
         }
     }

@@ -16,7 +16,7 @@ internal readonly struct ParticlePlacement
         MotionCentre = new ParticleFrame(
             Vector3.Transform(new Vector3(offset.X * stretch, offset.Y, offset.Z), toWorld),
             SafeNormalize(Vector3.TransformNormal(Vector3.UnitY, toWorld)));
-        Facing = Turn(toWorld, MotionCentre.Up);
+        Facing = Rendition.Particle.FacingOf(toWorld);
     }
 
     public Matrix4x4 ToWorld { get; }
@@ -37,24 +37,6 @@ internal readonly struct ParticlePlacement
         var local = start + EffectOffset;
         local.X = (start.X + EffectOffset.X) * LineStretch;
         return local;
-    }
-
-    // The turn that takes x and y to where the transform takes them, squared up when it skews.
-    private static Quaternion Turn(in Matrix4x4 toWorld, Vector3 up)
-    {
-        var forward = Vector3.Cross(Vector3.TransformNormal(Vector3.UnitX, toWorld), up);
-        if (forward.LengthSquared() < 1e-12f)
-        {
-            return Quaternion.Identity;
-        }
-
-        forward = Vector3.Normalize(forward);
-        var right = Vector3.Cross(up, forward);
-        return Quaternion.CreateFromRotationMatrix(new Matrix4x4(
-            right.X, right.Y, right.Z, 0f,
-            up.X, up.Y, up.Z, 0f,
-            forward.X, forward.Y, forward.Z, 0f,
-            0f, 0f, 0f, 1f));
     }
 
     private static Vector3 SafeNormalize(Vector3 value) =>

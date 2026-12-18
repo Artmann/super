@@ -1,0 +1,83 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Writes each pool's sorted particles into the instance buffer the particle pass draws, at the start of the pool's run,
+// furthest first. A workgroup row is a job, a thread one sort key. Each particle is moved, coloured and given its
+// sprite from its age the way the CPU works out a stateless one: see ParticleEmitter.At in Super.
+#include "particle_pool.glsl"
+
+layout(std430, set = 0, binding = 0) readonly buffer States { ParticleState items[]; } states;
+layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
+layout(std430, set = 0, binding = 6) readonly buffer Keys { uvec4 items[]; } keys;
+// Particles of 25 words each, as Particle in Rendition lays them out.
+layout(std430, set = 0, binding = 7) buffer Instances { uint words[]; } instances;
+
+const uint PARTICLE_WORDS = 25u;
+const int PARTICLE_FLAT = 4;
+
+void putFloats(uint at, vec4 value, uint count) {
+    for (uint i = 0u; i < count; i++) {
+        instances.words[at + i] = floatBitsToUint(value[i]);
+    }
+}
+
+// The flipbook frame shown at this age, as ParticleSprites.Frame.
+int frameOf(PoolJob pool, float age, float life, float roll) {
+    int count = pool.book.x * pool.book.y;
+    if (pool.spriteIds.w != 0) {
+        return min(int(roll * float(count)), count - 1);
+    }
+
+    if (pool.sprite.x == 0.0) {
+        return min(int(age / life * float(count)), count - 1);
+    }
+
+    return int(mod(floor(age * pool.sprite.x), float(count)));
+}
+
+void main() {
+    PoolJob pool = jobs.items[gl_WorkGroupID.y];
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pool.range.w) {
+        return;
+    }
+
+    uvec4 key = keys.items[pool.range.z + i];
+    if (key.w == 0u) {
+        return;
+    }
+
+    ParticleState s = states.items[pool.range.x + key.z];
+    uint particle = s.birth_flags.z;
+    float age = poolDrawnAge(pool, s);
+    float life = s.velocity_lifetime.w;
+    vec3 position = poolDrawnPosition(pool, s);
+    float turn = pool.sprite.w != 0.0 ? pool.sprite.z : particleRoll(particle, 0u, 2u) * PARTICLE_TAU;
+    ParticleLook look = particleLook(pool.writeSeed.x, pool.writeSeed.y, particle, age, age / life, turn);
+
+    bool sprite = pool.spriteIds.x != 0;
+    vec4 uv = vec4(0.0);
+    vec4 facing = vec4(0.0);
+    vec3 stretch = vec3(0.0);
+    if (sprite) {
+        int frame = frameOf(pool, age, life, particleRoll(particle, 0u, 4u));
+        vec2 cell = vec2(1.0) / vec2(pool.book.xy);
+        uv = vec4(float(frame % pool.book.x) * cell.x, float(frame / pool.book.x) * cell.y, cell);
+        if ((pool.spriteIds.z & PARTICLE_FLAT) != 0) {
+            facing = pool.facing;
+        }
+
+        // The flight's speed stands in for the step the CPU measures, which also takes in the motions.
+        stretch = s.velocity_lifetime.xyz * pool.sprite.y;
+    }
+
+    uint at = (pool.range.x + i) * PARTICLE_WORDS;
+    putFloats(at, vec4(position, look.size), 4u);
+    putFloats(at + 4u, vec4(look.color, look.opacity), 4u);
+    putFloats(at + 8u, vec4(look.rotation, particleRoll(particle, 0u, 3u) * 64.0, look.glow, 0.0), 3u);
+    putFloats(at + 11u, uv, 4u);
+    instances.words[at + 15u] = uint(pool.spriteIds.x);
+    instances.words[at + 16u] = uint(sprite ? pool.spriteIds.z : 0);
+    instances.words[at + 17u] = uint(sprite ? pool.spriteIds.y : 0);
+    putFloats(at + 18u, vec4(stretch, 0.0), 3u);
+    putFloats(at + 21u, facing, 4u);
+}

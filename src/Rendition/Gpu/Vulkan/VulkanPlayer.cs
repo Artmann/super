@@ -196,9 +196,9 @@ internal sealed unsafe class VulkanPlayer(
     /// </summary>
     private static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Users = (
         PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.FragmentShaderBit |
-        PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.TransferBit,
+        PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.VertexAttributeInputBit | PipelineStageFlags2.TransferBit,
         AccessFlags2.ShaderStorageReadBit | AccessFlags2.ShaderStorageWriteBit | AccessFlags2.ShaderSampledReadBit |
-        AccessFlags2.IndirectCommandReadBit | AccessFlags2.TransferReadBit | AccessFlags2.TransferWriteBit);
+        AccessFlags2.IndirectCommandReadBit | AccessFlags2.VertexAttributeReadBit | AccessFlags2.TransferReadBit | AccessFlags2.TransferWriteBit);
 
     /// <summary>Everything a compute pass may have to wait for: draws, earlier dispatches and copies, and what they wrote.</summary>
     private static readonly (PipelineStageFlags2 Stage, AccessFlags2 Access) Before = (

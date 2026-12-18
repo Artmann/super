@@ -1,0 +1,41 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// One compare and swap of a bitonic sort of each pool's keys, for the block size and distance in the parameters. A
+// workgroup row is a job. Keys holding a particle come first, the furthest first, and at the same depth the earliest
+// born first, so the order never depends on which thread gathered a particle first.
+#define POOL_PARAMETERS
+#include "particle_pool.glsl"
+
+layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
+layout(std430, set = 0, binding = 6) buffer Keys { uvec4 items[]; } keys;
+
+bool before(uvec4 a, uvec4 b) {
+    if (a.w != b.w) {
+        return a.w > b.w;
+    }
+
+    if (a.x != b.x) {
+        return a.x > b.x;
+    }
+
+    return a.y < b.y;
+}
+
+void main() {
+    PoolJob pool = jobs.items[gl_WorkGroupID.y];
+    uint size = uint(parameters.value.x);
+    uint distance = uint(parameters.value.y);
+    uint i = gl_GlobalInvocationID.x;
+    uint other = i ^ distance;
+    if (pool.range.w < size || i >= pool.range.w || other <= i) {
+        return;
+    }
+
+    uvec4 a = keys.items[pool.range.z + i];
+    uvec4 b = keys.items[pool.range.z + other];
+    bool rising = (i & size) == 0u;
+    if (rising ? before(b, a) : before(a, b)) {
+        keys.items[pool.range.z + i] = b;
+        keys.items[pool.range.z + other] = a;
+    }
+}

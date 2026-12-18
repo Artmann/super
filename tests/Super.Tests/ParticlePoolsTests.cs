@@ -154,7 +154,7 @@ public class ParticlePoolsTests
         ParticleCompiler.ProgramOf(new ParticleEmitter(count, lifetime, lifetimeSpread: 0f).Simulated().Rate(10f));
 
     private static SimulatedParticleDraw At(ParticleProgram program, float age, long key = 1) =>
-        new(key, program, Matrix4x4.Identity, age, Tick);
+        new(key, program, Matrix4x4.Identity, age, Tick, 0);
 
     private static PoolWork[] Frame(ParticlePools pools, params SimulatedParticleDraw[] draws)
     {

@@ -122,6 +122,16 @@ internal sealed unsafe class ParticlePass : IDisposable
     /// <summary>Draws <paramref name="count"/> particles of the sorted list from <paramref name="first"/>, after <see cref="Bind"/>.</summary>
     public static void Draw(CommandList commands, int first, int count) => commands.Draw(6, count, 0, first);
 
+    /// <summary>
+    /// Draws a simulated pool's particles, after <see cref="Bind"/>: the instances from <paramref name="instanceOffset"/>
+    /// in <paramref name="instances"/>, as many as the arguments at <paramref name="argsOffset"/> in <paramref name="args"/> say.
+    /// </summary>
+    public static void DrawIndirect(CommandList commands, BufferId instances, int instanceOffset, BufferId args, int argsOffset)
+    {
+        commands.SetVertexBuffer(0, instances, instanceOffset);
+        commands.DrawIndirect(args, argsOffset);
+    }
+
     public void Dispose()
     {
         _vertices.Dispose();

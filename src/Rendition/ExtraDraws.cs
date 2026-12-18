@@ -112,6 +112,29 @@ public struct Particle
     /// can lie on a slope or a wall. The default leaves it level.
     /// </summary>
     public Quaternion Facing;
+
+    /// <summary>
+    /// The <see cref="Facing"/> that lays a flat particle along an emitter drawn with this transform: the turn that
+    /// takes x and y to where the transform takes them, without its size, squared up when it skews.
+    /// </summary>
+    public static Quaternion FacingOf(in Matrix4x4 toWorld)
+    {
+        var up = Vector3.TransformNormal(Vector3.UnitY, toWorld);
+        up = up.LengthSquared() > 1e-12f ? Vector3.Normalize(up) : Vector3.UnitY;
+        var forward = Vector3.Cross(Vector3.TransformNormal(Vector3.UnitX, toWorld), up);
+        if (forward.LengthSquared() < 1e-12f)
+        {
+            return Quaternion.Identity;
+        }
+
+        forward = Vector3.Normalize(forward);
+        var right = Vector3.Cross(up, forward);
+        return Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+            right.X, right.Y, right.Z, 0f,
+            up.X, up.Y, up.Z, 0f,
+            forward.X, forward.Y, forward.Z, 0f,
+            0f, 0f, 0f, 1f));
+    }
 }
 
 /// <summary>
