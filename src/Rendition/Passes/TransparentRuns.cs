@@ -22,6 +22,9 @@ internal sealed class TransparentRuns(GpuDevice gpu, SceneList list, ScenePipeli
     {
         None,
         Particles,
+
+        // Particles, with a pool's particles as the vertex buffer.
+        Pool,
         Glass,
     }
 
@@ -41,15 +44,9 @@ internal sealed class TransparentRuns(GpuDevice gpu, SceneList list, ScenePipeli
                 run = BeginRun(commands, into.Targets);
                 bound = Binding.None;
             }
-            else if (step.Kind == TransparentStepKind.Particles)
+            else if (step.Kind is TransparentStepKind.Particles or TransparentStepKind.Pool)
             {
-                if (bound != Binding.Particles)
-                {
-                    particles.Pass.Bind(run.Commands, frame, particles.FrameIndex, particles.Camera, particles.Kept);
-                    bound = Binding.Particles;
-                }
-
-                ParticlePass.Draw(run.Commands, step.First, step.Count);
+                bound = DrawParticles(run.Commands, frame, step, particles, bound);
             }
             else
             {
@@ -64,6 +61,29 @@ internal sealed class TransparentRuns(GpuDevice gpu, SceneList list, ScenePipeli
         }
 
         EndRun(run);
+    }
+
+    // Draws the frame's particles or a pool's, binding particles first unless they are bound. A pool's particles are
+    // a vertex buffer of their own, so the frame's particles after one bind theirs again.
+    private static Binding DrawParticles(CommandList commands, BindGroupId frame, TransparentStep step, in ParticleDraws particles, Binding bound)
+    {
+        var wanted = step.Kind == TransparentStepKind.Pool ? Binding.Pool : Binding.Particles;
+        if (bound != wanted && !(wanted == Binding.Pool && bound == Binding.Particles))
+        {
+            particles.Pass.Bind(commands, frame, particles.FrameIndex, particles.Camera, particles.Kept);
+        }
+
+        if (wanted == Binding.Pool)
+        {
+            var pool = particles.Pools.Draws[step.First];
+            ParticlePass.DrawIndirect(commands, pool.Instances, pool.InstanceOffset, pool.Args, pool.ArgsOffset);
+        }
+        else
+        {
+            ParticlePass.Draw(commands, step.First, step.Count);
+        }
+
+        return wanted;
     }
 
     private SceneTarget BeginRun(CommandList commands, GBuffer targets)

@@ -281,9 +281,10 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
     public void Particles_are_drawn_furthest_first()
     {
         using var pools = new Pools(_shared);
+        var emitter = Fountain(true);
         for (int tick = 0; tick < 20; tick++)
         {
-            pools.Frame(DrawOf(Fountain(true), Matrix4x4.Identity, tick * Tick));
+            pools.Frame(DrawOf(emitter, Matrix4x4.Identity, tick * Tick));
         }
 
         var drawn = pools.Drawn();
@@ -321,6 +322,67 @@ public sealed class SimulatedParticlesGpuTests : IDisposable
         }
 
         Assert.Equal(0, pools.Errors);
+    }
+
+    [Fact]
+    public void A_simulated_fountain_draws_like_itself()
+    {
+        int errors = _shared.ValidationErrors;
+        var empty = Picture(RenderEffects.All & ~RenderEffects.Particles, fountain: false);
+        var first = Picture(RenderEffects.All & ~RenderEffects.Particles);
+        var second = Picture(RenderEffects.All & ~RenderEffects.Particles);
+        var off = Picture(RenderEffects.All);
+
+        Assert.NotEqual(empty, first);
+        Assert.Equal(first, second);
+        Assert.Equal(empty, off);
+        Assert.Equal(errors, _shared.ValidationErrors);
+    }
+
+    [Fact]
+    public void Switching_particles_off_frees_the_pools()
+    {
+        var view = _shared.View(DebugView.None);
+        view.Off = RenderEffects.All & ~RenderEffects.Particles;
+        var pools = _shared.Renderer.FrameParts.FrameStages.BlendStage.Pools;
+        var fountain = Fountain(true);
+        view.Extras.Simulated = new[] { DrawOf(fountain, Matrix4x4.Identity, 0f) };
+        _shared.Renderer.Render(view, []);
+        view.Extras.Simulated = new[] { DrawOf(fountain, Matrix4x4.Identity, Tick) };
+        _shared.Renderer.Render(view, []);
+        bool resetWhileOn = pools.Work[0].Reset;
+
+        view.Off = RenderEffects.All;
+        _shared.Renderer.Render(view, []);
+        int whileOff = pools.Work.Length;
+
+        view.Off = RenderEffects.All & ~RenderEffects.Particles;
+        view.Extras.Simulated = new[] { DrawOf(fountain, Matrix4x4.Identity, 3 * Tick) };
+        _shared.Renderer.Render(view, []);
+
+        Assert.False(resetWhileOn);
+        Assert.Equal(0, whileOff);
+        Assert.True(pools.Work[0].Reset, "A pool switched off and on again should start afresh.");
+        view.Extras.Simulated = Array.Empty<SimulatedParticleDraw>();
+        _shared.Renderer.Render(view, []);
+    }
+
+    // A second of the fountain drawn by the shared renderer under a sun, from a fresh pool, and the last frame's picture.
+    private byte[] Picture(RenderEffects off, bool fountain = true)
+    {
+        var emitter = Fountain(true);
+        var view = _shared.View(DebugView.None);
+        view.Off = off;
+        view.Lights = new[] { new DirectionalLight { Direction = Vector3.Normalize(new Vector3(0.3f, 0.5f, 0.8f)), Radiance = new Vector3(5f) } };
+        _shared.Renderer.Render(view, []);
+        for (int tick = 1; tick < 60; tick++)
+        {
+            view.Extras.Simulated = fountain ? new[] { DrawOf(emitter, Matrix4x4.Identity, tick * Tick) } : Array.Empty<SimulatedParticleDraw>();
+            _shared.Renderer.Render(view, []);
+        }
+
+        view.Extras.Simulated = fountain ? new[] { DrawOf(emitter, Matrix4x4.Identity, 60 * Tick) } : Array.Empty<SimulatedParticleDraw>();
+        return _shared.Renderer.Capture(view, [], out _, out _);
     }
 
     private ((byte[] First, byte[] Second) State, (byte[] First, byte[] Second) Instances) TwoRunsOf(ParticleEmitter emitter)

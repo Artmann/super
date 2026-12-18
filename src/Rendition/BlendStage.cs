@@ -18,6 +18,8 @@ internal sealed class BlendStage
     internal TransparentPass Glass { get; }
     private readonly ParticlePass _particlePass;
     private readonly ProbeDebugPass _probeDebugPass;
+    /// <summary>The simulated emitters' pools, stepped and sorted on the GPU each frame.</summary>
+    internal SimulatedParticles Pools { get; }
     private ParticlePass.CameraConstants _particleCamera;
     private TransparentView _transparentView;
     private int _particleCount;
@@ -32,6 +34,7 @@ internal sealed class BlendStage
         _particlePass = new ParticlePass(device, kit.FrameGroup, FrameRing.Count, kit.Mip, sources.Resources.Table);
         Glass = new TransparentPass(device, kit.FrameGroup, sources.Resources, (sources.Environment, sources.Probes), kit);
         _probeDebugPass = new ProbeDebugPass(device, kit.FrameGroup, kit.LightingGroup);
+        Pools = new SimulatedParticles(device);
     }
 
     /// <summary>
@@ -50,7 +53,11 @@ internal sealed class BlendStage
             Up = new Vector4(up, 0f),
             Forward = new Vector4(forward, 0f),
         };
-        ReadOnlySpan<Particle> particles = _switches.Off.HasFlag(RenderEffects.Particles) ? [] : view.Extras.Particles;
+        bool off = _switches.Off.HasFlag(RenderEffects.Particles);
+        ReadOnlySpan<Particle> particles = off ? [] : view.Extras.Particles;
+
+        // With particles off the pools get no draws, so they all let go.
+        Pools.Upload(off ? [] : view.Extras.Simulated);
         _particleCount = _particlePass.Upload(_ring.Index, particles, view.CameraPosition, forward);
         _transparentView = TransparentView.From(view.View, view.Projection);
     }
@@ -63,9 +70,11 @@ internal sealed class BlendStage
         CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
+        // Steps and sorts the pools before any pass begins, as compute can't run inside one.
+        Pools.Record(list, _ring.Index, _transparentView.Eye, _transparentView.Forward);
         Glass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach, _switches.Off),
-            new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera, LightingCuts.ForParticles(_switches.Off)));
+            new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera, LightingCuts.ForParticles(_switches.Off), Pools));
 
         // With the probes off there are no spheres, and no atlases to read.
         var probes = lit.Probes;
@@ -109,5 +118,6 @@ internal sealed class BlendStage
         Glass.Dispose();
         _probeDebugPass.Dispose();
         _particlePass.Dispose();
+        Pools.Dispose();
     }
 }
