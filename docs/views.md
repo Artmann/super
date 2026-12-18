@@ -334,7 +334,8 @@ Everything else stacks: speeds and forces add up, motions apply in turn, and siz
 | | `Attract(point, strength)` | A pull towards a point in the emitter's space, the same at any distance. Negative pushes away. Needs `Simulated()` |
 | | `Vortex(turnsPerSecond, axis)` | Carries them round an axis through where the emitter is, like a whirlwind or a portal. Needs `Simulated()` |
 | Ground | `Bounce(floor, bounce, friction)` | A level floor that many metres above where the emitter is drawn, which falling particles bounce off. See [Bouncing](#bouncing) |
-| Events | `OnHit(emitter, perHit)` | Starts another simulated emitter's particles where each one hits the floor, such as a splash where rain lands. Needs `Simulated()`. See [Hits and deaths](#hits-and-deaths) |
+| | `Collide(bounce, friction, onHit)` | Runs into whatever is on screen, and bounces off, sticks or dies there. Needs `Simulated()`. See [Running into the scene](#running-into-the-scene) |
+| Events | `OnHit(emitter, perHit)` | Starts another simulated emitter's particles where each one hits the floor or the scene, such as a splash where rain lands. Needs `Simulated()`. See [Hits and deaths](#hits-and-deaths) |
 | | `OnDeath(emitter, perDeath)` | Starts another simulated emitter's particles where each one dies, such as smoke where a spark burns out. Needs `Simulated()` |
 | Motion | `Wobble(metres, perSecond)` | A smooth wandering sway, like eddies in the air. Give metres as a `Vector3` for a sway of its own on each world axis, or none on one |
 | | `Swirl(turnsPerSecond)` | Turns them round the upright axis through the middle, like a dust devil |
@@ -530,9 +531,30 @@ static readonly ParticleEmitter Smoke = new ParticleEmitter(count: 4_000, lifeti
 `Bounce` works on a simulated emitter too.
 Its floor is measured from where the emitter is, its offset in the effect included.
 
+#### Running into the scene
+
+`Collide` lets simulated particles hit whatever the camera sees: the ground, walls, steps, a character.
+It reads the depth and normals the scene drew this frame, as Niagara's and Unity's GPU collisions do, so it costs the same however much is on screen.
+
+```csharp
+static readonly ParticleEmitter Sparks = new ParticleEmitter(count: 2_000, lifetime: 2f)
+    .Simulated()
+    .Rate(400f)
+    .Cone(Vector3.UnitY, angle: 0.6f, speed: 5f)
+    .Gravity(9.8f)
+    .Collide(bounce: 0.4f, friction: 0.3f)  // skitter over the floor and off the walls
+    .Glow(6f);
+```
+
+- A particle that comes at a surface keeps `bounce` of its speed off it and loses `friction` of its speed along it, both from 0 to 1. Too slow to bounce, it slides along and rests there.
+- `onHit` says what happens instead of a bounce: `ParticleHit.Stick` keeps the particle where it hit for the rest of its life, like paint or snow, and `ParticleHit.Die` ends it there, like a raindrop.
+- A particle that dies on a hit counts as a death too, so `OnDeath` starts its emitter there.
+- `OnHit` works with `Collide` as it does with `Bounce`.
+- `Graphics.Surfaces.ParticleCollision` turns it off, and particles fly on through the scene; see [graphics settings](rendering.md#graphics-settings).
+
 #### Hits and deaths
 
-`OnHit` and `OnDeath` start another simulated emitter's particles where one of this emitter's particles hits the floor or dies, the way Niagara's events do:
+`OnHit` and `OnDeath` start another simulated emitter's particles where one of this emitter's particles hits the floor or the scene, or dies, the way Niagara's events do:
 
 ```csharp
 static readonly ParticleEmitter Splash = new ParticleEmitter(count: 3_000, lifetime: 0.4f)
@@ -554,14 +576,15 @@ static readonly ParticleEmitter Rain = new ParticleEmitter(count: 20_000, lifeti
 - Its `count` is the most of its particles alive at once, and the most events it takes in a frame is one less than that. Events past those are dropped.
 - `perHit` and `perDeath` go up to 1,024.
 - An emitter has one of each at most; a second `OnHit` replaces the first.
-- `OnHit` needs a `Bounce` before it, since that's what particles can hit. A particle resting on the floor doesn't hit it again.
+- `OnHit` needs a `Bounce` or a `Collide` before it, since that's what particles can hit. A particle resting on something doesn't hit it again.
 - A started emitter can start its own, so a firework's sparks can leave smoke that leaves ash.
 - Started particles share the effect's transform and draw order, and its `Duration` waits for them, so a burst isn't destroyed while its splashes are still falling.
 - When several particles hit in the same tick, which of them gets the started emitter's free slots first isn't fixed, so the started particles can differ from run to run.
 
 Not yet:
 
-- Colliding with what's on screen.
+- `Collide` can't hit what's off screen or behind something nearer the camera, so a particle there flies on through, as in every engine that collides on the GPU this way.
+- A stuck particle stays in the air when what it stuck to moves away.
 - Ribbons, such as a sword trail.
 - Particles drawn as models.
 - `WithCount(from, to)` on a simulated emitter, which throws.

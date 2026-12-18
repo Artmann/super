@@ -340,6 +340,7 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.Fades), RenderEffects.Fades)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Subsurface), RenderEffects.Subsurface)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Particles), RenderEffects.Particles)]
+    [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.ParticleCollision), RenderEffects.ParticleCollision)]
     [InlineData(nameof(Graphics.Lighting), nameof(GraphicsLighting.LocalLights), RenderEffects.LocalLights)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Haze), RenderEffects.Haze)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Underwater), RenderEffects.Underwater)]
@@ -400,6 +401,7 @@ public class GraphicsTests
         Assert.True(graphics.Drawing.DepthFirst);
         Assert.True(graphics.Drawing.Fades);
         Assert.True(graphics.Surfaces.Particles);
+        Assert.True(graphics.Surfaces.ParticleCollision);
         Assert.True(graphics.Lighting.LocalLights);
         Assert.True(graphics.Atmosphere.Haze);
         Assert.True(graphics.Atmosphere.AerialPerspective);

@@ -64,14 +64,15 @@ internal sealed class BlendStage
 
     /// <summary>
     /// Blends glass and particles over the lit image, furthest first, and the probe debug view's spheres over
-    /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them.
+    /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them. Before them, the
+    /// simulated pools step, running into the depth and normals the opaque passes drew when particle collision is on.
     /// </summary>
     public void Record(
         CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
         // Steps and sorts the pools before any pass begins, as compute can't run inside one.
-        Pools.Record(list, _ring.Index, _transparentView.Eye, _transparentView.Forward);
+        Pools.Record(list, _ring.Index, _transparentView, !_switches.Off.HasFlag(RenderEffects.ParticleCollision));
         Glass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach, _switches.Off),
             new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera, LightingCuts.ForParticles(_switches.Off), Pools));
@@ -100,6 +101,7 @@ internal sealed class BlendStage
     public void WriteTargets(GBuffer targets, ViewId sunShadow, EnvironmentMap environment, ViewId planarReflection)
     {
         Glass.WriteTargets(targets.SceneColor.Id, (targets.Depth.Id, _kit.Nearest), targets.ReflectionSource.Id, planarReflection);
+        Pools.SetScene(targets.Depth.Id, targets.Normal.Id);
         _particlePass.WriteTargets(
         [
             new GroupImage("depthTexture", targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),

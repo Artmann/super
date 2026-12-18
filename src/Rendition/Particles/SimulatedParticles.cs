@@ -32,7 +32,6 @@ internal sealed class SimulatedParticles : IDisposable
 
     // The step dispatch that settles the pools started by events, POOL_SETTLE in particle_step.comp.
     private const int Settle = -1;
-    private static readonly int ParticleBytes = Marshal.SizeOf<Particle>();
 
     private readonly GpuDevice _gpu;
     private readonly ParticlePools _pools;
@@ -57,7 +56,7 @@ internal sealed class SimulatedParticles : IDisposable
         _scratch = (
             gpu.CreateBuffer(new BufferDescription(2L * capacity * KeySize, BufferUsage.Storage)),
             gpu.CreateBuffer(new BufferDescription((long)capacity * EventSize, BufferUsage.Storage | BufferUsage.CopyDestination)));
-        Instances = gpu.CreateBuffer(new BufferDescription((long)capacity * ParticleBytes, BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource));
+        Instances = gpu.CreateBuffer(new BufferDescription((long)capacity * Marshal.SizeOf<Particle>(), BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource));
         _slots = new SlotBuffers(gpu);
     }
 
@@ -87,10 +86,17 @@ internal sealed class SimulatedParticles : IDisposable
     }
 
     /// <summary>
-    /// Records the frame's steps and draws into frame slot <paramref name="slot"/>, with the particles sorted along
-    /// <paramref name="forward"/> from <paramref name="eye"/>.
+    /// Takes the depth and normals the scene drew this frame, which particles that collide run into: a depth image and an
+    /// image whose first two channels hold each pixel's world normal, folded octahedrally.
     /// </summary>
-    public void Record(CommandList list, int slot, Vector3 eye, Vector3 forward)
+    public void SetScene(ViewId depth, ViewId normal) => _slots.Scene = (depth, normal);
+
+    /// <summary>
+    /// Records the frame's steps and draws into frame slot <paramref name="slot"/>, with the particles sorted along the
+    /// view's forward from its eye. Particles that collide run into the scene seen through the view when
+    /// <paramref name="collide"/> is on, and fly on through it when it is off.
+    /// </summary>
+    public void Record(CommandList list, int slot, TransparentView view, bool collide)
     {
         _draws.Clear();
         var jobs = _jobs.Jobs;
@@ -99,9 +105,9 @@ internal sealed class SimulatedParticles : IDisposable
             return;
         }
 
-        var groups = GroupsFor(slot);
+        var groups = GroupsFor(slot, view.ViewProjection, collide);
         var (slots, keys) = _jobs.Most;
-        var parameters = new PoolParameters { Eye = new Vector4(eye, 0f), Forward = new Vector4(forward, 0f) };
+        var parameters = new PoolParameters { Eye = new Vector4(view.Eye, 0f), Forward = new Vector4(view.Forward, 0f) };
         Span<byte> constants = stackalloc byte[Marshal.SizeOf<PoolParameters>()];
         Step(list, groups.Step, parameters, constants, (slots, jobs.Length));
         Dispatch(list, _passes.Gather, groups.Gather, parameters.Into(constants, 0, 0), (keys, jobs.Length));
@@ -153,9 +159,9 @@ internal sealed class SimulatedParticles : IDisposable
 
     // Writes the slot's buffers and remakes the slot's groups when a buffer they bind has changed. The slot's last
     // frame is done on the GPU by the time this one records.
-    private Groups GroupsFor(int slot)
+    private Groups GroupsFor(int slot, Matrix4x4 viewProjection, bool collide)
     {
-        var binds = _slots.Write(slot, _jobs);
+        var binds = _slots.Write(slot, _jobs, viewProjection, collide);
         if (_groups[slot] is { } kept && kept.Binds == binds)
         {
             return kept;
@@ -164,8 +170,9 @@ internal sealed class SimulatedParticles : IDisposable
         _groups[slot]?.Dispose();
         var (states, ops, tables, jobs) = (("states", States), ("particleOps", binds.Ops), ("particleTables", binds.Tables), ("jobs", binds.Jobs));
         var (args, keys) = (("args", binds.Args), ("keys", _scratch.Keys));
-        var groups = new Groups(binds, new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
-        groups.Step.Make(_passes.Step.Pipeline, 0, [], [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _scratch.Events)]);
+        var groups = new Groups(binds, new ImageGroup(_gpu, _slots.Sampler), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
+        groups.Step.Make(_passes.Step.Pipeline, 0, [("sceneDepthTexture", binds.Depth), ("sceneNormalTexture", binds.Normal)],
+            [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _scratch.Events), ("scene", binds.Scene)]);
         groups.Gather.Make(_passes.Gather.Pipeline, 0, [], [states, ops, tables, jobs, args, keys]);
         groups.Sort.Make(_passes.Sort.Pipeline, 0, [], [ops, tables, jobs, keys]);
         groups.Write.Make(_passes.Write.Pipeline, 0, [], [states, ops, tables, jobs, keys, ("instances", Instances)]);
@@ -191,48 +198,102 @@ internal sealed class SimulatedParticles : IDisposable
         _gpu.Destroy(Instances);
     }
 
-    // The buffers each frame slot writes the frame's jobs, steps, ops, tables and draw arguments into.
-    private sealed class SlotBuffers(GpuDevice gpu) : IDisposable
+    // The buffers each frame slot writes the frame's jobs, steps, ops, tables, camera and draw arguments into, and the
+    // scene's images, which stand in as a 1×1 sky with no scene given.
+    private sealed class SlotBuffers : IDisposable
     {
-        private readonly FrameBuffers _jobs = new(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
-        private readonly FrameBuffers _steps = new(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
-        private readonly FrameBuffers _ops = new(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
-        private readonly FrameBuffers _tables = new(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
+        private readonly GpuDevice _gpu;
+        private readonly FrameBuffers _jobs;
+        private readonly FrameBuffers _steps;
+        private readonly FrameBuffers _ops;
+        private readonly FrameBuffers _tables;
+        private readonly FrameBuffers _camera;
         private readonly BufferId[] _args = new BufferId[FrameRing.Count];
         private readonly int[] _argsJobs = new int[FrameRing.Count];
+        // How many times each slot's buffers or the scene's images were made anew. A remade buffer or image can take the
+        // id of the one it replaced, so its groups are remade when this changes rather than when an id does.
+        private readonly int[] _made = new int[FrameRing.Count];
+        private readonly (TextureId Depth, TextureId Normal) _sky;
 
-        // Writes the packed jobs into the slot, growing what they no longer fit in, and says which buffers hold them.
-        public Binds Write(int slot, SimulatedJobs jobs)
+        public SlotBuffers(GpuDevice gpu)
         {
-            WriteGrowing(_jobs, slot, jobs.Jobs);
-            WriteGrowing(_steps, slot, jobs.Steps);
-            WriteGrowing(_ops, slot, jobs.Ops);
-            WriteGrowing(_tables, slot, jobs.Tables);
+            _gpu = gpu;
+            _jobs = new FrameBuffers(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
+            _steps = new FrameBuffers(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
+            _ops = new FrameBuffers(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
+            _tables = new FrameBuffers(gpu, FrameRing.Count, 4096, BufferUsage.Storage);
+            _camera = new FrameBuffers(gpu, FrameRing.Count, Marshal.SizeOf<SceneCamera>(), BufferUsage.Storage);
+            _sky = (Blank(GpuFormat.R32Float, 4, out var depth), Blank(GpuFormat.Rgba16Float, 8, out var normal));
+            Scene = (depth, normal);
+            Sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
+        }
+
+        // The scene's depth and normals that particles collide with.
+        public (ViewId Depth, ViewId Normal) Scene
+        {
+            get;
+            set
+            {
+                field = value;
+                for (int slot = 0; slot < _made.Length; slot++)
+                {
+                    _made[slot]++;
+                }
+            }
+        }
+
+        public SamplerId Sampler { get; }
+
+        // Writes the packed jobs and the camera into the slot, growing what they no longer fit in, and says which
+        // buffers and images hold them.
+        public Binds Write(int slot, SimulatedJobs jobs, Matrix4x4 viewProjection, bool collide)
+        {
+            Matrix4x4.Invert(viewProjection, out var inverse);
+            _camera.Write(slot, [new SceneCamera(viewProjection, inverse, new Vector4(collide ? 1f : 0f, 0f, 0f, 0f))]);
+            bool grew = WriteGrowing(_jobs, slot, jobs.Jobs) | WriteGrowing(_steps, slot, jobs.Steps)
+                | WriteGrowing(_ops, slot, jobs.Ops) | WriteGrowing(_tables, slot, jobs.Tables);
             int jobCount = jobs.Jobs.Length;
             if (_argsJobs[slot] < jobCount)
             {
                 if (_args[slot].Value != 0)
                 {
-                    gpu.Destroy(_args[slot]);
+                    _gpu.Destroy(_args[slot]);
                 }
 
+                grew = true;
                 _argsJobs[slot] = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(jobCount, 16));
-                _args[slot] = gpu.CreateBuffer(new BufferDescription(
+                _args[slot] = _gpu.CreateBuffer(new BufferDescription(
                     (long)_argsJobs[slot] * ArgsSize, BufferUsage.Indirect | BufferUsage.Storage | BufferUsage.CopySource));
             }
 
-            return new Binds(_jobs[slot], _steps[slot], _ops[slot], _tables[slot], _args[slot]);
+            if (grew)
+            {
+                _made[slot]++;
+            }
+
+            return new Binds(_jobs[slot], _steps[slot], _ops[slot], _tables[slot], _args[slot], _camera[slot], Scene.Depth, Scene.Normal, _made[slot]);
         }
 
-        private static void WriteGrowing<T>(FrameBuffers buffers, int slot, ReadOnlySpan<T> items) where T : unmanaged
+        // A 1×1 image of zeros: a depth of nothing but sky, or a normal never read.
+        private TextureId Blank(GpuFormat format, int bytes, out ViewId view)
+        {
+            var texture = _gpu.CreateTexture(new TextureDescription(1, 1, format, TextureUsage.Sampled | TextureUsage.CopyDestination));
+            _gpu.WriteTexture(texture, default, new byte[bytes]);
+            view = _gpu.CreateView(texture, default);
+            return texture;
+        }
+
+        private static bool WriteGrowing<T>(FrameBuffers buffers, int slot, ReadOnlySpan<T> items) where T : unmanaged
         {
             long bytes = (long)items.Length * Marshal.SizeOf<T>();
-            if (buffers.Size(slot) < bytes)
+            bool grew = buffers.Size(slot) < bytes;
+            if (grew)
             {
                 buffers.Grow(slot, (long)BitOperations.RoundUpToPowerOf2((ulong)bytes));
             }
 
             buffers.Write(slot, items);
+            return grew;
         }
 
         public void Dispose()
@@ -241,7 +302,7 @@ internal sealed class SimulatedParticles : IDisposable
             {
                 if (args.Value != 0)
                 {
-                    gpu.Destroy(args);
+                    _gpu.Destroy(args);
                 }
             }
 
@@ -249,7 +310,14 @@ internal sealed class SimulatedParticles : IDisposable
             _steps.Dispose();
             _ops.Dispose();
             _tables.Dispose();
+            _camera.Dispose();
+            _gpu.Destroy(_sky.Depth);
+            _gpu.Destroy(_sky.Normal);
         }
+
+        // PoolScene in particle_step.comp: the camera the scene was drawn from, and in x of Collide whether to run into it.
+        [StructLayout(LayoutKind.Sequential)]
+        private readonly record struct SceneCamera(Matrix4x4 ViewProjection, Matrix4x4 InverseViewProjection, Vector4 Collide);
     }
 
     // PoolParameters in particle_pool.glsl.
@@ -269,8 +337,9 @@ internal sealed class SimulatedParticles : IDisposable
         }
     }
 
-    // The buffers of one slot's groups that can change from frame to frame.
-    private readonly record struct Binds(BufferId Jobs, BufferId Steps, BufferId Ops, BufferId Tables, BufferId Args);
+    // The buffers and images of one slot's groups that can change from frame to frame, and how many times they were made.
+    private readonly record struct Binds(
+        BufferId Jobs, BufferId Steps, BufferId Ops, BufferId Tables, BufferId Args, BufferId Scene, ViewId Depth, ViewId Normal, int Made);
 
     // One slot's groups, and what they bind.
     private sealed record Groups(Binds Binds, ImageGroup Step, ImageGroup Gather, ImageGroup Sort, ImageGroup Write) : IDisposable

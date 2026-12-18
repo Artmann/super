@@ -277,6 +277,17 @@ bool particleFloor(ParticleOp op, float floorY, vec3 start, vec3 pull, float sec
     return landed;
 }
 
+// What a particle does when it hits the scene, in the order of ParticleHit.
+const uint PARTICLE_HIT_BOUNCE = 0u;
+const uint PARTICLE_HIT_STICK = 1u;
+const uint PARTICLE_HIT_DIE = 2u;
+
+#ifdef PARTICLE_SCENE
+// Keeps a particle out of the scene on screen, with the collide op's settings: defined by the shader that defines
+// PARTICLE_SCENE, which binds the scene. True when it hit.
+bool particleScene(vec4 settings, vec3 start, inout vec3 position, inout vec3 velocity);
+#endif
+
 // Steps a particle's flight on by this many seconds with the update ops first to first + count. Gravity, drag and wind
 // add up to one drag and one steady pull; wind is a push of the drag times its speed. With drag k and pull g the travel
 // is v (1 - e^-kt) / k plus g (t - that) / k, and without drag it is v t + g t² / 2. The forces that change with where
@@ -338,15 +349,29 @@ bool particleUpdate(uint first, uint count, float seconds, mat4 toWorld, inout P
     }
 
     bool hit = false;
+    uint landing = PARTICLE_HIT_BOUNCE;
     for (uint i = first; i < first + count; i++) {
         ParticleOp op = particleOps.ops[i];
         if (op.code == PARTICLE_COLLIDE_FLOOR) {
             hit = particleFloor(op, origin.y + op.a.x, s.previousPosition.xyz, pull, seconds, position, velocity) || hit;
         }
+#ifdef PARTICLE_SCENE
+        if (op.code == PARTICLE_COLLIDE_DEPTH && particleScene(op.a, s.previousPosition.xyz, position, velocity)) {
+            hit = true;
+            landing = uint(op.a.z);
+        }
+#endif
     }
 
     s.position_age = vec4(position, s.position_age.w + seconds);
     s.velocity_lifetime.xyz = velocity;
+    if (landing == PARTICLE_HIT_STICK) {
+        s.birth_flags.w = 1u;
+        s.velocity_lifetime.xyz = vec3(0.0);
+    } else if (landing == PARTICLE_HIT_DIE) {
+        s.velocity_lifetime.w = min(s.velocity_lifetime.w, s.position_age.w);
+    }
+
     return hit;
 }
 

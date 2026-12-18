@@ -721,6 +721,7 @@ scatter. `Particles` (bit 32), `LocalLights` (33), `Haze` (34) and `Underwater` 
 tests them on the CPU. With `LocalLights` off, `DrawnLocalLights` gives the frame no local lights, though bakes still read
 the view's. With `Haze` off the fade is sent as 0 to 0. With `Underwater` off, `Underwater()` is false and the water
 uniforms stay zero. With `Particles` off, nothing is uploaded.
+With `ParticleCollision` (bit 59) off, `BlendStage` hands the simulated pools a collide flag of 0, so `particleScene` in `particle_step.comp` returns before it reads the scene.
 
 `EnvironmentLight` and `Emissive` change what a reflection probe photographs, so they are in
 `Reflections.LightingHash`, and `Emissive` is in the light probes' lighting key too. `Specular`
