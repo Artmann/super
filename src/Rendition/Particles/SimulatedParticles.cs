@@ -24,7 +24,6 @@ internal readonly record struct PoolDraw(PoolRange Range, BufferId Instances, Bu
 /// </summary>
 internal sealed class SimulatedParticles : IDisposable
 {
-    private const int GroupSize = 64;
     private const int StateSize = 64;
     private const int KeySize = 16;
     private const int ArgsSize = 16;
@@ -58,6 +57,7 @@ internal sealed class SimulatedParticles : IDisposable
             gpu.CreateBuffer(new BufferDescription((long)capacity * EventSize, BufferUsage.Storage | BufferUsage.CopyDestination)));
         Instances = gpu.CreateBuffer(new BufferDescription((long)capacity * Marshal.SizeOf<Particle>(), BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource));
         _slots = new SlotBuffers(gpu);
+        Models = new PoolModels(gpu, capacity);
     }
 
     /// <summary>Every slot's state, 64 bytes each, as <c>ParticleState</c> in <c>particle_ops.glsl</c> lays it out.</summary>
@@ -65,6 +65,9 @@ internal sealed class SimulatedParticles : IDisposable
 
     /// <summary>The particles the pools draw, each pool's from its first slot on.</summary>
     public BufferId Instances { get; }
+
+    /// <summary>The placings the pools drawn as models write, and the parts the last <see cref="Record"/> drew them as.</summary>
+    public PoolModels Models { get; }
 
     /// <summary>What each pool drawn this frame steps through, as the last <see cref="Upload"/> worked it out.</summary>
     public ReadOnlySpan<PoolWork> Work => _pools.Work;
@@ -100,30 +103,36 @@ internal sealed class SimulatedParticles : IDisposable
     {
         _draws.Clear();
         var jobs = _jobs.Jobs;
+        Models.Take(_pools.Work, jobs);
         if (jobs.IsEmpty)
         {
             return;
         }
 
-        var groups = GroupsFor(slot, view.ViewProjection, collide);
+        var groups = GroupsFor(slot, view.ViewProjection, collide, Models.BufferFor(jobs));
         var (slots, keys) = _jobs.Most;
         var parameters = new PoolParameters { Eye = new Vector4(view.Eye, 0f), Forward = new Vector4(view.Forward, 0f) };
         Span<byte> constants = stackalloc byte[Marshal.SizeOf<PoolParameters>()];
         Step(list, groups.Step, parameters, constants, (slots, jobs.Length));
-        Dispatch(list, _passes.Gather, groups.Gather, parameters.Into(constants, 0, 0), (keys, jobs.Length));
-        Dispatch(list, _passes.Gather, groups.Gather, parameters.Into(constants, 1, 0), (slots, jobs.Length));
+        _passes.Gather.RecordRows(list, groups.Gather.Id, parameters.Into(constants, 0, 0), (keys, jobs.Length));
+        _passes.Gather.RecordRows(list, groups.Gather.Id, parameters.Into(constants, 1, 0), (slots, jobs.Length));
         for (int size = 2; size <= keys; size *= 2)
         {
             for (int distance = size / 2; distance > 0; distance /= 2)
             {
-                Dispatch(list, _passes.Sort, groups.Sort, parameters.Into(constants, size, distance), (keys, jobs.Length));
+                _passes.Sort.RecordRows(list, groups.Sort.Id, parameters.Into(constants, size, distance), (keys, jobs.Length));
             }
         }
 
-        Dispatch(list, _passes.Write, groups.Write, [], (keys, jobs.Length));
+        _passes.Write.RecordRows(list, groups.Write.Id, [], (keys, jobs.Length));
         var work = _pools.Work;
         for (int i = 0; i < work.Length; i++)
         {
+            if (PoolModels.Draws(jobs[i]))
+            {
+                continue;
+            }
+
             var overGlass = ((int)jobs[i].SpriteIds.Z & Particle.OverGlass) != 0;
             _draws.Add(new PoolDraw(work[i].Range, Instances, groups.Binds.Args, i * ArgsSize, work[i].Transform.Translation, overGlass));
         }
@@ -144,25 +153,22 @@ internal sealed class SimulatedParticles : IDisposable
 
         for (int generation = 0; generation < _jobs.Generations; generation++)
         {
-            Dispatch(list, _passes.Step, group, parameters.Into(constants, generation, 0), size);
+            _passes.Step.RecordRows(list, group.Id, parameters.Into(constants, generation, 0), size);
         }
 
         if (_jobs.Generations > 1)
         {
-            Dispatch(list, _passes.Step, group, parameters.Into(constants, Settle, 0), size);
+            _passes.Step.RecordRows(list, group.Id, parameters.Into(constants, Settle, 0), size);
         }
     }
 
     // One dispatch with a thread for each of the threads of every job, a row of workgroups to a job.
-    private static void Dispatch(CommandList list, ComputePass pass, ImageGroup group, ReadOnlySpan<byte> constants, (int Threads, int Jobs) size) =>
-        pass.Record(list, [group.Id], constants, ((size.Threads + GroupSize - 1) / GroupSize, size.Jobs, 1));
-
     // Writes the slot's buffers and remakes the slot's groups when a buffer they bind has changed. The slot's last
     // frame is done on the GPU by the time this one records.
-    private Groups GroupsFor(int slot, Matrix4x4 viewProjection, bool collide)
+    private Groups GroupsFor(int slot, Matrix4x4 viewProjection, bool collide, BufferId placings)
     {
         var binds = _slots.Write(slot, _jobs, viewProjection, collide);
-        if (_groups[slot] is { } kept && kept.Binds == binds)
+        if (_groups[slot] is { } kept && kept.Binds == binds && kept.Placings == placings)
         {
             return kept;
         }
@@ -170,12 +176,12 @@ internal sealed class SimulatedParticles : IDisposable
         _groups[slot]?.Dispose();
         var (states, ops, tables, jobs) = (("states", States), ("particleOps", binds.Ops), ("particleTables", binds.Tables), ("jobs", binds.Jobs));
         var (args, keys) = (("args", binds.Args), ("keys", _scratch.Keys));
-        var groups = new Groups(binds, new ImageGroup(_gpu, _slots.Sampler), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
+        var groups = new Groups(binds, placings, new ImageGroup(_gpu, _slots.Sampler), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
         groups.Step.Make(_passes.Step.Pipeline, 0, [("sceneDepthTexture", binds.Depth), ("sceneNormalTexture", binds.Normal)],
             [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _scratch.Events), ("scene", binds.Scene)]);
         groups.Gather.Make(_passes.Gather.Pipeline, 0, [], [states, ops, tables, jobs, args, keys]);
         groups.Sort.Make(_passes.Sort.Pipeline, 0, [], [ops, tables, jobs, keys]);
-        groups.Write.Make(_passes.Write.Pipeline, 0, [], [states, ops, tables, jobs, keys, ("instances", Instances)]);
+        groups.Write.Make(_passes.Write.Pipeline, 0, [], [states, ops, tables, jobs, keys, ("instances", Instances), ("placings", placings)]);
         _groups[slot] = groups;
         return groups;
     }
@@ -196,6 +202,7 @@ internal sealed class SimulatedParticles : IDisposable
         _gpu.Destroy(_scratch.Keys);
         _gpu.Destroy(_scratch.Events);
         _gpu.Destroy(Instances);
+        Models.Dispose();
     }
 
     // The buffers each frame slot writes the frame's jobs, steps, ops, tables, camera and draw arguments into, and the
@@ -342,7 +349,7 @@ internal sealed class SimulatedParticles : IDisposable
         BufferId Jobs, BufferId Steps, BufferId Ops, BufferId Tables, BufferId Args, BufferId Scene, ViewId Depth, ViewId Normal, int Made);
 
     // One slot's groups, and what they bind.
-    private sealed record Groups(Binds Binds, ImageGroup Step, ImageGroup Gather, ImageGroup Sort, ImageGroup Write) : IDisposable
+    private sealed record Groups(Binds Binds, BufferId Placings, ImageGroup Step, ImageGroup Gather, ImageGroup Sort, ImageGroup Write) : IDisposable
     {
         public void Dispose()
         {

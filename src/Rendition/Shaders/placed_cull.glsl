@@ -70,13 +70,18 @@ float keepOf(Job job, vec3 middle) {
     return distance <= start ? 1.0 : distance >= end ? 0.0 : (end - distance) / (end - start);
 }
 
-// Which bin a copy goes in, or -1 when the view can't see it or it has faded away.
+// Which bin a copy goes in, or -1 when the view can't see it, it has faded away or it has no size, as a slot of
+// simulated particles with no particle in it.
 int binOf(Job job, mat4 model) {
     if ((int(job.sizes.w) & CullsFlag) == 0) {
         return 0;
     }
 
     vec4 ball = ballOf(job, model);
+    if (ball.w <= 0.0) {
+        return -1;
+    }
+
     float radius = job.sizes.z * ball.w;
     for (int i = 0; i < 6; i++) {
         if (dot(job.planes[i].xyz, ball.xyz) + job.planes[i].w < -radius) {

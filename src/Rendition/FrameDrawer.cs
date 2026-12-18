@@ -246,7 +246,7 @@ internal sealed class FrameDrawer
         var (cameraCount, shadowCount) = _picker.Select(view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height), draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
-        var placedDraws = placed is null ? [] : view.Extras.ShaderInputs.Placed;
+        var placedDraws = placed is null ? [] : _parts.FrameStages.Placings.With(view.Extras.ShaderInputs.Placed, _parts.FrameStages.BlendStage.Pools);
         int placedCount = placed?.Plan(placedDraws, _picker.CameraView, lights.SunShadows.Views) ?? 0;
         stores.Frames.ResetInstances(
             ref frame, cameraCount + shadowCount + tileDrawCount + probeInstances + mirrorCount + overheadCount + pictureCount + placedCount, placedCount);

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Super;
 
 /// <summary>
@@ -23,6 +25,34 @@ public static class ParticleSimulation
     public static ParticleEmitter Ribbon(this ParticleEmitter emitter)
     {
         ParticleChecks.NeedsSimulated(emitter, nameof(Ribbon));
+        NotBoth(emitter.Settings.Model is not null);
         return emitter.With(emitter.Settings with { Ribbon = true });
+    }
+
+    /// <summary>
+    /// Draws each particle as a copy of <paramref name="model"/>, lit and casting the sun's shadow like any model, as
+    /// Niagara's mesh renderer and the VFX Graph's mesh output do: debris, coins or leaves. <see cref="ParticleLooks.Size"/>
+    /// scales each copy and its turn spins it about an axis of its own; <paramref name="color"/> tints every copy, as
+    /// <see cref="ViewShaderInputs.Placed"/> tints copies placed by a compute shader. The copies are drawn a frame after
+    /// the particles move. See docs/views.md.
+    /// </summary>
+    public static ParticleEmitter Model(this ParticleEmitter emitter, ModelRef model, Vector3? color = null)
+    {
+        ParticleChecks.NeedsSimulated(emitter, nameof(Model));
+        NotBoth(emitter.Settings.Ribbon);
+        if (color is { } tint)
+        {
+            ParticleChecks.NotNegative(tint, nameof(color));
+        }
+
+        return emitter.With(emitter.Settings with { Model = (model, color) });
+    }
+
+    private static void NotBoth(bool other)
+    {
+        if (other)
+        {
+            throw new InvalidOperationException("An emitter is drawn as a ribbon or as models, not both.");
+        }
     }
 }

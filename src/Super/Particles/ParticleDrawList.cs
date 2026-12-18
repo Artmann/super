@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition;
 
 namespace Super;
@@ -12,6 +13,9 @@ internal sealed class ParticleDrawList
 
     public List<SimulatedParticleDraw> Simulated { get; } = [];
 
+    /// <summary>The simulated draws drawn as models, each with its place in <see cref="Simulated"/>.</summary>
+    public List<SimulatedModel> Models { get; } = [];
+
     /// <summary>How long one tick of the view's clock is: the step a simulated emitter takes.</summary>
     public float TickSeconds { get; private set; } = 1f / 60f;
 
@@ -23,9 +27,13 @@ internal sealed class ParticleDrawList
     {
         Stateless.Clear();
         Simulated.Clear();
+        Models.Clear();
         TickSeconds = tickSeconds > 0f ? tickSeconds : 1f / 60f;
     }
 }
+
+/// <summary>A simulated draw drawn as a model: its place in the frame's simulated draws, the model and its tint.</summary>
+internal readonly record struct SimulatedModel(int Draw, ModelRef Model, Vector3? Color);
 
 /// <summary>Which layers of an effect to draw: all of them, only the ones that end, or only the endless ones.</summary>
 internal enum ParticleLayers

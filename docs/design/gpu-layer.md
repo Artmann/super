@@ -595,9 +595,9 @@ Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them
 A job has a run of its own at the start of the frame's `InstanceBuffer`, as many copies long as the part has, with no lightmap, and a bin for the full mesh and for each of its simpler versions, up to four, and, when the part fades with distance, as many again for its fading copies.
 The jobs and each bin's starting arguments, as `VkDrawIndexedIndirectCommand`, are written into buffers of the frame's slot.
 After the game's dispatches, three passes run for each storage buffer of placings:
-`placed_count.comp` tests each copy's ball, the part's scaled by the largest axis of its matrix, against the view's planes and its distance from the camera against the part's fade, and counts it into the bin of the coarsest version within the allowed error, whole or fading, or none;
+`placed_count.comp` leaves out a copy whose matrix has no size, as an empty slot of simulated particles drawn as models has, tests each copy's ball, the part's scaled by the largest axis of its matrix, against the view's planes and its distance from the camera against the part's fade, and counts it into the bin of the coarsest version within the allowed error, whole or fading, or none;
 `placed_offsets.comp` lays a job's bins one after another in its run;
-and `placed_write.comp` writes each kept copy into its bin: the matrix, the swim and the share of it the fade keeps, and, for the camera's jobs, from a copy of last frame's placings, where it stood, for motion vectors.
+and `placed_write.comp` writes each kept copy into its bin: the matrix, the swim and the share of it the fade keeps, and, for the camera's jobs, from a copy of last frame's placings, where it stood, for motion vectors, unless that copy had no size then.
 A fading bin's draw has a dither, so it takes the pipelines that leave pixels out, and each copy dithers by its own share, as `instanceFade` gives it.
 Then the placings are copied into that kept buffer for the next frame, and a buffer no placed part used this frame lets its kept copy go.
 The G-buffer pass and each cascade draw each bin with one `DrawIndirect(args, offset, indexed: true)`, so the scene's vertex shaders read the copies as any copy's.

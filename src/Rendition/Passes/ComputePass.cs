@@ -41,5 +41,12 @@ internal sealed class ComputePass : IDisposable
         commands.EndPass();
     }
 
+    /// <summary>
+    /// Records one dispatch of a shader that runs 64 threads to a workgroup over <c>Threads</c> threads in each of
+    /// <c>Rows</c> rows, with only <paramref name="group"/> set.
+    /// </summary>
+    public void RecordRows(CommandList commands, BindGroupId group, ReadOnlySpan<byte> constants, (int Threads, int Rows) size) =>
+        Record(commands, [group], constants, ((size.Threads + 63) / 64, size.Rows, 1));
+
     public void Dispose() => _device.Destroy(Pipeline);
 }

@@ -104,15 +104,7 @@ public sealed class ParticleEffect
             {
                 if (layerAge >= 0f && layerAge < layer.Emitter.Duration)
                 {
-                    var offset = new Vector3(layer.Offset.X * stretch, layer.Offset.Y, layer.Offset.Z);
-                    var program = ParticleCompiler.ProgramOf(layer.Emitter);
-                    into.Simulated.Add(new SimulatedParticleDraw(
-                        ((long)key << 32) | (uint)i,
-                        program,
-                        Matrix4x4.CreateTranslation(offset) * transform,
-                        layerAge,
-                        into.TickSeconds,
-                        ParticleHash.Mix(seed ^ program.Settings.Seed)));
+                    Simulate(layer, ((long)key << 32) | (uint)i, (layerAge, seed), (transform, stretch), into);
                 }
 
                 continue;
@@ -120,6 +112,25 @@ public sealed class ParticleEffect
 
             layer.Emitter.Emit(seed, layerAge, new ParticlePlacement(transform, layer.Offset, stretch), into.Stateless);
         }
+    }
+
+    // Hands a simulated layer on to run on the GPU under its key, with its model when it draws models.
+    private static void Simulate(Layer layer, long key, (float Age, uint Seed) at, (Matrix4x4 Transform, float Stretch) place, ParticleDrawList into)
+    {
+        var offset = new Vector3(layer.Offset.X * place.Stretch, layer.Offset.Y, layer.Offset.Z);
+        var program = ParticleCompiler.ProgramOf(layer.Emitter);
+        if (layer.Emitter.Settings.Model is var (model, color))
+        {
+            into.Models.Add(new SimulatedModel(into.Simulated.Count, model, color));
+        }
+
+        into.Simulated.Add(new SimulatedParticleDraw(
+            key,
+            program,
+            Matrix4x4.CreateTranslation(offset) * place.Transform,
+            at.Age,
+            into.TickSeconds,
+            ParticleHash.Mix(at.Seed ^ program.Settings.Seed)));
     }
 
     private readonly record struct Layer(ParticleEmitter Emitter, float Delay, Vector3 Offset)

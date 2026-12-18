@@ -103,8 +103,14 @@ public struct Particle
     public const int Ribbon = 64;
 
     /// <summary>
+    /// A simulated particle drawn as a model rather than a sprite: its pool writes a placing for each slot, which the
+    /// next frame draws as placed copies, and no sprite.
+    /// </summary>
+    public const int Model = 128;
+
+    /// <summary>
     /// Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/>, <see cref="OnTop"/>
-    /// and <see cref="OverGlass"/>, and <see cref="Ribbon"/> for a simulated one.
+    /// and <see cref="OverGlass"/>, and <see cref="Ribbon"/> or <see cref="Model"/> for a simulated one.
     /// </summary>
     public int SpriteFlags;
 
