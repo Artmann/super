@@ -61,6 +61,9 @@ internal sealed class SimulatedParticles : IDisposable
     /// <summary>The particles the pools draw, each pool's from its first slot on.</summary>
     public BufferId Instances { get; }
 
+    /// <summary>What each pool drawn this frame steps through, as the last <see cref="Upload"/> worked it out.</summary>
+    public ReadOnlySpan<PoolWork> Work => _pools.Work;
+
     /// <summary>The pools drawn by the last <see cref="Record"/>.</summary>
     public ReadOnlySpan<PoolDraw> Draws => CollectionsMarshal.AsSpan(_draws);
 

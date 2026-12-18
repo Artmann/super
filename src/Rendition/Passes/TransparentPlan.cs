@@ -55,6 +55,9 @@ internal enum TransparentStepKind
 
     /// <summary>The draw at <see cref="TransparentStep.First"/>, bending what's behind it when <see cref="TransparentStep.Refracts"/>.</summary>
     Glass,
+
+    /// <summary>The simulated pool at <see cref="TransparentStep.First"/> of the frame's pool draws, its particles sorted on the GPU.</summary>
+    Pool,
 }
 
 internal readonly record struct TransparentStep(TransparentStepKind Kind, int First, int Count = 0, bool Refracts = false);
@@ -95,60 +98,126 @@ internal static class TransparentPlan
 
     /// <summary>
     /// Writes the steps into <paramref name="steps"/>. <paramref name="glass"/> is sorted in
-    /// place, furthest first. <paramref name="particles"/> must already be furthest first.
+    /// place, furthest first. <paramref name="particles"/> must already be furthest first. Each of
+    /// <paramref name="pools"/> is placed by the depth of its middle, or after all the glass when it is drawn
+    /// <see cref="PoolDraw.OverGlass"/>.
     /// </summary>
-    public static void Build(Span<GlassItem> glass, ReadOnlySpan<Particle> particles, in TransparentView view, List<TransparentStep> steps)
+    public static void Build(
+        Span<GlassItem> glass, ReadOnlySpan<Particle> particles, ReadOnlySpan<PoolDraw> pools, in TransparentView view, List<TransparentStep> steps)
     {
         steps.Clear();
         glass.Sort(FurthestFirst);
+        Span<PoolItem> order = pools.Length <= 64 ? stackalloc PoolItem[pools.Length] : new PoolItem[pools.Length];
+        int under = SortPools(pools, view, order);
 
-        int copies = 0;
-        int drawnParticles = 0;
-        var sinceCopy = ScreenRect.Empty;
-        foreach (var item in glass)
+        var walk = new Walk(particles, view, steps);
+        int nextGlass = 0;
+        int nextPool = 0;
+        while (nextGlass < glass.Length || nextPool < under)
         {
-            int first = drawnParticles;
-            while (drawnParticles < particles.Length && Depth(particles[drawnParticles], view.Eye, view.Forward) > item.Depth)
+            if (nextPool < under && (nextGlass == glass.Length || order[nextPool].Depth > glass[nextGlass].Depth))
             {
-                drawnParticles++;
+                walk.ParticlesBehind(order[nextPool].Depth);
+                walk.Pool(order[nextPool++].Index);
             }
-
-            if (drawnParticles > first)
+            else
             {
-                steps.Add(new TransparentStep(TransparentStepKind.Particles, first, drawnParticles - first));
-                sinceCopy = sinceCopy.Union(Bounds(particles[first..drawnParticles], view.ViewProjection));
+                walk.ParticlesBehind(glass[nextGlass].Depth);
+                walk.Glass(glass[nextGlass++]);
             }
-
-            bool refracts = Refracts(item, steps, ref copies, ref sinceCopy);
-            steps.Add(new TransparentStep(TransparentStepKind.Glass, item.Draw, Refracts: refracts));
-            sinceCopy = sinceCopy.Union(item.Rect);
         }
 
-        if (drawnParticles < particles.Length)
+        walk.ParticlesBehind(float.NegativeInfinity, all: true);
+        foreach (var pool in order[under..])
         {
-            steps.Add(new TransparentStep(TransparentStepKind.Particles, drawnParticles, particles.Length - drawnParticles));
+            walk.Pool(pool.Index);
         }
     }
 
-    // Whether a pane bends what's behind it, adding a copy of the picture before it when one is due and the frame has
-    // copies left: the first pane that can bend, and any whose part of the screen something drawn since overlaps.
-    private static bool Refracts(in GlassItem item, List<TransparentStep> steps, ref int copies, ref ScreenRect sinceCopy)
+    // Sorts the pools into order, those under glass furthest first and then those over glass as they came, and says
+    // how many are under glass.
+    private static int SortPools(ReadOnlySpan<PoolDraw> pools, in TransparentView view, Span<PoolItem> order)
     {
-        if (!item.CanRefract)
+        int under = 0;
+        for (int i = 0; i < pools.Length; i++)
         {
-            return false;
+            under += pools[i].OverGlass ? 0 : 1;
         }
 
-        if (copies == 0 || (sinceCopy.Overlaps(item.Rect) && copies < MaxCopies))
+        int nextUnder = 0;
+        int nextOver = under;
+        for (int i = 0; i < pools.Length; i++)
         {
-            steps.Add(new TransparentStep(TransparentStepKind.Copy, 0));
-            copies++;
-            sinceCopy = ScreenRect.Empty;
-            return true;
+            float depth = Depth(pools[i].Center, view.Eye, view.Forward);
+            order[pools[i].OverGlass ? nextOver++ : nextUnder++] = new PoolItem(i, depth);
         }
 
-        // The copy is still right here, unless something drawn since covers this pane.
-        return !sinceCopy.Overlaps(item.Rect);
+        order[..under].Sort(static (a, b) => b.Depth != a.Depth ? b.Depth.CompareTo(a.Depth) : a.Index.CompareTo(b.Index));
+        return under;
+    }
+
+    // A pool to place, and how far its middle is.
+    private readonly record struct PoolItem(int Index, float Depth);
+
+    // The steps written so far: the particles drawn, the copies made, and what has been drawn since the last copy.
+    private ref struct Walk(ReadOnlySpan<Particle> particles, in TransparentView view, List<TransparentStep> steps)
+    {
+        private readonly ReadOnlySpan<Particle> _particles = particles;
+        private readonly TransparentView _view = view;
+        private int _drawn;
+        private int _copies;
+        private ScreenRect _sinceCopy = ScreenRect.Empty;
+
+        // Draws the particles not yet drawn that are further than depth, or all of them.
+        public void ParticlesBehind(float depth, bool all = false)
+        {
+            int first = _drawn;
+            while (_drawn < _particles.Length && (all || Depth(_particles[_drawn], _view.Eye, _view.Forward) > depth))
+            {
+                _drawn++;
+            }
+
+            if (_drawn > first)
+            {
+                steps.Add(new TransparentStep(TransparentStepKind.Particles, first, _drawn - first));
+                _sinceCopy = _sinceCopy.Union(Bounds(_particles[first.._drawn], _view.ViewProjection));
+            }
+        }
+
+        // A pool's particles could be anywhere, so they count as covering the whole screen.
+        public void Pool(int index)
+        {
+            steps.Add(new TransparentStep(TransparentStepKind.Pool, index));
+            _sinceCopy = ScreenRect.Full;
+        }
+
+        public void Glass(in GlassItem item)
+        {
+            bool refracts = Refracts(item);
+            steps.Add(new TransparentStep(TransparentStepKind.Glass, item.Draw, Refracts: refracts));
+            _sinceCopy = _sinceCopy.Union(item.Rect);
+        }
+
+        // Whether a pane bends what's behind it, adding a copy of the picture before it when one is due and the frame
+        // has copies left: the first pane that can bend, and any whose part of the screen something drawn since overlaps.
+        private bool Refracts(in GlassItem item)
+        {
+            if (!item.CanRefract)
+            {
+                return false;
+            }
+
+            if (_copies == 0 || (_sinceCopy.Overlaps(item.Rect) && _copies < MaxCopies))
+            {
+                steps.Add(new TransparentStep(TransparentStepKind.Copy, 0));
+                _copies++;
+                _sinceCopy = ScreenRect.Empty;
+                return true;
+            }
+
+            // The copy is still right here, unless something drawn since covers this pane.
+            return !_sinceCopy.Overlaps(item.Rect);
+        }
     }
 
     /// <summary>How far a point is from the eye along the view, as particles are sorted.</summary>

@@ -11,10 +11,11 @@ namespace Rendition.Passes;
 internal readonly record struct TransparentFrame(BindGroupId FrameSet, TransparentView View, WindReach Wind, RenderEffects Off);
 
 /// <summary>
-/// The frame's particles: the pass that holds them sorted, the frame's slot, how many there are, the camera, and the
-/// parts of the lighting they are built with (<see cref="LightingCuts.ForParticles"/>).
+/// The frame's particles: the pass that holds them sorted, the frame's slot, how many there are, the camera, the
+/// parts of the lighting they are built with (<see cref="LightingCuts.ForParticles"/>), and the simulated pools.
 /// </summary>
-internal readonly record struct ParticleDraws(ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera, LightingParts Kept);
+internal readonly record struct ParticleDraws(
+    ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera, LightingParts Kept, SimulatedParticles Pools);
 
 /// <summary>Where glass is seen from: to sort it, and to tell where on screen it lands.</summary>
 internal readonly record struct TransparentView(Vector3 Eye, Vector3 Forward, Matrix4x4 ViewProjection)
@@ -150,7 +151,7 @@ internal sealed class TransparentPass : IDisposable
         var frameSet = frame.FrameSet;
         int glassCount = CollectGlass(scene.Draws, scene.Details, frame.View, frame.Wind);
         var sorted = particles.Pass.Sorted[..particles.Count];
-        TransparentPlan.Build(_glass.AsSpan(0, glassCount), sorted, frame.View, _steps);
+        TransparentPlan.Build(_glass.AsSpan(0, glassCount), sorted, particles.Pools.Draws, frame.View, _steps);
         if (_steps.Count == 0)
         {
             return;
