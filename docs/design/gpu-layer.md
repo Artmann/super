@@ -839,7 +839,10 @@ as a linear blit does: at even sizes the sample lands between four texels and av
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
 step of 8 bits).
 A view covers one mip and layer, and a pass moves only those, so one pass draws a mip while
-the mip above rests ready to be sampled. Given a view to copy from,
+the mip above rests ready to be sampled.
+Where the device has multiview, a texture of several layers, such as a cube, gets one view of each mip covering every layer instead, and one pass a mip draws them all with `mip_down_layers.frag`, which reads the layer `gl_ViewIndex` names in the mip above.
+A pass a layer cost more than the drawing: Hamlet's sky took 2.5 ms a frame at Low on an M4 with 84 passes, and 1.0 ms with 14.
+Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
 as the glass copy of HDR does from Hdr's own view. The glass copy, the environment cubes, the
 reflection capture and the mirror are all layer textures, and the layer leaves their sharpest mip ready to sample after the

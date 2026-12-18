@@ -24,24 +24,29 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         104, 108, 200, 204,
     ];
 
-    [Fact]
-    public void Each_mip_is_the_average_of_the_four_texels_above_it()
+    // With multiview every layer of a mip is drawn in one pass, and without, a layer a pass, as in the browser.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Each_mip_is_the_average_of_the_four_texels_above_it(bool multiview)
     {
-        int errors = gpu.ValidationErrors;
-        using var device = new VulkanGpu(gpu.Context);
+        using var single = multiview ? null : new GpuFixture(disableRayTracing: false, disableMultiview: true);
+        var on = single ?? gpu;
+        int errors = on.ValidationErrors;
+        using var device = new VulkanGpu(on.Context);
         using var target = LayerTarget(device, Square);
-        Upload(target.Image(), Square, Layer(0), 0, 0);
-        Upload(target.Image(), Square, Layer(1), 0, 1);
+        Upload(target.Image(), Square, Layer(0), 0, 0, on);
+        Upload(target.Image(), Square, Layer(1), 0, 1, on);
         using var chain = new MipDraws(device, new MipImage(GpuFormat.Rgba8Unorm, Square, Mips, Layers, target.Texture));
 
-        Play(device, chain.Record);
+        Play(device, chain.Record, on);
 
         // The second layer holds 255 minus the first in red and the first in green, so its averages follow.
-        Assert.Equal(Pixels((12, 0), (44, 0), (104, 0), (200, 0)), Read(target.Image(), new GpuExtent(2, 2), 1, 0));
-        Assert.Equal(Pixels((243, 12), (211, 44), (151, 104), (55, 200)), Read(target.Image(), new GpuExtent(2, 2), 1, 1));
-        Assert.Equal(Pixels((90, 0)), Read(target.Image(), new GpuExtent(1, 1), 2, 0));
-        Assert.Equal(Pixels((165, 90)), Read(target.Image(), new GpuExtent(1, 1), 2, 1));
-        Assert.Equal(errors, gpu.ValidationErrors);
+        Assert.Equal(Pixels((12, 0), (44, 0), (104, 0), (200, 0)), Read(target.Image(), new GpuExtent(2, 2), 1, 0, on));
+        Assert.Equal(Pixels((243, 12), (211, 44), (151, 104), (55, 200)), Read(target.Image(), new GpuExtent(2, 2), 1, 1, on));
+        Assert.Equal(Pixels((90, 0)), Read(target.Image(), new GpuExtent(1, 1), 2, 0, on));
+        Assert.Equal(Pixels((165, 90)), Read(target.Image(), new GpuExtent(1, 1), 2, 1, on));
+        Assert.Equal(errors, on.ValidationErrors);
     }
 
     [Fact]
@@ -146,11 +151,12 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
         return pixels;
     }
 
-    private void Play(VulkanGpu device, Action<CommandList> record)
+    // On the shared fixture, or on the one given.
+    private void Play(VulkanGpu device, Action<CommandList> record, GpuFixture? on = null)
     {
         var commands = new CommandList();
         record(commands);
-        gpu.Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
+        (on ?? gpu).Context.SubmitAndWait(cmd => device.Bridge.Play(commands, cmd));
     }
 
     // What CmdBlitImage with a linear filter makes of mip 0, for comparison: left resting ready to sample.
@@ -201,9 +207,9 @@ public sealed class MipDrawsGpuTests(GpuFixture gpu)
     private static RenderTarget LayerTarget(VulkanGpu device, GpuExtent extent, uint layers = Layers, uint mips = Mips) => new(
         device, GpuFormat.Rgba8Unorm, extent, TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.CopyDestination, layers, mips);
 
-    private void Upload(Image image, GpuExtent extent, byte[] pixels, uint mip, uint layer) =>
-        LayerImages.Upload(gpu.Context, image, extent.ToVulkan(), pixels, mip, layer);
+    private void Upload(Image image, GpuExtent extent, byte[] pixels, uint mip, uint layer, GpuFixture? on = null) =>
+        LayerImages.Upload((on ?? gpu).Context, image, extent.ToVulkan(), pixels, mip, layer);
 
-    private byte[] Read(Image image, GpuExtent extent, uint mip, uint layer) =>
-        LayerImages.Read(gpu.Context, image, extent.ToVulkan(), mip, layer);
+    private byte[] Read(Image image, GpuExtent extent, uint mip, uint layer, GpuFixture? on = null) =>
+        LayerImages.Read((on ?? gpu).Context, image, extent.ToVulkan(), mip, layer);
 }

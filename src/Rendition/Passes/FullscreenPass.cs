@@ -16,6 +16,8 @@ internal sealed class FullscreenPass : IDisposable
     /// premultiplied colour over what the targets hold. <paramref name="layouts"/> gives the shared group layouts, by
     /// group, for groups whose bind groups other pipelines bind too; see <see cref="RenderPipelineDescription.Groups"/>.
     /// <paramref name="overrides"/> are the fragment shader's specialization constants, value i for constant_id i.
+    /// <paramref name="views"/> above 1 draws that many layers of the targets at once, with multiview; see
+    /// <see cref="RenderPipelineDescription.Views"/>.
     /// </summary>
     public FullscreenPass(
         GpuDevice device,
@@ -23,7 +25,8 @@ internal sealed class FullscreenPass : IDisposable
         ReadOnlySpan<GpuFormat> targetFormats,
         bool blend = false,
         ReadOnlySpan<GroupLayoutId> layouts = default,
-        ReadOnlySpan<uint> overrides = default)
+        ReadOnlySpan<uint> overrides = default,
+        int views = 0)
     {
         _device = device;
         _targetCount = targetFormats.Length;
@@ -40,6 +43,7 @@ internal sealed class FullscreenPass : IDisposable
             Targets = targets,
             Groups = layouts,
             Overrides = overrides,
+            Views = views,
         };
         Pipeline = device.CreateRenderPipeline(description);
     }
