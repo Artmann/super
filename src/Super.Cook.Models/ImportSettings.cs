@@ -61,10 +61,17 @@ public class ImportSettings
     public List<MaterialRule> Materials { get; set; } = [];
 
     /// <summary>
-    /// Clips from other files of the same rig, such as Mixamo's one-animation FBX files,
-    /// matched to the model's joints by name.
+    /// Clips from other files, such as Mixamo's one-animation FBX files. Clips of the same rig are matched to
+    /// the model's joints by name, and clips of another humanoid skeleton are retargeted onto the model.
     /// </summary>
     public List<AnimationSource> Animations { get; set; } = [];
+
+    /// <summary>
+    /// The model's joint for each human bone, such as <c>{ "LeftUpperLeg": "thigh_L" }</c>, for joints whose names
+    /// don't say which bone they are. A joint of null takes a bone a joint was wrongly found for away. Clips from
+    /// another skeleton are retargeted onto the model through these bones.
+    /// </summary>
+    public Dictionary<string, string?> Humanoid { get; set; } = [];
 
     /// <summary>Moments and windows in the clips, such as footsteps and hitboxes, that animators report as they play past them.</summary>
     public List<AnimationEventSource> Events { get; set; } = [];
@@ -133,8 +140,14 @@ public sealed class AnimationSource
 {
     public string File { get; set; } = "";
 
-    /// <summary>The clip's name in the game. Without one, the file's name without its extension.</summary>
+    /// <summary>
+    /// The clip's name in the game. Without one, the file's name without its extension. In a file of several clips,
+    /// each keeps its own name, and this goes in front of it.
+    /// </summary>
     public string? Name { get; set; }
+
+    /// <summary>The file's joint for each human bone whose joint's name doesn't say it, as the model's <c>humanoid</c>.</summary>
+    public Dictionary<string, string?> Humanoid { get; set; } = [];
 
     /// <summary>
     /// Plays the clip on the spot: its root, such as the hips, stays over the ground where the first frame puts it,

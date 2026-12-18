@@ -57,7 +57,7 @@ internal static unsafe class ModelReader
                 return null;
             }
 
-            RigImporter? rig = SceneNodes.HasBones(scene) ? RigImporter.Read(scene, cook.Warning) : null;
+            RigImporter? rig = SceneNodes.HasBones(scene) ? RigImporter.Read(scene, cook.Warning, cook.Settings.Humanoid) : null;
             if (rig is null && !Flatten(cook, assimp, ref scene))
             {
                 return null;
@@ -228,11 +228,19 @@ internal static unsafe class ModelReader
 
         try
         {
-            string baseName = source.Name ?? Path.GetFileNameWithoutExtension(source.File);
-            for (uint a = 0; a < extra->MNumAnimations; a++)
+            var file = ClipFile.Read(extra, source.File, source.Humanoid);
+            var retarget = rig.Fit(file);
+            var own = new string[extra->MNumAnimations];
+            for (uint a = 0; a < own.Length; a++)
             {
-                string name = extra->MNumAnimations == 1 ? baseName : $"{baseName}{a + 1}";
-                AddClip(clips, rig.ReadClip(extra->MAnimations[a], name, source.InPlace));
+                own[a] = extra->MAnimations[a]->MName.AsString;
+            }
+
+            var names = ClipNames(source, own);
+            for (uint a = 0; a < own.Length; a++)
+            {
+                var animation = extra->MAnimations[a];
+                AddClip(clips, rig.ReadClip(animation, names[a], source.InPlace, file, retarget));
             }
         }
         finally
@@ -241,6 +249,26 @@ internal static unsafe class ModelReader
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The clips' names in the game, given their names in the file. A file with one clip names it after itself, or the
+    /// settings' name. In a file of several, each clip keeps its own name, after the settings' name when there is one,
+    /// such as <c>ual/Walk_Loop</c> for the name <c>ual/</c>. When some have no name, or share one, as Mixamo's takes
+    /// all called <c>mixamo.com</c> do, they're numbered after the file or the settings' name instead.
+    /// </summary>
+    internal static string[] ClipNames(AnimationSource source, string[] own)
+    {
+        string name = source.Name ?? Path.GetFileNameWithoutExtension(source.File);
+        if (own.Length == 1)
+        {
+            return [name];
+        }
+
+        bool named = own.All(clip => clip.Length > 0) && own.Distinct(StringComparer.Ordinal).Count() == own.Length;
+        return named
+            ? own.Select(clip => (source.Name ?? "") + clip).ToArray()
+            : own.Select((_, index) => $"{name}{index + 1}").ToArray();
     }
 
     private static void AddClip(List<AnimationClip> clips, AnimationClip? clip)
