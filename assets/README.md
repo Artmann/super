@@ -1,12 +1,12 @@
 # Shared assets
 
 The source models for the examples live here.
-Archer, Cannonball, Crypt, Fox, Reef and Showroom list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
+Archer, Cannonball, Crypt, Fox, Reef, Showroom and Troupe list this folder as a content root, so their build cooks whatever is in it (see [Content](../docs/content.md) and [Rendering](../docs/rendering.md#models)).
 
 `cook.json` says what isn't cooked, and one `<file>.cook.json` sidecar beside each model sets its size, fixes its materials and lists its animations or parts.
 A game names a model by its path in this folder, such as `fox/fox.glb`.
 
-The Fox, the Reef's fish and corals, the Showroom's car, and the Poly Haven plants, rocks and props are in git, under CC0 or CC BY (see [CREDITS.md](../CREDITS.md)).
+The Fox, the Reef's fish and corals, the Showroom's car, the Troupe's characters and animations, and the Poly Haven plants, rocks and props are in git, under CC0 or CC BY (see [CREDITS.md](../CREDITS.md)).
 They were made smaller to fit in git:
 
 - The JPEGs are saved again at about quality 90, a third of their download size, and look the same.
@@ -25,6 +25,18 @@ See [CREDITS.md](../CREDITS.md) for who made what.
 ## Fox
 
 `fox/fox.glb` is the Khronos [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox).
+
+## Troupe
+
+These are all CC0 and in git:
+
+| Saved as | Source |
+| --- | --- |
+| `ual/ual.glb` | `UAL1_Standard.glb` from the `Unreal-Godot` folder of Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), Standard set: a mannequin and 43 clips |
+| `knight/knight.glb` | `Characters/gltf/Knight.glb` from the [KayKit Character Pack: Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) |
+| `xcvg/person.fbx` | `person_animated.fbx` from XCVG's [rigged and animated humanoid](https://opengameart.org/content/rigged-and-animated-humanoid) |
+
+The knight's and the person's sidecars list `../ual/ual.glb`, so the cook retargets the library's clips onto them as `ual/Walk_Loop` and the rest; see [Clips from another skeleton](../docs/animation.md#clips-from-another-skeleton).
 
 ## Reef
 

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Super\Super.csproj" />
+  </ItemGroup>
+
+  <!-- The three characters and the animation library come from the shared assets folder. -->
+  <Import Project="..\..\src\Super.Build\Super.targets" />
+  <ItemGroup>
+    <SuperContent Include="..\..\assets" Only="ual/**;knight/**;xcvg/**" />
+    <!-- Their rigs are read while the game loads, before anything could be fetched, so in a browser they go in the page. -->
+    <SuperPageContent Include="ual/ual.glb;knight/knight.glb;xcvg/person.fbx" />
+  </ItemGroup>
+
+</Project>
