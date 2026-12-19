@@ -40,6 +40,7 @@ internal static unsafe class VulkanStartup
         surfaceCapabilities2 = ExclusiveFullscreen.AddInstanceExtension(api, extensions, options.Surface);
 
         var flags = Portability.AddInstanceExtension(api, extensions);
+        bool settings = MoltenVkSettings.AddInstanceExtension(api, extensions);
         nint appName = SilkMarshal.StringToPtr("Rendition");
         nint extensionNames = SilkMarshal.StringArrayToPtr(extensions);
         nint layerNames = SilkMarshal.StringArrayToPtr([VulkanValidation.Layer]);
@@ -62,7 +63,7 @@ internal static unsafe class VulkanStartup
             PpEnabledLayerNames = (byte**)layerNames,
         };
 
-        api.CreateInstance(&createInfo, null, out Instance instance).Check();
+        MoltenVkSettings.CreateInstance(api, createInfo, settings, out Instance instance).Check();
 
         SilkMarshal.Free(layerNames);
         SilkMarshal.Free(extensionNames);
