@@ -15,8 +15,9 @@ layout(set = 1, binding = 1) uniform sampler2D heldTexture;
 layout(set = 2, binding = 0) uniform sampler2D paperTexture;
 #define PAPER_TEXTURE(paper) paperTexture
 #else
-layout(set = 2, binding = 0) uniform sampler2D textures[];
-#define PAPER_TEXTURE(paper) textures[paper]
+#include "texture_table.glsl"
+TEXTURE_TABLE_DECLARED(2)
+#define PAPER_TEXTURE(paper) TABLE_TEXTURE(paper)
 #endif
 
 // Must match TransitionConstants in Passes/TransitionConstants.cs.

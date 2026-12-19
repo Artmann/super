@@ -44,6 +44,12 @@ public struct Particle
     /// <summary>How many fit in one frame. Past this they aren't drawn.</summary>
     public const int MaxPerFrame = 32768;
 
+    /// <summary>
+    /// How many simulated particles there can be alive at once, in all pools together. This budget is separate from
+    /// <see cref="MaxPerFrame"/>, which counts the particles worked out on the CPU.
+    /// </summary>
+    public const int MaxSimulated = 262_144;
+
     /// <summary>The middle of the puff.</summary>
     public Vector3 Position;
 
@@ -90,8 +96,21 @@ public struct Particle
     public const int OverGlass = 32;
 
     /// <summary>
+    /// One segment of a ribbon: a strip from <see cref="Position"/> to <see cref="Position"/> plus <see cref="Stretch"/>, the
+    /// particle born before it, as wide as <see cref="Size"/> at this end and <see cref="Facing"/>'s X at the other, its
+    /// opacity at the other end in Facing's Y. It always faces the camera.
+    /// </summary>
+    public const int Ribbon = 64;
+
+    /// <summary>
+    /// A simulated particle drawn as a model rather than a sprite: its pool writes a placing for each slot, which the
+    /// next frame draws as placed copies, and no sprite.
+    /// </summary>
+    public const int Model = 128;
+
+    /// <summary>
     /// Any of <see cref="Unlit"/>, <see cref="Additive"/>, <see cref="Flat"/>, <see cref="Sharp"/>, <see cref="OnTop"/>
-    /// and <see cref="OverGlass"/>.
+    /// and <see cref="OverGlass"/>, and <see cref="Ribbon"/> or <see cref="Model"/> for a simulated one.
     /// </summary>
     public int SpriteFlags;
 
@@ -106,6 +125,29 @@ public struct Particle
     /// can lie on a slope or a wall. The default leaves it level.
     /// </summary>
     public Quaternion Facing;
+
+    /// <summary>
+    /// The <see cref="Facing"/> that lays a flat particle along an emitter drawn with this transform: the turn that
+    /// takes x and y to where the transform takes them, without its size, squared up when it skews.
+    /// </summary>
+    public static Quaternion FacingOf(in Matrix4x4 toWorld)
+    {
+        var up = Vector3.TransformNormal(Vector3.UnitY, toWorld);
+        up = up.LengthSquared() > 1e-12f ? Vector3.Normalize(up) : Vector3.UnitY;
+        var forward = Vector3.Cross(Vector3.TransformNormal(Vector3.UnitX, toWorld), up);
+        if (forward.LengthSquared() < 1e-12f)
+        {
+            return Quaternion.Identity;
+        }
+
+        forward = Vector3.Normalize(forward);
+        var right = Vector3.Cross(up, forward);
+        return Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+            right.X, right.Y, right.Z, 0f,
+            up.X, up.Y, up.Z, 0f,
+            forward.X, forward.Y, forward.Z, 0f,
+            0f, 0f, 0f, 1f));
+    }
 }
 
 /// <summary>

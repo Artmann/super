@@ -107,7 +107,7 @@ internal sealed class ProbeVolume : IDisposable
         Faces = new ProbeFaces(_device, budget.Raster);
         if (Supported)
         {
-            _passes.PointAt(Atlases, Faces.ArrayView);
+            _passes.PointAt(Atlases, Faces.ArrayView, Faces.Strip?.ArrayView);
         }
 
         return true;
@@ -139,12 +139,24 @@ internal sealed class ProbeVolume : IDisposable
     /// <paramref name="environmentIntensity"/>, whether or
     /// not the view shows the environment there, so a probe in the open reads as no probe does.
     /// </summary>
-    public void RecordFold(CommandList list, int firstSlot, int count, float spacing, float environmentIntensity)
+    public void RecordFold(CommandList list, int firstSlot, int count, float spacing, float environmentIntensity) =>
+        RecordFold(list, (firstSlot, count), spacing, environmentIntensity, strip: false);
+
+    /// <summary>
+    /// Folds the <paramref name="slots"/> as <see cref="RecordFold(CommandList, int, int, float, float)"/> does, from the
+    /// faces' <see cref="ProbeFaces.Strip"/> where <paramref name="strip"/> says the batch was drawn there.
+    /// </summary>
+    public void RecordFold(CommandList list, (int First, int Count) slots, float spacing, float environmentIntensity, bool strip)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(firstSlot);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstSlot + count, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
-        _passes.RecordFold(list, firstSlot, count, spacing * 2f, environmentIntensity);
+        ArgumentOutOfRangeException.ThrowIfNegative(slots.First);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slots.First + slots.Count, Math.Min(Atlases.StagingSlots, Faces?.Slots ?? 0));
+        if (strip && Faces?.Strip is null)
+        {
+            throw new InvalidOperationException("The faces have no strip to fold from, as the device has no multiview.");
+        }
+
+        _passes.RecordFold(list, slots, spacing * 2f, environmentIntensity, strip);
     }
 
     /// <summary>

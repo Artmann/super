@@ -1,5 +1,96 @@
 # Changelog
 
+## [4.1.1](https://github.com/Artmann/super/compare/v4.1.0...v4.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **web:** run without texture-formats-tier1 and tier2 ([73eab62](https://github.com/Artmann/super/commit/73eab62dde138ffad644ec1d050286635a68c998)), refs [#450](https://github.com/Artmann/super/issues/450)
+
+## [4.1.0](https://github.com/Artmann/super/compare/v4.0.0...v4.1.0) (2026-12-16)
+
+
+### Features
+
+* add the Showroom example and emissive surfaces ([8a4871e](https://github.com/Artmann/super/commit/8a4871eda27573b6c58d47769f5fa4fb38e5f6a3))
+* camera helpers for what is in view ([fdeb42e](https://github.com/Artmann/super/commit/fdeb42e9e081a6352a0c5bf692e070e5b7c4dbf9))
+* **cook:** nearest filter for model textures ([7701332](https://github.com/Artmann/super/commit/7701332746510631c071f3dc6c2ab8100803bb4b))
+* **cook:** nearest filter for model textures ([#430](https://github.com/Artmann/super/issues/430)) ([30d8297](https://github.com/Artmann/super/commit/30d82972955f6eda0ae5ac6891f9571f315bcbec))
+* **examples:** first-person walking and tennis balls in Banners ([f90f8c4](https://github.com/Artmann/super/commit/f90f8c414cfb7dbba117cf0945b7a94728669e5d))
+* **examples:** put Banners in a closed light grey room lit from the ceiling ([af0e66a](https://github.com/Artmann/super/commit/af0e66ac4f379995177fae89a377f0e307650cdf))
+* **examples:** ReefGpu, Reef's fish schooling in compute shaders ([28e7624](https://github.com/Artmann/super/commit/28e76240d0e56a075753a24dc8a7ed7a624f34c5))
+* **examples:** wind strength and direction sliders in Banners ([385d111](https://github.com/Artmann/super/commit/385d11104129ec8f18051baf0ac2a63b853e9cc6))
+* **input:** script mouse targets read at play time, and --record ends when the game quits ([fd723e2](https://github.com/Artmann/super/commit/fd723e267af8c8c46afc7654a9e37de74173ac68))
+* **input:** script mouse targets read at play time, and --record ends when the game quits ([#441](https://github.com/Artmann/super/issues/441)) ([699f1bc](https://github.com/Artmann/super/commit/699f1bc7d3dea3f06a44a7994cb1baaa8541944c))
+* let a particle sprite start at a set angle ([1a0ef0b](https://github.com/Artmann/super/commit/1a0ef0bdc0a8197140d3250e4cba07a3a3a9ab4f))
+* let a particle sprite start at a set angle ([#417](https://github.com/Artmann/super/issues/417)) ([fdfacb8](https://github.com/Artmann/super/commit/fdfacb8146de9604e6bbfedb9b99363c6aef47c6))
+* let a surface shader take a share of the suns' light alone ([6f25bea](https://github.com/Artmann/super/commit/6f25beae1e20e049bd207ccdae0f753e1378d523))
+* let a surface shader take a share of the suns' light alone ([#416](https://github.com/Artmann/super/issues/416)) ([9476944](https://github.com/Artmann/super/commit/947694494b90e74ee7aae8bf27358098f07a01f8))
+* **particles:** bounce, mesh emission, opacity keys, random ranges and flat, sharp and on-top sprites ([70f1c1a](https://github.com/Artmann/super/commit/70f1c1ac47034021e4e175f32aa1dabfa89a1a20))
+* **particles:** bounce, mesh emission, opacity keys, random ranges and flat, sharp and on-top sprites ([#418](https://github.com/Artmann/super/issues/418)) ([1893e43](https://github.com/Artmann/super/commit/1893e4338eb8b06318902cbf76fe8b8235bbb15c))
+* **particles:** draw sprites over glass, and wobble each axis on its own ([9956fcc](https://github.com/Artmann/super/commit/9956fccb3ffbc8817ab25df187c0e5951f755813))
+* **particles:** draw sprites over glass, and wobble each axis on its own ([#425](https://github.com/Artmann/super/issues/425)) ([b53dbdb](https://github.com/Artmann/super/commit/b53dbdbd6891ce2c78a0d497dff348abda3d5f4c))
+* **particles:** each particle its own blend of two gradients ([f3f235f](https://github.com/Artmann/super/commit/f3f235fa6aec3077a154fbbe47ebe4467a3c4d6a))
+* **particles:** each particle its own blend of two gradients ([#429](https://github.com/Artmann/super/issues/429)) ([9c577ba](https://github.com/Artmann/super/commit/9c577ba7312d28fb11c996bb0505fcf2afbb350f))
+* **particles:** flat sprites turn with the emitter's transform, and GPU tests for flat, sharp and on-top ([e1f19b6](https://github.com/Artmann/super/commit/e1f19b6d6a2e76492e505147b93f66400f14acaa))
+* **physics:** cloth collision layers and wind lift ([3b58608](https://github.com/Artmann/super/commit/3b58608e9c028de8e696c88f5121e70003deef81))
+* **physics:** cloth fabrics, wind, drawing and the Banners example ([c37044e](https://github.com/Artmann/super/commit/c37044e13b020d94c7cea8750de405ad14570e8d))
+* **physics:** cloth sheets that hang from an entity on Jolt soft bodies ([bd6808e](https://github.com/Artmann/super/commit/bd6808ede997fccca1d4c32c773716b70a06adfb))
+* **physics:** gathered cloth and torn banners, with a carved, sunlit Banners scene ([d871b01](https://github.com/Artmann/super/commit/d871b013cade5807f785adf9b045e1db3754781e))
+* **physics:** pointed sheets, thickness and edge ropes, and a modelled Banners scene ([7821b00](https://github.com/Artmann/super/commit/7821b00b1b77f6886a9a9737966418a2e2aa8b55))
+* **profiling:** show CPU busy time and the wait for the GPU and display separately ([0ae48bf](https://github.com/Artmann/super/commit/0ae48bfda03c6b96467df6d901e58b08daee7335))
+* **profiling:** show CPU busy time and the wait for the GPU and display separately ([#422](https://github.com/Artmann/super/issues/422)) ([52c9281](https://github.com/Artmann/super/commit/52c92810767265054638cc3b614c4cda6d90948f))
+* **rendering:** camera layers, always-drawn and picture-only models, size culling ([8a0a5ae](https://github.com/Artmann/super/commit/8a0a5aed173083c5f02608f1f39e55da21a5074e))
+* **rendering:** cameras that draw into pictures ([65ab0dc](https://github.com/Artmann/super/commit/65ab0dc51da6499fa20bcd6f44cb9bb1172fb320))
+* **rendering:** cull placed copies and pick their simpler versions on the GPU ([0786741](https://github.com/Artmann/super/commit/078674128e4a2f17134c61e1e9777494c47ffb33))
+* **rendering:** draw picture cameras every few frames or on demand ([e57629f](https://github.com/Artmann/super/commit/e57629f96fcc10498ebd6a4881d13473664160ce))
+* **rendering:** fade placed copies with distance, and skip last-frame writes for shadow copies ([e7710e3](https://github.com/Artmann/super/commit/e7710e36f8f4b6fc31e39a81b0a39128175adaf8))
+* **rendering:** keep render targets in GPU memory when other programs crowd it, and show the memory budget ([edf9979](https://github.com/Artmann/super/commit/edf9979ad36d204c75dcda9e190d52c827e7ce2b))
+* **rendering:** keep render targets in GPU memory when other programs crowd it, and show the memory budget ([#421](https://github.com/Artmann/super/issues/421)) ([c39684a](https://github.com/Artmann/super/commit/c39684adc215567064b817c9a568f102e988dc05))
+* **rendering:** limit a reflection-source capture to a screen region, and skip redrawing an empty mirror ([812c7f8](https://github.com/Artmann/super/commit/812c7f8509732770acc52b870a7a467a339f3192))
+* **rendering:** limit a reflection-source capture to a screen region, and skip redrawing an empty mirror ([#420](https://github.com/Artmann/super/issues/420)) ([3f7b277](https://github.com/Artmann/super/commit/3f7b277986c2d362f154bdb9c9ff21f2bd7d832a))
+* **rendering:** picture cameras with their own quality, look and history ([d7bc21a](https://github.com/Artmann/super/commit/d7bc21a6d28c2a5ebeae4bacb8de3a490e02b21a))
+* **rendering:** split screen, a second camera beside the game's own ([057b49d](https://github.com/Artmann/super/commit/057b49d81fb371fdc267ff79b97064e8b5bfd7ab))
+* **rendering:** split screen, a second camera beside the game's own ([#442](https://github.com/Artmann/super/issues/442)) ([fba2f57](https://github.com/Artmann/super/commit/fba2f57d5daf8d28c005a02f25d0f04879c3a381))
+* **rendering:** surface shaders with their own code in the planar reflection ([3699d18](https://github.com/Artmann/super/commit/3699d186cc08330e66e99428d26cdfee9224e36c))
+* **rendition:** a light limit that counts the surfaces' own light ([#448](https://github.com/Artmann/super/issues/448)) ([4977e7d](https://github.com/Artmann/super/commit/4977e7d4da3bf8a8bcfb9ce94f5a97731b0a33d9))
+* **ui:** Canvas.Redraws, and UserData back within the member limit ([#444](https://github.com/Artmann/super/issues/444)) ([3204489](https://github.com/Artmann/super/commit/32044890718442bc87cd9564fe5cf96ebc2259bd))
+* **ui:** OnRightClick runs an action on a right press or a held finger ([6afb38f](https://github.com/Artmann/super/commit/6afb38ff249b1196c123c32b932041e83d7558c3))
+
+
+### Bug Fixes
+
+* **build:** characters in the browser ([30259c2](https://github.com/Artmann/super/commit/30259c2329766db013b4ad8b7f4bc0df39315b92))
+* compare cook copy ages in whole days ([8ed61f5](https://github.com/Artmann/super/commit/8ed61f5cfc53c5c980a7a4f847347eeec89cc219))
+* compare cook copy ages in whole days ([#428](https://github.com/Artmann/super/issues/428)) ([f1c8e5a](https://github.com/Artmann/super/commit/f1c8e5a5c4b4ee29f3b15805298d84ce11e69030))
+* **cook:** a nearest cut-out keeps its filter ([3377081](https://github.com/Artmann/super/commit/337708192692bd3a1951581aa2dd6a2fa6a82a4e))
+* **cook:** measure metreUvs islands in in-game metres ([2777882](https://github.com/Artmann/super/commit/277788244d903897c13b0308c81f4904352d58c7))
+* **examples:** hang the Banners hammock from bar to bar so it doesn't crumple ([4c3615f](https://github.com/Artmann/super/commit/4c3615f4b2a6f5fd91685c6ebf50a56ebea1cf5c))
+* **examples:** keep the Banners banner from tangling when balls hit its edge ([a97b6f9](https://github.com/Artmann/super/commit/a97b6f9a38a79d66a3c16d46643d00f8672a3fc6))
+* **examples:** peg the Banners towel in one layer so balls can't tangle it ([9356a96](https://github.com/Artmann/super/commit/9356a96acabcdabc9bf283b7af4238565e65dc17))
+* **particles:** start on the floor when born under it, slide to a stop, and stay above the floor ([f8045b0](https://github.com/Artmann/super/commit/f8045b08d4ccd72d2178d7a219a04344c95fbd22))
+* **rendering:** a split moved to 0 stays open, and world views hide past its line ([f12c651](https://github.com/Artmann/super/commit/f12c6515ee6a2afdcff854ffc0ef1600c0695e38))
+* **rendering:** keep lighting constants out of constant-only expressions for the web, and review fixes ([9faf350](https://github.com/Artmann/super/commit/9faf350e4874d77da72349bc4773692806ac5638))
+* **rendering:** only a reflection-source capture takes a region, and its docs no longer promise a cost in proportion ([f37f9e1](https://github.com/Artmann/super/commit/f37f9e1d464b20ebba6593c899645bba67e7b3ec))
+* **rendering:** roughness widening keeps a texture's filter ([b503eaf](https://github.com/Artmann/super/commit/b503eaf977c323954fd29007f52899a71f040f19))
+* **rendering:** split screen picking, options, picture size and exposure ([29f6713](https://github.com/Artmann/super/commit/29f6713caf9b6cc0bfd75584632f99393b3d991a))
+* **rendering:** steady occlusion history at half and quarter resolution ([c38a346](https://github.com/Artmann/super/commit/c38a346ceb016ffeb389b92394e6166fa1c5458f))
+* **video:** a --record whose game quits before the first frame fails ([7daa148](https://github.com/Artmann/super/commit/7daa148618d3fddedfbf8952a6285c84cd7d28b7))
+
+
+### Performance Improvements
+
+* **rendering:** a switch for a fixed four-tap shadow filter ([8dc22be](https://github.com/Artmann/super/commit/8dc22be9fa90f875f3dc97b98c126bf8affd77e1))
+* **rendering:** a switch for a fixed four-tap shadow filter ([#426](https://github.com/Artmann/super/issues/426)) ([f82021d](https://github.com/Artmann/super/commit/f82021d871b8f8d360cfd4c4ea3e13f2443ae720))
+* **rendering:** a switch for cheaper ambient occlusion ([5947126](https://github.com/Artmann/super/commit/59471265ab0cdd5cf45da84aacf5b8a0f3a6ea40))
+* **rendering:** a switch for cheaper ambient occlusion ([#427](https://github.com/Artmann/super/issues/427)) ([2c2c3eb](https://github.com/Artmann/super/commit/2c2c3eb31c1d4744a9007417a1566ea8dbf0bca6))
+* **rendering:** build the lighting pass without the parts a frame leaves nothing to do ([cc9b8d8](https://github.com/Artmann/super/commit/cc9b8d84dd785dceed63e2f279aa2c9e01a5a034))
+* **rendering:** build the lighting pass without the parts a frame leaves nothing to do ([#423](https://github.com/Artmann/super/issues/423)) ([bdc032d](https://github.com/Artmann/super/commit/bdc032d213d95c0f82709e5634420cc078baa505))
+* **rendering:** compile height maps, wear and puddles out of surface shaders when switched off ([871e1f9](https://github.com/Artmann/super/commit/871e1f9d49430a428fcafa6bdb2868c2a911e5ad))
+* **rendering:** compile unused lighting parts out of glass and particles ([cb5962e](https://github.com/Artmann/super/commit/cb5962e412f3cb59c0d1a19f163a96812e6944c5))
+* **rendering:** split ao.frag and compile out the bounce and overhead parts ([20e5535](https://github.com/Artmann/super/commit/20e553577b20eb8ee8c27015f529c69a64e14758))
+* **user-data:** add Prepare to ready a type's JSON before its first save ([de98bfa](https://github.com/Artmann/super/commit/de98bfacea15fc652232bb2eb3a9bb78f58db9cd))
+
 ## [4.0.0](https://github.com/Artmann/super/compare/v3.0.0...v4.0.0) (2026-12-09)
 
 

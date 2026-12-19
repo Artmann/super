@@ -29,13 +29,7 @@ internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)
 
     public ShaderId CreateShader(string name)
     {
-        var stage = Path.GetExtension(name) switch
-        {
-            ".vert" => ShaderStages.Vertex,
-            ".frag" => ShaderStages.Fragment,
-            ".comp" => ShaderStages.Compute,
-            _ => throw new ArgumentException($"'{name}' is not a .vert, .frag or .comp shader.", nameof(name)),
-        };
+        var stage = ShaderNames.StageOf(name);
         string folder = Path.Combine(AppContext.BaseDirectory, "shaders", "web");
         var layout = ShaderLayout.FromSpirv(File.ReadAllBytes(Path.Combine(folder, name + ".layout.spv")));
         string code = File.ReadAllText(Path.Combine(folder, name + ".wgsl"));

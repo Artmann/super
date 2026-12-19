@@ -42,7 +42,11 @@ internal sealed unsafe class VulkanValidation : IDisposable
     /// <summary>How many messages the layer has raised, leaving out the one FSR message that isn't ours.</summary>
     public int Errors => _errors;
 
-    /// <summary>Checks that the validation layer, which was asked for, is installed, and throws saying why when it isn't.</summary>
+    /// <summary>
+    /// Checks that the validation layer, which was asked for, is installed, and throws saying why when it isn't. It throws
+    /// <see cref="NotSupportedException"/>, which isn't Vulkan failing to start, so <see cref="GpuBackend.Auto"/> doesn't
+    /// quietly validate Direct3D 12 instead.
+    /// </summary>
     public static bool Require(Vk api)
     {
         if (IsLayerAvailable(api))
@@ -50,7 +54,7 @@ internal sealed unsafe class VulkanValidation : IDisposable
             return true;
         }
 
-        throw new InvalidOperationException(
+        throw new NotSupportedException(
             VulkanLibrary.NoLayersReason is { } reason
                 ? $"{Layer} was requested, but {reason}"
                 : $"{Layer} was requested but is not installed. Install the Vulkan SDK.");

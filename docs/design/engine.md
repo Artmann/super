@@ -113,8 +113,10 @@ The package also holds what a game's build needs, so a game's project file has n
   NuGet adds a wildcard file's folder to its `PackagePath` by itself, so the packaging names only `tools/super-cook/`; naming the folder too would pack every file twice over.
 - `shaders/*.spv`, Rendition's compiled shaders, which the targets copy to the game's `shaders` output folder.
   The `*.layout.spv` files among them keep the binding names the GPU layer reads.
+  The `*.dxil` files beside them are the same shaders for Direct3D 12, which a package packed on Windows carries, and the release fails to pack without them (`SuperRequireD3D12Shaders`).
   The shader includes are in `buildTransitive/Rendition/Shaders`, where `Shaders.targets` looks for them beside itself, as it does in `src`.
 - `runtimes/win-x64/native/amd_fidelityfx_vk.dll`, which .NET finds there through the game's `deps.json`.
+  NuGet doesn't pick that folder for a `win-arm64` publish, and `_SuperLeaveOutX64Files` in `Super.Cook.targets` leaves out the profiler's x86 and amd64 libraries, and FidelityFX when a game in this repository copies it, so the folder holds only ARM64 natives.
 
 `packaging/nuget/smoke` is a small game and its tests that use the package and nothing else from the repository.
 `.github/scripts/test-package.ps1` copies it outside the repository, where no `Directory.Build.props` reaches it, builds it against a `.nupkg` and runs its tests.

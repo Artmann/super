@@ -131,7 +131,7 @@ unsafe
             BaseColor = new Vector4(0.9f, 0.55f, 0.2f, 1f),
             Metallic = 0.9f,
             Roughness = 0.35f,
-            Custom = new CustomSurface { Shader = glow ? renderer.Assets.CreateSurfaceShader(LoadShader("glow_bands.frag")) : null },
+            Custom = new CustomSurface { Shader = glow ? renderer.Assets.CreateSurfaceShader(LoadShader("glow_bands.frag"), "glow_bands.frag") : null },
         };
         glowing.Custom.Parameters[0] = new Vector4(4f, 1.2f, 0.3f, 3f);
         var material = renderer.Assets.CreateMaterial(glowing);

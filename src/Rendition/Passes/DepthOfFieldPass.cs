@@ -26,24 +26,45 @@ internal struct DepthOfFieldConstants
     /// <summary>The largest radius, in the scene's pixels.</summary>
     public float MaxRadiusPixels;
 
-    public float Unused;
+    /// <summary>The middle of the tilt-shift's sharp band, as a share of the picture's height from its top.</summary>
+    public float TiltCenter;
+
+    /// <summary>Half the tilt-shift band's height, as a share of the picture's height.</summary>
+    public float TiltHalfWidth;
+
+    /// <summary>
+    /// How fast the tilt-shift's circle grows beyond the band, in the scene's pixels of radius for each picture height
+    /// away from its edge. 0 when there's no tilt-shift, and the circle goes by depth.
+    /// </summary>
+    public float TiltPixels;
+
+    public float Unused0;
+
+    public float Unused1;
 
     public static unsafe uint Size => (uint)sizeof(DepthOfFieldConstants);
 
     /// <summary>
-    /// The constants for a frame whose scene is <paramref name="sceneWidth"/> pixels wide, or null when no
-    /// depth of field is drawn: the switch is off, the aperture is 0, or the lens settings are ones a
-    /// view would refuse, which Rendition used alone takes as no depth of field rather than throwing.
+    /// The constants for a frame whose scene is <paramref name="sceneWidth"/> by <paramref name="sceneHeight"/>
+    /// pixels, or null when no depth of field is drawn: the switch is off, neither the aperture nor a tilt-shift is
+    /// open, or the lens settings are ones a view would refuse, which Rendition used alone takes as no depth of field
+    /// rather than throwing. A tilt-shift takes the place of the focus.
     /// </summary>
-    public static DepthOfFieldConstants? For(in PostSettings post, RenderEffects off, int sceneWidth)
+    public static DepthOfFieldConstants? For(in PostSettings post, RenderEffects off, int sceneWidth, int sceneHeight)
     {
-        if (off.HasFlag(RenderEffects.DepthOfField) || post.Lens.Aperture == 0f || sceneWidth <= 0)
+        if (off.HasFlag(RenderEffects.DepthOfField) || sceneWidth <= 0 || sceneHeight <= 0)
         {
             return null;
         }
 
+        var tilt = post.Lens.TiltShift;
+        if (tilt.IsOn)
+        {
+            return tilt.IsValid ? Tilted(tilt, sceneHeight) : null;
+        }
+
         float focalLength = ThinLens.FocalLength(post.Lens.FocalLength);
-        if (!ThinLens.IsValid(post.Lens.FocusDistance, post.Lens.Aperture, focalLength))
+        if (post.Lens.Aperture == 0f || !ThinLens.IsValid(post.Lens.FocusDistance, post.Lens.Aperture, focalLength))
         {
             return null;
         }
@@ -53,6 +74,20 @@ internal struct DepthOfFieldConstants
         {
             FocusDistance = post.Lens.FocusDistance,
             PixelsAtInfinity = ThinLens.InPixels(circle, sceneWidth),
+            MaxRadiusPixels = MaxRadius,
+        };
+    }
+
+    // The blur reaches tilt.Blur of the height at the top and bottom of a band in the middle, so it grows by that over
+    // half the height less half the band.
+    private static DepthOfFieldConstants Tilted(in TiltShiftSettings tilt, int sceneHeight)
+    {
+        float halfWidth = SettingsMix.Or(tilt.Width, TiltShiftSettings.DefaultWidth) / 2f;
+        return new DepthOfFieldConstants
+        {
+            TiltCenter = 0.5f - tilt.Center,
+            TiltHalfWidth = halfWidth,
+            TiltPixels = tilt.Blur * sceneHeight / (0.5f - halfWidth),
             MaxRadiusPixels = MaxRadius,
         };
     }

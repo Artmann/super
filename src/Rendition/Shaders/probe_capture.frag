@@ -25,6 +25,10 @@ layout(location = 2) in vec3 inPosition;
 
 layout(location = 0) out vec4 outColor;
 
+// False in the pipeline for materials without holes, which then never discard, so the GPU can skip a hidden pixel
+// before shading it, as surface_cuts.glsl does for the scene. Such a material's cutoff is 0, which no opacity is under.
+layout(constant_id = 0) const bool CUT_OUTS = true;
+
 // Must match probe_capture.vert.
 #include "constants.glsl"
 layout(CONSTANTS) uniform Draw {
@@ -39,7 +43,8 @@ layout(CONSTANTS) uniform Draw {
 } draw;
 
 #ifndef SUPER_WEB
-layout(set = 1, binding = 0) uniform sampler2D textures[];
+#include "texture_table.glsl"
+TEXTURE_TABLE_DECLARED(1)
 #endif
 #include "material_textures.glsl"
 layout(std430, set = 1, binding = 1) readonly buffer Materials {
@@ -77,7 +82,7 @@ void main() {
     Material material = materials[draw.material];
     vec4 base = texture(MATERIAL_TEXTURE(material, baseColorTexture), inUv);
     float opacity = base.a * material.baseColor.a * texture(MATERIAL_TEXTURE(material, surfaceTexture), inUv).a;
-    if (opacity < material.alphaCutoff) {
+    if (CUT_OUTS && opacity < material.alphaCutoff) {
         discard;
     }
 

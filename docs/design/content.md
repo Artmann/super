@@ -40,11 +40,12 @@ So the same sources always make the same objects, and objects are named by the S
 ### The cache key
 
 The cache key is the SHA-256 of the cooker id, the cooker's version, the target, the settings as canonical JSON (keys sorted, so their order in the file doesn't matter) and the hash of the source.
+The version is `ICooker.VersionFor(settings)`, so a cooker can fold in the version of code that only some settings use.
 Other files the cooker read, such as a model's textures, aren't part of the key.
 The cache record lists them with their hashes, and a record only counts while every one still matches, so editing a texture cooks its model again.
 A cooker that changes its output bumps its version, which misses every old entry.
 
-The model and material cookers' versions, and the mask and texture step keys, come from the code of the cook libraries, so a change to their code misses too.
+The material cooker's version, the model cooker's for a model with a graph, and the texture step keys come from the code of the cook libraries, so a change to their code misses too.
 `CodeId` names that code: a hash of the assembly file without its module version id, timestamp and debug directory.
 The compiler's own build id isn't used, because it changes when the code doesn't.
 `CodeId` covers the PDB's checksum, and the PDB lists the build id of every assembly the code was compiled against, so a change anywhere in the renderer gives every cook library a new id.
@@ -114,6 +115,8 @@ The order changes only which source starts when: the results still merge in sour
 
 `ModelCooker` cooks a model, or each of its parts, in steps of their own, which share a `ModelCook` (the input, the output, the part's message prefix, the settings, the textures and the graph runs).
 `ModelReader` reads the file with Assimp: the rig or the flattened scene, the embedded images, the materials (`ImportedMaterials`, each one by `MaterialImporter`, with `MaterialExtras` for its shader, toon, occlusion, wear and dirt), the meshes laid end to end (`ModelMeshes`) and the clips, and turns and scales the vertices.
+It loads Assimp 6 on every platform.
+Silk.NET would load Assimp 6 on Windows but Assimp 5 on a Mac and on Linux, and the two read some glTF animations differently, so the same clip cooked to other frames on a Mac.
 Then `LightmapUvs` settles the second UV set, `ModelMasks` bakes the masks, and `ModelCooker` checks the materials, compresses the textures and writes the model.
 
 Inside one model the slow steps also overlap.
@@ -152,7 +155,7 @@ Without a cache folder, as with `--no-cache`, both do nothing.
 The key must name everything the result depends on, its code's version included.
 These steps use it:
 
-- `MaterialGraphs.RunPacked` keys a graph run by `MaterialGraphs.Version`, the size, the graph's name from the root, and the SHA-256 of the graph or variant and of the graph a variant points to.
+- `MaterialGraphs.RunPacked` keys a graph run by the code it can reach, the size, the graph's name from the root, and the SHA-256 of the graph or variant and of the graph a variant points to.
   Images aren't in the key, since which ones a graph reads is only known by running it.
   `CookImages` records each image's path and hash, the entry lists them, and a hit reads each image again through `CookInput.Read`, which also tracks it for the record, and misses if a hash differs.
   That's sound because the graph compiler lets a graph read nothing else.
@@ -162,8 +165,14 @@ These steps use it:
   The header also holds what `MaterialChecks` found in the run, the dark and bright shares and the two flags, since the checks read the run's float images, which the entry doesn't keep.
   With them `RunSourceShared`, the material cooker's way in, recalls the entry as `RunPacked` does.
   So a material whose record misses while its run's key holds (cooked for another target or with other settings, or trimmed from the cache) is written again with its warnings and without running its graph.
-  A change to the material libraries still runs every graph, since `MaterialGraphs.Version` holds their builds.
-  The same key also shares runs inside the process, with or without a cache folder (see [Shared work in a cook](#shared-work-in-a-cook)).
+- `ReachedCode` finds the code in that key, so a change to the material libraries runs only the graphs it could matter to.
+  It starts at the compiled graph and at the methods that run, pack and keep it, follows every instruction through `Super.Materials`, `Super.Random` and `Super.Cook.Materials`, and hashes the methods, types, fields and constants it finds.
+  It takes every virtual method of every type it reaches rather than working out which is called, so it may run a graph for nothing but never keeps a stale one.
+  Members are numbered in the order they're found, since the compiler's own names and tokens shift when an unrelated method is added.
+  It can't see reflection, so `MaterialGraphs.StartsOf` lists what's found that way: the graph's constructor and the properties a variant sets.
+  Code outside the three libraries counts only by its name and its assembly's version.
+  The graph has to be compiled first, which takes longer than the walk, so the id is a step of its own, `graph-code`, keyed by `MaterialGraphs.Version` and the graph's SHA-256.
+- The graph run's key also shares runs inside the process, with or without a cache folder (see [Shared work in a cook](#shared-work-in-a-cook)).
 - The model cooker keys an unwrap for [lightmap UVs](lightmaps.md#lightmap-uvs) by the SHA-256 of one material's positions, normals and indices, with `LightmapUnwrap.Version`, the hash of `LightmapUvs.cs` and the largest page it may try.
 - The model cooker keys a mask bake by the SHA-256 of the model's positions and second UVs and of the material's triangles, which part each is in, and the other triangles it traces against, with the hash of the mask baker's source and the mask size.
 - Neither of those two keys holds the `Super.Cook.Models` build, since `CodeId` changes with any edit to the model cooker and would bake every mask again for a change that couldn't alter one.
@@ -317,8 +326,9 @@ Otherwise a game that asks for Super in Release while it builds in Debug would b
 `_SuperTransitiveEngineConfiguration` does the same for the references the SDK adds through the engine's own, such as `Super.Random` through Super.
 `Super.Build.Tests` checks that graph.
 
-The cooker's `Version` is folded from the module version ids of `Super.Materials`, `Super.Random` and `Super.Cook.Materials`, so rebuilding any of them with a change cooks every graph again.
-The model cooker's list and `MemoryContent` both include it.
+The cooker's `Version` is folded from the `CodeId` of `Super.Materials`, `Super.Random` and `Super.Cook.Materials`, so rebuilding any of them with a change cooks every material again.
+That usually takes its run from [the step cache](#the-step-cache) and only writes the files again.
+`ModelCookers.All` and `MemoryContent` both include this cooker.
 
 ### Graphs on models
 
@@ -327,7 +337,7 @@ The model cooker runs each distinct path and size once per cook of the model, pa
 
 A graph material's UVs are divided by the graph's `Width` as the vertices are read, before the turn and `targetLength`.
 Assimp's `FlipUVs` has already made v `1 - v` of the file's bottom-up v, so the cook turns v back, divides and turns it again, `1 - (1 - v) / w`: v keeps its direction and a tile's edge stays at the file's UV origin.
-The model cooker's `Version` folds in `MaterialGraphs.Version`, so a change to `Super.Materials` cooks every model again, not only those with graphs, which is simpler and correct.
+The model cooker's `VersionFor` folds `MaterialGraphs.Version` in only when the settings name a `graph` or `detailGraph`, so a change to `Super.Materials` leaves the other models cached.
 
 ### Meshes and joints
 
@@ -359,7 +369,7 @@ The names are the first thing after the header in the `.rmodel`, before the rig,
 
 Assimp's `CalculateTangentSpace` can give a triangle with no area a tangent that isn't a number, and the vertices it shares with triangles that do have area keep it.
 Once it reaches the G-buffer, the lit pixel isn't a number either, and the occlusion's history spreads it into a black blob that grows frame after frame.
-What Assimp gives such a triangle also differs between platforms (not a number on a Mac, a direction on Windows), so the same model would cook to other bytes and its bake would go stale.
+What Assimp gives such a triangle also differed between platforms (not a number on a Mac, which loaded Assimp 5 then, a direction on Windows), so the same model would cook to other bytes and its bake would go stale.
 
 So `ModelReader` runs Assimp's `FindDegenerates` with `PP_FD_REMOVE` before the tangents, which takes those triangles out.
 `ModelMeshes.ReadVertex` still checks every vertex's normal and tangent, for anything else that leaves a vertex without a frame.
@@ -382,7 +392,7 @@ A skeleton made in code has none.
 
 ### Versions
 
-The `.rmodel` format has its own version (`Version` in `ModelFile`), and the model cooker's `Version` folds in the material graphs' version.
+The `.rmodel` format has its own version (`Version` in `ModelFile`), and the model cooker has one for the cooked bytes.
 Bump the first when the file's layout changes and the second when the cooked bytes change, and say why in the comment beside it.
 An old file fails with "…is not a current model file. Cook it again." when it is read.
 
@@ -413,6 +423,10 @@ Rendition can't resolve names, so `ItemReads.PrepareModel` reads the shaders and
 `ItemUploads.UploadModel` makes them and hands them to `Renderer.Assets.CreateModel` through its `finish` callback, which can change each material before it is made.
 The shaders are kept for the renderer's life, one per name.
 The textures are made for each model, since `DestroyModel` frees every texture its materials name.
+`CreateModel` makes only the materials some part draws with, and a texture only once a made material names it, because `DestroyModel` walks the parts and would never free the rest.
+A cooked mesh can carry such a spare, like the default material Assimp adds.
+`finish` still gets each made material's index in the model.
+`UploadModel` makes its shader textures the same way, on first use.
 
 ### The build
 

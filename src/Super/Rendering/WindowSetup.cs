@@ -30,6 +30,21 @@ internal sealed record WindowSetup(string Title, int Width, int Height)
     /// <summary>How the GPU weighs the game's work against other programs'. See <see cref="GameOptions.GpuPriority"/>.</summary>
     public Rendition.GpuPriority GpuPriority { get; init; }
 
+    /// <summary>The backend <c>--gpu</c> asked for, which wins over the graphics profile's, or null when it wasn't given.</summary>
+    public Rendition.GpuBackend? Gpu { get; init; }
+
+    /// <summary>
+    /// The backends the renderer will try, in order, from <see cref="Rendition.GpuBackends.Order"/>. GLFW is started on
+    /// Vulkan's loader only when Vulkan is first, and only refuses to start without Vulkan when there's nothing after it.
+    /// </summary>
+    public IReadOnlyList<Rendition.GpuBackend> Backends { get; init; } = [Rendition.GpuBackend.Vulkan];
+
+    /// <summary>
+    /// The player's user data folder, where <c>auto</c> keeps its <see cref="Rendition.BackendRecord"/>, or null for a
+    /// run nobody plays, such as a screenshot, which neither reads nor writes it.
+    /// </summary>
+    public string? BackendRecordFolder { get; init; }
+
     /// <summary>Where the renderer keeps the pipelines it builds between runs, or null to keep none.</summary>
     public string? PipelineCacheFile { get; init; }
 }

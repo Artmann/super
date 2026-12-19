@@ -41,7 +41,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         _buffers = new FrameBuffers(device, framesInFlight, MaxQuads * sizeof(OverlayQuad), BufferUsage.Vertex);
         _atlasSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
         _atlasGroup = new ImageGroup(_gpu, _atlasSampler);
-        if (resources.Bindless is null)
+        if (resources.Table is null)
         {
             _imageSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear, Mipmapped: true));
             _nearestImageSampler = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
@@ -96,7 +96,7 @@ internal sealed unsafe class OverlayPass : IDisposable
 
         var fitting = quads[..Math.Min(quads.Length, MaxQuads)];
         _buffers.Write<OverlayQuad>(frameIndex, fitting);
-        if (_resources.Bindless is null)
+        if (_resources.Table is null)
         {
             OverlayRun.Split(fitting, _runs);
         }
@@ -112,7 +112,7 @@ internal sealed unsafe class OverlayPass : IDisposable
         commands.SetPipeline(_pipeline);
         commands.SetConstants(new ReadOnlySpan<byte>(&screen, sizeof(Vector2)));
         commands.SetVertexBuffer(0, _buffers[frameIndex], 0);
-        if (_resources.Bindless is not null)
+        if (_resources.Table is not null)
         {
             commands.SetBindGroups([_atlasGroup.Id, _resources.Group.Group]);
             commands.Draw(6, quadCount, 0, 0);

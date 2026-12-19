@@ -1,7 +1,7 @@
 # Rendering
 
 This page covers how your game looks: lights, shadows, the sky, materials, effects and the settings a player can change.
-Super draws with [Rendition](../src/Rendition/README.md), a Vulkan renderer.
+Super draws with [Rendition](../src/Rendition/README.md), a renderer that draws with Vulkan or, on Windows, [Direct3D 12](#choosing-the-gpu-backend).
 You don't call it directly.
 You describe the world with entities, or with `Draw` on a `View`, and Super hands that to Rendition each frame.
 
@@ -28,7 +28,7 @@ And these when a scene asks for them:
 - [Baked lighting](#baked-lighting) for the finest light in fixed places.
 - A [physical sky](#the-sky) worked out from the sun, with [clouds](#clouds) and a [night sky](#night).
 - [Fog](#fog), with [volumetric fog](#volumetric-fog) that shows shafts of sunlight and halos round lamps.
-- [Auto exposure](#auto-exposure) that adapts like a camera, and [depth of field](#focus).
+- [Auto exposure](#auto-exposure) that adapts like a camera, [depth of field](#focus) and a [tilt-shift](#tilt-shift).
 - [Decals](#decals) for grime, rust and footprints.
 - [Puddles](#puddles), [water](#water) and [planar reflections](#planar-reflections) in flat floors.
 - [Wind](#wind) that sways plants, and [grass](#grass) that grows over the ground.
@@ -82,10 +82,11 @@ A value out of range is refused with an exception.
 | `Screen.Vsync` | Off by default, so frames come as fast as the machine draws them and fast movement may tear. On, each frame waits for the display. `--vsync` turns it on too |
 | `Screen.MaxFramesPerSecond` | The most frames drawn a second. 0, the default, is no limit. A limit saves power |
 | `Screen.UnfocusedMaxFramesPerSecond` | The frame limit while the player is in another window. -1, the default, keeps to `MaxFramesPerSecond`. 0 draws nothing until the window has focus again, and pauses streaming and bakes. The game still ticks; read [`input.Window.HasFocus`](input.md#pausing-in-the-background) to pause it |
-| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller and stretched, which is faster and softer. The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
-| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, or `Upscaler.Fsr`. See [upscaling](#upscaling). `--upscaler` sets it too |
+| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller, which is faster, and TAA rebuilds the picture at the window's size from recent frames, so it stays close to full sharpness (see [upscaling](#upscaling)). The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
+| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, `Upscaler.Fsr` or `Upscaler.Stretch`. See [upscaling](#upscaling). `--upscaler` sets it too |
 | `Screen.AntiAliasing` | Off, edges show their pixels and moving things stay sharp. Changing it waits for the GPU once, so do it from a menu, not every frame |
 | `Screen.UploadBudget` | Milliseconds a frame for sending models and textures to the GPU as they [stream in](states.md#loading-screens), from 0.25 to 33. 2 is the default. More loads faster but makes those frames slower |
+| `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
 | `Shadowing.SunShadows` | No sun shadows, often the biggest saving. Ambient occlusion still darkens nooks |
 | `Shadowing.ShadowResolution` | How many texels across each sun shadow map is: 1024, 2048 (the default) or 4096. Each step up sharpens shadows for 4× the memory |
 | `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
@@ -128,10 +129,12 @@ A value out of range is refused with an exception.
 | `Surfaces.Wind` | Nothing sways in the [wind](#wind) |
 | `Surfaces.Grass` | No [grass](#grass): the ground shows bare |
 | `Surfaces.Cloth` | No [cloth](physics.md#cloth) moves: every sheet hangs still in its rest pose, and its simulation costs nothing |
-| `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them |
+| `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them. [Simulated](views.md#simulated-particles) ones stop and let go of their GPU memory, and start again warmed up when it's turned back on |
+| `Surfaces.ParticleCollision` | [Simulated particles](views.md#running-into-the-scene) that `Collide` fly on through the scene instead of running into it |
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
-| `Picture.DepthOfField` | Everything is in [focus](#focus) |
+| `Picture.DepthOfField` | Everything is in [focus](#focus), with no [tilt-shift](#tilt-shift) either |
+| `Picture.MotionBlur` | No [motion blur](#motion-blur): every frame is sharp, which some players prefer |
 | `Picture.ColorGrading` | Contrast, saturation, lift, gain, temperature, tint, hue shift, channel mixer, tones and split toning are neutral. Exposure, bloom, tone mapping and the colour table stay |
 | `Picture.ColorLut` | No [colour table](#a-colour-table). It costs nothing either way |
 | `Picture.Vignette` | The corners are as bright as the middle |
@@ -210,7 +213,7 @@ The others change:
 
 | Quality | What changes from `High` |
 |---|---|
-| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, paint, decals, volumetric fog, volumetric clouds and height maps |
+| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
 | `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
@@ -220,8 +223,9 @@ The others change:
 ![The Courtyard's barrel, window and puddle at High, Medium and Low, with the GPU time of each](media/graphics-quality.webp)
 
 Presets keep vsync off and no frame limit, since those are the player's choice rather than a quality.
+For the same reason, `graphics.Apply` leaves `Screen.Backend` as it is, so a menu that applies a preset keeps the player's backend.
 `graphics.Apply(profile)` switches a running game to another set of settings.
-It copies every setting but `DebugView`, and the next frame follows.
+It copies every setting but `DebugView` and `Screen.Backend`, and the next frame follows.
 An options menu can do this:
 
 ```csharp
@@ -237,7 +241,7 @@ internal sealed class Options(Graphics graphics, Gpu gpu, UserData userData)
 }
 ```
 
-`Gpu` is a service that says which GPU the game draws with: its `Name`, `Kind` (`Discrete`, `Integrated`, `Virtual` or `Unknown`), `MemoryBytes` and `CanTrace`.
+`Gpu` is a service that says which GPU the game draws with: its `Name`, `Kind` (`Discrete`, `Integrated`, `Virtual` or `Unknown`), `MemoryBytes`, `CanTrace` and `Backend`, the [backend](#choosing-the-gpu-backend) drawing, `Vulkan`, `Direct3D12` or, in the browser, `WebGpu`.
 It's filled in once the window has made its device, so read it from the first `Update`, not in `Load`.
 It stays `Unknown` in tests without a window.
 `gpu.RecommendedQuality`, or `Graphics.Recommend(gpu.Info)`, guesses a quality to start a player on.
@@ -269,7 +273,81 @@ This is `Low` with reflections back on and three cascades:
 An unknown name, a setting outside its group (such as `{ "Bloom": false }`), or a value a setting refuses stops the load with an `InvalidDataException` naming the file.
 
 `--graphics` picks a preset or profile from the [command line](command-line.md): `low`, `medium`, `high`, `ultra`, `fastest`, `auto` for the recommended quality, or a path ending in `.json`.
-It keeps the game's own `Vsync`, `MaxFramesPerSecond` and `UnfocusedMaxFramesPerSecond`, unless a profile file names them in `"Screen"`.
+It keeps the game's own `Vsync`, `MaxFramesPerSecond`, `UnfocusedMaxFramesPerSecond` and `Backend`, unless a profile file names them in `"Screen"`.
+
+### Choosing the GPU backend
+
+On the desktop the renderer draws with Vulkan or, on Windows, Direct3D 12.
+`Graphics.Screen.Backend` picks which, and is a player's choice that a graphics settings screen can offer:
+
+- `GpuBackend.Auto`, the default, starts on Vulkan, and on Windows falls back to Direct3D 12 when Vulkan can't start.
+- `GpuBackend.Vulkan` uses only Vulkan.
+- `GpuBackend.Direct3D12` uses only Direct3D 12.
+
+A profile writes it as `"auto"`, `"vulkan"` or `"d3d12"`, such as `"Screen": { "Backend": "d3d12" }`.
+Any other value stops the load with an `InvalidDataException` naming the file and the three choices.
+It's read when the window opens, so a change takes effect at the next start.
+
+`--gpu auto`, `--gpu vulkan` or `--gpu d3d12` picks it from the [command line](command-line.md), and wins over the setting.
+Asking for Direct3D 12 anywhere but Windows stops the game with `Direct3D 12 needs Windows; pick --gpu vulkan or auto on this machine.`
+In the browser the game always draws with WebGPU, whatever the setting says.
+
+`auto` falls back when Vulkan's library is missing, or Vulkan can't make an instance, a device, its stores, the window's surface or the window's swapchain, or the GPU lacks what the renderer needs.
+`--validate` without the Vulkan SDK's validation layer stops the game rather than falling back, so the run doesn't quietly validate Direct3D 12 instead.
+Under `auto`, Direct3D 12 refuses to start when the game's shaders folder lacks a `.dxil` it needs, which happens when the game was built without the Vulkan SDK's `dxc`, and the run stays on Vulkan.
+It writes one line to the error output saying why, such as `Vulkan couldn't start (No GPU supports Vulkan 1.3 with presentation), so this run draws with Direct3D 12.`
+When every backend fails, the game stops with an error that gives each one's reason.
+A backend picked by name has no fallback, so its own error stops the game.
+The window needs no Vulkan to open, so it stays the same window whichever backend draws into it.
+
+On Windows, `auto` also remembers when Vulkan crashes.
+Before a played game starts on Vulkan, it writes a mark naming the GPU and its driver version to `gpu-backend.json` in the player's [user data](user-data.md#gpu-backend-record) folder, and takes it away once the game has shown frames for 5 seconds, or when the player closes the game sooner.
+When the GPU stops responding on Vulkan, the game writes that down and exits at once with `The GPU stopped responding on Vulkan. The next start will use Direct3D 12.`
+A mark left behind by a crash counts the same way.
+The next `auto` start on the same GPU and driver then starts on Direct3D 12, with Vulkan as its fallback, and says why, such as `Vulkan failed on this GPU last time (its device was lost), so this run draws with Direct3D 12.`
+A new driver version tries Vulkan again.
+That Direct3D 12 start writes its own mark, and puts the record of Vulkan failing back once the game has shown frames for 5 seconds, so later starts stay on Direct3D 12.
+When Direct3D 12 crashes too before then, its mark is left behind, and the next start tries Vulkan again, saying `Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.`
+A game that crashes on both backends so goes back and forth between them rather than staying on one that doesn't work.
+When the GPU stops responding on Direct3D 12, the game exits at once with `The GPU stopped responding on Direct3D 12.`
+Direct3D 12 needs each shader's DXIL from the build, so it can't run a surface shader a game makes while it plays, such as a material graph's.
+When `auto` started such a game on Direct3D 12, making that shader throws `NotSupportedException` with `Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs, so the next start draws with Vulkan.`, and the record then keeps that game on Vulkan from the next start on, whichever driver it has.
+On a backend picked by name, the message says to draw the game with `--gpu vulkan` instead.
+`--gpu vulkan`, `--gpu d3d12` and a backend picked in the settings ignore the record, and screenshots, recordings, profiles, bakes and tests never read or write it.
+
+The two backends draw the same picture, but some of the renderer's features run on Vulkan only:
+
+| Feature | Vulkan | Direct3D 12 |
+|---|---|---|
+| [Ray tracing](#ray-tracing) | Yes, on a GPU that can trace | No: probes and shadows fall back as on a GPU that can't trace |
+| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges and upscales instead |
+| [Baking](#making-a-bake) | Yes | No |
+| Multiview | Yes | No |
+| Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
+
+The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
+
+Direct3D 12 spends more CPU time on the same frame, about 2.5 to 3.5 ms for Shapes and Forest against Vulkan's 0.7 to 1.6 ms, mostly because it captures cubes one face at a time.
+
+Not yet:
+
+- Ray tracing on Direct3D 12 (DXR).
+- FSR on Direct3D 12.
+- Baking on Direct3D 12.
+- Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
+- Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
+- A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
+  Under `auto`, such a game stays on Vulkan once it has made one.
+- Switching backend without restarting the game.
+- Multiview on Direct3D 12, so cube captures draw two faces a pass as on Vulkan.
+- FSR on Windows on ARM, as AMD's library is built for x64 alone.
+- A list of known bad drivers that `auto` sends straight to Direct3D 12.
+- Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines.
+- Exclusive fullscreen on Direct3D 12, which draws fullscreen in a borderless window.
+- Remembering a crash anywhere but Windows, where `auto` has no other backend to fall back to.
+- Telling Vulkan's crashes apart from the game's own: a game that crashes in its first 5 seconds on Vulkan, for any reason, starts on Direct3D 12 next time.
+- The renderer's own GPU memory in the stats panel on Direct3D 12, which shows 0 of 0 MB.
+- A run on a real Snapdragon laptop; Windows on ARM is checked in CI on WARP only.
 
 ### The debug view from a game
 
@@ -282,22 +360,34 @@ On a GPU that can't, a game's `Graphics.DebugView = DebugView.Trace` is ignored 
 
 ### Upscaling
 
-A render scale below 1 stretches the scene to the window, which softens it.
-With `Upscaler.Fsr`, AMD FSR 3.1 rebuilds the full picture instead.
-It gathers detail from recent frames as well as this one, so a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
-It takes the place of TAA, so it also smooths edges at a render scale of 1.
+A render scale below 1 draws the scene smaller than the window, which is faster.
+The upscaler rebuilds the full picture from it.
+The camera shifts by a fraction of a pixel every frame, so recent frames together hold more detail than any one of them, and a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
+The interface is drawn afterwards at the window's own size, so text and icons stay pixel-perfect.
+
+There are three upscalers:
+
+- `Upscaler.Taa`, the default, is the engine's own anti-aliasing. Below a render scale of 1 it blends the frames at the window's size, the way Unreal's TAAU does. It runs everywhere, in the browser too.
+- `Upscaler.Fsr` hands the job to AMD FSR 3.1. It's a little sharper on thin moving things such as grass, and costs a little more.
+- `Upscaler.Stretch` blends the frames at the scene's own size and then stretches the picture to the window. It's a little cheaper and softer, and is what a render scale below 1 did before TAA upscaled.
 
 ```csharp
-Graphics = new Graphics { Screen = { Upscaler = Upscaler.Fsr, RenderScale = 0.67f } },
+Graphics = new Graphics { Screen = { RenderScale = 0.67f } },
 ```
 
-`--upscaler fsr` or `--upscaler taa` picks it from the command line.
+`--render-scale 0.67` with `--upscaler taa`, `--upscaler fsr` or `--upscaler stretch` picks them from the command line.
+At a render scale of 1 or more, TAA and stretch are the same.
+With `AntiAliasing` off, no upscaler runs and the scene is stretched.
+
+![The Courtyard's brick wall at full size, and at render scale 0.67 with TAA and with stretch](media/upscaling.webp)
+
 FSR is used only while `AntiAliasing` is on and the render scale is 1 or less.
 It needs `amd_fidelityfx_vk.dll` next to the game, which the build copies there.
 Without it the renderer says so once and uses TAA.
+That library is built for x64 Windows alone, so a Mac and a game published for Windows on ARM (`-r win-arm64`) use TAA.
 
-At a render scale of 1, FSR costs more than TAA and looks about the same, so TAA stays the default.
-Below 1, FSR is the better choice:
+At a render scale of 1, FSR costs more than TAA and looks about the same.
+At 0.67 the two come out close on a still picture, so TAA stays the default and FSR is there for games that want it:
 
 ![Grass and a window in the Courtyard with TAA, FSR at render scale 1 and FSR at 0.67](media/fsr.webp)
 
@@ -1037,7 +1127,7 @@ A value left at zero leaves that part unchanged.
 | `Temperature` | White balance, from -1 to 1. Above 0 warms the picture, below 0 cools it. 0.1 is a gentle afternoon warmth |
 | `Tint` | White balance the other way, from -1 to 1. Above 0 leans magenta, below 0 green |
 | `Grade` | The finer colour grade, a `ColorGrade` (next table) |
-| `Lens` | The camera lens for depth of field: `FocusDistance`, `Aperture` and `FocalLength`. See [focus](#focus) |
+| `Lens` | The camera lens and shutter: `FocusDistance`, `Aperture`, `FocalLength`, `TiltShift` and `MotionBlur`. See [focus](#focus), [tilt-shift](#tilt-shift) and [motion blur](#motion-blur) |
 | `AutoExposure`, `AdaptationSpeed`, `Metering` | Let the camera set its own brightness. See [auto exposure](#auto-exposure) |
 | `Screen` | Screen effects that belong to the level, such as a paper texture. See [screen effects](#screen-effects) |
 
@@ -1404,7 +1494,7 @@ world.Spawn(new Finish(new PostSettings
 
 A smaller f-number, a longer lens or a nearer focus blurs more.
 f/8 blurs gently; a portrait look wants f/1.4 to f/2.8 and a longer lens.
-Cutscenes can change the focus each shot to pull attention.
+A cutscene's shots can [focus on someone and pull the focus](cutscenes.md#focus) to someone else.
 `Lens.FocalLength` only sizes the blur: the field of view still comes from the camera, so set them to match if it matters.
 
 A sharp thing never smears into a blurred background, and a blurred thing in front spreads past its own edge, as a branch close to the lens does.
@@ -1413,6 +1503,81 @@ A view refuses a negative `FocusDistance`, `Aperture` or `FocalLength`, and a fo
 [`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off.
 
 ![The Courtyard's window, barrel, puddle and near grass with everything sharp on the left, and through an 85 mm lens at f/2.8 focused on the window 11 m away on the right, where the window and the wall stay sharp and the grass and mud in front blur strongly](media/depth-of-field.webp)
+
+### Tilt-shift
+
+A tilt-shift lens keeps a band across the picture sharp and blurs above and below it.
+Seen from above, a town then looks like a model on a table.
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        TiltShift = new TiltShiftSettings
+        {
+            Blur = 0.012f,     // the blur at the top and bottom, as a share of the picture's height; 0 is off
+            Center = -0.05f,   // where the band is, from -0.5 at the bottom to 0.5 at the top
+            Width = 0.18f,     // the band's height as a share of the picture's; 0 means 0.2
+        },
+    },
+}));
+```
+
+The blur goes by height on the screen, not by depth, so it needs no focus distance.
+It grows evenly from the band's edges, and what is below the band blurs as if it were in front of the focus, so it spreads over what's above it.
+While it's on, it replaces the lens's focus and aperture.
+A view refuses a negative blur, a centre outside -0.5 to 0.5 and a width outside 0 to under 1, with a message that names the value.
+[`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off too.
+In the [Hamlet example](../examples/Hamlet) `T` turns it on.
+
+![Hamlet at noon, sharp all over on the left, and with a tilt-shift on the right, where the middle of the village stays sharp and the near houses and the far hills blur, so it looks like a model](media/tilt-shift-hamlet.webp)
+
+Not yet:
+
+- Manual near and far ranges, as Unity's and Unreal's manual modes have: the blur always comes from the lens.
+- A blur wider than 16 pixels: at 4K a strong blur stops growing at the top and bottom of the picture.
+- A tilted band: the band is always level across the picture.
+
+### Motion blur
+
+What moves fast on screen streaks along its motion, as a film camera's open shutter blurs it.
+It's on by default, with the shutter open for half of each frame, as film is shot.
+Turning the camera streaks the whole picture, and a thing running past streaks over the still background beside it, while a still thing in front stays sharp.
+
+![A thrown tennis ball in the Banners example, sharp without motion blur and streaked along its flight with it, while the post and hammock behind stay sharp](media/motion-blur-ball.webp)
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        MotionBlur = new MotionBlurSettings
+        {
+            ShutterAngle = 90f,   // degrees, from 0 to 360; 0, the default, means 180
+            ObjectsOnly = true,   // only what moves by itself streaks, not the camera's turn
+        },
+    },
+}));
+```
+
+A wider shutter streaks further: 360 smears a thing over all the distance it moves in a frame, 90 over a quarter for a crisper, more nervous look.
+`ObjectsOnly` keeps the picture sharp while the camera turns, which some players find less tiring.
+`MotionBlur.Off` turns it off for one view, such as a menu.
+A cutscene's shots can [open their own shutter](cutscenes.md#motion-blur).
+
+A streak is at most 4% of the picture's width each way, so a very fast thing doesn't smear across the whole screen.
+The frame after a camera cut has no streaks, since the camera didn't move from the last shot, and a blend between two cameras keeps them.
+Glass and particles take the streaks of what's behind them.
+A view refuses a shutter angle outside 0 to 360.
+[`Graphics.Picture.MotionBlur`](#graphics-settings) turns it off, and the Fastest and Low presets leave it off.
+In the [Fox example](../examples/Fox), the `run` [script](command-line.md) runs the fox in circles; record it with `--record`, since a still `--screenshot` has no previous frame to streak from.
+
+Not yet:
+
+- Turning it off for one model, as Unreal's per-object setting does: every model with [motion vectors](#motion-vectors) streaks.
+- Streaks on glass and particles of their own.
+- A shutter that changes with the exposure: the angle stays as set, however bright the scene.
 
 ## The sky
 
@@ -2006,6 +2171,7 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 Anti-aliasing blends each pixel with where its surface was last frame.
 To do that, every model draw records how far it moved on screen: its own movement, its animation, the sway of grass, as well as the camera's.
 So a swinging lantern or a running character keeps its edge instead of leaving a faint trail.
+[Motion blur](#motion-blur) streaks things along the same motion.
 There's nothing to turn on.
 
 Super finds where a model stood last frame by its [key](views.md#keys).
@@ -2061,7 +2227,7 @@ These settings apply to the whole model:
 | `filter` | `"linear"`, the default, or `"nearest"`, which keeps the textures' original pixels in one mip, uncompressed, and samples them without smoothing, for pixel art on the desktop. Textures a material graph makes stay linear |
 | `materials` | Rules for materials, below |
 | `parts` | Named pieces of one file, each cooked as its own model, below |
-| `animations`, `events` | See [animation](animation.md) |
+| `animations`, `events`, `humanoid` | See [animation](animation.md) |
 
 ### Cut-outs and leaves
 
@@ -2302,6 +2468,9 @@ A quick unwrap such as Smart UV Project doesn't keep that scale, so add `"metreU
 { "match": "bark", "graph": "../materials/bark.material.cs", "metreUvs": true }
 ```
 
+The metres are in-game metres.
+The cook measures each island once the model is in its final place and size, after the file's unit scale, a rig's rest pose and the settings' `targetLength`.
+So a model made in centimetres gets the same UVs as the same model made in metres, and a model that `targetLength` doubles in size gets UVs twice as big.
 Islands may overlap afterwards, which a tiling texture doesn't mind.
 An island stretched in one direction stays stretched, so unwrap curved shapes with a low angle limit.
 
@@ -2385,7 +2554,8 @@ Gotchas:
 - The cook stops with a clear message when a rule asks for too many parameters or textures, names a missing texture, or gives parameters without a shader.
 
 A rigged model keeps its skeleton, bone weights and clips.
-`animations` adds clips from other files of the same rig, such as Mixamo's: `"animations": [{ "file": "walk.fbx", "name": "Walk" }]`.
+`animations` adds clips from other files, such as Mixamo's: `"animations": [{ "file": "walk.fbx", "name": "Walk" }]`.
+Clips from another humanoid skeleton are retargeted onto the model; see [Clips from another skeleton](animation.md#clips-from-another-skeleton).
 `events` marks moments in them, such as `"events": [{ "clip": "Walk", "time": 0.3, "name": "step" }]`.
 See [Animation](animation.md#events).
 
@@ -3155,7 +3325,7 @@ Writable textures clamp at their edges and have one mip level.
 
 ### Compute shaders
 
-On Vulkan, a game can run compute work before the scene draws, such as spreading light across a grid.
+On the desktop, on Vulkan or Direct3D 12, a game can run compute work before the scene draws, such as spreading light across a grid.
 Create a `ShaderFrameTexture(width, height, computeWritable: true)` and bind it with `WritableTexture`.
 Then call `view.Effects.ShaderInputs.Dispatch("ripple.comp", slot, groups, parameters)` in `Draw`.
 The shader lives in the game's `Shaders` folder and includes `game_compute.glsl`.
@@ -3287,6 +3457,7 @@ Limits:
 - Placed copies aren't in reflections, light probes, mirrors, bakes, ray tracing or local lights' shadows.
 - A rigged model is drawn in its rest pose.
 - Up to 64 placed parts a frame, a model's parts each counting one.
+  [Simulated particles drawn as models](views.md#models) take what placed models leave of them.
 - Headless runs and browsers draw nothing.
 
 The [ReefGpu example](../examples/ReefGpu) schools Reef's 6,240 fish this way.
@@ -3316,6 +3487,8 @@ Give it the window to draw into with `RendererOptions.Surface`.
 `RendererSurface.Window(handle)` takes a GLFW window made with no OpenGL context (`ClientApi.NoApi`).
 Start GLFW on the renderer's Vulkan loader first, by handing GLFW's `glfwInitVulkanLoader` to `VulkanLibrary.ShareWithGlfw`, as the sample does.
 `RendererSurface.Headless` draws without a window, for tests and machines without a display; it needs a driver with `VK_EXT_headless_surface`.
+`RendererOptions.Backend` picks the [GPU backend](#choosing-the-gpu-backend), `GpuBackend.Auto` by default.
+Direct3D 12 draws only into a window, so a headless renderer asked for it stops with `Direct3D 12 draws into a window, and this renderer has none.`
 
 ```csharp
 using var renderer = new Renderer(new RendererOptions

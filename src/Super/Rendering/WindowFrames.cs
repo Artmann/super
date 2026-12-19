@@ -24,6 +24,12 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     private bool _takingShot;
 
+    /// <summary>The most frames this shot waits for the light probes: <see cref="ScreenshotProbeFrames"/> unless <c>--probe-frames</c> gave another.</summary>
+    private int _probeFrames = ScreenshotProbeFrames;
+
+    /// <summary>Whether the window is hidden: nobody looks at it, as for a screenshot, a video, a profile or a test.</summary>
+    public bool Hidden => hidden;
+
     /// <summary>Hands the frames drawn to the stats panel while it shows.</summary>
     public RenderStatsFeed Stats { get; } = new(scene);
 
@@ -33,9 +39,13 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     /// </summary>
     public DebugView CommandLineDebugView { get; set; }
 
-    /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
-    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false)
+    /// <summary>
+    /// Plays the given number of ticks and saves the picture. Returns the validation message count. It waits at most
+    /// <paramref name="probeFrames"/> frames for the light probes, or <see cref="ScreenshotProbeFrames"/> without one.
+    /// </summary>
+    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false, int? probeFrames = null)
     {
+        _probeFrames = probeFrames ?? ScreenshotProbeFrames;
         float time = PlayForShot(host, ticks);
         host.Capture.Screenshot(path, neutralLut);
         Show(host, time);
@@ -149,7 +159,7 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     }
 
     /// <summary>
-    /// Renders on until the light probes near the camera are all drawn, up to <see cref="ScreenshotProbeFrames"/>
+    /// Renders on until the light probes near the camera are all drawn, up to <see cref="_probeFrames"/>
     /// frames, so a screenshot shows the bounced light as it will be rather than still filling in. With the probes
     /// off there is nothing to wait for. Says how long it waited, as a slow scene can make a shot take a while.
     /// </summary>
@@ -161,8 +171,8 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
         }
 
         var (width, height) = framebufferSize();
-        int frames = ExtraSettleFrames(() => scene.Renderer.ProbesSettled, () => Render(host, width, height, time), ScreenshotProbeFrames);
-        if (frames == ScreenshotProbeFrames && !scene.Renderer.ProbesSettled)
+        int frames = ExtraSettleFrames(() => scene.Renderer.ProbesSettled, () => Render(host, width, height, time), _probeFrames);
+        if (frames == _probeFrames &&!scene.Renderer.ProbesSettled)
         {
             Console.WriteLine($"The light probes were still filling in after {frames} more frames; the shot shows them as they are.");
         }

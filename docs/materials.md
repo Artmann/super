@@ -170,6 +170,7 @@ A material rule's `graph` names the graph or a variant, relative to the model's 
 
 The graph runs while the model cooks, at the rule's `graphSize` (1024 by default).
 The model's UVs are read in metres and divided by the graph's `Width`, so unwrap it at real-world scale, or add `"metreUvs": true` to the rule and the cook rescales each UV island to metres for you.
+Those are in-game metres, measured after the model's unit scale and `targetLength`, so a model made in centimetres needs nothing extra.
 A `detailGraph` lays a second, small graph over the first as fine grain, as the Courtyard's `grit.material.cs` does over its bricks and stone.
 With the rule's `alphaCutoff`, the graph's `Opacity` cuts the material out, so a graph can make leaves or a torn edge that hold up in the distance; run the Courtyard with `--leaves` to see some.
 The graph's errors stop the model's cook, and editing the graph cooks the model again.

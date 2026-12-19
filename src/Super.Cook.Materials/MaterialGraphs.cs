@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using Super.Materials;
 
 namespace Super.Cook.Materials;
@@ -19,7 +20,10 @@ public static class MaterialGraphs
     /// <summary>The size a graph cooks at when nothing sets one, in pixels across.</summary>
     public const int DefaultSize = Constants.DefaultSize;
 
-    /// <summary>Changes whenever <c>Super.Materials</c>, <c>Super.Random</c> or this library is rebuilt with a change, so every graph cooks again.</summary>
+    /// <summary>
+    /// Changes whenever <c>Super.Materials</c>, <c>Super.Random</c> or this library is rebuilt with a change, so every
+    /// source with a graph is cooked again. Its graph runs only if <see cref="ReachedCode"/> finds the change in what it uses.
+    /// </summary>
     public static int Version { get; } = FoldVersion();
 
     /// <summary>
@@ -83,7 +87,7 @@ public static class MaterialGraphs
     /// <summary>
     /// Runs the graph or variant at <paramref name="relativePath"/> as <see cref="Run(CookInput, string, int, Action{string})"/>
     /// does, and packs its images into RGBA8 pixels. With a cook cache, the pixels are kept in its step cache under the
-    /// graph's code, the variant's values, the size and this library's version, with the hash of every image the graph
+    /// graph's code, the library code it reaches, the variant's values and the size, with the hash of every image the graph
     /// read. A later cook with the same graph takes them from there after checking that each image is unchanged, so editing
     /// one of a model's graphs reruns only that graph. A graph can't read anything else, as the graph compiler checks.
     /// </summary>
@@ -154,9 +158,13 @@ public static class MaterialGraphs
     /// </summary>
     private static SharedGraphRuns.Run? Recall(CookInput input, string? relativePath, int size, out string? key)
     {
-        using (input.Time("recall graph runs"))
+        using (input.Time("key graph runs"))
         {
             key = RunKey(input, relativePath, size);
+        }
+
+        using (input.Time("recall graph runs"))
+        {
             return input.StepResults.HasCache && key is not null && input.StepResults.Recall(RunStep, key) is { } kept
                 ? KeptGraphRuns.Read(input, FolderOf(relativePath), kept)
                 : null;
@@ -210,8 +218,13 @@ public static class MaterialGraphs
                 graph = input.Read(FolderOf(relativePath) + variant.Graph);
             }
 
+            if (CodeOf(input, fileName, graph) is not { } code)
+            {
+                return null;
+            }
+
             return string.Join('|',
-                Version.ToString(CultureInfo.InvariantCulture),
+                code,
                 KeptGraphRuns.Format.ToString(CultureInfo.InvariantCulture),
                 size.ToString(CultureInfo.InvariantCulture),
                 relativePath is null ? input.Name : RootName(input.Name, relativePath),
@@ -223,6 +236,53 @@ public static class MaterialGraphs
             return null;
         }
     }
+
+    /// <summary>
+    /// The id of the code a run of <paramref name="graph"/> can reach, or null when it doesn't compile. Finding it takes a
+    /// compile, so it's kept too, until the graph or a library changes. Without a cache nothing outlives the process,
+    /// whose libraries can't change, so <see cref="Version"/> does.
+    /// </summary>
+    private static string? CodeOf(CookInput input, string name, byte[] graph)
+    {
+        string version = Version.ToString(CultureInfo.InvariantCulture);
+        if (!input.StepResults.HasCache)
+        {
+            return version;
+        }
+
+        string key = version + "|" + Convert.ToHexString(SHA256.HashData(graph));
+        if (input.StepResults.Recall(CodeStep, key) is { } kept)
+        {
+            return Encoding.ASCII.GetString(kept);
+        }
+
+        // The run compiles it again when it fails, and reports why.
+        if (GraphCompiler.Compile(name, graph, (_, _) => { }) is not { } compiled)
+        {
+            return null;
+        }
+
+        string code = ReachedCode.IdOf(StartsOf(compiled.Type), [.. Libraries, compiled.Type.Assembly]);
+        input.StepResults.Keep(CodeStep, key, Encoding.ASCII.GetBytes(code));
+        return code;
+    }
+
+    /// <summary>
+    /// Where a run of <paramref name="graph"/> starts: what is done to make one, pack it and keep it, and the members of
+    /// the graph that are only found by reflection.
+    /// </summary>
+    private static IEnumerable<MethodBase> StartsOf(Type graph) =>
+    [
+        typeof(GraphFileRun).GetMethod(nameof(GraphFileRun.GraphBytes))!,
+        typeof(GraphFileRun).GetMethod(nameof(GraphFileRun.Execute))!,
+        ((Delegate)Share).Method,
+        ((Delegate)KeptGraphRuns.Write).Method,
+        ((Delegate)KeptGraphRuns.Read).Method,
+        .. graph.GetConstructors(),
+        .. graph.GetProperties().Select(property => property.SetMethod).OfType<MethodInfo>().OrderBy(setter => setter.Name, StringComparer.Ordinal),
+    ];
+
+    private const string CodeStep = "graph-code";
 
     private const string RunStep = "graph-run";
 
@@ -377,12 +437,12 @@ public static class MaterialGraphs
         return null;
     }
 
+    private static Assembly[] Libraries => [typeof(MaterialGraph).Assembly, typeof(GameRandom).Assembly, typeof(MaterialGraphs).Assembly];
+
     private static int FoldVersion()
     {
         byte[] ids = [
-            .. CodeId.Of(typeof(MaterialGraph).Assembly).ToByteArray(),
-            .. CodeId.Of(typeof(GameRandom).Assembly).ToByteArray(),
-            .. CodeId.Of(typeof(MaterialGraphs).Assembly).ToByteArray(),
+            .. Libraries.SelectMany(library => CodeId.Of(library).ToByteArray()),
             .. BitConverter.GetBytes(FormatVersion),
         ];
         return BinaryPrimitives.ReadInt32LittleEndian(SHA256.HashData(ids));

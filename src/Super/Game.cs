@@ -148,6 +148,10 @@ public static class Game
             ParentWindow = (nint)arguments.ParentWindow,
             NoRayTracing = arguments.NoTrace,
             GpuPriority = options.GpuPriority,
+            Gpu = arguments.Gpu,
+            // Only play remembers Vulkan crashing: a screenshot, recording, profile or bake has no player, even with
+            // --user-data, and should draw the same each time.
+            BackendRecordFolder = hidden ? null : arguments.UserDataFolder ?? UserData.FolderFor(gameId),
             PipelineCacheFile = PipelineCacheFile(gameId, arguments.UserDataFolder, hidden, BakeCache.ThisPlatform, Environment.GetEnvironmentVariable),
         };
         return new GameWindow(setup, graphics);
@@ -235,7 +239,7 @@ public static class Game
 
         if (arguments.ScreenshotPath is { } path)
         {
-            int problems = window.Screenshot(host, arguments.Ticks ?? 0, path, arguments.NeutralLut);
+            int problems = window.Screenshot(host, arguments.Ticks ?? 0, path, arguments.NeutralLut, arguments.ProbeFrames);
             Console.WriteLine(arguments.NoValidate ? $"{path}: not validated" : $"{path}: {problems} validation messages");
             Environment.ExitCode = problems == 0 ? 0 : 1;
             return true;
@@ -377,11 +381,12 @@ public static class Game
     {
         if (arguments.GraphicsProfile is { } name && GameArguments.GraphicsFor(name, gpu) is { } profile)
         {
-            // Vsync and the frame limits are the game's choice, not a quality, so only a profile file that names them changes them.
+            // Vsync, the frame limits and the backend are the game's choice, not a quality, so only a profile file that
+            // names them changes them.
             var before = new GraphicsScreen();
             before.CopyFrom(graphics.Screen);
             graphics.Apply(profile);
-            graphics.Screen.KeepPacing(before, GraphicsProfile.ScreenSettingsIn(name));
+            graphics.Screen.KeepGameChoices(before, profile.Screen, GraphicsProfile.ScreenSettingsIn(name));
         }
 
         if (arguments.Vsync)

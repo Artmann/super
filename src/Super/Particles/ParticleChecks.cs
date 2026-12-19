@@ -7,9 +7,18 @@ namespace Super;
 internal static class ParticleChecks
 {
     public static int Count(int count) =>
-        count is >= 1 and <= Particle.MaxPerFrame
+        count is >= 1 and <= Particle.MaxSimulated
             ? count
-            : throw new ArgumentOutOfRangeException(nameof(count), count, $"An emitter needs 1 to {Particle.MaxPerFrame} particles.");
+            : throw new ArgumentOutOfRangeException(nameof(count), count, $"An emitter needs 1 to {Particle.MaxSimulated} particles.");
+
+    /// <summary>Throws when a node that keeps particles from tick to tick is added to an emitter worked out from its age.</summary>
+    public static void NeedsSimulated(ParticleEmitter emitter, string node)
+    {
+        if (!emitter.IsSimulated)
+        {
+            throw new InvalidOperationException($"{node} needs a simulated emitter: call .Simulated() before .{node}(…).");
+        }
+    }
 
     public static float Lifetime(float lifetime) =>
         lifetime > 0f && float.IsFinite(lifetime)

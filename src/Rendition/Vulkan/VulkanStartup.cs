@@ -9,6 +9,23 @@ namespace Rendition.Vulkan;
 internal static unsafe class VulkanStartup
 {
     /// <summary>
+    /// Makes the Vulkan context, turning the ways Vulkan fails to start on a machine (no library, instance, device or
+    /// surface, or a GPU without what the renderer needs) into a <see cref="Gpu.GpuStartException"/>, so
+    /// <see cref="GpuBackend.Auto"/> can try the next backend.
+    /// </summary>
+    public static VulkanContext Context(RendererOptions options)
+    {
+        try
+        {
+            return new VulkanContext(options);
+        }
+        catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
+        {
+            throw new Gpu.GpuStartException(e.Message, e);
+        }
+    }
+
+    /// <summary>
     /// Makes the instance. <paramref name="surfaceCapabilities2"/> says whether it has what exclusive fullscreen needs
     /// (<see cref="ExclusiveFullscreen"/>).
     /// </summary>
@@ -23,6 +40,7 @@ internal static unsafe class VulkanStartup
         surfaceCapabilities2 = ExclusiveFullscreen.AddInstanceExtension(api, extensions, options.Surface);
 
         var flags = Portability.AddInstanceExtension(api, extensions);
+        bool settings = MoltenVkSettings.AddInstanceExtension(api, extensions);
         nint appName = SilkMarshal.StringToPtr("Rendition");
         nint extensionNames = SilkMarshal.StringArrayToPtr(extensions);
         nint layerNames = SilkMarshal.StringArrayToPtr([VulkanValidation.Layer]);
@@ -45,7 +63,7 @@ internal static unsafe class VulkanStartup
             PpEnabledLayerNames = (byte**)layerNames,
         };
 
-        api.CreateInstance(&createInfo, null, out Instance instance).Check();
+        MoltenVkSettings.CreateInstance(api, createInfo, settings, out Instance instance).Check();
 
         SilkMarshal.Free(layerNames);
         SilkMarshal.Free(extensionNames);
@@ -111,7 +129,7 @@ internal static unsafe class VulkanStartup
             _ => GpuKind.Unknown,
         };
         string name = SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
-        return new GpuInfo(name, kind, largest, context.CanTrace);
+        return new GpuInfo(name, kind, largest, context.CanTrace, GpuBackend.Vulkan);
     }
 
     private static uint? FindQueueFamily(Vk api, PhysicalDevice device, KhrSurface surfaceApi, SurfaceKHR surface)

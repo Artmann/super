@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rendition;
 using Rendition.Passes;
 
@@ -15,6 +16,18 @@ public class UpscaleTests
     public void Jitter_phase_count_follows_the_scale(float scale, int phases)
     {
         Assert.Equal(phases, Upscale.JitterPhaseCount(scale));
+    }
+
+    [Theory]
+    // A scene half the window's width samples textures one mip finer (log2 0.5 = -1) on top of the sharpening;
+    // at the window's own width only the sharpening is left.
+    [InlineData(640u, 1280u, -0.75f, -1.75f)]
+    [InlineData(1280u, 1280u, -0.75f, -0.75f)]
+    [InlineData(640u, 1280u, -1f, -2f)]
+    [InlineData(2560u, 1280u, -0.75f, 0.25f)]
+    public void Mip_bias_follows_the_scale_down(uint scene, uint display, float sharpening, float bias)
+    {
+        Assert.Equal(bias, Upscale.MipBias(scene, display, sharpening), 4);
     }
 
     [Fact]
@@ -43,6 +56,16 @@ public class UpscaleTests
         Assert.Equal(
             "FSR upscaling was asked for, but amd_fidelityfx_vk could not be loaded, so anti-aliasing uses TAA instead.",
             log.ToString().TrimEnd());
+    }
+
+    // FidelityFX is built for x64 Windows alone. The test's folder has it on Windows, whatever the processor, so on
+    // Windows on ARM the library is there but can't load, and FSR falls back to TAA as above.
+    [Fact]
+    public void Fsr_loads_on_x64_windows_alone()
+    {
+        bool x64Windows = OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
+        Assert.Equal(x64Windows, Rendition.Vulkan.Fsr.IsAvailable);
     }
 
     [Fact]

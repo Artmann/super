@@ -62,7 +62,8 @@ internal sealed class ResolveStage
     public void WriteSet(GBuffer targets) =>
         _sources.Make(_taaPass.Pipeline, 1,
         [
-            ("currentTexture", targets.Hdr.Id),
+            // Linear, for the picture TAA shows where it has no history while it upscales.
+            new GroupImage("currentTexture", targets.Hdr.Id, _linear),
             new GroupImage("historyTexture", targets.Picture.History.Id, _linear),
             new GroupImage("depthTexture", targets.Depth.Id),
             ("motionTexture", targets.Motion.Id),
@@ -77,7 +78,8 @@ internal sealed class ResolveStage
     /// <summary>Keeps this frame, which rests ready to sample, for the next one, and leaves it ready to sample.</summary>
     private void RecordHistoryCopy(CommandList list, GBuffer targets, RenderTarget frame)
     {
-        HistoryCopier.Record(list, frame, targets.Picture.History, targets.Extent);
+        // The history is the size of what it keeps: the scene's, or the window's while TAA upscales.
+        HistoryCopier.Record(list, frame, targets.Picture.History, targets.Picture.History.Extent);
         targets.Picture.HistoryReady = true;
     }
 }

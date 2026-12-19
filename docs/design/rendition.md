@@ -22,7 +22,8 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | --- | --- | --- |
 | Runtime | .NET 10, unsafe code enabled | Current LTS; direct control over memory |
 | Graphics API | Vulkan 1.3 minimum | Dynamic rendering and synchronization2 remove boilerplate; leaves Linux open |
-| Bindings | Silk.NET.Vulkan | Thin, no per-call allocations |
+| Second desktop API | Direct3D 12 on Windows, behind the same GPU layer, chosen by `RendererOptions.Backend`; see [GPU layer](gpu-layer.md#choosing-the-backend) | Runs where Vulkan's driver is missing or crashes; one renderer, so the picture matches |
+| Bindings | Silk.NET.Vulkan, and Silk.NET.Direct3D12 and Silk.NET.DXGI | Thin, no per-call allocations |
 | Window | Silk.NET.GLFW | Small and portable; the renderer never depends on it directly |
 | Shaders | GLSL compiled to SPIR-V by `glslc` at build time, and to WGSL by naga for the web | No compiler in the shipped game; a game compiles its custom shaders the same way |
 | Pipeline cache | One `VkPipelineCache` per device, in `PipelineStore`, every pipeline built through it, read from `RendererOptions.PipelineCacheFile` at start and written back on dispose when it grew. A file whose header names another vendor, device or cache UUID is dropped before the driver sees it | Building pipelines is a large part of starting up, and a driver's own shader cache doesn't skip all of it; not every driver checks a foreign cache well |
@@ -71,7 +72,7 @@ FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
 `FramePresenter` acquire, submit and present. The command buffers, pools and fences the frames record into and
-wait on belong to the GPU layer's `VulkanFrames`, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
+wait on belong to the GPU layer's `VulkanFrames` on Vulkan, and `D3D12Queue` and `D3D12Lists` on Direct3D 12, behind `GpuDevice.Queue`'s `WaitFrame`, `BeginFrame` and `SubmitFrame`,
 since on WebGPU a frame is only a command list handed to
 `queue.submit`; `FrameSlots` keeps the rest of a slot, its bind group and ring buffers. `FrameRecorder` records the frame on
 the command list `BeginFrame` hands it.
@@ -115,6 +116,7 @@ TaaPass       fullscreen       -> this frame blended with history, then copied t
   or FsrPass  fullscreen x 2, FSR -> with Upscaler.Fsr, motion and exposure for FSR, then FSR's own
                                   compute passes rebuild the frame at the window's size; see [Upscaling](post-processing.md#upscaling)
 DepthOfFieldPass fullscreen x 3 -> with an open aperture, circles and near and far layers at half size, blended over the frame
+MotionBlurPass fullscreen x 4  -> the longest streak per 8x8 block, then per tile, gathered along the motion and copied back
 BloomPass     fullscreen x 9   -> glow, by shrinking and regrowing the image
 exposure_*.comp compute x 2     -> with auto exposure, a histogram of the lit frame, then the adapted exposure in a buffer
 TonemapPass   fullscreen       -> display colour (white balance, colour grade, AgX or ACES)
@@ -301,6 +303,8 @@ set 0 binding 9, 96 bytes a copy (`PreviousInstance`), and last frame's skin mat
 copied into the bone buffer right after this frame's, so the buffer holds twice
 `Renderer.MaxBones`. Probe captures use no history. Glass and particles write no
 motion.
+A frame whose `ScreenTransition.Cut` is set forgets last frame's camera as well, so a camera cut reads as no motion rather than a jump.
+[Motion blur](post-processing.md#motion-blur) streaks along the same vectors.
 
 Games talk to the renderer with plain structs: `Renderer.Render(in FrameView,
 ReadOnlySpan<DrawItem>)`. Meshes, textures and materials are created up front and
@@ -720,6 +724,7 @@ scatter. `Particles` (bit 32), `LocalLights` (33), `Haze` (34) and `Underwater` 
 tests them on the CPU. With `LocalLights` off, `DrawnLocalLights` gives the frame no local lights, though bakes still read
 the view's. With `Haze` off the fade is sent as 0 to 0. With `Underwater` off, `Underwater()` is false and the water
 uniforms stay zero. With `Particles` off, nothing is uploaded.
+With `ParticleCollision` (bit 59) off, `BlendStage` hands the simulated pools a collide flag of 0, so `particleScene` in `particle_step.comp` returns before it reads the scene.
 
 `EnvironmentLight` and `Emissive` change what a reflection probe photographs, so they are in
 `Reflections.LightingHash`, and `Emissive` is in the light probes' lighting key too. `Specular`
@@ -736,7 +741,7 @@ last 2 ms.
 
 `--check`, `--screenshot` and `--record` create the GLFW window hidden, so they never
 take focus.
-Vulkan still renders and presents to it. `Renderer.Capture` copies the finished
+The backend still renders and presents to it. `Renderer.Capture` copies the finished
 frame into a CPU-readable buffer made for that frame, so `Render` pays nothing but a
 null check for the feature; see [Presenting](gpu-layer.md#presenting) under "GPU layer".
 
@@ -760,6 +765,11 @@ A Mac has no Vulkan driver, so the renderer runs on MoltenVK, which turns Vulkan
 `Portability` asks for `VK_KHR_portability_enumeration` on the instance, since the loader only
 lists a driver that isn't fully conformant to an instance that asks, and turns on
 `VK_KHR_portability_subset` and its features on the device.
+
+`MoltenVkSettings` turns MoltenVK's synchronous queue submits off through `VK_EXT_layer_settings` on the instance, where the driver lists it.
+MoltenVK turns a frame's commands into Metal when they're submitted, and by default it does that on the thread that submits, the game's.
+Asynchronous, it does it on a thread of its own, which took 31% off the game thread's CPU time summed over six examples on an M4, with the same pictures and GPU time.
+A player who sets `MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS` keeps their own value.
 
 `VulkanLibrary` picks what to load, once. Elsewhere it's the system's loader, found by name. On a
 Mac it's `libvulkan.1.dylib` from `$VULKAN_SDK/lib`, `/opt/homebrew/lib` or `/usr/local/lib`, since
@@ -814,6 +824,10 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   they fade with distance but miss the shafts of light. Glass in the same place as dust
   is sorted against the whole puff run by its middle, so a big pane reaching through a
   cloud can't be partly in front and partly behind.
+- Motion blur streaks each point in a straight line along its motion vector, so a fast
+  swing streaks along the chord of its arc, not the curve. Glass and particles write no
+  motion, so they take the streaks of what's behind them, and no model can opt out. A
+  streak stops at two tiles, 8% of the picture's width end to end.
 - The car's surface map channels are an educated guess, because the model has no
   documentation. The paint's metalness is set to 0.2 by eye. Its normal maps were
   measured: they use the green direction the renderer expects.

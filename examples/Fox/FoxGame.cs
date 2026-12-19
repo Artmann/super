@@ -55,6 +55,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
 
     private readonly Meadow _meadow = new(world, content);
     private Animator _animator = null!;
+    private Butterfly _butterfly = null!;
     private float _angle;
     private Entity _fox;
     private Entity _camera;
@@ -79,6 +80,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["look"] = new InputScript().Click(new Vector2(800f, 450f)).Wait(25),
+        ["run"] = new InputScript().Hold(Control.Pace).Wait(600),
     };
 
     public void Load()
@@ -97,6 +99,11 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         world.Spawn(new Sun(new Vector3(0.4f, 1f, 0.3f), new Vector3(4f, 3.8f, 3.4f)), new Shadows(4f));
         world.Spawn(new Transform(new Vector3(0f, -0.05f, 0f), Quaternion.Identity, new Vector3(40f, 0.1f, 40f)), new Model(ModelRef.Cube, new Vector3(0.33f, 0.45f, 0.22f)));
         _fox = world.Spawn(Transform.From(FoxTransform(_angle)), new Animated(_animator));
+
+        // A stick across the jaws, on the mouth socket the fox's sidecar sets, so it follows the head as the fox trots.
+        world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, new Vector3(0.03f, 0.03f, 0.45f)), new Model(ModelRef.Cube, new Vector3(0.3f, 0.19f, 0.1f)), new Parent(_fox, "mouth"));
+        _butterfly = new Butterfly(world, rig);
+        _butterfly.Fly(_animator, FoxTransform(_angle), 0f);
         _camera = world.Spawn(Camera(_angle));
         Planted = _meadow.Plant();
     }
@@ -114,6 +121,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         _angle += Speed / PathRadius * dt;
         world.Get<Transform>(_fox) = Transform.From(FoxTransform(_angle));
         world.Get<Camera>(_camera) = Camera(_angle);
+        _butterfly.Fly(_animator, FoxTransform(_angle), dt);
 
         _animator.Set(Speed < StopSpeed ? FoxState.Idle : FoxState.Moving);
         _animator.Parameter = Speed;

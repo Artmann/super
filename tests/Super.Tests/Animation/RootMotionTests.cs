@@ -265,6 +265,6 @@ public class RootMotionTests
 
         var problem = Assert.Throws<ArgumentException>(() => animator.Joint("hand"));
 
-        Assert.StartsWith("The rig has no joint called hand. It has: root, child.", problem.Message);
+        Assert.StartsWith("The rig has no joint or socket called hand. It has: root, child.", problem.Message);
     }
 }

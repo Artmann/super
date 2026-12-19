@@ -16,6 +16,25 @@ internal sealed class AnimatorJoints(Skeleton skeleton, AnimationPose pose)
     internal Matrix4x4 At(int joint, float? ahead) =>
         ahead is { } seconds ? _drawn.InModel(joint, pose.Version, seconds) : _tick.InModel(joint, pose.Version, 0f);
 
+    /// <summary>A joint or a socket by its name, as <see cref="At"/> gives a joint, or null when the rig has neither.</summary>
+    internal Matrix4x4? Named(string name, float? ahead)
+    {
+        int joint = skeleton.IndexOf(name);
+        if (joint >= 0)
+        {
+            return At(joint, ahead);
+        }
+
+        return skeleton.SocketNamed(name) is { } socket ? socket.On(At(socket.Joint, ahead)) : null;
+    }
+
+    /// <summary>What a name could have been: "It has: " and the joints, then the sockets when there are any.</summary>
+    internal static string Choices(Skeleton skeleton)
+    {
+        string joints = $"It has: {string.Join(", ", skeleton.Names)}.";
+        return skeleton.Sockets.Length == 0 ? joints : $"{joints} Its sockets are: {string.Join(", ", skeleton.Sockets.Select(socket => socket.Name))}.";
+    }
+
     /// <summary>Forgets every joint, for when the pose is laid out again.</summary>
     internal void Invalidate()
     {

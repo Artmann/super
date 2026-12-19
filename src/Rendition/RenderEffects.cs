@@ -76,6 +76,12 @@ public enum RenderEffects : long
     /// </summary>
     DepthOfField = 1 << 13,
 
+    /// <summary>
+    /// Streaking what moves fast along its motion, as a film camera's shutter does, with
+    /// <see cref="LensSettings.MotionBlur"/>. Without it every frame is sharp.
+    /// </summary>
+    MotionBlur = 1L << 60,
+
     /// <summary>The frame's <see cref="FrameExtras.Decals"/>. Without them stains and grime aren't drawn.</summary>
     Decals = 1 << 14,
 
@@ -185,6 +191,12 @@ public enum RenderEffects : long
 
     /// <summary>The frame's <see cref="FrameExtras.Particles"/>. Without them no particle is uploaded or drawn.</summary>
     Particles = 1L << 32,
+
+    /// <summary>
+    /// Simulated particles running into what's on screen, from <c>Collide</c>, using the scene's depth and normals.
+    /// Without it they fly on through everything, which saves a little time on the GPU.
+    /// </summary>
+    ParticleCollision = 1L << 59,
 
     /// <summary>
     /// Point and spot lights, from <see cref="FrameView.LocalLights"/>. Without them those lights give no light: none
@@ -339,9 +351,9 @@ public enum RenderEffects : long
     DetailedOcclusion = 1L << 57,
 
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
-        | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | Decals | VolumetricFog | Puddles | Wind
+        | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | MotionBlur | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
-        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | LocalLights | Haze | Underwater | Fades | FogVolumes
+        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
         | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows | DetailedOcclusion,
 }

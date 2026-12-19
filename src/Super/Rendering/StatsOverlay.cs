@@ -22,9 +22,10 @@ internal static class StatsOverlay
 
     /// <summary>
     /// The panel's lines for the stats. The renderer's lines appear once it was measured, and the GPU's times once it
-    /// could time its passes. Every number is written the same way in every language.
+    /// could time its passes, and the last two lines name the GPU and the backend it draws with. Every number is written
+    /// the same way in every language.
     /// </summary>
-    public static IReadOnlyList<Row> Rows(in FrameStats stats, string gpuName)
+    public static IReadOnlyList<Row> Rows(in FrameStats stats, GpuInfo gpu)
     {
         var rows = new List<Row>
         {
@@ -43,7 +44,8 @@ internal static class StatsOverlay
         rows.Add(new Row("Collections", Format($"{stats.Collections:N0}")));
         if (render.Measured)
         {
-            rows.Add(new Row(Format($"{render.Width}x{render.Height}"), gpuName));
+            rows.Add(new Row(Format($"{render.Width}x{render.Height}"), gpu.Name));
+            rows.Add(new Row("Backend", GpuBackends.Title(gpu.Backend)));
         }
 
         return rows;
@@ -80,10 +82,10 @@ internal static class StatsOverlay
     }
 
     /// <summary>The panel, which the pointer passes through.</summary>
-    public static UiView Panel(in FrameStats stats, string gpuName)
+    public static UiView Panel(in FrameStats stats, GpuInfo gpu)
     {
         var lines = new VStack(HorizontalAlignment.Leading, Spacing: 2f);
-        foreach (var row in Rows(stats, gpuName))
+        foreach (var row in Rows(stats, gpu))
         {
             lines.Add(new HStack(Spacing: 16f)
             {

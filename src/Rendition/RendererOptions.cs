@@ -30,10 +30,35 @@ public sealed class RendererOptions
     public GpuPriority GpuPriority { get; init; }
 
     /// <summary>
+    /// Which GPU library draws: <see cref="GpuBackend.Auto"/>, the default, <see cref="GpuBackend.Vulkan"/> or
+    /// <see cref="GpuBackend.Direct3D12"/>. Direct3D 12 off Windows throws <see cref="PlatformNotSupportedException"/>
+    /// before anything loads.
+    /// </summary>
+    public GpuBackend Backend { get; init; } = GpuBackend.Auto;
+
+    /// <summary>
+    /// What <see cref="GpuBackend.Auto"/> remembers of Vulkan failing on this GPU, from the player's user data, or null
+    /// to start as if Vulkan never failed and remember nothing. See <see cref="BackendHistory"/>.
+    /// </summary>
+    public BackendHistory? History { get; init; }
+
+    /// <summary>
     /// Makes the device without multiview even where the GPU has it, so cube captures draw their six faces a pass each,
     /// as they do where the GPU or the browser has none. For tests.
     /// </summary>
     internal bool DisableMultiview { get; init; }
+
+    /// <summary>
+    /// Starts Direct3D 12 on WARP, Windows' software device, instead of the GPU, so tests run the same on any Windows
+    /// machine. For tests.
+    /// </summary>
+    internal bool UseWarp { get; init; }
+
+    /// <summary>
+    /// With <see cref="EnableValidation"/>, also has Direct3D 12 check on the GPU how shaders use what they're given,
+    /// such as a texture sampled while it rests where only compute may use it. Much slower. For tests.
+    /// </summary>
+    internal bool CheckOnGpu { get; init; }
 
     /// <summary>How many texels across each of the sun's cascade maps starts: 1024, 2048 or 4096. See <see cref="RenderSettings.ShadowResolution"/>.</summary>
     public int ShadowResolution { get; init; } = 2048;
@@ -157,4 +182,8 @@ public enum GpuPriority
 /// <see cref="RendererOptions.DisableRayTracing"/>, just draws without tracing. <see cref="Renderer.NoTraceReason"/>
 /// says why not.
 /// </param>
-public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace);
+/// <param name="Backend">
+/// The GPU library the renderer draws with: <see cref="GpuBackend.Vulkan"/> or <see cref="GpuBackend.Direct3D12"/> on
+/// the desktop, <see cref="GpuBackend.WebGpu"/> in the browser.
+/// </param>
+public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace, GpuBackend Backend);

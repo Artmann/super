@@ -12,7 +12,6 @@ internal sealed class GBuffer : IDisposable
     public const GpuFormat DepthFormat = GpuFormat.Depth32Float;
     public const GpuFormat HdrFormat = PictureTargets.HdrFormat;
     public const GpuFormat AoFormat = OcclusionTargets.AoFormat;
-    public const GpuFormat BounceFormat = OcclusionTargets.BounceFormat;
     public const GpuFormat AoSteadyFormat = OcclusionTargets.AoSteadyFormat;
     public const GpuFormat LdrFormat = PictureTargets.LdrFormat;
     public const GpuFormat MotionFormat = GpuFormat.Rg16Float;
@@ -77,7 +76,7 @@ internal sealed class GBuffer : IDisposable
     public readonly ReflectionResolution Reflections;
 
     /// <summary>
-    /// The picture after anti-aliasing, at the display's size: the scene's own size, unless FSR upscales it to the
+    /// The picture after anti-aliasing, at the display's size: the scene's own size, unless FSR or TAA upscales it to the
     /// window's. Each set of targets keeps what its images hold, so drawing a reflection probe into its small targets
     /// leaves the screen's alone.
     /// </summary>
@@ -86,9 +85,11 @@ internal sealed class GBuffer : IDisposable
     /// <summary>A copy of Hdr behind the glass, with blurrier mips, for glass to see through and bend.</summary>
     public readonly RenderTarget SceneColor;
 
+    /// <param name="display">The picture's size after anti-aliasing, the scene's own unless an upscaler draws it larger.</param>
+    /// <param name="history">The size of the history: the scene's own unless TAA blends at <paramref name="display"/>.</param>
     public GBuffer(
         GpuDevice device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
-        OcclusionResolution occlusion = OcclusionResolution.Half)
+        OcclusionResolution occlusion = OcclusionResolution.Half, GpuExtent? history = null)
     {
         Extent = extent;
         Reflections = reflections;
@@ -105,7 +106,7 @@ internal sealed class GBuffer : IDisposable
         Depth = new RenderTarget(device, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
-        Picture = new PictureTargets(device, extent, display ?? extent);
+        Picture = new PictureTargets(device, display ?? extent, history ?? extent);
         Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
         ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
         Occlusion = new OcclusionTargets(device, extent, occlusion);

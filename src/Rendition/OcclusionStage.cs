@@ -41,12 +41,13 @@ internal sealed unsafe class OcclusionStage : IDisposable
         var trace = gpu.CreateGroupLayout(KitEntries.Textures(["depthTexture", "normalRoughnessAoTexture", "shadowDepthTexture", "historyTexture"]));
         _traceLayout = trace;
         var frameLayout = kit.FrameGroup;
+        var bounce = gpu.Abilities.LightTargetFormat;
         _aoPasses = new(
-            kept => new FullscreenPass(gpu, "ao.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: [frameLayout, trace],
+            kept => new FullscreenPass(gpu, "ao.frag", [GBuffer.AoFormat, bounce], layouts: [frameLayout, trace],
                 overrides: OcclusionCuts.Constants(kept)),
             pass => pass.Dispose());
         ReadOnlySpan<GroupLayoutId> layouts = [kit.FrameGroup, default];
-        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [GBuffer.AoFormat, GBuffer.BounceFormat], layouts: layouts);
+        _aoBlurPass = new FullscreenPass(gpu, "ao_blur.frag", [GBuffer.AoFormat, bounce], layouts: layouts);
         _aoSteadyPass = new FullscreenPass(gpu, "ao_temporal.frag", [GBuffer.AoSteadyFormat, GBuffer.AoSteadyFormat], layouts: layouts);
     }
 

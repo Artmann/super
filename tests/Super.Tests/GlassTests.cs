@@ -21,12 +21,19 @@ public class GlassTests
 
     private static Particle ParticleAt(float depth) => new() { Position = new Vector3(0f, 0f, -depth), Size = 0.1f };
 
-    private static List<TransparentStep> Plan(GlassItem[] glass, params Particle[] particles)
+    private static List<TransparentStep> Plan(GlassItem[] glass, params Particle[] particles) => Plan(glass, [], particles);
+
+    private static List<TransparentStep> Plan(GlassItem[] glass, PoolDraw[] pools, params Particle[] particles)
     {
         var steps = new List<TransparentStep>();
-        TransparentPlan.Build(glass, particles, new TransparentView(Eye, Forward, ViewProjection), steps);
+        TransparentPlan.Build(glass, particles, pools, new TransparentView(Eye, Forward, ViewProjection), steps);
         return steps;
     }
+
+    private static PoolDraw PoolAt(float depth, bool overGlass = false) =>
+        new(new PoolRange(0, 64), default, default, 0, new Vector3(0f, 0f, -depth), overGlass);
+
+    private static TransparentStep Pool(int index) => new(TransparentStepKind.Pool, index);
 
     private static TransparentStep Copy => new(TransparentStepKind.Copy, 0);
 
@@ -58,6 +65,33 @@ public class GlassTests
         var steps = Plan([Glass(0, 7f, Corner), Glass(1, 2f, new ScreenRect(-0.9f, -0.9f, -0.8f, -0.8f))], ParticleAt(6f), over);
 
         Assert.Equal([Copy, Drawn(0, true), Particles(0, 1), Drawn(1, true), Particles(1, 1)], steps);
+    }
+
+    [Fact]
+    public void A_pool_sorts_between_glass_by_its_middle()
+    {
+        // A pool's particles could be anywhere on screen, so the pane in front of it copies the picture again.
+        var steps = Plan([Glass(0, 2f, Corner), Glass(1, 10f, new ScreenRect(-0.9f, -0.9f, -0.8f, -0.8f))], [PoolAt(5f)]);
+
+        Assert.Equal([Copy, Drawn(1, true), Pool(0), Copy, Drawn(0, true)], steps);
+    }
+
+    [Fact]
+    public void An_over_glass_pool_comes_after_all_glass()
+    {
+        var over = ParticleAt(10f) with { SpriteFlags = Particle.OverGlass };
+        var steps = Plan(
+            [Glass(0, 7f, Corner), Glass(1, 2f, new ScreenRect(-0.9f, -0.9f, -0.8f, -0.8f))], [PoolAt(10f, overGlass: true)], ParticleAt(6f), over);
+
+        Assert.Equal([Copy, Drawn(0, true), Particles(0, 1), Drawn(1, true), Particles(1, 1), Pool(0)], steps);
+    }
+
+    [Fact]
+    public void Pools_sort_among_particles_and_each_other_by_their_middles()
+    {
+        var steps = Plan([], [PoolAt(1f), PoolAt(5f), PoolAt(5f)], ParticleAt(10f), ParticleAt(3f));
+
+        Assert.Equal([Particles(0, 1), Pool(1), Pool(2), Particles(1, 1), Pool(0)], steps);
     }
 
     [Fact]

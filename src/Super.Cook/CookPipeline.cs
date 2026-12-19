@@ -409,7 +409,7 @@ public sealed class CookPipeline(IReadOnlyList<ICooker> cookers, CookOptions opt
                 return false;
             }
 
-            key = CookCache.Key(job.Cooker.Id, job.Cooker.Version, target, job.Settings, sourceHash);
+            key = CookCache.Key(job.Cooker.Id, job.Cooker.VersionFor(job.Settings), target, job.Settings, sourceHash);
             CacheHit? hit;
             using (_clock.Start("restore from cache"))
             {

@@ -29,7 +29,7 @@ internal sealed unsafe class DecalPass : IDisposable
     {
         _gpu = device;
         _resources = resources;
-        _materials = resources.Bindless is null ? new MaterialGroups(device, resources) : null;
+        _materials = resources.Table is null ? new MaterialGroups(device, resources) : null;
         _buffers = new FrameBuffers(device, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
         _targets = new ImageGroup(_gpu, _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest)));
 

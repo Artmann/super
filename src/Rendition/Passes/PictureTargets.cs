@@ -15,12 +15,12 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>The tonemapped picture's format.</summary>
     public const GpuFormat LdrFormat = GpuFormat.Rgba8UnormSrgb;
 
-    public PictureTargets(GpuDevice gpu, GpuExtent extent, GpuExtent display)
+    public PictureTargets(GpuDevice gpu, GpuExtent display, GpuExtent history)
     {
         Display = display;
         Resolved = new RenderTarget(
             gpu, HdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.Storage);
-        History = new RenderTarget(gpu, HdrFormat, extent, TextureUsage.CopyDestination);
+        History = new RenderTarget(gpu, HdrFormat, history, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
             gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
         // A picture camera finishes its picture into Held and copies it out from there.
@@ -30,14 +30,17 @@ internal sealed class PictureTargets : IDisposable
 
     /// <summary>
     /// The size of the picture after anti-aliasing: <see cref="Resolved"/>, <see cref="Ldr"/> and <see cref="Held"/>.
-    /// The scene's own size, unless FSR upscales it to the window's.
+    /// The scene's own size, unless FSR or TAA upscales it to the window's.
     /// </summary>
     public GpuExtent Display { get; }
 
     /// <summary>The lit image with anti-aliasing applied, at <see cref="Display"/>. TAA draws it and FSR writes it from compute.</summary>
     public RenderTarget Resolved { get; }
 
-    /// <summary>Last frame's Resolved, for anti-aliasing and reflections, at the scene's size.</summary>
+    /// <summary>
+    /// Last frame's Resolved, for anti-aliasing and reflections: at <see cref="Display"/> while TAA draws Resolved,
+    /// and at the scene's size while FSR, which keeps its own, has the lit image copied here.
+    /// </summary>
     public RenderTarget History { get; }
 
     public RenderTarget Ldr { get; }

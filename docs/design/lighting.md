@@ -528,11 +528,13 @@ That map is a 1024² `ProbeSunShadow` centred on the probe's box, reaching twice
 
 `FrameReflectionCapture.Record` runs after the light probes' update, inside the frame's command buffer.
 It draws the shadow map, then the scene round the probe into the six faces of a 128² capture cube, as the light probes' capture does.
-It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in one multiview pass or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
+It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in a multiview pass for every two faces or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
 That shader lights each surface with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local light through `localShadowInAir`) over π.
 It adds `softLight` from `soft_light.glsl`, which the lighting pass uses too: the bake's probes, the live light probes, then the sky.
 A metal takes its colour times the soft light.
-Texels nothing covered keep alpha 0, and `reflection_sky.comp` fills them with the sky behind them, as the lighting pass draws it, without the sun's disc.
+The faces are drawn into a texture of their own, not the cube, and texels nothing covered keep alpha 0.
+`reflection_sky.comp` writes the faces into the cube's sharpest level, with the sky behind them where alpha is 0, as the lighting pass draws it, without the sun's disc.
+The faces are read from their own texture because WebGPU reads and writes no `rgba16float` storage in one shader without `texture-formats-tier2`.
 `MipDraws` then halves the capture into a full chain of eight mips.
 
 `ReflectionProbes.RecordFilter` blurs the capture into the probe's six mips with `ReflectionFilter`, which runs `reflection_probe.comp`.

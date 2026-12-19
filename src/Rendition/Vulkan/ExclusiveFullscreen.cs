@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Silk.NET.Core.Native;
-using Silk.NET.GLFW;
 using Silk.NET.Vulkan;
 using Silk.NET.Vulkan.Extensions.EXT;
 
@@ -55,17 +54,11 @@ internal static unsafe partial class ExclusiveFullscreen
     /// </summary>
     public static ExclusiveAccess? Open(Vk api, Instance instance, Device device, bool supported, RendererSurface surface)
     {
-        nint window = supported ? Win32Window(surface) : 0;
+        nint window = supported ? surface.Win32Window : 0;
         return window != 0 && api.TryGetDeviceExtension(instance, device, out ExtFullScreenExclusive exclusive)
             ? new ExclusiveAccess(exclusive, window)
             : null;
     }
-
-    /// <summary>The window's handle on Windows, for finding the monitor it's on, or zero.</summary>
-    private static nint Win32Window(RendererSurface surface) =>
-        OperatingSystem.IsWindows() && surface.Kind == RendererSurfaceKind.Glfw
-            ? new GlfwNativeWindow(Glfw.GetApi(), (WindowHandle*)surface.GlfwWindow).Win32?.Hwnd ?? 0
-            : 0;
 
     /// <summary>The monitor the window is mostly on, which a swapchain controlling its exclusive mode must name.</summary>
     public static nint MonitorOf(nint window) => MonitorFromWindow(window, MonitorDefaultToNearest);

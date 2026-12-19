@@ -1,4 +1,5 @@
 using Rendition.Gpu;
+using Silk.NET.GLFW;
 
 namespace Rendition;
 
@@ -25,6 +26,15 @@ public sealed class RendererSurface
 
     /// <summary>The GLFW window drawn into, for <see cref="RendererSurfaceKind.Glfw"/>.</summary>
     internal nint GlfwWindow { get; }
+
+    /// <summary>
+    /// The window's handle on Windows, which Direct3D 12 draws into and Vulkan's exclusive fullscreen finds the monitor
+    /// by, or zero for anything else.
+    /// </summary>
+    internal unsafe nint Win32Window =>
+        OperatingSystem.IsWindows() && Kind == RendererSurfaceKind.Glfw
+            ? new GlfwNativeWindow(Glfw.GetApi(), (WindowHandle*)GlfwWindow).Win32?.Hwnd ?? 0
+            : 0;
 
     /// <summary>The device made outside the renderer, for <see cref="RendererSurfaceKind.Device"/>.</summary>
     internal GpuStart? Start { get; }

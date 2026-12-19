@@ -7,13 +7,14 @@ namespace Rendition.Gpu;
 /// </summary>
 internal abstract class GpuDevice : IDisposable
 {
-    protected GpuDevice(GpuAbilities abilities) => Abilities = abilities;
-
-    /// <summary>Which GPU this device runs on, and what it can do that another backend might not.</summary>
-    public GpuAbilities Abilities { get; }
+    /// <summary>Which GPU this device runs on, and what it can do that another backend might not. Set by the backend's constructor.</summary>
+    public GpuAbilities Abilities { get; protected init; }
 
     /// <summary>Where frames and one-off work are submitted. Set by the backend's constructor.</summary>
     public GpuQueue Queue { get; protected init; } = null!;
+
+    /// <summary>The validation messages and memory the backend counts, or zeros where it can't tell.</summary>
+    public GpuHealth Health { get; protected init; } = GpuHealth.None;
 
     /// <summary>A texture as <paramref name="description"/> says, ready to be sampled or drawn to through its views.</summary>
     public abstract TextureId CreateTexture(in TextureDescription description);
@@ -79,7 +80,7 @@ internal abstract class GpuDevice : IDisposable
     /// <summary>
     /// A fragment shader from compiled code, such as a material's surface shader. <paramref name="name"/> is the compiled
     /// file the code came from, such as <c>terrain.frag</c>, for live shader reload to read again, when it has one.
-    /// Throws for code that is not SPIR-V and for any other stage.
+    /// Throws for code the backend doesn't take (SPIR-V on Vulkan, DXIL on Direct3D 12) and for any other stage.
     /// </summary>
     public abstract ShaderId CreateShader(byte[] code, ShaderStages stage, string? name = null);
 

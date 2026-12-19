@@ -20,7 +20,7 @@ The finished game is in [examples/Skylark](../../examples/Skylark) if you'd like
 What you'll need:
 
 - The .NET 10 SDK
-- Windows with a GPU that supports Vulkan 1.3, or a Mac with Apple silicon
+- Windows with a GPU that supports Vulkan 1.3 or Direct3D 12, or a Mac with Apple silicon
 
 ## 1. An island in the sky
 

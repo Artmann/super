@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rendition;
 using Super.Tests.Animation;
 
 namespace Super.Tests;
@@ -57,6 +58,59 @@ public class BoneParentTests
         Assert.Equal(Vector3.Zero, WorldFrame.WorldMatrix(_world, sword, 1f).Translation);
     }
 
+    // TestRig's two joints under a root that scales the model to a hundredth, as a cook shrinks a model made in
+    // centimetres, with a grip 0.2 metres up the child joint, turned a quarter about y.
+    private Entity ScaledFighter(Vector3 at)
+    {
+        var plain = TestRig.Skeleton();
+        var scaled = new Skeleton(plain.Names, plain.Parents, plain.Rest, plain.InverseBind, Matrix4x4.CreateScale(0.01f))
+            .WithSockets([new Socket("grip", 1, new Vector3(0f, 0.2f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f))]);
+        var rig = new Rig(scaled, [TestRig.Idle()]);
+        var animator = new AnimationController<Stance, Stance>(rig).State(Stance.Move, rig.Clip("idle")).Start(Stance.Move);
+        return _world.Spawn(Transform.At(at), new Animated(animator));
+    }
+
+    [Fact]
+    public void A_child_on_a_socket_sits_at_its_offset_in_metres_and_keeps_its_size()
+    {
+        var fighter = ScaledFighter(new Vector3(10f, 0f, 0f));
+        var sword = On(fighter, "grip", new Vector3(0f, 0f, 1f));
+        _view.Begin(0f);
+
+        // The child joint is 1 unit up, a hundredth of a metre. The grip is 0.2 metres above it, and its quarter turn
+        // about y takes the sword's one metre along z onto x.
+        var placed = _view.TransformOf(sword);
+        Assert.Equal(11f, placed.Translation.X, 1e-5f);
+        Assert.Equal(0.21f, placed.Translation.Y, 1e-5f);
+        Assert.Equal(0f, placed.Translation.Z, 1e-5f);
+        Assert.Equal(1f, new Vector3(placed.M11, placed.M12, placed.M13).Length(), 1e-5f);
+    }
+
+    [Fact]
+    public void The_animator_gives_a_socket_by_name_in_the_model()
+    {
+        var fighter = ScaledFighter(Vector3.Zero);
+
+        var grip = _world.Get<Animated>(fighter).Value.Joint("grip");
+
+        Assert.Equal(0.21f, grip.Translation.Y, 1e-5f);
+        Assert.Equal(new Vector3(0f, 0f, -1f), Vector3.Round(new Vector3(grip.M11, grip.M12, grip.M13)));
+    }
+
+    [Fact]
+    public void A_name_the_rig_lacks_lists_its_sockets_too()
+    {
+        var fighter = ScaledFighter(Vector3.Zero);
+        var sword = On(fighter, "hand_l", Vector3.Zero);
+        _view.Begin(0f);
+
+        var error = Assert.Throws<ArgumentException>(() => _view.TransformOf(sword));
+
+        Assert.StartsWith(
+            $"Entity {sword.Id}'s Parent names the bone hand_l, but entity {fighter.Id}'s rig has no joint or socket called that. It has: root, child. Its sockets are: grip.",
+            error.Message);
+    }
+
     [Fact]
     public void A_bone_the_rig_lacks_throws_naming_it_and_the_entity()
     {
@@ -67,7 +121,7 @@ public class BoneParentTests
         var error = Assert.Throws<ArgumentException>(() => _view.TransformOf(sword));
 
         Assert.StartsWith(
-            $"Entity {sword.Id}'s Parent names the bone hand_l, but entity {fighter.Id}'s rig has no joint called that. It has: root, child.",
+            $"Entity {sword.Id}'s Parent names the bone hand_l, but entity {fighter.Id}'s rig has no joint or socket called that. It has: root, child.",
             error.Message);
     }
 

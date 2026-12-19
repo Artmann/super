@@ -101,6 +101,12 @@ public sealed class ScriptedInput
     /// <summary>Puts the cursor here, in the pixels the interface lays itself out in.</summary>
     public void MoveMouse(Vector2 position) => Queue(input => input.Mouse.Feed.MouseMoved(position));
 
+    /// <summary>
+    /// Moves the cursor at once, as the window does between ticks, so the next frame sees it in <see cref="View.Pointer"/>.
+    /// <see cref="MouseInput.Position"/> keeps the last tick's place until the next tick.
+    /// </summary>
+    public void MoveMouseNow(Vector2 position) => _input.Mouse.Feed.MouseMoved(position);
+
     /// <summary>Clicks a button, after moving the cursor if a position is given.</summary>
     public void Click(MouseButton button, Vector2? at = null)
     {

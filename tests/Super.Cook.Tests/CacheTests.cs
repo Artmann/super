@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Rendition;
 
 namespace Super.Cook.Tests;
@@ -60,6 +61,36 @@ public sealed class CacheTests : IDisposable
     private static ICooker ReadsExtra(int version = 1)
     {
         return new ProbeCooker((input, output) => output.Add(ContentKind.Data, input.Read("extra.txt")), version);
+    }
+
+    private sealed class VersionedBySetting(int partVersion) : ICooker
+    {
+        public string Id => "probe";
+
+        public int Version => 1;
+
+        public IReadOnlyList<string> Extensions { get; } = [".probe"];
+
+        public int VersionFor(JsonObject settings) => settings.ContainsKey("part") ? partVersion : Version;
+
+        public void Cook(CookInput input, CookOutput output) => output.Add(ContentKind.Data, input.Bytes);
+    }
+
+    [Fact]
+    public void A_version_for_some_settings_cooks_only_the_sources_that_have_them_again()
+    {
+        string src = Temp();
+        string cache = Temp();
+        File.WriteAllText(Path.Combine(src, "plain.probe"), "plain");
+        File.WriteAllText(Path.Combine(src, "part.probe"), "part");
+        File.WriteAllText(Path.Combine(src, "part.probe.cook.json"), """{ "part": true }""");
+        Cook(cache, [new FolderRoot(src)], extra: new VersionedBySetting(1));
+
+        var second = Cook(cache, [new FolderRoot(src)], extra: new VersionedBySetting(2));
+
+        Assert.True(second.Succeeded, string.Join("; ", second.Problems));
+        Assert.Equal("part.probe", Assert.Single(second.Report.Files, file => file.Outcome == CookOutcome.Cooked).Name);
+        Assert.Equal(1, second.FromCache);
     }
 
     [Fact]

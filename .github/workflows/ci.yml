@@ -141,8 +141,8 @@ jobs:
           if-no-files-found: error
 
   # Publishes Shapes for the browser and opens it in headless Chrome, which the runner has. With no GPU there, Chrome's
-  # only WebGPU is SwiftShader, in software, which lacks the storage formats the renderer writes, so this checks that a
-  # game publishes and that its page starts and says what's missing. Drawing, the click-to-play cover and how close
+  # only WebGPU is SwiftShader, in software, which reads too few textures a shader for the lighting pass, so this checks
+  # that a game publishes and that its page starts and says what's missing. Drawing, the click-to-play cover and how close
   # the picture comes to the desktop's are BrowserShotTests' other tests, which need a GPU.
   web:
     name: Shapes in the browser
@@ -195,6 +195,90 @@ jobs:
         env:
           SuperWebShaders: true
         run: dotnet test tests/Super.Build.Tests -c Release --filter "Web=Smoke" --logger "console;verbosity=normal"
+
+  # Windows on ARM, natively: the engine's fast tests, and the Direct3D 12 tests on WARP, Windows' software device, since
+  # the runner has no GPU. The engine's tests only: the examples' tests would cook their content, which takes long and
+  # tells nothing new about ARM. That a game publishes for win-arm64 with only ARM64 natives is Arm64PublishTests, which
+  # build-and-test runs on Windows. The Vulkan SDK action installs the SDK's ARM64 build here, which the shader build
+  # needs for glslc, spirv-cross and dxc.
+  windows-arm:
+    name: Windows on ARM
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find .NET 10 SDK
+        id: dotnet
+        shell: pwsh
+        run: |
+          $sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet --list-sdks) } else { @() }
+          $sdks
+          $found = [bool]($sdks -match '^10\.')
+          "found=$($found.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.dotnet.outputs.found != 'true'
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      # Direct3D 12's debug layer, which the pipeline tests turn on, comes with Windows' Graphics Tools feature.
+      - name: Install Graphics Tools
+        shell: pwsh
+        run: Add-WindowsCapability -Online -Name Tools.Graphics.DirectX~~~~0.0.1.0
+
+      # As in build-and-test, the cook tool is built on its own first, so two build nodes don't compile it at once.
+      - name: Build the cook tool
+        run: dotnet build tools/Super.Cook.Tool -c Release
+
+      # Every project runs even when an earlier one fails, and the step fails if any of them did. There's no naga here,
+      # so the web pass is skipped on purpose, as on the Mac.
+      - name: Fast tests
+        shell: pwsh
+        env:
+          SuperWebShaders: false
+        run: |
+          $failed = @()
+          foreach ($project in 'tests/Super.Tests', 'tests/Super.Random.Tests', 'tests/Super.Materials.Tests', 'tests/Super.Physics.Tests', 'tests/Super.Cook.Tests') {
+            Write-Output "::group::$project"
+            dotnet test $project -c Release --filter "Speed!=Slow&Needs!=GPU&Needs!=Assets" --blame-hang-timeout 5m --blame-hang-dump-type none
+            if ($LASTEXITCODE -ne 0) { $failed += $project }
+            Write-Output "::endgroup::"
+          }
+          if ($failed.Count -gt 0) {
+            Write-Output "::error::Failed: $($failed -join ', ')"
+            exit 1
+          }
+
+      # The Direct3D 12 tests, and the Direct3D 12 cases of the tests every backend shares, on WARP. The driver check
+      # needs a hardware GPU and the comparisons with Vulkan need Vulkan, so they're left out.
+      - name: Direct3D 12 tests on WARP
+        env:
+          SuperWebShaders: false
+          SUPER_TEST_WARP: 1
+        run: dotnet test tests/Rendition.Gpu.Tests -c Release --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none --blame-crash --blame-crash-dump-type mini
+
+      # A crash in WARP's native code ends the test host with a fast fail, which leaves no dump and no stack in the test
+      # log. The tests run again under the ARM64 debugger, which prints the faulting thread's stack.
+      - name: Show where the test host crashed
+        if: failure()
+        shell: pwsh
+        env:
+          SuperWebShaders: false
+          SUPER_TEST_WARP: 1
+          _NT_SYMBOL_PATH: srv*${{ runner.temp }}\symbols*https://msdl.microsoft.com/download/symbols
+        run: |
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\arm64\cdb.exe'
+          & $cdb -g -G -o -xd av -xd ch -xd sov -c '.lastevent; kn 40; q' (Get-Command dotnet).Source test tests/Rendition.Gpu.Tests -c Release --no-build --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" 2>&1 |
+            Select-String -NotMatch 'ModLoad|NatVis|perappusersettingsqueryimpl' | Select-Object -Last 80
 
   build-and-test:
     # Super runs on Windows and on Apple silicon Macs. The tests need no GPU, so the Mac runner's lack of one doesn't
@@ -367,6 +451,21 @@ jobs:
       # Super.Physics.Tests once did on the Mac for 17 minutes, is stopped after 5, and the run fails naming it.
       - name: Test
         run: dotnet test Super.slnx -c Release --no-build --filter "Needs!=GPU&Needs!=Assets" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
+
+      # Direct3D 12's debug layer, which the pipeline tests turn on, comes with Windows' Graphics Tools feature.
+      - name: Install Graphics Tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-WindowsCapability -Online -Name Tools.Graphics.DirectX~~~~0.0.1.0
+
+      # The runner has no GPU, so the Direct3D 12 tests, and the Direct3D 12 cases of the tests every backend shares, run
+      # on WARP, Windows' software device, as on Windows on ARM. The driver check needs a hardware GPU and the comparisons
+      # with Vulkan need Vulkan, so they're left out.
+      - name: Direct3D 12 tests on WARP
+        if: runner.os == 'Windows'
+        env:
+          SUPER_TEST_WARP: 1
+        run: dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
 
       # Packs Super as a release does, then builds a small game against the package and runs its tests, so a
       # change that breaks the package fails here and not at the next release. On a Mac too, which checks that the

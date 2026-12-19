@@ -47,9 +47,13 @@ public sealed class GpuFixture : IDisposable
             Renderer = new Renderer(new RendererOptions
             {
                 Surface = _surface.Surface,
+                // Named, so a machine without Vulkan fails here rather than drawing every test with Direct3D 12.
+                Backend = GpuBackend.Vulkan,
                 Width = _width,
                 Height = _height,
                 EnableValidation = true,
+                // Nobody watches this window, and waiting for the screen takes longer than drawing most of the frames.
+                DisableVsync = true,
                 DisableRayTracing = disableRayTracing,
                 DisableMultiview = disableMultiview,
                 LiveShaders = liveShaders,

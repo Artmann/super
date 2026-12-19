@@ -78,9 +78,10 @@ internal static class DayCycle
 
     /// <summary>
     /// The post-processing at this moment. The inside of a building is darker than the open air, so the exposure opens
-    /// up by <paramref name="indoors"/> stops there.
+    /// up by <paramref name="indoors"/> stops there. A <paramref name="miniature"/> adds a tilt-shift: a sharp band
+    /// across the middle of the village, blurring above and below it, so it looks like a model on a table.
     /// </summary>
-    public static Finish Expose(float seconds, float indoors)
+    public static Finish Expose(float seconds, float indoors, bool miniature = false)
     {
         float elevation = Elevation(seconds);
         // Night is far darker than day; the camera opens up to see by lamplight and moonlight. The air dims the light
@@ -95,6 +96,9 @@ internal static class DayCycle
             Vignette = 0.22f,
             Bloom = float.Lerp(0f, 0.08f, night),
             Temperature = float.Lerp(0.04f, -0.12f, night),
+            Lens = miniature
+                ? new LensSettings { TiltShift = new TiltShiftSettings { Blur = 0.012f, Center = -0.05f, Width = 0.18f } }
+                : default,
         });
     }
 

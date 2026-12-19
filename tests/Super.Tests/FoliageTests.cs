@@ -133,7 +133,7 @@ public class FoliageTests
             Wind = 0.8f,
         };
 
-        var material = ModelMaterials.MaterialOf(source, textures);
+        var material = ModelMaterials.MaterialOf(source, i => textures[i]);
 
         Assert.Equal(MaterialFlags.Foliage, material.Flags);
         Assert.Equal(0.45f, material.Translucency);

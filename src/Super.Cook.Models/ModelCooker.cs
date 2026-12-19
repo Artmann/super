@@ -42,9 +42,12 @@ public sealed class ModelCooker : ICooker
     // outline. 25: clips carry their events. 26: events carry their sounds. 27: a vertex whose normal or tangent has no
     // direction gets one along the surface. 28: triangles with no area are taken out, so every platform cooks the same
     // bytes. 29: a rule's metre UVs. 30: palette names for a rule's colours. 31: textures are scaled to whole 4x4 blocks,
-    // as WebGPU needs of a compressed one. 32: the nearest filter. The graphs' own version is folded in, so a
-    // change to Super.Materials cooks every model again, since one may use a graph.
-    public int Version { get; } = unchecked(MaterialGraphs.Version * 31 + 32);
+    // as WebGPU needs of a compressed one. 32: the nearest filter. 33: clips from another
+    // skeleton are retargeted, and a file of several clips keeps their names.
+    public int Version => 34;
+
+    /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
+    public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;
 
     public IReadOnlyList<string> Extensions { get; } = [".glb", ".gltf", ".fbx", ".obj"];
 
@@ -205,6 +208,8 @@ public sealed class ModelCooker : ICooker
         }
 
         var eventProblems = ClipEventSettings.Attach(settings.Events, read.Clips, read.Skeleton);
+        var (socketed, socketProblems) = SocketSettings.Attach(settings.Sockets, read.Skeleton);
+        read = read with { Skeleton = socketed };
         PointOutOfCrowns(cook, read);
 
         // Lighting and the masks both read the second UV set, so it's made usable before either. Each material is
@@ -222,7 +227,7 @@ public sealed class ModelCooker : ICooker
         }
 
         var model = ToModel(read, lightmapped.Vertices, masks, occlusion, cook.Textures);
-        return Check(cook, model, read.Materials.Names, eventProblems) ? Write(cook, model, masks, occlusion) : null;
+        return Check(cook, model, read.Materials.Names, [.. eventProblems, .. socketProblems]) ? Write(cook, model, masks, occlusion) : null;
     }
 
     // Foliage normals point out of their crown, unless the rule says crown: false.

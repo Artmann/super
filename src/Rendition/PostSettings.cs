@@ -100,8 +100,8 @@ public struct PostSettings
     public ColorGrade Grade;
 
     /// <summary>
-    /// The camera's lens, for depth of field: where it is focused, how wide it is open and its focal length. Left at
-    /// zero, everything is sharp. See docs/rendering.md.
+    /// The camera's lens and shutter, for depth of field and motion blur: where it is focused, how wide it is open, its
+    /// focal length and how long the shutter stays open. Left at zero, nothing is out of focus. See docs/rendering.md.
     /// </summary>
     public LensSettings Lens;
 
@@ -203,8 +203,9 @@ public enum AgxLook
 public enum Upscaler
 {
     /// <summary>
-    /// The engine's own temporal anti-aliasing, at the scene's size, then stretched to the window with a sharp
-    /// resample. Cheap, and it needs nothing outside the engine.
+    /// The engine's own temporal anti-aliasing. Below a render scale of 1 it blends the frames at the window's size,
+    /// so the detail each shifted frame lands on builds up into a picture close to one drawn at full size. It needs
+    /// nothing outside the engine.
     /// </summary>
     Taa,
 
@@ -214,6 +215,13 @@ public enum Upscaler
     /// without it or above a render scale of 1.
     /// </summary>
     Fsr,
+
+    /// <summary>
+    /// The engine's TAA at the scene's own size, then stretched to the window with a sharp resample: softer than
+    /// <see cref="Taa"/> below a render scale of 1, and a little cheaper, since anti-aliasing and the passes after it
+    /// run on fewer pixels. At a render scale of 1 or more it is the same as <see cref="Taa"/>.
+    /// </summary>
+    Stretch,
 }
 
 /// <summary>How a <see cref="ScreenTransition"/> brings in the new picture.</summary>
@@ -269,4 +277,11 @@ public struct ScreenTransition
     /// has been drawn, the held picture is black.
     /// </summary>
     public int Hold;
+
+    /// <summary>
+    /// Whether the camera cut to a new shot this frame. Nothing is carried over from the frame before: motion blur sees
+    /// no motion, and anti-aliasing and ambient occlusion start their history again, so the old shot doesn't smear into
+    /// the new one. It works with any style, and with none.
+    /// </summary>
+    public bool Cut;
 }

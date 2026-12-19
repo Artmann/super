@@ -1,0 +1,271 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Steps each pool's slots through the pool's steps this frame. A workgroup row is a job, a thread one slot. Birth n goes
+// to slot n mod the pool's slots, and only when that slot is free, so a full pool drops new births. Each step flies
+// the live particles on, lets the ones past their lifetime go, then spawns the births of the step and flies each on
+// from its own birth to the end of the step. One born after that waits with a negative age.
+//
+// A pool can start another's particles where its own hit the floor or die. Each such event goes into the other's
+// events as where and when in the frame it happened, so a dispatch steps one generation of pools: the pools started
+// by nothing first, then the ones they start, which spawn their events' particles before stepping, waiting out each
+// one's time. A last dispatch moves each started pool's cursor on past what it spawned and empties its events.
+#define POOL_PARAMETERS
+#define PARTICLE_SCENE
+#include "particle_pool.glsl"
+#include "sampling.glsl"
+
+layout(std430, set = 0, binding = 0) buffer States { ParticleState items[]; } states;
+layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
+layout(std430, set = 0, binding = 4) readonly buffer Steps { PoolStep items[]; } steps;
+
+// Each started pool's events, 16 bytes each from where its slots start: first how many came this frame and the cursor
+// its next particle's birth number is counted from, then each event's place and its seconds into the frame.
+layout(std430, set = 0, binding = 5) buffer Events { uint words[]; } events;
+
+// The camera the scene was drawn from, and in x of collide whether particles run into it.
+layout(std430, set = 0, binding = 6) readonly buffer PoolScene {
+    mat4 viewProjection;
+    mat4 inverseViewProjection;
+    vec4 collide;
+} scene;
+
+// The scene's depth, 0 where there's only sky, and its world normals folded octahedrally into the first two channels.
+layout(set = 0, binding = 7) uniform sampler2D sceneDepthTexture;
+layout(set = 0, binding = 8) uniform sampler2D sceneNormalTexture;
+
+// How deep behind a surface a particle that went into it this step can be and still come back out, past how far it
+// travelled: deeper, it is taken to be behind something nearer the camera rather than in it.
+const float SCENE_THICKNESS = 0.1;
+
+// Keeps a particle that went from start to position out of the surface on screen where it ended up, with the collide
+// op's settings: its bounce and friction in x and y. One that came at it from the front keeps the friction's share of
+// its speed along and bounces off with the bounce's share of its speed in, or lies on it if that's too slow; one already
+// in it is pushed back out. True when it came at it from the front, a hit, rather than resting there.
+bool particleScene(vec4 settings, vec3 start, inout vec3 position, inout vec3 velocity) {
+    if (scene.collide.x == 0.0) {
+        return false;
+    }
+
+    vec4 clip = scene.viewProjection * vec4(position, 1.0);
+    if (clip.w <= 0.0) {
+        return false;
+    }
+
+    vec3 ndc = clip.xyz / clip.w;
+    if (abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0) {
+        return false;
+    }
+
+    ivec2 size = textureSize(sceneDepthTexture, 0);
+    ivec2 pixel = clamp(ivec2((ndc.xy * 0.5 + 0.5) * vec2(size)), ivec2(0), size - 1);
+    float depth = texelFetch(sceneDepthTexture, pixel, 0).r;
+    if (depth == 0.0) {
+        return false;
+    }
+
+    vec4 world = scene.inverseViewProjection * vec4(ndc.xy, depth, 1.0);
+    vec3 surface = world.xyz / world.w;
+    vec3 normal = octahedralDecode(texelFetch(sceneNormalTexture, pixel, 0).xy);
+    float endDistance = dot(position - surface, normal);
+    if (endDistance >= 0.0 || endDistance < -(SCENE_THICKNESS + length(position - start))) {
+        return false;
+    }
+
+    position -= normal * endDistance;
+    float inward = dot(velocity, normal);
+    vec3 along = velocity - normal * inward;
+    bool hit = dot(start - surface, normal) >= -1e-4 && inward < -PARTICLE_REST_SPEED;
+    if (hit) {
+        float back = -inward * settings.x;
+        velocity = along * (1.0 - settings.y) + normal * (back >= PARTICLE_REST_SPEED ? back : 0.0);
+        return true;
+    }
+
+    velocity = along + normal * max(inward, 0.0);
+    return false;
+}
+
+// The dispatch that settles the started pools after every generation has stepped.
+const int POOL_SETTLE = -1;
+
+// The order a birth number takes among the CPU's particles, which its dice are rolled from. Pulses number their
+// particles round the pulses, the i-th in pulse i mod the pulses; the rest number them in birth order.
+uint diceIndex(PoolJob job, uint n) {
+    if (job.writeSeed.w != POOL_PULSES) {
+        return n;
+    }
+
+    uint pulses = uint(job.life.z);
+    uint count = job.steps.w;
+    uint per = count / pulses;
+    uint rest = count % pulses;
+    uint pulse;
+    uint within;
+    if (n < rest * (per + 1u)) {
+        pulse = n / (per + 1u);
+        within = n % (per + 1u);
+    } else {
+        uint past = n - rest * (per + 1u);
+        pulse = rest + past / per;
+        within = past % per;
+    }
+
+    return within * pulses + pulse;
+}
+
+// Seconds from a birth to the end of its step: the step's lead less how far into it the birth's share starts.
+float advanceOf(PoolJob job, PoolStep step, uint offset, uint index, uint particle) {
+    uint kind = job.writeSeed.w;
+    if (kind == POOL_OVER) {
+        return step.times.y - job.life.z * (float(offset) + particleRoll(particle, 0u, 0u)) / float(job.steps.w);
+    }
+
+    if (kind == POOL_RATE) {
+        return step.times.y - float(offset) / job.life.z;
+    }
+
+    if (kind == POOL_PULSES) {
+        return step.times.y - float(index % uint(job.life.z)) * job.life.w;
+    }
+
+    return step.times.y;
+}
+
+// Puts an event into the events of the pool at first, which takes at most most, when there is one.
+void tell(uint first, uint most, vec3 position, float seconds) {
+    if (first == POOL_NONE) {
+        return;
+    }
+
+    uint at = atomicAdd(events.words[first * 4u], 1u);
+    if (at < most) {
+        uint word = (first + 1u + at) * 4u;
+        events.words[word] = floatBitsToUint(position.x);
+        events.words[word + 1u] = floatBitsToUint(position.y);
+        events.words[word + 2u] = floatBitsToUint(position.z);
+        events.words[word + 3u] = floatBitsToUint(seconds);
+    }
+}
+
+// Lets a particle go once it is past its lifetime, telling the pool its deaths start. True when it went.
+bool outlived(PoolJob job, inout ParticleState s, float seconds) {
+    if (s.position_age.w < s.velocity_lifetime.w) {
+        return false;
+    }
+
+    s.birth_flags.y = 0u;
+    tell(job.links.z, job.links.w, s.position_age.xyz, seconds);
+    return true;
+}
+
+// Flies a live particle on by seconds, holding it while it waits to be born. True when it hit the floor.
+bool fly(PoolJob job, float seconds, inout ParticleState s) {
+    float age = s.position_age.w;
+    if (age < 0.0) {
+        if (age + seconds <= 0.0) {
+            s.position_age.w = age + seconds;
+            return false;
+        }
+
+        seconds += age;
+        s.position_age.w = 0.0;
+    }
+
+    return particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, seconds, job.toWorld, s);
+}
+
+// How many particles a started pool spawns this frame: each event's, the events past its most dropped, up to its slots.
+uint startedCount(PoolJob job) {
+    uint told = min(events.words[job.events.x * 4u], job.events.y);
+    return min(told * job.events.z, job.range.y);
+}
+
+// The cursor a started pool's births count from: none yet when it starts again.
+uint startedCursor(PoolJob job) {
+    return job.steps.z != 0u ? 0u : events.words[job.events.x * 4u + 1u];
+}
+
+// Spawns a started pool's particle for this slot, when an event's falls to it and it is free: at the event's place,
+// waiting out the event's seconds into the frame.
+void spawnTold(PoolJob job, uint slot, inout ParticleState s) {
+    uint count = job.range.y;
+    uint cursor = startedCursor(job);
+    uint j = (slot + count - cursor % count) % count;
+    if (j >= startedCount(job) || poolAlive(s)) {
+        return;
+    }
+
+    uint word = (job.events.x + 1u + j / job.events.z) * 4u;
+    mat4 there = job.toWorld;
+    there[3].xyz = vec3(uintBitsToFloat(events.words[word]), uintBitsToFloat(events.words[word + 1u]), uintBitsToFloat(events.words[word + 2u]));
+    uint n = cursor + j;
+    s = particleSpawn(job.spawnUpdate.x, job.spawnUpdate.y, particleNumber(job.writeSeed.z, n), n, there, job.life.x, job.life.y);
+    s.position_age.w = -uintBitsToFloat(events.words[word + 3u]);
+}
+
+// Moves a started pool's cursor past what it spawned this frame and empties its events for the next.
+void settle(PoolJob job) {
+    if (job.events.x == POOL_NONE || gl_GlobalInvocationID.x != 0u) {
+        return;
+    }
+
+    uint header = job.events.x * 4u;
+    events.words[header + 1u] = startedCursor(job) + startedCount(job);
+    events.words[header] = 0u;
+}
+
+void main() {
+    PoolJob job = jobs.items[gl_WorkGroupID.y];
+    if (parameters.value.x == POOL_SETTLE) {
+        settle(job);
+        return;
+    }
+
+    uint slot = gl_GlobalInvocationID.x;
+    uint count = job.range.y;
+    if (job.events.w != uint(parameters.value.x) || slot >= count) {
+        return;
+    }
+
+    ParticleState s = states.items[job.range.x + slot];
+    if (job.steps.z != 0u) {
+        s.birth_flags.y = 0u;
+    }
+
+    if (job.events.x != POOL_NONE) {
+        spawnTold(job, slot, s);
+    }
+
+    float elapsed = 0.0;
+    for (uint i = 0u; i < job.steps.y; i++) {
+        PoolStep step = steps.items[job.steps.x + i];
+        elapsed += step.times.x;
+        if (poolAlive(s)) {
+            if (fly(job, step.times.x, s)) {
+                tell(job.links.x, job.links.y, s.position_age.xyz, elapsed);
+            }
+
+            outlived(job, s, elapsed);
+        }
+
+        uint offset = (slot + count - step.births.z) % count;
+        if (offset >= step.births.y || poolAlive(s)) {
+            continue;
+        }
+
+        uint n = step.births.x + offset;
+        uint index = diceIndex(job, n);
+        uint particle = particleNumber(job.writeSeed.z, index);
+        s = particleSpawn(job.spawnUpdate.x, job.spawnUpdate.y, particle, n, job.toWorld, job.life.x, job.life.y);
+        float advance = advanceOf(job, step, offset, index, particle);
+        if (advance < 0.0) {
+            s.position_age.w = advance;
+        } else if (particleUpdate(job.spawnUpdate.z, job.spawnUpdate.w, advance, job.toWorld, s)) {
+            tell(job.links.x, job.links.y, s.position_age.xyz, elapsed);
+        }
+
+        outlived(job, s, elapsed);
+    }
+
+    states.items[job.range.x + slot] = s;
+}

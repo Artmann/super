@@ -14,7 +14,8 @@ This page lists what it can't do yet, so you can plan around it.
 
 ## Rendering
 
-- There's no motion blur.
+- [Motion blur](rendering.md#motion-blur) can't be turned off for one model, and glass and particles take the streaks of what's behind them.
+- [Depth of field](rendering.md#focus) always comes from the lens, with no manual near and far ranges, and its blur stops growing at 16 pixels, so a strong [tilt-shift](rendering.md#tilt-shift) looks milder at 4K.
 - [Reflection probes](rendering.md#reflections) see only the soft light on surfaces, not their shine, so a polished floor looks matte in a mirror.
   A surface shader's glow doesn't show in them either.
 - [Light probes](rendering.md#bounced-light) add one bounce per update, so light bounced between walls takes a few seconds to build up, and longer on a GPU that can't trace rays.
@@ -25,7 +26,9 @@ This page lists what it can't do yet, so you can plan around it.
 - [Upscaling](rendering.md#upscaling) is AMD FSR or the engine's TAA.
   There's no NVIDIA DLSS or Intel XeSS, and no frame generation.
   FSR works only on Windows and only at a render scale of 1 or less.
+- There's no dynamic resolution: the [render scale](rendering.md#graphics-settings) stays where the game sets it, even when frames run long.
 - [Particles](views.md#particles) cast no shadow. They can [bounce](views.md#bouncing) off a level floor, but not off the scene, and they can't react to what they hit.
+- [Simulated particles](views.md#simulated-particles) step hundreds of thousands of particles on the GPU, with curl noise, attractors, vortices and particles started where others hit or die, collide with the scene's depth and draw as ribbons or models; the models show a frame late and only on Vulkan.
 - A model sidecar's [surface shader](rendering.md#a-surface-shader-on-a-model) texture is only checked to exist when the cook runs, so a source that doesn't cook to a texture fails when the model loads.
 
 ## Material graphs

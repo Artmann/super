@@ -33,6 +33,12 @@ internal sealed class ViewState
     public bool Upscaling { get; set; }
 
     /// <summary>
+    /// Whether TAA draws the view's picture at the window's size from a smaller scene: only the window's, with
+    /// anti-aliasing on, <see cref="Upscaler.Taa"/> in use and a render scale below 1.
+    /// </summary>
+    public bool TaaUpscaling { get; set; }
+
+    /// <summary>
     /// Whether tonemapping and bloom are bound to the anti-aliased image or, with anti-aliasing left out, straight to
     /// the lit one.
     /// </summary>
@@ -56,7 +62,7 @@ internal sealed class ViewState
     public void TakePost(in FrameView view, RenderEffects off)
     {
         var (post, ring) = (Stages.PostStage, _stores.Ring.Index);
-        post.TakeLens(view, off, (int)GBuffer.Extent.Width);
+        post.TakeLens(view, off, GBuffer.Extent);
         post.Grade.Take(PostGrade.Without(view.Picture.Post, off), ring);
         var fog = Fog.Pack(view.Weather.Fog, off, underwater: _stores.Switches.Underwater(view) && !off.HasFlag(RenderEffects.Underwater));
         post.Flare.Take(view, off, fog, (ring, GBuffer.Picture.HistoryReady, GBuffer.Extent));

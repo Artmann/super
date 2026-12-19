@@ -91,19 +91,34 @@ void main() {
     vec3 up = lying ? turnedBy(inFacing, vec3(0.0, 0.0, -1.0)) : camera.up.xyz;
     outFacing = turnedBy(inFacing, vec3(0.0, 1.0, 0.0));
 
-    vec2 stretch = vec2(dot(inStretch, right), dot(inStretch, up));
-    float travel = length(stretch);
-    if (travel > 0.0) {
-        vec2 axis = stretch / travel;
-        turned = axis * turned.x * (1.0 + travel / inPositionSize.w) + vec2(-axis.y, axis.x) * turned.y;
-    }
+    outColor = inColor;
+    vec3 position;
+    if ((inSprite.y & 64) != 0) {
+        // A ribbon's segment: a strip from here back to the particle born before it, as wide and opaque as each end,
+        // turned about its length to face the camera. One that reaches nowhere folds to a point and draws nothing.
+        // The side is the way to the camera crossed with the length, which keeps the corners turning the way a
+        // sprite's do, so the strip faces front whichever way it runs. Must match Particle.Ribbon.
+        bool far = corner.x > 0.0;
+        vec3 end = inPositionSize.xyz + (far ? inStretch : vec3(0.0));
+        vec3 side = cross(frame.cameraPosition.xyz - end, inStretch);
+        float reach = length(side);
+        side = reach > 0.0 ? side / reach : vec3(0.0);
+        position = end + side * corner.y * 0.5 * (far ? inFacing.x : inPositionSize.w);
+        outColor.a = far ? inFacing.y : inColor.a;
+        turned = vec2(0.0);
+    } else {
+        vec2 stretch = vec2(dot(inStretch, right), dot(inStretch, up));
+        float travel = length(stretch);
+        if (travel > 0.0) {
+            vec2 axis = stretch / travel;
+            turned = axis * turned.x * (1.0 + travel / inPositionSize.w) + vec2(-axis.y, axis.x) * turned.y;
+        }
 
-    float halfWidth = inPositionSize.w * 0.5;
-    vec3 position = inPositionSize.xyz + (right * turned.x + up * turned.y) * halfWidth;
+        position = inPositionSize.xyz + (right * turned.x + up * turned.y) * inPositionSize.w * 0.5;
+    }
 
     outCorner = corner;
     outScreenCorner = turned;
-    outColor = inColor;
     outPosition = position;
     outPuff = vec3(inPositionSize.w, inShape.y, inShape.z);
     outSpriteUv = inSpriteUv;

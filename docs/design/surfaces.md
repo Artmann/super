@@ -139,6 +139,7 @@ It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteU
 `SpriteFlags` are `Particle.Unlit`, `Additive`, `Flat`, `Sharp`, `OnTop` and `OverGlass`, and both particle shaders test the same bits. Only the sort reads `OverGlass`.
 
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
+Simulated particles don't count against that: they live on the GPU, in a buffer of their own (see [Simulated particles](#simulated-particles)).
 `ParticlePass` sorts them furthest first along the view direction on the CPU, `OverGlass` ones after the rest, into the frame's own vertex buffer in `FrameBuffers`.
 Its scratch arrays are made once, so nothing allocates.
 Each particle is one instance of a six-vertex square.
@@ -208,6 +209,80 @@ Gravity, wind, sizes and colours stay in the world.
 An emitter drawn alone turns into an effect once and keeps it, so a frame allocates nothing.
 A count range (`WithCount(from, to)`) rolls the number once from the emitter's seed, so a key always gets the same number.
 `FromTriangles` keeps the running total of the triangles' areas and finds a roll's triangle by binary search.
+
+### Simulated particles
+
+An emitter with `Simulated()` is stepped on the GPU instead, the way Unreal's Niagara keeps its particles, so it can hold far more of them and, later, forces and collisions that aren't closed form.
+The CPU side stays the same chain of nodes.
+`ParticleCompiler` turns each simulated emitter into a `ParticleProgram`: its spawn, update and write ops (`ParticleOpCode`, 48 bytes each), the tables they point into for stops, curves and triangles, and its birth (burst, over, pulses or rate).
+A program is made once per emitter and cached.
+A count range has no op yet and throws when compiled.
+`FrameView.Extras` carries a `SimulatedParticleDraw` per drawn simulated emitter: its key, program, transform, age and seed.
+
+`ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
+`PoolRanges` hands out the runs first-fit and merges them back when freed.
+A pool's slots are the emitter's count, and birth number n goes to slot n mod the count, only when that slot is free, so a full pool drops new births.
+A pool not drawn in a frame, or drawn past its end, is freed when the frame ends.
+A pool that's new or starting again clears its run in its first step, so whatever was left there is gone.
+One that doesn't fit gets no work that frame and asks again next frame.
+Keys needn't be unique, so the n-th draw of a key in a frame gets the key mixed with n, and keeps its pool as long as the draws come in the same order.
+
+A pool's states sit on its tick from age 0, so the same ages give the same steps whatever the frame rate.
+Each frame `ParticlePools` steps a pool on its tick until its last state is past the age, then draws it blended that far from the state before.
+A new pool, or one drawn at a smaller age than before, starts one lifetime back (`Lifetime × (1 + LifetimeSpread)`), since anything born earlier is gone by then.
+That warms it up, so an emitter is already going the first time it's seen.
+An age more than a lifetime past the last state starts it again too, since stepping there would give the same particles in more steps, and steps longer than a lifetime would let their births die inside them.
+A pool takes at most `MaxStepsPerFrame` (240) steps in a frame. A longer gap is crossed in longer steps, every birth still in.
+
+An emitter with `OnHit` or `OnDeath` lists the emitters they start in `ParticleProgram.Children`, compiled like any other.
+`ParticlePools` gives each drawn pool a child pool for each, keyed by the parent's key mixed with the child's place, so a family is freed together.
+A child pool runs the parent's steps with no births of its own, its generation one more than its parent's, and shares its parent's transform and blend.
+It starts again whenever its parent does.
+An emitter's `Duration` adds the longest lifetime chain of the emitters its events start, so a burst is drawn until its children have gone too.
+
+A child pool's events sit at the start of its run in a buffer of 16 bytes a slot: a header with how many came this frame and the birth cursor, then one record per event with its place and its seconds into the frame, so a pool of n slots takes n − 1 events.
+`particle_step.comp` is dispatched once per generation, so a parent has stepped, and written its events with `atomicAdd`, before its children read them.
+A child spawns each event's particles in the slots after its cursor, placed at the event and aged minus its seconds into the frame, so they wait out the time before it.
+A last settle dispatch moves each child's cursor on and empties its header for the next frame.
+The header of a pool that starts again is cleared with `ClearBuffer` before the first dispatch.
+Which event takes which slot depends on the order of the `atomicAdd`s, so children aren't the same from run to run.
+
+Curl noise, attraction and vortices change with where a particle is, so they can't be stepped in closed form: they push it as they are at the start of each step, and a vortex turns it round its axis after.
+A floor keeps it out at the end of the step, and counts as a hit only when it came down from above, faster than it would rest.
+
+`Collide` runs into the scene the way Niagara's depth buffer collision does.
+`BlendStage.WriteTargets` hands `SimulatedParticles.SetScene` the GBuffer's depth and normal images, and each frame writes the view's matrix, its inverse and the switch into a small buffer per frame slot.
+With no scene given, a 1×1 depth of 0, the sky, stands in, so the step's bindings are always whole.
+`particleScene` in `particle_step.comp` projects where the particle ends the step, reads the depth and the octahedral normal at that pixel, and unprojects the surface point.
+Ending behind that surface, it's pushed back onto it, unless it's deeper than 10 cm plus how far it moved this step: then it's taken to be behind something nearer the camera, and flies on.
+It's a hit when it started the step in front of the surface and is moving into it faster than it would rest, as on the floor.
+Stick sets the particle's stuck flag and zeroes its speed, and Die sets its lifetime to its age, so the next step lets it go and `OnDeath` fires as for any death.
+The groups are made again when a slot's buffers grow or the scene's images change, counted rather than compared by id, since a remade buffer can take the id of the one it replaced.
+
+`SimulatedParticles` records four compute passes, each with a workgroup row per pool and a thread per slot:
+
+- `particle_step.comp` runs a pool's steps. Each step flies the live particles on, lets the ones past their lifetime go, then spawns the step's births and flies each on from its own birth to the end of the step.
+- `particle_gather.comp` gives each live particle a sort key with its depth along the view, its birth number and its slot, and counts it into the pool's indirect draw.
+- `particle_sort.comp` is a bitonic sort over the pool's keys, a power of two of them. The furthest come first, and at the same depth the earliest born, so the order never depends on which thread gathered first.
+  It works in blocks of 1,024 keys held in 16 KB of shared memory by 256 threads, inside WebGPU's limits: one dispatch sorts every block, and each bigger merge runs one global compare and swap per distance down to 1,024, then finishes in the blocks.
+  A pool of 131,072 keys takes 36 dispatches instead of 153, which took the Forge's 100,000 raindrops from about 17 ms to about 1 ms.
+  The pass sets `POOL_LOCAL_SIZE` before including `particle_pool.glsl` to get its 256 threads.
+- `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
+  For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
+  `particle.vert` draws the strip between the two ends facing the camera.
+  A pool drawn as models (`Particle.Model`) skips the gather, the sort and the instances: each slot writes a placing at its own index in `SimulatedParticles.Placings`, the particle's matrix turned by its rotation about an axis rolled from its birth and scaled by its size, or all zeros when the slot holds no particle drawn.
+  `Record` adds no `PoolDraw` for such a pool, and `ParticlePlacings` adds a `PlacedDraw` for each part of its model to the next frame's placed draws, over the pool's slots, so the copies are culled, simplified and lit as placed copies are, a frame late.
+  Since a slot keeps its index, the copies' motion vectors come from the placings kept the frame before.
+
+The ops in `particle_ops.glsl` match `ParticleStages` on the CPU.
+Forces are stepped in closed form, so steps of any length add up to the same flight, and motions and looks are worked out from the age alone, so they never drift.
+`particle_dice.glsl` has the same bits as `ParticleHash` and `ParticleDice`, so a simulated particle rolls the same numbers as it would on the CPU.
+Pulses number their particles round the pulses, as the CPU does.
+The GPU's float maths can differ between vendors, so a replay is only exact on the same machine.
+
+Each pool is drawn with `DrawIndirect` from its own instances, after the stateless particles' pipeline state.
+`TransparentPlan` sorts a pool among the glass and the stateless particles as a whole, by its emitter's middle.
+Its particles aren't known on the CPU, so for glass copies it counts as the whole screen, and an `OverGlass` pool draws last.
 
 ## Grass
 

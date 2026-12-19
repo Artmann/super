@@ -61,6 +61,13 @@ public sealed class View
     /// <summary>How far the display is between the last tick and the next, from 0 to 1.</summary>
     public float Blend => Clock.Blend;
 
+    /// <summary>
+    /// Where the cursor is as this frame starts, in the same pixels as <c>Input.Mouse.Position</c>, which only changes on
+    /// a tick. Draw may read it, to move something the player drags by the hand's own pace and not the tick's.
+    /// Decisions still belong in Update.
+    /// </summary>
+    public Vector2 Pointer { get; internal set; }
+
     /// <summary>Places the camera. Field of view is the vertical angle in radians.</summary>
     public void Camera(Vector3 position, Vector3 lookAt, float fieldOfView = MathF.PI / 4f) =>
         Shot = new Camera(position, lookAt, fieldOfView);
@@ -192,12 +199,6 @@ public sealed class View
     }
 
     /// <summary>
-    /// How long ago something happened, given the <see cref="GameTime.Tick"/> your Update
-    /// saved at that moment. It's worked out from game time, so it needs no memory.
-    /// </summary>
-    public float SecondsSince(long tick) => Clock.SecondsSince(tick);
-
-    /// <summary>
     /// Runs a function that draws models, then replays them without calling it again until
     /// the version changes. Only models are kept, so put lights and the camera outside it,
     /// along with anything that moves or uses Animate.
@@ -235,7 +236,7 @@ public sealed class View
         Lights.Clear();
         Indirect.Clear();
         Surroundings.Clear();
-        Effects.Clear();
+        Effects.Clear(tickSeconds);
         Debug.Clear();
         Overlays.Clear();
         Camera(new Vector3(0f, 0f, 5f), Vector3.Zero);

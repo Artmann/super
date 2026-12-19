@@ -80,10 +80,8 @@ internal sealed class LoopDraw
         view.Begin(blend, _time.Tick, _time.TickSeconds, _time.Scale);
         WorldFrame.Describe(view, _world);
         _looped.Draw(view);
-        if (_director.HasCamera)
-        {
-            view.Camera(_director.At(blend));
-        }
+        // While a cutscene plays, its camera and its shot's lens win over the game's.
+        _director.Show(view, blend);
 
         // After the camera is placed, since a blend starts from the last one shown.
         _transitions.Apply(view);
@@ -138,7 +136,7 @@ internal sealed class LoopDraw
             return ui;
         }
 
-        var stats = _stats.Shown ? StatsOverlay.Panel(_stats.Latest, _gpu.Name) : null;
+        var stats = _stats.Shown ? StatsOverlay.Panel(_stats.Latest, _gpu.Info) : null;
         return BakeOverlay.Over(ui, ShowsBakes ? BakeProgress : null, stats);
     }
 }

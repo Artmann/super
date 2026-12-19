@@ -35,10 +35,80 @@ public sealed class NoVulkanTests
     }
 
     [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_shader_made_while_playing_that_direct3d12_cant_run_keeps_auto_on_vulkan()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "super-run-time-shader-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Vulkan failed on this GPU before, so auto started on Direct3D 12.
+            var driver = new GpuDriver("NVIDIA GeForce RTX 4070", "32.0.15.6094");
+            new BackendRecord(driver.Name, driver.Version, BackendState.Failed, "its device was lost").Write(folder);
+            var history = new BackendHistory(folder, driver, BackendRecord.Read(folder));
+            using var renderer = OnDirect3D12("graph.frag", history);
+
+            var error = Assert.Throws<NotSupportedException>(() => renderer.Assets.CreateSurfaceShader(SpirvHeader(), "graph.frag"));
+
+            Assert.Equal(
+                "Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs, so the next start "
+                + "draws with Vulkan. 'graph.frag' has no DXIL built from it.",
+                error.Message);
+            Assert.Equal(BackendState.VulkanOnly, BackendRecord.Read(folder)?.State);
+            Assert.Equal([GpuBackend.Vulkan, GpuBackend.Direct3D12],
+                GpuChoice.Order(GpuBackend.Auto, isWindows: true, BackendRecord.Read(folder), driver));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_shader_made_while_playing_on_direct3d12_asked_for_by_name_says_to_use_vulkan()
+    {
+        using var renderer = OnDirect3D12("graph.frag", history: null);
+
+        var error = Assert.Throws<NotSupportedException>(() => renderer.Assets.CreateSurfaceShader(SpirvHeader(), "graph.frag"));
+
+        Assert.Equal(
+            "Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs; draw this game with "
+            + "Vulkan (--gpu vulkan). 'graph.frag' has no DXIL built from it.",
+            error.Message);
+    }
+
+    // A renderer on a device that says it is Direct3D 12 and can't make the shader named unbuilt from code.
+    private static Renderer OnDirect3D12(string unbuilt, BackendHistory? history)
+    {
+        var gpu = new CountingGpu(GpuBackend.Direct3D12);
+        gpu.Unbuilt.Add(unbuilt);
+        var surface = gpu.CreateSurface(Size, Size);
+        return new Renderer(new RendererOptions
+        {
+            Surface = RendererSurface.On(new GpuStart(gpu, (_, _) => surface, 4096)),
+            Width = Size,
+            Height = Size,
+            History = history,
+        });
+    }
+
+    // The five words SPIR-V starts with, which is all the renderer checks before the device makes the shader.
+    private static byte[] SpirvHeader()
+    {
+        var words = new uint[] { 0x07230203, 0x00010000, 0, 1, 0 };
+        var bytes = new byte[words.Length * sizeof(uint)];
+        Buffer.BlockCopy(words, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    [Fact]
     public void A_pipeline_without_the_table_gets_default_textures()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var pipeline = gpu.CreateRenderPipeline(new RenderPipelineDescription { VertexShader = gpu.CreateShader("x.vert"), Targets = [] });
 
         var group = table.GroupFor(pipeline, 1);

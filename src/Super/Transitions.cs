@@ -23,6 +23,9 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
     private bool _shownAny;
     private int _hold;
 
+    // The camera cut since the last frame, which the next frame tells the renderer unless a blend plays.
+    private bool _cut;
+
     /// <summary>Whether a transition is on screen.</summary>
     public bool IsPlaying => _playing is not null;
 
@@ -43,7 +46,11 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
         var pending = _atCut;
         _playing = null;
         _atCut = null;
-        pending?.Invoke();
+        if (pending is not null)
+        {
+            pending();
+            MarkCut();
+        }
     }
 
     /// <summary>Starts part way in. A cutscene fades in from its colour this way, by skipping the half going out.</summary>
@@ -55,6 +62,7 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
         if (transition.Kind == TransitionKind.Cut)
         {
             atCut?.Invoke();
+            MarkCut();
             return;
         }
 
@@ -80,7 +88,14 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
         }
 
         atCut?.Invoke();
+        MarkCut();
     }
+
+    /// <summary>
+    /// Tells the next frame the camera cut to a new shot, so nothing from the last smears into it: motion blur sees no
+    /// motion and anti-aliasing starts again. A cutscene marks its cuts, and so does any transition when its change runs.
+    /// </summary>
+    internal void MarkCut() => _cut = true;
 
     /// <summary>Moves on a tick, before the game's Update, and makes a fade's change halfway.</summary>
     internal void BeforeUpdate()
@@ -105,6 +120,7 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
         {
             _atCut = null;
             change();
+            MarkCut();
         }
     }
 
@@ -132,6 +148,9 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
             }
         }
 
+        // A blend moves the camera smoothly from the last shot, so it carries on from the frame before.
+        screen.Cut = _cut && _playing?.Kind != TransitionKind.Blend;
+        _cut = false;
         view.Effects.Transition = screen;
         _lastShown = view.Shot;
         _shownAny = true;

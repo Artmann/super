@@ -29,7 +29,7 @@ internal sealed unsafe class ParticlePass : IDisposable
     private readonly PartPipelines<LightingParts, PipelineId> _pipelines;
     private readonly ImageGroup _group;
     private readonly FrameBuffers _vertices;
-    private readonly BindlessSet? _textures;
+    private readonly IMaterialTable? _textures;
     private readonly ParticleOrder _order = new();
 
     /// <summary>Must match the Camera block in particle.vert and particle.frag.</summary>
@@ -41,7 +41,7 @@ internal sealed unsafe class ParticlePass : IDisposable
         public Vector4 Forward;
     }
 
-    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler, BindlessSet? textures)
+    public ParticlePass(GpuDevice gpu, GroupLayoutId frame, int framesInFlight, SamplerId sampler, IMaterialTable? textures)
     {
         _gpu = gpu;
         _textures = textures;
@@ -121,6 +121,16 @@ internal sealed unsafe class ParticlePass : IDisposable
 
     /// <summary>Draws <paramref name="count"/> particles of the sorted list from <paramref name="first"/>, after <see cref="Bind"/>.</summary>
     public static void Draw(CommandList commands, int first, int count) => commands.Draw(6, count, 0, first);
+
+    /// <summary>
+    /// Draws a simulated pool's particles, after <see cref="Bind"/>: the instances from <paramref name="instanceOffset"/>
+    /// in <paramref name="instances"/>, as many as the arguments at <paramref name="argsOffset"/> in <paramref name="args"/> say.
+    /// </summary>
+    public static void DrawIndirect(CommandList commands, BufferId instances, int instanceOffset, BufferId args, int argsOffset)
+    {
+        commands.SetVertexBuffer(0, instances, instanceOffset);
+        commands.DrawIndirect(args, argsOffset);
+    }
 
     public void Dispose()
     {

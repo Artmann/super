@@ -25,6 +25,28 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Probe_frames_cap_a_screenshots_wait_for_the_light_probes()
+    {
+        Assert.Equal(128, GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "128"]).ProbeFrames);
+        Assert.Equal(0, GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "0"]).ProbeFrames);
+        Assert.Null(GameArguments.Parse(["--screenshot", "a.png"]).ProbeFrames);
+    }
+
+    [Fact]
+    public void Probe_frames_need_a_screenshot()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--record", "a.mp4", "--seconds", "1", "--probe-frames", "128"]));
+        Assert.Equal("--probe-frames needs --screenshot, since only a screenshot waits for the light probes.", error.Message);
+    }
+
+    [Fact]
+    public void Probe_frames_cant_be_negative()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--screenshot", "a.png", "--probe-frames", "-1"]));
+        Assert.Equal("--probe-frames can't be negative.", error.Message);
+    }
+
+    [Fact]
     public void A_script_needs_a_name()
     {
         var thrown = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--script"]));
@@ -316,6 +338,7 @@ public class GameArgumentsTests
     {
         Assert.Equal(Upscaler.Fsr, GameArguments.Parse(["--upscaler", "fsr", "--screenshot", "a.png"]).Upscaler);
         Assert.Equal(Upscaler.Taa, GameArguments.Parse(["--upscaler", "taa"]).Upscaler);
+        Assert.Equal(Upscaler.Stretch, GameArguments.Parse(["--upscaler", "stretch"]).Upscaler);
         Assert.Null(GameArguments.Parse([]).Upscaler);
     }
 
@@ -323,11 +346,11 @@ public class GameArgumentsTests
     [InlineData("dlss")]
     [InlineData("FSR")]
     [InlineData("")]
-    public void An_upscaler_must_be_taa_or_fsr(string name)
+    public void An_upscaler_must_be_taa_fsr_or_stretch(string name)
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--upscaler", name]));
 
-        Assert.Equal($"--upscaler needs taa or fsr, not '{name}'.", error.Message);
+        Assert.Equal($"--upscaler needs taa, fsr or stretch, not '{name}'.", error.Message);
     }
 
     [Fact]
@@ -527,7 +550,7 @@ public class GameArgumentsTests
         var graphics = new Graphics();
         var arguments = GameArguments.Parse(["--graphics", "auto"]);
 
-        Game.ApplyGraphicsArguments(graphics, arguments, new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false));
+        Game.ApplyGraphicsArguments(graphics, arguments, new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false, GpuBackend.Vulkan));
 
         Assert.Equal(0.75f, graphics.Screen.RenderScale);
         Assert.Equal(1024, graphics.Shadowing.ShadowResolution);
@@ -575,7 +598,7 @@ public class GameArgumentsTests
     {
         var graphics = new Graphics { Screen = { MaxFramesPerSecond = 120, UnfocusedMaxFramesPerSecond = 0 } };
 
-        Game.ApplyGraphicsArguments(graphics, GameArguments.Parse(["--graphics", "auto"]), new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false));
+        Game.ApplyGraphicsArguments(graphics, GameArguments.Parse(["--graphics", "auto"]), new GpuInfo("Laptop GPU", GpuKind.Integrated, 1L << 30, false, GpuBackend.Vulkan));
 
         Assert.Equal(0.75f, graphics.Screen.RenderScale);
         Assert.Equal(120, graphics.Screen.MaxFramesPerSecond);

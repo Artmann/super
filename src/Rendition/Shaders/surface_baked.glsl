@@ -42,8 +42,8 @@ layout(set = 2, binding = 1) uniform texture2DArray lightmapBytePages;
 #define LIGHTMAP_BYTE_PAGE(page) \
     textureLod(sampler2DArray(lightmapBytePages, lightmapSampler), vec3(inLightmapUv, float(page)), 0.0)
 #else
-#define LIGHTMAP_HALF_PAGE(page) textureLod(textures[nonuniformEXT(page)], inLightmapUv, 0.0)
-#define LIGHTMAP_BYTE_PAGE(page) textureLod(textures[nonuniformEXT(page)], inLightmapUv, 0.0)
+#define LIGHTMAP_HALF_PAGE(page) textureLod(TABLE_TEXTURE(nonuniformEXT(page)), inLightmapUv, 0.0)
+#define LIGHTMAP_BYTE_PAGE(page) textureLod(TABLE_TEXTURE(nonuniformEXT(page)), inLightmapUv, 0.0)
 #endif
 
 // The irradiance, with pi in, that the frame's sky and suns give a chunk's texel, and in towards the way its sky light

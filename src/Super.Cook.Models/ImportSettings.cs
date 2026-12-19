@@ -61,13 +61,45 @@ public class ImportSettings
     public List<MaterialRule> Materials { get; set; } = [];
 
     /// <summary>
-    /// Clips from other files of the same rig, such as Mixamo's one-animation FBX files,
-    /// matched to the model's joints by name.
+    /// Clips from other files, such as Mixamo's one-animation FBX files. Clips of the same rig are matched to
+    /// the model's joints by name, and clips of another humanoid skeleton are retargeted onto the model.
     /// </summary>
     public List<AnimationSource> Animations { get; set; } = [];
 
+    /// <summary>
+    /// The model's joint for each human bone, such as <c>{ "LeftUpperLeg": "thigh_L" }</c>, for joints whose names
+    /// don't say which bone they are. A joint of null takes a bone a joint was wrongly found for away. Clips from
+    /// another skeleton are retargeted onto the model through these bones.
+    /// </summary>
+    public Dictionary<string, string?> Humanoid { get; set; } = [];
+
     /// <summary>Moments and windows in the clips, such as footsteps and hitboxes, that animators report as they play past them.</summary>
     public List<AnimationEventSource> Events { get; set; } = [];
+
+    /// <summary>Named places on joints to attach things to, such as a sword's grip in a hand.</summary>
+    public List<SocketSource> Sockets { get; set; } = [];
+}
+
+/// <summary>
+/// A named place on a joint. <see cref="Offset"/> is in metres along the joint's axes, and <see cref="Rotation"/> turns
+/// from them, so a socket on a scaled-down model is still measured in metres.
+/// </summary>
+public sealed class SocketSource
+{
+    /// <summary>The name a game attaches by, in place of a joint's.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The joint the socket moves with.</summary>
+    public string Joint { get; set; } = "";
+
+    /// <summary>Where the socket is from the joint, in metres along its x, y and z axes. Without it, on the joint.</summary>
+    public float[]? Offset { get; set; }
+
+    /// <summary>
+    /// How far the socket turns from the joint, in degrees about its x, y and z axes: z first, then x, then y. Without
+    /// it, the joint's own turn.
+    /// </summary>
+    public float[]? Rotation { get; set; }
 }
 
 /// <summary>
@@ -108,8 +140,14 @@ public sealed class AnimationSource
 {
     public string File { get; set; } = "";
 
-    /// <summary>The clip's name in the game. Without one, the file's name without its extension.</summary>
+    /// <summary>
+    /// The clip's name in the game. Without one, the file's name without its extension. In a file of several clips,
+    /// each keeps its own name, and this goes in front of it.
+    /// </summary>
     public string? Name { get; set; }
+
+    /// <summary>The file's joint for each human bone whose joint's name doesn't say it, as the model's <c>humanoid</c>.</summary>
+    public Dictionary<string, string?> Humanoid { get; set; } = [];
 
     /// <summary>
     /// Plays the clip on the spot: its root, such as the hips, stays over the ground where the first frame puts it,
@@ -141,7 +179,8 @@ public sealed class MaterialRule
     /// Turns the meshes' UVs into metres before anything reads them, for a quick unwrap such as Blender's Smart UV
     /// Project that packs its islands at whatever scale fits. Each island, the triangles joined by shared UVs, is scaled
     /// about its centre until a metre of surface covers one unit of UV, so a <see cref="Graph"/> or a tiling texture
-    /// is the same size on every part of the model. An island is scaled evenly, so one the unwrap stretched stays
+    /// is the same size on every part of the model. The metres are in-game metres, measured after the file's unit scale,
+    /// a rig's rest pose and the settings' targetLength. An island is scaled evenly, so one the unwrap stretched stays
     /// stretched.
     /// </summary>
     public bool MetreUvs { get; set; }

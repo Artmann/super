@@ -5,9 +5,10 @@ namespace Rendition.Vulkan;
 
 /// <summary>
 /// The six faces a batch of light probes is drawn into, before the fold turns them into tiles: colour and depth,
-/// six layers per slot. With multiview each slot has views to draw its six faces at once. Without, as in the browser,
-/// every face of the batch is drawn in one pass into an <see cref="Atlas"/> and copied into its layer, since a pass
-/// a face would be hundreds of passes a frame. The GPU layer makes them, resting ready for the fold to sample.
+/// six layers per slot. With multiview each slot has views to draw a few of its faces at once, and a light batch is drawn
+/// in one pass into a <see cref="Strip"/> instead, which the fold reads from there. Without, as in the browser, every
+/// face of the batch is drawn in one pass into an <see cref="Atlas"/> and copied into its layer, since a pass a face
+/// would be hundreds of passes a frame. The GPU layer makes them, resting ready for the fold to sample.
 /// </summary>
 internal sealed class ProbeFaces : IDisposable
 {
@@ -40,6 +41,14 @@ internal sealed class ProbeFaces : IDisposable
                 _views[slot] = CubeViews.Of(gpu, _textures, slot * 6);
             }
 
+            const int Layers = CubeViews.MultiviewFaces;
+            int across = (int)FaceSize * slots * (6 / Layers);
+            var strip = (
+                gpu.CreateTexture(new TextureDescription(across, (int)FaceSize, ColorFormat, TextureUsage.RenderTarget) { Layers = Layers }),
+                gpu.CreateTexture(new TextureDescription(across, (int)FaceSize, GpuFormat.Depth32Float, TextureUsage.RenderTarget) { Layers = Layers }));
+            var drawn = new ViewDescription(Mips: 1, Layers: Layers);
+            Strip = new FaceStrip(
+                strip.Item1, strip.Item2, gpu.CreateView(strip.Item1, drawn), gpu.CreateView(strip.Item2, drawn), gpu.CreateView(strip.Item1, default));
             return;
         }
 
@@ -68,6 +77,13 @@ internal sealed class ProbeFaces : IDisposable
 
     /// <summary>The colour and depth views one slot's six faces are drawn into, with multiview.</summary>
     public CubeViews Views(int slot) => _views[slot];
+
+    /// <summary>
+    /// Where a light batch is drawn with multiview: <see cref="CubeViews.MultiviewFaces"/> layers, and the slots side by
+    /// side along them, 6 / MultiviewFaces columns each, so the batch takes one pass instead of a pass a probe. Face f of
+    /// slot s is in column s × 6 / MultiviewFaces + f / MultiviewFaces, layer f % MultiviewFaces. Null without multiview.
+    /// </summary>
+    public FaceStrip? Strip { get; }
 
     /// <summary>Copies each of the first <paramref name="slots"/> rows of the <see cref="Atlas"/> into the slot's six layers, between passes.</summary>
     public void CopyFromAtlas(CommandList list, int slots)
@@ -98,8 +114,20 @@ internal sealed class ProbeFaces : IDisposable
             _gpu.Destroy(atlas.Color);
             _gpu.Destroy(atlas.Depth);
         }
+
+        if (Strip is { } strip)
+        {
+            _gpu.Destroy(strip.Color);
+            _gpu.Destroy(strip.Depth);
+        }
     }
 }
+
+/// <summary>
+/// The textures a light batch's faces are drawn into side by side with multiview, the colour and depth views drawn
+/// into, and the view of the colour's layers the fold samples.
+/// </summary>
+internal readonly record struct FaceStrip(TextureId Color, TextureId Depth, ViewId ColorView, ViewId DepthView, ViewId ArrayView);
 
 /// <summary>The textures probe faces are drawn into side by side on a device without multiview, and their views.</summary>
 internal readonly record struct FaceAtlas(TextureId Color, TextureId Depth, ViewId ColorView, ViewId DepthView);

@@ -12,7 +12,7 @@ public sealed class WebDecalTests
     public void Decals_are_drawn_in_runs_of_one_material_each_with_its_own_textures()
     {
         var gpu = new CountingGpu();
-        using var table = new ResourceTable(gpu, bindless: null);
+        using var table = new ResourceTable(gpu, table: null);
         var (red, blue) = (Texture(table), Texture(table));
         var first = table.Materials.Add(new Material { Textures = new MaterialTextures { BaseColor = red } });
         var second = table.Materials.Add(new Material { Textures = new MaterialTextures { BaseColor = blue } });

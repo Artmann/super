@@ -26,6 +26,16 @@ public static class ParticleSpawning
         return emitter.WithBirth(new PulsesNode(times, ParticleChecks.Positive(every, nameof(every))));
     }
 
+    /// <summary>
+    /// Emits this many particles a second for as long as the emitter is drawn, so it never ends. It needs a
+    /// <see cref="ParticleSimulation.Simulated"/> emitter, whose count is then how many are alive at once.
+    /// </summary>
+    public static ParticleEmitter Rate(this ParticleEmitter emitter, float perSecond)
+    {
+        ParticleChecks.NeedsSimulated(emitter, nameof(Rate));
+        return emitter.WithBirth(new RateNode(ParticleChecks.Positive(perSecond, nameof(perSecond))));
+    }
+
     /// <summary>Every particle starts at the middle. This is how an emitter starts.</summary>
     public static ParticleEmitter FromPoint(this ParticleEmitter emitter) => emitter.WithShape(PointNode.Instance);
 

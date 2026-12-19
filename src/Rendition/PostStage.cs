@@ -5,14 +5,14 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
-/// Blurs what is out of focus, adds bloom and the lens flare, paints the picture, meters the exposure and tonemaps it
-/// into Ldr.
+/// Blurs what is out of focus and what moves fast, adds bloom and the lens flare, paints the picture, meters the exposure
+/// and tonemaps it into Ldr.
 /// </summary>
 internal sealed class PostStage
 {
     private readonly GpuTimer _timer;
-    private readonly GpuDevice _gpu;
     private readonly DepthOfFieldPass _depthOfField;
+    private readonly MotionBlurPass _motionBlur;
     private readonly BloomPass _bloom;
     private readonly ExposureClock _clock = new();
     private readonly TonemapPass _tonemap;
@@ -22,13 +22,14 @@ internal sealed class PostStage
     {
         var source = inputs.Source;
         _timer = timer;
-        _gpu = device;
         _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
         Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
         Meter = new ExposureMeter(device, kit.Nearest);
         _depthOfField = new DepthOfFieldPass(device, kit.FrameGroup);
+        _motionBlur = new MotionBlurPass(device, kit.FrameGroup);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
+        _motionBlur.SetTargets(MotionBlurReads.Of(source, targets), targets.Extent, targets.Picture.Display);
         Grade = new GradeLut(device, kit, inputs.ShaderReloads);
         _tonemap = new TonemapPass(device, kit, Meter.Layout);
         Paint = new PaintPass(device, kit.FrameGroup, Meter.Layout);
@@ -51,9 +52,10 @@ internal sealed class PostStage
     /// Takes the lens the view asks for, or none when depth of field is left out or the lens is a pinhole, and whether
     /// the picture is softened, which needs bloom's blur whether or not the glow shows.
     /// </summary>
-    public void TakeLens(in FrameView view, RenderEffects off, int sceneWidth)
+    public void TakeLens(in FrameView view, RenderEffects off, GpuExtent scene)
     {
-        _taken = (DepthOfFieldConstants.For(view.Picture.Post, off, sceneWidth), PostGrade.Without(view.Picture.Post, off).Screen.Blur > 0f);
+        _taken = (DepthOfFieldConstants.For(view.Picture.Post, off, (int)scene.Width, (int)scene.Height), PostGrade.Without(view.Picture.Post, off).Screen.Blur > 0f);
+        _motionBlur.Take(view.Picture.Post, off, scene);
     }
 
     /// <summary>
@@ -90,6 +92,10 @@ internal sealed class PostStage
         {
             _depthOfField.Record(list, frameSet, source, lens);
         }
+
+        _timer.Mark(list);
+        // After depth of field, as a camera's shutter takes in the lens's picture.
+        _motionBlur.Record(list, frameSet, source);
 
         _timer.Mark(list);
         // Timed together: bloom and the flare are both light added onto the picture, which the tonemap reads.
@@ -134,6 +140,7 @@ internal sealed class PostStage
         _bloom.SetSource(source);
         WriteSets(source, targets);
         _depthOfField.SetSource(source, targets.Depth.Id);
+        _motionBlur.SetSource(MotionBlurReads.Of(source, targets));
         Paint.SetSource(source, targets.Depth.Id);
         Flare.SetDepth(targets.Depth.Id);
     }
@@ -145,6 +152,7 @@ internal sealed class PostStage
         Flare.Resize(targets.Picture.Display);
         Flare.SetDepth(targets.Depth.Id);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
+        _motionBlur.SetTargets(MotionBlurReads.Of(source, targets), targets.Extent, targets.Picture.Display);
         Paint.SetTargets(source, targets.Depth.Id, targets.Picture.Display);
     }
 
@@ -154,6 +162,7 @@ internal sealed class PostStage
         Paint.Dispose();
         Grade.Dispose();
         Meter.Dispose();
+        _motionBlur.Dispose();
         _depthOfField.Dispose();
         Flare.Dispose();
         _bloom.Dispose();

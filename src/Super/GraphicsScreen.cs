@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Rendition;
 
 namespace Super;
@@ -63,9 +65,10 @@ public sealed class GraphicsScreen
 
     /// <summary>
     /// What smooths the scene's edges when <see cref="AntiAliasing"/> is on. <see cref="Upscaler.Taa"/> blends
-    /// each frame with the last. <see cref="Upscaler.Fsr"/> hands the frame to AMD FSR, which rebuilds it at the
-    /// window's size from the scene and its own history, so a <see cref="RenderScale"/> below 1 comes back
-    /// sharper than a stretch. FSR needs amd_fidelityfx_vk.dll next to the game and is used only at a render
+    /// each frame with the last, at the window's size, so a <see cref="RenderScale"/> below 1 comes back sharper
+    /// than a stretch. <see cref="Upscaler.Fsr"/> hands the frame to AMD FSR, which does the same with more care for
+    /// thin detail. <see cref="Upscaler.Stretch"/> blends at the scene's size and stretches the result, softer but
+    /// a little cheaper. FSR needs amd_fidelityfx_vk.dll next to the game and is used only at a render
     /// scale of 1 or less; otherwise TAA is used. <c>--upscaler</c> sets it from the command line, and
     /// <see cref="Graphics.Fastest"/> uses TAA.
     /// </summary>
@@ -89,6 +92,15 @@ public sealed class GraphicsScreen
     /// <summary>Smoothing jagged edges over several frames. Off, edges show their pixels, and nothing blurs as the camera moves.</summary>
     public bool AntiAliasing { get; set; } = true;
 
+    /// <summary>
+    /// Which GPU library draws: <see cref="GpuBackend.Auto"/>, the default, <see cref="GpuBackend.Vulkan"/> or
+    /// <see cref="GpuBackend.Direct3D12"/>, which only Windows has. A profile writes it as <c>"auto"</c>,
+    /// <c>"vulkan"</c> or <c>"d3d12"</c>. It's read when the window opens, so a change takes effect at the next start.
+    /// <c>--gpu</c> wins over it.
+    /// </summary>
+    [JsonConverter(typeof(BackendJson))]
+    public GpuBackend Backend { get; set; } = GpuBackend.Auto;
+
     /// <summary>Whether frames are drawn, as the window has focus or not.</summary>
     internal bool Draws(bool focused) => focused || UnfocusedMaxFramesPerSecond != 0;
 
@@ -111,9 +123,18 @@ public sealed class GraphicsScreen
         return MaxFramesPerSecond == 0 ? UnfocusedMaxFramesPerSecond : Math.Min(MaxFramesPerSecond, UnfocusedMaxFramesPerSecond);
     }
 
-    /// <summary>Takes back vsync and the frame limits from <paramref name="before"/>, except those <paramref name="named"/> holds.</summary>
-    internal void KeepPacing(GraphicsScreen before, IReadOnlySet<string> named)
+    /// <summary>
+    /// Takes back vsync and the frame limits from <paramref name="before"/>, except those <paramref name="named"/> holds,
+    /// and takes the backend from <paramref name="profile"/> only when <paramref name="named"/> holds it, as applying a
+    /// profile leaves the backend alone.
+    /// </summary>
+    internal void KeepGameChoices(GraphicsScreen before, GraphicsScreen profile, IReadOnlySet<string> named)
     {
+        if (named.Contains(nameof(Backend)))
+        {
+            Backend = profile.Backend;
+        }
+
         if (!named.Contains(nameof(Vsync)))
         {
             Vsync = before.Vsync;
@@ -130,7 +151,10 @@ public sealed class GraphicsScreen
         }
     }
 
-    /// <summary>Takes every setting from <paramref name="other"/>.</summary>
+    /// <summary>
+    /// Takes every setting from <paramref name="other"/> but <see cref="Backend"/>, which is the player's or the game's
+    /// choice rather than a quality, so applying a preset keeps it.
+    /// </summary>
     internal void CopyFrom(GraphicsScreen other)
     {
         Vsync = other.Vsync;
@@ -140,5 +164,21 @@ public sealed class GraphicsScreen
         Upscaler = other.Upscaler;
         UploadBudget = other.UploadBudget;
         AntiAliasing = other.AntiAliasing;
+    }
+
+    /// <summary>Writes and reads <see cref="Backend"/> by its <c>--gpu</c> name.</summary>
+    internal sealed class BackendJson : JsonConverter<GpuBackend>
+    {
+        public override GpuBackend Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            string? text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            string given = text is null ? $"a {reader.TokenType.ToString().ToLowerInvariant()}" : $"\"{text}\"";
+            return GpuBackends.TryParse(text, out var backend)
+                ? backend
+                : throw new JsonException($"Backend can be {GpuBackends.Choices}, not {given}.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, GpuBackend value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(GpuBackends.Name(value));
     }
 }

@@ -11,7 +11,7 @@ public class GraphicsProfileTests
     // Every setting moved away from its default, so a copy or a round trip that drops one shows.
     private static Graphics Unusual() => new()
     {
-        Screen = { Vsync = true, MaxFramesPerSecond = 90, UnfocusedMaxFramesPerSecond = 15, RenderScale = 0.75f, Upscaler = Upscaler.Fsr, UploadBudget = 5f, AntiAliasing = false },
+        Screen = { Vsync = true, MaxFramesPerSecond = 90, UnfocusedMaxFramesPerSecond = 15, RenderScale = 0.75f, Upscaler = Upscaler.Fsr, UploadBudget = 5f, AntiAliasing = false, Backend = GpuBackend.Direct3D12 },
         Shadowing = { SunShadows = false, ShadowResolution = 4096, ShadowCascades = 2, ContactShadows = false, LightShadows = false, SoftShadows = false },
         Lighting =
         {
@@ -56,6 +56,7 @@ public class GraphicsProfileTests
             HeightMaps = false,
             Subsurface = false,
             Particles = false,
+            ParticleCollision = false,
             Grass = false,
             Cloth = false,
         },
@@ -64,6 +65,7 @@ public class GraphicsProfileTests
             Bloom = false,
             AutoExposure = false,
             DepthOfField = false,
+            MotionBlur = false,
             Vignette = false,
             Grain = false,
             Dither = false,
@@ -102,19 +104,22 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(78, Settings().Length);
+        Assert.Equal(81, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 
     [Fact]
-    public void Apply_copies_every_setting_but_the_debug_view()
+    public void Apply_copies_every_setting_but_the_debug_view_and_the_backend()
     {
         var graphics = new Graphics { DebugView = DebugView.Trace };
 
         graphics.Apply(Unusual());
 
-        Assert.All(Settings(), setting => Assert.Equal(Value(Unusual(), setting), Value(graphics, setting)));
+        // The backend is the player's choice, not a quality, so a preset leaves it alone.
+        Assert.All(Settings().Where(setting => setting.Setting.Name != nameof(GraphicsScreen.Backend)),
+            setting => Assert.Equal(Value(Unusual(), setting), Value(graphics, setting)));
         Assert.Equal(DebugView.Trace, graphics.DebugView);
+        Assert.Equal(GpuBackend.Auto, graphics.Screen.Backend);
     }
 
     [Fact]
@@ -417,7 +422,7 @@ public class GraphicsProfileTests
     [InlineData(GpuKind.Unknown, 0, GraphicsQuality.High)]
     public void Recommends_a_quality_from_the_kind_of_gpu_and_its_memory(GpuKind kind, int gigabytes, GraphicsQuality expected)
     {
-        var gpu = new GpuInfo("Test GPU", kind, gigabytes * Gigabyte, CanTrace: false);
+        var gpu = new GpuInfo("Test GPU", kind, gigabytes * Gigabyte, CanTrace: false, GpuBackend.Vulkan);
 
         Assert.Equal(expected, Graphics.Recommend(gpu));
     }
@@ -425,7 +430,7 @@ public class GraphicsProfileTests
     [Fact]
     public void A_card_just_under_six_gigabytes_gets_medium()
     {
-        var gpu = new GpuInfo("Test GPU", GpuKind.Discrete, 6 * Gigabyte - 1, CanTrace: true);
+        var gpu = new GpuInfo("Test GPU", GpuKind.Discrete, 6 * Gigabyte - 1, CanTrace: true, GpuBackend.Vulkan);
 
         Assert.Equal(GraphicsQuality.Medium, Graphics.Recommend(gpu));
     }

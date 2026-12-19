@@ -8,9 +8,9 @@ namespace Rendition.Gpu;
 /// they can. WebGPU has no multiview, so there they draw a layer a pass.
 /// </param>
 /// <param name="HalfFloatPairs">
-/// The format a compute shader reads and writes two half floats a texel in, such as the probe atlases' depth: Rg16Float
-/// on Vulkan with shaderStorageImageExtendedFormats, Rgba16Float on WebGPU, which reads and writes no two-channel half
-/// floats in one shader, or null on a GPU that can do neither, where the probe volume is bound but never written.
+/// The format a compute shader writes two half floats a texel in, such as the probe atlases' depth: Rg16Float on Vulkan
+/// with shaderStorageImageExtendedFormats, Rgba16Float on WebGPU, which writes no two-channel half floats without
+/// texture-formats-tier1, or null on a GPU that can do neither, where the probe volume is bound but never written.
 /// </param>
 /// <param name="MaterialTable">
 /// Whether every material's textures sit in one table the scene's shaders index, as Vulkan's bindless descriptors allow.
@@ -26,4 +26,10 @@ internal readonly record struct GpuAbilities(GpuInfo Info, string? NoTraceReason
     /// copies can be culled and simplified on the GPU. WebGPU's is an optional feature the page doesn't ask for.
     /// </summary>
     public bool IndirectFirstInstance { get; init; }
+
+    /// <summary>
+    /// The format a colour target of light without alpha is drawn into, such as the ambient occlusion's bounce:
+    /// Rg11b10Ufloat, half the size of Rgba16Float, or Rgba16Float on WebGPU without rg11b10ufloat-renderable.
+    /// </summary>
+    public GpuFormat LightTargetFormat { get; init; } = GpuFormat.Rg11b10Ufloat;
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using Rendition;
 
 namespace Super;
 
@@ -43,6 +44,9 @@ internal static class ParticleHash
             return x;
         }
     }
+
+    /// <summary>An emitter's seed setting, mixed. A key's seed is mixed with it to give the seed its particles are numbered from.</summary>
+    public static uint Seed(int setting) => Mix(unchecked((uint)setting + 0x632BE5ABu));
 }
 
 /// <summary>Where the effect is in the world, for nodes that move particles around it.</summary>
@@ -65,10 +69,18 @@ internal abstract record ParticleNode
     public sealed override string ToString()
     {
         var settings = new StringBuilder();
-        string name = GetType().Name;
-        name = name.EndsWith("Node", StringComparison.Ordinal) ? name[..^4] : name;
-        return PrintMembers(settings) ? $"{name} {{ {settings} }}" : name;
+        return PrintMembers(settings) ? $"{Name} {{ {settings} }}" : Name;
     }
+
+    /// <summary>The name of the builder call, such as <c>Gravity</c>.</summary>
+    private string Name => GetType().Name.EndsWith("Node", StringComparison.Ordinal) ? GetType().Name[..^4] : GetType().Name;
+
+    /// <summary>
+    /// The op that does this node's work on the GPU for a simulated emitter. Stops and corners go into the tables.
+    /// A node the GPU doesn't run yet says so, so no simulated emitter quietly leaves one out.
+    /// </summary>
+    internal virtual ParticleOp Op(List<Vector4> tables) =>
+        throw new NotSupportedException($"{Name} on a simulated emitter comes in a later version.");
 }
 
 // Birth: when each particle starts, in seconds from the emitter's start.
@@ -79,6 +91,9 @@ internal abstract record BirthNode : ParticleNode
     public abstract float LastBirth();
 
     public abstract float Birth(int index, int count, float roll);
+
+    /// <summary>The same timing, as a simulated emitter's pool reads it.</summary>
+    internal abstract ParticleBirth Compiled();
 }
 
 internal sealed record BurstNode : BirthNode
@@ -88,6 +103,8 @@ internal sealed record BurstNode : BirthNode
     public override float LastBirth() => 0f;
 
     public override float Birth(int index, int count, float roll) => 0f;
+
+    internal override ParticleBirth Compiled() => new(ParticleBirthKind.Burst, 0f, 0f);
 }
 
 /// <summary>Births spread evenly, each in its own share of the time with a little jitter.</summary>
@@ -96,6 +113,8 @@ internal sealed record OverNode(float Duration) : BirthNode
     public override float LastBirth() => Duration;
 
     public override float Birth(int index, int count, float roll) => Duration * (index + roll) / count;
+
+    internal override ParticleBirth Compiled() => new(ParticleBirthKind.Over, Duration, 0f);
 }
 
 /// <summary>Births in a few bursts, the particles shared out between them in turn.</summary>
@@ -104,6 +123,18 @@ internal sealed record PulsesNode(int Times, float Every) : BirthNode
     public override float LastBirth() => (Times - 1) * Every;
 
     public override float Birth(int index, int count, float roll) => index % Times * Every;
+
+    internal override ParticleBirth Compiled() => new(ParticleBirthKind.Pulses, Times, Every);
+}
+
+/// <summary>Births at a steady rate for as long as the emitter is drawn. Only a simulated emitter takes it.</summary>
+internal sealed record RateNode(float PerSecond) : BirthNode
+{
+    public override float LastBirth() => float.PositiveInfinity;
+
+    public override float Birth(int index, int count, float roll) => index / PerSecond;
+
+    internal override ParticleBirth Compiled() => new(ParticleBirthKind.Rate, PerSecond, 0f);
 }
 
 // Shape: where in the emitter's space a particle starts, and which way is out from the middle.
@@ -124,6 +155,8 @@ internal sealed record PointNode : ShapeNode
     public static readonly PointNode Instance = new();
 
     public override (Vector3 Start, Vector3 Outward) Start(in ParticleDice dice) => (Vector3.Zero, Around(dice));
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ShapePoint);
 }
 
 /// <summary>Along the x axis. Out is mostly sideways off the line, fanning a little along it.</summary>
@@ -131,6 +164,8 @@ internal sealed record LineNode(float Length) : ShapeNode
 {
     public override (Vector3 Start, Vector3 Outward) Start(in ParticleDice dice) =>
         (new Vector3((dice.Roll(1) - 0.5f) * Length, 0f, 0f), Vector3.Normalize(Around(dice) * new Vector3(0.35f, 0f, 1f)));
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ShapeLine, new Vector4(Length, 0f, 0f, 0f));
 }
 
 internal sealed record BoxNode(Vector3 Size) : ShapeNode
@@ -141,6 +176,8 @@ internal sealed record BoxNode(Vector3 Size) : ShapeNode
         var flat = new Vector3(inBox.X, 0f, inBox.Z);
         return (inBox, flat.LengthSquared() > 1e-8f ? Vector3.Normalize(flat) : Around(dice));
     }
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ShapeBox, new Vector4(Size, 0f));
 }
 
 /// <summary>A flat round patch, evenly covered.</summary>
@@ -151,6 +188,8 @@ internal sealed record DiscNode(float Radius) : ShapeNode
         var around = Around(dice);
         return (around * (Radius * MathF.Sqrt(dice.Roll(1))), around);
     }
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ShapeDisc, new Vector4(Radius, 0f, 0f, 0f));
 }
 
 /// <summary>Inside a ball, evenly filled. Out is straight away from the middle.</summary>
@@ -161,6 +200,8 @@ internal sealed record SphereNode(float Radius) : ShapeNode
         var direction = dice.Direction(1);
         return (direction * (Radius * MathF.Cbrt(dice.Roll(3))), direction);
     }
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ShapeSphere, new Vector4(Radius, 0f, 0f, 0f));
 }
 
 /// <summary>Anywhere on a mesh's triangles, evenly over their area. Out is straight off the triangle.</summary>
@@ -206,6 +247,24 @@ internal sealed record TrianglesNode : ShapeNode
         return (a + ab * u + ac * v, normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Around(dice));
     }
 
+    /// <summary>
+    /// Three rows a triangle, its corners in turn, the first with the area of the triangles up to and including
+    /// this one, so the GPU finds a triangle by area as <see cref="Start"/> does. The count is the triangles'.
+    /// </summary>
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var rows = new Vector4[_corners.Length];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new Vector4(_corners[i], i % 3 == 0 ? _areaUpTo[i / 3] : 0f);
+        }
+
+        var op = ParticleCompiler.Op(ParticleOpCode.ShapeTriangles, new Vector4(Area, 0f, 0f, 0f));
+        op.Table = ParticleCompiler.Table(tables, rows);
+        op.TableCount = (uint)_areaUpTo.Length;
+        return op;
+    }
+
     protected override bool PrintMembers(StringBuilder builder)
     {
         builder.Append($"Triangles = {_areaUpTo.Length}");
@@ -225,18 +284,24 @@ internal sealed record VelocityNode(Vector3 Velocity, float Spread) : SpeedNode
 {
     public override Vector3 Speed(in ParticleDice dice, Vector3 outward) =>
         Spread > 0f ? Velocity * (1f + Spread * dice.Signed(0)) : Velocity;
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.SpeedVelocity, new Vector4(Velocity, Spread));
 }
 
 /// <summary>Out from the middle of the shape, at 50% to 150% of the speed.</summary>
 internal sealed record OutwardNode(float Metres) : SpeedNode
 {
     public override Vector3 Speed(in ParticleDice dice, Vector3 outward) => outward * (Metres * (0.5f + dice.Roll(0)));
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.SpeedOutward, new Vector4(Metres, 0f, 0f, 0f));
 }
 
 /// <summary>Any direction, up to the speed.</summary>
 internal sealed record ScatterNode(float Metres) : SpeedNode
 {
     public override Vector3 Speed(in ParticleDice dice, Vector3 outward) => dice.Direction(0) * (Metres * dice.Roll(2));
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.SpeedScatter, new Vector4(Metres, 0f, 0f, 0f));
 }
 
 /// <summary>Within a cone round a direction, evenly over its spread, at 75% to 125% of the speed.</summary>
@@ -249,19 +314,32 @@ internal sealed record ConeNode(Vector3 Direction, float Angle, float Metres) : 
         float around = dice.Roll(1) * MathF.Tau;
         float across = MathF.Sqrt(MathF.Max(1f - y * y, 0f));
         var local = new Vector3(across * MathF.Cos(around), y, across * MathF.Sin(around));
-        var turn = Quaternion.Identity;
+        return Vector3.Transform(local, Turn()) * (Metres * (0.75f + 0.5f * dice.Roll(2)));
+    }
+
+    /// <summary>The turn from +y to the cone's axis.</summary>
+    private Quaternion Turn()
+    {
         float dot = Vector3.Dot(Vector3.UnitY, Direction);
         if (dot < -0.9999f)
         {
-            turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
-        }
-        else if (dot < 0.9999f)
-        {
-            var axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, Direction));
-            turn = Quaternion.CreateFromAxisAngle(axis, MathF.Acos(dot));
+            return Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
         }
 
-        return Vector3.Transform(local, turn) * (Metres * (0.75f + 0.5f * dice.Roll(2)));
+        if (dot < 0.9999f)
+        {
+            var axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, Direction));
+            return Quaternion.CreateFromAxisAngle(axis, MathF.Acos(dot));
+        }
+
+        return Quaternion.Identity;
+    }
+
+    /// <summary>How far the cone reaches down from its axis, as 1 - cos of its angle, and the speed; then the turn to its axis.</summary>
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var turn = Turn();
+        return ParticleCompiler.Op(ParticleOpCode.SpeedCone, new Vector4(1f - MathF.Cos(Angle), Metres, 0f, 0f), new Vector4(turn.X, turn.Y, turn.Z, turn.W));
     }
 }
 
@@ -269,13 +347,23 @@ internal sealed record ConeNode(Vector3 Direction, float Angle, float Metres) : 
 
 internal abstract record ForceNode : ParticleNode;
 
-internal sealed record DragNode(float PerSecond) : ForceNode;
+internal sealed record DragNode(float PerSecond) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceDrag, new Vector4(PerSecond, 0f, 0f, 0f));
+}
 
 /// <summary>A steady pull, each particle's a little stronger or weaker by the spread.</summary>
-internal sealed record GravityNode(Vector3 Pull, float Spread) : ForceNode;
+internal sealed record GravityNode(Vector3 Pull, float Spread) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceGravity, new Vector4(Pull, Spread));
+}
 
 /// <summary>Air moving at this speed. Drag carries particles along with it.</summary>
-internal sealed record WindNode(Vector3 Velocity) : ForceNode;
+internal sealed record WindNode(Vector3 Velocity) : ForceNode
+{
+    /// <summary>The wind's speed. The compiler puts all the emitter's drag in w, since that is how hard the air pulls.</summary>
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceWind, new Vector4(Velocity, 0f));
+}
 
 // Ground: a level floor the flight bounces off. An emitter has one at most; the last one added counts.
 
@@ -283,7 +371,79 @@ internal sealed record WindNode(Vector3 Velocity) : ForceNode;
 /// A floor this high above where the emitter is drawn. A particle that reaches it keeps
 /// <paramref name="Bounce"/> of its speed up and loses <paramref name="Friction"/> of its speed along.
 /// </summary>
-internal sealed record FloorNode(float Height, float Bounce, float Friction) : ParticleNode;
+internal sealed record FloorNode(float Height, float Bounce, float Friction) : ParticleNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.CollideFloor, new Vector4(Height, Bounce, Friction, 0f));
+}
+
+// Forces only a simulated emitter has, since they depend on where a particle is now.
+
+/// <summary>Swirling air that never piles particles up: the curl of a noise field, with eddies about this size.</summary>
+internal sealed record CurlNoiseNode(float Strength, float Size) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceCurl, new Vector4(Strength, 1f / Size, 0f, 0f));
+}
+
+/// <summary>A pull towards a point in the emitter's space, the same strength however far away.</summary>
+internal sealed record AttractNode(Vector3 Point, float Strength) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.ForceAttract, new Vector4(Point, Strength));
+}
+
+/// <summary>Turns particles round an axis through the emitter, carrying their speed round with them.</summary>
+internal sealed record VortexNode(float TurnsPerSecond, Vector3 Axis) : ForceNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) =>
+        ParticleCompiler.Op(ParticleOpCode.ForceVortex, new Vector4(TurnsPerSecond * MathF.Tau, 0f, 0f, 0f), new Vector4(Axis, 0f));
+}
+
+// The scene: what the depth and normals on screen say is there. An emitter has one at most; the last one added counts.
+
+internal sealed record CollideNode(float Bounce, float Friction, ParticleHit OnHit) : ParticleNode
+{
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.CollideDepth, new Vector4(Bounce, Friction, (float)OnHit, 0f));
+}
+
+// Events: another emitter that starts particles where these hit or die. Each event has one at most; the last one counts.
+
+internal abstract record EventNode(ParticleEmitter Emitter, int PerEvent) : ParticleNode
+{
+    public abstract ParticleEvent On { get; }
+
+    // How long after its own last particle goes an emitter with these nodes still has particles its events started.
+    // A started particle is born at the event, so only its lifetime and its own events count.
+    public static float Lingering(ReadOnlySpan<ParticleNode> nodes)
+    {
+        float longest = 0f;
+        foreach (var node in nodes)
+        {
+            if (node is EventNode started)
+            {
+                var emitter = started.Emitter;
+                longest = Math.Max(longest, emitter.Duration - emitter.Settings.Birth.LastBirth());
+            }
+        }
+
+        return longest;
+    }
+
+    // The emitter lists itself, which would make the line too long to read: the count is what tells events apart.
+    protected override bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"PerEvent = {PerEvent}");
+        return true;
+    }
+}
+
+internal sealed record OnHitNode(ParticleEmitter Emitter, int PerEvent) : EventNode(Emitter, PerEvent)
+{
+    public override ParticleEvent On => ParticleEvent.Hit;
+}
+
+internal sealed record OnDeathNode(ParticleEmitter Emitter, int PerEvent) : EventNode(Emitter, PerEvent)
+{
+    public override ParticleEvent On => ParticleEvent.Death;
+}
 
 // Motion: moves a particle after its flight is worked out, in the world.
 
@@ -304,6 +464,8 @@ internal sealed record WobbleNode(Vector3 Metres, float PerSecond) : MotionNode
         return position + new Vector3(Axis(dice, 0, w, age), Axis(dice, 2, w, age), Axis(dice, 4, w, age)) * Metres;
     }
 
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.MotionWobble, new Vector4(Metres, PerSecond));
+
     private static float Axis(in ParticleDice dice, uint channel, float w, float age)
     {
         float a = dice.Roll(channel) * MathF.Tau;
@@ -320,6 +482,8 @@ internal sealed record SwirlNode(float TurnsPerSecond) : MotionNode
         var turn = Quaternion.CreateFromAxisAngle(frame.Up, TurnsPerSecond * MathF.Tau * age);
         return frame.Centre + Vector3.Transform(position - frame.Centre, turn);
     }
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.MotionSwirl, new Vector4(TurnsPerSecond, 0f, 0f, 0f));
 }
 
 // Looks: each multiplies or adds to what the ones before it made.
@@ -335,6 +499,27 @@ internal sealed record SizeNode(float Start, float End, Easing Easing, float Spr
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) =>
         look.Size *= float.Lerp(Start, End, Ease.Apply(Easing, life)) * (1f + Spread * dice.Signed(0));
+
+    // How many points of an easing curve the GPU blends between. A linear one needs none.
+    private const int CurvePoints = 33;
+
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var op = ParticleCompiler.Op(ParticleOpCode.LookSize, new Vector4(Start, End, Spread, 0f));
+        if (Easing != Easing.Linear)
+        {
+            var curve = new Vector4[CurvePoints];
+            for (int i = 0; i < curve.Length; i++)
+            {
+                curve[i] = new Vector4(Ease.Apply(Easing, i / (CurvePoints - 1f)), 0f, 0f, 0f);
+            }
+
+            op.Table = ParticleCompiler.Table(tables, curve);
+            op.TableCount = CurvePoints;
+        }
+
+        return op;
+    }
 }
 
 /// <summary>Color through stops at points in the life, blending evenly between them.</summary>
@@ -348,6 +533,16 @@ internal sealed record GradientNode(float[] At, Vector3[] Colors) : LookNode
         return Vector3.Lerp(Colors[from], Colors[to], amount);
     }
 
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var op = ParticleCompiler.Op(ParticleOpCode.LookGradient);
+        (op.Table, op.TableCount) = (ParticleCompiler.Table(tables, Stops()), (uint)At.Length);
+        return op;
+    }
+
+    /// <summary>Each stop's colour, with its point in the life in w.</summary>
+    internal Vector4[] Stops() => [.. At.Select((at, i) => new Vector4(Colors[i], at))];
+
     protected override bool PrintMembers(StringBuilder builder)
     {
         builder.AppendJoin(", ", At.Select((at, i) => $"{at}: {Colors[i]}"));
@@ -360,6 +555,15 @@ internal sealed record GradientBetweenNode(GradientNode First, GradientNode Seco
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) =>
         look.Color *= Vector3.Lerp(First.ColorAt(life), Second.ColorAt(life), dice.Roll(0));
+
+    /// <summary>The first gradient's stops in the table it points to; the second's start and count in B.</summary>
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var op = ParticleCompiler.Op(ParticleOpCode.LookGradientBetween);
+        (op.Table, op.TableCount) = (ParticleCompiler.Table(tables, First.Stops()), (uint)First.At.Length);
+        op.B = new Vector4(ParticleCompiler.Table(tables, Second.Stops()), Second.At.Length, 0f, 0f);
+        return op;
+    }
 }
 
 /// <summary>Opacity through stops at points in the life, blending evenly between them.</summary>
@@ -371,6 +575,15 @@ internal sealed record OpacityStopsNode(float[] At, float[] Opacities) : LookNod
     {
         var (from, to, amount) = ParticleStops.Between(At, life);
         return float.Lerp(Opacities[from], Opacities[to], amount);
+    }
+
+    /// <summary>Each stop's opacity in x, with its point in the life in w, as the gradient's stops have.</summary>
+    internal override ParticleOp Op(List<Vector4> tables)
+    {
+        var op = ParticleCompiler.Op(ParticleOpCode.LookOpacityStops);
+        var stops = At.Select((at, i) => new Vector4(Opacities[i], 0f, 0f, at)).ToArray();
+        (op.Table, op.TableCount) = (ParticleCompiler.Table(tables, stops), (uint)At.Length);
+        return op;
     }
 
     protected override bool PrintMembers(StringBuilder builder)
@@ -416,12 +629,16 @@ internal static class ParticleStops
 internal sealed record OpacityNode(float Opacity) : LookNode
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) => look.Opacity *= Opacity;
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.LookOpacity, new Vector4(Opacity, 0f, 0f, 0f));
 }
 
 /// <summary>Makes the particle give off its own light, its colour times this, on top of what falls on it.</summary>
 internal sealed record GlowNode(float Glow) : LookNode
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) => look.Glow = Glow;
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.LookGlow, new Vector4(Glow, 0f, 0f, 0f));
 }
 
 /// <summary>Fades in over the first part of the life and out over the last, smoothly.</summary>
@@ -433,6 +650,8 @@ internal sealed record FadeNode(float In, float Out) : LookNode
         float fadeOut = Out > 0f ? 1f - SmoothStep((life - (1f - Out)) / Out) : 1f;
         look.Opacity *= fadeIn * fadeOut;
     }
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.LookFade, new Vector4(In, Out, 0f, 0f));
 
     private static float SmoothStep(float x)
     {
@@ -446,6 +665,8 @@ internal sealed record FlickerNode(float Amount, float PerSecond) : LookNode
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) =>
         look.Opacity *= 1f - Amount * (0.5f + 0.5f * MathF.Sin(MathF.Tau * PerSecond * age + dice.Roll(0) * MathF.Tau));
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.LookFlicker, new Vector4(Amount, PerSecond, 0f, 0f));
 }
 
 /// <summary>Turns each particle at its own speed, up to this fast either way.</summary>
@@ -453,4 +674,6 @@ internal sealed record SpinNode(float RadiansPerSecond) : LookNode
 {
     public override void Apply(in ParticleDice dice, float age, float life, ref ParticleLook look) =>
         look.Rotation += RadiansPerSecond * dice.Signed(0) * age;
+
+    internal override ParticleOp Op(List<Vector4> tables) => ParticleCompiler.Op(ParticleOpCode.LookSpin, new Vector4(RadiansPerSecond, 0f, 0f, 0f));
 }

@@ -1,6 +1,254 @@
 # GPU layer design
 
-The layer between Rendition and Vulkan or WebGPU, and how resources live and die.
+The layer between Rendition and Vulkan, Direct3D 12 or WebGPU, and how resources live and die.
+
+## Choosing the backend
+
+`RendererOptions.Backend` is a `GpuBackend`: `Auto`, `Vulkan` or `Direct3D12`.
+In Super it comes from `--gpu` when given, and otherwise from `Graphics.Screen.Backend`, which `GameWindow` passes on.
+The first thing `Renderer` does is `GpuChoice.Check`, before `SceneStores` loads any GPU library.
+It takes whether the machine runs Windows as an argument, so the rule is tested on every machine.
+`GpuChoice` is the one place that decides which backend starts.
+`GpuBackends.Parse` and `GpuBackends.Name` hold the `--gpu` spellings, which the graphics profile writes too, through a converter on `GraphicsScreen.Backend`.
+
+`GpuChoice.Order` lists the backends to try: `Auto` is Vulkan then Direct3D 12 on Windows and Vulkan alone elsewhere, and a backend asked for by name is tried alone.
+`GpuStarter.StartStores` makes the `SceneStores` and the window's `GpuSurface` on the first one that starts, through `GpuStarter.Start`, which is generic over what starting makes so its rules are tested without a GPU.
+`FrameTargets.Start` takes that surface rather than making it.
+On Vulkan, `GpuStarter.OnVulkan` makes the swapchain inside the start, and turns an `InvalidOperationException` from it into a `GpuStartException`, after disposing the stores and the device, so a swapchain an overlay breaks falls back too.
+A backend that can't start throws `DllNotFoundException` or `GpuStartException`, and the next one is tried.
+Once one starts, each that didn't gets one line on the error output with its reason; when all fail, one `GpuStartException` names every reason and keeps the first as its inner exception.
+Any other exception, and any failure when there's nothing after it, is thrown as it is, so a bug isn't hidden behind a fallback.
+`GpuStarter.cs` is the one file outside `Gpu/D3D12` that may name Direct3D, as it makes that backend's `GpuStart` for `SceneStores`.
+A device from `RendererSurface.Start`, such as the browser's, skips the starter.
+
+`VulkanStartup.Context`, which `SceneStores` makes its context through, turns what `VulkanContext` throws while starting (an `InvalidOperationException` for no instance, surface, device or extension, or Silk's `FileNotFoundException` for a missing `vulkan-1.dll`) into a `GpuStartException` carrying the same message.
+`GpuStartException` is an `InvalidOperationException`, so callers that caught Vulkan's start errors still do.
+`SceneStores` does the same for an `InvalidOperationException` while it makes Vulkan's stores after the context, disposing what it had made first.
+`VulkanValidation.Require` throws `NotSupportedException` instead, so a missing validation layer stops the run rather than falling back to an unvalidated Direct3D 12.
+A `VulkanContext` whose constructor throws frees what it had made, through `Dispose`, which skips what wasn't made, so a failed Vulkan leaves no instance, device or surface on the window for the next backend.
+
+The window is made before the renderer, so `GameWindow` asks `GpuBackends.Order`, the public face of `GpuChoice.Order`, and hands the list to `OsWindow` in `WindowSetup.Backends`.
+GLFW is started on `VulkanLibrary.ShareWithGlfw` whenever Vulkan is in the list, first or not, and checks `glfwVulkanSupported` only when Vulkan is the only backend, so a machine without Vulkan still opens the window under `Auto`.
+The window has no client API, so the same window serves whichever backend starts, and Direct3D 12 finds it through its `HWND`.
+
+### The crash record
+
+`BackendRecord` is `gpu-backend.json`: a GPU name, a driver version, a `BackendState` (`Starting`, `Failed`, `Direct3D12Starting` or `VulkanOnly`) and a reason.
+It is serialised through a source-generated JSON context, so a trimmed build keeps its fields, and a file missing one, or one that isn't JSON, reads as no record with one line on the error output.
+`BackendHistory` is the one reader.
+`GameWindow` opens it, only under `Auto` and only for live play, as `Game` leaves `WindowSetup.BackendRecordFolder` null for screenshots, recordings, profiles and bakes, and hands the same history to `GpuBackends.Order` for the window and to `RendererOptions.History` for the renderer.
+`BackendHistory.Open` reads the record and, on Windows, which GPU and driver the machine has, through `D3D12Driver.Fastest`: DXGI's first hardware adapter by high-performance preference and the user-mode driver version from `CheckInterfaceSupport`.
+That needs no Vulkan, so it's known before the window, and it's the GPU Vulkan's device pick usually lands on too, since that also prefers a discrete GPU.
+`GpuChoice.Order` puts Direct3D 12 first when `GpuChoice.Remembered` finds the record names that GPU and driver in the `Starting` or `Failed` state, and `GpuStarter.Start` logs why.
+`GpuChoice.Retried` finds a `Direct3D12Starting` record instead, which keeps Vulkan first, and `GpuStarter.Start` logs that it tries Vulkan again.
+
+When `Auto` is about to try Vulkan with Direct3D 12 after it, `GpuStarter.Start` has the history write a `Starting` mark, before Vulkan makes its instance, so a crash anywhere in Vulkan's start leaves it behind.
+When the record put Direct3D 12 first, `BackendHistory.MarkStarting` writes the same record in the `Direct3D12Starting` state, keeping Vulkan's reason, before Direct3D 12 makes its device.
+A crash leaves that behind, so the next start goes back to Vulkan first rather than staying on a backend that crashes too.
+A game that crashes on both goes back and forth between them.
+A backend that fails to start the usual way takes its mark away, putting the record back as the run found it, as the fallback already covers that run.
+Any other exception from the start is thrown rather than crashed: Vulkan's mark goes, as it would blame Vulkan wrongly, but a Direct3D 12 mark, which only the record puts there, stays, so a Direct3D 12 that throws on every start sends the next one back to Vulkan.
+`D3D12Start.Make` checks with `D3D12Shaders.CheckBuilt` that every shader beside the game has its `.dxil`, so a build without dxc fails Direct3D 12's start and `Auto` stays on Vulkan.
+It leaves out the shaders a project lists as `VulkanOnlyShader`, Rendition's in `Rendition.csproj` and a game's in its own project, which the Direct3D 12 pass in `Shaders.targets` writes to `shaders\<project>.vulkan-only`, one name a line, and the package carries.
+A game's own Vulkan-only shader so doesn't keep the whole game off Direct3D 12; making it there throws when the game asks for it.
+Surface shaders a game makes while it plays, such as a material graph's, have no `.dxil`, which `CheckBuilt` can't see.
+`MaterialAssets.CreateShader` catches the `NotSupportedException` Direct3D 12 throws for one, and with a history, which `AssetsAndBakes.Make` hands it from `RendererOptions.History`, `BackendHistory.KeepOnVulkan` writes a `VulkanOnly` record and takes this run's mark away, before it throws again saying the next start draws with Vulkan.
+`GpuChoice.Remembered` reads only `Starting` and `Failed`, so a `VulkanOnly` record keeps Vulkan first, and `BackendHistory.MarkStarting` writes no mark over it, so the record stays whatever the driver and a Vulkan crash doesn't send the game to Direct3D 12 again.
+Under a backend picked by name there is no history, and the message says to use `--gpu vulkan`.
+`BackendWatch` in Super calls `BackendHistory.Settled` after 5 seconds of presented frames, counted from the first one, or when play returns normally.
+That clears a Vulkan mark and puts the record back over a Direct3D 12 one, so Direct3D 12 stays first; it leaves a record that changed since, such as a `Failed` one, alone.
+The run stays marked, so a device lost later is still recorded.
+`VulkanExtensions.Check` throws `GpuLostException` for `VK_ERROR_DEVICE_LOST`, and `D3D12Errors.Check` throws it, naming Direct3D 12, for a removed, hung or reset device.
+`GameWindow.Run` catches it, has the history write a `Failed` record when this run marked Vulkan, and calls `Environment.Exit(1)`, as disposing a lost device can hang.
+
+Not yet:
+
+- Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines, in `FrameStages`.
+- Running the shaders material graphs compile at run time on Direct3D 12, which would need dxc in the game; such a game stays on Vulkan.
+
+## Direct3D 12
+
+The backend lives in `src/Rendition/Gpu/D3D12/`, on Silk.NET.Direct3D12 and Silk.NET.DXGI, which load the `d3d12.dll` and `dxgi.dll` that ship with Windows.
+`D3D12FenceTests` keeps their names inside that folder and `GpuStarter.cs`.
+`D3D12Formats` is the one place the layer's formats and DXGI's cross, as `VulkanFormats` is on Vulkan.
+
+`D3D12Start.Make(options, hwnd)` makes the backend's `GpuStart`, and `GpuStarter` hands it the window's `HWND` from `RendererSurface.Win32Window`.
+It takes the GPU Windows ranks fastest, through `EnumAdapterByGpuPreference`, leaving out software devices, and moves on to the next GPU when one falls short.
+`RendererOptions.UseWarp`, which only tests set, starts on WARP, Windows' software device, so the GPU tests run the same on any Windows machine.
+The tests set it when `SUPER_TEST_WARP=1` or no GPU can start Direct3D 12.
+The Direct3D 12 test classes that need no Vulkan renderer sit in their own collections, `Direct3D12Collection` and `Direct3D12DebugLayerCollection`, without a `GpuFixture`, so they run on a machine with no Vulkan GPU.
+They need no fixture: GLFW starts with the first test window and stays up until the process ends.
+The tests shared by both backends take the Vulkan device through `VulkanIfAny`, the `DebugLayerCollection` fixture, which holds the error rather than throwing when Vulkan can't start, so their Direct3D 12 rows still run and only the Vulkan rows fail.
+CI runs them on WARP with `--filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan"`, which takes the Direct3D 12 rows of the shared tests too, on the x64 Windows job and the Windows on ARM job, whose runners have no GPU.
+`Needs=HardwareGpu` marks the driver check, which needs a real GPU, and `Needs=Vulkan` the tests that compare a Direct3D 12 picture with Vulkan's.
+Both jobs install Windows' Graphics Tools first, for the debug layer.
+`EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
+
+The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
+A GPU below it fails start-up with a `GpuStartException` that says what fell short, such as `This GPU's Direct3D 12 driver has resource binding tier 1; Super needs tier 2.`, so `Auto` moves on.
+Ray tracing and multiview stay on Vulkan, so the device reports `NoTraceReason` as `ray tracing runs on Vulkan only` and no multiview.
+
+`Make` makes the swapchain too, before it returns, so a window Direct3D 12 can't draw to fails start-up the same way.
+The swapchain is flip model, `FLIP_DISCARD`, with an image per frame in flight.
+Flip model doesn't allow sRGB images, so the images are `B8G8R8A8_UNORM` and drawing goes through `B8G8R8A8_UNORM_SRGB` render target views, which gives the same picture as Vulkan's.
+It's made with `ALLOW_TEARING` when the display allows it, and a present tears only when vsync is off.
+`Configure` with a zero size, as a minimised window gives, keeps the images it has.
+Fullscreen stays the borderless window Super makes: `exclusive` is ignored, and `MakeWindowAssociation` turns off Alt+Enter so DXGI never switches to its own exclusive mode.
+A capture copies the image into a readback buffer, whose rows are padded to 256 bytes, and `GpuFormats.ToRgba` turns its BGRA bytes to RGBA as on Vulkan.
+
+`D3D12Queue` is one direct queue with one fence that counts up with each submit.
+Each frame slot keeps the fence value its last frame signalled, so `WaitFrame` waits for exactly that frame, and records into its own command allocator, which `D3D12Lists` holds with the lists.
+`D3D12Player` plays a `CommandList`'s words into the native list.
+It plays render passes, compute passes, pipelines, bind groups, constants, vertex and index buffers, viewports, scissors, draws, indexed draws, indirect draws and dispatches, buffer copies and clears, copies between textures and from a texture into a buffer, and timestamps; `D3D12Draws` holds the drawing half.
+`GpuInfo.Backend` says which backend made the device, and the stats panel shows it after the GPU's name.
+
+### Resources and states
+
+`D3D12Resources` holds what the device makes: buffers, textures, views, samplers and query sets, each in its own `IdTable`.
+Every resource is a committed resource, one heap each.
+A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
+An upload heap can't hold a buffer shaders write, so a storage buffer the CPU writes, such as the frame's lights, is only ever read, and its bind groups get no written view of it.
+A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
+`BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
+
+A depth texture is `R32_TYPELESS`, so it can be both a `D32_FLOAT` depth target and a `R32_FLOAT` texture shaders sample.
+A texture has one resting state, which it's in between commands: depth read for depth, unordered access for storage that's neither sampled nor drawn to, and shader resource for the rest.
+That is where Vulkan's backend puts the same textures, in `General` or ready to sample.
+A command that needs another state moves the subresources it touches there and back within the command.
+A draw or dispatch lends images instead: a storage image it writes moves to unordered access, and a texture resting in unordered access that it samples moves to shader resource, of every mip and layer the view covers.
+`D3D12Lending` tracks the state of each subresource of a texture it lent, in an array the texture keeps, so a lend moves only what isn't there yet and a run of draws sampling the same texture moves it once.
+A texture sampled where it would rest as unordered access stays lent until a command needs it otherwise: a pass that draws to it, a copy, or a dispatch that writes it.
+A storage image a draw writes, of a texture that rests ready to sample, goes back as soon as the draw is made, since the material table may sample it.
+Whatever is still lent goes back when the play ends, so every texture is at rest between lists, and the barriers of a lend or a return go in one `ResourceBarrier` call.
+Vulkan's `General` layout lets shaders sample such a texture where it rests, and Direct3D 12 doesn't.
+The debug layer alone doesn't see a texture sampled in the wrong state; GPU-based validation does, and found the one that made Forest's picture differ from Vulkan's.
+Buffers start and end each list in the common state: a list moves each buffer it uses into the state a command needs, and every one back to common when it closes.
+`D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
+
+`D3D12Writes` is an upload ring of 4 MB pages.
+`WriteBuffer` and `WriteTexture` copy the bytes into a page at once, and the copies into place are recorded into a list of their own that runs ahead of the next submit, in the order they were asked for.
+A texture's rows are 256 bytes apart in the page, at an offset that's a multiple of 512, as Direct3D 12 copies them.
+A page is used again once the fence passes the last submit that read it.
+Its writes aren't tied to a fence value until a list records them, since a `WaitIdle` in between signals the fence without a submit, and would free a page whose copies haven't run.
+`SubmitNow` in the middle of a frame holds the reads the frame asked for, `BufferReads.Hold`, so they wait for the frame's own submit, which copies into their buffers, and not for the one-off one.
+A copy from a texture into a buffer keeps the rows `bytesPerRow` apart, as WebGPU does, so `bytesPerRow` must be a multiple of 256 unless the copy is one row.
+A query set is a timestamp query heap that's resolved into a readback buffer as each timestamp is written, and the ticks are turned into nanoseconds with the queue's timestamp frequency.
+
+With `EnableValidation`, `D3D12Validation` registers a callback with `ID3D12InfoQueue1`, which counts and prints every warning, error and corruption the debug layer raises, as Vulkan's validation does.
+A clear to a colour other than the one the target was made with is left out, since a pass clears to whatever it asks for.
+`ID3D12InfoQueue1` came with Windows 11, so an older Windows prints a note and counts nothing.
+`GpuDevice.Health` is how a backend reports such things: `ValidationErrors`, which `Renderer.ValidationErrors` and `--validate` read, and `Memory`, the GPU memory's use and budget for the stats panel, which Direct3D 12 reads from DXGI's `QueryVideoMemoryInfo`.
+The debug layer stays on for the rest of the process once it's on, and a Vulkan swapchain made after it can lose its device on present, so the GPU tests that turn it on run in a collection of their own, last.
+`RendererOptions.CheckOnGpu`, which only tests set, turns on GPU-based validation with the debug layer, which checks the state of each texture and buffer shaders reach; it's the process's too, so those tests turn it on and never off.
+They leave it off on WARP on ARM64, whose pixel JIT crashes with it on, so the Windows on ARM job checks on the CPU only.
+`BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, which keeps the debug layer out of the test process, and checks the pictures match.
+Its shots pass `--probe-frames 128`, since waiting for every light probe took most of the test's time and the backends match as closely without it.
+
+Not yet:
+
+- Shaders made from SPIR-V the build didn't also compile to DXIL, such as a game's material graphs made at run time.
+- Shader hot reload, which writes only the `.spv`, so a reloaded shader keeps its old `.dxil`.
+- More than one material table on a device, since the table's runs in both heaps belong to the device.
+- Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
+- Moving a storage image only once for a run of draws that write it, when its texture rests ready to sample; each moves it and back, a barrier pair per subresource.
+- A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
+- View instancing, Direct3D 12's multiview, so light probes capture one face a pass and copy each face into its layer, which makes about three times Vulkan's draws and leaves Shapes and Forest at 2.5 to 3.5 times its CPU time a frame (about 2.5 ms against 0.7 to 1 ms).
+- Counting the GPU memory the renderer allocates, `RendererStats.GpuMemoryBytes`, which comes from Vulkan's allocator, so the stats panel shows 0 of 0 MB; the budget from DXGI is there.
+- Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
+- Copies between volumes, and copies from a texture into a buffer at offsets that aren't multiples of 512.
+- Checking that uniform offsets are multiples of 256.
+- Falling back to Vulkan after the debug layer is on, since the Vulkan swapchain can then lose its device.
+
+### Drawing
+
+`D3D12Heaps` keeps the two descriptor heaps shaders see: one of 65,536 buffer and image views and one of 2,048 samplers, which `D3D12SamplerHeap` holds.
+`D3D12Slots` writes views into the slots of the first.
+Every command list binds both as it opens, and they're never changed.
+A run allocator hands out runs of slots, first fit, and joins a run given back to the free ones beside it.
+
+A group layout, `D3D12GroupLayout`, places each binding in two runs: buffer and image views, and samplers.
+A storage buffer or image has its views twice, read and written, so one bind group fits both a pipeline that reads it and one that writes it.
+A bind group is one run in each heap, written when it's made, from the views `D3D12Views` made in its CPU-only heaps.
+A binding nothing is bound to gets a null view of its kind, and an empty sampler slot the nearest, clamped sampler.
+Bind groups that hold the same samplers share one run of them, as the sampler heap is small.
+That makes one sampler a slot rather than one a sampler kind, as the spec first had it: the texture table's 1,280 slots take 1,280 of the 2,048, which leaves room, and sharing runs keeps the rest from filling.
+`GroupRules` checks bind groups and lent layouts with the same messages on Vulkan and Direct3D 12.
+A lent entry with a count of 0, an array without a size such as the material table's, fills a shader's array without a size, or one sized 1, which a shader that never reads the array declares; a sized array of more is refused.
+
+Each pipeline makes its own root signature from what its shaders declare, `D3D12Signature`:
+
+- Each group is two descriptor tables, its views and its samplers, left out when it has none.
+  A storage binding's range points at its written half when one of the shaders writes it.
+- Each array without a size the shaders read, such as the texture table, the material's texture arrays or the particles' textures, is a table of its own.
+  The layout files give these arrays no count, so they're found in the DXIL's pipeline state validation part, `PSV0`, as resources whose upper bound is unbounded.
+- The constants are root constants at `register(b0, space15)`.
+- A vertex shader's first vertex and instance are two root constants at `register(b1, space15)`, which spirv-cross adds to `SV_VertexID` and `SV_InstanceID`, since Direct3D 12 starts both at zero where Vulkan starts them at the draw's first.
+- A root signature is at most 64 words, a table costing one and a constant one, and a pipeline over that throws.
+
+`PSV0` also says which bindings a shader writes, which picks the written half of a storage binding and moves its buffer to unordered access at the draw.
+A pipeline works out once whether its shaders write a binding and keeps the answer, since every draw asks for each binding it binds.
+A pipeline's groups come from the shaders' layout files, or from the layouts it's lent, checked as on Vulkan.
+
+`SetPipeline` and `SetBindGroup` only note what's asked, and the tables, constants and vertex buffers are set at the next draw, so groups can be set before or after the pipeline.
+A compute pipeline's root signature is made the same way, and a dispatch sets its tables and constants through the compute root.
+Each dispatch ends with a UAV barrier on everything, so the next dispatch, draw or copy sees what it wrote, as the Vulkan backend's barrier after each dispatch gives.
+An indirect draw goes through `ExecuteIndirect` with a command signature made for the pipeline the first time it's asked for.
+spirv-cross adds the first vertex and instance to the indices from root constants, which a plain indirect draw doesn't set, so `D3D12Indirect` copies each draw's arguments into a scratch buffer behind those constants, which the command signature sets from there.
+Each command allocator has its own scratch buffer, since one frame's list records while the last frame still reads its own; a buffer that runs out is kept until its allocator opens again.
+At that draw each bound group's buffers move to the state its shaders use them in: unordered access where one writes them, and the read states otherwise.
+An array without a size reads a run that holds nothing yet, so shaders that declare one read zeros until the material table fills it.
+
+`D3D12MaterialTable` is the material table, as `BindlessSet` is on Vulkan, and `D3D12Start` hands it to the renderer as the `GpuStart`'s `CreateMaterialTable`.
+Its textures are the runs beside the heaps' defaults, `D3D12Heaps.Table` and `Arrays`, of 1,024 and 256 slots in each heap.
+Writing a slot copies the texture's view into the view run and writes the sampler its `SamplerKind` picks into the same slot of the sampler run.
+So a slot reads with its own sampler, repeating, clamped or nearest, as each slot does on Vulkan, and a nearest texture added with clamped edges reads nearest and clamped.
+The table's group, which the passes bind as on Vulkan, holds only the materials' buffer; its layout gives the two arrays no count, as they're the root signature's own tables.
+A lent entry of no count holds any number, so a shader that never reads the texture arrays, which glslc then sizes 1, still fits it.
+
+A render pass moves its colour targets to render target and its depth to depth write, and `EndPass` moves them back to their resting state.
+Read-only depth must load, as on Vulkan, and is drawn through a read-only depth view while it stays in its resting depth-read state, so the pass can sample it too.
+A pass sets a viewport and scissor that cover its first target, and `SetViewport` and `SetScissor` change them within the pass.
+Frames need nothing of their own: the queue keeps a fence value for each slot, and `D3D12Lists` a command allocator for each.
+
+### Shaders for Direct3D 12
+
+`src/Shaders.targets` builds every desktop shader a second time for Direct3D 12, on Windows or wherever `SuperD3D12Shaders` is true.
+Each shader is compiled by glslc with `SUPER_D3D12` defined, many to a run, turned into HLSL by `spirv-cross --hlsl --shader-model 60`, and compiled by `dxc` for shader model 6.0 into `name.ext.dxil` beside `name.ext.spv`.
+The pass runs the shaders in parallel, rebuilds [only the shaders that changed](#which-shaders-are-built-again), and covers a game's own shaders and the surface builds too.
+The work files, the SPIR-V and HLSL, stay in `obj/shaders/d3d12`.
+A missing tool stops the build with `Building Direct3D 12 shaders needs dxc from the Vulkan SDK; install it or set SuperD3D12Shaders=false.`
+The NuGet package carries the `.dxil`, and the release packs with `SuperRequireD3D12Shaders`, which fails a package without them.
+
+spirv-cross keeps each binding's numbers, so set N binding M becomes `register(xM, spaceN)`, and Rendition's sets keep their meaning.
+Three things move under `SUPER_D3D12`:
+
+- The constants, push constants on Vulkan, are a constant buffer at `register(b0, space15)`, which the root signature fills as root constants.
+- The texture table is in space 16, and the material's texture arrays in space 17, through `texture_table.glsl`.
+  An unbounded array in Direct3D 12 covers every register after its own, so it can't share a space with the group's other bindings.
+  Each is a texture array at register 0 and a sampler array at register 1, and `TABLE_TEXTURE(slot)` and `TABLE_ARRAY(slot)` pair a slot's texture with its sampler, where Vulkan reads one combined image sampler.
+  The particles' textures are the texture table there too, as the renderer writes them into it.
+- Vertex shaders are built with `--flip-vert-y`, since Direct3D's clip space has y pointing up.
+- Vertex shaders read the draw's first vertex and instance from `register(b1, space15)`, through spirv-cross's `--hlsl-support-nonzero-basevertex-baseinstance`.
+
+Direct3D 12 links a pixel shader's inputs to the vertex shader's outputs by register, and packs both in the order they're declared, so a fragment shader that leaves out an output its vertex shader writes ahead of the ones it reads reads the wrong registers, and the pipeline fails.
+So a fragment shader declares every output of its vertex shader up to the last one it reads, the unread ones under `SUPER_D3D12`, as `transparent.frag` does for `gbuffer.vert`'s, and as `ao.frag`, `ao_blur.frag`, `ao_temporal.frag` and `reflections.frag` do for `fullscreen.vert`'s uv.
+The Direct3D 12 pass builds without glslc's `-O`, which drops inputs that are declared and never read; dxc optimizes the code anyway.
+A surface shader includes `surface.glsl`, which declares all of them.
+
+A Direct3D 12 shader resource view's kind must match the shader's declaration, where Vulkan lets a one-layer array view feed a 2D sampler.
+A view of one face of a cube is a 2D array of one layer, since a plain 2D view can't pick a layer, so `mip_down.frag` declares its source as a `sampler2DArray` under `SUPER_D3D12`.
+`D3D12Views` makes each plain 2D view an array descriptor of its one layer too, and a bind group writes that one for a binding whose `PSV0` dimension says the shader reads an array.
+Cube captures draw one face a pass on Direct3D 12, as multiview runs on Vulkan only.
+
+The shaders that need ray queries or multiview, `bake_*`, `probe_trace.comp`, `trace_debug.comp` and `probe_capture.vert`, are `VulkanOnlyShader` in `Rendition.csproj` and get no `.dxil`; the build lists them in `shaders\Rendition.vulkan-only`.
+The Vulkan SDK's dxc signs what it compiles with its own validator, so the shaders load outside Windows' developer mode without `dxil.dll`.
+
+`D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
+A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
+`CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
+Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
+SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
+Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
 
 ## GPU priority
 
@@ -12,7 +260,7 @@ lists the extension. A driver may refuse that with `VK_ERROR_NOT_PERMITTED` or
 
 ## GPU layer
 
-The renderer draws through a small GPU layer in `src/Rendition/Gpu`, shaped like WebGPU, so a browser backend can stand in for Vulkan.
+The renderer draws through a small GPU layer in `src/Rendition/Gpu`, shaped like WebGPU, so Direct3D 12 and a browser backend can stand in for Vulkan.
 A few things that only Vulkan does, such as ray tracing, baking and FSR, stay outside it.
 
 Everything the layer makes is an id, a small struct around an int where 0 means none, so the
@@ -29,15 +277,21 @@ draw into the image the surface acquired; on Vulkan they go to `VulkanFrames`. `
 work outside a frame, such as the sky drawn at load, and submits it at once, after the writes made
 before it and before anything submitted later. Vulkan waits for it too, which ends the reads it
 asked for; the browser can't wait, so code that reads back what it made must not count on that.
-`WaitIdle` waits for everything, before what the GPU uses is remade. `Abilities` says what a backend
+`WaitIdle` waits for everything, before what the GPU uses is remade.
+Once `Renderer.Dispose` has begun, Vulkan's `WaitIdle` (`GpuWaits.Closing`) takes a lost device as idle, since it runs nothing more.
+So a game that lost the device frees what it can on the way out and reports only the error that lost it, not a second one from closing.
+`Abilities` says what a backend
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
-allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any. `Abilities.Info` is the GPU's name,
+allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any.
+`LightTargetFormat` is the format a colour target of light without alpha is drawn into: `Rg11b10Ufloat`, or `Rgba16Float` on WebGPU without `rg11b10ufloat-renderable`.
+The page asks WebGPU for an optional feature only where the adapter has it, and `WebGpu` sets the ability from `hasFeature`, so the renderer does without rather than refusing to start.
+The page's lists are in "Browsers that can play it" in [web.md](../web.md). `Abilities.Info` is the GPU's name,
 kind and memory. `Flush` runs every waiting write now and waits for it, and `DropWrites` drops the waiting writes of
 a texture or buffer about to go.
 
 The renderer builds on `SceneStores.Gpu`, a `GpuDevice`. The work only Vulkan does, baking, tracing, FSR, the
-GPU's memory and waits, validation and live shader reload, goes through `SceneStores.Vulkan`, a `VulkanParts`,
+GPU's waits and live shader reload, goes through `SceneStores.Vulkan`, a `VulkanParts`,
 which is null on any other backend. `VulkanFenceTests` keeps it that way: outside the files listed as Vulkan-only,
 only `SceneStores.cs` and `VulkanParts.cs` may name `VulkanGpu` or `VulkanContext`, and the Vulkan-only files reach
 the context by casting the device and asking its `Bridge.Context`. A mesh's Vulkan buffers, for tracing, come from
@@ -52,8 +306,11 @@ since `ChunkBakePool` makes its pages on any device. `FrameTargets.Fsr` is null 
 instead. The probe test hooks need Vulkan and are only made when a test asks for them.
 
 The `ResourceTable` keeps its slots, defaults and materials' buffer the same way on every device.
-On Vulkan it writes each slot into a `BindlessSet`, the descriptor set shaders index directly, and
-`GroupFor` hands that one set to every pipeline. Without one, `GroupFor(pipeline, group)` makes a
+Where the device has a material table, an `IMaterialTable`, it writes each slot into it with a `SamplerKind`: repeating, clamped or nearest.
+That is a `BindlessSet` on Vulkan, the descriptor set shaders index directly, and a `D3D12MaterialTable` on Direct3D 12.
+`GroupFor` hands the table's one group to every pipeline, and the passes test `ResourceTable.Table` to pick the table or a group per material.
+A device made outside `SceneStores` gives its table through `GpuStart.CreateMaterialTable`, which the browser's leaves null.
+Without one, as on the web, `GroupFor(pipeline, group)` makes a
 bind group by name for each pipeline and group, once, with the materials' buffer as `Materials`,
 white in the colour slots, flat in the normal slots and the white array in the array slots. A
 pipeline only gets the names its shaders declare. `NoVulkanTests` runs the renderer on a
@@ -133,7 +390,7 @@ The window's format is a `GpuFormat`: `Swapchain.Formats` lists the ones it can 
 space, mapping each to Vulkan through `VulkanFormats`, the one place formats cross. Both are sRGB because the finish
 pass writes linear colour and leaves the encoding to the image. `Bgra8Unorm` is a layer format too, for a browser
 canvas, which prefers it, but the window never picks it. A capture reads the image's bytes in its own order, so
-`SurfaceReadback` swaps red and blue only for a BGRA window.
+`GpuFormats.ToRgba`, which every backend's capture goes through, swaps red and blue only for a BGRA window.
 
 An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExtent3D` gives them for one layer.
 `RenderTarget.Extent`, an adopted view's size, the window's size and the passes' targets all carry one, and
@@ -141,8 +398,8 @@ An image's size is a `GpuExtent` too, a width and a height as WebGPU's `GPUExten
 context, the swapchain and the bakers' raw targets.
 
 Every target's format is a `GpuFormat` as well. `RenderTarget.Format` holds one, and the constants the passes share,
-such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat`, `OcclusionTargets.BounceFormat` and the bakers'
-`BakeGpu.PositionFormat`, name the layer's formats. A render target is a depth target when its format is
+such as `GBuffer.NormalFormat`, `PictureTargets.HdrFormat` and the bakers'
+`BakeGpu.PositionFormat`, name the layer's formats. The ambient occlusion's bounce takes `GpuAbilities.LightTargetFormat` instead, as it depends on the device. A render target is a depth target when its format is
 `Depth32Float`. The code that still talks to Vulkan turns them into Vulkan's formats with `VulkanFormats.Of`: the bakers' raw
 targets, and the mip and cube views made by hand.
 
@@ -220,7 +477,7 @@ that slot's group again.
 The cluster lists are a layer buffer.
 The probe tracer and the trace debug view bind raw sets, so they take the frame's with `Bridge.HandleOf` and keep `KitHandles.FrameSetLayout`.
 
-Still written by hand: the material table (`BindlessSet`), and the ray-traced and baking passes' sets.
+Still written by hand: Vulkan's material table (`BindlessSet`), and the ray-traced and baking passes' sets.
 
 `VulkanFenceTests` in `Super.Tests` keeps `Silk.NET.Vulkan` inside the files that stay Vulkan
 for good: the layer's Vulkan backend, the context, device and swapchain, ray tracing and its
@@ -272,7 +529,7 @@ their `Overrides`, and the depth-drawn one tests `Equal` without writing. Every 
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
 probe captures add 16 bytes for the probe. The layer builds its pipelines through
-`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws six faces at once, is
+`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws two faces at once, is
 made by the layer too: `RenderPipelineDescription.Views` says how many layers each draw renders
 to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
 in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
@@ -300,7 +557,7 @@ whenever the kind of draw changes, and glass forgets the pipeline, mesh and mate
 bound. The G-buffer begins its pass through the layer over its targets' own ids, in
 `GBufferTargets`, and the blades and the decals begin theirs over the same targets, keeping what
 they hold. The light and reflection probes' captures begin their passes through the layer too,
-in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
+in `CubeCapture`: one pass for every two faces of a cube with multiview or one a face without, each setting its
 pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
 with nothing set. The light probes' faces and depth are layer textures, a view a cube or a
 face. The reflection capture's cube and its depth are layer textures too, drawn through views from `CubeViews.Of`, so the layer moves them to drawing, round the sky fill and through the mips.
@@ -338,9 +595,9 @@ Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them
 A job has a run of its own at the start of the frame's `InstanceBuffer`, as many copies long as the part has, with no lightmap, and a bin for the full mesh and for each of its simpler versions, up to four, and, when the part fades with distance, as many again for its fading copies.
 The jobs and each bin's starting arguments, as `VkDrawIndexedIndirectCommand`, are written into buffers of the frame's slot.
 After the game's dispatches, three passes run for each storage buffer of placings:
-`placed_count.comp` tests each copy's ball, the part's scaled by the largest axis of its matrix, against the view's planes and its distance from the camera against the part's fade, and counts it into the bin of the coarsest version within the allowed error, whole or fading, or none;
+`placed_count.comp` leaves out a copy whose matrix has no size, as an empty slot of simulated particles drawn as models has, tests each copy's ball, the part's scaled by the largest axis of its matrix, against the view's planes and its distance from the camera against the part's fade, and counts it into the bin of the coarsest version within the allowed error, whole or fading, or none;
 `placed_offsets.comp` lays a job's bins one after another in its run;
-and `placed_write.comp` writes each kept copy into its bin: the matrix, the swim and the share of it the fade keeps, and, for the camera's jobs, from a copy of last frame's placings, where it stood, for motion vectors.
+and `placed_write.comp` writes each kept copy into its bin: the matrix, the swim and the share of it the fade keeps, and, for the camera's jobs, from a copy of last frame's placings, where it stood, for motion vectors, unless that copy had no size then.
 A fading bin's draw has a dither, so it takes the pipelines that leave pixels out, and each copy dithers by its own share, as `instanceFade` gives it.
 Then the placings are copied into that kept buffer for the next frame, and a buffer no placed part used this frame lets its kept copy go.
 The G-buffer pass and each cascade draw each bin with one `DrawIndirect(args, offset, indexed: true)`, so the scene's vertex shaders read the copies as any copy's.
@@ -538,7 +795,7 @@ Work copies one texture into another with `CommandList.Copy(source, destination)
 `TextureCopy`s of the same size, as `copyTextureToTexture` does. On Vulkan both move out of their
 resting layouts for the copy and back. Volumes can't be copied this way yet.
 
-On Vulkan the buffer is mapped for its whole life, and `VulkanReads` keeps the reads. The frame's
+On Vulkan the buffer is mapped for its whole life, and `BufferReads` keeps the reads. The frame's
 submit calls `Bridge.Submitted(slot, fence)`, which tags the reads asked for with that frame's slot
 and fence. A read ends once its fence is signalled, asked without waiting, so it is there as soon
 as the GPU is done, like a WebGPU map; or when `Acquire` waits on that slot's fence and calls
@@ -582,7 +839,10 @@ as a linear blit does: at even sizes the sample lands between four texels and av
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
 step of 8 bits).
 A view covers one mip and layer, and a pass moves only those, so one pass draws a mip while
-the mip above rests ready to be sampled. Given a view to copy from,
+the mip above rests ready to be sampled.
+Where the device has multiview, a texture of several layers, such as a cube, gets one view of each mip covering every layer instead, and one pass a mip draws them all with `mip_down_layers.frag`, which reads the layer `gl_ViewIndex` names in the mip above.
+A pass a layer cost more than the drawing: Hamlet's sky took 2.5 ms a frame at Low on an M4 with 84 passes, and 1.0 ms with 14.
+Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
 as the glass copy of HDR does from Hdr's own view. The glass copy, the environment cubes, the
 reflection capture and the mirror are all layer textures, and the layer leaves their sharpest mip ready to sample after the
@@ -640,12 +900,28 @@ the capture with that frame slot. When a later frame waits on that slot's fence,
 capture ready. `Renderer.Capture` is the same request, then `WaitIdle` and `Collect`. If the
 window changed size during that frame, so nothing was drawn, it throws.
 
+### Which shaders are built again
+
+Every pass in `src/Shaders.targets` starts with the `FindStaleShaders` task, which picks the shaders to build.
+A shader's key is a hash of its text, the text of every include it reaches, the pass's tools and flags, and `Shaders.targets` itself.
+Each pass keeps the keys of what it built in `obj/shaders`, such as `desktop.keys`, `web.keys` and `d3d12.keys`, and builds the shaders whose key changed or whose output is missing.
+So a changed `probes.glsl` builds the few shaders that use it, a changed `common.glsl` builds about half of them, and a file that git wrote again with the same text builds none.
+The task follows every `#include` without reading the `#if` around it, so a shader can be built when it didn't need to be, but never the other way round.
+When a shader fails, its key is gone, so every build reports it until it's fixed.
+A build at normal verbosity says how much it did, such as `desktop.keys: building 8 of 102 shaders.`
+
+A shader with the same key but a newer source still gets a new date on its output.
+[Live reload](hot-reload.md) writes compiled shaders straight into the program's folder, and after an undone edit the build has to copy its own over them, which it only does when they're newer.
+
+The keys don't cover the tools' own versions, only where they are.
+Delete `obj/shaders` after updating naga, or the Vulkan SDK in place.
+
 ### Shaders for the web
 
 The browser runs WGSL, so the same GLSL shaders are built a second time for it. `src/Shaders.targets`
 compiles each one with `glslc` for Vulkan 1.1 with `SUPER_WEB` defined, splits its combined image
 samplers with `spirv-opt --split-combined-image-sampler`, as WGSL keeps textures and samplers
-apart, numbers the bindings, optimizes it with `spirv-opt -O`, and turns the SPIR-V into WGSL with
+apart, optimizes it with `-O` in the same run, numbers the bindings, and turns the SPIR-V into WGSL with
 naga. The numbering is the same in every shader, so two stages of one pipeline agree: binding n
 becomes 2n, and a sampler split from it 2n + 1.
 glslc's `--resolve-binding-conflicts` isn't used, because it numbers each shader on its own, so two stages of one pipeline could give different bindings the same number in one group.
@@ -654,14 +930,18 @@ because browsers refuse a derivative or an implicit-lod sample after a branch th
 Vulkan allows it.
 
 Every step of the build, desktop and web, runs through the `RunShaderCommands` task in
-`Shaders.targets` rather than `Exec`, so one shader's command runs per core at once. glslc writes its errors
+`Shaders.targets` rather than `Exec`, so one command runs per core at once. glslc writes its errors
 as `file:line: error:`, which MSBuild doesn't read as an error, so the task logs each one as an
-error at that file and line. The web pass is two runs with `MoveSplitSamplers` between them,
-since that task needs every split shader written.
+error at that file and line.
+Starting a program costs time of its own, and far more on a PC where an antivirus or a game's anti-cheat looks at each one, so the passes start as few as they can.
+glslc takes many files at once, so each pass runs it once per core with a share of the shaders, and the other tools run once per shader without a shell around them.
+The surface builds of a shader have defines and output names of their own, so they still run glslc once each.
+The web pass runs spirv-opt for every shader, then `MoveSplitSamplers` and the numbering, which need every split shader written, and then naga.
+In each pass, only [the shaders that changed](#which-shaders-are-built-again) go through these steps.
 
 The split renames a combined sampler, so `hdrTexture` becomes `hdrTexture_image` and
 `hdrTexture_sampler`, and numbers the bindings again, so the web binds in other places than Vulkan
-does. glslc compiles without optimizing so the split SPIR-V keeps every name. Optimizing after the
+does. glslc compiles without optimizing so the split keeps every name. Optimizing after the
 split keeps the numbers and the names and drops only the bindings the code never reads, and its
 output, which naga turns into WGSL, is kept beside the WGSL as `<shader>.layout.spv`, the web layout
 `ShaderLayout` reads. The layout can't come from before the optimizing: the split can number an
@@ -683,7 +963,7 @@ installed there are no web layouts and the test checks nothing.
 
 `lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
 bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
-Desktop browsers give 48 or more; a phone that gives only 16 can't light a frame. Samplers stay at
+Desktop browsers give 48 or more; a phone or SwiftShader that gives only 16 can't light a frame, so `loader.js` checks `maxSampledTexturesPerShaderStage` and says so in place of the game. Samplers stay at
 16 everywhere, so on the web `lighting.frag` shares three: `nearestSampler`, `mipSampler` and
 `shadowSampler`, declared at set 1, bindings 19 to 21 before the split numbers them again, like the kit's `Nearest`, `Mip` and `Shadow`. Each
 texture read straight from `main` or its own helpers is declared as `<name>_image` and a `#define`
@@ -732,7 +1012,7 @@ The release packs with `SuperRequireWebShaders`, so a package without them fails
 shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and
-`probe_capture.vert` draws all six faces at once with multiview, where the web captures with
+`probe_capture.vert` draws two faces at once with multiview, where the web captures with
 `probe_capture_face.vert`. Every other shader converts. `WebShaderUnoptimized` lists the
 ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
 makes it, which naga rejects.
@@ -821,12 +1101,14 @@ pre-pass, gets an empty fragment stage on the web. WebGPU checks a pipeline's ta
 pass's attachments, and a pipeline without a fragment stage declares no targets, so the pass
 would refuse it.
 
-WebGPU can't read and write `rg16float` storage in a shader, which the probe blend does with the
-depth atlas. It can with `rgba16float` under `texture-formats-tier2`, so `GpuAbilities.HalfFloatPairs`
-names the format a compute shader keeps two half floats a texel in: `Rg16Float` on Vulkan with
-`shaderStorageImageExtendedFormats`, `Rgba16Float` on the web, or none, where the probes are off.
-The depth atlas is made in that format, and `probe_blend.comp` declares it `rgba16f` under
-`SUPER_WEB`, using only the first two channels.
+The page asks for no `texture-formats-tier1` or `tier2`, which many browsers lack.
+So a web shader reads and writes storage only as core WebGPU allows: an `rgba8`, `rgba16` or `rgba32` format, or an `r32` one, written or read, and read and written in one shader only for the `r32` ones.
+`WebShaderLayoutTests` checks every built WGSL file for that.
+A pass that reads what it writes reads it through a sampler from another texture or another dispatch, as the probe blend and the reflection capture's sky fill do.
+
+WebGPU can't write `rg16float` storage without `texture-formats-tier1`, and the probe store writes the depth atlas.
+So `GpuAbilities.HalfFloatPairs` names the format a compute shader keeps two half floats a texel in: `Rg16Float` on Vulkan with `shaderStorageImageExtendedFormats`, `Rgba16Float` on the web, or none, where the probes are off.
+The depth atlas is made in that format, and `probe_store.comp` declares it `rgba16f` under `SUPER_WEB`, using only the first two channels.
 
 gpu.js makes each layout from the WGSL itself. It reads each shader's `@group @binding`
 declarations, and a binding's visibility is every stage that declares it. A depth texture is
@@ -929,7 +1211,7 @@ Where the device has `VK_EXT_memory_priority` and `VK_EXT_pageable_device_local_
 Images drawn to or written by compute, render targets, get 1, and everything else Vulkan's default of 0.5, each in pools of their own.
 When other programs crowd the GPU's memory, the system moves what a program holds past its budget out to system memory, and without priorities that is whatever was made last, often a render target a pass then writes over the bus every frame.
 With them the driver moves textures and buffers out first.
-Where the device has `VK_EXT_memory_budget`, `DeviceBudget` reads the largest device-local heap's use, budget and size for the stats panel and `--profile`.
+Where the device has `VK_EXT_memory_budget`, `DeviceBudget` reads the largest device-local heap's use, budget and size, which `GpuDevice.Health.Memory` gives the stats panel and `--profile`.
 The driver's use counts only what is still in the GPU's memory, so a budget well below the heap's size is the sign that memory has moved out, not use above the budget.
 
 Where `VulkanContext.CanTrace` is true, every device memory allocation, block or dedicated,
@@ -954,4 +1236,4 @@ as Cannonball's Mixamo stuntman, carry `[Trait("Needs", "Assets")]`. CI doesn't 
 can't trace, rather than passing without checking anything. `GpuFixture.Matte` is a plain opaque
 material for tests to draw or trace with, and `RenderOneFrame` renders one frame, empty or of the draws given,
 which also runs every queued upload; `CaptureOneFrame` does the same through `Capture` and returns the pixels. A test can make a fixture of its own, such as one whose device can't
-trace, or one with a larger window, as `PaintGpuTests` does so its brush spans enough pixels to tell strokes from a blur; GLFW is only terminated when the last fixture goes, since that closes every window.
+trace, or one with a larger window, as `PaintGpuTests` does so its brush spans enough pixels to tell strokes from a blur; GLFW starts with the first window and stays up until the test process ends, since terminating it and starting it again between collections crashed the process.

@@ -376,15 +376,9 @@ internal static class WorldFrame
                 $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but its parent, entity {parent.Value.Id}, isn't Animated, so it has no bones.");
         }
 
-        var skeleton = animator.Rig.Skeleton;
-        int joint = skeleton.IndexOf(parent.Bone!);
-        if (joint < 0)
-        {
-            throw new ArgumentException(
-                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but entity {parent.Value.Id}'s rig has no joint called that. It has: {string.Join(", ", skeleton.Names)}.",
+        return animator.Joints.Named(parent.Bone!, poseAhead)
+            ?? throw new ArgumentException(
+                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but entity {parent.Value.Id}'s rig has no joint or socket called that. {AnimatorJoints.Choices(animator.Rig.Skeleton)}",
                 nameof(parent));
-        }
-
-        return animator.Joints.At(joint, poseAhead);
     }
 }

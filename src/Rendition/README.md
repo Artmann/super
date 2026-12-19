@@ -1,6 +1,6 @@
 # Rendition
 
-Rendition is a physically based renderer for .NET and Vulkan.
+Rendition is a physically based renderer for .NET, on Vulkan or, on Windows, Direct3D 12.
 It's the renderer of the [Super](../../README.md) game engine, and you can also use it on its own.
 It draws into a window, or into nothing for tests, and does nothing else: no game loop, input or sound.
 
@@ -50,7 +50,7 @@ Shaders are GLSL, compiled to SPIR-V at build time.
 
 ## Requirements
 
-- Windows and a GPU with Vulkan 1.3 support, or a Mac with Apple silicon (see [On a Mac](../../docs/getting-started.md#on-a-mac))
+- Windows and a GPU with Vulkan 1.3 or Direct3D 12 support (see [On Windows](../../docs/getting-started.md#on-windows)), or a Mac with Apple silicon (see [On a Mac](../../docs/getting-started.md#on-a-mac))
 - .NET 10 SDK
 - The Vulkan SDK (`winget install KhronosGroup.VulkanSDK`), to compile shaders and for the validation layers.
   Open a new terminal after installing so `VULKAN_SDK` is set.

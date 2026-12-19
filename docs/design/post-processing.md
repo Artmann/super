@@ -1,6 +1,6 @@
 # Post-processing design
 
-This page explains how Rendition turns the lit scene into the final picture: ambient occlusion, bloom, tonemapping and grading, screen effects, anti-aliasing, depth of field, and upscaling with FSR.
+This page explains how Rendition turns the lit scene into the final picture: ambient occlusion, bloom, tonemapping and grading, screen effects, anti-aliasing, depth of field, and upscaling with TAA or FSR.
 It's for people working on the renderer.
 
 ## Post-processing
@@ -481,6 +481,25 @@ History is found from depth and the camera, unless the motion vector disagrees.
 When they differ by more than 0.01 px plus 1/512 of the camera's motion (the target's 16-bit precision), the surface moved on its own, and history is read where its motion vector points.
 Otherwise the camera path runs alone, so still scenes don't depend on the motion vectors at all.
 
+### TAA upscaling
+
+Below a render scale of 1, `Upscaler.Taa` blends at the window's size, as Unreal's TAAU does (`ViewState.TaaUpscaling`).
+`FrameTargets.Rebuild` then makes `PictureTargets.Display` the window's size, as FSR does, and makes `History` that size too, so the history keeps the detail the jittered frames add.
+Screen-space reflections and the screen bounce read the history by its UV, so its size doesn't matter to them.
+`taa.frag` runs once per window pixel.
+It finds where that pixel's middle falls in the jittered scene, `inUv * scene + jitter * scene / 2`, and reads the scene texel there with `texelFetch`, along with its 3x3 neighbours for the colour range and its depth and motion.
+That sample counts for more the closer the texel's middle is to the window pixel's, by the same Gaussian TAA uses at a scale of 1, measured in window pixels.
+The share a new frame gets is scaled down by how much of a window pixel a scene texel covers (the Gaussian's integral over the texel, `sideShare`), so a pixel only fills in as the jitter brings texels near it.
+When there's no history, or reprojection fails, the pixel takes a Catmull-Rom sample of the scene instead, so it never shows the nearest texel's blocks.
+At a scale of 1 the texel is the pixel and the shader gives what it did before.
+
+The jitter cycle is the longer of TAA's 16 and FSR's ceil(8 / scale²), so at 0.67 it runs 18 frames and every window pixel gets a texel near it.
+Textures are sampled with a mip bias of log2(scene / window) - 0.75, so the scene's texels carry the window's detail (`Upscale.MipBias`).
+FSR uses -1 instead of -0.75, as AMD recommends.
+
+`Upscaler.Stretch` keeps TAA at the scene's size, and the finish pass stretches it to the window with a sharp resample, as every render scale below 1 did before.
+With anti-aliasing off neither runs: the post passes read the HDR target and the finish pass stretches it.
+
 ### Depth of field
 
 Depth of field (`Passes/DepthOfFieldPass.cs`) blurs what's out of focus, the way a camera lens does.
@@ -498,7 +517,13 @@ The work is in three passes:
 - `dof_blur.frag` gathers two premultiplied layers from a 48-tap golden-angle disc. The far layer is gathered over this pixel's own circle, from taps whose circles reach it, so sharp things in front never smear into the background. In the near layer, taps spread their colour over their own circle's area, so it covers past its edges and its alpha says how much.
 - `dof_combine.frag` blends them back at full size: the far layer by the pixel's own full-size circle, so edges stay crisp, and the near layer from the strongest of five taps 2 pixels apart. Circles under a quarter of a pixel blend nothing.
 
-The pass runs only when `PostSettings.Lens.Aperture` is above 0, the lens is valid and `RenderEffects.DepthOfField` isn't in `Off`.
+A tilt-shift (`LensSettings.TiltShift`) uses the same three passes with a different circle.
+`DepthOfFieldConstants.Tilted` sends the band's middle as a texture row, its half height, and how many pixels of radius each unit of height beyond the band adds, `Blur * height / (0.5 - halfWidth)`, so the top and bottom reach `Blur * height` when the band is in the middle.
+`circleRadius` in `dof.glsl` takes that branch first: a pixel's radius grows with its distance from the band's edge, negative below the band, so the lower half is the near layer and spreads over what's above it, as a real foreground would.
+Depth plays no part, so the blur doesn't change with how far things are.
+While the tilt-shift is on it replaces the lens's focus and aperture, and the same `RenderEffects.DepthOfField` switch turns it off.
+
+The pass runs only when the tilt-shift is on and valid, or when `PostSettings.Lens.Aperture` is above 0 and the lens is valid, and `RenderEffects.DepthOfField` isn't in `Off`.
 A lens `view.Effects.Finish` would refuse simply gives no blur in Rendition alone.
 `ThinLens.IsValid` answers what `Check` would, without throwing, so the frame asks it every time.
 Probe captures only record the scene, never this pass, and `PostSettings` isn't in the lighting hashes, so focusing never captures a probe again.
@@ -507,6 +532,38 @@ Probe captures only record the scene, never this pass, and `PostSettings` isn't 
 Its three half-size RGBA16F layers take 6 bytes per scene pixel, about 12 MB at 1920 x 1080.
 So they're made the first time a frame draws depth of field, not at start.
 A resize or render scale change frees them, and the next frame that draws it makes them again at the new size.
+
+### Motion blur
+
+Motion blur (`Passes/MotionBlurPass.cs`) streaks what moves along the [motion vectors](rendition.md#motion-vectors), after McGuire et al., "A Reconstruction Filter for Plausible Motion Blur" (2012), as Unity's HDRP and Unreal do.
+It runs right after depth of field, on the same picture, so the history stays sharp and bloom, the meter and the tonemap read the streaked picture.
+It is on unless `LensSettings.MotionBlur.Off` or `RenderEffects.MotionBlur` says otherwise, because film and most games' cameras blur, and a sharp 30 or 60 frame picture of a fast thing strobes.
+
+A point's streak is its motion times the shutter's share of a frame, the shutter angle over 360, held to 2 tiles (`MotionBlurConstants.For`).
+A tile is as many 8-pixel blocks as fit in 4% of the scene's width, so the longest streak grows with the picture and render scale changes it with no code of its own.
+The sky writes no motion, so it takes the camera's motion at the horizon, worked out from last frame's camera as TAA does.
+`ObjectsOnly` takes away the camera's motion at each point's depth, so only what moves by itself is left.
+A vertex that was behind last frame's camera wrote the off-picture mark and streaks nowhere.
+
+The work is in four passes:
+
+- `motion_blur_reduce.frag` keeps the longest streak of each 8x8 block of the scene.
+- `motion_blur_tiles.frag` keeps the longest of those under each tile.
+- `motion_blur_gather.frag` runs at the picture's size and takes 16 samples along the longest streak among the 3x3 tiles round the pixel, with a little noise in where they fall. Each sample is weighed by whether it is in front of or behind this pixel, and whether its own streak, or this pixel's, reaches across the gap. So a fast thing smears over the still background beside it, and a still thing in front stays sharp over a moving one behind.
+- `motion_blur_apply.frag` copies the result back over the picture, which can't be drawn into while it's read.
+
+The streaks are worked out at the scene's size and read by texture coordinate, so the gather works the same at the picture's size after an upscaler.
+The block and tile layers are two RG16F targets an eighth and a tile's size of the scene, and the gathered layer is RGBA16F at the picture's size, about 16 MB at 1920 x 1080.
+They're made the first time a frame draws motion blur, and a resize frees them.
+`GpuTimer` reports it as "Motion blur".
+
+A camera cut has no motion to streak, but the motion vectors would point back to where the last shot's camera was.
+`ScreenTransition.Cut` tells the renderer the camera cut this frame: `Transitions` sets it the frame after a cut, a fade's change or the start of a dissolve, wipe or iris, and the `Director` sets it between shots and when a cutscene ends.
+`FrameCameras` then forgets last frame's camera, so motion is camera-free, and the anti-aliasing and occlusion histories start over, which also stops their ghosting across the cut.
+A blend never sets it, since the camera moves smoothly.
+`PictureCameras` forget their camera the same way when they skip frames.
+
+A cutscene's `Shot.MotionBlur` puts its settings into the view's `LensSettings.MotionBlur` for as long as the shot is on screen, in the `Director`, after a focus has set the rest of the lens.
 
 ### The finish
 
@@ -608,7 +665,10 @@ The interface is drawn after the finish pass, so it stays sharp.
 
 ## Upscaling
 
-`Upscaler.Fsr` hands anti-aliasing and upscaling to AMD FSR 3.1 (`Passes/FsrPass.cs`, `Vulkan/Fsr.cs`).
+Below a render scale of 1 the default, `Upscaler.Taa`, upscales too; see [TAA upscaling](#taa-upscaling).
+`Upscaler.Fsr` hands the job to AMD FSR 3.1 instead.
+
+FSR takes over both anti-aliasing and upscaling (`Passes/FsrPass.cs`, `Vulkan/Fsr.cs`).
 FSR draws the scene at a lower resolution and rebuilds a sharp picture at the window's size.
 
 FSR comes as AMD's prebuilt FidelityFX SDK 1.1.4 library, `amd_fidelityfx_vk.dll`, kept in `third_party/fidelityfx` with its licence and copied next to every game.
@@ -632,7 +692,7 @@ The first frame after has `Reset` set, as does any frame after the history was l
 
 Each frame the camera is shifted by `Upscale.Jitter`, the Halton (2, 3) point FSR's own query would give, in scene pixels with y down.
 It comes from a cycle of ceil(8 / scale²) frames (`Upscale.JitterPhaseCount`): 8 at a render scale of 1 and 18 at 0.67.
-TAA keeps its 16.
+TAA uses the longer of this and its own 16.
 FSR gets the same shift, with the same sign: a shift of +x moves the picture right and +y moves it down, as FSR's samples do.
 Flipping the sign blurs the picture.
 

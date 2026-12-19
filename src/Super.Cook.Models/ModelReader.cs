@@ -22,7 +22,7 @@ internal sealed record ReadModel(
 /// </summary>
 internal static unsafe class ModelReader
 {
-    // FindDegenerates takes out triangles with no area before the tangents, as Assimp's tangent for one differs between
+    // FindDegenerates takes out triangles with no area before the tangents, as Assimp's tangent for one differed between
     // platforms: not a number on a Mac, a direction on Windows. Without it the cooked bytes, and so the bakes, differ.
     private const PostProcessSteps Steps = PostProcessSteps.Triangulate
         | PostProcessSteps.FindDegenerates
@@ -31,7 +31,18 @@ internal static unsafe class ModelReader
         | PostProcessSteps.CalculateTangentSpace
         | PostProcessSteps.FlipUVs;
 
-    private static readonly Lazy<Assimp> Api = new(Assimp.GetApi);
+    private static readonly Lazy<Assimp> Api = new(Load);
+
+    /// <summary>
+    /// Assimp 6 on every platform. Silk.NET loads Assimp64.dll, which is 6, on Windows, but libassimp.5 on a Mac and
+    /// on Linux, although the package carries 6 there too. Assimp 5 reads some glTF animations differently, so a
+    /// Mac cooked other frames than Windows did.
+    /// </summary>
+    private static Assimp Load()
+    {
+        string? library = OperatingSystem.IsMacOS() ? "libassimp.6.dylib" : OperatingSystem.IsLinux() ? "libassimp.so.6" : null;
+        return library is null ? Assimp.GetApi() : new Assimp(Assimp.CreateDefaultContext([library]));
+    }
 
     /// <returns>The model, or null when it failed and said why.</returns>
     public static ReadModel? Read(ModelCook cook)
@@ -57,7 +68,7 @@ internal static unsafe class ModelReader
                 return null;
             }
 
-            RigImporter? rig = SceneNodes.HasBones(scene) ? RigImporter.Read(scene, cook.Warning) : null;
+            RigImporter? rig = SceneNodes.HasBones(scene) ? RigImporter.Read(scene, cook.Warning, cook.Settings.Humanoid) : null;
             if (rig is null && !Flatten(cook, assimp, ref scene))
             {
                 return null;
@@ -124,6 +135,9 @@ internal static unsafe class ModelReader
         var settings = cook.Settings;
         var normalization = Normalization(vertices, settings.RotateY, settings.TargetLength, settings.KeepOrigin);
         Apply(vertices, normalization);
+        // Metre UVs are measured here, once the vertices are where the game draws them: a file's unit scale, a rig's
+        // move to its rest pose and the settings' target length have all been applied, so a metre is an in-game metre.
+        meshes.ToMetres(vertices);
         var skeleton = rig?.ToSkeleton(normalization).WithBounds(vertices);
         return new ReadModel(meshes, vertices, materials, skeleton, clips);
     }
@@ -180,7 +194,7 @@ internal static unsafe class ModelReader
             meshes.AddTriangles(mesh, baseVertex);
             if (metres)
             {
-                meshes.ToMetres(baseVertex, materials.GraphWidths[material]);
+                meshes.MarkMetres(baseVertex, materials.GraphWidths[material]);
             }
 
             if (named)
@@ -225,11 +239,19 @@ internal static unsafe class ModelReader
 
         try
         {
-            string baseName = source.Name ?? Path.GetFileNameWithoutExtension(source.File);
-            for (uint a = 0; a < extra->MNumAnimations; a++)
+            var file = ClipFile.Read(extra, source.File, source.Humanoid);
+            var retarget = rig.Fit(file);
+            var own = new string[extra->MNumAnimations];
+            for (uint a = 0; a < own.Length; a++)
             {
-                string name = extra->MNumAnimations == 1 ? baseName : $"{baseName}{a + 1}";
-                AddClip(clips, rig.ReadClip(extra->MAnimations[a], name, source.InPlace));
+                own[a] = extra->MAnimations[a]->MName.AsString;
+            }
+
+            var names = ClipNames(source, own);
+            for (uint a = 0; a < own.Length; a++)
+            {
+                var animation = extra->MAnimations[a];
+                AddClip(clips, rig.ReadClip(animation, names[a], source.InPlace, file, retarget));
             }
         }
         finally
@@ -238,6 +260,26 @@ internal static unsafe class ModelReader
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The clips' names in the game, given their names in the file. A file with one clip names it after itself, or the
+    /// settings' name. In a file of several, each clip keeps its own name, after the settings' name when there is one,
+    /// such as <c>ual/Walk_Loop</c> for the name <c>ual/</c>. When some have no name, or share one, as Mixamo's takes
+    /// all called <c>mixamo.com</c> do, they're numbered after the file or the settings' name instead.
+    /// </summary>
+    internal static string[] ClipNames(AnimationSource source, string[] own)
+    {
+        string name = source.Name ?? Path.GetFileNameWithoutExtension(source.File);
+        if (own.Length == 1)
+        {
+            return [name];
+        }
+
+        bool named = own.All(clip => clip.Length > 0) && own.Distinct(StringComparer.Ordinal).Count() == own.Length;
+        return named
+            ? own.Select(clip => (source.Name ?? "") + clip).ToArray()
+            : own.Select((_, index) => $"{name}{index + 1}").ToArray();
     }
 
     private static void AddClip(List<AnimationClip> clips, AnimationClip? clip)

@@ -1,3 +1,5 @@
+using Rendition;
+
 namespace Super;
 
 /// <summary>
@@ -11,6 +13,8 @@ public sealed class Director(GameTime time, Transitions transitions)
     private long _ticks;
     private int _shot = -1;
     private float _scaleBefore = 1f;
+    private (LensSettings? Previous, LensSettings? Current) _lens;
+    private MotionBlurSettings? _motionBlur;
 
     /// <summary>Whether a cutscene is playing.</summary>
     public bool IsPlaying => _scene is not null;
@@ -59,6 +63,12 @@ public sealed class Director(GameTime time, Transitions transitions)
             return;
         }
 
+        if (HasCamera)
+        {
+            // The game's camera takes over from wherever it is.
+            transitions.MarkCut();
+        }
+
         _scene = null;
         HasCamera = false;
         time.Scale = _scaleBefore;
@@ -102,15 +112,46 @@ public sealed class Director(GameTime time, Transitions transitions)
         }
 
         var camera = _scene.CameraAt(Seconds);
+        var lens = _scene.LensAt(Seconds, camera);
         int shot = _scene.ShotAt(Seconds).Index;
 
         // A cut jumps: there's nothing between two shots to blend.
-        Previous = shot == _shot ? Current : camera;
+        bool cut = shot != _shot;
+        Previous = cut ? camera : Current;
         Current = camera;
+        _lens = (cut ? lens : _lens.Current, lens);
+        _motionBlur = _scene.MotionBlurAt(Seconds);
         _shot = shot;
+        if (cut)
+        {
+            transitions.MarkCut();
+        }
+
         HasCamera = true;
     }
 
-    /// <summary>The camera a frame shows, between the last two ticks.</summary>
-    internal Camera At(float blend) => Camera.Lerp(Previous, Current, blend);
+    /// <summary>
+    /// While a cutscene plays, puts its camera and its shot's lens and shutter on the view, between the last two ticks,
+    /// over the game's own. A shot with no focus leaves the game's focus alone, and one with no shutter its motion blur.
+    /// </summary>
+    internal void Show(View view, float blend)
+    {
+        if (!HasCamera)
+        {
+            return;
+        }
+
+        view.Camera(Camera.Lerp(Previous, Current, blend));
+        var lens = _lens is ({ } from, { } to) ? LensSettings.Lerp(from, to, blend) : _lens.Current;
+
+        // Over the game's own finish for this frame only, since the look is cleared each frame.
+        var finish = view.Effects.Look.Finish;
+        if (lens is { } shown)
+        {
+            finish.Lens = shown with { MotionBlur = finish.Lens.MotionBlur };
+        }
+
+        finish.Lens.MotionBlur = _motionBlur ?? finish.Lens.MotionBlur;
+        view.Effects.Look.Finish = finish;
+    }
 }

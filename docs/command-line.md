@@ -23,7 +23,8 @@ dotnet run -c Release --project MyColony -- --script tooltip --ticks 40 --screen
 | `--profile file.txt` | Measures where the time goes. See [Profiling](profiling.md) |
 | `--frames N` | How many frames `--profile` measures, 60 by default |
 | `--script name` | Plays one of the game's [input scripts](#scripted-input) |
-| `--no-validate` | Runs `--screenshot` or `--record` without Vulkan's validation, which about halves how long a shot takes |
+| `--no-validate` | Runs `--screenshot` or `--record` without the GPU backend's validation, which about halves how long a shot takes |
+| `--probe-frames N` | The most frames `--screenshot` waits for the light probes, 2,048 by default. See [Screenshots](#screenshots) |
 | `--neutral-lut` | Stamps a colour table that changes nothing in the top left corner of the `--screenshot`, and turns the game's own table off. Grade the picture in a paint program and cut the strip back out as a `.lut.png`; see [A colour table](rendering.md#a-colour-table). Needs a picture at least 1024 pixels wide |
 
 `--screenshot`, `--record` and `--profile` can't run together.
@@ -35,9 +36,10 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 
 | Option | What it does |
 | --- | --- |
-| `--graphics name` | Starts from a [quality preset or profile](rendering.md#quality-presets-and-profiles): `low`, `medium`, `high`, `ultra`, `fastest`, `auto`, or the path to a `.json` profile. `auto` picks the quality `Graphics.Recommend` gives for the GPU and prints it. It replaces the game's own settings but keeps its vsync and frame limit, and the options below apply on top |
+| `--graphics name` | Starts from a [quality preset or profile](rendering.md#quality-presets-and-profiles): `low`, `medium`, `high`, `ultra`, `fastest`, `auto`, or the path to a `.json` profile. `auto` picks the quality `Graphics.Recommend` gives for the GPU and prints it. It replaces the game's own settings but keeps its vsync, frame limit and GPU backend, and the options below apply on top |
+| `--gpu auto\|vulkan\|d3d12` | Picks the [GPU backend](rendering.md#choosing-the-gpu-backend): `auto`, the default, starts on Vulkan and on Windows falls back to Direct3D 12, `vulkan` uses only Vulkan and `d3d12` only Direct3D 12, which needs Windows. It wins over [`Graphics.Screen.Backend`](rendering.md#choosing-the-gpu-backend). A mistake, such as `--gpu dx11`, stops the game with `--gpu takes auto, vulkan or d3d12, not "dx11".` |
 | `--render-scale N` | Draws the scene this many times the window's size each way, from 0.5 to 2, such as `2` for smoother edges or `0.5` for speed. The saved picture is still `--size`. Same as [`Graphics.Screen.RenderScale`](rendering.md#graphics-settings) |
-| `--upscaler taa\|fsr` | Picks what smooths edges and rebuilds the picture below a render scale of 1: the engine's TAA, the default, or AMD FSR. Same as [`Graphics.Screen.Upscaler`](rendering.md#upscaling) |
+| `--upscaler taa\|fsr\|stretch` | Picks what smooths edges and rebuilds the picture below a render scale of 1: the engine's TAA, the default, AMD FSR, or `stretch` for TAA at the scene's own size stretched to the window. Same as [`Graphics.Screen.Upscaler`](rendering.md#upscaling) |
 | `--look name` | Starts with one of the [built-in looks](rendering.md#looks): `natural`, `painterly`, `candy`, `golden-hour`, `noir`, `horror`, `vhs`, `psx` or `security-camera`. It wins over the look the game picks, and the game can still change it later |
 | `--no-materials` | Draws every surface as plain grey clay, to judge the lighting. Same as [`Graphics.Surfaces.Materials`](rendering.md#graphics-settings) set to false |
 | `--no-trace` | Turns off ray tracing even on a GPU that has it, to see what a player without it gets: the bounced light fills in and follows changes more slowly. See [Ray tracing](rendering.md#ray-tracing) |
@@ -75,9 +77,17 @@ The same seed and ticks give the same picture, down to the byte, for a game buil
 
 Before it saves, it keeps rendering that moment until the [light probes](rendering.md#bounced-light) near the camera are all drawn, so the bounced light is settled rather than still filling in.
 It stops waiting after 2,048 frames, which a big scene without ray tracing can reach, and then says so.
+`--probe-frames N` waits at most `N` frames instead, such as `--probe-frames 128` for a quicker shot.
+The nearest probes are drawn first, so a shot that stops early has most of its bounced light, but it isn't the picture the full wait gives.
+Use the same number for shots you compare.
 No frame of a screenshot run waits for the display, so this goes as fast as the GPU can draw.
+A screenshot is one still moment, so it has no [motion blur](rendering.md#motion-blur); take a `--record` to see the streaks.
 
-A screenshot or a recording runs under Vulkan's validation and prints how many messages it gave.
+A screenshot or a recording runs under the GPU backend's validation and prints how many messages it gave.
+On Vulkan that's the validation layer, and on Direct3D 12 (`--gpu d3d12`) it's the debug layer, which comes with Windows' Graphics Tools, an optional feature in Windows' settings.
+Without that feature a validated Direct3D 12 shot stops with `Direct3D 12's debug layer was asked for but isn't installed. Add Graphics Tools in Windows' optional features.`
+On Windows 10 the debug layer still runs, but Direct3D 12 can't hand its messages to the engine there, so the count stays at 0; check Direct3D 12 changes on Windows 11.
+Without the Vulkan SDK's validation layer, a validated Vulkan shot stops too, rather than quietly validating Direct3D 12 instead.
 Check that count before showing a change.
 When only the picture matters, `--no-validate` leaves validation out, which about halves the time, and the line says `not validated` instead.
 
@@ -434,6 +444,7 @@ When several builds or games run at once, set `<SuperCookFromCopy>true</SuperCoo
 A copy unused for a week is deleted, unless a cook is still running from it.
 
 `dotnet publish` with a runtime, such as `-r win-x64`, compiles the game ahead of time (ReadyToRun), so the shipped game starts sooner.
+`-r win-arm64` does the same for [Windows on ARM](getting-started.md#on-windows-on-arm), and leaves out the native libraries built for x64 alone.
 To turn it off, set `<PublishReadyToRun>false</PublishReadyToRun>` in the game's project.
 
 `dotnet publish -r browser-wasm` publishes the game as a web page instead; see [Playing in a browser](web.md).

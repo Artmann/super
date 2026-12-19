@@ -81,11 +81,15 @@ public static class ParticleSprites
     {
         particle.SpriteIndex = checked(sprite.Texture.Index + 1);
         particle.SpriteGeneration = sprite.Texture.Generation;
-        particle.SpriteFlags = (sprite.Unlit ? Particle.Unlit : 0) | (sprite.Additive ? Particle.Additive : 0)
-            | (sprite.Flat ? Particle.Flat : 0) | (sprite.Sharp ? Particle.Sharp : 0) | (sprite.OnTop ? Particle.OnTop : 0)
-            | (sprite.OverGlass ? Particle.OverGlass : 0);
+        particle.SpriteFlags = Flags(sprite);
         particle.SpriteUv = sprite.Flipbook is { } book ? Uv(book, Frame(book, age, lifetime, roll)) : new Vector4(0f, 0f, 1f, 1f);
     }
+
+    /// <summary>The sprite's switches as <see cref="Particle.SpriteFlags"/> holds them.</summary>
+    internal static int Flags(ParticleSprite sprite) =>
+        (sprite.Unlit ? Particle.Unlit : 0) | (sprite.Additive ? Particle.Additive : 0)
+        | (sprite.Flat ? Particle.Flat : 0) | (sprite.Sharp ? Particle.Sharp : 0) | (sprite.OnTop ? Particle.OnTop : 0)
+        | (sprite.OverGlass ? Particle.OverGlass : 0);
 
     private static int Frame(ParticleFlipbook book, float age, float lifetime, float roll)
     {

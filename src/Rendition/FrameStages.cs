@@ -29,6 +29,7 @@ internal sealed class FrameStages
         Overhead = new OverheadStage(stores.Gpu, kit, OpaqueStage.Pass, (meshes.MeshSlots, meshes.DetailSlots));
         GameCompute = vulkan is null ? null : new FrameComputeStage(stores, StorageBuffers, () => Overhead.Picture);
         Placed = vulkan is null ? null : new PlacedCopies(stores, StorageBuffers);
+        Placings = new ParticlePlacings(stores, StorageBuffers);
         OpaqueStage.Pass.Grass = Grass;
     }
 
@@ -64,6 +65,9 @@ internal sealed class FrameStages
 
     /// <summary>The parts drawn where the game's compute dispatches placed them, or null on a device that can't run them.</summary>
     public PlacedCopies? Placed { get; }
+
+    /// <summary>The placed draws of a frame with the simulated particles drawn as models added.</summary>
+    public ParticlePlacings Placings { get; }
 
     /// <summary>The game's storage buffers, which its compute dispatches bind.</summary>
     public RendererStorageBuffers StorageBuffers { get; }

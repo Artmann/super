@@ -16,7 +16,7 @@ internal static class PictureUniforms
     /// depth or its lens.
     /// </summary>
     public const RenderEffects Never =
-        RenderEffects.DepthOfField | RenderEffects.VolumetricFog | RenderEffects.FogVolumes | RenderEffects.VolumetricClouds
+        RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.VolumetricFog | RenderEffects.FogVolumes | RenderEffects.VolumetricClouds
         | RenderEffects.PlanarReflections | RenderEffects.LensFlare | RenderEffects.Decals | RenderEffects.Underwater;
 
     /// <summary>

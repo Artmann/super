@@ -102,7 +102,11 @@ internal abstract class GameLoop
         _tick.Run(Ui, new Vector2(ScreenWidth, ScreenHeight));
     }
 
-    public void Draw(float blend) => _draw.Run(View, Ui, ScreenWidth, ScreenHeight, blend);
+    public void Draw(float blend)
+    {
+        View.Pointer = Input.Mouse.Feed.Latest;
+        _draw.Run(View, Ui, ScreenWidth, ScreenHeight, blend);
+    }
 }
 
 /// <summary>How a frame's ticks are played, the same way in a window and a browser.</summary>

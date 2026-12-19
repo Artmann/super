@@ -6,22 +6,34 @@ using Rendition.Vulkan;
 namespace Rendition.Passes;
 
 /// <summary>
-/// The views one cube is drawn into: a colour and a depth view of all six faces, drawn at once through multiview, or
-/// six of each, a face each, drawn a pass each where the device has no multiview.
+/// The views one cube is drawn into: a colour and a depth view of each <see cref="MultiviewFaces"/> faces, drawn at once
+/// through multiview, or six of each, a face each, drawn a pass each where the device has no multiview.
 /// </summary>
 internal readonly record struct CubeViews(ViewId[] Colors, ViewId[] Depths)
 {
     /// <summary>
+    /// How many faces one multiview pass draws at once: a third of the cube. All six at once lost the device on an NVIDIA
+    /// GeForce RTX 4060 Ti (driver 610.88) once a probe drew about 50 batches, and so did five; four never did. Three at
+    /// once lit the probes a few percent differently from a face a pass there, while two match it exactly.
+    /// probe_fold.comp's VIEWS must match.
+    /// </summary>
+    public const int MultiviewFaces = 2;
+
+    /// <summary>The faces each view covers: <see cref="MultiviewFaces"/> with multiview, or 1 without.</summary>
+    public int FacesEach => 6 / Colors.Length;
+
+    /// <summary>
     /// Makes the views of the six layers from <paramref name="firstLayer"/> of <paramref name="textures"/>: one of each
-    /// covering all six where <paramref name="gpu"/> has multiview, or one of each a layer.
+    /// for every <see cref="MultiviewFaces"/> layers where <paramref name="gpu"/> has multiview, or one of each a layer.
     /// </summary>
     public static CubeViews Of(GpuDevice gpu, (TextureId Color, TextureId Depth) textures, int firstLayer)
     {
-        int count = gpu.Abilities.Multiview ? 1 : 6;
+        int each = gpu.Abilities.Multiview ? MultiviewFaces : 1;
+        int count = 6 / each;
         var views = new CubeViews(new ViewId[count], new ViewId[count]);
         for (int i = 0; i < count; i++)
         {
-            var layers = new ViewDescription(Mips: 1, BaseLayer: firstLayer + i, Layers: 6 / count);
+            var layers = new ViewDescription(Mips: 1, BaseLayer: firstLayer + i * each, Layers: each);
             views.Colors[i] = gpu.CreateView(textures.Color, layers);
             views.Depths[i] = gpu.CreateView(textures.Depth, layers);
         }
@@ -37,11 +49,13 @@ internal readonly record struct CubeShot(Vector3 Position, Vector4 Clear, BindGr
 /// What drawing the scene round one spot into the six faces of a cube takes, shared by the light probes'
 /// <see cref="ProbeCapturePass"/> and <see cref="ReflectionCapturePass"/>: picking the draws a spot sees, and drawing
 /// them at rest in batches with the pass's own pipelines, through the GPU layer. Where the device has multiview the six
-/// faces are drawn in one pass. Elsewhere, as in the browser, each face is told its face through the probe constants,
+/// faces are drawn <see cref="CubeViews.MultiviewFaces"/> at a time, a pass each. Elsewhere, as in the browser, each face is told its face through the probe constants,
 /// and drawn either in a pass of its own (<see cref="Record"/>) or side by side with others in one pass, a viewport each
-/// (<see cref="RecordFaces"/>), as the light probes do.
+/// (<see cref="RecordFaces"/>), as the light probes do. Draws without holes use <paramref name="solids"/> when it's
+/// given, which never discard, so the GPU skips hidden pixels before shading them.
 /// </summary>
-internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineVariants> pipelines, uint faceSize)
+internal sealed unsafe class CubeCapture(
+    ResourceTable resources, List<PipelineVariants> pipelines, uint faceSize, List<PipelineVariants>? solids = null)
 {
     /// <summary>How many pixels of a face a simpler model may stray by, as the camera allows.</summary>
     public const float DetailError = 1f;
@@ -151,13 +165,13 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
     {
         var scene = Batched(geometry, kept);
         var commands = target.Commands;
-        for (int face = 0; face < views.Colors.Length; face++)
+        for (int pass = 0; pass < views.Colors.Length; pass++)
         {
             commands.BeginRenderPass(
-                [new ColorTarget(views.Colors[face], LoadOp.Clear, shot.Clear)],
-                new DepthTarget(views.Depths[face], LoadOp.Clear, 0f, ReadOnly: false)); // Reversed-Z far plane.
+                [new ColorTarget(views.Colors[pass], LoadOp.Clear, shot.Clear)],
+                new DepthTarget(views.Depths[pass], LoadOp.Clear, 0f, ReadOnly: false)); // Reversed-Z far plane.
             Start(commands, shot);
-            DrawFace(target, scene, kept, shot.Position, face);
+            DrawFace(target, scene, kept, shot.Position, pass * views.FacesEach);
             commands.EndPass();
         }
     }
@@ -190,6 +204,25 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
         }
     }
 
+    /// <summary>
+    /// Records the six faces of a cube, with multiview, into a pass <see cref="Start"/> began over
+    /// <see cref="CubeViews.MultiviewFaces"/> layers, a column each <c>faceSize</c> across, so one pass can hold several
+    /// cubes: <see cref="CubeViews.MultiviewFaces"/> faces at once into each of the cube's 6 / MultiviewFaces columns,
+    /// side by side from column <paramref name="cube"/> × 6 / MultiviewFaces. The draws are the capture's own at the indices <see cref="Keep"/> gave in
+    /// <paramref name="kept"/>, which it reorders.
+    /// </summary>
+    public void RecordColumns(in SceneTarget target, in CubeShot shot, in SceneGeometry geometry, Span<int> kept, int cube)
+    {
+        var scene = Batched(geometry, kept);
+        float size = faceSize;
+        const int Columns = 6 / CubeViews.MultiviewFaces;
+        for (int column = 0; column < Columns; column++)
+        {
+            target.Commands.SetViewport((cube * Columns + column) * size, 0f, size, size);
+            DrawFace(target, scene, kept, shot.Position, column * CubeViews.MultiviewFaces);
+        }
+    }
+
     // The capture's own draws with the meshes and instances of the pass, with the kept ones put in batches.
     private SceneGeometry Batched(in SceneGeometry geometry, Span<int> kept)
     {
@@ -199,10 +232,11 @@ internal sealed unsafe class CubeCapture(ResourceTable resources, List<PipelineV
         return scene;
     }
 
-    // Draws the batches into one face, each with whichever pipeline its material needs.
+    // Draws the batches into one face, or with multiview into the faces from that one on, each with whichever pipeline
+    // its material needs. The probe constant's w is that face, which probe_capture.vert adds gl_ViewIndex to.
     private void DrawFace(in SceneTarget target, in SceneGeometry scene, Span<int> kept, Vector3 position, int face)
     {
-        var shaded = new ScenePipelines(pipelines, resources);
+        var shaded = new ScenePipelines(pipelines, resources) { Solids = solids };
         var probe = new ProbeCapturePass.ProbeConstants { Probe = new Vector4(position, face) };
         target.Commands.SetConstants(sizeof(SceneDraws.DrawConstants), new ReadOnlySpan<byte>(&probe, sizeof(ProbeCapturePass.ProbeConstants)));
         for (int i = 0; i < _batches.Count; i++)

@@ -25,7 +25,9 @@ internal sealed unsafe class RigImporter
     private readonly SceneNodes _nodes;
     private readonly Action<string> _warn;
 
-    private RigImporter(Scene* scene, Action<string> warn)
+    private readonly HumanoidBones _bones;
+
+    private RigImporter(Scene* scene, Action<string> warn, IReadOnlyDictionary<string, string?> humanoid)
     {
         _warn = warn;
         _nodes = new SceneNodes(scene);
@@ -41,6 +43,7 @@ internal sealed unsafe class RigImporter
 
         _joints = new JointNames(names);
         _inverseBind = InverseBinds(scene);
+        _bones = HumanoidSettings.Find(_joints, _parents, humanoid, "the model");
     }
 
     public int JointCount => _joints.Names.Length;
@@ -89,7 +92,8 @@ internal sealed unsafe class RigImporter
     }
 
     /// <param name="warn">Told about weights and clips that had to be dropped.</param>
-    public static RigImporter Read(Scene* scene, Action<string> warn) => new(scene, warn);
+    /// <param name="humanoid">The settings' joints for human bones that aren't found by their names.</param>
+    public static RigImporter Read(Scene* scene, Action<string> warn, IReadOnlyDictionary<string, string?> humanoid) => new(scene, warn, humanoid);
 
     /// <summary>
     /// The skeleton, with <paramref name="normalize"/> (the importer's scale, centring and
@@ -155,18 +159,52 @@ internal sealed unsafe class RigImporter
     /// <summary>
     /// Samples a clip into frames at <see cref="FrameRate"/>. Joints the animation doesn't
     /// move hold their rest pose. Channels are matched to joints by node name, so a clip
-    /// from another file of the same rig fits.
+    /// from another file of the same rig fits. A clip of a <paramref name="file"/> that <see cref="Fit"/> gave a
+    /// <paramref name="retarget"/> for is read with the file's skeleton and played on this one through it.
     /// </summary>
-    public AnimationClip? ReadClip(Animation* animation, string name, bool inPlace = false)
+    public AnimationClip? ReadClip(Animation* animation, string name, bool inPlace = false, ClipFile? file = null, ClipRetarget? retarget = null)
     {
-        if (ClipSampler.Channels(animation, _joints) is not { } channels)
+        var frames = retarget is not null && file is not null
+            ? file.Frames(animation) is { } theirs ? retarget.Frames(theirs) : null
+            : ClipSampler.Channels(animation, _joints) is { } channels ? ClipSampler.Frames(animation, channels, _rest) : null;
+        if (frames is null)
         {
-            _warn($"clip {name} moves no joint of this rig, so it's left out");
+            _warn($"clip {name} moves no joint of {(retarget is not null && file is not null ? file.Name : "this rig")}, so it's left out");
             return null;
         }
 
-        var frames = ClipSampler.Frames(animation, channels, _rest);
         return new AnimationClip(name, FrameRate, JointCount, inPlace ? ClipInPlace.Held(frames, _parents, _restGlobal) : frames);
+    }
+
+    /// <summary>
+    /// How a file's clips play on this rig. Null when the file's skeleton is this one, or one with the same joints at
+    /// rest, so its clips are read joint by joint, by name. Otherwise they're retargeted, which needs both skeletons
+    /// to be humanoids. When one isn't, and the file's clips move joints of this rig by name, they're read by name,
+    /// with a warning.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file's clips are for another skeleton, and can't be retargeted.</exception>
+    public ClipRetarget? Fit(ClipFile file)
+    {
+        if (file.SameRig(_joints, _rest, out bool shares))
+        {
+            return null;
+        }
+
+        string? why = _bones.Missing.Count > 0 ? $"the model isn't a humanoid: {HumanoidSettings.Describe(_bones, _joints.Names)}"
+            : file.Bones.Missing.Count > 0 ? $"{file.Name} isn't a humanoid: {HumanoidSettings.Describe(file.Bones, file.Joints.Names)}"
+            : null;
+        if (why is null)
+        {
+            return new ClipRetarget(file.Humanoid()!, new RetargetSkeleton(_parents, _rest, _bones));
+        }
+
+        if (shares)
+        {
+            _warn($"the skeleton in {file.Name} isn't the model's, and its clips can't be retargeted, as {why}. They're read joint by joint, by name");
+            return null;
+        }
+
+        throw new InvalidDataException($"The clips in {file.Name} are for another skeleton, and can't be retargeted, as {why}. Name the missing joints in \"humanoid\" in the settings.");
     }
 
     /// <summary>The name of the node that holds a mesh, which names the mesh's part.</summary>

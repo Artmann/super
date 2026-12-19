@@ -141,6 +141,46 @@ public sealed class Skeleton
     /// </summary>
     public JointBounds[]? Bounds { get; }
 
+    /// <summary>The named places on joints to attach things to, set in the model's sidecar. Empty for most models.</summary>
+    public Socket[] Sockets { get; private init; } = [];
+
+    /// <summary>
+    /// The same skeleton with these sockets. Each must be on a joint the skeleton has, and have a name no joint and no
+    /// other socket has, so a name finds one place.
+    /// </summary>
+    public Skeleton WithSockets(Socket[] sockets)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var socket in sockets)
+        {
+            if (socket.Joint < 0 || socket.Joint >= Count)
+            {
+                throw new ArgumentException($"Socket {socket.Name} is on joint {socket.Joint}, but the skeleton has {Count} joints.", nameof(sockets));
+            }
+
+            if (IndexOf(socket.Name) >= 0 || !names.Add(socket.Name))
+            {
+                throw new ArgumentException($"Socket {socket.Name} has the name of a joint or of another socket. Give each its own name.", nameof(sockets));
+            }
+        }
+
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets };
+    }
+
+    /// <summary>The socket with this name, or null.</summary>
+    public Socket? SocketNamed(string name)
+    {
+        foreach (var socket in Sockets)
+        {
+            if (socket.Name == name)
+            {
+                return socket;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// The same skeleton with <see cref="Bounds"/> measured from these vertices, each counted
     /// for the joint that moves it most.
@@ -171,7 +211,7 @@ public sealed class Skeleton
             bounds[joint] = bounds[joint].Including(Vector3.Transform(vertex.Position, InverseBind[joint]));
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds);
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets };
     }
 
     /// <summary>The joint with this name, or -1.</summary>

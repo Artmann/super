@@ -23,8 +23,13 @@ layout(location = 6) flat in vec4 inSpriteUv;
 layout(location = 7) flat in ivec2 inSprite;
 layout(location = 8) flat in vec3 inFacing;
 
-#ifndef SUPER_WEB
+#ifdef SUPER_D3D12
+#include "texture_table.glsl"
+TEXTURE_TABLE_DECLARED(2)
+#define PARTICLE_TEXTURE(image) TABLE_TEXTURE(image)
+#elif !defined(SUPER_WEB)
 layout(set = 2, binding = 0) uniform sampler2D particleTextures[];
+#define PARTICLE_TEXTURE(image) particleTextures[image]
 #endif
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
@@ -70,15 +75,21 @@ vec4 particleSprite(float r2) {
 #ifndef SUPER_WEB
     if (inSprite.x > 0) {
         int image = nonuniformEXT(inSprite.x - 1);
-        vec2 texel = 0.5 / vec2(textureSize(particleTextures[image], 0));
+        vec2 texel = 0.5 / vec2(textureSize(PARTICLE_TEXTURE(image), 0));
         vec2 local = vec2(inCorner.x, -inCorner.y) * 0.5 + 0.5;
         vec2 inset = min(texel, inSpriteUv.zw * 0.5);
         vec2 uv = inSpriteUv.xy + clamp(local * inSpriteUv.zw, inset, inSpriteUv.zw - inset);
-        return textureLod(particleTextures[image], uv, 0.0);
+        return textureLod(PARTICLE_TEXTURE(image), uv, 0.0);
     }
 #endif
     if (r2 >= 1.0) {
         return vec4(0.0);
+    }
+
+    // A ribbon is soft across its width only, and smooth along it, so its segments join up. Must match Particle.Ribbon.
+    if ((inSprite.y & 64) != 0) {
+        float edge = 1.0 - r2;
+        return vec4(vec3(1.0), edge * edge);
     }
 
     // A soft ball with a lumpy edge: noise eats into it more towards the outside.
@@ -91,7 +102,7 @@ vec4 particleSprite(float r2) {
 }
 
 void main() {
-    float r2 = dot(inCorner, inCorner);
+    float r2 = (inSprite.y & 64) != 0 ? inCorner.y * inCorner.y : dot(inCorner, inCorner);
     vec4 sprite = particleSprite(r2);
     if (sprite.a == 0.0) {
         discard;

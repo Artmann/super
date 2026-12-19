@@ -1,0 +1,7 @@
+{
+  "targetLength": 1.2,
+  "materials": [],
+  "animations": [
+    { "file": "../ual/ual.glb", "name": "ual/" }
+  ]
+}

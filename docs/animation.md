@@ -15,7 +15,7 @@ When a mesh has bones, the cooker keeps the skeleton, the bone weights and every
 
 Mixamo and similar tools hand out one file per animation.
 List the extra files in the model's `<file>.cook.json` sidecar, by their path from the model's folder.
-Their clips are matched to the model's joints by name, so they must be from the same rig:
+Clips from the same rig are matched to the model's joints by name, and clips from another skeleton are [retargeted](#clips-from-another-skeleton):
 
 ```json
 // characters/hero.fbx.cook.json
@@ -30,6 +30,8 @@ Their clips are matched to the model's joints by name, so they must be from the 
 ```
 
 Without a `name`, a clip is named after its file.
+A file of several clips, such as an animation library, keeps each clip's own name, and the `name` goes in front of it, so `{ "file": "../ual/ual.glb", "name": "ual/" }` gives `ual/Walk_Loop`, `ual/Jump_Start` and the rest.
+When the file's clips have no names, or share one, as Mixamo's `mixamo.com` takes do, they're numbered after the `name` or the file instead: `Dance1`, `Dance2`.
 Download Mixamo clips "without skin" to keep them small; the character itself comes from one file "with skin".
 
 A clip that walks or steps across the ground plays its steps and then snaps back when the next clip takes over, because the engine doesn't move the character with it.
@@ -43,6 +45,38 @@ Use it for clips that travel when Mixamo offers no "in place" download:
 
 A mesh without bones, such as a sword or a helmet, follows the node that holds it, such as a hand or a neck, and plays the clips that move that node.
 Each such node counts towards the 256 joints a model can have, so a file with hundreds of loose meshes can run out.
+
+### Clips from another skeleton
+
+A clip made for another character plays on yours, as long as both are humanoids.
+Mixamo clips play on a character from Unreal, Blender, VRoid or Unity, and the other way round, with no setting.
+The cook sees that the clip file's skeleton isn't the model's and retargets every clip in it onto the model.
+
+It works out which joint is which human bone from the joints' names, in the usual conventions: Mixamo's `mixamorig:LeftUpLeg`, Unreal's `thigh_l`, Blender's `upperleg.l`, Rigify's `DEF-thigh.L`, VRM's `J_Bip_L_UpperLeg`, 3ds Max's `Bip01 L Thigh` and Unity's `LeftUpperLeg`.
+A humanoid needs hips, a spine, a head, and the upper arm, lower arm, hand, upper leg, lower leg and foot on each side.
+Fingers, toes, eyes and a neck are used when both skeletons have them.
+
+Each bone takes the clip's turn from its rest, so a model standing in an A-pose plays clips made in a T-pose with its arms where the clip puts them.
+The hips travel as far as the clip's, scaled by how long the model's legs are against the clip's, so a short character takes shorter steps and sits on a lower seat.
+Every other bone keeps the model's own length.
+Joints that aren't human bones, such as a tail, a cape or a ponytail, stay in their rest pose.
+
+When a joint's name doesn't say which bone it is, name it in `humanoid`, on the model or on the clip file, by [Unity's bone names](https://docs.unity3d.com/ScriptReference/HumanBodyBones.html).
+A joint of `null` takes a bone away that was found wrongly:
+
+```json
+{
+  "humanoid": { "Hips": "pelvis_main", "LeftUpperLeg": "leg_upper_L", "Chest": null },
+  "animations": [
+    { "file": "dance.fbx", "humanoid": { "Head": "cranium" } }
+  ]
+}
+```
+
+The cook fails when a clip file is for another skeleton and either skeleton isn't a humanoid, and says which bones it lacks and which it found.
+If the clip moves joints the model has by name, it plays them joint by joint as before, and the build warns instead.
+
+`examples/Troupe` shows it: a KayKit knight and a low-poly person play the clips of the Universal Animation Library beside its own mannequin, and Space or the arrow keys change the move.
 
 ## The rig
 
@@ -329,6 +363,14 @@ var arrow = new Arrow(nock.Translation, direction);
 
 An unknown name throws, listing the joints the rig has.
 
+`animator.Joint` is for gameplay, so it stays on the tick, while the character is drawn a little past it.
+To draw something on a joint by hand, use `view.Joint(animator, name)`, which gives the joint where this frame draws it, so a sword doesn't trail the hand:
+
+```csharp
+view.Model(key, animator, transform);
+view.Model(swordKey, sword, view.Joint(animator, "mixamorig:RightHand") * transform);
+```
+
 To plan ahead, `rig.Joint(clip, seconds, name)` says where a joint is at a moment of a clip played alone, in the same model space: where the sword will be at the height of a swing, say.
 It works out the whole skeleton each time, so use it to search a clip once, not every frame.
 
@@ -355,7 +397,7 @@ A set joint stays until it's set again or `pose.Joints.Clear()` hands every join
 It works on an animator's pose too (`animator.Pose`), so you can adjust a walk clip.
 The skeleton's `Rest`, `Parents` and `Names` give what you need to work out where joints are in the model.
 
-Set joints, turns and reaches aren't blended between ticks, so set them in `Draw` from blended values; the clips under them still are.
+Set joints, turns, looks and reaches aren't blended between ticks, so set them in `Draw` from blended values; the clips under them still are.
 
 ### Turning joints
 
@@ -363,6 +405,28 @@ Set joints, turns and reaches aren't blended between ticks, so set them in `Draw
 A struck body bending back, or a head turned to look, is a turn shared along a few joints.
 Turns go on in order down the skeleton, so turning the waist and the chest each by half bends the back by the whole.
 `Quaternion.Identity` takes the turn away.
+
+### Looking
+
+`pose.Look(gaze, target)` turns a chain of joints so its last joint, such as the head, looks at a point in the model's space.
+Name the chain once as a `Gaze` on the rig, from the top down to the joint that looks, each under the one before:
+
+```csharp
+var gaze = new Gaze(rig, ["b_Neck_04", "b_Head_05"]);
+
+// The butterfly in the fox's own space, at most about 60 degrees from where the clip has the head looking.
+animator.Pose.Look(gaze, butterflyInModel, maxAngle: 1.1f);
+```
+
+The turn is shared evenly along the chain, so here the neck and the head each take half.
+Leave out joints that carry limbs, such as a four-legged animal's chest, or the legs swing with the look.
+`maxAngle`, in radians, is how far the head can turn from where the clip has it looking; past that it stops at the edge.
+The head looks along the way the model faces, +z, as it is in the skeleton's rest pose.
+For a rig whose head isn't facing forward at rest, give its forward axis in the joint's own space, such as `new Gaze(rig, ["head"], forward: Vector3.UnitX)`.
+`weight` mixes from the clip at 0 to the whole turn at 1.
+Looks go on after turns and before reaches, so a hand still reaches its goal from a turned chest.
+A look on the same chain replaces the last, and weight 0 takes it away.
+The Fox example's head follows a butterfly this way.
 
 ### Reaching
 
@@ -380,11 +444,11 @@ animator.Pose.Reach(arm, goalInModel, weight, point: new Vector3(80f, 0f, 0f));
 The hand keeps the turn the clip gives it, and the elbow stays bent the way the clip bends it.
 A goal out of reach straightens the limb towards it.
 `weight` mixes from the clip at 0 to the goal at 1; ease it in and out around a moment read from `animator.Moves.TimeOf(action)` to land a swing on its mark.
-A reach on the same limb replaces the last, weight 0 takes it away, and `Joints.Clear()` takes away turns and reaches too.
+A reach on the same limb replaces the last, weight 0 takes it away, and `Joints.Clear()` takes away turns, looks and reaches too.
 
 ## Ragdolls
 
-A [ragdoll](physics.md#ragdolls) from `Super.Physics` drives the joints it simulates over everything else: the clips, set joints, turns and reaches.
+A [ragdoll](physics.md#ragdolls) from `Super.Physics` drives the joints it simulates over everything else: the clips, set joints, turns, looks and reaches.
 The animator keeps playing underneath, so a ragdoll with some `Strength` pulls towards the clip, and one switched off blends back into whatever the animator plays by then, such as a get-up.
 `animator.Joint(name)` gives where a joint is as of the last tick, ragdoll and all.
 
@@ -412,14 +476,54 @@ world.Spawn(
 
 A bone the rig lacks, or a bone on a parent that isn't `Animated`, throws when the frame is drawn.
 Destroying the character destroys the sword too.
+A bone passes on its scale, including the scale the cook gives the whole model, so on a model made in centimetres the sword needs a `Transform` a hundred times bigger.
+A socket doesn't.
+
+### Sockets
+
+A socket is a named place on a joint, such as the grip of a sword in a hand or a hat on a head.
+Set it in the model's sidecar, so the offset lives with the model and not in the game's code:
+
+```json
+// fox/fox.glb.cook.json
+{
+  "sockets": [
+    { "name": "mouth", "joint": "b_Head_05", "offset": [0.15, -0.05, 0] }
+  ]
+}
+```
+
+`offset` is in metres along the joint's x, y and z axes, and `rotation` turns from them, in degrees about x, y and z: z first, then x, then y.
+Both are optional.
+Then name the socket where you'd name a bone:
+
+```csharp
+world.Spawn(Transform.Identity, new Model(content.Model("props/stick.glb")), new Parent(fox, "mouth"));
+var mouth = _animator.Joint("mouth") * transform;
+```
+
+A socket leaves out the joint's scale, so what you attach keeps its own size, and its offset is in metres however the model was scaled.
+`view.Joint(animator, name)` and `rig.Joint(clip, seconds, name)` take a socket's name too.
+The cook fails on a socket that names a joint the model doesn't have, that has a joint's name, or that has another socket's name.
+The Fox example carries a stick in its mouth this way.
 
 ## Limits
 
 - A model can have up to 256 joints, and a frame can draw up to 16,384 bones. Models past that in one frame are drawn in their bind pose.
 - The pose given to `view.Model` must come from the model's own rig, and the model must have been cooked with a skeleton.
+- [Motion blur](rendering.md#motion-blur) streaks a limb in a straight line from where it was last frame, not along the arc it swings through, so a very fast swing streaks a little short of its curve.
 - A `MeshMask` saves triangles, not bones, so it doesn't make a model cheaper to animate.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
+- Only humanoids are retargeted. Clips for a quadruped or a creature play only on the skeleton they were made for, or one with the same joint names.
+- A retargeted clip's feet aren't planted. On a character whose legs are shaped unlike the clip's, feet can slide or dip into the ground.
+- Retargeting takes each bone's turn from the clip file's rest pose. A clip file whose rest is one of the animation's frames rather than a standing pose plays bent the other way.
+- A retargeted hand doesn't reach the same spot as the clip's, so two hands on one sword, or a hand on a wall, drift apart on a character with other arm lengths.
+- A clip is retargeted when it's cooked into a model. Two models can't share one cooked clip library; each cooks the clips it lists.
 - Clips can be marked as turning for root motion only in code, not in the import settings.
-- A separate model follows a bone only as an entity with a bone `Parent`. Drawn with `view.Model`, place it yourself at `animator.Joint(name)` times the character's transform.
+- A look shares its turn evenly along the chain. It can't give one joint more than another, or limit a joint on its own.
+- A look's largest turn is one angle all round, so it can't let a head turn further sideways than up and down.
+- A look doesn't ease towards its target. Move the target smoothly, or the head snaps to it.
+- Sockets can be set only in the sidecar, not from code.
+- A socket leaves out all of its joint's scale, so a joint that a clip squashes or stretches doesn't squash what's attached.
 - Blends keep their clips in step by phase, not by markers such as a left foot down.
 - An event's sound plays once, where the joint was on that tick. It doesn't follow the joint while it plays, and it can't be held for as long as a window is open.

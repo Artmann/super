@@ -116,7 +116,8 @@ jobs:
             --output packages \
             "-p:Version=${TAG#*v}" \
             -p:SuperRequireWebJolt=true \
-            -p:SuperRequireWebShaders=true
+            -p:SuperRequireWebShaders=true \
+            -p:SuperRequireD3D12Shaders=true
 
       # Builds a small game against the package and runs its tests, so a package that can't cook content
       # or compile a shader is never published.

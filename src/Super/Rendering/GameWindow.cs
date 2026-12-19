@@ -13,7 +13,9 @@ internal sealed class GameWindow : IDisposable
     private readonly SceneRenderer _scene;
     private readonly WindowFrames _frames;
     private readonly WindowCursor _cursor = new();
-    private readonly bool _hidden;
+
+    /// <summary>What <c>auto</c> remembers of Vulkan crashing, for live play only; null otherwise.</summary>
+    private readonly BackendHistory? _history;
 
     /// <summary>Done once GLFW has set up its joysticks, after which the main thread may ask about them.</summary>
     private readonly Task _joysticksReady;
@@ -26,7 +28,11 @@ internal sealed class GameWindow : IDisposable
     public GameWindow(WindowSetup setup, Graphics graphics)
     {
         bool hidden = setup.Hidden;
-        _window = new OsWindow(setup);
+        var backend = setup.Gpu ?? graphics.Screen.Backend;
+
+        // Read once, here, so the window and the renderer see the same order. A backend picked by name ignores it.
+        _history = setup.BackendRecordFolder is { } folder && backend == GpuBackend.Auto ? BackendHistory.Open(folder) : null;
+        _window = new OsWindow(setup with { Backends = GpuBackends.Order(backend, _history) });
 
         // GLFW sets up its joysticks the first time it's asked about one, which on Windows lists every input device
         // through DirectInput and takes about a fifth of a second. Asked here, on a pool thread, that happens while the
@@ -45,6 +51,8 @@ internal sealed class GameWindow : IDisposable
             DisableVsync = !graphics.Screen.Vsync && !hidden,
             DisableRayTracing = setup.NoRayTracing,
             GpuPriority = setup.GpuPriority,
+            Backend = backend,
+            History = _history,
             ShadowResolution = graphics.Shadowing.ShadowResolution,
             RenderScale = graphics.Screen.RenderScale,
             Upscaler = graphics.Screen.Upscaler,
@@ -53,7 +61,6 @@ internal sealed class GameWindow : IDisposable
             PipelineCacheFile = setup.PipelineCacheFile,
         });
         _frames = new WindowFrames(_window.FramebufferSize, _scene, hidden);
-        _hidden = hidden;
     }
 
     /// <summary>
@@ -94,12 +101,36 @@ internal sealed class GameWindow : IDisposable
     /// </summary>
     public float PixelsPerPoint => _window.PixelsPerPoint;
 
-    /// <summary>Plays the game live until the window closes.</summary>
-    public void Run(GameLoop host, GameDisplay display) => new WindowPlay(_window, _scene, _frames, _cursor, _hidden, _joysticksReady).Run(host, display);
+    /// <summary>
+    /// Plays the game live until the window closes. When the GPU stops responding, a run that marked its Vulkan start
+    /// records it, so the next start uses Direct3D 12, and the game exits at once with a line saying so, as waiting on a
+    /// lost device can hang.
+    /// </summary>
+    public void Run(GameLoop host, GameDisplay display)
+    {
+        var watch = _history is { Marked: true } ? new BackendWatch(TimeProvider.System, _history) : null;
+        try
+        {
+            new WindowPlay(_window, _scene, _frames, _cursor, _frames.Hidden, _joysticksReady) { Watch = watch }.Run(host, display);
 
-    /// <summary>Plays the given number of ticks and saves the picture. Returns the validation message count.</summary>
-    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false) =>
-        _frames.Screenshot(host, ticks, path, neutralLut);
+            // Closed without a crash, so quitting in the first seconds doesn't count as one.
+            watch?.Closed();
+        }
+        catch (GpuLostException lost)
+        {
+            Console.Error.WriteLine(_history?.Failed(GpuLostException.Reason) == true
+                ? "The GPU stopped responding on Vulkan. The next start will use Direct3D 12."
+                : lost.Message);
+            Environment.Exit(1);
+        }
+    }
+
+    /// <summary>
+    /// Plays the given number of ticks and saves the picture. Returns the validation message count.
+    /// <paramref name="probeFrames"/> is the most frames it waits for the light probes, when <c>--probe-frames</c> gave one.
+    /// </summary>
+    public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false, int? probeFrames = null) =>
+        _frames.Screenshot(host, ticks, path, neutralLut, probeFrames);
 
     /// <summary>
     /// Plays the request's ticks, then saves a video of its frames at its rate. Returns the frames saved and the

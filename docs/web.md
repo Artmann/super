@@ -314,8 +314,18 @@ Touches reach the game's `input.Touches`, and a tap presses UI as a click does.
 ## Browsers that can play it
 
 The game draws with WebGPU, so it needs a browser that has it, such as a recent Chrome, Edge or Safari.
-The page also asks the GPU for these WebGPU features: `float32-filterable`, `rg11b10ufloat-renderable`, `texture-compression-bc`, `texture-formats-tier1` and `texture-formats-tier2`.
-A browser with no WebGPU, or a GPU without one of the features, shows a sentence saying which, in place of the game.
+Beyond the WebGPU every browser has, the game needs one feature: `texture-compression-bc`, for its block-compressed textures.
+It also needs a shader to read 32 textures, where WebGPU promises only 16, because the lighting pass reads every image of the frame at once.
+Desktop GPUs give 48 or more, but Chrome's software WebGPU, SwiftShader, gives 16.
+A browser with no WebGPU, or a GPU without that feature or that limit, shows a sentence saying which, in place of the game.
+
+The page also asks for features the game uses when the GPU has them and does without otherwise:
+
+| Feature | Without it |
+| --- | --- |
+| `rg11b10ufloat-renderable` | The ambient occlusion's bounce light is drawn into a format twice the size, which looks the same and takes a little more memory |
+
+The renderer needs neither `texture-formats-tier1` nor `texture-formats-tier2`, which older browsers and some GPUs lack.
 The GPU errors the browser reports go to the console, and the first 20 are kept in `window.superGpuErrors`.
 
 Textures are block compressed, as on the desktop, which desktop GPUs support and most phones don't.
@@ -348,6 +358,7 @@ The page keeps a few names for itself, which never reach the game:
 | `listen=/path` | Plays for `seconds` seconds, then posts the sound's state and frame times to `/path` as JSON. If the game fails, it posts the reason as text instead |
 | `seconds=8` | How long a `listen` plays |
 | `check=/path`, `warmup=8` | Used by [`--check`](#checking-every-example) to measure the page and post its report |
+| `gpu-without=a,b` | Treats those WebGPU features as missing from the GPU, such as `gpu-without=rg11b10ufloat-renderable`, to see how the game looks on a GPU without them |
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
 The repository's `BrowserShotTests` use this to check that examples look the same in Chrome as on the desktop.

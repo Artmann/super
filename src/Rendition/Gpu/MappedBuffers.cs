@@ -1,34 +1,33 @@
 using System.Runtime.InteropServices;
-using Rendition.Vulkan;
 
-namespace Rendition.Gpu.Vulkan;
+namespace Rendition.Gpu;
 
 /// <summary>
-/// The buffers made with <see cref="BufferUsage.CpuWrites"/>, which the CPU writes in place. Without
-/// <paramref name="copied"/> the CPU writes the mapping itself, as it always did on Vulkan. With it, as when validation
-/// is on, the CPU writes a copy of its own and only the bytes marked with <see cref="Mark"/> reach the mapping when the
-/// frame's writes are recorded, as on the web, where the marked bytes go with <c>queue.writeBuffer</c>. A writer that
-/// forgets to mark what it wrote then shows it on the desktop too.
+/// The buffers made with <see cref="BufferUsage.CpuWrites"/>, which the CPU writes in place, on the desktop backends.
+/// Without <paramref name="copied"/> the CPU writes the mapping itself. With it, as when validation is on, the CPU writes
+/// a copy of its own and only the bytes marked with <see cref="Mark"/> reach the mapping when the frame's writes are
+/// recorded, as on the web, where the marked bytes go with <c>queue.writeBuffer</c>. A writer that forgets to mark what
+/// it wrote then shows it on the desktop too.
 /// </summary>
-internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
+internal sealed unsafe class MappedBuffers(bool copied) : IDisposable
 {
-    private readonly record struct Entry(GpuBuffer Buffer, nint Copy);
+    private readonly record struct Entry(nint Mapped, long Size, nint Copy);
 
     private readonly Dictionary<int, Entry> _entries = [];
     private readonly MarkedRanges _marked = new();
 
-    /// <summary>Takes in a buffer the layer made in host-visible memory for <paramref name="id"/>.</summary>
-    public void Add(int id, GpuBuffer buffer)
+    /// <summary>Takes in the <paramref name="size"/> bytes at <paramref name="mapped"/>, a buffer the layer made for <paramref name="id"/>.</summary>
+    public void Add(int id, void* mapped, long size)
     {
-        nint copy = copied ? (nint)NativeMemory.AllocZeroed((nuint)buffer.Size) : 0;
-        _entries[id] = new Entry(buffer, copy);
+        nint copy = copied ? (nint)NativeMemory.AllocZeroed((nuint)size) : 0;
+        _entries[id] = new Entry((nint)mapped, size, copy);
     }
 
     /// <inheritdoc cref="GpuDevice.Mapped"/>
     public Span<byte> Span(BufferId buffer)
     {
         var entry = EntryOf(buffer);
-        return new Span<byte>(entry.Copy != 0 ? (void*)entry.Copy : entry.Buffer.Mapped, checked((int)entry.Buffer.Size));
+        return new Span<byte>((void*)(entry.Copy != 0 ? entry.Copy : entry.Mapped), checked((int)entry.Size));
     }
 
     /// <inheritdoc cref="GpuDevice.MarkWritten"/>
@@ -41,9 +40,9 @@ internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
                 $"Written bytes are marked in whole 4-byte words, as WebGPU writes them, but {length} bytes at {offset} were given.", nameof(offset));
         }
 
-        if (offset < 0 || length < 0 || offset + length > (long)entry.Buffer.Size)
+        if (offset < 0 || length < 0 || offset + length > entry.Size)
         {
-            throw new ArgumentException($"{length} bytes at {offset} run past the end of a buffer of {entry.Buffer.Size}.", nameof(length));
+            throw new ArgumentException($"{length} bytes at {offset} run past the end of a buffer of {entry.Size}.", nameof(length));
         }
 
         if (copied)
@@ -59,7 +58,7 @@ internal sealed unsafe class VulkanMapped(bool copied) : IDisposable
         {
             var entry = _entries[id];
             new ReadOnlySpan<byte>((byte*)entry.Copy + offset, (int)length)
-                .CopyTo(new Span<byte>((byte*)entry.Buffer.Mapped + offset, (int)length));
+                .CopyTo(new Span<byte>((byte*)entry.Mapped + offset, (int)length));
         }
 
         _marked.Clear();

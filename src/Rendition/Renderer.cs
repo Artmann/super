@@ -11,16 +11,17 @@ public sealed class Renderer : IDisposable
 
     public Renderer(RendererOptions options)
     {
-        var stores = new SceneStores(options);
-        var first = FrameTargets.Start(stores, options);
+        GpuChoice.Check(options.Backend, OperatingSystem.IsWindows());
+        var (stores, window) = GpuStarter.StartStores(options);
+        var first = FrameTargets.Start(stores, window);
         var lights = new SceneLighting(stores);
         var stages = new FrameStages(stores, lights, first.Window.Format);
         var targets = new FrameTargets(stores, (lights, stages), first);
         FrameParts = new FrameParts(stores, lights, stages, targets);
-        Stats = new RendererStats((() => stores.Vulkan?.Memory ?? (0, 0), () => stores.Vulkan?.Budget ?? default, () => stores.Vulkan?.IdleWaits ?? 0), stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
+        Stats = new RendererStats((() => stores.Vulkan?.Memory ?? (0, 0), () => stores.Gpu.Health.Memory, () => stores.Vulkan?.IdleWaits ?? 0), stages.GpuTimer, stages.GpuWork, () => targets.UpscalerVersion);
         targets.WriteDescriptors();
 
-        (Baking, Assets) = AssetsAndBakes.Make(FrameParts);
+        (Baking, Assets) = AssetsAndBakes.Make(FrameParts, options.History);
         Luts = new RendererLuts(targets.Main.Stages.PostStage.Grade, stores.Retired);
         FrameDrawer = new FrameDrawer(FrameParts, Baking, Stats);
         Reflections = new RendererReflections(
@@ -39,8 +40,8 @@ public sealed class Renderer : IDisposable
     /// <summary>Draws each frame. Tests reach the cameras, the uniforms and the probe hooks here.</summary>
     internal FrameDrawer FrameDrawer { get; }
 
-    /// <summary>Vulkan validation messages so far. Always zero when validation is off.</summary>
-    public int ValidationErrors => FrameParts.SceneStores.Vulkan?.ValidationErrors ?? 0;
+    /// <summary>Validation messages so far, from Vulkan's layers or Direct3D 12's debug layer. Always zero when validation is off.</summary>
+    public int ValidationErrors => FrameParts.SceneStores.Gpu.Health.ValidationErrors;
 
     /// <summary>
     /// Why <see cref="GpuInfo.CanTrace"/> is false for <see cref="Gpu"/>, such as "no VK_KHR_ray_query", or null when
@@ -133,6 +134,13 @@ public sealed class Renderer : IDisposable
     public void Dispose()
     {
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
+
+        // Closing often follows a lost device, and the error that lost it is the one to report.
+        if (stores.Vulkan is { } vulkan)
+        {
+            vulkan.Context.Waits.Closing = true;
+        }
+
         stores.Gpu.Queue.WaitIdle();
         Baking.Background?.DropAll();
         for (int slot = 0; slot < FrameRing.Count; slot++)

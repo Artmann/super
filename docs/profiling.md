@@ -19,9 +19,10 @@ Frame: 13.1 ms on average (76 fps), fastest 1.1, slowest 27.9
     Draw         0.19 ms  (the game's Draw, and the interface)
     Render       1.02 ms  (recording and sending the frame to the GPU)
   Waiting        9.47 ms  (for the GPU and the display)
+  CPU time       3.61 ms  (the game's thread on the CPU, without sleeps inside the GPU driver)
   Allocated       792 bytes per frame
 
-Limited by the GPU: CPU busy 3.7 ms, GPU busy 7.0 ms per frame, enough for about 143 fps.
+Limited by the GPU: CPU busy 3.6 ms, GPU busy 7.0 ms per frame, enough for about 143 fps.
 
 GPU: 6.98 ms per frame
   Shadows               2.62 ms   37%
@@ -47,13 +48,15 @@ The report is plain text, so a coding agent can read it and act on it directly.
 
 - Trust the busy times.
   The frame time is CPU busy plus waiting, and waiting for the GPU and the display can keep it near the screen's refresh rate however light the game is.
+- CPU time is how long the game's thread really ran on the CPU, as the system counts it.
+  It's less than CPU busy when the GPU driver sleeps inside a call, as MoltenVK on a Mac does while it waits for the display to hand back an image, and the verdict line goes by it then.
 - The verdict line says what to fix.
   "Limited by the GPU" means draw less or draw it more cheaply, and "limited by the CPU" means look at `Update`, `Draw` and the function table.
 - Waiting counts as time in the function table.
   That's why `Renderer.Render` leads it above, so look past it to the functions doing work.
 - Time spent in native code, such as the GPU driver, lands on the C# function that called it.
 - A profile run differs a little from a normal one.
-  It runs in a hidden window with Vulkan validation off, and it asks the GPU for timings.
+  It runs in a hidden window with the GPU backend's validation off, and it asks the GPU for timings.
 
 After the GPU's passes comes its memory: what the game uses, what the system lets it use, and how much the GPU has.
 Other programs' GPU memory shrinks the game's share.
@@ -97,6 +100,11 @@ Most passes in the GPU list have a switch:
 | Grass scatter, Grass shadows, Grass blades | Growing the frame's [grass](rendering.md#grass) blades, drawing their shadows and drawing them | Lower `Graphics.Drawing.GrassDetail`, or turn `Graphics.Surfaces.Grass` off |
 
 Point and spot lights, subsurface scattering and particles have switches too: `Graphics.Lighting.LocalLights`, `Graphics.Surfaces.Subsurface` and `Graphics.Surfaces.Particles`.
+
+[Simulated particles](views.md#simulated-particles) are stepped, sorted and drawn in the "Glass and particles" pass.
+The `Dust` example's fountain of 100,000 takes that pass from 0.12 ms to 0.86 ms at 1920×1080 on an RTX 4060 Ti, and most of that is stepping and sorting, which doesn't shrink with the window.
+The `Forge` example's 100,000 raindrops and their splashes take it from 0.17 ms to 1.1 ms at 1280×720.
+Fewer particles, a shorter lifetime or a lower `Rate` cost less, since the sort and the steps grow with the pool's `count`.
 
 ## Hitches
 

@@ -4,11 +4,13 @@ This page takes you from an empty folder to a game on screen, and shows where yo
 
 ## Requirements
 
-- Windows and a GPU with Vulkan 1.3 support, or a Mac with Apple silicon (see [On a Mac](#on-a-mac))
+- Windows and a GPU with Vulkan 1.3 or Direct3D 12 support (see [On Windows](#on-windows)), or a Mac with Apple silicon (see [On a Mac](#on-a-mac))
 - .NET 10 SDK
 - The Vulkan SDK, to compile shaders: `winget install KhronosGroup.VulkanSDK`, or on a Mac `brew install shaderc`.
   A game with no shaders of its own doesn't need it.
   Building this repository does.
+  On Windows the build also turns every shader into DXIL for Direct3D 12 with the SDK's `spirv-cross` and `dxc`, so a Windows build runs on both Vulkan and Direct3D 12.
+  Build with `-p:SuperD3D12Shaders=false` to skip that and run on Vulkan only.
 
 ## Start a game
 
@@ -26,6 +28,14 @@ The package sets up the build too, so there's nothing to add to the project file
 A `content` folder beside the project is [cooked by `dotnet build`](command-line.md#in-the-build), and shaders in a `Shaders` folder are [compiled](rendering.md#surface-shaders).
 A test project that references the game gets the engine, the cooked content and the shaders through it.
 
+### On Windows
+
+A Windows build carries two GPU backends, Vulkan and Direct3D 12, and the shaders for both.
+It starts on Vulkan, and draws with Direct3D 12 when Vulkan can't start or crashed on that GPU and driver last time; [choosing the GPU backend](rendering.md#choosing-the-gpu-backend) has the details and what each can do.
+`--gpu vulkan` or `--gpu d3d12` picks one.
+Direct3D 12 needs a GPU with feature level 11_0, resource binding tier 2 and shader model 6.0, which most GPUs from 2015 on have.
+Intel's Haswell and Broadwell GPUs have tier 1, so they run on Vulkan only.
+
 ### On a Mac
 
 A Mac has no Vulkan of its own, so the package brings [MoltenVK](https://github.com/KhronosGroup/MoltenVK), which runs Vulkan on top of Metal.
@@ -42,6 +52,28 @@ A few things differ from Windows:
 - A Retina screen has twice the pixels, so the [interface](interfaces.md#scale) is drawn twice as big to look the same.
   Screenshots and videos have exactly the pixels you ask for with `--size`.
 - A drag treats Cmd as Ctrl, since Ctrl with a click means a right-click on a Mac.
+
+### On Windows on ARM
+
+A game runs natively on Windows on ARM, such as a Snapdragon laptop, when you publish it for that processor:
+
+```
+dotnet publish -c Release -r win-arm64
+```
+
+The published folder holds only ARM64 native libraries: GLFW, OpenAL Soft and Jolt come in their ARM64 builds, and the libraries built for x64 alone are left out.
+The game is compiled ahead of time for ARM64, as `-r win-x64` does for x64.
+A few things differ from an x64 PC:
+
+- AMD's FSR is built for x64 Windows only, so `--upscaler fsr` falls back to TAA and the renderer says so once.
+- The game carries both backends, as on x64, and `auto` tries Vulkan first there too, then Direct3D 12.
+- Publishing for ARM works from an x64 PC, where the cook and the shader tools run as x64.
+  Working on a game on an ARM machine isn't supported yet.
+
+Not yet:
+
+- A run on a real Snapdragon laptop: CI checks the published folder's natives and runs the engine's tests and the Direct3D 12 tests on an ARM runner, on WARP, Windows' software device.
+- Deciding whether ARM should start on Direct3D 12 instead of Vulkan, which waits for that run.
 
 ## A first game
 

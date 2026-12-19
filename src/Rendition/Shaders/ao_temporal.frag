@@ -1,6 +1,10 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#ifdef SUPER_D3D12
+// Direct3D 12 links inputs to fullscreen.vert's outputs by register, so its unread uv is declared ahead of the position.
+layout(location = 0) in vec2 fullscreenUv;
+#endif
 #include "sampling.glsl"
 #include "screen_trace.glsl"
 #include "numbers.glsl"

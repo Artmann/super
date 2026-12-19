@@ -37,7 +37,9 @@ internal sealed record GameArguments(
     IReadOnlyList<string>? DebugChannels = null,
     bool LogInput = false,
     string? SavesFolder = null,
-    long ParentWindow = 0)
+    long ParentWindow = 0,
+    Rendition.GpuBackend? Gpu = null,
+    int? ProbeFrames = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -52,6 +54,7 @@ internal sealed record GameArguments(
         ["--seed"] = (parsed, reader) => parsed with { Seed = reader.Int() },
         ["--ticks"] = (parsed, reader) => parsed with { Ticks = reader.Long() },
         ["--screenshot"] = (parsed, reader) => parsed with { ScreenshotPath = reader.Value() },
+        ["--probe-frames"] = (parsed, reader) => parsed with { ProbeFrames = reader.Int() },
         ["--record"] = (parsed, reader) => parsed with { RecordPath = reader.Value() },
         ["--seconds"] = (parsed, reader) => parsed with { Seconds = PositiveSeconds(reader.Value()) },
         ["--fps"] = (parsed, reader) => parsed with { FramesPerSecond = reader.Int() },
@@ -67,6 +70,7 @@ internal sealed record GameArguments(
         ["--look"] = (parsed, reader) => parsed with { Look = LookName(reader.Value()) },
         ["--graphics"] = (parsed, reader) => parsed with { GraphicsProfile = GraphicsProfileName(reader.Value()) },
         ["--upscaler"] = (parsed, reader) => parsed with { Upscaler = UpscalerName(reader.Value()) },
+        ["--gpu"] = (parsed, reader) => parsed with { Gpu = Rendition.GpuBackends.Parse(reader.Value()) },
         ["--debug-view"] = (parsed, reader) => parsed with { DebugView = DebugViewName(reader.Value()) },
         ["--vsync"] = (parsed, _) => parsed with { Vsync = true },
         ["--stats"] = (parsed, _) => parsed with { Stats = true },
@@ -153,7 +157,7 @@ internal sealed record GameArguments(
             throw new ArgumentException("--screenshot, --record and --profile can't run together.");
         }
 
-        CheckNeutralLut();
+        CheckScreenshotOptions();
 
         // A run without a window decides for itself whether to wait for the display.
         if (Vsync && Captures)
@@ -168,7 +172,8 @@ internal sealed record GameArguments(
         }
     }
 
-    private void CheckNeutralLut()
+    /// <summary>The options that only change a screenshot.</summary>
+    private void CheckScreenshotOptions()
     {
         if (NeutralLut && ScreenshotPath is null)
         {
@@ -178,6 +183,16 @@ internal sealed record GameArguments(
         if (NeutralLut && Width < NeutralLutStrip.Width)
         {
             throw new ArgumentException($"--neutral-lut needs a picture at least {NeutralLutStrip.Width} pixels wide to hold the colour table, but --size asks for {Width}.");
+        }
+
+        if (ProbeFrames is not null && ScreenshotPath is null)
+        {
+            throw new ArgumentException("--probe-frames needs --screenshot, since only a screenshot waits for the light probes.");
+        }
+
+        if (ProbeFrames < 0)
+        {
+            throw new ArgumentException("--probe-frames can't be negative.");
         }
     }
 
@@ -302,7 +317,8 @@ internal sealed record GameArguments(
     {
         "taa" => Rendition.Upscaler.Taa,
         "fsr" => Rendition.Upscaler.Fsr,
-        _ => throw new ArgumentException($"--upscaler needs taa or fsr, not '{text}'."),
+        "stretch" => Rendition.Upscaler.Stretch,
+        _ => throw new ArgumentException($"--upscaler needs taa, fsr or stretch, not '{text}'."),
     };
 
     private static double PositiveSeconds(string text) =>

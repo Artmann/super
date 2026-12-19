@@ -1,0 +1,58 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "sampling.glsl"
+#include "probe_fold.glsl"
+
+// Writes the tiles probe_blend.comp blended into the staging slots into the probes' atlases, one workgroup per probe:
+// entry i of the batch is staging slot i, and goes to the probe ids[i] names. It only writes the atlases, so WebGPU
+// binds them without texture-formats-tier2. See "Light probes" in docs/design/probes.md.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, set = 0, binding = 1) readonly buffer StagingTiles {
+    StagedTile tiles[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer BatchIds {
+    ivec2 ids[]; // x: layer; y: slot
+};
+
+layout(rgba16f, set = 0, binding = 3) uniform writeonly image2DArray irradianceAtlas;
+// WebGPU writes no two-channel half floats, so there the depth atlas has four. See GpuAbilities.HalfFloatPairs.
+#ifdef SUPER_WEB
+layout(rgba16f, set = 0, binding = 4) uniform writeonly image2DArray depthAtlas;
+#else
+layout(rg16f, set = 0, binding = 4) uniform writeonly image2DArray depthAtlas;
+#endif
+
+// Must match StoreConstants in Vulkan/ProbeVolumePasses.cs.
+#include "constants.glsl"
+layout(CONSTANTS) uniform Store {
+    int count;
+} store;
+
+void main() {
+    int entry = int(gl_WorkGroupID.x);
+    if (entry >= store.count) {
+        return;
+    }
+
+    int local = int(gl_LocalInvocationIndex);
+    int layer = ids[entry].x;
+    int slot = ids[entry].y;
+
+    int irradianceColumns = imageSize(irradianceAtlas).x / IRRADIANCE_SIDE;
+    ivec2 irradianceTile = ivec2(slot % irradianceColumns, slot / irradianceColumns) * IRRADIANCE_SIDE;
+    int depthColumns = imageSize(depthAtlas).x / DEPTH_SIDE;
+    ivec2 depthTile = ivec2(slot % depthColumns, slot / depthColumns) * DEPTH_SIDE;
+
+    if (local < IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
+        ivec3 texel = ivec3(irradianceTile + ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE), layer);
+        imageStore(irradianceAtlas, texel, tiles[entry].irradiance[local]);
+    }
+
+    for (int b = local; b < DEPTH_SIDE * DEPTH_SIDE; b += 256) {
+        ivec3 texel = ivec3(depthTile + ivec2(b % DEPTH_SIDE, b / DEPTH_SIDE), layer);
+        imageStore(depthAtlas, texel, vec4(tiles[entry].depth[b], 0.0, 0.0));
+    }
+}

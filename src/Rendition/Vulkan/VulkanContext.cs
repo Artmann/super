@@ -31,40 +31,50 @@ internal sealed unsafe class VulkanContext : IDisposable
     /// <summary>What every pipeline is built through: the driver's cache, and with live shaders every pipeline so far.</summary>
     public readonly PipelineStore Pipelines;
 
+    /// <summary>
+    /// Makes the instance, the window's surface and the device. When that throws, what was made is freed first, as a
+    /// machine Vulkan can't start on may still draw with another backend.
+    /// </summary>
     public VulkanContext(RendererOptions options)
     {
-        bool validation = options.EnableValidation && VulkanValidation.Require(Api);
-        Instance = VulkanStartup.CreateInstance(Api, options, validation, out bool surfaceCapabilities2);
-        Validation = validation ? new VulkanValidation(Api, Instance) : null;
-
-        if (!Api.TryGetInstanceExtension(Instance, out SurfaceApi!))
+        try
         {
-            throw new InvalidOperationException("VK_KHR_surface is not available.");
-        }
+            bool validation = options.EnableValidation && VulkanValidation.Require(Api);
+            Instance = VulkanStartup.CreateInstance(Api, options, validation, out bool surfaceCapabilities2);
+            Validation = validation ? new VulkanValidation(Api, Instance) : null;
+            if (!Api.TryGetInstanceExtension(Instance, out SurfaceApi!))
+            {
+                throw new InvalidOperationException("VK_KHR_surface is not available.");
+            }
 
-        Surface = WindowSurfaces.Create(Api, Instance, options.Surface);
-        (PhysicalDevice, QueueFamily) = VulkanStartup.PickPhysicalDevice(Api, Instance, SurfaceApi, Surface);
-        if (options.GpuPriority == GpuPriority.High)
+            Surface = WindowSurfaces.Create(Api, Instance, options.Surface);
+            (PhysicalDevice, QueueFamily) = VulkanStartup.PickPhysicalDevice(Api, Instance, SurfaceApi, Surface);
+            if (options.GpuPriority == GpuPriority.High)
+            {
+                // Drivers such as NVIDIA's refuse the queue's priority below to a process without special rights, so on
+                // Windows the process asks the GPU scheduler too, which any process may.
+                GpuProcessPriority.Set(GpuProcessPriority.High);
+            }
+
+            Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), options.GpuPriority,
+                surfaceCapabilities2, out var abilities);
+            Abilities = abilities;
+            Api.GetDeviceQueue(Device, QueueFamily, 0, out Queue);
+            if (!Api.TryGetDeviceExtension(Instance, Device, out SwapchainApi!))
+            {
+                throw new InvalidOperationException("VK_KHR_swapchain is not available.");
+            }
+
+            Exclusive = ExclusiveFullscreen.Open(Api, Instance, Device, abilities.ExclusiveFullscreen, options.Surface);
+            Waits = new GpuWaits(Api, Device, Queue, QueueFamily);
+            Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace, abilities);
+            Pipelines = new PipelineStore(Api, PhysicalDevice, Device, options.PipelineCacheFile, options.LiveShaders);
+        }
+        catch
         {
-            // Drivers such as NVIDIA's refuse the queue's priority below to a process without special rights, so on
-            // Windows the process asks the GPU scheduler too, which any process may.
-            GpuProcessPriority.Set(GpuProcessPriority.High);
+            Dispose();
+            throw;
         }
-
-        Device = new VulkanDevice(Api, PhysicalDevice).Create(QueueFamily, (options.DisableRayTracing, options.DisableMultiview), options.GpuPriority,
-            surfaceCapabilities2, out var abilities);
-        Abilities = abilities;
-        Api.GetDeviceQueue(Device, QueueFamily, 0, out Queue);
-
-        if (!Api.TryGetDeviceExtension(Instance, Device, out SwapchainApi!))
-        {
-            throw new InvalidOperationException("VK_KHR_swapchain is not available.");
-        }
-
-        Exclusive = ExclusiveFullscreen.Open(Api, Instance, Device, abilities.ExclusiveFullscreen, options.Surface);
-        Waits = new GpuWaits(Api, Device, Queue, QueueFamily);
-        Memory = new GpuMemory(Api, PhysicalDevice, Device, CanTrace, abilities);
-        Pipelines = new PipelineStore(Api, PhysicalDevice, Device, options.PipelineCacheFile, options.LiveShaders);
     }
 
     /// <summary>What the device was made with beyond what every GPU the renderer runs on has.</summary>
@@ -79,15 +89,28 @@ internal sealed unsafe class VulkanContext : IDisposable
     /// <summary>Records and runs one-off GPU work, then waits for it. Not for use during a frame.</summary>
     public void SubmitAndWait(Action<CommandBuffer> record) => Waits.SubmitAndWait(record);
 
+    /// <summary>Frees what has been made, which is everything once the constructor has finished, and less when it threw.</summary>
     public void Dispose()
     {
-        Pipelines.Dispose();
-        Memory.Dispose();
-        Waits.Dispose();
-        Api.DestroyDevice(Device, null);
-        SurfaceApi.DestroySurface(Instance, Surface, null);
+        Pipelines?.Dispose();
+        Memory?.Dispose();
+        Waits?.Dispose();
+        if (Device.Handle != 0)
+        {
+            Api.DestroyDevice(Device, null);
+        }
+
+        if (Surface.Handle != 0)
+        {
+            SurfaceApi.DestroySurface(Instance, Surface, null);
+        }
+
         Validation?.Dispose();
-        Api.DestroyInstance(Instance, null);
+        if (Instance.Handle != 0)
+        {
+            Api.DestroyInstance(Instance, null);
+        }
+
         Api.Dispose();
     }
 }

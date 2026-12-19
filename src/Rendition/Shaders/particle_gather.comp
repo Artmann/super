@@ -1,0 +1,52 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Gathers each pool's drawn particles into sort keys. A workgroup row is a job. Mode 0 clears the job's keys and its
+// draw's instance count; mode 1 gives each live particle that has been born a key, with its depth along the view, its
+// birth number and its slot, and counts it into the draw.
+#define POOL_PARAMETERS
+#include "particle_pool.glsl"
+
+layout(std430, set = 0, binding = 0) readonly buffer States { ParticleState items[]; } states;
+layout(std430, set = 0, binding = 3) readonly buffer Jobs { PoolJob items[]; } jobs;
+// Four words a job, as a draw without indices: vertices, instances, first vertex and first instance.
+layout(std430, set = 0, binding = 5) buffer Args { uint words[]; } args;
+// x: the depth, as bits that order like the float; y: the birth number; z: the slot; w: 1 when it holds a particle.
+layout(std430, set = 0, binding = 6) buffer Keys { uvec4 items[]; } keys;
+
+uint orderedDepth(float depth) {
+    uint bits = floatBitsToUint(depth);
+    return (bits & 0x80000000u) != 0u ? ~bits : bits | 0x80000000u;
+}
+
+void main() {
+    uint job = gl_WorkGroupID.y;
+    PoolJob pool = jobs.items[job];
+    uint i = gl_GlobalInvocationID.x;
+    if (parameters.value.x == 0) {
+        if (i < pool.range.w) {
+            keys.items[pool.range.z + i] = uvec4(0u);
+        }
+
+        if (i == 0u) {
+            args.words[job * 4u] = 6u;
+            args.words[job * 4u + 1u] = 0u;
+            args.words[job * 4u + 2u] = 0u;
+            args.words[job * 4u + 3u] = 0u;
+        }
+
+        return;
+    }
+
+    if (i >= pool.range.y) {
+        return;
+    }
+
+    ParticleState s = states.items[pool.range.x + i];
+    if (!poolAlive(s) || s.position_age.w < 0.0) {
+        return;
+    }
+
+    float depth = dot(poolDrawnPosition(pool, s) - parameters.eye.xyz, parameters.forward.xyz);
+    uint at = atomicAdd(args.words[job * 4u + 1u], 1u);
+    keys.items[pool.range.z + at] = uvec4(orderedDepth(depth), s.birth_flags.x, i, 1u);
+}

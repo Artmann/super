@@ -96,7 +96,7 @@ Hot paths allocate nothing, and Super keeps no global state, so many games can r
 
 ### A modern 3D renderer
 
-[Rendition](src/Rendition/README.md) is a physically based Vulkan renderer with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
+[Rendition](src/Rendition/README.md) is a physically based renderer, on Vulkan or Direct3D 12, with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
 It also works on its own, without the engine.
 
 ![The Courtyard example: a brick wall with ivy, a barrel, a cart wheel and a puddle on flagstones and dirt](docs/media/courtyard.webp)
@@ -117,7 +117,7 @@ Drawing only looks at it, so the game runs with no screen at all, and the same s
 
 ## Try it
 
-You need Windows and a GPU with Vulkan 1.3, or a Mac with Apple silicon, and the .NET 10 SDK.
+You need Windows and a GPU with Vulkan 1.3 or Direct3D 12, or a Mac with Apple silicon, and the .NET 10 SDK.
 Super is one [NuGet package](https://www.nuget.org/packages/Super):
 
 ```
@@ -175,7 +175,8 @@ The examples are the best place to see it running:
 | [Toon](examples/Toon) | A cartoon garden in flat bands of light with ink outlines, under a low sun, a lantern and fog, beside a physically based chrome ball; T and O turn them off |
 | [Reef](examples/Reef) | 6,240 schooling fish as entities, water and a stats panel |
 | [ReefGpu](examples/ReefGpu) | The same reef with its fish schooling in compute shaders and drawn as placed models, never read back |
-| [Fox](examples/Fox) | A skinned character blending walk into run, with a head turn played over it and footsteps from its clips |
+| [Fox](examples/Fox) | A skinned character blending walk into run, with a head turn played over it, a head that follows a butterfly, and footsteps from its clips |
+| [Troupe](examples/Troupe) | Retargeting: a knight, a low-poly person and a mannequin, three skeletons, playing the same clips from one animation library; Space or the arrow keys change the move |
 | [Glass](examples/Glass) | Clear, frosted and tinted panes and glass balls that bend the room, with dust between them |
 | [Showroom](examples/Showroom) | A bright car showroom: a red concept car opening its doors and panels as it turns on a raised turntable of rubber and brushed steel over a polished marble chequer floor with Poly Haven textures, under baked downlights, a glowing cove strip and frosted windows |
 | [Archer](examples/Archer) | A short film: a cutscene with slow motion, root motion, a sky and a forest clearing |
@@ -185,6 +186,7 @@ The examples are the best place to see it running:
 | [Gallery](examples/Gallery) | Plaster rooms along a sunlit colonnade: a bust between a red wall and a blue one, a bronze whale under a skylight, a lamp room and a candlelit chapel, live or baked |
 | [Wax](examples/Wax) | Skin, candle wax and jade with subsurface scattering, each beside a plain twin under a hard light |
 | [Dust](examples/Dust) | Trees falling in a clearing, throwing up soft particle dust along where they land |
+| [Forge](examples/Forge) | A smithy's yard on a rainy night, all GPU particles: a trip hammer's sparks bouncing on the floor, flipbook flames with embers, chimney smoke, 100,000 raindrops that splash where they land and a sword's ribbon trail |
 | [Cannonball](examples/Cannonball) | Ragdolls: a stuntman fired from a cannon tumbles through crates and balls, then gets up where they land; D shows the ragdoll's bodies |
 | [Forest](examples/Forest) | Sound: a looping ambience and music, a hammering builder whose sound pans as the camera circles, and channel volumes |
 | [Outpost](examples/Outpost) | A small tower defense made from built-in shapes, built step by step in [the guide](docs/guides/tower-defense.md) |

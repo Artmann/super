@@ -67,6 +67,18 @@ The low-poly coral pack is not used, because its author and license are unknown.
   are © 2014 tomkranis, and the conversion to glTF is © 2017 @AsoboStudio and @scurest,
   both under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
 
+## Troupe example
+
+- The [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)
+  by Quaternius, its Standard set, under
+  [CC0](https://creativecommons.org/publicdomain/zero/1.0/), in `assets/ual`.
+- The Knight from the
+  [KayKit Character Pack: Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
+  by Kay Lousberg, under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), in
+  `assets/knight`.
+- The [rigged and animated humanoid](https://opengameart.org/content/rigged-and-animated-humanoid)
+  by XCVG, under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), in `assets/xcvg`.
+
 ## Archer example
 
 - Erika Archer and her animations are from [Mixamo](https://www.mixamo.com) by Adobe,

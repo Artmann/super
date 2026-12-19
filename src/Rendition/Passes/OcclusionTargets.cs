@@ -10,7 +10,6 @@ namespace Rendition.Passes;
 internal sealed class OcclusionTargets : IDisposable
 {
     public const GpuFormat AoFormat = GpuFormat.Rgba8Unorm;
-    public const GpuFormat BounceFormat = GpuFormat.Rg11b10Ufloat;
     public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
 
     public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
@@ -22,9 +21,10 @@ internal sealed class OcclusionTargets : IDisposable
         Ao = Color(AoFormat, TextureUsage.RenderTarget);
         AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
         AoBlurred = Color(AoFormat, TextureUsage.RenderTarget);
-        Bounce = Color(BounceFormat, TextureUsage.RenderTarget);
-        BounceAcross = Color(BounceFormat, TextureUsage.RenderTarget);
-        BounceBlurred = Color(BounceFormat, TextureUsage.RenderTarget);
+        var bounce = gpu.Abilities.LightTargetFormat;
+        Bounce = Color(bounce, TextureUsage.RenderTarget);
+        BounceAcross = Color(bounce, TextureUsage.RenderTarget);
+        BounceBlurred = Color(bounce, TextureUsage.RenderTarget);
         AoSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
         BounceSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
     }

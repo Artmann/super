@@ -6,6 +6,8 @@ namespace Super.Tests;
 
 public class StatsOverlayTests
 {
+    private static readonly GpuInfo TestGpu = new("Test GPU", GpuKind.Discrete, 0, false, GpuBackend.Direct3D12);
+
     private static readonly RenderStats Measured = new(
         GpuMilliseconds: 6.98,
         WaitMilliseconds: 4.5,
@@ -46,8 +48,9 @@ public class StatsOverlayTests
                     new("Heap", "34.5 MB, 1,792 B a frame"),
                     new("Collections", "12"),
                     new("1920x1080", "Test GPU"),
+                    new("Backend", "Direct3D 12"),
                 ],
-                StatsOverlay.Rows(stats, "Test GPU"));
+                StatsOverlay.Rows(stats, TestGpu));
         }
         finally
         {
@@ -62,7 +65,7 @@ public class StatsOverlayTests
 
         Assert.Equal(
             ["Frame", "Heap", "Collections"],
-            StatsOverlay.Rows(stats, "Test GPU").Select(row => row.Label));
+            StatsOverlay.Rows(stats, TestGpu).Select(row => row.Label));
     }
 
     [Fact]
@@ -76,7 +79,7 @@ public class StatsOverlayTests
             ShadowTilesKept = 0,
         });
 
-        var labels = StatsOverlay.Rows(stats, "Test GPU").Select(row => row.Label).ToArray();
+        var labels = StatsOverlay.Rows(stats, TestGpu).Select(row => row.Label).ToArray();
 
         Assert.Contains("CPU", labels);
         Assert.Contains("Draw calls", labels);
@@ -93,8 +96,8 @@ public class StatsOverlayTests
         });
         var unknown = new FrameStats(60.0, 16.7, 0, 0, 0, Measured with { GpuMemoryBudget = default });
 
-        Assert.Contains(new StatsOverlay.Row("  On the GPU", "900 of 1,000 MB allowed, 4,096 MB in all, crowded"), StatsOverlay.Rows(crowded, "Test GPU"));
-        Assert.DoesNotContain("  On the GPU", StatsOverlay.Rows(unknown, "Test GPU").Select(row => row.Label));
+        Assert.Contains(new StatsOverlay.Row("  On the GPU", "900 of 1,000 MB allowed, 4,096 MB in all, crowded"), StatsOverlay.Rows(crowded, TestGpu));
+        Assert.DoesNotContain("  On the GPU", StatsOverlay.Rows(unknown, TestGpu).Select(row => row.Label));
     }
 
     [Theory]

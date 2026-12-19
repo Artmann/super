@@ -101,6 +101,7 @@
     <Error Condition="'$(Configuration)' != 'Release'" Text="Pack Super in Release: dotnet pack -c Release." />
     <Error Condition="'$(SuperRequireWebJolt)' == 'true' and !Exists('..\..\third_party\joltc\lib\joltc.a')" Text="Jolt for the browser isn't built, so a game with physics couldn't publish for the web from this package. Build it with third_party/joltc/build.ps1." />
     <Error Condition="'$(SuperRequireWebShaders)' == 'true' and !Exists('$(OutDir)shaders\web\depth_clear.vert.layout.spv')" Text="Rendition's shaders weren't built for the browser, so no game could run in one from this package. Install naga (cargo install naga-cli), or pack with -p:SuperWebShaders=true to see why the pass didn't run." />
+    <Error Condition="'$(SuperRequireD3D12Shaders)' == 'true' and !Exists('$(OutDir)shaders\tonemap.frag.dxil')" Text="Rendition's shaders weren't built for Direct3D 12, so games from this package would run on Vulkan only. Pack on Windows with the Vulkan SDK, whose dxc and spirv-cross build them." />
 
     <PropertyGroup>
       <_SuperCookToolFolder>@(_SuperCookTool->'%(RootDir)%(Directory)')</_SuperCookToolFolder>
@@ -116,6 +117,10 @@
 
       <!-- Rendition's compiled shaders, as the build copied them here. Its .sources file names this machine's folders. -->
       <TfmSpecificPackageFile Include="$(OutDir)shaders\*.spv" PackagePath="shaders" />
+      <!-- The same shaders as DXIL for Direct3D 12, which a package packed on Windows with the Vulkan SDK carries. -->
+      <TfmSpecificPackageFile Include="$(OutDir)shaders\*.dxil" PackagePath="shaders" />
+      <!-- And the list of the shaders that have no DXIL on purpose, which Direct3D 12's start check reads. -->
+      <TfmSpecificPackageFile Include="$(OutDir)shaders\*.vulkan-only" PackagePath="shaders" />
       <!--
         The same shaders for the browser, from Rendition's web pass, which runs where naga is installed: the WGSL, the
         web layouts and the desktop shaders' hashes. A game's browser build puts them in its bundle at /shaders/web.

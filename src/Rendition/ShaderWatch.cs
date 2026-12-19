@@ -15,6 +15,7 @@ public sealed class ShaderWatch : IDisposable
     private static readonly IReadOnlySet<string> Nothing = new HashSet<string>();
 
     private readonly ShaderSources _sources;
+    private readonly SourceCheckouts _checkouts;
     private readonly Action<string> _log;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Timer _quiet;
@@ -26,6 +27,7 @@ public sealed class ShaderWatch : IDisposable
     private ShaderWatch(ShaderSources sources, Action<string> log)
     {
         _sources = sources;
+        _checkouts = SourceCheckouts.Read(sources.Folders);
         _log = log;
         _quiet = new Timer(_ => CompileSaved());
     }
@@ -134,21 +136,37 @@ public sealed class ShaderWatch : IDisposable
     /// <summary>
     /// Compiles every shader these saved files are part of: a stage file itself, and for any other file each
     /// stage file that includes it, directly or through another include. Those that compile are written over the
-    /// compiled ones and wait for <see cref="TakeChanged"/>.
+    /// compiled ones and wait for <see cref="TakeChanged"/>. Once the sources' checkout is on another commit than when
+    /// the game started, as after a pull, nothing more is swapped in: the running C# may no longer match them.
     /// </summary>
     internal void Compile(IReadOnlyCollection<string> saved)
     {
         lock (_compiling)
         {
-            foreach (var stage in _sources.StagesFor(saved))
+            // Each shader runs two glslc, so half as many shaders as cores compile at once.
+            var compiled = _sources.StagesFor(saved)
+                .AsParallel().AsOrdered()
+                .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2))
+                .WithMergeOptions(ParallelMergeOptions.NotBuffered)
+                .Select(stage =>
+                {
+                    var time = Stopwatch.StartNew();
+                    string? error = _sources.Compile(stage);
+                    return (stage.Name, Error: error, time.Elapsed);
+                });
+            foreach (var (name, error, elapsed) in compiled)
             {
-                string name = stage.Name;
-                var time = Stopwatch.StartNew();
-                string? error = _sources.Compile(stage);
                 if (error is not null)
                 {
                     _log($"{name} didn't compile, so the game keeps the old one:{Environment.NewLine}{error.TrimEnd()}");
                     continue;
+                }
+
+                // Asked after compiling, since git moves to the new commit only after it has written the files.
+                if (_checkouts.Moved())
+                {
+                    _log("The shader sources moved to another commit since the game started, so the game keeps its shaders. Restart it to use the new ones.");
+                    return;
                 }
 
                 lock (_gate)
@@ -156,7 +174,7 @@ public sealed class ShaderWatch : IDisposable
                     _changed.Add(name);
                 }
 
-                _log(FormattableString.Invariant($"Compiled {name} in {time.Elapsed.TotalSeconds:0.00} s."));
+                _log(FormattableString.Invariant($"Compiled {name} in {elapsed.TotalSeconds:0.00} s."));
             }
         }
     }

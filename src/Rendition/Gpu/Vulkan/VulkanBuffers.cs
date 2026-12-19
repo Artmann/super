@@ -14,7 +14,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// The buffers the CPU writes in place. When validation is on, the CPU writes copies of its own and only marked
     /// bytes reach the GPU, as on the web.
     /// </summary>
-    public VulkanMapped Mapped { get; } = new(context.Validation is not null);
+    public MappedBuffers Mapped { get; } = new(context.Validation is not null);
 
     private readonly record struct Made(GpuBuffer Buffer, BufferUsage Usage);
 
@@ -31,22 +31,9 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// <summary>A buffer in the GPU's own memory, with <paramref name="extra"/> usage for Vulkan-only code such as tracing.</summary>
     public BufferId Create(in BufferDescription description, BufferUsageFlags extra = 0)
     {
+        BufferRules.CheckMade(description);
         bool cpuWrites = description.Usage.HasFlag(BufferUsage.CpuWrites);
-        if (cpuWrites && description.Usage.HasFlag(BufferUsage.CopyDestination))
-        {
-            throw new ArgumentException(
-                "A buffer the CPU writes in place is not also copied into: make it with BufferUsage.CpuWrites or BufferUsage.CopyDestination.",
-                nameof(description));
-        }
-
         bool cpuReads = description.Usage.HasFlag(BufferUsage.CpuReads);
-        if (cpuReads && description.Usage != (BufferUsage.CpuReads | BufferUsage.CopyDestination))
-        {
-            throw new ArgumentException(
-                "A buffer the CPU reads is made with BufferUsage.CpuReads | BufferUsage.CopyDestination and nothing else, as WebGPU asks: copy into it from the buffer the GPU uses.",
-                nameof(description));
-        }
-
         var buffer = cpuWrites || cpuReads
             ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra)
             : new GpuBuffer(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
@@ -54,7 +41,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
         _made[id] = new Made(buffer, description.Usage);
         if (cpuWrites)
         {
-            Mapped.Add(id, buffer);
+            Mapped.Add(id, buffer.Mapped, (long)buffer.Size);
         }
 
         return new BufferId(id);
@@ -64,22 +51,13 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     public GpuBuffer BufferOf(BufferId buffer) => MadeOf(buffer).Buffer;
 
     /// <summary>The reads asked for and not yet taken.</summary>
-    public VulkanReads Reads { get; } = new(fence => context.Api.GetFenceStatus(context.Device, fence) == Result.Success);
+    public BufferReads<Fence> Reads { get; } = new(fence => context.Api.GetFenceStatus(context.Device, fence) == Result.Success);
 
     /// <inheritdoc cref="GpuDevice.Read(BufferId, Span{byte})"/>
     public bool Read(BufferId buffer, Span<byte> bytes)
     {
         var made = MadeOf(buffer);
-        if (!made.Usage.HasFlag(BufferUsage.CpuReads))
-        {
-            throw new ArgumentException("A buffer is read back only when it is made with BufferUsage.CpuReads.", nameof(buffer));
-        }
-
-        if ((ulong)bytes.Length > made.Buffer.Size)
-        {
-            throw new ArgumentException($"{bytes.Length} bytes were asked for from a buffer of {made.Buffer.Size}.", nameof(bytes));
-        }
-
+        BufferRules.CheckRead(made.Usage, (long)made.Buffer.Size, bytes.Length);
         if (!Reads.Take(buffer.Value))
         {
             return false;
@@ -105,23 +83,8 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     public void Write(BufferId buffer, long offset, ReadOnlySpan<byte> bytes)
     {
         var made = MadeOf(buffer);
-        if (!made.Usage.HasFlag(BufferUsage.CopyDestination))
-        {
-            throw new ArgumentException("A buffer is written only when it is made with BufferUsage.CopyDestination.", nameof(buffer));
-        }
-
+        BufferRules.CheckWrite(made.Usage, (long)made.Buffer.Size, offset, bytes.Length);
         Reads.CheckCopy(buffer.Value);
-        if (offset % 4 != 0 || bytes.Length % 4 != 0)
-        {
-            throw new ArgumentException(
-                $"A buffer is written in whole 4-byte words, as WebGPU asks, but {bytes.Length} bytes at {offset} were given.", nameof(offset));
-        }
-
-        if (offset < 0 || offset + bytes.Length > (long)made.Buffer.Size)
-        {
-            throw new ArgumentException($"{bytes.Length} bytes at {offset} run past the end of a buffer of {made.Buffer.Size}.", nameof(bytes));
-        }
-
         if (bytes.Length == 0)
         {
             return;
