@@ -44,8 +44,8 @@ public sealed class ModelCooker : ICooker
     // bytes. 29: a rule's metre UVs. 30: palette names for a rule's colours. 31: textures are scaled to whole 4x4 blocks,
     // as WebGPU needs of a compressed one. 32: the nearest filter. 33: clips from another
     // skeleton are retargeted, and a file of several clips keeps their names. 35: the vertices and indices are packed
-    // and go out as an object of their own.
-    public int Version => 35;
+    // and go out as an object of their own. 36: masks bake at a rule's maskSize, 512 unless it says.
+    public int Version => 36;
 
     /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
     public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;

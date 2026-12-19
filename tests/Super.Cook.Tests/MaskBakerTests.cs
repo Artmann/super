@@ -8,7 +8,7 @@ namespace Super.Cook.Tests;
 [Trait("Speed", "Slow")]
 public sealed class MaskBakerTests : IDisposable
 {
-    private const int Size = MaskBaker.DefaultSize;
+    private const int Size = 1024;
 
     // Each face of the cube is an island 300 pixels square in the second UV set, in a grid of three
     // by two with 40 pixels between them, so a pixel's distance from an island's edge is easy to count.
@@ -317,6 +317,15 @@ public sealed class MaskBakerTests : IDisposable
         return Assert.Single(result.Problems, p => p.IsError).Message;
     }
 
+    /// <summary>The mask texture of the cooked model's one material.</summary>
+    private static TextureData MaskTexture(MemoryStore store)
+    {
+        var model = ModelFile.Read(new MemoryStream(ModelCookers.StandAlone(store, store.Manifest.Assets["models/a.gltf"].Hash, "models/a.gltf")), "models/a.gltf");
+        var mask = model.MaskOf(Assert.Single(model.Parts).Material);
+        Assert.NotNull(mask);
+        return model.Textures[mask.Texture];
+    }
+
     private const string WearAndDirt = """
         { "match": "bark", "bakeMasks": true,
           "wear": { "color": [1, 0.5, 0], "roughness": 0.4, "amount": 0.6 },
@@ -351,6 +360,34 @@ public sealed class MaskBakerTests : IDisposable
         Assert.True(Vector2.Distance(new Vector2(0.1f, 0.1f), Uv2At(-0.5f, 0f)) < 1e-6f);
         Assert.True(Vector2.Distance(new Vector2(0.9f, 0.1f), Uv2At(0.5f, 0f)) < 1e-6f);
         Assert.True(Vector2.Distance(new Vector2(0.1f, 0.9f), Uv2At(-0.5f, 1f)) < 1e-6f);
+    }
+
+    [Theory]
+    [InlineData("", 512)]
+    [InlineData(""", "maskSize": 128""", 128)]
+    [InlineData(""", "maskSize": 2048""", 2048)]
+    public void Masks_bake_at_the_rules_maskSize_or_512_without_one(string setting, int size)
+    {
+        string src = Folder(WearAndDirt.TrimEnd().TrimEnd('}') + setting + " }", uvs2: [0.1f, 0.1f, 0.9f, 0.1f, 0.1f, 0.9f]);
+
+        var (result, store) = Cook(src);
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+        var texture = MaskTexture(store);
+        Assert.Equal((size, size), (texture.Width, texture.Height));
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(8)]
+    [InlineData(8192)]
+    public void A_maskSize_that_is_not_a_power_of_two_from_16_to_4096_fails_the_cook(int size)
+    {
+        string src = Folder(WearAndDirt.TrimEnd().TrimEnd('}') + $", \"maskSize\": {size} }}", uvs2: [0.1f, 0.1f, 0.9f, 0.1f, 0.1f, 0.9f]);
+
+        string error = ErrorOf(Cook(src).Result);
+
+        Assert.Contains($"material bark: maskSize must be a power of two from 16 to 4096, not {size}.", error);
     }
 
     [Fact]
