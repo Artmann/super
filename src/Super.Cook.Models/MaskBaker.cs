@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace Super.Cook.Models;
 
@@ -146,7 +147,7 @@ public static class MaskBaker
         private readonly Vector3[] _weights;
         private readonly Dictionary<int, float> _bottoms = [];
         private readonly Dictionary<int, float> _spans;
-        private readonly Vector2[] _occlusion = Hammersley(OcclusionRays);
+        private readonly SkyRays _sky = new();
 
         public TexelBaker(MeshData mesh, int size, MeshData? occluders)
         {
@@ -183,7 +184,7 @@ public static class MaskBaker
             var at = new SurfacePoint(point, normal, tangent, bitangent, Hash(texel));
 
             float curvature = Curvature(_own, at);
-            float sky = Sky(_everything, at, _occlusion);
+            float sky = _sky.Open(_everything, at);
             int part = _mesh.Parts?[triangle] ?? 0;
             float span = _spans[part];
             float above = span > 0f ? (point.Y - _bottoms[part]) / span : 1f;
@@ -311,58 +312,146 @@ public static class MaskBaker
         return occluders with { Indices = kept.ToArray(), Parts = null };
     }
 
+    // How many triangles near a texel its curvature rays are tested against one by one. With more, as on a mesh of
+    // triangles a few millimetres across, the rays walk the tree instead.
+    private const int NearbyTriangles = 64;
+
+    // The eight rays traced at once must divide the sky's rays and the curvature's evenly.
+    private const int RaysAtOnce = 8;
+
     // 0.5 plus half of how close the nearest convex edge is, less how close the nearest concave corner is. Rays run
     // along the surface: from just under it they meet the far side of a convex edge, and from just over it the wall of
     // a concave one. A board's opposite face runs parallel to them, so it never counts.
     private static float Curvature(Bvh bvh, SurfacePoint at)
     {
-        var (point, normal, tangent, bitangent, turn) = at;
-        float convex = 0f;
-        float concave = 0f;
+        // Every ray starts within Offset of the point and ends within the radius of that, so it stays in this box. The
+        // second Offset is room for rounding. The rays are a few centimetres long, so what they can reach is found once
+        // for all of them: looking each ray up in the tree would walk nearly the same path every time.
+        var reach = new Vector3(CurvatureRadius + 2f * Offset);
+        Span<int> triangles = stackalloc int[NearbyTriangles];
+        int count = bvh.Touching(at.Point - reach, at.Point + reach, triangles);
+
+        Span<Vector3> directions = stackalloc Vector3[CurvatureRays];
         for (int k = 0; k < CurvatureRays; k++)
         {
-            float angle = (k + turn) * MathF.Tau / CurvatureRays;
-            var direction = tangent * MathF.Cos(angle) + bitangent * MathF.Sin(angle);
-            convex = MathF.Max(convex, Closeness(bvh, point - normal * Offset, direction, normal));
-            concave = MathF.Max(concave, Closeness(bvh, point + normal * Offset, direction, normal));
+            float angle = (k + at.Turn) * MathF.Tau / CurvatureRays;
+            directions[k] = at.Tangent * MathF.Cos(angle) + at.Bitangent * MathF.Sin(angle);
         }
 
-        return 0.5f + 0.5f * Math.Clamp(convex - concave, -1f, 1f);
+        var under = at.Point - at.Normal * Offset;
+        var over = at.Point + at.Normal * Offset;
+        float bend = count < 0
+            ? Walked(bvh, under, directions, at.Normal) - Walked(bvh, over, directions, at.Normal)
+            : Gathered(bvh, triangles[..count], under, directions, at.Normal) - Gathered(bvh, triangles[..count], over, directions, at.Normal);
+        return 0.5f + 0.5f * Math.Clamp(bend, -1f, 1f);
+    }
+
+    /// <summary>How close the nearest edge any of the rays meets is, each ray walking the tree on its own.</summary>
+    private static float Walked(Bvh bvh, Vector3 origin, ReadOnlySpan<Vector3> directions, Vector3 normal)
+    {
+        float closest = 0f;
+        foreach (var direction in directions)
+        {
+            if (bvh.Closest(origin, direction, CurvatureRadius, out float distance, out var hitNormal))
+            {
+                closest = MathF.Max(closest, Closeness(distance, hitNormal, normal));
+            }
+        }
+
+        return closest;
+    }
+
+    /// <summary>How close the nearest edge any of the rays meets is, the rays tested eight at once against the triangles gathered.</summary>
+    private static float Gathered(Bvh bvh, ReadOnlySpan<int> triangles, Vector3 origin, ReadOnlySpan<Vector3> directions, Vector3 normal)
+    {
+        float closest = 0f;
+        Span<float> x = stackalloc float[RaysAtOnce];
+        Span<float> y = stackalloc float[RaysAtOnce];
+        Span<float> z = stackalloc float[RaysAtOnce];
+        for (int first = 0; first < directions.Length && triangles.Length > 0; first += RaysAtOnce)
+        {
+            for (int lane = 0; lane < RaysAtOnce; lane++)
+            {
+                (x[lane], y[lane], z[lane]) = (directions[first + lane].X, directions[first + lane].Y, directions[first + lane].Z);
+            }
+
+            var rays = new BvhPackets.Rays(origin, Vector256.Create<float>(x), Vector256.Create<float>(y), Vector256.Create<float>(z), CurvatureRadius);
+            bvh.ClosestOfEight(triangles, rays, out var distances, out var found);
+            for (int lane = 0; lane < RaysAtOnce; lane++)
+            {
+                if (found[lane] >= 0)
+                {
+                    closest = MathF.Max(closest, Closeness(distances[lane], bvh.NormalOf(found[lane]), normal));
+                }
+            }
+        }
+
+        return closest;
     }
 
     // 1 for a whole edge right beside the point, falling to 0 at the curvature radius or for a fold of 20 degrees or less.
-    private static float Closeness(Bvh bvh, Vector3 origin, Vector3 direction, Vector3 normal)
+    private static float Closeness(float distance, Vector3 hitNormal, Vector3 normal)
     {
-        if (!bvh.Closest(origin, direction, CurvatureRadius, out float distance, out var hitNormal))
-        {
-            return 0f;
-        }
-
         float turn = 1f - MathF.Abs(Vector3.Dot(hitNormal, normal));
         float edge = Math.Clamp((turn - NoEdge) / (WholeEdge - NoEdge), 0f, 1f);
         return edge * (1f - distance / CurvatureRadius);
     }
 
-    // The share of cosine-weighted rays over the surface that nothing stops within the occlusion distance.
-    private static float Sky(Bvh bvh, SurfacePoint at, Vector2[] samples)
+    // The sky's rays: cosine-weighted ones over the surface, eight to a vector, as they point before a texel turns
+    // them round its normal. They are in order round the normal, so each eight traced at once point about the same way
+    // and pass through the same boxes. The order doesn't change what's baked, which is how many of them are open.
+    private sealed class SkyRays
     {
-        var (point, normal, tangent, bitangent, turn) = at;
-        var origin = point + normal * Lift;
-        int open = 0;
-        foreach (var sample in samples)
+        private readonly Vector256<float>[] _across;
+        private readonly Vector256<float>[] _along;
+        private readonly Vector256<float>[] _up;
+
+        public SkyRays()
         {
-            float radius = MathF.Sqrt(sample.X);
-            float angle = (sample.Y + turn) * MathF.Tau;
-            var direction = tangent * (radius * MathF.Cos(angle))
-                + bitangent * (radius * MathF.Sin(angle))
-                + normal * MathF.Sqrt(MathF.Max(1f - sample.X, 0f));
-            if (!bvh.Any(origin, Vector3.Normalize(direction), OcclusionDistance))
+            var samples = Hammersley(OcclusionRays).OrderBy(sample => sample.Y).ToArray();
+            int packets = samples.Length / RaysAtOnce;
+            (_across, _along, _up) = (new Vector256<float>[packets], new Vector256<float>[packets], new Vector256<float>[packets]);
+            Span<float> across = stackalloc float[RaysAtOnce];
+            Span<float> along = stackalloc float[RaysAtOnce];
+            Span<float> up = stackalloc float[RaysAtOnce];
+            for (int packet = 0; packet < packets; packet++)
             {
-                open++;
+                for (int lane = 0; lane < RaysAtOnce; lane++)
+                {
+                    var sample = samples[packet * RaysAtOnce + lane];
+                    float radius = MathF.Sqrt(sample.X);
+                    across[lane] = radius * MathF.Cos(sample.Y * MathF.Tau);
+                    along[lane] = radius * MathF.Sin(sample.Y * MathF.Tau);
+                    up[lane] = MathF.Sqrt(MathF.Max(1f - sample.X, 0f));
+                }
+
+                (_across[packet], _along[packet], _up[packet]) =
+                    (Vector256.Create<float>(across), Vector256.Create<float>(along), Vector256.Create<float>(up));
             }
         }
 
-        return (float)open / samples.Length;
+        // The share of the rays from just over the surface that nothing stops within the occlusion distance. The
+        // texel's turn is one sine and cosine, and the rest is sums a vector does for eight rays at once.
+        public float Open(Bvh bvh, SurfacePoint at)
+        {
+            var origin = at.Point + at.Normal * Lift;
+            var cos = Vector256.Create(MathF.Cos(at.Turn * MathF.Tau));
+            var sin = Vector256.Create(MathF.Sin(at.Turn * MathF.Tau));
+            int open = 0;
+            for (int packet = 0; packet < _up.Length; packet++)
+            {
+                var across = _across[packet] * cos - _along[packet] * sin;
+                var along = _along[packet] * cos + _across[packet] * sin;
+                var x = across * at.Tangent.X + along * at.Bitangent.X + _up[packet] * at.Normal.X;
+                var y = across * at.Tangent.Y + along * at.Bitangent.Y + _up[packet] * at.Normal.Y;
+                var z = across * at.Tangent.Z + along * at.Bitangent.Z + _up[packet] * at.Normal.Z;
+                var length = Vector256.Sqrt(x * x + y * y + z * z);
+                var rays = new BvhPackets.Rays(origin, x / length, y / length, z / length, OcclusionDistance);
+                open += RaysAtOnce - BitOperations.PopCount((uint)bvh.AnyOfEight(rays));
+            }
+
+            return (float)open / OcclusionRays;
+        }
     }
 
     // Calls back for each texel whose centre a triangle covers, with the triangle and the centre's barycentric

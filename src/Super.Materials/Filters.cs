@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Super.Materials;
 
 public sealed partial class Gray
@@ -134,6 +136,13 @@ sealed class LevelsNode(Node input, float inLow, float inHigh, float outLow, flo
     {
         var exponent = 1f / gamma;
 
+        if (gamma == 1f && context.Wide)
+        {
+            context.Rows(y => Straight(inputs[0].AsSpan(y * context.Size, context.Size), output.AsSpan(y * context.Size, context.Size)));
+
+            return;
+        }
+
         context.Rows(y =>
         {
             var start = y * context.Size;
@@ -145,5 +154,31 @@ sealed class LevelsNode(Node input, float inLow, float inHigh, float outLow, flo
                 output[i] = outLow + (outHigh - outLow) * (gamma == 1f ? t : DMath.Pow(t, exponent));
             }
         });
+    }
+
+    /// <summary>A row with no gamma curve, several values at a time. The same arithmetic as one at a time, so the same bits.</summary>
+    void Straight(ReadOnlySpan<float> from, Span<float> to)
+    {
+        var low = new Vector<float>(inLow);
+        var range = new Vector<float>(inHigh - inLow);
+        var floor = new Vector<float>(outLow);
+        var rise = new Vector<float>(outHigh - outLow);
+        var i = 0;
+
+        for (; i <= to.Length - Vector<float>.Count; i += Vector<float>.Count)
+        {
+            var t = (new Vector<float>(from[i..]) - low) / range;
+
+            // Math.Clamp's rules: only a value under 0 or over 1 is replaced.
+            t = Vector.ConditionalSelect(Vector.LessThan(t, Vector<float>.Zero), Vector<float>.Zero, t);
+            t = Vector.ConditionalSelect(Vector.GreaterThan(t, Vector<float>.One), Vector<float>.One, t);
+
+            (floor + rise * t).CopyTo(to[i..]);
+        }
+
+        for (; i < to.Length; i++)
+        {
+            to[i] = outLow + (outHigh - outLow) * Math.Clamp((from[i] - inLow) / (inHigh - inLow), 0f, 1f);
+        }
     }
 }

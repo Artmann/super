@@ -206,7 +206,7 @@ These steps use it:
 - The model cooker keys a mask bake by the SHA-256 of the model's positions and second UVs and of the material's triangles, which part each is in, and the other triangles it traces against, with the hash of the mask baker's source and the mask size.
 - Neither of those two keys holds the `Super.Cook.Models` build, since `CodeId` changes with any edit to the model cooker and would bake every mask again for a change that couldn't alter one.
   Instead the `StepSourceVersions` target in `Super.Cook.Models.csproj` hashes the files that make each result and writes the hashes into the assembly, as `Rendition.csproj` does for the unwrapper, and `SourceVersions.Of` reads them.
-  The masks' files are `MaskBaker.cs`, `MaskDilation.cs` and `Bvh.cs`, which use nothing else in the library, and every input of `MaskBaker.Bake` is in the key.
+  The masks' files are `MaskBaker.cs`, `MaskDilation.cs` and the tracer's `Bvh*.cs` (`Bvh`, `BvhBuilder`, `BvhPackets` and `BvhRegion`), which use nothing else in the library, and every input of `MaskBaker.Bake` is in the key.
   The unwraps' file is `LightmapUvs.cs`, which holds the key and the kept bytes' layout.
   Code that a mask or an unwrap comes to depend on must be added to the target's list.
 - `TextureCompression` keys a compressed texture by the SHA-256 of every level's pixels, the size, the format and the encoder's version: the `Super.Cook` build, `Bc7Encoder.Version`, BCnEncoder.Net's version and the quality.
@@ -367,6 +367,14 @@ It isn't a sandbox, since graphs are the project's own trusted code.
 Its kernel stops at 3 deviations.
 When that is longer than the image, the weights are folded onto the pixels they wrap to, summed in doubles, so a pass never takes more than `size` taps, however wide the blur.
 The folded weights are the same numbers in the same order on every run, and each tap is a multiply then an add, never fused, so the bytes stay the same on any thread count.
+
+### Several values at a time
+
+A few nodes work several values at once where they know how, when `EvaluationContext.Wide` is on, which it is by default.
+`Blend` (every mode but min and max) and `Levels` with a gamma of 1 work a row through `Vector<float>`, and `Perlin` works eight pixels at a time through `PerlinEight`, which needs AVX2.
+`Cells` looks its points up in a table made once, for scales up to 512, and steps to a neighbouring cell without a modulo.
+Each of these does the same operations in the same order as the one-value path, with no fused multiply-add, so both give the same bits.
+That is what lets a machine without the instructions, such as an ARM one, cook the same image, and a test runs each node both ways and compares the bytes.
 
 ### Graphs in the game's build
 

@@ -69,6 +69,13 @@ sealed class ConstantNode(float[] values) : Node(values.Length)
         {
             var start = y * context.Size * Channels;
 
+            if (Channels == 1)
+            {
+                output.AsSpan(start, context.Size).Fill(values[0]);
+
+                return;
+            }
+
             for (var x = 0; x < context.Size; x++)
             {
                 for (var c = 0; c < Channels; c++)
