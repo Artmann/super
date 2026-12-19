@@ -43,10 +43,11 @@ The lookup multiplies each probe's trilinear weight by it, so a probe never capt
 ### Rasterised capture
 
 An update draws a probe's six faces at 16² with `ProbeCapturePass`, into the probe's slot of `ProbeVolume.Faces` (a `ProbeFaces`), through the GPU layer's `CubeCapture`.
-Where the device has multiview, a probe draws all six faces at once, with view mask `0x3F` and `probe_capture.vert`, and `gl_ViewIndex` picks the face.
-A batch of up to `ProbeCapturePass.MaxStripTriangles` (1.5 million, counted once per probe) is drawn in one pass into `ProbeFaces.Strip`: six layers, a face each, with the slots side by side along them, each probe in its own 16-texel column through a viewport.
+Where the device has multiview, a probe draws its faces two at a time (`CubeViews.MultiviewFaces`), three passes or viewports a probe, with view mask `0x3` and `probe_capture.vert`, where `gl_ViewIndex` plus the probe constant's w picks the face.
+All six at once lost the device on an NVIDIA GeForce RTX 4060 Ti once a probe drew about 50 batches (issue #341), and so did five; three at once lit the probes a few percent differently from a face a pass there, while two match it exactly.
+A batch of up to `ProbeCapturePass.MaxStripTriangles` (1.5 million, counted once per probe) is drawn in one pass into `ProbeFaces.Strip`: two layers, with the slots side by side along them, each probe in three 16-texel columns of its own through a viewport each, faces 0 and 1 in the first.
 The fold reads that batch's faces from the strip, through a second bind group and its `strip` constant.
-A heavier batch draws one pass a probe into the probe's own six layers instead.
+A heavier batch draws three passes a probe into the probe's own six layers instead.
 On an M4 at High a pass a probe took 1.2 ms of Troupe's 1.4 ms of captures, but in one shared pass each triangle costs more: Reef's 3 million triangles took 1.4 ms longer than in 32 passes.
 Without multiview, as in the browser, every face of the frame's batch is drawn in one pass into `ProbeFaces.Atlas`.
 That texture has a row of six faces a slot, each face its own viewport, drawn with `probe_capture_face.vert`, where the probe constant's w picks the face.
@@ -89,7 +90,7 @@ The instances go into the frame's instance buffer, which is sized for them first
 The batch takes probes in order until their draws reach one of two limits:
 
 - `MaxTrianglesPerFrame`, 8 million, counted once per probe, not per face. Too many triangles in one frame can lose the device.
-- `MaxDrawsPerFrame`, 6,000 instanced draws as `CubeCapture.Batches` groups them, where a draw into one face without multiview counts six times. Too many draws stall the CPU, above all in the browser.
+- `MaxDrawsPerFrame`, 6,000 instanced draws as `CubeCapture.Batches` groups them, where a draw counts three times with multiview and six times without. Too many draws stall the CPU, above all in the browser.
 
 The first probe is always taken.
 The renderer cuts the batch there, and the rest stay in the scheduler for a later frame.
