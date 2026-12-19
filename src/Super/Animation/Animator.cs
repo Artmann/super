@@ -116,8 +116,11 @@ public sealed class Animator
     /// Multiply by the character's own transform to place it in the world. A socket's name gives the socket, without
     /// the joint's scale.
     /// </summary>
-    public Matrix4x4 Joint(string name) =>
-        Joints.Named(name, ahead: null)
+    public Matrix4x4 Joint(string name) => Joint(name, ahead: null);
+
+    /// <summary>A joint or socket <paramref name="ahead"/> seconds past the last tick, or as of the tick when that's null.</summary>
+    internal Matrix4x4 Joint(string name, float? ahead) =>
+        Joints.Named(name, ahead)
         ?? throw new ArgumentException($"The rig has no joint or socket called {name}. {AnimatorJoints.Choices(Rig.Skeleton)}", nameof(name));
 
     /// <summary>Whether a window with this name is open now in any clip that counts, such as a hitbox mid-swing.</summary>
