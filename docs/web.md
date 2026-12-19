@@ -242,6 +242,10 @@ To put a game on itch.io:
 3. Tick "This file will be played in the browser".
 4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by 540. The page has its own full screen button. Leave "Mobile friendly" off, as phones can't play it yet, and "SharedArrayBuffer support" off, as the game doesn't use it.
 
+itch.io takes an HTML game of at most 1,000 files and 500 MB once unzipped, with no file over 200 MB.
+Pack files are what keep a game under the file limit: a published game has a handful of them, 64 MB each at most, where it would have one file for every object.
+If a game is still too big, baked masks and large textures are usually most of it: see [`maskSize`](rendering.md#wear-and-dirt) and the [texture settings](content.md#rules-and-sidecars).
+
 On a page like itch.io's, the game runs in a frame inside the site's page, and a frame gets no keys until the player clicks into it.
 So when the page is in a frame and doesn't have the focus, it shows "Click to play" over the game, which plays on behind it.
 That click gives the game the keys and lets the browser play sound, and doesn't reach the game itself.
