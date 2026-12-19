@@ -110,6 +110,7 @@ view.Model(colonist.AxeId, axe, view.Joint(colonist.Animator, "hand_r") * coloni
 | `view.Changed(key, value)` | True on the one frame a value differs from last frame |
 | `view.SecondsSince(tick)` | Seconds since a tick, blended smoothly between ticks |
 | `view.Blend` | How far this frame is between the last tick and the next, from 0 to 1 |
+| `view.Pointer` | Where the cursor is as the frame starts, ahead of `Input.Mouse.Position`, which changes only on a tick |
 
 `Animate` follows game time, so the frame rate doesn't change it.
 Once each key has been seen, a running game allocates nothing for them.

@@ -22,6 +22,7 @@ internal sealed class LoopDraw
     private readonly StateChanges _changes;
     private readonly World _world;
     private readonly DebugDraw _debug;
+    private readonly Input _input;
 
     public LoopDraw(IServiceProvider services, IGame looped, GameTime time, UiPointer pointer, LoopHalts halts)
     {
@@ -38,6 +39,7 @@ internal sealed class LoopDraw
         _changes = services.GetRequiredService<StateChanges>();
         _world = services.GetRequiredService<World>();
         _debug = services.GetRequiredService<DebugDraw>();
+        _input = services.GetRequiredService<Input>();
     }
 
     /// <summary>Whether the interface shows what bakes in the background, over the game's own. Only play does.</summary>
@@ -78,6 +80,7 @@ internal sealed class LoopDraw
     {
         _changes.Open = false;
         view.Begin(blend, _time.Tick, _time.TickSeconds, _time.Scale);
+        view.Pointer = _input.Mouse.Feed.Latest;
         WorldFrame.Describe(view, _world);
         _looped.Draw(view);
         // While a cutscene plays, its camera and its shot's lens win over the game's.
@@ -118,6 +121,7 @@ internal sealed class LoopDraw
     private void RunStopped(View view, UiTree ui, int width, int height, float blend)
     {
         view.Begin(blend, _time.Tick, _time.TickSeconds, _time.Scale);
+        view.Pointer = _input.Mouse.Feed.Latest;
         _audio.EndFrame(view.Shot, _time.Scale, view.Clock.Now);
         ui.Update(StoppedPanel.For(_halts.Stopped!), width, height, view.Clock.Now);
         view.Effects.Ui = ui;
