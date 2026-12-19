@@ -26,4 +26,12 @@ public static class ViewPlacement
 
         return WorldFrame.WorldMatrix(world, entity, view.Blend, view.Clock.PoseAhead);
     }
+
+    /// <summary>
+    /// Where a joint or socket of an animated character is in its model, as this frame draws it: between ticks, like
+    /// <see cref="View.Model(int, Animator, Matrix4x4, in ModelOptions)"/>. Multiply by the transform the character is
+    /// drawn with to hold something in its hand that doesn't trail it. <see cref="Animator.Joint(string)"/> gives the
+    /// joint as of the tick, for gameplay. Throws, listing the joints and sockets, when the rig has neither by that name.
+    /// </summary>
+    public static Matrix4x4 Joint(this View view, Animator animator, string name) => animator.Joint(name, view.Clock.PoseAhead);
 }

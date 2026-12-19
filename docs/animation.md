@@ -363,6 +363,14 @@ var arrow = new Arrow(nock.Translation, direction);
 
 An unknown name throws, listing the joints the rig has.
 
+`animator.Joint` is for gameplay, so it stays on the tick, while the character is drawn a little past it.
+To draw something on a joint by hand, use `view.Joint(animator, name)`, which gives the joint where this frame draws it, so a sword doesn't trail the hand:
+
+```csharp
+view.Model(key, animator, transform);
+view.Model(swordKey, sword, view.Joint(animator, "mixamorig:RightHand") * transform);
+```
+
 To plan ahead, `rig.Joint(clip, seconds, name)` says where a joint is at a moment of a clip played alone, in the same model space: where the sword will be at the height of a swing, say.
 It works out the whole skeleton each time, so use it to search a clip once, not every frame.
 
@@ -495,7 +503,7 @@ var mouth = _animator.Joint("mouth") * transform;
 ```
 
 A socket leaves out the joint's scale, so what you attach keeps its own size, and its offset is in metres however the model was scaled.
-`rig.Joint(clip, seconds, name)` takes a socket's name too.
+`view.Joint(animator, name)` and `rig.Joint(clip, seconds, name)` take a socket's name too.
 The cook fails on a socket that names a joint the model doesn't have, that has a joint's name, or that has another socket's name.
 The Fox example carries a stick in its mouth this way.
 
@@ -512,7 +520,6 @@ The Fox example carries a stick in its mouth this way.
 - A retargeted hand doesn't reach the same spot as the clip's, so two hands on one sword, or a hand on a wall, drift apart on a character with other arm lengths.
 - A clip is retargeted when it's cooked into a model. Two models can't share one cooked clip library; each cooks the clips it lists.
 - Clips can be marked as turning for root motion only in code, not in the import settings.
-- A separate model follows a bone only as an entity with a bone `Parent`. Drawn with `view.Model`, place it yourself at `animator.Joint(name)` times the character's transform.
 - A look shares its turn evenly along the chain. It can't give one joint more than another, or limit a joint on its own.
 - A look's largest turn is one angle all round, so it can't let a head turn further sideways than up and down.
 - A look doesn't ease towards its target. Move the target smoothly, or the head snaps to it.
