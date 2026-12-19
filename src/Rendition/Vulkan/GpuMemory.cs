@@ -19,7 +19,8 @@ internal readonly unsafe struct GpuAllocation
 
 /// <summary>
 /// Sub-allocates all device memory from 64 MB blocks, one set of pools per memory type and
-/// kept apart for buffers, images and render targets. Anything larger than a block gets its own allocation.
+/// kept apart for buffers, images and render targets. Anything larger than <see cref="LargestShared"/> gets its own allocation.
+/// A block left empty goes back to the device, but for one a pool keeps for the next allocation.
 /// Host-visible blocks are mapped once for their whole life. See "GPU layer" in docs/design/gpu-layer.md. With canTrace, every allocation
 /// allows a device address. With the device's <see cref="DeviceAbilities.MemoryPriority"/>, render targets' blocks have the
 /// highest priority, so they are the last to be moved to system memory when GPU memory runs short.
@@ -27,6 +28,12 @@ internal readonly unsafe struct GpuAllocation
 internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, Device device, bool canTrace, DeviceAbilities? abilities = null) : IDisposable
 {
     public const ulong BlockSize = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// The most an allocation takes of a shared block. Bigger ones, such as screen-sized targets, fit a block so badly
+    /// that they would leave much of it empty, and on their own they go back to the device as they are freed.
+    /// </summary>
+    public const ulong LargestShared = BlockSize / 8;
 
     /// <summary>The priority of render targets' memory, which every frame reads and writes, out of 0 to 1.</summary>
     public const float TargetPriority = 1f;
@@ -47,12 +54,32 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         public readonly bool Images = images;
         public readonly bool HostVisible = hostVisible;
         public readonly float Priority = priority;
-        public readonly List<Block> Blocks = [];
+
+        // By the index allocations carry, so a block given back to the device leaves null for the next one made.
+        public readonly List<Block?> Blocks = [];
+
+        /// <summary>Adds a block, in the place of one given back if there is one, and returns its index.</summary>
+        public int Add(Block block)
+        {
+            int index = Blocks.IndexOf(null);
+            if (index < 0)
+            {
+                Blocks.Add(block);
+                return Blocks.Count - 1;
+            }
+
+            Blocks[index] = block;
+            return index;
+        }
+
+        /// <summary>Whether a block is empty and another is too, so the pool has one to spare.</summary>
+        public bool CanSpare(int index) =>
+            Blocks[index]!.Arena.IsEmpty && Blocks.Where((block, i) => i != index && block is { Arena.IsEmpty: true }).Any();
     }
 
     private readonly List<Pool> _pools = [];
 
-    // Bytes in allocations too large for a block, which each have their own memory.
+    // Bytes in allocations too large to share a block, which each have their own memory.
     private ulong _dedicated;
 
     /// <summary>Bytes handed out and still in use, in the blocks and in allocations of their own.</summary>
@@ -65,7 +92,7 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
             {
                 foreach (var block in pool.Blocks)
                 {
-                    used += block.Arena.Used;
+                    used += block?.Arena.Used ?? 0;
                 }
             }
 
@@ -81,7 +108,7 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
             ulong reserved = _dedicated;
             foreach (var pool in _pools)
             {
-                reserved += (ulong)pool.Blocks.Count * BlockSize;
+                reserved += (ulong)pool.Blocks.Count(block => block is not null) * BlockSize;
             }
 
             return reserved;
@@ -131,7 +158,14 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
             return;
         }
 
-        _pools[allocation.Pool].Blocks[allocation.Block].Arena.Free(allocation.Offset);
+        var pool = _pools[allocation.Pool];
+        var block = pool.Blocks[allocation.Block]!;
+        block.Arena.Free(allocation.Offset);
+        if (pool.CanSpare(allocation.Block))
+        {
+            api.FreeMemory(device, block.Memory, null);
+            pool.Blocks[allocation.Block] = null;
+        }
     }
 
     public void Dispose()
@@ -140,7 +174,10 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         {
             foreach (var block in pool.Blocks)
             {
-                api.FreeMemory(device, block.Memory, null);
+                if (block is not null)
+                {
+                    api.FreeMemory(device, block.Memory, null);
+                }
             }
         }
 
@@ -152,7 +189,7 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         uint memoryType = FindMemoryType(requirements.MemoryTypeBits, properties);
         bool hostVisible = (properties & MemoryPropertyFlags.HostVisibleBit) != 0;
 
-        if (requirements.Size > BlockSize)
+        if (requirements.Size > LargestShared)
         {
             var memory = AllocateRaw(requirements.Size, memoryType, hostVisible, priority, out byte* mapped);
             _dedicated += requirements.Size;
@@ -163,21 +200,21 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
         var pool = _pools[poolIndex];
         for (int i = 0; i < pool.Blocks.Count; i++)
         {
-            if (pool.Blocks[i].Arena.TryAllocate(requirements.Size, requirements.Alignment, out ulong offset))
+            if (pool.Blocks[i] is { } kept && kept.Arena.TryAllocate(requirements.Size, requirements.Alignment, out ulong offset))
             {
-                return Make(pool.Blocks[i], poolIndex, i, offset, requirements.Size);
+                return Make(kept, poolIndex, i, offset, requirements.Size);
             }
         }
 
         var blockMemory = AllocateRaw(BlockSize, memoryType, hostVisible, priority, out byte* blockMapped);
         var block = new Block(blockMemory, BlockSize, blockMapped);
-        pool.Blocks.Add(block);
+        int index = pool.Add(block);
         if (!block.Arena.TryAllocate(requirements.Size, requirements.Alignment, out ulong fresh))
         {
             throw new InvalidOperationException("A fresh memory block could not fit the request.");
         }
 
-        return Make(block, poolIndex, pool.Blocks.Count - 1, fresh, requirements.Size);
+        return Make(block, poolIndex, index, fresh, requirements.Size);
     }
 
     private static GpuAllocation Make(Block block, int pool, int index, ulong offset, ulong size) => new()

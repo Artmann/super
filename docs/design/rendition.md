@@ -137,7 +137,14 @@ so they follow the scene size with no code of their own. When the scale changes,
 frame waits for the device to go idle once and rebuilds the targets (`FrameTargets.Rebuild`), the
 same way a window resize does, and history starts again. Probes have their own small
 G-buffers, and `RenderScale` isn't part of `FrameView`, so it never changes the lighting
-hash or photographs a probe again. Each `GBuffer` keeps what its own images hold
+hash or photographs a probe again.
+
+The anti-aliased picture, the history and the traced reflections are full size only when the
+frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind
+them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
+leaves them until the next rebuild. The other cameras' pictures always make them all.
+
+Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
 `OcclusionTargets`), and a new one starts with none of them. A probe's
 history image is never drawn, but the lighting pass still binds it, so each face moves that

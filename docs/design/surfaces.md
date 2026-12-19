@@ -59,7 +59,8 @@ It also stops light bleeding across a silhouette to whatever is behind, so there
 The taps reach three standard deviations of the widest colour, at most 96 pixels.
 They shift a little every frame, so anti-aliasing turns the gaps between them into smooth grain.
 
-When no material has subsurface, both blur passes are skipped.
+When no material has subsurface, both blur passes are skipped, and the blurred copy is only made by the first frame that lights such a material (`GBuffer.ScatterBlurred`).
+`Scatter` has no image of its own: it is the first mip of `SceneColor`, which holds nothing until glass copies the lit picture over it.
 With `RenderEffects.Subsurface` off, `writeSurface()` marks no surface and the blur is skipped, so the surface is lit as plain matte.
 
 ## Decals

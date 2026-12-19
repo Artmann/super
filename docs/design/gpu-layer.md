@@ -1202,7 +1202,10 @@ that texture in its material, so it gets one of its own and destroys it with the
 
 Device memory is sub-allocated from 64 MB blocks in `GpuMemory`, one set of pools
 per memory type, kept apart for buffers and images and for host-visible memory.
-Anything larger than a block gets its own allocation. `UsedBytes` adds up what every
+Anything larger than an eighth of a block gets its own allocation, as screen-sized targets would
+leave much of a block empty. A block left empty is freed when its pool
+has another empty one, so loading's staging memory goes back while a pool in steady use doesn't
+free and make a block over and over. `UsedBytes` adds up what every
 block's arena has handed out and the allocations of their own, and `ReservedBytes` counts
 every block whole, for the stats panel's GPU memory. Both walk the pools, which number a
 handful, so they are read once a frame at most.

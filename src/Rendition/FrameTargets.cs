@@ -15,6 +15,9 @@ internal sealed class FrameTargets
     private readonly SceneLighting _lights;
     private readonly FrameStages _stages;
 
+    // What the last frame's effects read of the targets.
+    private TargetUses _uses;
+
     public FrameTargets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, (GpuSurface Window, GBuffer Scene) first)
     {
         _stores = stores;
@@ -40,17 +43,22 @@ internal sealed class FrameTargets
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
     public string? UpscalerVersion => Main.Upscaling ? Fsr!.Version : null;
 
-    /// <summary>The window's surface, made while the backend started, and the first scene targets for it.</summary>
+    /// <summary>
+    /// The window's surface, made while the backend started, and the first scene targets for it, without those that
+    /// depend on the effects: the first frame's aren't known yet.
+    /// </summary>
     public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, GpuSurface surface) =>
-        (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
+        (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent), uses: TargetUses.None));
 
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
-    /// upscaler or a resolution changed since the last frame.
+    /// upscaler or a resolution changed since the last frame, or an effect came on whose targets weren't made. One that
+    /// goes off leaves its targets until they're next made, so switching it back on costs nothing.
     /// </summary>
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
+        _uses = TargetUse.Of(viewOff);
         bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
         if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
@@ -133,13 +141,15 @@ internal sealed class FrameTargets
         Surface.Dispose();
     }
 
-    // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets'.
+    // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets', or the
+    // frame reads a target that was left out of them.
     private bool TargetsChanged()
     {
         var (settings, targets) = (_stores.Settings, Main.GBuffer);
         var scene = SceneExtent(_stores, Surface.Extent);
         return settings.ReflectionResolution != targets.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
-            || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height;
+            || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height
+            || (_uses & ~targets.Picture.Uses) != 0;
     }
 
     /// <summary>
@@ -155,7 +165,7 @@ internal sealed class FrameTargets
         // FSR keeps its own history, so the one here holds the lit scene, while TAA's holds its own picture.
         var display = Main.Upscaling || Main.TaaUpscaling ? Surface.Extent : scene;
         var targets = new GBuffer(
-            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene);
+            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses);
         if (Main.Upscaling)
         {
             try
@@ -170,7 +180,7 @@ internal sealed class FrameTargets
                 settings.UpscalerUsed = Upscaler.Taa;
                 Main.Upscaling = false;
                 targets.Dispose();
-                targets = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
+                targets = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses);
             }
         }
         else
