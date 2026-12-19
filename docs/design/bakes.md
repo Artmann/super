@@ -495,7 +495,7 @@ When a bake's last page is in, its rects become `GpuLightmapRect`s with its irra
 Before a page's last band is recorded, the pool asks the table's `Textures.HasRoom` (a `BindlessSlots`).
 A full table would free the texture it refuses at once, while this frame's and older frames' copies may still be writing it, so the band isn't recorded.
 The bake is refused instead: it's let go the deferred way, pages already in the table included, and reported through `ChunkUnreadable`.
-The message says the material table has no room, since the renderer holds at most 1024 textures (955 on MoltenVK).
+The message says the material table has no room, since the renderer holds at most 4096 textures (1024 on Direct3D 12, 955 on MoltenVK).
 The chunk is then lit live until a reload, and nothing escapes `Render`.
 
 #### Counting frames

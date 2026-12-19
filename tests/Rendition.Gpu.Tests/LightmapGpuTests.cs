@@ -393,14 +393,14 @@ public sealed class LightmapGpuTests(GpuFixture gpu)
                 }
             };
             var full = Assert.Throws<InvalidOperationException>(fill);
-            Assert.Equal("The renderer holds at most 1024 textures.", full.Message);
+            Assert.Equal($"The renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures.", full.Message);
             gpu.Renderer.Assets.DestroyTexture(fillers[^1]);
             fillers.RemoveAt(fillers.Count - 1);
             RenderFrames(plane, 4);
 
             gpu.Renderer.Baking.Bakes = new Loaded(bake);
             var error = Assert.Throws<InvalidOperationException>(() => gpu.Renderer.Render(View(0f, TestEffects.OnlyBaked), [plane]));
-            Assert.Equal("The renderer holds at most 1024 textures.", error.Message);
+            Assert.Equal($"The renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures.", error.Message);
 
             // Once the frames in flight are done, the page it made has gone back, so one texture fits again.
             gpu.Renderer.Baking.Bakes = NoBakes.Instance;

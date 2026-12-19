@@ -7,7 +7,7 @@ public sealed class ResourceTableSizeTests
     [Fact]
     public void A_gpu_that_allows_many_descriptors_in_a_set_gets_every_texture_slot()
     {
-        Assert.Equal(1024u, ResourceTable.TexturesFor(1_000_000));
+        Assert.Equal(4096u, ResourceTable.TexturesFor(1_000_000));
     }
 
     [Fact]

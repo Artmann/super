@@ -12,7 +12,7 @@ namespace Rendition.Vulkan;
 internal sealed class ResourceTable : IDisposable
 {
     /// <summary>How many textures the table holds where the GPU allows it. See <see cref="BindlessSlots.Capacity"/>.</summary>
-    public const uint WantedTextures = 1024;
+    public const uint WantedTextures = 4096;
     public const uint MaxTextureArrays = 256;
 
     private readonly GpuDevice _gpu;

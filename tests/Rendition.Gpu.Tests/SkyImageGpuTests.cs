@@ -96,6 +96,49 @@ public sealed class SkyImageGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void A_sky_of_BC6H_blocks_lights_and_shows_like_the_half_float_one()
+    {
+        int errors = gpu.ValidationErrors;
+        var plain = Image(direction => new Vector3(0.2f, 0.3f, 0.4f) + MathF.Max(direction.X, 0f) * new Vector3(2f, 1.5f, 1f));
+        var packed = Super.Cook.SkyCooker.Compress(plain);
+        Assert.All(packed.Faces, face => Assert.Equal(TextureFormat.Bc6h, face.Format));
+
+        var plainImage = gpu.Renderer.CreateSkyImage(plain);
+        var packedImage = gpu.Renderer.CreateSkyImage(packed);
+        var expected = Project(new AnalyticSky { Image = plainImage });
+        var actual = Project(new AnalyticSky { Image = packedImage });
+
+        Assert.True(Rgb(expected[0]).X > 1f, $"The half-float sky lights with only {expected[0]}.");
+        for (int band = 0; band < 4; band++)
+        {
+            AssertClose(Rgb(expected[band]), Rgb(actual[band]), 0.08f);
+        }
+
+        byte[] plainPicture = Picture(plainImage);
+        byte[] packedPicture = Picture(packedImage);
+        int furthest = 0;
+        for (int i = 0; i < plainPicture.Length; i++)
+        {
+            furthest = Math.Max(furthest, Math.Abs(plainPicture[i] - packedPicture[i]));
+        }
+
+        Assert.True(furthest <= 8, $"A pixel of the BC6H sky is {furthest} of 255 from the half-float one.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_sky_image_with_faces_in_two_formats_is_refused()
+    {
+        var plain = Image(_ => Vector3.One);
+        var packed = Super.Cook.SkyCooker.Compress(plain);
+        TextureData[] mixed = [.. plain.Faces[..3], .. packed.Faces[3..]];
+
+        var error = Assert.Throws<ArgumentException>(() => gpu.Renderer.CreateSkyImage(new SkyImageData { Faces = mixed }));
+
+        Assert.StartsWith("Every face of a sky image must be square and all Rgba16f or all Bc6h, 16 wide with 5 mips.", error.Message);
+    }
+
+    [Fact]
     public void A_sky_image_without_six_faces_is_refused()
     {
         var data = Image(_ => Vector3.One);

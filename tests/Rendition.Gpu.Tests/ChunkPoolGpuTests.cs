@@ -558,7 +558,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
                 }
             };
             var full = Assert.Throws<InvalidOperationException>(fill);
-            Assert.Equal("The renderer holds at most 1024 textures.", full.Message);
+            Assert.Equal($"The renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures.", full.Message);
             for (int i = 0; i < 3; i++)
             {
                 gpu.Renderer.Assets.DestroyTexture(fillers[^1]);
@@ -584,7 +584,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             Assert.True(frames < MostFrames, $"The chunk was still pending after {MostFrames} frames.");
             Assert.Equal(
                 [$"The bake {store.LastFile} can't go on the GPU, so its area is lit live: the material table has no room for " +
-                    "its sun transfer page, since the renderer holds at most 1024 textures."],
+                    $"its sun transfer page, since the renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures."],
                 log.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
             byte[] refused = Capture(view, wall);
             Assert.Equal([false], gpu.Renderer.Baking.LastFrame!.ChunkFresh);
@@ -601,7 +601,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             }
 
             var stillFull = Assert.Throws<InvalidOperationException>(() => fillers.Add(gpu.Renderer.Assets.CreateTexture(tiny)));
-            Assert.Equal("The renderer holds at most 1024 textures.", stillFull.Message);
+            Assert.Equal($"The renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures.", stillFull.Message);
         }
         finally
         {

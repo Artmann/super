@@ -284,7 +284,7 @@ Every file is an asset, and its extension says what kind:
 | `.png` `.jpg` `.jpeg` `.tga` | texture | Block-compressed with every mip, unless `compressTextures` is off |
 | `.wav` `.ogg` `.mp3` | sound | The file itself, once it decodes; see [Audio](audio.md) |
 | `.glb` `.gltf` `.fbx` `.obj` | model | A `.rmodel` file; see [Models](rendering.md#models) |
-| `.hdr` | data | A [photographed sky](rendering.md#a-photographed-sky) |
+| `.hdr` | data | A [photographed sky](rendering.md#a-photographed-sky), compressed to BC6H unless `compressTextures` is off |
 | `.cube` `.lut.png` | data | A [colour table](rendering.md#a-colour-table), loaded with `content.Lut` |
 | `.ttf` `.otf` | data | The font file, once it reads. Load it with `content.Fonts` |
 | `.lightbake` | baked lighting | The bake, compressed; see [Cooking a bake](#cooking-a-bake) |
@@ -356,6 +356,9 @@ Turn it off to keep every pixel and the exact size, such as for pixel art and in
 ```
 
 The cook can't tell which textures are only shown as images, since that's decided by the code that loads them, so the Crafting example says so with exactly this rule for its icons.
+
+A sky takes one setting, `compressTextures`, on by default; see [A photographed sky](rendering.md#a-photographed-sky).
+In a rule it goes under `"sky"`, as a texture's go under `"texture"`.
 
 A cooked normal map keeps only red and green, so a surface shader that reads one rebuilds the third axis with `normalFrom`; see [Surface shaders](rendering.md#surface-shaders).
 

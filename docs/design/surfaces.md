@@ -49,7 +49,7 @@ Specular light and glow stay sharp.
 
 The G-buffer has no room for another channel, so a subsurface pixel puts its material index, plus 2, where clearcoat goes.
 Clearcoat stays within 0 and 1 and foliage is negative, so the three can't be mistaken for one another.
-Half floats hold whole numbers exactly up to 2048, beyond the 1024 materials.
+Half floats hold whole numbers exactly up to 2048, beyond the 2040 materials.
 The lighting pass and the blur bind the material table as set 2 to read the spread and transmission.
 `Scatter` carries the index plus 1 in its alpha, and 0 for every other pixel.
 
