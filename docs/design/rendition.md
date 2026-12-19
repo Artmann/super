@@ -766,6 +766,11 @@ A Mac has no Vulkan driver, so the renderer runs on MoltenVK, which turns Vulkan
 lists a driver that isn't fully conformant to an instance that asks, and turns on
 `VK_KHR_portability_subset` and its features on the device.
 
+`MoltenVkSettings` turns MoltenVK's synchronous queue submits off through `VK_EXT_layer_settings` on the instance, where the driver lists it.
+MoltenVK turns a frame's commands into Metal when they're submitted, and by default it does that on the thread that submits, the game's.
+Asynchronous, it does it on a thread of its own, which took 31% off the game thread's CPU time summed over six examples on an M4, with the same pictures and GPU time.
+A player who sets `MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS` keeps their own value.
+
 `VulkanLibrary` picks what to load, once. Elsewhere it's the system's loader, found by name. On a
 Mac it's `libvulkan.1.dylib` from `$VULKAN_SDK/lib`, `/opt/homebrew/lib` or `/usr/local/lib`, since
 only a loader brings the validation layer, and otherwise the `libMoltenVK.dylib` that
