@@ -289,6 +289,9 @@ public sealed class ContentPacksTests : TempFolders
 
         public List<string> Asked { get; } = [];
 
+        /// <summary>What an address with no file gets: a status, and a page when the server shows one.</summary>
+        public (int Status, string Page) Missing { get; init; } = (404, "");
+
         public void Dispose() => _listener.Close();
 
         private async Task Serve()
@@ -314,7 +317,8 @@ public sealed class ContentPacksTests : TempFolders
 
                 if (!File.Exists(path))
                 {
-                    response.StatusCode = 404;
+                    response.StatusCode = Missing.Status;
+                    await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(Missing.Page));
                     continue;
                 }
 
@@ -365,6 +369,44 @@ public sealed class ContentPacksTests : TempFolders
         using var server = new FolderServer(published, ranges: true);
 
         Assert.Equal(bytes, await new HttpSource(server.Address).Read(Convert.ToHexStringLower(SHA256.HashData(bytes)), CancellationToken.None));
+    }
+
+    /// <summary>
+    /// Not every server says it has no index with a 404: one that hides what it lacks answers 403, and one that shows
+    /// a page for every unknown address answers 200 with that page. Loose objects are read from both.
+    /// </summary>
+    [Theory]
+    [InlineData(403, "")]
+    [InlineData(200, "<!doctype html><title>Not here</title>")]
+    [Trait("Speed", "Slow")]
+    public async Task An_http_source_reads_loose_objects_from_a_server_that_answers_a_missing_index_another_way(int status, string page)
+    {
+        byte[] bytes = Shrinks(500, 7);
+        string cooked = Cooked([1], ("a.json", bytes));
+        string published = Temp();
+        ContentPublish.Copy(cooked, published);
+        using var server = new FolderServer(published, ranges: true) { Missing = (status, page) };
+
+        Assert.Equal(bytes, await new HttpSource(server.Address).Read(Convert.ToHexStringLower(SHA256.HashData(bytes)), CancellationToken.None));
+    }
+
+    [Fact]
+    public void An_index_whose_counts_its_bytes_cant_hold_is_refused()
+    {
+        var index = new PackIndex(["a.pack"], new Dictionary<string, PackedObject> { [new string('a', 64)] = new(0, 0, 4, 4) });
+        byte[] bytes = index.Serialize();
+
+        // The object count follows the magic, the version, the pack count and the pack's name with its length byte.
+        byte[] manyObjects = [.. bytes];
+        BitConverter.TryWriteBytes(manyObjects.AsSpan(4 + 4 + 4 + 1 + "a.pack".Length), int.MaxValue);
+        byte[] manyPacks = [.. bytes];
+        BitConverter.TryWriteBytes(manyPacks.AsSpan(4 + 4), int.MaxValue);
+
+        foreach (byte[] damaged in new[] { manyObjects, manyPacks })
+        {
+            var problem = Assert.Throws<ContentException>(() => PackIndex.Parse(damaged, "packs.index"));
+            Assert.Contains("packs.index isn't a pack index this version of Super reads. Publish the game again.", problem.Message);
+        }
     }
 
     [Fact]

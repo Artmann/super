@@ -145,7 +145,7 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 ```
 
 `HttpSource` takes an address relative to the page in a browser, and an absolute one elsewhere.
-`FolderSource` reads a folder laid out as `objects/ab/abcd…`, and with `keeps: true` keeps what arrives from the others.
+`FolderSource` reads a folder laid out as `objects/ab/abcd…` or holding pack files, and with `keeps: true` keeps what arrives from the others.
 A class of your own can be a source by implementing `IContentSource`.
 
 A [bundle](content.md#bundles) the game cooks with `SuperBundle` items is published beside the page, in `bundles/<name>`, and `content.Mount("bundles/<name>")` fetches it from there.

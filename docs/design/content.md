@@ -155,7 +155,8 @@ An object whose stored size equals its size wasn't deflated.
 `FolderPacks.In(folder)` reads the index when the folder has one.
 `Holds` is true only when the object's pack file is in that folder, so the page of a split publish reads its own packs and leaves the rest to its sources.
 `Read` opens the pack, reads the stored bytes and inflates them through `PackIndex.Unpack`, which refuses bytes that are short, don't inflate, or inflate to another size.
-`HttpSource` asks for `packs.index` on its first read and treats a 404 as a source of loose objects.
+`HttpSource` asks for `packs.index` on its first read and treats a 404, a 403 or an answer that doesn't start with the magic as a source of loose objects.
+Some hosts answer 403 for a file they lack, and some answer every unknown address with a page.
 In a browser, `PageFetch.Packed` calls `fetchPacked` in `loader.js`, which asks for the range and inflates with `DecompressionStream('deflate-raw')`.
 When a server answers the whole file (200) rather than the part (206), the page keeps that pack as a `Blob` and slices later objects out of it; the desktop refuses instead, as it would otherwise download a whole pack per object.
 Arrived bytes still go through `ObjectArrivals`, so they're checked against their hash whichever way they came.
