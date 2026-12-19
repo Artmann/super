@@ -13,12 +13,12 @@
     Writes hashes of the source that bakes masks and of the source that keeps unwraps into the assembly, for
     SourceVersions. The step cache keeps masks and unwraps under them, so they are only made again when these files
     change. The assembly's own build id would change with any edit to the model cooker, and baking the Courtyard's
-    masks takes a minute of processor time. MaskBaker reads nothing outside its three files, and LightmapUvs.cs holds
+    masks takes a minute of processor time. MaskBaker reads nothing outside the files named here, and LightmapUvs.cs holds
     the unwrap's key and the layout of its kept bytes.
   -->
   <Target Name="StepSourceVersions" BeforeTargets="GetAssemblyAttributes">
     <ItemGroup>
-      <_MaskBakeSource Include="MaskBaker.cs;MaskDilation.cs;Bvh.cs" />
+      <_MaskBakeSource Include="MaskBaker.cs;MaskDilation.cs;Bvh*.cs" />
       <_LightmapUvsSource Include="LightmapUvs.cs" />
     </ItemGroup>
     <GetFileHash Files="@(_MaskBakeSource)">

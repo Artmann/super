@@ -1,6 +1,28 @@
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace Super.Cook.Models;
+
+/// <summary>A triangle as rays are tested against it: one corner, the two edges from it, and its normal by its winding.</summary>
+internal readonly struct BvhTriangle(Vector3 a, Vector3 b, Vector3 c)
+{
+    public readonly Vector3 A = a;
+    public readonly Vector3 Edge1 = b - a;
+    public readonly Vector3 Edge2 = c - a;
+    public readonly Vector3 Normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+}
+
+/// <summary>
+/// A box in the tree. A leaf holds <see cref="Count"/> triangles from <see cref="First"/> on. An inner node has Count 0
+/// and its children at First and First + 1.
+/// </summary>
+internal struct BvhNode
+{
+    public Vector3 Min;
+    public Vector3 Max;
+    public int First;
+    public int Count;
+}
 
 /// <summary>
 /// A bounding volume hierarchy over triangles, so a ray finds what it hits without testing every one. Built once, then
@@ -8,32 +30,16 @@ namespace Super.Cook.Models;
 /// </summary>
 public sealed class Bvh
 {
-    private const int LeafSize = 4;
+    /// <summary>How deep a walk's stack goes. The builder keeps the tree shallower than this.</summary>
+    internal const int StackSize = 128;
 
-    private readonly Triangle[] _triangles;
-    private readonly Node[] _tree;
-
-    private readonly struct Triangle(Vector3 a, Vector3 b, Vector3 c)
-    {
-        public readonly Vector3 A = a;
-        public readonly Vector3 Edge1 = b - a;
-        public readonly Vector3 Edge2 = c - a;
-        public readonly Vector3 Normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
-    }
-
-    // A leaf holds Count triangles from First on. An inner node has Count 0 and its children at First and First + 1.
-    private struct Node
-    {
-        public Vector3 Min;
-        public Vector3 Max;
-        public int First;
-        public int Count;
-    }
+    private readonly BvhTriangle[] _triangles;
+    private readonly BvhNode[] _tree;
 
     /// <summary>Builds the hierarchy over the triangles <paramref name="indices"/> names, three corners each.</summary>
     public Bvh(ReadOnlySpan<Vector3> positions, ReadOnlySpan<int> indices)
     {
-        var triangles = new List<Triangle>(indices.Length / 3);
+        var triangles = new List<BvhTriangle>(indices.Length / 3);
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
             var a = positions[indices[i]];
@@ -42,13 +48,13 @@ public sealed class Bvh
             // A triangle with no area can't be hit, and has no normal.
             if (Vector3.Cross(b - a, c - a).LengthSquared() > 1e-20f)
             {
-                triangles.Add(new Triangle(a, b, c));
+                triangles.Add(new BvhTriangle(a, b, c));
             }
         }
 
-        var builder = new Builder(triangles);
+        var builder = new BvhBuilder(triangles);
         var order = builder.Order;
-        _triangles = new Triangle[order.Length];
+        _triangles = new BvhTriangle[order.Length];
         for (int i = 0; i < order.Length; i++)
         {
             _triangles[i] = triangles[order[i]];
@@ -65,6 +71,31 @@ public sealed class Bvh
         Trace(origin, direction, maxDistance, anyHit: true, out _) >= 0;
 
     /// <summary>
+    /// Which of eight rays from one point hit anything before their distance runs out, as a bit each. Each ray gets the
+    /// answer <see cref="Any"/> gives it, in an eighth of the walks when the rays point about the same way.
+    /// </summary>
+    internal int AnyOfEight(in BvhPackets.Rays rays)
+    {
+        if (_triangles.Length == 0)
+        {
+            return 0;
+        }
+
+        int blocked = BvhPackets.Blocked(_tree, _triangles, rays);
+
+        // A ray along an axis divides by zero in the boxes' test, so it's walked on its own.
+        for (int lane = 0; lane < Vector256<float>.Count; lane++)
+        {
+            if ((rays.Alone >> lane & 1) != 0 && Any(rays.Origin, rays.Direction(lane), rays.MaxDistance[0]))
+            {
+                blocked |= 1 << lane;
+            }
+        }
+
+        return blocked;
+    }
+
+    /// <summary>
     /// The nearest hit closer than <paramref name="maxDistance"/>: how far along the ray it is and the normal of the
     /// triangle it hits, by its winding. <paramref name="direction"/> must be unit length.
     /// </summary>
@@ -75,43 +106,68 @@ public sealed class Bvh
         return found >= 0;
     }
 
+    /// <summary>
+    /// The nearest hit of each of eight rays among <paramref name="among"/>, triangles <see cref="Touching"/> found: how
+    /// far along the ray, and which triangle, or -1 for none. Each ray gets the answer <c>Closest</c> gives a ray that
+    /// stays inside the box they were found with, without walking the tree.
+    /// </summary>
+    internal void ClosestOfEight(ReadOnlySpan<int> among, in BvhPackets.Rays rays, out Vector256<float> distances, out Vector256<int> found) =>
+        BvhPackets.Closest(_triangles, among, rays, out distances, out found);
+
+    /// <summary>The normal of a triangle <see cref="Touching"/> found, by its winding.</summary>
+    internal Vector3 NormalOf(int triangle) => _triangles[triangle].Normal;
+
+    /// <summary>
+    /// Finds the triangles whose bounds touch the box from <paramref name="min"/> to <paramref name="max"/>, for
+    /// <see cref="ClosestOfEight"/>. Returns how many it put in <paramref name="found"/>, or -1 when there are more
+    /// than fit.
+    /// </summary>
+    public int Touching(Vector3 min, Vector3 max, Span<int> found) => new BvhRegion(min, max).Gather(_tree, _triangles, found);
+
+    /// <summary>A ray as the boxes are tested against it.</summary>
+    private readonly struct Ray(Vector3 origin, Vector3 direction)
+    {
+        public readonly Vector3 Origin = origin;
+        public readonly Vector3 Direction = direction;
+        public readonly Vector3 Inverse = new(1f / direction.X, 1f / direction.Y, 1f / direction.Z);
+    }
+
     /// <summary>The triangle the ray hits nearest, or with <paramref name="anyHit"/> any it hits, or -1 for none.</summary>
     private int Trace(Vector3 origin, Vector3 direction, float maxDistance, bool anyHit, out float distance)
     {
         distance = maxDistance;
-        if (_triangles.Length == 0)
+        var ray = new Ray(origin, direction);
+        if (_triangles.Length == 0 || !Enters(_tree[0], ray, distance, out _))
         {
             return -1;
         }
 
-        var inverse = new Vector3(1f / direction.X, 1f / direction.Y, 1f / direction.Z);
+        // Each box waiting to be looked in, with how far along the ray goes into it.
         int last = -1;
-        Span<int> stack = stackalloc int[64];
+        Span<(int Node, float At)> stack = stackalloc (int, float)[StackSize];
         int top = 0;
-        stack[top++] = 0;
+        stack[top++] = (0, 0f);
         while (top > 0)
         {
-            ref readonly var node = ref _tree[stack[--top]];
-            if (!Enters(node.Min, node.Max, origin, inverse, distance))
+            var (index, at) = stack[--top];
+            // A hit found since may be nearer than the box.
+            if (at > distance)
             {
                 continue;
             }
 
+            ref readonly var node = ref _tree[index];
             if (node.Count == 0)
             {
-                stack[top++] = node.First;
-                stack[top++] = node.First + 1;
+                top = PushEntered(node.First, ray, distance, stack, top);
                 continue;
             }
 
             int found = HitInLeaf(node, origin, direction, ref distance, anyHit);
-            if (found >= 0)
+            last = found >= 0 ? found : last;
+            if (anyHit && found >= 0)
             {
-                last = found;
-                if (anyHit)
-                {
-                    return last;
-                }
+                return found;
             }
         }
 
@@ -119,10 +175,32 @@ public sealed class Bvh
     }
 
     /// <summary>
+    /// Puts those of the two children from <paramref name="first"/> the ray enters on the stack, the one it enters
+    /// first on top, so the nearest hit is found early and the boxes behind it are passed by. Returns the stack's new top.
+    /// </summary>
+    private int PushEntered(int first, in Ray ray, float distance, Span<(int Node, float At)> stack, int top)
+    {
+        bool left = Enters(_tree[first], ray, distance, out float leftAt);
+        bool right = Enters(_tree[first + 1], ray, distance, out float rightAt);
+        bool leftFirst = !(rightAt < leftAt);
+        if (leftFirst ? right : left)
+        {
+            stack[top++] = leftFirst ? (first + 1, rightAt) : (first, leftAt);
+        }
+
+        if (leftFirst ? left : right)
+        {
+            stack[top++] = leftFirst ? (first, leftAt) : (first + 1, rightAt);
+        }
+
+        return top;
+    }
+
+    /// <summary>
     /// The last of a leaf's triangles the ray hits closer than <paramref name="distance"/>, which moves in to each hit,
     /// or -1 when it hits none. With <paramref name="anyHit"/>, the first it hits.
     /// </summary>
-    private int HitInLeaf(in Node node, Vector3 origin, Vector3 direction, ref float distance, bool anyHit)
+    private int HitInLeaf(in BvhNode node, Vector3 origin, Vector3 direction, ref float distance, bool anyHit)
     {
         int found = -1;
         for (int i = node.First; i < node.First + node.Count; i++)
@@ -142,7 +220,7 @@ public sealed class Bvh
     }
 
     // Möller and Trumbore's test, from either side.
-    private static bool Intersect(in Triangle triangle, Vector3 origin, Vector3 direction, float maxDistance, out float distance)
+    private static bool Intersect(in BvhTriangle triangle, Vector3 origin, Vector3 direction, float maxDistance, out float distance)
     {
         distance = 0f;
         var p = Vector3.Cross(direction, triangle.Edge2);
@@ -171,99 +249,16 @@ public sealed class Bvh
         return distance > 1e-6f && distance < maxDistance;
     }
 
-    // The slab test: whether the ray passes through the box before maxDistance.
-    private static bool Enters(Vector3 min, Vector3 max, Vector3 origin, Vector3 inverse, float maxDistance)
+    // The slab test: whether the ray passes through the box before maxDistance, and how far along it goes in.
+    private static bool Enters(in BvhNode box, in Ray ray, float maxDistance, out float enter)
     {
-        var t0 = (min - origin) * inverse;
-        var t1 = (max - origin) * inverse;
+        var t0 = (box.Min - ray.Origin) * ray.Inverse;
+        var t1 = (box.Max - ray.Origin) * ray.Inverse;
         var near = Vector3.Min(t0, t1);
         var far = Vector3.Max(t0, t1);
-        float enter = MathF.Max(MathF.Max(near.X, near.Y), MathF.Max(near.Z, 0f));
+        enter = MathF.Max(MathF.Max(near.X, near.Y), MathF.Max(near.Z, 0f));
         float exit = MathF.Min(MathF.Min(far.X, far.Y), MathF.Min(far.Z, maxDistance));
         // A ray along a box's face gives NaN, which counts as entering: a wasted look inside, never a missed hit.
         return !(enter > exit);
-    }
-
-    /// <summary>
-    /// Builds the tree's nodes over the triangles, and the order the leaves hold them in. Splits the triangles at the
-    /// middle of their centres along the box's longest side, until few are left.
-    /// </summary>
-    private sealed class Builder
-    {
-        private readonly List<Triangle> _triangles;
-        private readonly Vector3[] _centres;
-        private readonly float[] _keys;
-
-        public Builder(List<Triangle> triangles)
-        {
-            _triangles = triangles;
-            Order = new int[triangles.Count];
-            _centres = new Vector3[triangles.Count];
-            for (int i = 0; i < Order.Length; i++)
-            {
-                Order[i] = i;
-                var t = triangles[i];
-                _centres[i] = t.A + (t.Edge1 + t.Edge2) / 3f;
-            }
-
-            _keys = new float[Order.Length];
-            Nodes.Add(default);
-            if (Order.Length > 0)
-            {
-                Split(0, 0, Order.Length);
-            }
-        }
-
-        /// <summary>The triangles in the order the leaves hold them, by their index in the list given.</summary>
-        public int[] Order { get; }
-
-        public List<Node> Nodes { get; } = [];
-
-        private void Split(int index, int first, int count)
-        {
-            var (min, max, centreMin, centreMax) = Bounds(first, count);
-            if (count <= LeafSize)
-            {
-                Nodes[index] = new Node { Min = min, Max = max, First = first, Count = count };
-                return;
-            }
-
-            var extent = centreMax - centreMin;
-            int axis = extent.X >= extent.Y && extent.X >= extent.Z ? 0 : extent.Y >= extent.Z ? 1 : 2;
-            for (int i = first; i < first + count; i++)
-            {
-                _keys[i] = _centres[Order[i]][axis];
-            }
-
-            Array.Sort(_keys, Order, first, count);
-            int half = count / 2;
-            int children = Nodes.Count;
-            Nodes.Add(default);
-            Nodes.Add(default);
-            Nodes[index] = new Node { Min = min, Max = max, First = children, Count = 0 };
-            Split(children, first, half);
-            Split(children + 1, first + half, count - half);
-        }
-
-        /// <summary>The box round the triangles from <paramref name="first"/> on, and the box round their centres.</summary>
-        private (Vector3 Min, Vector3 Max, Vector3 CentreMin, Vector3 CentreMax) Bounds(int first, int count)
-        {
-            var min = new Vector3(float.MaxValue);
-            var max = new Vector3(float.MinValue);
-            var centreMin = new Vector3(float.MaxValue);
-            var centreMax = new Vector3(float.MinValue);
-            for (int i = first; i < first + count; i++)
-            {
-                var t = _triangles[Order[i]];
-                var b = t.A + t.Edge1;
-                var c = t.A + t.Edge2;
-                min = Vector3.Min(min, Vector3.Min(t.A, Vector3.Min(b, c)));
-                max = Vector3.Max(max, Vector3.Max(t.A, Vector3.Max(b, c)));
-                centreMin = Vector3.Min(centreMin, _centres[Order[i]]);
-                centreMax = Vector3.Max(centreMax, _centres[Order[i]]);
-            }
-
-            return (min, max, centreMin, centreMax);
-        }
     }
 }

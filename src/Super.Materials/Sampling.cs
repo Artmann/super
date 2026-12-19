@@ -5,6 +5,12 @@ internal static class Sampling
     /// <summary>Wraps <paramref name="i"/> into 0 up to <paramref name="size"/>.</summary>
     public static int Wrap(int i, int size)
     {
+        // Most reads are inside the image already, and a division costs far more than this check.
+        if ((uint)i < (uint)size)
+        {
+            return i;
+        }
+
         var m = i % size;
 
         return m < 0 ? m + size : m;
