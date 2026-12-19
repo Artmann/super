@@ -134,6 +134,7 @@ A value out of range is refused with an exception.
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
 | `Picture.DepthOfField` | Everything is in [focus](#focus), with no [tilt-shift](#tilt-shift) either |
+| `Picture.MotionBlur` | No [motion blur](#motion-blur): every frame is sharp, which some players prefer |
 | `Picture.ColorGrading` | Contrast, saturation, lift, gain, temperature, tint, hue shift, channel mixer, tones and split toning are neutral. Exposure, bloom, tone mapping and the colour table stay |
 | `Picture.ColorLut` | No [colour table](#a-colour-table). It costs nothing either way |
 | `Picture.Vignette` | The corners are as bright as the middle |
@@ -212,7 +213,7 @@ The others change:
 
 | Quality | What changes from `High` |
 |---|---|
-| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, paint, decals, volumetric fog, volumetric clouds and height maps |
+| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
 | `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
@@ -1100,7 +1101,7 @@ A value left at zero leaves that part unchanged.
 | `Temperature` | White balance, from -1 to 1. Above 0 warms the picture, below 0 cools it. 0.1 is a gentle afternoon warmth |
 | `Tint` | White balance the other way, from -1 to 1. Above 0 leans magenta, below 0 green |
 | `Grade` | The finer colour grade, a `ColorGrade` (next table) |
-| `Lens` | The camera lens for depth of field: `FocusDistance`, `Aperture`, `FocalLength` and `TiltShift`. See [focus](#focus) and [tilt-shift](#tilt-shift) |
+| `Lens` | The camera lens and shutter: `FocusDistance`, `Aperture`, `FocalLength`, `TiltShift` and `MotionBlur`. See [focus](#focus), [tilt-shift](#tilt-shift) and [motion blur](#motion-blur) |
 | `AutoExposure`, `AdaptationSpeed`, `Metering` | Let the camera set its own brightness. See [auto exposure](#auto-exposure) |
 | `Screen` | Screen effects that belong to the level, such as a paper texture. See [screen effects](#screen-effects) |
 
@@ -1511,6 +1512,46 @@ Not yet:
 - Manual near and far ranges, as Unity's and Unreal's manual modes have: the blur always comes from the lens.
 - A blur wider than 16 pixels: at 4K a strong blur stops growing at the top and bottom of the picture.
 - A tilted band: the band is always level across the picture.
+
+### Motion blur
+
+What moves fast on screen streaks along its motion, as a film camera's open shutter blurs it.
+It's on by default, with the shutter open for half of each frame, as film is shot.
+Turning the camera streaks the whole picture, and a thing running past streaks over the still background beside it, while a still thing in front stays sharp.
+
+![A thrown tennis ball in the Banners example, sharp without motion blur and streaked along its flight with it, while the post and hammock behind stay sharp](media/motion-blur-ball.webp)
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        MotionBlur = new MotionBlurSettings
+        {
+            ShutterAngle = 90f,   // degrees, from 0 to 360; 0, the default, means 180
+            ObjectsOnly = true,   // only what moves by itself streaks, not the camera's turn
+        },
+    },
+}));
+```
+
+A wider shutter streaks further: 360 smears a thing over all the distance it moves in a frame, 90 over a quarter for a crisper, more nervous look.
+`ObjectsOnly` keeps the picture sharp while the camera turns, which some players find less tiring.
+`MotionBlur.Off` turns it off for one view, such as a menu.
+A cutscene's shots can [open their own shutter](cutscenes.md#motion-blur).
+
+A streak is at most 4% of the picture's width each way, so a very fast thing doesn't smear across the whole screen.
+The frame after a camera cut has no streaks, since the camera didn't move from the last shot, and a blend between two cameras keeps them.
+Glass and particles take the streaks of what's behind them.
+A view refuses a shutter angle outside 0 to 360.
+[`Graphics.Picture.MotionBlur`](#graphics-settings) turns it off, and the Fastest and Low presets leave it off.
+In the [Fox example](../examples/Fox), the `run` [script](command-line.md) runs the fox in circles; record it with `--record`, since a still `--screenshot` has no previous frame to streak from.
+
+Not yet:
+
+- Turning it off for one model, as Unreal's per-object setting does: every model with [motion vectors](#motion-vectors) streaks.
+- Streaks on glass and particles of their own.
+- A shutter that changes with the exposure: the angle stays as set, however bright the scene.
 
 ## The sky
 
@@ -2104,6 +2145,7 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 Anti-aliasing blends each pixel with where its surface was last frame.
 To do that, every model draw records how far it moved on screen: its own movement, its animation, the sway of grass, as well as the camera's.
 So a swinging lantern or a running character keeps its edge instead of leaving a faint trail.
+[Motion blur](#motion-blur) streaks things along the same motion.
 There's nothing to turn on.
 
 Super finds where a model stood last frame by its [key](views.md#keys).

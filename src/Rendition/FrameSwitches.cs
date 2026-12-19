@@ -12,7 +12,7 @@ internal sealed class FrameSwitches
 {
     /// <summary>What the trace debug view leaves out, so its colours reach the screen as they were traced.</summary>
     private const RenderEffects TraceViewOff =
-        RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.DepthOfField | RenderEffects.AutoExposure;
+        RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.AutoExposure;
 
     /// <summary>The effects this frame leaves out.</summary>
     public RenderEffects Off { get; private set; }

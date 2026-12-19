@@ -313,6 +313,7 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Fog), RenderEffects.Fog)]
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.AutoExposure), RenderEffects.AutoExposure)]
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.DepthOfField), RenderEffects.DepthOfField)]
+    [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.MotionBlur), RenderEffects.MotionBlur)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Decals), RenderEffects.Decals)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.VolumetricFog), RenderEffects.VolumetricFog)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Puddles), RenderEffects.Puddles)]
@@ -374,7 +375,7 @@ public class GraphicsTests
             RenderEffects.SunShadows | RenderEffects.LightShadows | RenderEffects.AmbientOcclusion
             | RenderEffects.Reflections | RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.ContactShadows
             | RenderEffects.LightProbes | RenderEffects.MultiscatterSpecular | RenderEffects.WearAndDirt | RenderEffects.Fog
-            | RenderEffects.AutoExposure | RenderEffects.DepthOfField | RenderEffects.Decals | RenderEffects.VolumetricFog
+            | RenderEffects.AutoExposure | RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.Decals | RenderEffects.VolumetricFog
             | RenderEffects.Puddles | RenderEffects.Wind | RenderEffects.HeightMaps | RenderEffects.Vignette
             | RenderEffects.Grain | RenderEffects.Sharpening | RenderEffects.Subsurface | RenderEffects.FogVolumes
             | RenderEffects.ScreenBounce | RenderEffects.OcclusionHistory | RenderEffects.ChromaticAberration | RenderEffects.SpeedBlur

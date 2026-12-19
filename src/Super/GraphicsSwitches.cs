@@ -25,6 +25,7 @@ internal static class GraphicsSwitches
         (graphics => graphics.Atmosphere.Fog, RenderEffects.Fog),
         (graphics => graphics.Picture.AutoExposure, RenderEffects.AutoExposure),
         (graphics => graphics.Picture.DepthOfField, RenderEffects.DepthOfField),
+        (graphics => graphics.Picture.MotionBlur, RenderEffects.MotionBlur),
         (graphics => graphics.Surfaces.Decals, RenderEffects.Decals),
         (graphics => graphics.Atmosphere.VolumetricFog, RenderEffects.VolumetricFog),
         (graphics => graphics.Surfaces.Puddles, RenderEffects.Puddles),

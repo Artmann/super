@@ -98,7 +98,9 @@ public static class Film
                 erika().Face(Clearing.Rock);
                 erika().Animator.Set(Pose.Run);
             })
-            .Then(Shot.Track(1.8f, () => erika().Position, new Vector3(3f, 1.4f, 2.8f), new Vector3(3.6f, 1.1f, 0.8f), new Vector3(0f, 1f, 0f), 0.75f))
+            // A wide-open shutter smears the background as the camera pans with her.
+            .Then(Shot.Track(1.8f, () => erika().Position, new Vector3(3f, 1.4f, 2.8f), new Vector3(3.6f, 1.1f, 0.8f), new Vector3(0f, 1f, 0f), 0.75f)
+                .MotionBlur(360f))
 
             // 5. Up onto the boulder, from low down.
             .At(6.8f, () =>
@@ -156,13 +158,13 @@ public static class Film
             })
             .Then(Shot.Track(2.2f, () => erika().Position, new Vector3(4.5f, 2.4f, -1.5f), new Vector3(4.2f, 1.4f, 1.8f), new Vector3(0f, 0.8f, 0f), 0.7f))
 
-            // 8. Two quick shots at the third dummy, cut fast.
+            // 8. Two quick shots at the third dummy, cut fast, with a narrow shutter for a crisp, jittery look.
             .At(13.1f, () => Shoot(cast.Stage, dummies[2]))
             .At(13.8f, () => Shoot(cast.Stage, dummies[2]))
-            .Then(Shot.Custom(0.3f, _ => OverShoulder(erika(), dummies[2])))
-            .Then(Shot.Custom(0.45f, _ => Beside(dummies[2], erika().Position, 1.8f, 1.25f)))
-            .Then(Shot.Custom(0.25f, _ => InFront(erika(), dummies[2])))
-            .Then(Shot.Custom(0.6f, _ => Beside(dummies[2], erika().Position, -1.6f, 1f)));
+            .Then(Shot.Custom(0.3f, _ => OverShoulder(erika(), dummies[2])).MotionBlur(90f))
+            .Then(Shot.Custom(0.45f, _ => Beside(dummies[2], erika().Position, 1.8f, 1.25f)).MotionBlur(90f))
+            .Then(Shot.Custom(0.25f, _ => InFront(erika(), dummies[2])).MotionBlur(90f))
+            .Then(Shot.Custom(0.6f, _ => Beside(dummies[2], erika().Position, -1.6f, 1f)).MotionBlur(90f));
     }
 
     private static void Finale(Cutscene film, Cast cast)

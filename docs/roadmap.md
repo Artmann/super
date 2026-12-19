@@ -14,7 +14,7 @@ This page lists what it can't do yet, so you can plan around it.
 
 ## Rendering
 
-- There's no motion blur.
+- [Motion blur](rendering.md#motion-blur) can't be turned off for one model, and glass and particles take the streaks of what's behind them.
 - [Depth of field](rendering.md#focus) always comes from the lens, with no manual near and far ranges, and its blur stops growing at 16 pixels, so a strong [tilt-shift](rendering.md#tilt-shift) looks milder at 4K.
 - [Reflection probes](rendering.md#reflections) see only the soft light on surfaces, not their shine, so a polished floor looks matte in a mirror.
   A surface shader's glow doesn't show in them either.

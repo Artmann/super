@@ -116,6 +116,7 @@ TaaPass       fullscreen       -> this frame blended with history, then copied t
   or FsrPass  fullscreen x 2, FSR -> with Upscaler.Fsr, motion and exposure for FSR, then FSR's own
                                   compute passes rebuild the frame at the window's size; see [Upscaling](post-processing.md#upscaling)
 DepthOfFieldPass fullscreen x 3 -> with an open aperture, circles and near and far layers at half size, blended over the frame
+MotionBlurPass fullscreen x 4  -> the longest streak per 8x8 block, then per tile, gathered along the motion and copied back
 BloomPass     fullscreen x 9   -> glow, by shrinking and regrowing the image
 exposure_*.comp compute x 2     -> with auto exposure, a histogram of the lit frame, then the adapted exposure in a buffer
 TonemapPass   fullscreen       -> display colour (white balance, colour grade, AgX or ACES)
@@ -302,6 +303,8 @@ set 0 binding 9, 96 bytes a copy (`PreviousInstance`), and last frame's skin mat
 copied into the bone buffer right after this frame's, so the buffer holds twice
 `Renderer.MaxBones`. Probe captures use no history. Glass and particles write no
 motion.
+A frame whose `ScreenTransition.Cut` is set forgets last frame's camera as well, so a camera cut reads as no motion rather than a jump.
+[Motion blur](post-processing.md#motion-blur) streaks along the same vectors.
 
 Games talk to the renderer with plain structs: `Renderer.Render(in FrameView,
 ReadOnlySpan<DrawItem>)`. Meshes, textures and materials are created up front and
@@ -816,6 +819,10 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   they fade with distance but miss the shafts of light. Glass in the same place as dust
   is sorted against the whole puff run by its middle, so a big pane reaching through a
   cloud can't be partly in front and partly behind.
+- Motion blur streaks each point in a straight line along its motion vector, so a fast
+  swing streaks along the chord of its arc, not the curve. Glass and particles write no
+  motion, so they take the streaks of what's behind them, and no model can opt out. A
+  streak stops at two tiles, 8% of the picture's width end to end.
 - The car's surface map channels are an educated guess, because the model has no
   documentation. The paint's metalness is set to 0.2 by eye. Its normal maps were
   measured: they use the green direction the renderer expects.

@@ -89,6 +89,23 @@ A shot without a focus leaves the game's own lens, and when the cutscene ends th
 
 ![The Archer film's second shot, first focused on Erika in front with the dummies soft behind her, then pulled to the dummy she's aiming at, with her shoulder soft in front](media/focus-pull-archer.webp)
 
+### Motion blur
+
+`MotionBlur(shutterAngle, objectsOnly)` opens the shot's own shutter for [motion blur](rendering.md#motion-blur), whatever the game's lens has.
+A wide shutter smears a fast pan or an arrow in flight, and a narrow one keeps a fight crisp.
+
+```csharp
+.Then(Shot.Move(0.8f, overHerShoulder, alongTheArrow).MotionBlur(360f))
+.Then(Shot.Hold(2f, onTheDummy).MotionBlur(0f))
+```
+
+360 streaks a thing over all the distance it moves in a frame, 180 over half, as film is shot.
+0 closes the shutter, so the shot has no motion blur at all, and `objectsOnly: true` keeps the camera's own move sharp.
+A shot without one keeps the game's own motion blur, and when the cutscene ends the game's comes back.
+The frame after a cut, or after a fade, dissolve, wipe or iris, has no streaks, since the camera jumped rather than moved, while a blend keeps them.
+`MotionBlur` refuses a shutter angle outside 0 to 360, with a message that names the value.
+[`Graphics.Picture.MotionBlur`](rendering.md#graphics-settings) off still wins, so a player who turned it off never sees it.
+
 ## Moments
 
 `At(seconds, action)` runs something at a moment, counted from the start of the cutscene.
@@ -136,6 +153,5 @@ ffmpeg -i out/draft.mp4 -vf "scale=400:-1,tile=4x4" out/sheet-%02d.png
 ## Limits
 
 - The camera can't roll, so there are no dutch angles.
-- There's no motion blur.
 - A [focus](#focus) only follows a subject. There's no rack between fixed distances, and no automatic focus on whatever is in the middle of the picture.
 - A cutscene is code. There's no timeline editor and no file format for one.

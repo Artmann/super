@@ -80,6 +80,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["look"] = new InputScript().Click(new Vector2(800f, 450f)).Wait(25),
+        ["run"] = new InputScript().Hold(Control.Pace).Wait(600),
     };
 
     public void Load()

@@ -14,6 +14,7 @@ public sealed class Director(GameTime time, Transitions transitions)
     private int _shot = -1;
     private float _scaleBefore = 1f;
     private (LensSettings? Previous, LensSettings? Current) _lens;
+    private MotionBlurSettings? _motionBlur;
 
     /// <summary>Whether a cutscene is playing.</summary>
     public bool IsPlaying => _scene is not null;
@@ -60,6 +61,12 @@ public sealed class Director(GameTime time, Transitions transitions)
         if (_scene is null)
         {
             return;
+        }
+
+        if (HasCamera)
+        {
+            // The game's camera takes over from wherever it is.
+            transitions.MarkCut();
         }
 
         _scene = null;
@@ -113,13 +120,19 @@ public sealed class Director(GameTime time, Transitions transitions)
         Previous = cut ? camera : Current;
         Current = camera;
         _lens = (cut ? lens : _lens.Current, lens);
+        _motionBlur = _scene.MotionBlurAt(Seconds);
         _shot = shot;
+        if (cut)
+        {
+            transitions.MarkCut();
+        }
+
         HasCamera = true;
     }
 
     /// <summary>
-    /// While a cutscene plays, puts its camera and its shot's lens on the view, between the
-    /// last two ticks, over the game's own. A shot with no focus leaves the game's lens alone.
+    /// While a cutscene plays, puts its camera and its shot's lens and shutter on the view, between the last two ticks,
+    /// over the game's own. A shot with no focus leaves the game's focus alone, and one with no shutter its motion blur.
     /// </summary>
     internal void Show(View view, float blend)
     {
@@ -130,10 +143,15 @@ public sealed class Director(GameTime time, Transitions transitions)
 
         view.Camera(Camera.Lerp(Previous, Current, blend));
         var lens = _lens is ({ } from, { } to) ? LensSettings.Lerp(from, to, blend) : _lens.Current;
+
+        // Over the game's own finish for this frame only, since the look is cleared each frame.
+        var finish = view.Effects.Look.Finish;
         if (lens is { } shown)
         {
-            // Over the game's own finish for this frame only, since the look is cleared each frame.
-            view.Effects.Look.Finish = view.Effects.Look.Finish with { Lens = shown };
+            finish.Lens = shown with { MotionBlur = finish.Lens.MotionBlur };
         }
+
+        finish.Lens.MotionBlur = _motionBlur ?? finish.Lens.MotionBlur;
+        view.Effects.Look.Finish = finish;
     }
 }
