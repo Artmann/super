@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Rendition.Passes;
@@ -184,11 +185,20 @@ internal sealed class MotionHistory
     /// <summary>Where <paramref name="draw"/> stood last frame, or its placing now with no history.</summary>
     public PreviousInstance Previous(in DrawItem draw)
     {
-        if (!_ready || draw.Key is not { } key
-            || !_last.TryGetValue(key, out var last) || last.Shared
-            || !_now.TryGetValue(key, out var now) || now.Shared
-            || last.Mesh != now.Mesh
-            || last.Bones.Count != draw.Bones.Count)
+        if (!_ready || draw.Key is not { } key)
+        {
+            return PreviousInstance.None(draw);
+        }
+
+        // Read in place: a placing is as big as a matrix, and most frames look up thousands.
+        ref readonly var last = ref CollectionsMarshal.GetValueRefOrNullRef(_last, key);
+        if (Unsafe.IsNullRef(in last) || last.Shared || last.Bones.Count != draw.Bones.Count)
+        {
+            return PreviousInstance.None(draw);
+        }
+
+        ref readonly var now = ref CollectionsMarshal.GetValueRefOrNullRef(_now, key);
+        if (Unsafe.IsNullRef(in now) || now.Shared || last.Mesh != now.Mesh)
         {
             return PreviousInstance.None(draw);
         }
@@ -212,18 +222,18 @@ internal sealed class MotionHistory
                 continue;
             }
 
-            if (_now.TryGetValue(key, out var seen))
+            ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(_now, key, out bool exists);
+            if (exists)
             {
                 if (!seen.Shared && !SamePlacing(seen, draw))
                 {
                     seen.Shared = true;
-                    _now[key] = seen;
                 }
 
                 continue;
             }
 
-            _now[key] = new Placing { Mesh = draw.Mesh, Transform = draw.Transform, Swim = draw.Swim, Bones = draw.Bones };
+            seen = new Placing { Mesh = draw.Mesh, Transform = draw.Transform, Swim = draw.Swim, Bones = draw.Bones };
         }
     }
 
