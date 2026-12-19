@@ -38,6 +38,10 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
     [WindowsFact]
     public Task Forest_on_direct3d_12_looks_like_vulkan() => Compare("Forest");
 
+    // A compute shader writes the whole board each frame, so without it the board is black.
+    [WindowsFact]
+    public Task ComputeGrid_on_direct3d_12_looks_like_vulkan() => Compare("ComputeGrid");
+
     // Reef's panel in the top left shows the frame rate, the frame time and the bytes allocated a frame, which differ
     // between any two runs, and widen the panel when a number has more digits, so the corner is left out.
     [WindowsFact]

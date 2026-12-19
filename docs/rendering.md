@@ -323,6 +323,7 @@ The two backends draw the same picture, but some of the renderer's features run 
 | [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges and upscales instead |
 | [Baking](#making-a-bake) | Yes | No |
 | Multiview | Yes | No |
+| Models a compute shader [places](#placed-models) | Yes | No: they aren't drawn |
 | Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
 
 The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
@@ -2615,6 +2616,7 @@ Limits:
 
 For a blended surface of your own, such as water, create `Shaders/water.transparent.frag`, include `transparent_surface.glsl`, and call `writeTransparent(linearColor, opacity, unlit)`.
 Name the shader `water.transparent` in the material.
+It can read `inUv`, the second UV set `inUv2`, `inPosition`, `inNormal` and `frame`; don't declare those inputs again.
 These helpers are there:
 
 | Helper | What it gives |
