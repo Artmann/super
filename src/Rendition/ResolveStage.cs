@@ -44,8 +44,7 @@ internal sealed class ResolveStage
             // The layer leaves the anti-aliased image ready to sample, as the lit one is.
             RecordHistoryCopy(list, targets, targets.Picture.Resolved);
         }
-        else if (!display.Off.HasFlag(RenderEffects.Reflections)
-            || (display.Off & (RenderEffects.AmbientOcclusion | RenderEffects.ScreenBounce)) == 0)
+        else if (TargetUse.Of(display.Off).HasFlag(TargetUses.History))
         {
             RecordHistoryCopy(list, targets, targets.Hdr);
         }

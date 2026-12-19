@@ -83,15 +83,16 @@ internal sealed unsafe class LightingStage : IDisposable
         var frame = frameSet;
         var looks = resources.Materials.Looks;
         var lighting = _lightingPasses.For(LightingCuts.Kept(off, looks));
-        lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter.Id, LoadOp.DontCare, default)],
+        lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter, LoadOp.DontCare, default)],
             [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
 
         if (looks.HasFlag(MaterialLooks.Subsurface) && !off.HasFlag(RenderEffects.Subsurface))
         {
+            var blurred = targets.ScatterBlurred ?? MakeScatterBlurred(targets);
             var across = BlurConstants.Across;
             var down = BlurConstants.Down;
-            _scatterAcrossPass.Record(list, [new ColorTarget(targets.ScatterBlurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, resources.GroupFor(_scatterAcrossPass.Pipeline, 2)],
+            _scatterAcrossPass.Record(list, [new ColorTarget(blurred.Id, LoadOp.DontCare, default)], [frame, _inputs.Across.Id, resources.GroupFor(_scatterAcrossPass.Pipeline, 2)],
                 new ReadOnlySpan<byte>(&across, (int)BlurConstants.Size));
             _scatterDownPass.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.Load, default)], [frame, _inputs.Down.Id, resources.GroupFor(_scatterDownPass.Pipeline, 2)],
                 new ReadOnlySpan<byte>(&down, (int)BlurConstants.Size));
@@ -123,9 +124,25 @@ internal sealed unsafe class LightingStage : IDisposable
             ("emissiveClearcoatTexture", targets.Emissive.Id),
             new GroupImage("historyTexture", targets.Picture.History.Id, _inputs.Linear),
         ]);
-        _inputs.Across.Make(_scatterAcrossPass.Pipeline, 1, [("scatterTexture", targets.Scatter.Id), ("depthTexture", targets.Depth.Id)]);
-        _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", targets.ScatterBlurred.Id), ("depthTexture", targets.Depth.Id)]);
+        _inputs.Across.Make(_scatterAcrossPass.Pipeline, 1, [("scatterTexture", targets.Scatter), ("depthTexture", targets.Depth.Id)]);
+        if (targets.ScatterBlurred is { } blurred)
+        {
+            WriteDownGroup(targets, blurred);
+        }
     }
+
+    // The targets were made while the GPU was idle and no frame has spread light in them yet, so no frame in flight
+    // reads the group replaced here.
+    private RenderTarget MakeScatterBlurred(GBuffer targets)
+    {
+        var blurred = new RenderTarget(_gpu, GBuffer.HdrFormat, targets.Extent, TextureUsage.RenderTarget);
+        targets.ScatterBlurred = blurred;
+        WriteDownGroup(targets, blurred);
+        return blurred;
+    }
+
+    private void WriteDownGroup(GBuffer targets, RenderTarget blurred) =>
+        _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", blurred.Id), ("depthTexture", targets.Depth.Id)]);
 
     // Every texture but the history, the shadow comparison, the probe atlases and the planar picture reads its nearest
     // texel; the environment and the reflection probes blend texels and mips. The names are KitEntries.LightingTextures.

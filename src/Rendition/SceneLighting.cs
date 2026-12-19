@@ -90,6 +90,24 @@ internal sealed class SceneLighting
     }
 
     /// <summary>
+    /// Grows the shadow atlas to what the tiles just placed need. That waits for the GPU, but the atlas only ever grows,
+    /// twice at most. Runs after the lights are written and before the frame is recorded, which binds its group.
+    /// </summary>
+    public void GrowAtlas()
+    {
+        int size = LocalLightShadows.AtlasSize;
+        if (size <= (int)ShadowPass.Atlas.Extent.Width)
+        {
+            return;
+        }
+
+        _stores.Gpu.Queue.WaitIdle();
+        ShadowPass.ResizeAtlas(size);
+        LocalLightShadows.Tiles.Forget();
+        _stores.Frames.WriteAtlas(ShadowPass.Atlas.Id);
+    }
+
+    /// <summary>
     /// Plans this frame's light probe work, before its uniforms are written: moves the cascades with
     /// the camera, tells the scheduler what changed, picks the batch of probes to update and where they
     /// are, and plans the probes' sun shadow map. Returns how many instances the work will draw.

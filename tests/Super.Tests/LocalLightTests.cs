@@ -230,7 +230,7 @@ public class LocalLightTests
 
         var (prepared, gpu, _) = Prepare(lights);
 
-        Assert.Equal(7, prepared.TileCount);
+        Assert.Equal(7, prepared.Tiles.Length);
         int point = (int)gpu[0].RadianceShadow.W;
         int spot = (int)gpu[1].RadianceShadow.W;
         Assert.Equal(Enumerable.Range(0, 7), Enumerable.Range(point, 6).Append(spot).Order());
@@ -247,7 +247,7 @@ public class LocalLightTests
 
         var (prepared, gpu, _) = Prepare(lights, shadows: false);
 
-        Assert.Equal(0, prepared.TileCount);
+        Assert.Equal(0, prepared.Tiles.Length);
         Assert.Equal(2, prepared.LightCount);
         Assert.Equal(-1f, gpu[0].RadianceShadow.W);
         Assert.Equal(-1f, gpu[1].RadianceShadow.W);
@@ -270,8 +270,8 @@ public class LocalLightTests
         {
             Assert.True(BitOperations.IsPow2(tile.Size), $"{tile.Size} isn't a power of two");
             Assert.InRange(tile.Size, LocalLights.MinTile, LocalLights.MaxTile);
-            Assert.InRange(tile.X, 0, LocalLights.AtlasSize - tile.Size);
-            Assert.InRange(tile.Y, 0, LocalLights.AtlasSize - tile.Size);
+            Assert.InRange(tile.X, 0, prepared.AtlasSize - tile.Size);
+            Assert.InRange(tile.Y, 0, prepared.AtlasSize - tile.Size);
         }
 
         for (int a = 0; a < tiles.Length; a++)

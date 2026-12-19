@@ -26,7 +26,6 @@ internal sealed class LocalLights
     /// </summary>
     public const int ClusterBytes = ClusterCount * sizeof(uint) * (1 + 2 + ClusterLights / 2);
 
-    public const int AtlasSize = ShadowTileAtlas.AtlasSize;
     public const int MinTile = ShadowTileAtlas.MinTile;
     public const int MaxTile = ShadowTileAtlas.MaxTile;
     public const int MaxTiles = ShadowTileAtlas.MaxTiles;
@@ -50,7 +49,8 @@ internal sealed class LocalLights
     /// <summary>How many lights reach the view, written to the front of the GPU list.</summary>
     public int LightCount { get; private set; }
 
-    public int TileCount => _atlas.Count;
+    /// <summary>How many texels across the atlas the tiles were placed in is, at most <see cref="ShadowTileAtlas.AtlasSize"/>.</summary>
+    public int AtlasSize => _atlas.Size;
 
     /// <summary>
     /// The nearest and furthest depth from the camera any kept light reaches, widened to the depths
