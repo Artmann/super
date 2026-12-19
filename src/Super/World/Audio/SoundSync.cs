@@ -55,10 +55,14 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
     private Dictionary<Entity, PlayingAmbience> _ambiences = [];
     private Dictionary<Entity, PlayingAmbience> _lastAmbiences = [];
 
+    // This frame's ambiences, and how much of each the camera hears, kept between frames so a frame makes no garbage.
+    private readonly List<(Entity Entity, Ambience Ambience)> _heardAmbiences = [];
+    private (int Priority, float Weight)[] _weights = new (int, float)[8];
+
     public void AfterDraw(View view)
     {
         SyncSounds(view.Blend, view.Clock.Now);
-        SyncAmbiences();
+        SyncAmbiences(view.Shot.Position, view.Blend);
     }
 
     private void SyncSounds(float blend, double now)
@@ -236,20 +240,37 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         };
     }
 
-    private void SyncAmbiences()
+    private void SyncAmbiences(Vector3 listener, float blend)
     {
+        _heardAmbiences.Clear();
+        foreach (var row in world.Query<Ambience>())
+        {
+            if (!WorldFrame.IsHidden(world, row.Entity))
+            {
+                _heardAmbiences.Add((row.Entity, row.First));
+            }
+        }
+
+        if (_weights.Length < _heardAmbiences.Count)
+        {
+            Array.Resize(ref _weights, Math.Max(_heardAmbiences.Count, _weights.Length * 2));
+        }
+
+        for (int i = 0; i < _heardAmbiences.Count; i++)
+        {
+            _weights[i] = Weigh(_heardAmbiences[i].Entity, listener, blend);
+        }
+
+        AmbienceZoneWeights.Mute(_weights.AsSpan(0, _heardAmbiences.Count));
+
         bool completed = false;
         try
         {
-            foreach (var row in world.Query<Ambience>())
+            for (int i = 0; i < _heardAmbiences.Count; i++)
             {
-                if (WorldFrame.IsHidden(world, row.Entity))
-                {
-                    continue;
-                }
-
-                _ambiences[row.Entity] = SyncAmbience(row.Entity, row.First);
-                _lastAmbiences.Remove(row.Entity);
+                var (entity, ambience) = _heardAmbiences[i];
+                _ambiences[entity] = SyncAmbience(entity, ambience, _weights[i].Weight);
+                _lastAmbiences.Remove(entity);
             }
 
             completed = true;
@@ -260,32 +281,59 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         }
     }
 
-    /// <summary>Starts the entity's ambience, restarts it when it changed, or sets its volume.</summary>
-    private PlayingAmbience SyncAmbience(Entity entity, Ambience ambience)
+    /// <summary>An ambience's priority and how much of it the camera hears, before the zones above quiet it.</summary>
+    private (int Priority, float Weight) Weigh(Entity entity, Vector3 listener, float blend)
+    {
+        if (!world.Has<AmbienceZone>(entity))
+        {
+            return (0, 1f);
+        }
+
+        AmbienceZone zone = world.Get<AmbienceZone>(entity);
+        Vector3 position = Vector3.Zero;
+        Quaternion rotation = Quaternion.Identity;
+        if (world.Has<Transform>(entity) && !Matrix4x4.Decompose(WorldFrame.WorldMatrix(world, entity, blend), out _, out rotation, out position))
+        {
+            // A zero scale leaves no turn to find, so the zone keeps the world's axes.
+            rotation = Quaternion.Identity;
+        }
+
+        return (zone.Priority, AmbienceZoneWeights.Weight(zone, position, rotation, listener));
+    }
+
+    /// <summary>
+    /// Starts the entity's ambience, restarts it when it changed, or sets its volume, which is its own volume times how
+    /// much of it the camera hears. One the camera doesn't hear at all is stopped, so it holds no voices.
+    /// </summary>
+    private PlayingAmbience SyncAmbience(Entity entity, Ambience ambience, float weight)
     {
         if (!(ambience.Volume >= 0) || !float.IsFinite(ambience.Volume))
         {
             throw new ArgumentOutOfRangeException(nameof(ambience), ambience.Volume, $"Entity {entity.Id}'s Ambience has Volume {ambience.Volume}; it must be a number of at least 0.");
         }
 
+        float volume = ambience.Volume * weight;
         if (!_lastAmbiences.TryGetValue(entity, out PlayingAmbience playing))
         {
-            return StartAmbience(ambience);
+            return StartAmbience(ambience.Value, volume);
         }
 
-        if (playing.Id == NoId || playing.Value != ambience.Value)
+        if (playing.Id == NoId || playing.Value != ambience.Value || volume == 0f)
         {
             // Written back first, so a throw below leaves the entity tracked with no ambience, not with a stopped one.
             audio.Ambiences.Stop(playing.Id);
             playing.Id = NoId;
             _lastAmbiences[entity] = playing;
-            return StartAmbience(ambience);
+            return StartAmbience(ambience.Value, volume);
         }
 
-        if (playing.Volume != ambience.Volume)
+        // Walking through a zone's fade changes its volume a little every frame. Each change restarts the mixer's 2 s
+        // fade, which smooths it, but only a step of a hundredth is worth sending; the full volume always is.
+        bool full = weight == 1f;
+        if (full ? playing.Volume != volume : MathF.Abs(playing.Volume - volume) >= ambience.Volume / 100f)
         {
-            audio.Ambiences.ChangeVolume(playing.Id, ambience.Volume);
-            playing.Volume = ambience.Volume;
+            audio.Ambiences.ChangeVolume(playing.Id, volume);
+            playing.Volume = volume;
         }
 
         return playing;
@@ -313,8 +361,10 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         (met, last) = (last, met);
     }
 
-    private PlayingAmbience StartAmbience(Ambience ambience)
+    /// <summary>Starts an ambience, unless it's silent: then it's only kept track of, and starts once it's heard.</summary>
+    private PlayingAmbience StartAmbience(AmbienceRef value, float volume)
     {
-        return new PlayingAmbience { Id = audio.Ambiences.Start(ambience.Value, ambience.Volume), Value = ambience.Value, Volume = ambience.Volume };
+        int id = volume > 0f ? audio.Ambiences.Start(value, volume) : NoId;
+        return new PlayingAmbience { Id = id, Value = value, Volume = volume };
     }
 }

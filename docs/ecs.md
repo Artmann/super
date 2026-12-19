@@ -229,6 +229,7 @@ var bell = world.Spawn(
 | `ScopedTo<T>` | Destroys the entity, and its children, when that game state ends. See [Entities that belong to a state](#entities-that-belong-to-a-state) |
 | `Sound` | Plays a looping sound from the entity for as long as it has this. See [Sounds from entities](#sounds-from-entities) |
 | `Ambience` | Plays an ambience for as long as the entity has this |
+| `AmbienceZone` | Plays the entity's `Ambience` only near a box or sphere round it. See [Ambience zones](audio.md#ambience-zones) |
 | `Camera` | The frame is seen from the newest entity with one, following its `Parent`. See [A camera entity](cameras.md#a-camera-entity) |
 | `DrawsTo` | Makes the entity's `Camera` draw into a picture, for a screen in the world or the interface, in place of the window. See [Picture cameras](cameras.md#picture-cameras) |
 | `OnRig` | The entity's `Camera` follows a camera helper such as `BoomCamera`. See [Camera helpers](cameras.md#camera-helpers) |

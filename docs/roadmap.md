@@ -64,7 +64,9 @@ This page lists what it can't do yet, so you can plan around it.
 - [Audio](audio.md) is stereo, with no surround.
 - There's no echo, reverb or walls that muffle sound.
 - [Ducking](audio.md#ducking) follows whether a channel is playing, not how loud it is.
-- Ambiences don't blend by where the camera stands.
+- [Ambience zones](audio.md#ambience-zones) are boxes and spheres, with no shapes drawn on the ground or sets of grid cells.
+- A zone's scattered sounds are panned like any ambience's, not placed inside the zone.
+- A zone can't choose a reverb or how walls muffle sound.
 
 ## Physics
 

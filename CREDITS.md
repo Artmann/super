@@ -154,3 +154,4 @@ The low-poly coral pack is not used, because its author and license are unknown.
   Pixel-boy and AAA, released under
   [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The file-by-file list is in
   [examples/Forest/CREDITS.md](examples/Forest/CREDITS.md).
+- `examples/Forest/content/sounds/ambient/river.ogg` was made for this project with ffmpeg, from brown noise.
