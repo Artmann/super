@@ -80,7 +80,7 @@ public sealed class Builder
 /// <summary>
 /// A builder hammering at a cabin in a rainy, misty forest at sunrise, with music. Space clicks, 1 to 4 cycle the channel
 /// volumes, P pauses the world's sounds, V switches the volumetric fog, and the camera circles the cabin so the
-/// hammering pans across the speakers.
+/// hammering pans across the speakers. A river runs past on one side, and its water is heard as the camera comes near.
 /// </summary>
 public sealed class ForestGame(
     World world,
@@ -95,6 +95,10 @@ public sealed class ForestGame(
 {
     private const int TreeCount = 45;
     private const float OrbitRadiansPerSecond = 0.2f;
+
+    /// <summary>The river runs along z at this x, beside the camera's circle, and is this wide.</summary>
+    public const float RiverX = -12f;
+    private const float RiverWidth = 4f;
 
     private static readonly float[] Levels = [1f, 0.5f, 0f];
     private static readonly (Key Key, Channel Channel)[] VolumeKeys =
@@ -158,6 +162,7 @@ public sealed class ForestGame(
         _accept = content.Sounds.Sound("sounds/accept.wav");
         var music = content.Sounds.Sound("music/clearing.ogg");
         var forest = content.Sounds.Ambience("sounds/forest.ambience.json");
+        var river = content.Sounds.Ambience("sounds/river.ambience.json");
 
         place.OnEnter(Place.Forest, () =>
         {
@@ -167,6 +172,7 @@ public sealed class ForestGame(
             world.Spawn(new Ambience(forest), new ScopedTo<Place>(Place.Forest));
 
             BuildForest();
+            AddRiver(river);
         });
         pause.OnEnter(Pause.Paused, () => time.Scale = 0f);
         pause.OnExit(Pause.Paused, () => time.Scale = 1f);
@@ -259,19 +265,44 @@ public sealed class ForestGame(
 
         _builder = Scoped(Transform.At(Builder.Position, 0.8f), new Vector3(0.9f, 0.45f, 0.15f));
         ChangeWork();
+        PlantTrees();
+    }
 
+    private void PlantTrees()
+    {
         var trees = random.Stream("trees");
         for (int i = 0; i < TreeCount; i++)
         {
             float angle = trees.Angle();
             float distance = trees.Between(20f, 36f);
             float height = trees.Between(2.5f, 5f);
+            float green = trees.Between(0.35f, 0.5f);
             var foot = new Vector3(MathF.Cos(angle) * distance, 0f, MathF.Sin(angle) * distance);
+            if (MathF.Abs(foot.X - RiverX) < RiverWidth)
+            {
+                // No trees in or right by the river.
+                continue;
+            }
+
             Scoped(Slab(foot + new Vector3(0f, height / 2f, 0f), new Vector3(0.5f, height, 0.5f)), new Vector3(0.35f, 0.22f, 0.12f));
 
             float crown = height * 0.6f;
-            Scoped(Transform.At(foot + new Vector3(0f, height + crown * 0.3f, 0f), crown), new Vector3(0.1f, trees.Between(0.35f, 0.5f), 0.12f));
+            Scoped(Transform.At(foot + new Vector3(0f, height + crown * 0.3f, 0f), crown), new Vector3(0.1f, green, 0.12f));
         }
+    }
+
+    /// <summary>
+    /// A strip of water along z, whose ambience is heard in full above it and fades out over 6 m either side. The zone
+    /// is tall, so the camera's height doesn't matter.
+    /// </summary>
+    private void AddRiver(AmbienceRef river)
+    {
+        Scoped(Slab(new Vector3(RiverX, 0.02f, 0f), new Vector3(RiverWidth, 0.05f, 80f)), new Vector3(0.12f, 0.25f, 0.35f));
+        world.Spawn(
+            new Ambience(river),
+            AmbienceZone.Box(new Vector3(RiverWidth, 30f, 80f), fade: 6f),
+            Transform.At(new Vector3(RiverX, 0f, 0f)),
+            new ScopedTo<Place>(Place.Forest));
     }
 
     private static Transform Slab(Vector3 position, Vector3 size) => new(position, Quaternion.Identity, size);

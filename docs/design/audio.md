@@ -220,6 +220,16 @@ That matters because draw hooks run every frame while the ring drains once a tic
 Two dictionaries swap roles each frame so nothing allocates once warm.
 The position is `WorldFrame.WorldMatrix`, the same transform, blend from `LastTick` and `Parent` chain the world draws models with.
 
+Ambiences go in two passes.
+The first gathers the visible `Ambience` entities and weighs each one: 1 without an `AmbienceZone`, and otherwise `AmbienceZoneWeights.Weight` from the camera the frame shows (`View.Shot`, the same one the listener comes from), with the zone's position and turn decomposed from `WorldFrame.WorldMatrix`.
+`AmbienceZoneWeights.Mute` then scales each weight by one minus the largest unscaled weight of a higher priority, so the result doesn't depend on order.
+The second pass syncs each ambience at its own volume times its weight.
+A weight of 0 stops the ambience and keeps the entity tracked with id −1, so a zone out of reach holds no voices and starts again, with fresh random start points, when it's heard.
+For the same reason an ambience whose `Volume` is 0 isn't started.
+Crossing a fade changes the volume a little every frame, so a change is sent only once it's a hundredth of the ambience's volume, or when the weight is back to 1.
+The mixer's 2 s fade, restarted by each change, smooths the steps.
+The gather list and the weights array are kept between frames, so a warm frame allocates nothing.
+
 A start that returned id −1 is tried again next frame.
 A loop the voice limit dropped is started again, stopped and then started under a fresh id, once the mixer has a slot free:
 

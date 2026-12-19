@@ -72,6 +72,24 @@ public sealed class ForestTests
         Assert.True(Assert.Single(run.Sounds, Hammering).Pan < -0.2f);
     }
 
+    [Fact]
+    public void The_river_is_heard_only_from_its_side_of_the_cabin()
+    {
+        static bool River(PlayingSound sound) => sound.Clip == "sounds/ambient/river.ogg";
+        using var run = Start();
+        run.Game.OrbitSpeed = 0;
+
+        // From +x the camera is about 16 m from the river at x = -12, well beyond its 6 m fade.
+        run.Game.Camera.Yaw = MathF.PI / 2f;
+        run.Ticks(3 * TicksPerSecond);
+        Assert.DoesNotContain(run.Sounds, River);
+
+        // From -x it's 1.6 m past the river's far bank, so it hears about three quarters of the water.
+        run.Game.Camera.Yaw = -MathF.PI / 2f;
+        run.Ticks(3 * TicksPerSecond);
+        Assert.Equal(Channel.Ambience, Assert.Single(run.Sounds, River).Channel);
+    }
+
     // A [Fact]: the builder's timing is fixed, and the seed only moves the trees and the scattered sounds.
     [Fact]
     public void ForestKeepsItsAmbienceAndMusicAndHammersOnlyWhileBuildingForAMinute()
