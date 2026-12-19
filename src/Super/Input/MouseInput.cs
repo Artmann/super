@@ -81,6 +81,9 @@ internal sealed class MouseFeed(InputTick tick)
     private float _scroll;
     private bool _hasPosition;
 
+    /// <summary>Where the cursor is now, as the window last sent it, which is ahead of the tick's <see cref="MouseInput.Position"/>.</summary>
+    public Vector2 Latest => _position;
+
     public ButtonSet Buttons { get; } = new(ButtonCount);
 
     /// <summary>When set, the mouse waits in <see cref="MouseEvents"/> for the interface to pass on what it doesn't take.</summary>
