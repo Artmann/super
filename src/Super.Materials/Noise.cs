@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Super.Materials;
 
 /// <summary>What a <see cref="Noise.Cells"/> image shows.</summary>
@@ -115,8 +117,9 @@ sealed class PerlinNode : Node
         context.Rows(y =>
         {
             var v = (y + 0.5f) / size;
+            var done = context.Wide && PerlinEight.Works ? Eights(octaves, scale, y, output.AsSpan(y * size, size)) : 0;
 
-            for (var x = 0; x < size; x++)
+            for (var x = done; x < size; x++)
             {
                 var u = (x + 0.5f) / size;
                 var s = a * u - b * v;
@@ -136,10 +139,60 @@ sealed class PerlinNode : Node
         });
     }
 
-    /// <summary>Each octave twice as fine as the last, at <c>_persistence</c> times its strength, and the sum of their squared strengths.</summary>
-    (Octave[] Octaves, float Total) MakeOctaves()
+    /// <summary>
+    /// Row <paramref name="y"/> eight pixels at a time, with the same arithmetic as the loop in <see cref="Evaluate"/>.
+    /// Returns how many pixels it filled in; the few left over at the end of the row are that loop's.
+    /// </summary>
+    int Eights(PerlinOctave[] octaves, float scale, int y, Span<float> row)
     {
-        var octaves = new Octave[_octaves];
+        var size = Vector256.Create((float)row.Length);
+        var half = Vector256.Create(0.5f);
+        var v = Vector256.Create((y + 0.5f) / row.Length);
+        var a = Vector256.Create((float)_direction.Run);
+        var b = Vector256.Create((float)_direction.Rise);
+        var steps = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
+        var x = 0;
+
+        for (; x <= row.Length - 8; x += 8)
+        {
+            var u = (Vector256.Create((float)x) + steps + half) / size;
+            var s = a * u - b * v;
+            var t = b * u + a * v;
+            var sum = Vector256<float>.Zero;
+
+            s -= Vector256.Floor(s);
+            t -= Vector256.Floor(t);
+
+            foreach (var octave in octaves)
+            {
+                var value = octave.GradientX is null ? Singly(octave, s, t) : PerlinEight.Sample(octave, s, t);
+
+                sum += Vector256.Create(octave.Amplitude) * value;
+            }
+
+            PerlinEight.Clamped(half + sum * Vector256.Create(scale)).CopyTo(row[x..]);
+        }
+
+        return x;
+    }
+
+    /// <summary>An octave too fine to have its gradients stored, one place at a time.</summary>
+    static Vector256<float> Singly(in PerlinOctave octave, Vector256<float> s, Vector256<float> t)
+    {
+        Span<float> values = stackalloc float[8];
+
+        for (var i = 0; i < 8; i++)
+        {
+            values[i] = Sample(octave, s.GetElement(i), t.GetElement(i));
+        }
+
+        return Vector256.Create<float>(values);
+    }
+
+    /// <summary>Each octave twice as fine as the last, at <c>_persistence</c> times its strength, and the sum of their squared strengths.</summary>
+    (PerlinOctave[] Octaves, float Total) MakeOctaves()
+    {
+        var octaves = new PerlinOctave[_octaves];
         var amplitude = 1f;
         var total = 0f;
 
@@ -149,8 +202,9 @@ sealed class PerlinNode : Node
             var cellsY = _across << o;
             var seed = Seed + (ulong)o * 0x9E3779B97F4A7C15UL;
             var small = cellsX <= TableLimit && cellsY <= TableLimit;
+            var (gradientX, gradientY) = small ? Gradients(cellsX, cellsY, seed) : (null, null);
 
-            octaves[o] = new Octave(cellsX, cellsY, seed, amplitude, small ? Gradients(cellsX, cellsY, seed) : null);
+            octaves[o] = new PerlinOctave(cellsX, cellsY, seed, amplitude, gradientX, gradientY);
             total += amplitude * amplitude;
             amplitude *= _persistence;
         }
@@ -158,19 +212,20 @@ sealed class PerlinNode : Node
         return (octaves, total);
     }
 
-    static (float, float)[] Gradients(int cellsX, int cellsY, ulong seed)
+    static (float[]?, float[]?) Gradients(int cellsX, int cellsY, ulong seed)
     {
-        var table = new (float, float)[cellsX * cellsY];
+        var across = new float[cellsX * cellsY];
+        var down = new float[cellsX * cellsY];
 
         for (var j = 0; j < cellsY; j++)
         {
             for (var i = 0; i < cellsX; i++)
             {
-                table[j * cellsX + i] = Gradient(seed, i, j);
+                (across[j * cellsX + i], down[j * cellsX + i]) = Gradient(seed, i, j);
             }
         }
 
-        return table;
+        return (across, down);
     }
 
     static (float, float) Gradient(ulong seed, int i, int j)
@@ -181,7 +236,7 @@ sealed class PerlinNode : Node
     }
 
     // u and v are from 0 up to 1, one period of the lattice.
-    static float Sample(Octave octave, float u, float v)
+    static float Sample(in PerlinOctave octave, float u, float v)
     {
         var px = u * octave.CellsX;
         var py = v * octave.CellsY;
@@ -209,20 +264,22 @@ sealed class PerlinNode : Node
         return top + sy * (bottom - top);
     }
 
-    static float Corner(Octave octave, int i, int j, float dx, float dy)
+    static float Corner(in PerlinOctave octave, int i, int j, float dx, float dy)
     {
-        var (gx, gy) = octave.Table is { } table ? table[j * octave.CellsX + i] : Gradient(octave.Seed, i, j);
+        var at = j * octave.CellsX + i;
+        var (gx, gy) = octave.GradientX is { } across ? (across[at], octave.GradientY![at]) : Gradient(octave.Seed, i, j);
 
         return gx * dx + gy * dy;
     }
 
     static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
-
-    readonly record struct Octave(int CellsX, int CellsY, ulong Seed, float Amplitude, (float, float)[]? Table);
 }
 
 sealed class CellsNode : Node
 {
+    // Above this many cells per side the points are worked out per pixel instead of stored.
+    const int TableLimit = 512;
+
     readonly int _scale;
     readonly CellOutput _output;
     readonly float _jitter;
@@ -239,6 +296,7 @@ sealed class CellsNode : Node
     internal override void Evaluate(EvaluationContext context, float[][] inputs, float[] output)
     {
         var size = context.Size;
+        var points = context.Wide && _scale <= TableLimit ? Points() : null;
 
         context.Rows(y =>
         {
@@ -247,7 +305,7 @@ sealed class CellsNode : Node
             for (var x = 0; x < size; x++)
             {
                 var px = (x + 0.5f) / size * _scale;
-                var (f1, f2, id) = Nearest(px, py);
+                var (f1, f2, id) = Nearest(px, py, points);
 
                 var value = _output switch
                 {
@@ -262,39 +320,63 @@ sealed class CellsNode : Node
         });
     }
 
-    /// <summary>
-    /// The distances to the nearest and second nearest cell points round the place, and the nearest cell's id, from
-    /// the cell it's in and the eight round it.
-    /// </summary>
-    (float F1, float F2, float Id) Nearest(float px, float py)
+    /// <summary>Every cell's point, worked out once instead of at each pixel near it.</summary>
+    CellPoint[] Points()
+    {
+        var points = new CellPoint[_scale * _scale];
+
+        for (var y = 0; y < _scale; y++)
+        {
+            for (var x = 0; x < _scale; x++)
+            {
+                points[y * _scale + x] = Point(x, y);
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>How far the point of cell (<paramref name="x"/>, <paramref name="y"/>) sits from the cell's middle, and the cell's id.</summary>
+    CellPoint Point(int x, int y)
     {
         var seedY = Seed + 0xD1B54A32D192ED03UL;
         var seedId = Seed + 0x8CB92BA72F3D8DD7UL;
+
+        return new CellPoint((Hash.Unit(Seed, x, y) - 0.5f) * _jitter, (Hash.Unit(seedY, x, y) - 0.5f) * _jitter, Hash.Unit(seedId, x, y));
+    }
+
+    /// <summary>
+    /// The distances to the nearest and second nearest cell points round the place, and the nearest cell's id, from
+    /// the cell it's in and the eight round it. <paramref name="points"/> is <see cref="Points"/>, or null to work
+    /// each point out here.
+    /// </summary>
+    (float F1, float F2, float Id) Nearest(float px, float py, CellPoint[]? points)
+    {
         var cx = (int)MathF.Floor(px);
         var cy = (int)MathF.Floor(py);
+        var middleX = Sampling.Wrap(cx, _scale);
+        var middleY = Sampling.Wrap(cy, _scale);
         var f1 = float.MaxValue;
         var f2 = float.MaxValue;
         var id = 0f;
 
         for (var dy = -1; dy <= 1; dy++)
         {
+            var wy = Beside(middleY, dy);
+
             for (var dx = -1; dx <= 1; dx++)
             {
-                var nx = cx + dx;
-                var ny = cy + dy;
-                var wx = ((nx % _scale) + _scale) % _scale;
-                var wy = ((ny % _scale) + _scale) % _scale;
-                var pointX = nx + 0.5f + (Hash.Unit(Seed, wx, wy) - 0.5f) * _jitter;
-                var pointY = ny + 0.5f + (Hash.Unit(seedY, wx, wy) - 0.5f) * _jitter;
-                var ddx = pointX - px;
-                var ddy = pointY - py;
+                var wx = Beside(middleX, dx);
+                var point = points is null ? Point(wx, wy) : points[wy * _scale + wx];
+                var ddx = cx + dx + 0.5f + point.X - px;
+                var ddy = cy + dy + 0.5f + point.Y - py;
                 var distance = MathF.Sqrt(ddx * ddx + ddy * ddy);
 
                 if (distance < f1)
                 {
                     f2 = f1;
                     f1 = distance;
-                    id = Hash.Unit(seedId, wx, wy);
+                    id = point.Id;
                 }
                 else if (distance < f2)
                 {
@@ -305,6 +387,21 @@ sealed class CellsNode : Node
 
         return (f1, f2, id);
     }
+
+    /// <summary>The cell one <paramref name="step"/> (-1, 0 or 1) from <paramref name="cell"/>, wrapping round the edges.</summary>
+    int Beside(int cell, int step)
+    {
+        var beside = cell + step;
+
+        if (beside < 0)
+        {
+            return beside + _scale;
+        }
+
+        return beside >= _scale ? beside - _scale : beside;
+    }
+
+    readonly record struct CellPoint(float X, float Y, float Id);
 }
 
 sealed class WhiteNode : Node

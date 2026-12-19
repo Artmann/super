@@ -22,7 +22,7 @@ dotnet publish MyGame -c Release -r browser-wasm -o publish/web
 
 The folder holds everything a web server needs and nothing else.
 `index.html`, `loader.js`, `gpu.js`, `audio.js`, `audio-worklet.js` and `style.css` are the page, and `_framework` holds the runtime, the game's code and the part of its cooked content the page starts with.
-The rest of the content is in `content/objects`, and the game fetches it as it needs it; see [Content that arrives as it's needed](#content-that-arrives-as-its-needed).
+The rest of the content is in a few pack files in `content/packs`, and the game fetches it as it needs it; see [Content that arrives as it's needed](#content-that-arrives-as-its-needed).
 Only the manifest and the objects it names are published, not the older objects a cook keeps for a game still running.
 
 A Release publish compiles the game ahead of time (AOT) to WebAssembly, which makes frames faster but takes a few minutes.
@@ -91,7 +91,9 @@ When it comes back, the game plays on from where it was rather than catching up 
 ## Content that arrives as it's needed
 
 The page starts with only part of the game's content: the manifest, every JSON file, every sound, and what the project lists as page content.
-Models, textures and the rest stay on the server as files in `content/objects`, each named by the SHA-256 of its bytes, and the game fetches each one the first time it loads something that uses it.
+Models, textures and the rest stay on the server in [pack files](content.md#shipping) in `content/packs`, and the game fetches each object out of its pack the first time it loads something that uses it.
+It asks the server for just that object's bytes, with a `Range` request, and they arrive compressed.
+A server that doesn't answer `Range` requests sends the whole pack instead, and the page keeps it for the objects it asks for next.
 So a game with a lot of content starts about as soon as a small one, and a player only downloads what they reach.
 
 Every object that arrives is kept in the browser's Cache Storage, so a reload, or the next visit, reads it from the disk instead of the network.
@@ -143,7 +145,7 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 ```
 
 `HttpSource` takes an address relative to the page in a browser, and an absolute one elsewhere.
-`FolderSource` reads a folder laid out as `objects/ab/abcd…`, and with `keeps: true` keeps what arrives from the others.
+`FolderSource` reads a folder laid out as `objects/ab/abcd…` or holding pack files, and with `keeps: true` keeps what arrives from the others.
 A class of your own can be a source by implementing `IContentSource`.
 
 A [bundle](content.md#bundles) the game cooks with `SuperBundle` items is published beside the page, in `bundles/<name>`, and `content.Mount("bundles/<name>")` fetches it from there.
@@ -168,7 +170,7 @@ An example is a folder in `examples` whose project imports `Super.targets`.
 Each one goes to `publish/examples/<Name>/`, and `publish/examples/index.html` shows a card for each, with a picture taken on the desktop and the line about it from the README.
 A card opens the game in the page, with buttons to the next and previous one.
 The command then serves the folder from port 8000, or the first free one after it, and opens the gallery until you press Ctrl+C.
-It sends each example's `content/objects` as immutable and everything else as `no-cache`, as [a host should](#putting-it-online).
+It sends each example's `content/packs` and `content/objects` as immutable and everything else as `no-cache`, as [a host should](#putting-it-online).
 
 To play them again later without publishing again, serve what's there:
 
@@ -226,9 +228,11 @@ The published folder is a static site.
 Copy it to any host that serves files, such as itch.io, GitHub Pages, Netlify or a bucket behind a CDN, since nothing runs on the server.
 
 A host should send `.wasm` files as `application/wasm`, which most do, and compress what it sends.
-The folder isn't compressed, so the host's gzip or Brotli is what makes the download small, often to about a third.
+The content in `content/packs` is already compressed, so it's small on any host.
+The rest of the folder isn't, so the host's gzip or Brotli is what makes the runtime and the game's code small, often to about a third.
 
-A file in `content/objects` is named by the hash of its bytes, so it never changes, and a host can send it with `Cache-Control: public, max-age=31536000, immutable`.
+A file in `content/packs` is named by the hash of its bytes, so it never changes, and a host can send it with `Cache-Control: public, max-age=31536000, immutable`.
+The same goes for `content/objects`, which a project with `SuperPackContent` off has instead.
 The rest of the page changes with each publish, so send it with `Cache-Control: no-cache`, which lets the browser keep it but check it first.
 
 To put a game on itch.io:
@@ -237,6 +241,10 @@ To put a game on itch.io:
 2. Make a new project, set Kind of project to HTML, and upload the zip.
 3. Tick "This file will be played in the browser".
 4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by 540. The page has its own full screen button. Leave "Mobile friendly" off, as phones can't play it yet, and "SharedArrayBuffer support" off, as the game doesn't use it.
+
+itch.io takes an HTML game of at most 1,000 files and 500 MB once unzipped, with no file over 200 MB.
+Pack files are what keep a game under the file limit: a published game has a handful of them, 64 MB each at most, where it would have one file for every object.
+If a game is still too big, baked masks and large textures are usually most of it: see [`maskSize`](rendering.md#wear-and-dirt) and the [texture settings](content.md#rules-and-sidecars).
 
 On a page like itch.io's, the game runs in a frame inside the site's page, and a frame gets no keys until the player clicks into it.
 So when the page is in a frame and doesn't have the focus, it shows "Click to play" over the game, which plays on behind it.

@@ -1,12 +1,16 @@
 namespace Super;
 
 /// <summary>
-/// The objects of a cooked folder by hash: read from the folder when it holds them, and otherwise brought from the
-/// game's sources by <see cref="Arrivals"/>.
+/// The objects of a cooked folder by hash: read from the folder when it holds them, in its pack files or as a file
+/// each, and otherwise brought from the game's sources by <see cref="Arrivals"/>.
 /// </summary>
 internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>? sources)
 {
     private readonly Lock _mounting = new();
+
+    /// <summary>The folder's pack files, or null for a folder of loose objects, as a build's is.</summary>
+    public FolderPacks? Packs { get; } = FolderPacks.In(folder);
+
     private volatile ObjectArrivals? _arrivals = sources is { Count: > 0 } ? new ObjectArrivals(sources) : null;
 
     /// <summary>Brings the objects the folder doesn't hold, or null when it has no sources.</summary>
@@ -39,6 +43,11 @@ internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>
     /// <summary>The object's bytes. <paramref name="what"/> names it in a problem.</summary>
     public byte[] Read(string hash, string what)
     {
+        if (Packs is not null && Packs.Holds(hash))
+        {
+            return Packs.Read(hash, what);
+        }
+
         string path = PathOf(hash);
         if (Arrivals is null || File.Exists(path))
         {
@@ -51,9 +60,15 @@ internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>
     /// <summary>
     /// Reads the object as the caller goes, with a buffer small enough to stay off the large object heap. A file stays
     /// open to deleting and replacing, so a cook running beside the game isn't stopped by a load in progress.
+    /// A packed object is read whole, since it's stored deflated.
     /// </summary>
     public Stream Open(string hash, string what)
     {
+        if (Packs is not null && Packs.Holds(hash))
+        {
+            return new MemoryStream(Packs.Read(hash, what), writable: false);
+        }
+
         string path = PathOf(hash);
         if (Arrivals is null || File.Exists(path))
         {
@@ -81,7 +96,7 @@ internal sealed class FolderObjects(string folder, IReadOnlyList<IContentSource>
         }
 
         return hashes
-            .Where(hash => !File.Exists(PathOf(hash)))
+            .Where(hash => !(Packs is not null && Packs.Holds(hash)) && !File.Exists(PathOf(hash)))
             .Select(Arrivals.Fetch)
             .ToList();
     }

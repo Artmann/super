@@ -385,10 +385,20 @@ super-cook publish bin/Release/net10.0/content page/content --served served --pa
 ```
 
 `--served dir` splits the publish for a browser, which fetches content as the game needs it.
-The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`.
+The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`, or in pack files with `--pack`.
 `--page` takes names split by semicolons, and `*` matches anything, so `hero/*` is every asset under `hero`.
 A `--page` name that matches no asset fails the publish.
 A browser publish runs it for you, with the project's `SuperPageContent` items as `--page`; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
+```
+super-cook publish bin/Release/net10.0/content publish/content --pack 64MB
+```
+
+`--pack size` writes the objects into pack files in `packs`, each of at most that size, rather than a file each, and `packs.index` beside the manifest.
+Each object is deflated on its own, unless that wouldn't make it smaller, and the command says what the packs came to.
+`--pack none` sets no limit, so everything goes in one pack.
+With `--served`, the page's objects are packed in the output folder and the others in the served folder, and the one index in the output folder covers both.
+`dotnet publish` packs at 64 MB unless the project sets `SuperPackSize` or turns `SuperPackContent` off; see [Shipping](content.md#shipping).
 
 ### In the build
 

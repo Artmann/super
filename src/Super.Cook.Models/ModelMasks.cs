@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Rendition;
+using Super.Cook.Materials;
 
 namespace Super.Cook.Models;
 
@@ -89,7 +90,8 @@ internal sealed class ModelMasks
 
         if (!Wants(rule, name, Error)
             || MaterialExtras.Layer(rule.Wear, "wear", Error) is not { } wear
-            || MaterialExtras.Layer(rule.Dirt, "dirt", Error) is not { } dirt)
+            || MaterialExtras.Layer(rule.Dirt, "dirt", Error) is not { } dirt
+            || SizeOf(rule, Error) is not { } size)
         {
             return null;
         }
@@ -97,15 +99,28 @@ internal sealed class ModelMasks
         _positions ??= _vertices.Select(vertex => vertex.Position).ToArray();
         _uvs ??= _vertices.Select(vertex => vertex.Uv2).ToArray();
         var (mesh, rest) = MaskMeshes(material);
-        if (MaskBaker.Problem(mesh, MaskBaker.DefaultSize) is { } problem)
+        if (MaskBaker.Problem(mesh, size) is { } problem)
         {
             Error(problem + ".");
             return null;
         }
 
         // The meshes aren't kept: each holds most of the model's indices, so they're made again when it bakes.
-        byte[]? rgba = Recall(mesh, rest, out string? key);
-        return new MaskBake(material, name, key, wear, dirt) { Rgba = rgba };
+        byte[]? rgba = Recall(mesh, rest, size, out string? key);
+        return new MaskBake(material, name, key, wear, dirt) { Size = size, Rgba = rgba };
+    }
+
+    /// <summary>The size a rule's masks bake at, or null when its <c>maskSize</c> is wrong, which went to <paramref name="error"/>.</summary>
+    private static int? SizeOf(MaterialRule rule, Action<string> error)
+    {
+        int size = rule.MaskSize ?? MaskBaker.DefaultSize;
+        if (MaterialGraphs.SizeProblem("maskSize", size) is { } problem)
+        {
+            error(problem);
+            return null;
+        }
+
+        return size;
     }
 
     /// <summary>Whether a rule asks for masks and can have them. What's wrong with it goes to <paramref name="error"/>.</summary>
@@ -140,7 +155,7 @@ internal sealed class ModelMasks
     /// A material's masks from the step cache, or null when it has none. <paramref name="key"/> is their key there, or null
     /// when there's no step cache.
     /// </summary>
-    private byte[]? Recall(MeshData mesh, MeshData rest, out string? key)
+    private byte[]? Recall(MeshData mesh, MeshData rest, int size, out string? key)
     {
         key = null;
         if (!_cook.Input.StepResults.HasCache)
@@ -151,8 +166,8 @@ internal sealed class ModelMasks
         using (_cook.Input.Time("recall masks"))
         {
             _shape ??= MaskKeys.Shape(_positions!, _uvs!);
-            key = MaskKeys.Key(_shape, mesh, rest);
-            return _cook.Input.StepResults.Recall(Step, key) is { Length: MaskBaker.DefaultSize * MaskBaker.DefaultSize * 4 } kept ? kept : null;
+            key = MaskKeys.Key(_shape, size, mesh, rest);
+            return _cook.Input.StepResults.Recall(Step, key) is { } kept && kept.Length == size * size * 4 ? kept : null;
         }
     }
 
@@ -170,7 +185,7 @@ internal sealed class ModelMasks
                 BakePermits.Wait();
                 try
                 {
-                    toBake[i].Rgba = MaskBaker.Bake(mesh, MaskBaker.DefaultSize, rest).Rgba;
+                    toBake[i].Rgba = MaskBaker.Bake(mesh, toBake[i].Size, rest).Rgba;
                 }
                 finally
                 {
@@ -204,7 +219,7 @@ internal sealed class ModelMasks
                 }
             }
 
-            int texture = _cook.Textures.AddPixels($"{bake.Name}#mask", MaskBaker.DefaultSize, MaskBaker.DefaultSize, TextureKind.Linear, bake.Rgba);
+            int texture = _cook.Textures.AddPixels($"{bake.Name}#mask", bake.Size, bake.Size, TextureKind.Linear, bake.Rgba);
             masks[bake.Material] = new ModelMaterialMasks(texture, bake.Wear, bake.Dirt);
         }
 
@@ -232,6 +247,8 @@ internal sealed class ModelMasks
     /// <summary>One material's masks: what they're laid with, and their pixels once recalled or baked.</summary>
     private sealed record MaskBake(int Material, string Name, string? Key, MaterialLayer Wear, MaterialLayer Dirt)
     {
+        public required int Size { get; init; }
+
         public byte[]? Rgba { get; set; }
 
         public bool Baked { get; set; }
@@ -243,12 +260,10 @@ internal static class MaskKeys
 {
     /// <summary>
     /// Names the code that bakes masks: the source of <see cref="MaskBaker"/> and what it uses
-    /// (<see cref="SourceVersions.MaskBake"/>), and the size it bakes at. The rest of this library isn't in it, so
+    /// (<see cref="SourceVersions.MaskBake"/>). The rest of this library isn't in it, so
     /// an edit elsewhere in the model cooker keeps the masks.
     /// </summary>
-    private static readonly string Version = string.Join(',',
-        SourceVersions.Of(SourceVersions.MaskBake),
-        MaskBaker.DefaultSize.ToString(CultureInfo.InvariantCulture));
+    private static readonly string Version = SourceVersions.Of(SourceVersions.MaskBake);
 
     /// <summary>The hash of the corners and second UVs every material's mask is baked from.</summary>
     public static string Shape(Vector3[] positions, Vector2[] uvs)
@@ -261,8 +276,8 @@ internal static class MaskKeys
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    /// <summary>The key for one material's masks: everything <see cref="MaskBaker.Bake"/> reads.</summary>
-    public static string Key(string shape, MeshData mesh, MeshData rest)
+    /// <summary>The key for one material's masks: everything <see cref="MaskBaker.Bake"/> reads, with the size it bakes at.</summary>
+    public static string Key(string shape, int size, MeshData mesh, MeshData rest)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (int[]? list in new[] { mesh.Indices, mesh.Parts, rest.Indices, rest.Parts })
@@ -271,6 +286,6 @@ internal static class MaskKeys
             hash.AppendData(MemoryMarshal.AsBytes((list ?? []).AsSpan()));
         }
 
-        return string.Join('|', Version, shape, Convert.ToHexString(hash.GetHashAndReset()));
+        return string.Join('|', Version, size.ToString(CultureInfo.InvariantCulture), shape, Convert.ToHexString(hash.GetHashAndReset()));
     }
 }

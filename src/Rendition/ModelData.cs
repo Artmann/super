@@ -209,10 +209,11 @@ public sealed class ModelData
     /// <summary>
     /// The bytes of a <c>.rmodel</c> file, as <see cref="Write"/> stores them, with every texture inside, or with the
     /// textures kept elsewhere when <paramref name="share"/> is given. It stores a texture and returns the name it's kept
-    /// under, which <see cref="ModelFile.Read(Stream, string, Func{string, TextureData}?)"/> hands back to find it. Models
-    /// that use the same texture then share one copy.
+    /// under, which <see cref="ModelFile.Read(Stream, string, Func{string, TextureData}?, Func{string, Stream}?)"/> hands back to find it. Models
+    /// that use the same texture then share one copy. <paramref name="shareGeometry"/> does the same for the packed
+    /// vertices and indices, so models that differ only in their materials share one mesh.
     /// </summary>
-    public byte[] ToBytes(Func<TextureData, string>? share = null)
+    public byte[] ToBytes(Func<TextureData, string>? share = null, Func<byte[], string>? shareGeometry = null)
     {
         foreach (var clip in Clips)
         {
@@ -237,7 +238,7 @@ public sealed class ModelData
         var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
         {
-            ModelFile.WriteTo(writer, this, share);
+            ModelFile.WriteTo(writer, this, share, shareGeometry);
         }
 
         return stream.ToArray();

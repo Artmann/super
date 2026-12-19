@@ -111,7 +111,7 @@ public sealed class SharedMaterialRuleTests : TempFolders
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
         var entry = store.Manifest.Assets["props/barrels/a.gltf"];
         var model = ModelFile.Read(new MemoryStream(store.Get(entry.Hash)), entry.Hash,
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
         return model.Materials[Assert.Single(model.Parts).Material];
     }
 
@@ -176,7 +176,7 @@ public sealed class SharedMaterialRuleTests : TempFolders
 
         Assert.True(second.Succeeded, string.Join("; ", second.Problems));
         var entry = store.Manifest.Assets["props/barrels/a.gltf"];
-        var model = ModelFile.Read(new MemoryStream(store.Get(entry.Hash)), entry.Hash, hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+        var model = ModelFile.Read(new MemoryStream(store.Get(entry.Hash)), entry.Hash, hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
         Assert.Equal(0.5f, model.Materials[0].Roughness);
     }
 }

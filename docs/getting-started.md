@@ -48,7 +48,7 @@ A few things differ from Windows:
 - MoltenVK can't trace rays, so light probes are drawn instead of traced, as with `--no-trace`.
   [`--bake`](command-line.md#baking-lighting) and `--debug-view trace` don't run, but a game can use bakes made on a GPU that can trace.
 - AMD's FSR is built for Windows only, so `--upscaler fsr` falls back to TAA.
-- The renderer holds 955 textures at once instead of 1024.
+- The renderer holds 955 textures at once instead of 4096.
 - A Retina screen has twice the pixels, so the [interface](interfaces.md#scale) is drawn twice as big to look the same.
   Screenshots and videos have exactly the pixels you ask for with `--size`.
 - A drag treats Cmd as Ctrl, since Ctrl with a click means a right-click on a Mac.

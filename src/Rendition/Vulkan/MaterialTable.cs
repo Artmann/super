@@ -36,7 +36,11 @@ internal enum MaterialLooks
 /// </summary>
 internal sealed unsafe class MaterialTable
 {
-    public const int MaxMaterials = 1024;
+    /// <summary>
+    /// How many materials there can be. A subsurface pixel keeps its material's number plus 2 in a half float, which
+    /// holds whole numbers exactly up to 2048, so this stays under 2046.
+    /// </summary>
+    public const int MaxMaterials = 2040;
 
     private readonly (GpuDevice Gpu, BufferId Buffer) _target;
     private readonly MaterialDefaults _defaults;

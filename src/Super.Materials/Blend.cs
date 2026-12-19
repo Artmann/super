@@ -119,6 +119,13 @@ sealed class BlendNode(int width, Node baseImage, Node top, Node? mask, BlendMod
         var topChannels = top.Channels;
         var hasMask = mask is not null;
 
+        if (context.Wide && BlendRows.Works(mode) && (topChannels == 1 || topChannels == Channels))
+        {
+            ByRows(context, inputs, output);
+
+            return;
+        }
+
         context.Rows(y =>
         {
             for (var x = 0; x < context.Size; x++)
@@ -134,6 +141,25 @@ sealed class BlendNode(int width, Node baseImage, Node top, Node? mask, BlendMod
                     output[pixel * Channels + c] = a + (Combine(mode, a, b) - a) * amount;
                 }
             }
+        });
+    }
+
+    /// <summary>The blend a row at a time, several values at once, for a top of one channel or as many as the base.</summary>
+    void ByRows(EvaluationContext context, float[][] inputs, float[] output)
+    {
+        var topChannels = top.Channels;
+        var hasMask = mask is not null;
+        var size = context.Size;
+        var row = size * Channels;
+
+        // A grey top or mask over a colour base is first repeated for each channel, so every row lines up value for value.
+        context.Rows(() => (Top: new float[row], Mask: new float[row]), (y, scratch) =>
+        {
+            var from = y * row;
+            var above = BlendRows.Spread(inputs[1].AsSpan(y * size * topChannels, size * topChannels), scratch.Top);
+            var masked = hasMask ? BlendRows.Spread(inputs[2].AsSpan(y * size, size), scratch.Mask) : default;
+
+            BlendRows.Blend(new Blending(mode, opacity), inputs[0].AsSpan(from, row), above, masked, output.AsSpan(from, row));
         });
     }
 

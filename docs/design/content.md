@@ -16,6 +16,7 @@ These are decided.
 | Content folder | The game reads only cooked content, through `IContentFiles`: `CookedFolder` over the `content` folder beside the program, which holds `content.manifest` and objects stored by hash. Names are the source path with its extension, compared ordinally, and `Content` checks each name's kind in the manifest when it's named. Textures carry their kind and normal-map flag in the cooked header. `MemoryContent` cooks a test's sources with the built-in cookers and the material cooker on first read. The manifest sits in a volatile field, replaced whole by `Refresh` | A typo or a wrong case fails where it's named, on every OS, instead of when it's drawn. Settings live in cook rules rather than code. Background texture loads always see one whole manifest. Tests run the same cookers a build does |
 | Loose files | `GeneratedTexture.Read` and `content.Sounds.Read` read a file through `LooseFiles`, outside `IContentFiles`, and `Decode` takes bytes. Pictures decode with StbImageSharp to RGBA, the cook's own decoder, and sounds go through `SoundClip.Read`, as cooked ones do. A `GeneratedTexture` checks its size against its pixels when it's made, not when it uploads. `Decode` refuses a picture over `MaxDecodedSide` from its header, before decoding, and `SoundClip.Read` refuses sample rates over 384 kHz and streams a clip that decodes past twice `MaxDecodedSeconds` instead of growing its buffer. Its bake identity hashes its width and pixels, whose length settles the height | Games that let players add content need files that weren't there at build time. A bad file fails where the game reads it, with its name, rather than in the loader. A few crafted bytes can claim gigabytes of pixels or samples, so sizes are bounded before anything that big is allocated. Square textures keep the identity they had, so no bake goes stale |
 | Content sources | `CookedFolder` reads objects through `FolderObjects`, from its folder when an object is there, and otherwise from its `IContentSource`s through `ObjectArrivals`, which tries them in order, refuses bytes whose SHA-256 isn't the hash, hands what arrived to every other source's `Arrived`, and keeps the bytes in memory. A hash is fetched once, on the thread pool, and a failed fetch stays failed until `Retry`. `IContentFiles` stays synchronous: a desktop read waits for the fetch, and a browser read throws `ObjectNotHereException` for the loader. `content.Ready` and `content.Fetch`, extension members in `ContentArrivals` so `Content` stays small, hand out tasks that `ContentWaits.Settle` finishes at the start of `GameLoop.Tick`. `AddContentSource` replaces the default sources rather than adding to them | Content addressed by hash can come from anywhere and still be checked, so a CDN or a cache can't hand over the wrong bytes. Every reader of content stays as it was. On the thread pool, a desktop read can't wait for a fetch that needs the thread it's waiting on. A game's code after an `await` runs between ticks, as its own code does, so a seeded run stays the same. A game that names a CDN shouldn't also hit the page's own server |
+| Pack files | A publish writes its objects into `packs/<first 32 hex of the pack's SHA-256>.pack`, at most `SuperPackSize` (64 MB) each, with `packs.index` beside the manifest giving each object's pack, offset, stored size and size. Each object is deflated on its own at the smallest setting, and stored as it is when deflate doesn't shrink it. `FolderObjects`, `FolderSource` and `HttpSource` each look in the index first, and `HttpSource` fetches an object with a `Range` request. A build's own folder stays a file per object. `SuperPackContent` turns it off | A host such as itch.io allows 1,000 files, and thousands of small files copy, zip and upload slowly. Compressing each object alone keeps reading one object cheap: one read and one inflate, with no archive to open or unpack, and a browser fetches only the bytes of what it needs. Deflate is in .NET and in every browser (`DecompressionStream`), so neither side ships a decompressor. Loose files in `bin` keep hard links and incremental cooks. Packs named by their bytes cache forever on a CDN |
 | Bundles | `content.Mount` (`ContentMounting`) reads a bundle's manifest from its source and refuses it unless its `target` is the game's and its `formats` is `ContentFormats.Current`, the readers' versions (`CookedFormats.Stamp` and `CookedTexture.Version`), which every cook writes into its manifest. It then adds the source to the `FolderObjects`, listed with the objects its manifest names, and fetches the bundle's Data and Sound objects. `ObjectArrivals` asks a listed source only for what it lists, and a page lists its own server with its manifest, so a bundle's object goes from the cache straight to the bundle's server. At the start of a tick it lands: `FolderManifests` adds the manifest to the folder's own and to the bundles mounted before, refusing the whole bundle when a name already holds a different entry, and `ContentReader.ReadMounted` reads every catalog again, all or nothing, taking the manifest away again on a mistake. The game's own manifest read again keeps every mounted one, and a name it already had wins. A relative folder is under `AppContext.BaseDirectory`. A bundle is cooked alone, so its manifest names only what it holds | A bundle built against another Super would fail deep in a reader, where the message can't say why. The same name for two objects would make which one a game gets depend on mount order. Catalogs extended in place keep every `Catalog<T>` a game already holds right, as a live reload does. Data and sounds are read the moment they're named, which a browser can't wait for. The working folder of a desktop game is wherever it was started from. Without listings each bundle object cost a 404 from the page's server first |
 | Material graphs | A material is a C# recipe of lazy nodes, run on the CPU at cook time into ordinary textures. Sine, cosine, power, exponent, log and atan2 come from `DMath`, never `Math`. Each node gets its seed from the graph's seed and its place in the graph, through a stream name written with the invariant culture. Each graph compiles alone, and the cooker's version comes from module ids | The renderer can't tell a graph from a texture set, and nothing runs at play time. The same graph, settings and seed give the same bytes on any thread count, and on any machine because `DMath` replaces the functions that can differ between CPUs. The GPU can't promise that, and the cache and tests rely on it. A node's pixels depend on the seed and its position, so adding a node later in the graph moves nothing before it |
 
@@ -139,6 +140,34 @@ A cache hit links too, after checking the cached object's hash.
 `HardLink` calls `CreateHardLinkW` on Windows and `link` elsewhere; when it fails, such as across volumes, the bytes are written instead.
 Linking is safe because neither side ever changes an object in place: the cache and the store both write a temp file and move it over the name, which leaves the other link holding the old bytes.
 
+### Pack files
+
+`ContentPublish.Copy` packs when `PublishOptions.PackSize` is set, which `super-cook publish --pack` does.
+`PackWriter` takes the objects in order of asset name, then the unnamed shared ones by hash, so the same content always packs to the same bytes and a folder's assets lie together.
+It deflates 32 objects at a time on every core and appends them in order; a new pack starts when the next object would take the open one over the limit.
+A pack is written to a temp file while its SHA-256 is taken, then moved to its name, so a publish that stops halfway leaves no pack that looks whole.
+A split publish (`--served`) writes the page's packs to the output folder and the others to the served folder, with one index in the output folder for both.
+
+`packs.index` is binary, little endian: the magic `SPAK`, a version, the pack names, then for each object its 32-byte hash, pack number, offset, stored size and size, in hash order.
+An object whose stored size equals its size wasn't deflated.
+`PackIndex.Parse` refuses a pack name with a slash or a leading dot, so an index can't point outside `packs`.
+
+`FolderPacks.In(folder)` reads the index when the folder has one.
+`Holds` is true only when the object's pack file is in that folder, so the page of a split publish reads its own packs and leaves the rest to its sources.
+`Read` opens the pack, reads the stored bytes and inflates them through `PackIndex.Unpack`, which refuses bytes that are short, don't inflate, or inflate to another size.
+`HttpSource` asks for `packs.index` on its first read and treats a 404, a 403 or an answer that doesn't start with the magic as a source of loose objects.
+Some hosts answer 403 for a file they lack, and some answer every unknown address with a page.
+In a browser, `PageFetch.Packed` calls `fetchPacked` in `loader.js`, which asks for the range and inflates with `DecompressionStream('deflate-raw')`.
+When a server answers the whole file (200) rather than the part (206), the page keeps that pack as a `Blob` and slices later objects out of it; the desktop refuses instead, as it would otherwise download a whole pack per object.
+Arrived bytes still go through `ObjectArrivals`, so they're checked against their hash whichever way they came.
+
+Not yet:
+
+- Streaming from a pack. A packed object is read and inflated whole, so `Open` hands back a stream over memory.
+- Keeping packs between publishes. Every publish deflates every object again, about 7 seconds for 826 MB on 16 cores.
+- A better compressor than deflate, such as Zstandard, which would be smaller and faster to read but needs a decoder in the page.
+- Ordering a pack by when the game loads things, so one range brings a whole level.
+
 ### Timings
 
 Each source reports where its time went in a `CookedFile`: the pipeline's own phases (hash source, restore from cache, read source, hash output, write cache, write store) and the cooker's, which it times with `CookInput.Time`.
@@ -177,7 +206,7 @@ These steps use it:
 - The model cooker keys a mask bake by the SHA-256 of the model's positions and second UVs and of the material's triangles, which part each is in, and the other triangles it traces against, with the hash of the mask baker's source and the mask size.
 - Neither of those two keys holds the `Super.Cook.Models` build, since `CodeId` changes with any edit to the model cooker and would bake every mask again for a change that couldn't alter one.
   Instead the `StepSourceVersions` target in `Super.Cook.Models.csproj` hashes the files that make each result and writes the hashes into the assembly, as `Rendition.csproj` does for the unwrapper, and `SourceVersions.Of` reads them.
-  The masks' files are `MaskBaker.cs`, `MaskDilation.cs` and `Bvh.cs`, which use nothing else in the library, and every input of `MaskBaker.Bake` is in the key.
+  The masks' files are `MaskBaker.cs`, `MaskDilation.cs` and the tracer's `Bvh*.cs` (`Bvh`, `BvhBuilder`, `BvhPackets` and `BvhRegion`), which use nothing else in the library, and every input of `MaskBaker.Bake` is in the key.
   The unwraps' file is `LightmapUvs.cs`, which holds the key and the kept bytes' layout.
   Code that a mask or an unwrap comes to depend on must be added to the target's list.
 - `TextureCompression` keys a compressed texture by the SHA-256 of every level's pixels, the size, the format and the encoder's version: the `Super.Cook` build, `Bc7Encoder.Version`, BCnEncoder.Net's version and the quality.
@@ -259,6 +288,31 @@ A texture a model makes for itself, such as a widened surface texture, a graph's
 The GPU still gets a copy of a shared texture per model, since `Renderer` frees textures with their model; sharing them there needs reference counts.
 `super-cook file` writes a model with its textures inside (`ModelCookers.StandAlone`), since a file on its own has no store to find them in, and `ModelFile.Read` without a texture resolver refuses a model that names them by hash.
 
+### Shared meshes
+
+A model doesn't hold its vertices and indices either.
+`ModelGeometry.Pack` writes them as one run of bytes, an `RGEO` object, which the models cooker adds with `CookOutput.AddObject` and the model names by hash, as it does a texture.
+Models that differ only in their materials, such as the recolours of one character, then store one mesh.
+In DungeonCrawler that took the models from 475 MB to 139 MB before any packing, since eighteen wardrobe recolours were two meshes.
+`ModelFile.Read` opens the object through its `shared` function, which `ItemReads.LoadModel` and `BakeIdentity` give as `IContentFiles.OpenObject`, and refuses a model that names its mesh by hash when it has none.
+`ModelCookers.StandAlone` puts the mesh back inside, with the textures.
+
+The bytes keep each attribute as a run of its own, positions, then UVs and so on, which deflates better than whole vertices one after another.
+A run a mesh doesn't use is left out: the joints and weights of a mesh with no skin, and the second UVs when every one is zero.
+A normal or a tangent is four bytes instead of twelve or sixteen: the direction folded onto an octahedron (`ModelGeometry.PackDirection`), x in 16 bits and y in 15, with the top bit for a tangent's side.
+That is within a hundredth of a degree, and reading gives a direction of length 1 back.
+Directions are packed only when every one in the mesh has length 1 to within a thousandth, which the cooker makes sure of, so a mesh with a zero or a longer one keeps them all as floats.
+Indices are two bytes each when the mesh has at most 65,536 vertices.
+Positions and UVs stay whole floats, since models are fitted to each other edge to edge and a tiled UV runs far past 1.
+A vertex of a mesh with no skin takes 28 bytes instead of 64 (36 with second UVs, which every cooked model has), and the same 64 in memory once read.
+With both, DungeonCrawler's meshes are 87 MB, and 33 MB deflated in a pack.
+
+Not yet:
+
+- The skeleton and clips are still inside each model, so characters that share a rig store it once each.
+- The GPU gets a copy of a shared mesh per model, as it does of a shared texture.
+- Positions and UVs aren't made smaller, such as 16 bits within the mesh's box.
+
 ### Models
 
 `Super.Cook.Models` reads FBX, glTF and OBJ with Assimp at cook time and writes `.rmodel` data (`ModelData` in Rendition).
@@ -313,6 +367,14 @@ It isn't a sandbox, since graphs are the project's own trusted code.
 Its kernel stops at 3 deviations.
 When that is longer than the image, the weights are folded onto the pixels they wrap to, summed in doubles, so a pass never takes more than `size` taps, however wide the blur.
 The folded weights are the same numbers in the same order on every run, and each tap is a multiply then an add, never fused, so the bytes stay the same on any thread count.
+
+### Several values at a time
+
+A few nodes work several values at once where they know how, when `EvaluationContext.Wide` is on, which it is by default.
+`Blend` (every mode but min and max) and `Levels` with a gamma of 1 work a row through `Vector<float>`, and `Perlin` works eight pixels at a time through `PerlinEight`, which needs AVX2.
+`Cells` looks its points up in a table made once, for scales up to 512, and steps to a neighbouring cell without a modulo.
+Each of these does the same operations in the same order as the one-value path, with no fused multiply-add, so both give the same bits.
+That is what lets a machine without the instructions, such as an ARM one, cook the same image, and a test runs each node both ways and compares the bytes.
 
 ### Graphs in the game's build
 

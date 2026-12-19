@@ -187,7 +187,7 @@ public sealed class StepCacheTests : IDisposable
     private static ModelData Model(MemoryStore store)
     {
         return ModelFile.Read(new MemoryStream(store.Get(store.Manifest.Assets["models/a.gltf"].Hash)), "models/a.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
     }
 
     private static byte[] Color(MemoryStore store)
@@ -414,6 +414,23 @@ public sealed class StepCacheTests : IDisposable
         var (result, _) = Cook(src, cache);
 
         Assert.Contains("bake masks", PhasesOf(result));
+    }
+
+    [Fact]
+    public void Masks_are_baked_again_at_the_new_size_when_maskSize_changes()
+    {
+        string src = Folder(WearAndDirt, Uvs2);
+        string cache = Temp();
+        Cook(src, cache);
+        Rule(src, WearAndDirt + """, "maskSize": 64""");
+
+        var (result, store) = Cook(src, cache);
+
+        Assert.Contains("bake masks", PhasesOf(result));
+        var model = ModelFile.Read(new MemoryStream(ModelCookers.StandAlone(store, store.Manifest.Assets["models/a.gltf"].Hash, "models/a.gltf")), "models/a.gltf");
+        var mask = model.MaskOf(Assert.Single(model.Parts).Material);
+        Assert.NotNull(mask);
+        Assert.Equal((64, 64), (model.Textures[mask.Texture].Width, model.Textures[mask.Texture].Height));
     }
 
     // Compressed textures.

@@ -9,6 +9,9 @@ internal static class ModelFileParts
     private const byte TextureInside = 0;
     private const byte TextureByHash = 1;
 
+    private const byte GeometryInside = 0;
+    private const byte GeometryByHash = 1;
+
     private const byte NoSkeleton = 0;
     private const byte PlainSkeleton = 1;
     private const byte SkeletonWithSockets = 2;
@@ -186,6 +189,46 @@ internal static class ModelFileParts
         }
 
         return masks;
+    }
+
+    /// <summary>Writes the packed vertices and indices inside the file, or, with <paramref name="share"/>, the name they are kept under.</summary>
+    public static void WriteGeometry(BinaryWriter writer, byte[] geometry, Func<byte[], string>? share)
+    {
+        if (share is null)
+        {
+            writer.Write(GeometryInside);
+            writer.Write(geometry);
+        }
+        else
+        {
+            writer.Write(GeometryByHash);
+            writer.Write(share(geometry));
+        }
+    }
+
+    /// <summary>Reads the vertices and indices, opening those kept elsewhere with <paramref name="shared"/>.</summary>
+    public static (Vertex[] Vertices, uint[] Indices) ReadGeometry(BinaryReader reader, string name, Func<string, Stream>? shared)
+    {
+        byte form = reader.ReadByte();
+        if (form == GeometryInside)
+        {
+            return ModelGeometry.Unpack(reader.BaseStream, name);
+        }
+
+        if (form != GeometryByHash)
+        {
+            throw new InvalidDataException($"{name} is damaged: its geometry has the unknown form {form}. Cook it again.");
+        }
+
+        string reference = reader.ReadString();
+        if (shared is null)
+        {
+            throw new InvalidDataException(
+                $"{name} keeps its geometry in the cooked content beside it, so read it through Content, or cook it with super-cook file.");
+        }
+
+        using var stream = shared(reference);
+        return ModelGeometry.Unpack(stream, $"{name}: geometry {reference}");
     }
 
     /// <summary>Writes each texture inside the file, or, with <paramref name="share"/>, the name it is kept under.</summary>

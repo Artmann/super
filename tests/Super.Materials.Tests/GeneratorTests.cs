@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Super.Materials.Tests;
 
 public class GeneratorTests
@@ -246,6 +248,34 @@ public class GeneratorTests
         Func<Image> build = which == "perlin" ? () => Noise.Perlin(4, octaves: 3) : () => Noise.Cells(6);
         Assert.Equal(GraphRunner.Evaluate(build, 64, maxThreads: 1), GraphRunner.Evaluate(build, 64, maxThreads: 8));
     }
+
+    public static TheoryData<string, Func<Image>> WorkedSeveralAtATime => new()
+    {
+        { "perlin", () => Noise.Perlin(3, octaves: 5, persistence: 0.7f) },
+        // Its last two octaves have more gradients than are stored, so they are worked out at each pixel.
+        { "fine perlin", () => Noise.Perlin(200, octaves: 3) },
+        { "directional", () => Noise.Directional(12, angle: 30f, stretch: 3f) },
+        { "cells", () => Noise.Cells(7, CellOutput.Edge, jitter: 0.8f) },
+        { "cell ids", () => Noise.Cells(1, CellOutput.Id) },
+        { "levels", () => Noise.Perlin(4).Levels(0.4f, 0.6f, 0.1f, 0.9f) },
+        { "overlay", () => Noise.Perlin(4).Blend(Noise.Cells(5), BlendMode.Overlay, Noise.Perlin(2), 0.7f) },
+        { "screen", () => Noise.Perlin(4).Blend(Noise.Cells(5), BlendMode.Screen) },
+        { "colour times grey", () => Rgb.Of(0.2f, 0.5f, 0.9f).Multiply(Noise.Cells(5)) },
+        { "masked colour", () => Rgb.Of(0.2f, 0.5f, 0.9f).Blend(Rgb.Of(0.7f, 0.1f, 0.4f), BlendMode.Subtract, Noise.Perlin(3), 0.6f) },
+    };
+
+    // 68 pixels a row leaves some over after the last full group, which the one-at-a-time loop finishes.
+#pragma warning disable xUnit1026 // The name parameter is only there to label the case.
+    [Theory]
+    [MemberData(nameof(WorkedSeveralAtATime))]
+    public void The_same_bits_come_out_several_values_at_a_time_and_one_at_a_time(string name, Func<Image> build)
+    {
+        var several = GraphRunner.Evaluate(build, 68);
+        var single = GraphRunner.Evaluate(build, 68, wide: false);
+
+        Assert.Equal(MemoryMarshal.AsBytes<float>(single).ToArray(), MemoryMarshal.AsBytes<float>(several).ToArray());
+    }
+#pragma warning restore xUnit1026
 
     [Fact]
     public void A_scale_of_zero_names_the_parameter()

@@ -1765,6 +1765,10 @@ With an `Image` set, `Turbidity`, the moon and the stars aren't used.
 A 2k picture is plenty.
 Changing to another picture waits for the GPU, so load and set skies up front; changing `Rotation` or `Exposure` is cheap.
 
+The cook compresses the picture to BC6H, which takes an eighth of the memory and disk that half floats do: about half a megabyte a sky instead of four.
+Smooth skies come out the same to the eye.
+If a picture with sharp, bright detail shows blocks, keep it as half floats with `"compressTextures": false` in its sidecar, `skies/meadow.hdr.cook.json`, or in a rule's `"sky"` settings.
+
 The lineup in the [Courtyard example](../examples/Courtyard#the-lineup) stands under Poly Haven's Meadow 2:
 
 ![The rusty metal in the lineup: on the left under the gradient sky, on the right under the Meadow 2 HDRI, where the metal shows the blue sky above and the green meadow below](media/hdri-sky-lineup.webp)
@@ -2347,7 +2351,7 @@ Besides `match`, a material rule can set:
 | `noDecals` | Keeps [decals](#decals) off it |
 | `toon`, `outline` | [Toon shading and outlines](#toon-shading-and-outlines) |
 | `graph`, `graphSize`, `detailGraph`, `detailGraphSize`, `metreUvs` | A [material graph](#a-material-graph-on-a-model) |
-| `bakeMasks`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
+| `bakeMasks`, `maskSize`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
 | `shader`, `shaderParameters`, `shaderTextures` | A [surface shader](#a-surface-shader-on-a-model) |
 
 `src/Super.Cook.Models/ImportSettings.cs` has the full list.
@@ -2517,7 +2521,10 @@ Some things to know:
 
 - The masks go in the material's second UV set, the one lighting uses.
   The cook makes one when the file has none that fits, so a model needs nothing extra.
-- Each material gets masks 1024 pixels across, so a material spread over many meshes gets fewer pixels for each.
+- Each material gets masks 512 pixels across, so a material spread over many meshes gets fewer pixels for each.
+  Set `"maskSize"` in the rule to change that: a power of two from 16 to 4096.
+  Each step up takes four times the space on disk and on the GPU, about 0.35 MB at 512 and 1.4 MB at 1024.
+  Raise it for a material that covers a whole scene, and lower it for small props.
 - The rest of the model within half a metre shades the dirt, so a deck darkens where crates stand on it.
 - A transparent material can't wear, so the cook warns and ignores `bakeMasks` on one.
 - A wrong rule stops the cook with a message such as `material graph_wood: dirt amount must be from 0 to 1, not 1.5.`
@@ -2767,7 +2774,7 @@ var strip = new Surface { Color = new Vector3(1f), Emissive = new Vector3(14f, 1
 The texture multiplies `Emissive`, and shows as it is when `Emissive` is left at zero.
 A [camera's picture](cameras.md#picture-cameras) goes here to make a screen that shows what the camera sees.
 
-Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 1024 materials.
+Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 2040 materials.
 Surfaces match by value, so a surface built again with the same values shares too.
 Changing a surface's array in place gives meshes loaded after that a new material, and leaves the ones already loaded as they were.
 A mesh with its own `GeneratedTexture` always gets its own material.
@@ -3387,6 +3394,7 @@ layout(set = 0, binding = 2) uniform sampler2D walls;          // read
 A float texture starts as zeros, only compute writes it, and `Write` throws.
 `shaderFrameTexel(slot, texel)` reads one texel exactly as it was written, where `shaderFrameTexture` blends neighbours.
 Use it for texels that hold packed values, such as light packed into RGBA8 for half the memory of RGBA16F.
+In the browser both read white.
 `edges: TextureEdges.Repeat` makes a texture repeat where a surface shader samples it.
 `Dispose` lets go of a texture's GPU memory.
 

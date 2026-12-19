@@ -49,7 +49,7 @@ Specular light and glow stay sharp.
 
 The G-buffer has no room for another channel, so a subsurface pixel puts its material index, plus 2, where clearcoat goes.
 Clearcoat stays within 0 and 1 and foliage is negative, so the three can't be mistaken for one another.
-Half floats hold whole numbers exactly up to 2048, beyond the 1024 materials.
+Half floats hold whole numbers exactly up to 2048, beyond the 2040 materials.
 The lighting pass and the blur bind the material table as set 2 to read the spread and transmission.
 `Scatter` carries the index plus 1 in its alpha, and 0 for every other pixel.
 
@@ -269,6 +269,8 @@ The groups are made again when a slot's buffers grow or the scene's images chang
   It works in blocks of 1,024 keys held in 16 KB of shared memory by 256 threads, inside WebGPU's limits: one dispatch sorts every block, and each bigger merge runs one global compare and swap per distance down to 1,024, then finishes in the blocks.
   A pool of 131,072 keys takes 36 dispatches instead of 153, which took the Forge's 100,000 raindrops from about 17 ms to about 1 ms.
   The pass sets `POOL_LOCAL_SIZE` before including `particle_pool.glsl` to get its 256 threads.
+  A workgroup past a pool's last key leaves before the first barrier on the desktop.
+  On the web it stays and sorts empty keys, since WGSL can't tell that the whole workgroup leaves together and refuses a barrier after such a way out.
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
   For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
   `particle.vert` draws the strip between the two ends facing the camera.
@@ -540,7 +542,9 @@ Mask bakes let a material show wear on its edges and dirt in its hollows and at 
 
 The cooker gathers every triangle of the material, across all its meshes, into one `MeshData`.
 It's laid out by the second UV set (`Vertex.Uv2`): the file's `TEXCOORD_1` when it's fit for a lightmap, or one the cooker [unwrapped](lightmaps.md#lightmap-uvs).
-The bake goes into one 1024-pixel RGBA texture, compressed as BC7.
+The bake goes into one RGBA texture, compressed as BC7.
+It is `maskSize` pixels across, 512 (`MaskBaker.DefaultSize`) unless the rule says, and the size is checked as a graph's is, with `MaterialGraphs.SizeProblem`.
+The size is in the step cache's key for the masks, so a rule that changes it bakes them again.
 The first UV set can't hold masks, because graph materials tile it in metres and many places share a texel.
 
 Before baking, `MaskBaker.Problem` rasterizes the UV set and stops the cook at the first texel two triangles cover, or a UV outside 0 to 1.
@@ -548,7 +552,11 @@ A set that passed the lightmap check passes this too, so it's a guard rather tha
 The check counts only texels well inside a triangle, so neighbours that share an edge don't count as overlapping.
 
 The bake then rasterizes again.
-For each covered texel it works out the point on the mesh and its face normal, and traces rays against a `Bvh`, a median-split bounding volume hierarchy over the triangles.
+For each covered texel it works out the point on the mesh and its face normal, and traces rays against a `Bvh`, a bounding volume hierarchy over the triangles.
+`BvhBuilder` splits each box where the two halves' surface areas times their triangle counts add up to least, trying 16 slices along each axis, so a ray passes by most of the mesh, and the same triangles always give the same tree.
+The sky rays go eight at a time through `BvhPackets`, which tests a box or a triangle against all eight with one `Vector256`, or in two halves on a machine without 256-bit vectors, with the same answers.
+A ray in a packet is only tested against the leaves whose box it enters, so its answer never depends on the rays it travels with.
+The 64 sky directions are worked out once (`MaskBaker.SkyRays`) and turned per texel.
 Each channel holds one thing:
 
 - Red is curvature. 16 rays run along the surface in every direction, once from 1 mm below it and once from 1 mm above. A ray from below that leaves through another face has found a convex edge, and one from above that meets another face has found a concave corner. Each hit counts more the closer it is, out to 2.5 cm, so a worn band is about 1 to 2 cm wide once the shader's threshold cuts its tail. How much the face turns counts from 20 degrees, fully at 45, so the shallow folds between a rough face's triangles, or a flat quad's diagonal, don't read as edges. The texel is 0.5 plus half of the strongest convex hit less the strongest concave one. Tracing tells a stave's edge from its flat face whatever the mesh's normals are, where comparing vertex normals would miss a flat-shaded or split edge.
