@@ -528,7 +528,7 @@ That map is a 1024² `ProbeSunShadow` centred on the probe's box, reaching twice
 
 `FrameReflectionCapture.Record` runs after the light probes' update, inside the frame's command buffer.
 It draws the shadow map, then the scene round the probe into the six faces of a 128² capture cube, as the light probes' capture does.
-It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in one multiview pass or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
+It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in a multiview pass for every two faces or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
 That shader lights each surface with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local light through `localShadowInAir`) over π.
 It adds `softLight` from `soft_light.glsl`, which the lighting pass uses too: the bake's probes, the live light probes, then the sky.
 A metal takes its colour times the soft light.

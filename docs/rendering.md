@@ -339,7 +339,7 @@ Not yet:
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
   Under `auto`, such a game stays on Vulkan once it has made one.
 - Switching backend without restarting the game.
-- Multiview on Direct3D 12, so cube captures draw every face in one pass as on Vulkan.
+- Multiview on Direct3D 12, so cube captures draw two faces a pass as on Vulkan.
 - FSR on Windows on ARM, as AMD's library is built for x64 alone.
 - A list of known bad drivers that `auto` sends straight to Direct3D 12.
 - Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines.

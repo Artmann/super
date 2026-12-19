@@ -529,7 +529,7 @@ their `Overrides`, and the depth-drawn one tests `Equal` without writing. Every 
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
 probe captures add 16 bytes for the probe. The layer builds its pipelines through
-`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws six faces at once, is
+`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws two faces at once, is
 made by the layer too: `RenderPipelineDescription.Views` says how many layers each draw renders
 to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
 in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
@@ -557,7 +557,7 @@ whenever the kind of draw changes, and glass forgets the pipeline, mesh and mate
 bound. The G-buffer begins its pass through the layer over its targets' own ids, in
 `GBufferTargets`, and the blades and the decals begin theirs over the same targets, keeping what
 they hold. The light and reflection probes' captures begin their passes through the layer too,
-in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
+in `CubeCapture`: one pass for every two faces of a cube with multiview or one a face without, each setting its
 pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
 with nothing set. The light probes' faces and depth are layer textures, a view a cube or a
 face. The reflection capture's cube and its depth are layer textures too, drawn through views from `CubeViews.Of`, so the layer moves them to drawing, round the sky fill and through the mips.
@@ -1012,7 +1012,7 @@ The release packs with `SuperRequireWebShaders`, so a package without them fails
 shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and
-`probe_capture.vert` draws all six faces at once with multiview, where the web captures with
+`probe_capture.vert` draws two faces at once with multiview, where the web captures with
 `probe_capture_face.vert`. Every other shader converts. `WebShaderUnoptimized` lists the
 ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
 makes it, which naga rejects.

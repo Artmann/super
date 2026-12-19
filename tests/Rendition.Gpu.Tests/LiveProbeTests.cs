@@ -441,6 +441,24 @@ public sealed class LiveProbeTests(GpuFixture shared)
     }
 
     [Fact]
+    public void Rasterized_probes_capture_many_batches_without_losing_the_gpu()
+    {
+        // Issue #341: drawing all six faces of a cube in one multiview pass lost the device on an NVIDIA GeForce RTX 4060
+        // Ti once each probe drew about 50 batches. Archer without ray tracing lost it every run.
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        Assert.True(gpu.Context.Abilities.Multiview, "This test needs a GPU with multiview.");
+        var scene = ProbeScenes.MottledPebbles(gpu, ProbeScenes.RedWall(gpu, lightIsSpot: false), 64);
+
+        for (int frame = 0; frame < 120; frame++)
+        {
+            Render(gpu, scene, Vector3.Zero);
+        }
+
+        Assert.True(gpu.Renderer.FrameParts.SceneLighting.LightProbes.UpdatesLastFrame > 0);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_frame_stops_taking_probes_at_its_triangle_budget()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);

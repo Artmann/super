@@ -7,8 +7,8 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// Draws the scene round a few light probes a frame, each into the six faces of its own slot of
-/// <see cref="ProbeVolume.Faces"/>: with multiview a pass a group of slots, each probe drawing its six faces at once
-/// into its column, or without, every face of the batch in one pass over <see cref="ProbeFaces.Atlas"/>, through the
+/// <see cref="ProbeVolume.Faces"/>: with multiview a pass a group of slots, each probe drawing its faces
+/// <see cref="CubeViews.MultiviewFaces"/> at once into each of its columns, or without, every face of the batch in one pass over <see cref="ProbeFaces.Atlas"/>, through the
 /// GPU layer. Each surface is lit as
 /// probe_light.glsl says, with the sun, the point and spot lights, the bounce the probes already
 /// hold and its own glow, and the alpha keeps its distance from the probe: negative where the probe
@@ -66,7 +66,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>
     /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
     /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU has multiview, they draw
-    /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants. The fragment shader's
+    /// <see cref="CubeViews.MultiviewFaces"/> faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants. The fragment shader's
     /// specialization constants are <paramref name="overrides"/>, or its own defaults without them.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
@@ -79,7 +79,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             Targets = [new ColorTargetState(fragment.Format)],
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
-            Views = gpu.Abilities.Multiview ? 6 : 1,
+            Views = gpu.Abilities.Multiview ? CubeViews.MultiviewFaces : 1,
             Overrides = overrides,
         }, cull);
     }
@@ -111,8 +111,8 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     public const long MaxTrianglesPerFrame = 8_000_000;
 
     /// <summary>
-    /// The most instanced draws one frame makes round its probes, where a draw into all six faces at once counts once and one
-    /// into a single face, without multiview, counts for that face. Each draw costs the CPU, and the GPU a pass's
+    /// The most instanced draws one frame makes round its probes, where a draw into several faces at once with multiview
+    /// counts once and one into a single face, without multiview, counts for that face. Each draw costs the CPU, and the GPU a pass's
     /// worth of state: Archer's 32 probes, drawn a face at a time in the browser, made 120,000 draws a frame.
     /// </summary>
     public const int MaxDrawsPerFrame = 6_000;
@@ -137,7 +137,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, ReadOnlySpan<Vector3> positions, ReadOnlySpan<float> spacings, float error,
         long maxTriangles = MaxTrianglesPerFrame, int maxDraws = MaxDrawsPerFrame)
     {
-        int drawsPerBatch = _gpu.Abilities.Multiview ? 1 : 6;
+        int drawsPerBatch = _gpu.Abilities.Multiview ? 6 / CubeViews.MultiviewFaces : 6;
         _kept.Clear();
         _starts.Clear();
         _positions.Clear();
@@ -190,7 +190,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         var faces = volume.Faces!;
         var start = new CubeShot(default, new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark), frameSet, _lights.Id);
         var shared = faces.Atlas is { } atlas ? (atlas.ColorView, atlas.DepthView)
-            : _triangles <= MaxStripTriangles && faces.Strip is { } strip ? (strip.Views.Colors[0], strip.Views.Depths[0])
+            : _triangles <= MaxStripTriangles && faces.Strip is { } strip ? (strip.ColorView, strip.DepthView)
             : ((ViewId Color, ViewId Depth)?)null;
         if (shared is { } views)
         {
@@ -233,7 +233,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             }
             else
             {
-                _faces.RecordColumn(target, shot, scene, kept, p);
+                _faces.RecordColumns(target, shot, scene, kept, p);
             }
         }
 

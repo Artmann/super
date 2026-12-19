@@ -38,11 +38,13 @@ layout(CONSTANTS) uniform Fold {
     int firstSlot;
     float maxDistance;
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by
-    int strip;                  // 1 where faces is ProbeFaces.Strip: a layer per face, a FACE_SIZE column per slot
+    int strip;                  // 1 where faces is ProbeFaces.Strip: VIEWS layers, face f of a slot in its column f / VIEWS, FACE_SIZE across
 } fold;
 
 // Must match ProbeVolume.cs and probe_capture.frag's clear.
 const int FACE_SIZE = 16;
+// Faces drawn at once with multiview. Must match CubeViews.MultiviewFaces in CubeCapture.cs.
+const int VIEWS = 2;
 const float SKY_MARK = 1e4;
 const int SAMPLES = 6 * FACE_SIZE * FACE_SIZE;
 
@@ -85,7 +87,7 @@ void main() {
         int face = s / (FACE_SIZE * FACE_SIZE);
         int texel = s % (FACE_SIZE * FACE_SIZE);
         ivec3 at = fold.strip != 0
-            ? ivec3(slot * FACE_SIZE + texel % FACE_SIZE, texel / FACE_SIZE, face)
+            ? ivec3((slot * (6 / VIEWS) + face / VIEWS) * FACE_SIZE + texel % FACE_SIZE, texel / FACE_SIZE, face % VIEWS)
             : ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face);
         vec4 seen = texelFetch(faces, at, 0);
         if (seen.a >= SKY_MARK * 0.5) {
