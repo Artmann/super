@@ -580,9 +580,9 @@ async function packPart(address, offset, stored) {
 }
 
 const contentFetch = {
-  fetchObject: async address => {
+  fetchObject: async (address, forbiddenIsMissing) => {
     const response = await fetch(address);
-    if (response.status === 404) {
+    if (response.status === 404 || (forbiddenIsMissing && response.status === 403)) {
       return null;
     }
 

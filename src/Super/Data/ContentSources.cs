@@ -170,25 +170,27 @@ public sealed class HttpSource : IContentSource
         return await asked.WaitAsync(cancellation).ConfigureAwait(false);
     }
 
+    // A server that keeps its objects as files has no index, and not every one says so with a 404: one that hides what
+    // it lacks answers 403, and one that shows a page for every unknown address answers with that page.
     private async Task<PackIndex?> FetchPacks()
     {
         string address = Address + PackIndex.FileName;
-        byte[]? bytes = await Get(address, CancellationToken.None).ConfigureAwait(false);
-        return bytes is null ? null : PackIndex.Parse(bytes, address);
+        byte[]? bytes = await Get(address, CancellationToken.None, forbiddenIsMissing: true).ConfigureAwait(false);
+        return bytes is null || !PackIndex.Starts(bytes) ? null : PackIndex.Parse(bytes, address);
     }
 
     /// <summary>Fetches <c>content.manifest</c> from the address.</summary>
     public ValueTask<byte[]?> Manifest(CancellationToken cancellation) => Get(Address + ContentManifest.FileName, cancellation);
 
-    private static async ValueTask<byte[]?> Get(string address, CancellationToken cancellation)
+    private static async ValueTask<byte[]?> Get(string address, CancellationToken cancellation, bool forbiddenIsMissing = false)
     {
         if (OperatingSystem.IsBrowser())
         {
-            return await PageFetch.Bytes(address, cancellation).ConfigureAwait(false);
+            return await PageFetch.Bytes(address, forbiddenIsMissing, cancellation).ConfigureAwait(false);
         }
 
         using var response = await Client.Value.GetAsync(address, cancellation).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound || (forbiddenIsMissing && response.StatusCode == HttpStatusCode.Forbidden))
         {
             return null;
         }

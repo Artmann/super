@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
@@ -41,6 +42,13 @@ internal sealed class PackIndex
     /// <summary>Where a pack lives under the content folder.</summary>
     public static string PackPath(string name) => $"packs/{name}";
 
+    /// <summary>
+    /// Whether the bytes start as an index does. A server with no index may answer with something else than a 404, such
+    /// as the page it shows for every address it doesn't know.
+    /// </summary>
+    public static bool Starts(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= sizeof(uint) && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == Magic;
+
     /// <summary>Reads an index. <paramref name="where"/> names the file in the error when it can't be read.</summary>
     /// <exception cref="ContentException">The bytes aren't an index this version reads.</exception>
     public static PackIndex Parse(byte[] bytes, string where)
@@ -53,7 +61,14 @@ internal sealed class PackIndex
                 throw Fail(where);
             }
 
-            var packs = new string[reader.ReadInt32()];
+            // A count the bytes can't hold is damage, and mustn't be made room for.
+            int count = reader.ReadInt32();
+            if ((uint)count > (uint)bytes.Length)
+            {
+                throw Fail(where);
+            }
+
+            var packs = new string[count];
             for (int i = 0; i < packs.Length; i++)
             {
                 packs[i] = reader.ReadString();
@@ -75,6 +90,11 @@ internal sealed class PackIndex
     private static Dictionary<string, PackedObject> ReadObjects(BinaryReader reader, int packs, string where)
     {
         int count = reader.ReadInt32();
+        if ((uint)count > (uint)(reader.BaseStream.Length / HashBytes))
+        {
+            throw Fail(where);
+        }
+
         var objects = new Dictionary<string, PackedObject>(count, StringComparer.Ordinal);
         for (int i = 0; i < count; i++)
         {

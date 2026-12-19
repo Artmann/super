@@ -505,6 +505,7 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 A source serves each object by its hash, at `objects/ab/abcd…`, as the cooked folder lays them out, and `super-cook publish --served` writes that layout; see [Publishing a cooked folder](command-line.md#publishing-a-cooked-folder).
 A source can hold pack files instead, as a packed publish writes them: a `FolderSource` reads objects out of the packs in its folder, and an `HttpSource` asks for `packs.index` once and then fetches just an object's bytes out of its pack with a `Range` request.
 On the desktop the server has to answer `Range` requests, which nearly every file host does.
+A server with no `packs.index` is read as loose objects, whether it answers the ask with a 404, a 403 or a page of its own.
 Each object's bytes are checked against their SHA-256 before anything reads them, and bytes that don't match are refused and the next source is tried.
 An object arrives once, and what arrives is handed to the other sources, so a `FolderSource` with `keeps: true` or a `BrowserCacheSource` keeps it for next time.
 
