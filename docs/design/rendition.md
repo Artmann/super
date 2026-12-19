@@ -88,7 +88,7 @@ the timer's marks go on it in order, and the sky's redraws (its tables, cube fac
 
 ```
 ShadowPass    scene geometry   -> depth from the key light (1024, 2048 or 4096 square, up to 4 cascades)
-              scene geometry   -> point and spot light shadows, tiles of one 4096 x 4096 atlas
+              scene geometry   -> point and spot light shadows, tiles of one atlas, up to 4096 x 4096
 cluster.comp  compute          -> the point and spot lights reaching each of 16 x 9 x 24 clusters, and the
                                   reflection probes whose box touches it
 volumetric_inject.comp compute -> with volumetric fog, each froxel's extinction and in-scattered light from the height fog,
@@ -602,7 +602,7 @@ The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
 `SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
 The traced scene doesn't read the flag, so traced probes, lightmap bakes and the baked shadow mask still count the material as a blocker.
 
-Shadows share one 4096 x 4096 depth atlas in tiles of 64 to 512 pixels. Each shadowed
+Shadows share one depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of
 two, and the lights biggest on screen choose first. A light keeps last frame's size,
 under its key, until it wants under 0.4 or over 1.2 times it, so a light near the line
@@ -611,6 +611,8 @@ fit at 64 gets no shadow. A point light takes six tiles, one per cube face, and 
 one. The tiles are laid out biggest first along a Z-order curve, which packs powers of
 two with no gaps, and tiles of one size go in the order of their lights' keys, so a light
 keeps its place from frame to frame.
+The atlas starts 1024 texels across and grows to 2048 and 4096 when the tiles need it (`SceneLighting.GrowAtlas`), which waits for the GPU once each.
+Tiles get their sizes as if it were 4096 already, so a smaller atlas never costs sharpness.
 An unstable sort on size alone would shuffle lights of one size between frames, which redraws their kept shadows.
 Each tile's projection is widened by three texels so the soft filter
 doesn't read across its edge, and its depth is reversed with the light's range at 0. The

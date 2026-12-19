@@ -59,7 +59,8 @@ It also stops light bleeding across a silhouette to whatever is behind, so there
 The taps reach three standard deviations of the widest colour, at most 96 pixels.
 They shift a little every frame, so anti-aliasing turns the gaps between them into smooth grain.
 
-When no material has subsurface, both blur passes are skipped.
+When no material has subsurface, both blur passes are skipped, and the blurred copy is only made by the first frame that lights such a material (`GBuffer.ScatterBlurred`).
+`Scatter` has no image of its own: it is the first mip of `SceneColor`, which holds nothing until glass copies the lit picture over it.
 With `RenderEffects.Subsurface` off, `writeSurface()` marks no surface and the blur is skipped, so the surface is lit as plain matte.
 
 ## Decals
@@ -220,6 +221,7 @@ A count range has no op yet and throws when compiled.
 `FrameView.Extras` carries a `SimulatedParticleDraw` per drawn simulated emitter: its key, program, transform, age and seed.
 
 `ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
+The pools' buffers take about 50 MB, so `SimulatedParticles` makes them on the first frame that draws a simulated emitter.
 `PoolRanges` hands out the runs first-fit and merges them back when freed.
 A pool's slots are the emitter's count, and birth number n goes to slot n mod the count, only when that slot is free, so a full pool drops new births.
 A pool not drawn in a frame, or drawn past its end, is freed when the frame ends.
