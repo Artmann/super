@@ -21,6 +21,9 @@ internal readonly record struct ProbeInvalidation(int Layer, Int3 Origin, Int3 C
 /// </summary>
 internal sealed class ProbeVolumePasses : IDisposable
 {
+    /// <summary>The fold's workgroups for each probe: one for the irradiance tile and three for the depth tile. Must match FOLD_GROUPS in Shaders/probe_fold.comp.</summary>
+    private const int FoldGroups = 4;
+
     /// <summary>Must match the Fold block in Shaders/probe_fold.comp.</summary>
     private struct FoldConstants
     {
@@ -134,7 +137,7 @@ internal sealed class ProbeVolumePasses : IDisposable
             FirstSlot = slots.First, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity, Strip = strip ? 1 : 0,
         };
         var group = strip ? _foldStrip : _groups.Fold;
-        Dispatch(list, (_passes!.Value.Fold, group), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), slots.Count);
+        Dispatch(list, (_passes!.Value.Fold, group), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), slots.Count * FoldGroups);
     }
 
     /// <summary>Makes uncaptured the cells of a slab of one layer, <paramref name="total"/> cells in the layer's box.</summary>
