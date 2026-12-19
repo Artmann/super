@@ -287,6 +287,31 @@ A texture a model makes for itself, such as a widened surface texture, a graph's
 The GPU still gets a copy of a shared texture per model, since `Renderer` frees textures with their model; sharing them there needs reference counts.
 `super-cook file` writes a model with its textures inside (`ModelCookers.StandAlone`), since a file on its own has no store to find them in, and `ModelFile.Read` without a texture resolver refuses a model that names them by hash.
 
+### Shared meshes
+
+A model doesn't hold its vertices and indices either.
+`ModelGeometry.Pack` writes them as one run of bytes, an `RGEO` object, which the models cooker adds with `CookOutput.AddObject` and the model names by hash, as it does a texture.
+Models that differ only in their materials, such as the recolours of one character, then store one mesh.
+In DungeonCrawler that took the models from 475 MB to 139 MB before any packing, since eighteen wardrobe recolours were two meshes.
+`ModelFile.Read` opens the object through its `shared` function, which `ItemReads.LoadModel` and `BakeIdentity` give as `IContentFiles.OpenObject`, and refuses a model that names its mesh by hash when it has none.
+`ModelCookers.StandAlone` puts the mesh back inside, with the textures.
+
+The bytes keep each attribute as a run of its own, positions, then UVs and so on, which deflates better than whole vertices one after another.
+A run a mesh doesn't use is left out: the joints and weights of a mesh with no skin, and the second UVs when every one is zero.
+A normal or a tangent is four bytes instead of twelve or sixteen: the direction folded onto an octahedron (`ModelGeometry.PackDirection`), x in 16 bits and y in 15, with the top bit for a tangent's side.
+That is within a hundredth of a degree, and reading gives a direction of length 1 back.
+Directions are packed only when every one in the mesh has length 1 to within a thousandth, which the cooker makes sure of, so a mesh with a zero or a longer one keeps them all as floats.
+Indices are two bytes each when the mesh has at most 65,536 vertices.
+Positions and UVs stay whole floats, since models are fitted to each other edge to edge and a tiled UV runs far past 1.
+A vertex of a mesh with no skin takes 28 bytes instead of 64 (36 with second UVs, which every cooked model has), and the same 64 in memory once read.
+With both, DungeonCrawler's meshes are 87 MB, and 33 MB deflated in a pack.
+
+Not yet:
+
+- The skeleton and clips are still inside each model, so characters that share a rig store it once each.
+- The GPU gets a copy of a shared mesh per model, as it does of a shared texture.
+- Positions and UVs aren't made smaller, such as 16 bits within the mesh's box.
+
 ### Models
 
 `Super.Cook.Models` reads FBX, glTF and OBJ with Assimp at cook time and writes `.rmodel` data (`ModelData` in Rendition).

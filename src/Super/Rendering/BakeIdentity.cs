@@ -107,7 +107,7 @@ internal static class BakeIdentity
 
     /// <summary>
     /// What a cooked model names rather than holds: the contents of each surface shader (the hash of its compiled desktop bytes) and the
-    /// hash of each texture those shaders read. The model's own file hash already covers the textures it points to by hash.
+    /// hash of each texture those shaders read. The model's own file hash already covers the textures and the mesh it points to by hash.
     /// </summary>
     private static void AddCookedReferences(StableHasher hasher, string name, IContentFiles files, Func<string, string> shaderHash)
     {
@@ -115,7 +115,7 @@ internal static class BakeIdentity
         using (var stream = files.Open(name))
         {
             // Only the names matter here, so a texture kept by hash isn't decoded.
-            data = ModelFile.Read(stream, name, _ => TextureData.FromPixels(1, 1, TextureKind.Color, new byte[4]));
+            data = ModelFile.Read(stream, name, _ => TextureData.FromPixels(1, 1, TextureKind.Color, new byte[4]), files.OpenObject);
         }
 
         var shaders = data.MaterialShaders.OfType<ModelMaterialShader>().ToArray();

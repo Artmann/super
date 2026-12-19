@@ -104,7 +104,7 @@ internal static class ItemReads
         {
             using var texture = files.OpenObject(hash);
             return TextureData.Read(texture, $"{name}: texture {hash}");
-        });
+        }, files.OpenObject);
     }
 
     /// <summary>
