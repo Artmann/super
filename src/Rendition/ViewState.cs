@@ -33,6 +33,12 @@ internal sealed class ViewState
     public bool Upscaling { get; set; }
 
     /// <summary>
+    /// Whether TAA draws the view's picture at the window's size from a smaller scene: only the window's, with
+    /// anti-aliasing on, <see cref="Upscaler.Taa"/> in use and a render scale below 1.
+    /// </summary>
+    public bool TaaUpscaling { get; set; }
+
+    /// <summary>
     /// Whether tonemapping and bloom are bound to the anti-aliased image or, with anti-aliasing left out, straight to
     /// the lit one.
     /// </summary>

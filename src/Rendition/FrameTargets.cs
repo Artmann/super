@@ -44,11 +44,6 @@ internal sealed class FrameTargets
     public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, GpuSurface surface) =>
         (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
 
-    // Whether FSR draws this frame. Without Vulkan there is no FSR, and TAA draws.
-    private bool Upscales(RenderSettings settings, RenderEffects viewOff) =>
-        Fsr is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f
-        && !viewOff.HasFlag(RenderEffects.AntiAliasing);
-
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
     /// upscaler or a resolution changed since the last frame.
@@ -56,16 +51,7 @@ internal sealed class FrameTargets
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
-        if (Fsr is null && settings.UpscalerUsed == Upscaler.Fsr)
-        {
-            // Without Vulkan there is no FSR, so TAA draws, and the upscaler in use says so.
-            settings.UpscalerUsed = Upscaler.Taa;
-        }
-
-        // FSR draws the picture at the window's size, so starting or stopping it changes the targets.
-        bool upscaling = Upscales(settings, viewOff);
-        bool upscalingChanged = upscaling != Main.Upscaling;
-        Main.Upscaling = upscaling;
+        bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
         if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
         {
@@ -88,6 +74,26 @@ internal sealed class FrameTargets
             _lights.ShadowPass.Resize(settings.ShadowResolution);
             WriteDescriptors();
         }
+    }
+
+    // Settles which upscaler draws this frame and returns whether that changed. FSR, and TAA below a render scale of 1,
+    // draw the picture at the window's size, so starting or stopping either changes the targets.
+    private bool KeepUpscaler(RenderSettings settings, RenderEffects viewOff)
+    {
+        if (Fsr is null && settings.UpscalerUsed == Upscaler.Fsr)
+        {
+            // Without Vulkan there is no FSR, so TAA draws, and the upscaler in use says so.
+            settings.UpscalerUsed = Upscaler.Taa;
+        }
+
+        // Without anti-aliasing neither runs, and the scene is stretched to the window.
+        bool antiAliasing = !viewOff.HasFlag(RenderEffects.AntiAliasing);
+        bool upscaling = antiAliasing && Fsr is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f;
+        bool taaUpscaling = antiAliasing && settings.UpscalerUsed == Upscaler.Taa && settings.RenderScale < 1f;
+        bool changed = upscaling != Main.Upscaling || taaUpscaling != Main.TaaUpscaling;
+        Main.Upscaling = upscaling;
+        Main.TaaUpscaling = taaUpscaling;
+        return changed;
     }
 
     /// <summary>
@@ -146,7 +152,10 @@ internal sealed class FrameTargets
         Main.GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
-        var targets = new GBuffer(_stores.Gpu, scene, Main.Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
+        // FSR keeps its own history, so the one here holds the lit scene, while TAA's holds its own picture.
+        var display = Main.Upscaling || Main.TaaUpscaling ? Surface.Extent : scene;
+        var targets = new GBuffer(
+            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene);
         if (Main.Upscaling)
         {
             try
@@ -155,7 +164,8 @@ internal sealed class FrameTargets
             }
             catch (InvalidOperationException e)
             {
-                // TAA draws instead, at the scene's size, until the upscaler is asked for again.
+                // TAA draws instead, at the scene's size this frame and upscaling from the next, until the upscaler is
+                // asked for again.
                 Console.Error.WriteLine($"{e.Message} Anti-aliasing uses TAA instead.");
                 settings.UpscalerUsed = Upscaler.Taa;
                 Main.Upscaling = false;

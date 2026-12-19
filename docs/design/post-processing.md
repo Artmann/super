@@ -1,6 +1,6 @@
 # Post-processing design
 
-This page explains how Rendition turns the lit scene into the final picture: ambient occlusion, bloom, tonemapping and grading, screen effects, anti-aliasing, depth of field, and upscaling with FSR.
+This page explains how Rendition turns the lit scene into the final picture: ambient occlusion, bloom, tonemapping and grading, screen effects, anti-aliasing, depth of field, and upscaling with TAA or FSR.
 It's for people working on the renderer.
 
 ## Post-processing
@@ -481,6 +481,25 @@ History is found from depth and the camera, unless the motion vector disagrees.
 When they differ by more than 0.01 px plus 1/512 of the camera's motion (the target's 16-bit precision), the surface moved on its own, and history is read where its motion vector points.
 Otherwise the camera path runs alone, so still scenes don't depend on the motion vectors at all.
 
+### TAA upscaling
+
+Below a render scale of 1, `Upscaler.Taa` blends at the window's size, as Unreal's TAAU does (`ViewState.TaaUpscaling`).
+`FrameTargets.Rebuild` then makes `PictureTargets.Display` the window's size, as FSR does, and makes `History` that size too, so the history keeps the detail the jittered frames add.
+Screen-space reflections and the screen bounce read the history by its UV, so its size doesn't matter to them.
+`taa.frag` runs once per window pixel.
+It finds where that pixel's middle falls in the jittered scene, `inUv * scene + jitter * scene / 2`, and reads the scene texel there with `texelFetch`, along with its 3x3 neighbours for the colour range and its depth and motion.
+That sample counts for more the closer the texel's middle is to the window pixel's, by the same Gaussian TAA uses at a scale of 1, measured in window pixels.
+The share a new frame gets is scaled down by how much of a window pixel a scene texel covers (the Gaussian's integral over the texel, `sideShare`), so a pixel only fills in as the jitter brings texels near it.
+When there's no history, or reprojection fails, the pixel takes a Catmull-Rom sample of the scene instead, so it never shows the nearest texel's blocks.
+At a scale of 1 the texel is the pixel and the shader gives what it did before.
+
+The jitter cycle is the longer of TAA's 16 and FSR's ceil(8 / scale²), so at 0.67 it runs 18 frames and every window pixel gets a texel near it.
+Textures are sampled with a mip bias of log2(scene / window) - 0.75, so the scene's texels carry the window's detail (`Upscale.MipBias`).
+FSR uses -1 instead of -0.75, as AMD recommends.
+
+`Upscaler.Stretch` keeps TAA at the scene's size, and the finish pass stretches it to the window with a sharp resample, as every render scale below 1 did before.
+With anti-aliasing off neither runs: the post passes read the HDR target and the finish pass stretches it.
+
 ### Depth of field
 
 Depth of field (`Passes/DepthOfFieldPass.cs`) blurs what's out of focus, the way a camera lens does.
@@ -646,7 +665,10 @@ The interface is drawn after the finish pass, so it stays sharp.
 
 ## Upscaling
 
-`Upscaler.Fsr` hands anti-aliasing and upscaling to AMD FSR 3.1 (`Passes/FsrPass.cs`, `Vulkan/Fsr.cs`).
+Below a render scale of 1 the default, `Upscaler.Taa`, upscales too; see [TAA upscaling](#taa-upscaling).
+`Upscaler.Fsr` hands the job to AMD FSR 3.1 instead.
+
+FSR takes over both anti-aliasing and upscaling (`Passes/FsrPass.cs`, `Vulkan/Fsr.cs`).
 FSR draws the scene at a lower resolution and rebuilds a sharp picture at the window's size.
 
 FSR comes as AMD's prebuilt FidelityFX SDK 1.1.4 library, `amd_fidelityfx_vk.dll`, kept in `third_party/fidelityfx` with its licence and copied next to every game.
@@ -670,7 +692,7 @@ The first frame after has `Reset` set, as does any frame after the history was l
 
 Each frame the camera is shifted by `Upscale.Jitter`, the Halton (2, 3) point FSR's own query would give, in scene pixels with y down.
 It comes from a cycle of ceil(8 / scale²) frames (`Upscale.JitterPhaseCount`): 8 at a render scale of 1 and 18 at 0.67.
-TAA keeps its 16.
+TAA uses the longer of this and its own 16.
 FSR gets the same shift, with the same sign: a shift of +x moves the picture right and +y moves it down, as FSR's samples do.
 Flipping the sign blurs the picture.
 

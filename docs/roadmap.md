@@ -26,6 +26,7 @@ This page lists what it can't do yet, so you can plan around it.
 - [Upscaling](rendering.md#upscaling) is AMD FSR or the engine's TAA.
   There's no NVIDIA DLSS or Intel XeSS, and no frame generation.
   FSR works only on Windows and only at a render scale of 1 or less.
+- There's no dynamic resolution: the [render scale](rendering.md#graphics-settings) stays where the game sets it, even when frames run long.
 - [Particles](views.md#particles) cast no shadow. They can [bounce](views.md#bouncing) off a level floor, but not off the scene, and they can't react to what they hit.
 - [Simulated particles](views.md#simulated-particles) step hundreds of thousands of particles on the GPU, with curl noise, attractors, vortices and particles started where others hit or die, collide with the scene's depth and draw as ribbons or models; the models show a frame late and only on Vulkan.
 - A model sidecar's [surface shader](rendering.md#a-surface-shader-on-a-model) texture is only checked to exist when the cook runs, so a source that doesn't cook to a texture fails when the model loads.

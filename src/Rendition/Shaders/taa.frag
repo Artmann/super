@@ -5,7 +5,9 @@
 
 layout(location = 0) in vec2 inUv;
 
+// The lit scene, at the scene's size, which a render scale below 1 makes smaller than the picture drawn here.
 layout(set = 1, binding = 0) uniform sampler2D currentTexture;
+// Last frame's picture, the size of the one drawn here.
 layout(set = 1, binding = 1) uniform sampler2D historyTexture;
 layout(set = 1, binding = 2) uniform sampler2D depthTexture;
 layout(set = 1, binding = 3) uniform sampler2D motionTexture; // see Passes/Motion.cs
@@ -48,31 +50,60 @@ vec3 sampleHistory(vec2 uv) {
     return catmullRom(historyTexture, uv);
 }
 
+// The error function for x of 0 or more, to 1.5e-7 (Abramowitz and Stegun 7.1.26).
+float erfOf(float x) {
+    float t = 1.0 / (1.0 + 0.3275911 * x);
+    float poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+    return 1.0 - poly * exp(-x * x);
+}
+
+// The Gaussian's average along one side of a square reaching some pixels each way from its middle, as a share of its
+// average along one pixel's side.
+float sideShare(float reach) {
+    float scale = 1.0 / (SAMPLE_SPREAD * sqrt(2.0));
+    return (erfOf(reach * scale) / reach) / (erfOf(0.5 * scale) / 0.5);
+}
+
 // Temporal anti-aliasing: the camera shifts by less than a pixel each frame, so blending
 // with where this surface was on screen last frame averages many samples per pixel.
+// Below a render scale of 1 the picture is drawn at the window's size from a smaller scene: each frame's samples
+// land on different window pixels, and together they fill in the detail one frame alone is too coarse to hold.
 void main() {
-    vec3 current = texture(currentTexture, inUv).rgb;
+    ivec2 sceneSize = textureSize(currentTexture, 0);
+    vec2 scene = vec2(sceneSize);
+    // How many of this picture's pixels one scene pixel covers each way: 1 unless TAA upscales.
+    vec2 pictureScale = vec2(textureSize(historyTexture, 0)) / scene;
+
+    // Each scene pixel shows what lies the shift away from its middle, so a point shows where it is plus the shift.
+    // This frame's sample nearest the pixel's middle is the scene pixel that point falls in.
+    vec2 position = inUv * scene + frame.finish.zw * 0.5 * scene;
+    ivec2 texel = clamp(ivec2(floor(position)), ivec2(0), sceneSize - 1);
+    vec3 current = texelFetch(currentTexture, texel, 0).rgb;
+
+    // Where there's no history, a picture larger than the scene shows the scene rebuilt by Catmull-Rom, which keeps
+    // it sharper than a plain stretch. At the scene's own size the nearest sample is this pixel's own.
+    bool upscaling = any(greaterThan(pictureScale, vec2(1.0)));
+    vec3 alone = upscaling ? max(catmullRom(currentTexture, position / scene), vec3(0.0)) : current;
     if (frame.historyValid == 0) {
-        outColor = vec4(current, 1.0);
+        outColor = vec4(alone, 1.0);
         return;
     }
 
     // Takes in the nearest surface around the pixel, so the edges of objects follow them.
-    vec2 texel = 1.0 / vec2(textureSize(currentTexture, 0));
     vec3 mean = vec3(0.0);
     vec3 meanSquared = vec3(0.0);
     float nearest = 0.0;
-    vec2 nearestUv = inUv;
+    ivec2 nearestTexel = texel;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
-            vec2 uv = inUv + vec2(x, y) * texel;
-            vec3 color = squeeze(texture(currentTexture, uv).rgb);
+            ivec2 at = clamp(texel + ivec2(x, y), ivec2(0), sceneSize - 1);
+            vec3 color = squeeze(texelFetch(currentTexture, at, 0).rgb);
             mean += color;
             meanSquared += color * color;
-            float depth = texture(depthTexture, uv).r;
+            float depth = texelFetch(depthTexture, at, 0).r;
             if (depth > nearest) { // Reversed-Z: larger is nearer.
                 nearest = depth;
-                nearestUv = uv;
+                nearestTexel = at;
             }
         }
     }
@@ -91,8 +122,8 @@ void main() {
     // pixel, the camera's reprojection above stands, so a still scene gives what it always has. The sky wrote no
     // motion, and is left to the camera.
     if (nearest > 0.0) {
-        vec2 motion = texture(motionTexture, nearestUv).xy;
-        vec2 ndc = nearestUv * 2.0 - 1.0;
+        vec2 motion = texelFetch(motionTexture, nearestTexel, 0).xy;
+        vec2 ndc = (vec2(nearestTexel) + 0.5) / scene * 2.0 - 1.0;
         vec4 surface = frame.previousViewProjection * (frame.inverseViewProjection * vec4(ndc, nearest, 1.0));
         vec2 cameraMotion = (surface.xy / surface.w - (ndc - frame.finish.zw)) * 0.5 * frame.screen.xy;
         if (surface.w > 0.0 && length(motion - cameraMotion) > MOTION_TOLERANCE + MOTION_PRECISION * length(cameraMotion)) {
@@ -103,7 +134,7 @@ void main() {
 
     // Written so a motion that isn't a number falls back too.
     if (behind || !(all(greaterThanEqual(historyUv, vec2(0.0))) && all(lessThanEqual(historyUv, vec2(1.0))))) {
-        outColor = vec4(current, 1.0);
+        outColor = vec4(alone, 1.0);
         return;
     }
 
@@ -112,9 +143,13 @@ void main() {
     vec3 spread = sqrt(max(meanSquared - mean * mean, vec3(0.0))) * HISTORY_TOLERANCE;
     vec3 history = clamp(squeeze(sampleHistory(historyUv)), mean - spread, mean + spread);
 
-    // This frame's sample sits the jitter away from the pixel's middle, in pixels.
-    vec2 offset = frame.finish.zw * 0.5 * frame.screen.xy;
-    float near = exp(-dot(offset, offset) / (2.0 * SAMPLE_SPREAD * SAMPLE_SPREAD)) / SAMPLE_MEAN;
+    // How far this frame's sample sits from the pixel's middle, in this picture's pixels. Upscaling, the samples
+    // are further apart than the pixels, so one lands near a given pixel less often: the Gaussian's average over
+    // the wider square they fall in keeps the blend's weight on the current frame the same on average.
+    vec2 offset = (vec2(texel) + 0.5 - position) * pictureScale;
+    vec2 reach = 0.5 * pictureScale;
+    float sampleMean = upscaling ? SAMPLE_MEAN * sideShare(reach.x) * sideShare(reach.y) : SAMPLE_MEAN;
+    float near = exp(-dot(offset, offset) / (2.0 * SAMPLE_SPREAD * SAMPLE_SPREAD)) / sampleMean;
     float weight = clamp((1.0 - HISTORY_WEIGHT) * near, 0.0, 1.0);
     outColor = vec4(unsqueeze(mix(history, squeeze(current), weight)), 1.0);
 }

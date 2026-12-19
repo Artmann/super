@@ -207,8 +207,8 @@ public sealed class RenderSettings
     } = OcclusionResolution.Half;
 
     /// <summary>
-    /// What anti-aliases the scene: the engine's own TAA, or AMD's FSR 3.1, which also rebuilds a scene drawn
-    /// below a <see cref="RenderScale"/> of 1 at the window's size instead of stretching it. FSR needs Vulkan and its
+    /// What anti-aliases the scene and, below a <see cref="RenderScale"/> of 1, rebuilds it at the window's size: the
+    /// engine's own TAA, AMD's FSR 3.1, or TAA at the scene's size stretched to the window. FSR needs Vulkan and its
     /// library, amd_fidelityfx_vk.dll, next to the game; without them, or above a render scale of 1, TAA is used, and a missing
     /// library is said once on the error stream. A change takes effect on the next frame and starts the history again.
     /// </summary>
