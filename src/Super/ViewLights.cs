@@ -12,7 +12,7 @@ namespace Super;
 public sealed class ViewLights
 {
     private readonly List<Sun> _suns = [];
-    private readonly List<LocalLight> _lights = [];
+    private readonly LocalLightList _lights = new();
     private readonly ViewLensFlare _flare = new();
 
     internal ViewLights()
@@ -28,7 +28,7 @@ public sealed class ViewLights
     internal ReadOnlySpan<Sun> Suns => CollectionsMarshal.AsSpan(_suns);
 
     /// <summary>Every point and spot light so far this frame.</summary>
-    public ReadOnlySpan<LocalLight> DrawnLights => CollectionsMarshal.AsSpan(_lights);
+    public ReadOnlySpan<LocalLight> DrawnLights => _lights.Items;
 
     internal float ShadowRadius { get; private set; }
     internal int ShadowCascades { get; private set; }
@@ -96,9 +96,7 @@ public sealed class ViewLights
     /// </summary>
     public void Point(int key, in PointLight light)
     {
-        var local = light.ToLocal(key);
-        LightChecks.Local(local, _lights.Count, nameof(light));
-        _lights.Add(local);
+        _lights.Add(light.ToLocal(key), nameof(light));
     }
 
     /// <summary>
@@ -107,10 +105,8 @@ public sealed class ViewLights
     /// </summary>
     public void Spot(int key, in SpotLight light)
     {
-        var local = light.ToLocal(key);
-        LightChecks.Local(local, _lights.Count, nameof(light));
         LightChecks.Cone(light.Direction, light.InnerAngle, light.OuterAngle, nameof(light));
-        _lights.Add(local);
+        _lights.Add(light.ToLocal(key), nameof(light));
     }
 
     /// <summary>
