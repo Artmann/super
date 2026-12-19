@@ -40,9 +40,12 @@ internal static class Arguments
     }
 
     /// <summary>A size given to <c>--cache-limit</c>.</summary>
-    public static long Limit(string text)
+    public static long Limit(string text) => Size("--cache-limit", text);
+
+    /// <summary>A size given to an option, 0 for none.</summary>
+    public static long Size(string option, string text)
     {
-        return CacheSize.TryParse(text, out long bytes, out string? error) ? bytes : throw new UsageException($"--cache-limit: {error}");
+        return CacheSize.TryParse(text, out long bytes, out string? error) ? bytes : throw new UsageException($"{option}: {error}");
     }
 
     /// <summary>The folders given to <c>--content</c>, which must exist, with the globs given to <c>--only</c> after each.</summary>
@@ -267,6 +270,7 @@ internal sealed class PublishArguments
     {
         ["--served"] = (parsed, folder) => parsed.Served = folder,
         ["--page"] = (parsed, names) => parsed._page.AddRange(names.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+        ["--pack"] = (parsed, size) => parsed.PackSize = Arguments.Size("--pack", size) is > 0 and var bytes ? bytes : long.MaxValue,
     };
 
     private readonly List<string> _positional = [];
@@ -283,6 +287,9 @@ internal sealed class PublishArguments
 
     /// <summary>The assets that go in the page besides the data, as names or globs, which <c>--page</c> separates with <c>;</c>.</summary>
     public IReadOnlyList<string> Page => _page;
+
+    /// <summary>The most a pack file holds, as <c>--pack</c> gives it, or null to publish a file per object.</summary>
+    public long? PackSize { get; private set; }
 
     /// <exception cref="UsageException">An option is unknown, or a folder is missing.</exception>
     public static PublishArguments Parse(string[] args)

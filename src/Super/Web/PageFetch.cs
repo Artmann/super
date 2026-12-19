@@ -17,6 +17,16 @@ internal static partial class PageFetch
         return Copied(await FetchObject(address).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// A packed object's bytes, fetched as its part of the pack at an address and inflated by the page, or null when the
+    /// server has no such pack.
+    /// </summary>
+    public static async Task<byte[]?> Packed(string address, PackedObject packed, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        return Copied(await FetchPacked(address, packed.Offset, packed.Stored, packed.Deflated).ConfigureAwait(false));
+    }
+
     /// <summary>What the cache keeps under a key, or null when it keeps nothing there or the page has no caches.</summary>
     public static async Task<byte[]?> Cached(string cache, string key, CancellationToken cancellation)
     {
@@ -45,6 +55,11 @@ internal static partial class PageFetch
     [JSImport("fetchObject", "super")]
     [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
     private static partial Task<JSObject?> FetchObject(string address);
+
+    // The offset is a double, which holds every whole number a file's size can be and crosses to JavaScript as a number.
+    [JSImport("fetchPacked", "super")]
+    [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
+    private static partial Task<JSObject?> FetchPacked(string address, double offset, int stored, bool deflated);
 
     [JSImport("cachedObject", "super")]
     [return: JSMarshalAs<JSType.Promise<JSType.Object>>]

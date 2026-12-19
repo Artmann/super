@@ -16,7 +16,7 @@ public static class Program
                      [--cache-limit <size>] [--workers <n>] [--timings] [--verbose]
           super-cook file --content <dir> [--content <dir> ...] <name> <output path>
           super-cook cache [--cache <dir>] [--clear | --trim] [--cache-limit <size>]
-          super-cook publish <cooked dir> <out dir> [--served <dir> [--page <names>]]
+          super-cook publish <cooked dir> <out dir> [--served <dir> [--page <names>]] [--pack <size>]
 
         --only cooks just the files of the --content before it that match the glob, such as props/**. Give it
         several times for several globs. The other files stay readable, so a model still finds its textures.
@@ -31,6 +31,8 @@ public static class Program
         names, as hard links where it can. Anything else in <out dir> is deleted. --served splits it for a
         browser: <out dir> gets the manifest, the data, the sounds and the assets --page names (separated by ;, and * matches
         anything), and the served dir every other object, which the game fetches as it needs them.
+        --pack writes the objects into pack files of at most that size, such as 64MB, or none for no limit, each
+        object deflated on its own, rather than a file per object. A published game reads either.
         """;
 
     /// <summary>What to print besides the problems and the totals.</summary>
@@ -161,7 +163,7 @@ public static class Program
         PublishResult result;
         try
         {
-            result = ContentPublish.Copy(arguments.Cooked, arguments.Output, arguments.Served, arguments.Page);
+            result = ContentPublish.Copy(arguments.Cooked, arguments.Output, new PublishOptions { Served = arguments.Served, Page = arguments.Page, PackSize = arguments.PackSize });
         }
         catch (Exception exception) when (exception is ContentException or IOException or UnauthorizedAccessException)
         {
@@ -175,6 +177,11 @@ public static class Program
         if (arguments.Served is not null)
         {
             Console.WriteLine($"Served {result.Served} {(result.Served == 1 ? "object" : "objects")}, {CacheSize.Format(result.ServedBytes)}, from {Path.GetFullPath(arguments.Served)}.");
+        }
+
+        if (arguments.PackSize is not null)
+        {
+            Console.WriteLine($"Packed them into {result.Packs} {(result.Packs == 1 ? "file" : "files")}, {CacheSize.Format(result.PackedBytes)}.");
         }
 
         return 0;

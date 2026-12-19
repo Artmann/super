@@ -534,6 +534,51 @@ const storage = {
 // Cooked objects the game fetches as it needs them, through HttpSource and BrowserCacheSource. A missing object is null,
 // so the game tries its next source; any other failure throws, and the game shows it as content that failed to load.
 // Cache Storage exists only on a secure page, so without it the cache simply has nothing.
+// Packs by address: a promise of the whole pack as a blob when its server doesn't answer ranges, and of null when it does.
+const wholePacks = new Map();
+
+// Asks for a part of a pack. Gives the part, or the whole pack when that is what the server sent, or says it's missing.
+async function askPack(address, offset, stored) {
+  if (stored === 0) {
+    return { part: new Blob([]) };
+  }
+
+  const response = await fetch(address, { headers: { Range: `bytes=${offset}-${offset + stored - 1}` } });
+  if (response.status === 404) {
+    return { missing: true };
+  }
+
+  if (!response.ok) {
+    throw new Error(`${address} answered ${response.status} ${response.statusText}`);
+  }
+
+  const blob = await response.blob();
+  return response.status === 206 ? { part: blob } : { whole: blob };
+}
+
+// A part of a pack as a blob, or null when the server has no such pack.
+async function packPart(address, offset, stored) {
+  const known = wholePacks.get(address);
+  let answer;
+  if (known) {
+    const pack = await known;
+    answer = pack ? { whole: pack } : await askPack(address, offset, stored);
+  } else {
+    const first = askPack(address, offset, stored);
+    const kept = first.then(got => got.whole ?? null);
+    // A failed first request is asked again by the next object, and its failure is reported by this one.
+    kept.catch(() => wholePacks.delete(address));
+    wholePacks.set(address, kept);
+    answer = await first;
+  }
+
+  if (answer.missing) {
+    return null;
+  }
+
+  return answer.whole ? answer.whole.slice(offset, offset + stored) : answer.part;
+}
+
 const contentFetch = {
   fetchObject: async address => {
     const response = await fetch(address);
@@ -546,6 +591,23 @@ const contentFetch = {
     }
 
     return new Uint8Array(await response.arrayBuffer());
+  },
+  // One object out of a pack file: its bytes are asked for with a Range request, and inflated here when the pack
+  // stores them deflated. The first request to a pack shows whether its server answers ranges, and the others wait
+  // for it. A server that answers with the whole pack gets asked once: the pack is kept as a blob, which the browser
+  // may keep on disk, and every object is cut from it.
+  fetchPacked: async (address, offset, stored, deflated) => {
+    const part = await packPart(address, offset, stored);
+    if (!part) {
+      return null;
+    }
+
+    if (part.size !== stored) {
+      throw new Error(`${address} gave ${part.size} bytes at ${offset} where ${stored} were asked for`);
+    }
+
+    const bytes = deflated ? part.stream().pipeThrough(new DecompressionStream('deflate-raw')) : part.stream();
+    return new Uint8Array(await new Response(bytes).arrayBuffer());
   },
   cachedObject: async (cache, key) => {
     if (!('caches' in self)) {
