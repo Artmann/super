@@ -267,6 +267,8 @@ The groups are made again when a slot's buffers grow or the scene's images chang
   It works in blocks of 1,024 keys held in 16 KB of shared memory by 256 threads, inside WebGPU's limits: one dispatch sorts every block, and each bigger merge runs one global compare and swap per distance down to 1,024, then finishes in the blocks.
   A pool of 131,072 keys takes 36 dispatches instead of 153, which took the Forge's 100,000 raindrops from about 17 ms to about 1 ms.
   The pass sets `POOL_LOCAL_SIZE` before including `particle_pool.glsl` to get its 256 threads.
+  A workgroup past a pool's last key leaves before the first barrier on the desktop.
+  On the web it stays and sorts empty keys, since WGSL can't tell that the whole workgroup leaves together and refuses a barrier after such a way out.
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
   For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
   `particle.vert` draws the strip between the two ends facing the camera.

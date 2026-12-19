@@ -79,16 +79,29 @@ void main() {
         return;
     }
 
-    // The same for the whole workgroup, so it leaves before any barrier or not at all.
+    // The same for the whole workgroup, so it leaves before any barrier or not at all. WGSL can't tell that it is the
+    // same, as the workgroup's number reaches it through a variable, and refuses a barrier after a way out that may
+    // differ from thread to thread. So on the web a workgroup with nothing to sort stays, and sorts empty keys.
     uint count = pool.range.w;
     uint first = gl_WorkGroupID.x * SORT_BLOCK;
+#ifdef SUPER_WEB
+    if (first >= count || count < size) {
+        count = 0u;
+    }
+#else
     if (first >= count || count < size) {
         return;
     }
+#endif
 
     // A pool of fewer keys than a block fills the rest with empty keys, which sort last and are never written back.
     for (uint k = gl_LocalInvocationID.x; k < SORT_BLOCK; k += SORT_THREADS) {
-        block[k] = first + k < count ? keys.items[pool.range.z + first + k] : uvec4(0u);
+        uvec4 key = uvec4(0u);
+        if (first + k < count) {
+            key = keys.items[pool.range.z + first + k];
+        }
+
+        block[k] = key;
     }
 
     memoryBarrierShared();
