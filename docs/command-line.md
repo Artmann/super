@@ -81,6 +81,7 @@ It stops waiting after 2,048 frames, which a big scene without ray tracing can r
 The nearest probes are drawn first, so a shot that stops early has most of its bounced light, but it isn't the picture the full wait gives.
 Use the same number for shots you compare.
 No frame of a screenshot run waits for the display, so this goes as fast as the GPU can draw.
+A screenshot is one still moment, so it has no [motion blur](rendering.md#motion-blur); take a `--record` to see the streaks.
 
 A screenshot or a recording runs under the GPU backend's validation and prints how many messages it gave.
 On Vulkan that's the validation layer, and on Direct3D 12 (`--gpu d3d12`) it's the debug layer, which comes with Windows' Graphics Tools, an optional feature in Windows' settings.

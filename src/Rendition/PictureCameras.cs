@@ -282,6 +282,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             // Last frame's picture is older than last frame, so nothing may be read from it.
             picture.View.GBuffer.Picture.HistoryReady = false;
             picture.View.GBuffer.Occlusion.HistoryReady = false;
+            picture.View.Cameras.Forget();
         }
 
         picture.View.KeepDisplaySource(antiAliased: !picture.Off.HasFlag(RenderEffects.AntiAliasing));

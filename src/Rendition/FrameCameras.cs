@@ -19,6 +19,9 @@ internal sealed unsafe class FrameCameras(ViewState targets)
 
     private Matrix4x4 _previousViewProjection;
 
+    // The targets this view drew last frame into, or none once last frame is forgotten.
+    private GBuffer? _steppedWith;
+
     /// <summary>The number the next frame drawn gets, which picks its frame of the dither's noise. For tests.</summary>
     public int FrameNumber { get; private set; }
 
@@ -46,8 +49,17 @@ internal sealed unsafe class FrameCameras(ViewState targets)
         int jitterPhases = targets.Upscaling ? Upscale.JitterPhaseCount((float)gBuffer.Extent.Width / gBuffer.Picture.Display.Width) : JitterSteps;
         var jitter = Upscale.Jitter(FrameNumber, jitterPhases);
         var shift = antiAliased ? jitter * 2f / scenePixels : Vector2.Zero;
-        // The occlusion keeps a history of its own, which follows the camera and the draws while the picture has none.
-        bool lastFrameKnown = gBuffer.Picture.HistoryReady || gBuffer.Occlusion.HistoryReady;
+        if (view.Picture.Transition.Cut)
+        {
+            // A new shot: nothing on screen last frame belongs to this one.
+            gBuffer.Picture.HistoryReady = false;
+            gBuffer.Occlusion.HistoryReady = false;
+            Forget();
+        }
+
+        // Last frame is known when this view drew it into these targets, which a resize replaces, even with no
+        // history that reads it: motion blur reads only the motion.
+        bool lastFrameKnown = gBuffer.Picture.HistoryReady || gBuffer.Occlusion.HistoryReady || _steppedWith == gBuffer;
         var previous = lastFrameKnown ? _previousViewProjection : viewProjection;
         if (targets.Upscaling)
         {
@@ -84,9 +96,13 @@ internal sealed unsafe class FrameCameras(ViewState targets)
     public void Step(in FrameCamera camera, float time)
     {
         _previousViewProjection = camera.ViewProjection;
+        _steppedWith = targets.GBuffer;
         PreviousTime = time;
         FrameNumber++;
     }
+
+    /// <summary>Forgets last frame, as on a cut or when a picture camera skipped frames, so nothing moves on the next.</summary>
+    public void Forget() => _steppedWith = null;
 
     /// <summary>
     /// The near plane's distance, for FSR. A reversed-Z perspective keeps it in M43; an orthographic view has no eye,

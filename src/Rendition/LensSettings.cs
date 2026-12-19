@@ -3,7 +3,10 @@ using static Rendition.SettingsMix;
 
 namespace Rendition;
 
-/// <summary>The camera's lens, for depth of field, in <see cref="PostSettings.Lens"/>. Left at zero, everything is sharp.</summary>
+/// <summary>
+/// The camera's lens and shutter, for depth of field and motion blur, in <see cref="PostSettings.Lens"/>. Left at zero,
+/// nothing is out of focus, and things that move fast streak as through a half-open shutter.
+/// </summary>
 public struct LensSettings
 {
     /// <summary>
@@ -32,6 +35,12 @@ public struct LensSettings
     public TiltShiftSettings TiltShift;
 
     /// <summary>
+    /// How fast things streak along their motion, as a film camera's shutter blurs them. On by default, with a half-open
+    /// shutter; <see cref="MotionBlurSettings.Off"/> turns it off for this view. See docs/rendering.md.
+    /// </summary>
+    public MotionBlurSettings MotionBlur;
+
+    /// <summary>
     /// The lens <paramref name="t"/> of the way from <paramref name="from"/> to <paramref name="to"/>. A lens can't be
     /// part open, since an f-number halfway from none would be the widest lens of all, so the focus and the aperture
     /// move only between two open lenses and otherwise change at the halfway point.
@@ -46,6 +55,7 @@ public struct LensSettings
             Aperture = open ? Mix(from.Aperture, to.Aperture, t) : near.Aperture,
             FocalLength = Mix(ThinLens.FocalLength(from.FocalLength), ThinLens.FocalLength(to.FocalLength), t),
             TiltShift = TiltShiftSettings.Lerp(from.TiltShift, to.TiltShift, t),
+            MotionBlur = MotionBlurSettings.Lerp(from.MotionBlur, to.MotionBlur, t),
         };
     }
 }

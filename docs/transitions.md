@@ -55,6 +55,9 @@ A fade runs `atCut` halfway, when the screen is all colour, so the player never 
 The other transitions run it straight away: the old picture is already kept, and the next camera you set is the new one.
 A blend moves from the camera last shown to whatever camera you set, every frame, so it follows a moving target.
 
+Every transition but a blend tells the renderer the camera cut, so the next frame has no [motion blur](rendering.md#motion-blur) streaking from the old camera to the new one, and anti-aliasing doesn't ghost the old picture over the new.
+When your game jumps the camera somewhere new, such as on a respawn, make the jump in `transitions.Play(Transition.Cut, atCut)` for the same reason.
+
 When the change is going to another [scene](ecs.md#scenes), hand the transition to `scenes.Go` instead, and it swaps the scene at the right moment.
 
 | Member | What it does |

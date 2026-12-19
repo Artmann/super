@@ -100,8 +100,8 @@ public struct PostSettings
     public ColorGrade Grade;
 
     /// <summary>
-    /// The camera's lens, for depth of field: where it is focused, how wide it is open and its focal length. Left at
-    /// zero, everything is sharp. See docs/rendering.md.
+    /// The camera's lens and shutter, for depth of field and motion blur: where it is focused, how wide it is open, its
+    /// focal length and how long the shutter stays open. Left at zero, nothing is out of focus. See docs/rendering.md.
     /// </summary>
     public LensSettings Lens;
 
@@ -269,4 +269,11 @@ public struct ScreenTransition
     /// has been drawn, the held picture is black.
     /// </summary>
     public int Hold;
+
+    /// <summary>
+    /// Whether the camera cut to a new shot this frame. Nothing is carried over from the frame before: motion blur sees
+    /// no motion, and anti-aliasing and ambient occlusion start their history again, so the old shot doesn't smear into
+    /// the new one. It works with any style, and with none.
+    /// </summary>
+    public bool Cut;
 }

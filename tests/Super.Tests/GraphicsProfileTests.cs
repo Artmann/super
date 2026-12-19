@@ -65,6 +65,7 @@ public class GraphicsProfileTests
             Bloom = false,
             AutoExposure = false,
             DepthOfField = false,
+            MotionBlur = false,
             Vignette = false,
             Grain = false,
             Dither = false,
@@ -103,7 +104,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(80, Settings().Length);
+        Assert.Equal(81, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

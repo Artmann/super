@@ -514,6 +514,38 @@ Its three half-size RGBA16F layers take 6 bytes per scene pixel, about 12 MB at 
 So they're made the first time a frame draws depth of field, not at start.
 A resize or render scale change frees them, and the next frame that draws it makes them again at the new size.
 
+### Motion blur
+
+Motion blur (`Passes/MotionBlurPass.cs`) streaks what moves along the [motion vectors](rendition.md#motion-vectors), after McGuire et al., "A Reconstruction Filter for Plausible Motion Blur" (2012), as Unity's HDRP and Unreal do.
+It runs right after depth of field, on the same picture, so the history stays sharp and bloom, the meter and the tonemap read the streaked picture.
+It is on unless `LensSettings.MotionBlur.Off` or `RenderEffects.MotionBlur` says otherwise, because film and most games' cameras blur, and a sharp 30 or 60 frame picture of a fast thing strobes.
+
+A point's streak is its motion times the shutter's share of a frame, the shutter angle over 360, held to 2 tiles (`MotionBlurConstants.For`).
+A tile is as many 8-pixel blocks as fit in 4% of the scene's width, so the longest streak grows with the picture and render scale changes it with no code of its own.
+The sky writes no motion, so it takes the camera's motion at the horizon, worked out from last frame's camera as TAA does.
+`ObjectsOnly` takes away the camera's motion at each point's depth, so only what moves by itself is left.
+A vertex that was behind last frame's camera wrote the off-picture mark and streaks nowhere.
+
+The work is in four passes:
+
+- `motion_blur_reduce.frag` keeps the longest streak of each 8x8 block of the scene.
+- `motion_blur_tiles.frag` keeps the longest of those under each tile.
+- `motion_blur_gather.frag` runs at the picture's size and takes 16 samples along the longest streak among the 3x3 tiles round the pixel, with a little noise in where they fall. Each sample is weighed by whether it is in front of or behind this pixel, and whether its own streak, or this pixel's, reaches across the gap. So a fast thing smears over the still background beside it, and a still thing in front stays sharp over a moving one behind.
+- `motion_blur_apply.frag` copies the result back over the picture, which can't be drawn into while it's read.
+
+The streaks are worked out at the scene's size and read by texture coordinate, so the gather works the same at the picture's size after an upscaler.
+The block and tile layers are two RG16F targets an eighth and a tile's size of the scene, and the gathered layer is RGBA16F at the picture's size, about 16 MB at 1920 x 1080.
+They're made the first time a frame draws motion blur, and a resize frees them.
+`GpuTimer` reports it as "Motion blur".
+
+A camera cut has no motion to streak, but the motion vectors would point back to where the last shot's camera was.
+`ScreenTransition.Cut` tells the renderer the camera cut this frame: `Transitions` sets it the frame after a cut, a fade's change or the start of a dissolve, wipe or iris, and the `Director` sets it between shots and when a cutscene ends.
+`FrameCameras` then forgets last frame's camera, so motion is camera-free, and the anti-aliasing and occlusion histories start over, which also stops their ghosting across the cut.
+A blend never sets it, since the camera moves smoothly.
+`PictureCameras` forget their camera the same way when they skip frames.
+
+A cutscene's `Shot.MotionBlur` puts its settings into the view's `LensSettings.MotionBlur` for as long as the shot is on screen, in the `Director`, after a focus has set the rest of the lens.
+
 ### The finish
 
 `FrameView.Picture.Post` holds the look of the image.

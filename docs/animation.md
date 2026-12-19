@@ -503,6 +503,7 @@ The Fox example carries a stick in its mouth this way.
 
 - A model can have up to 256 joints, and a frame can draw up to 16,384 bones. Models past that in one frame are drawn in their bind pose.
 - The pose given to `view.Model` must come from the model's own rig, and the model must have been cooked with a skeleton.
+- [Motion blur](rendering.md#motion-blur) streaks a limb in a straight line from where it was last frame, not along the arc it swings through, so a very fast swing streaks a little short of its curve.
 - A `MeshMask` saves triangles, not bones, so it doesn't make a model cheaper to animate.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
 - Only humanoids are retargeted. Clips for a quadruped or a creature play only on the skeleton they were made for, or one with the same joint names.

@@ -23,6 +23,14 @@ public sealed class GraphicsPicture
     public bool DepthOfField { get; set; } = true;
 
     /// <summary>
+    /// Streaking what moves fast along its motion, as a film camera's shutter does, set with
+    /// <see cref="LensSettings.MotionBlur"/>. Off, every frame is sharp, which some players prefer, so a game can offer it
+    /// as a setting. It costs a few passes, most of them over small tiles, so <see cref="Graphics.Fastest"/> and
+    /// <see cref="GraphicsQuality.Low"/> turn it off.
+    /// </summary>
+    public bool MotionBlur { get; set; } = true;
+
+    /// <summary>
     /// The darkening towards the picture's corners set with <see cref="PostSettings.Vignette"/>. Off, the corners are as
     /// bright as the middle. <see cref="Graphics.Fastest"/> turns it off.
     /// </summary>
@@ -108,6 +116,7 @@ public sealed class GraphicsPicture
         Bloom = other.Bloom;
         AutoExposure = other.AutoExposure;
         DepthOfField = other.DepthOfField;
+        MotionBlur = other.MotionBlur;
         Vignette = other.Vignette;
         Grain = other.Grain;
         Dither = other.Dither;

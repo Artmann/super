@@ -76,6 +76,12 @@ public enum RenderEffects : long
     /// </summary>
     DepthOfField = 1 << 13,
 
+    /// <summary>
+    /// Streaking what moves fast along its motion, as a film camera's shutter does, with
+    /// <see cref="LensSettings.MotionBlur"/>. Without it every frame is sharp.
+    /// </summary>
+    MotionBlur = 1L << 60,
+
     /// <summary>The frame's <see cref="FrameExtras.Decals"/>. Without them stains and grime aren't drawn.</summary>
     Decals = 1 << 14,
 
@@ -345,7 +351,7 @@ public enum RenderEffects : long
     DetailedOcclusion = 1L << 57,
 
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
-        | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | Decals | VolumetricFog | Puddles | Wind
+        | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | MotionBlur | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
         | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes

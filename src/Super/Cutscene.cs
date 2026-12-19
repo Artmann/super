@@ -24,6 +24,7 @@ public sealed class Shot
     private readonly Func<ShotTime, Camera> _camera;
     private readonly Easing _easing;
     private ShotFocus? _focus;
+    private MotionBlurSettings? _motionBlur;
 
     private Shot(float seconds, Easing easing, Func<ShotTime, Camera> camera)
     {
@@ -139,6 +140,30 @@ public sealed class Shot
         _focus.Pull(at, seconds, subject, easing, Seconds);
         return this;
     }
+
+    /// <summary>
+    /// Opens the shutter to <paramref name="shutterAngle"/> degrees for this shot, as a film camera's: 180, the default,
+    /// streaks what moves for half a frame, 360 for a whole frame, for a dreamy or a frantic shot, and 0 keeps every frame
+    /// sharp. With <paramref name="objectsOnly"/>, only things that move blur, not the world as the camera moves. Without
+    /// a shutter, a shot keeps the game's motion blur. A player who turned motion blur off in the settings still sees none.
+    /// </summary>
+    public Shot MotionBlur(float shutterAngle, bool objectsOnly = false)
+    {
+        if (!(shutterAngle >= 0f && shutterAngle <= 360f))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shutterAngle),
+                string.Create(CultureInfo.InvariantCulture, $"A shot's shutter opens from 0 to 360 degrees, but it is {shutterAngle}."));
+        }
+
+        _motionBlur = shutterAngle == 0f
+            ? new MotionBlurSettings { Off = true }
+            : new MotionBlurSettings { ShutterAngle = shutterAngle, ObjectsOnly = objectsOnly };
+        return this;
+    }
+
+    /// <summary>The shot's shutter, or none when it keeps the game's motion blur.</summary>
+    internal MotionBlurSettings? ShutterSettings => _motionBlur;
 
     /// <summary>The camera this far into the shot, in seconds.</summary>
     internal Camera CameraAt(float seconds) =>
@@ -342,6 +367,9 @@ public sealed class Cutscene
         var (index, into) = ShotAt(seconds);
         return _shots[index].Shot.LensAt(into, camera);
     }
+
+    /// <summary>The shutter of the shot playing at a moment, or none when that shot keeps the game's motion blur.</summary>
+    internal MotionBlurSettings? MotionBlurAt(float seconds) => _shots[ShotAt(seconds).Index].Shot.ShutterSettings;
 
     /// <summary>Runs the moments after <paramref name="from"/> up to and including <paramref name="to"/>.</summary>
     internal void Cue(float from, float to)
