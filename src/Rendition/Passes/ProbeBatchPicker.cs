@@ -123,7 +123,8 @@ internal sealed class ProbeBatchPicker(ProbeStates states)
     private ReadOnlySpan<ulong> LowestOfRest(int count, int passed, int budget)
     {
         bool shortListHoldsThem = passed >= budget && passed <= _shortList.Length;
-        var from = shortListHoldsThem ? _shortList.AsSpan(0, passed) : _restKeys.AsSpan(0, count);        int wanted = budget * CutBudgets;
+        var from = shortListHoldsThem ? _shortList.AsSpan(0, passed) : _restKeys.AsSpan(0, count);
+        int wanted = budget * CutBudgets;
         if (from.Length > wanted)
         {
             ProbeKeys.BringLowestForward(from, wanted);

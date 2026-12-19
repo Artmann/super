@@ -477,6 +477,26 @@ public class ProbeSchedulerTests
     }
 
     [Fact]
+    public void Never_captured_probes_of_a_fine_group_keep_a_quarter_of_the_budget_from_its_dirty_ones()
+    {
+        var states = new ProbeStates();
+        states.ReplaceGroup(0, 40);
+        states.ReplaceGroup(1, 40);
+        for (int slot = 0; slot < 40; slot++)
+        {
+            states.MakeNew(0, slot, new Vector3(slot, 0f, 0f));
+            states.MarkCaptured(new ProbeId(0, slot), 0);
+            states.MakeNew(1, slot, new Vector3(slot, 0f, 1f));
+        }
+
+        states.DirtyAll();
+        var batch = new ProbeBatchPicker(states).Pick(1, 32, Vector3.Zero, Vector3.UnitX, 4);
+
+        Assert.Equal(24, batch.Count(id => id.Cascade == 0));
+        Assert.Equal(8, batch.Count(id => id.Cascade == 1));
+    }
+
+    [Fact]
     public void Frame_counts_the_calls_to_Next()
     {
         var cascades = new ProbeCascades(ProbeQuality.Low);
