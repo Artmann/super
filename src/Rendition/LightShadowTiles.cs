@@ -73,6 +73,9 @@ internal sealed class LightShadowTiles(
         return total;
     }
 
+    /// <summary>Has every tile drawn again, for an atlas made anew.</summary>
+    public void Forget() => _cache.Forget();
+
     /// <summary>
     /// Draws the tiles that need it into the atlas. Tiles that weren't drawn keep their depths from earlier frames, so
     /// the atlas keeps its contents from frame to frame, resting ready to read between them. On its first frame it has

@@ -36,6 +36,9 @@ internal sealed class ShadowTileCache
         _drawing.Clear();
     }
 
+    /// <summary>Forgets every tile, for an atlas made anew, which holds none.</summary>
+    public void Forget() => _drawn.Clear();
+
     /// <summary>
     /// Whether the tile has to be drawn this frame, given the casters it sees, the frame's <paramref name="wind"/>, and
     /// each material's <see cref="Vulkan.MaterialFacts.ShadowShape"/>. A tile that isn't drawn keeps last frame's

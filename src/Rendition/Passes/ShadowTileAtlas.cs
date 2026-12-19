@@ -24,7 +24,10 @@ internal readonly ref struct SeenLights(ReadOnlySpan<int> kept, ReadOnlySpan<flo
 /// </summary>
 internal sealed class ShadowTileAtlas
 {
+    /// <summary>The most texels across the atlas. It starts at <see cref="FirstSize"/> and grows to what the tiles need.</summary>
     public const int AtlasSize = 4096;
+
+    public const int FirstSize = 1024;
     public const int MinTile = 64;
     public const int MaxTile = 512;
     public const int MaxTiles = AtlasSize / MinTile * (AtlasSize / MinTile);
@@ -57,6 +60,12 @@ internal sealed class ShadowTileAtlas
     private Dictionary<int, int> _nextSizes = [];
 
     public int Count { get; private set; }
+
+    /// <summary>
+    /// How many texels across the atlas is that the tiles were placed in: the smallest power of two that has held every
+    /// frame's so far. It never shrinks, since making the atlas again waits for the GPU and draws every tile again.
+    /// </summary>
+    public int Size { get; private set; } = FirstSize;
 
     public ReadOnlySpan<ShadowView> Views => _tiles.AsSpan(0, Count);
 
@@ -127,6 +136,17 @@ internal sealed class ShadowTileAtlas
             _sizes[k] = size;
             _nextSizes[light.Key] = size;
         }
+
+        GrowTo((long)AtlasSize * AtlasSize - free);
+    }
+
+    // The sizes are chosen for the largest atlas, so a smaller one never makes a shadow coarser.
+    private void GrowTo(long texels)
+    {
+        while ((long)Size * Size < texels)
+        {
+            Size *= 2;
+        }
     }
 
     /// <summary>
@@ -161,7 +181,7 @@ internal sealed class ShadowTileAtlas
                 gpuTiles[tiles] = new GpuShadowTile
                 {
                     Matrix = matrix,
-                    Rect = new Vector4(x, y, size, size) / AtlasSize,
+                    Rect = new Vector4(x, y, size, size) / Size,
                     Depth = new Vector4(ShadowNear, MathF.Max(light.Range, ShadowNear * 2f), scale, 0f),
                 };
                 tiles++;

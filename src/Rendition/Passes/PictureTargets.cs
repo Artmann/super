@@ -15,12 +15,16 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>The tonemapped picture's format.</summary>
     public const GpuFormat LdrFormat = GpuFormat.Rgba8UnormSrgb;
 
-    public PictureTargets(GpuDevice gpu, GpuExtent display, GpuExtent history)
+    /// <summary>Makes the targets, with those <paramref name="uses"/> leaves out one pixel big.</summary>
+    public PictureTargets(GpuDevice gpu, GpuExtent display, GpuExtent history, TargetUses uses)
     {
         Display = display;
+        Uses = uses;
+        var pixel = new GpuExtent(1, 1);
         Resolved = new RenderTarget(
-            gpu, HdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.Storage);
-        History = new RenderTarget(gpu, HdrFormat, history, TextureUsage.CopyDestination);
+            gpu, HdrFormat, uses.HasFlag(TargetUses.AntiAliased) ? display : pixel,
+            TextureUsage.RenderTarget | TextureUsage.CopySource | TextureUsage.Storage);
+        History = new RenderTarget(gpu, HdrFormat, uses.HasFlag(TargetUses.History) ? history : pixel, TextureUsage.CopyDestination);
         Ldr = new RenderTarget(
             gpu, LdrFormat, display, TextureUsage.RenderTarget | TextureUsage.CopySource);
         // A picture camera finishes its picture into Held and copies it out from there.
@@ -33,6 +37,9 @@ internal sealed class PictureTargets : IDisposable
     /// The scene's own size, unless FSR or TAA upscales it to the window's.
     /// </summary>
     public GpuExtent Display { get; }
+
+    /// <summary>Which of the view's targets that depend on the effects are full size. The others are one pixel big.</summary>
+    public TargetUses Uses { get; }
 
     /// <summary>The lit image with anti-aliasing applied, at <see cref="Display"/>. TAA draws it and FSR writes it from compute.</summary>
     public RenderTarget Resolved { get; }

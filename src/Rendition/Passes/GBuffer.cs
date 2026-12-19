@@ -59,9 +59,17 @@ internal sealed class GBuffer : IDisposable
     public readonly RenderTarget Depth;
     public readonly RenderTarget Hdr;
 
-    /// <summary>The diffuse light of subsurface materials, before and after spreading across the screen.</summary>
-    public readonly RenderTarget Scatter;
-    public readonly RenderTarget ScatterBlurred;
+    /// <summary>
+    /// The diffuse light of subsurface materials, which the lighting pass writes beside Hdr: the first mip of
+    /// <see cref="SceneColor"/>, which nothing needs until glass copies the lit picture over it.
+    /// </summary>
+    public ViewId Scatter => SceneColor.LayerIds[0];
+
+    /// <summary>
+    /// <see cref="Scatter"/> after spreading across the screen, or null until a frame lights a subsurface material, as
+    /// most scenes have none. <see cref="LightingStage"/> makes it, and it is freed with the rest.
+    /// </summary>
+    public RenderTarget? ScatterBlurred { get; set; }
 
     /// <summary>The ambient occlusion's and screen bounce's targets.</summary>
     public readonly OcclusionTargets Occlusion;
@@ -82,18 +90,21 @@ internal sealed class GBuffer : IDisposable
     /// </summary>
     public readonly PictureTargets Picture;
 
-    /// <summary>A copy of Hdr behind the glass, with blurrier mips, for glass to see through and bend.</summary>
+    /// <summary>A copy of Hdr behind the glass, with blurrier mips, for glass to see through and bend. Until then <see cref="Scatter"/> uses it.</summary>
     public readonly RenderTarget SceneColor;
 
     /// <param name="display">The picture's size after anti-aliasing, the scene's own unless an upscaler draws it larger.</param>
     /// <param name="history">The size of the history: the scene's own unless TAA blends at <paramref name="display"/>.</param>
+    /// <param name="uses">Which of the targets that depend on the effects to make full size.</param>
     public GBuffer(
         GpuDevice device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
-        OcclusionResolution occlusion = OcclusionResolution.Half, GpuExtent? history = null)
+        OcclusionResolution occlusion = OcclusionResolution.Half, GpuExtent? history = null,
+        TargetUses uses = TargetUses.All)
     {
         Extent = extent;
         Reflections = reflections;
-        var tracedExtent = reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
+        var tracedExtent = !uses.HasFlag(TargetUses.Reflections) ? new GpuExtent(1, 1)
+            : reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
@@ -106,9 +117,7 @@ internal sealed class GBuffer : IDisposable
         Depth = new RenderTarget(device, DepthFormat, extent, TextureUsage.RenderTarget);
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
-        Picture = new PictureTargets(device, display ?? extent, history ?? extent);
-        Scatter = Color(HdrFormat, TextureUsage.RenderTarget);
-        ScatterBlurred = Color(HdrFormat, TextureUsage.RenderTarget);
+        Picture = new PictureTargets(device, display ?? extent, history ?? extent, uses);
         Occlusion = new OcclusionTargets(device, extent, occlusion);
         Traced = new RenderTarget(device, HdrFormat, tracedExtent, TextureUsage.RenderTarget);
 
@@ -131,8 +140,7 @@ internal sealed class GBuffer : IDisposable
         ReflectionSource.Dispose();
         Depth.Dispose();
         Hdr.Dispose();
-        Scatter.Dispose();
-        ScatterBlurred.Dispose();
+        ScatterBlurred?.Dispose();
         Occlusion.Dispose();
         Picture.Dispose();
         SceneColor.Dispose();

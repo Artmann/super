@@ -37,6 +37,9 @@ internal sealed unsafe class LocalLightShadows
     /// <summary>Whether this frame sorts anything into the clusters: a point or spot light, or a reflection probe.</summary>
     public bool ClustersNeeded { get; private set; }
 
+    /// <summary>How many texels across the shadow atlas must be for the tiles the last <see cref="Write"/> placed.</summary>
+    public int AtlasSize => _lights.AtlasSize;
+
     /// <summary>How many of the frame's lights light the probes' captures.</summary>
     public int ProbeLightCount => _lights.ProbeLightCount;
 
@@ -66,7 +69,7 @@ internal sealed unsafe class LocalLightShadows
         // The lights the view sees, then the ones only the probes see.
         frame.Lights.Mark(CookieBytes, (long)_lights.ProbeLightCount * sizeof(GpuLocalLight));
         WriteCookies(frame.Lights);
-        frame.ShadowTiles.Mark(0, (long)_lights.TileCount * sizeof(GpuShadowTile));
+        frame.ShadowTiles.Mark(0, (long)_lights.Tiles.Length * sizeof(GpuShadowTile));
         ClustersNeeded = _lights.LightCount > 0 || probes.Count > 0;
         uniforms->CountBlock.LocalLightCount = _lights.LightCount;
         uniforms->ClusterBlock.Clusters = new Vector4(_lights.NearDepth, _lights.FarDepth, _lights.Parallel ? 1f : 0f, 0f);
