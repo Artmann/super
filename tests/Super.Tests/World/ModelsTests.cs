@@ -66,6 +66,15 @@ public class ModelsTests
     }
 
     [Fact]
+    public void A_models_texture_goes_with_its_draw()
+    {
+        var entity = Spawn(Transform.Identity);
+        _world.Add(entity, new Model(ModelRef.Cube, Texture: new TextureRef(3)));
+
+        Assert.Equal(new TextureRef(3), Assert.Single(Draw(0f).ToArray()).Texture);
+    }
+
+    [Fact]
     public void A_models_layers_and_marks_go_with_its_draw()
     {
         var plain = Spawn(Transform.Identity);

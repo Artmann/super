@@ -76,4 +76,33 @@ public sealed class FoxTests
             Assert.True(fromPath < 0.5f, $"A puff landed {fromPath} metres off the fox's path.");
         }
     }
+
+    [Fact]
+    public void C_puts_the_fox_in_its_silver_coat_and_back()
+    {
+        using var run = HeadlessGame.Create<FoxGame>(1);
+        TextureRef? Coat()
+        {
+            var coats = new List<TextureRef?>();
+            foreach (var fox in run.World.Query<Animated, Model>())
+            {
+                coats.Add(fox.Second.Texture);
+            }
+
+            return Assert.Single(coats);
+        }
+
+        run.Ticks(2);
+        var own = Coat();
+
+        run.Input.Press(Key.C);
+        run.Ticks(2);
+        var silver = Coat();
+        run.Input.Press(Key.C);
+        run.Ticks(2);
+
+        Assert.Null(own);
+        Assert.Equal(run.Service<Content>().Texture("textures/silver-coat.png"), silver);
+        Assert.Null(Coat());
+    }
 }

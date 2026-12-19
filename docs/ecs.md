@@ -220,7 +220,7 @@ var bell = world.Spawn(
 | Component | What it does |
 | --- | --- |
 | `Transform` | Position, rotation and scale. They are fields, so one axis can be set in place: `world.Get<Transform>(entity).Position.Y = 2f`. `Transform.At` and `Transform.Facing` build common ones, and `Transform.From` takes a [spline](splines.md) pose or a matrix |
-| `Model` | A `ModelRef`, plus an optional colour that tints the model and keeps its textures, a `MeshMask` to show only some meshes, a `DistanceFade` that [fades it out with distance](rendering.md#fading-with-distance), and an `Opacity` from 0 to 1 that fades it by hand |
+| `Model` | A `ModelRef`, plus an optional colour that tints the model and keeps its textures, a `Texture` that [takes the place of its colour textures](views.md#swapping-a-texture), a `MeshMask` to show only some meshes, a `DistanceFade` that [fades it out with distance](rendering.md#fading-with-distance), and an `Opacity` from 0 to 1 that fades it by hand |
 | `Parent` | Counts the entity's transform from another entity's, so an attached thing follows. Give a bone name to follow a joint of an `Animated` parent, such as a sword in a hand, or the name of one of its [sockets](animation.md#sockets). Destroying the parent destroys the child too |
 | `Swim` | Bends the model like a swimming fish |
 | `Grass` | Grows [grass](rendering.md#grass) over the model's top surface, all over or where a `GrassMap` says |
