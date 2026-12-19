@@ -1747,6 +1747,10 @@ With an `Image` set, `Turbidity`, the moon and the stars aren't used.
 A 2k picture is plenty.
 Changing to another picture waits for the GPU, so load and set skies up front; changing `Rotation` or `Exposure` is cheap.
 
+The cook compresses the picture to BC6H, which takes an eighth of the memory and disk that half floats do: about half a megabyte a sky instead of four.
+Smooth skies come out the same to the eye.
+If a picture with sharp, bright detail shows blocks, keep it as half floats with `"compressTextures": false` in its sidecar, `skies/meadow.hdr.cook.json`, or in a rule's `"sky"` settings.
+
 The lineup in the [Courtyard example](../examples/Courtyard#the-lineup) stands under Poly Haven's Meadow 2:
 
 ![The rusty metal in the lineup: on the left under the gradient sky, on the right under the Meadow 2 HDRI, where the metal shows the blue sky above and the green meadow below](media/hdri-sky-lineup.webp)
@@ -2752,7 +2756,7 @@ var strip = new Surface { Color = new Vector3(1f), Emissive = new Vector3(14f, 1
 The texture multiplies `Emissive`, and shows as it is when `Emissive` is left at zero.
 A [camera's picture](cameras.md#picture-cameras) goes here to make a screen that shows what the camera sees.
 
-Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 1024 materials.
+Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 2040 materials.
 Surfaces match by value, so a surface built again with the same values shares too.
 Changing a surface's array in place gives meshes loaded after that a new material, and leaves the ones already loaded as they were.
 A mesh with its own `GeneratedTexture` always gets its own material.

@@ -787,7 +787,7 @@ texture table and the lighting group, which with the frame group's five samples 
 update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`, and the layer's layouts of more than 16 images), which counts them against
 the far higher update-after-bind limits, so the device needs
 `descriptorBindingSampledImageUpdateAfterBind`. The table sizes itself from `maxPerSetDescriptors`
-(`ResourceTable.TexturesFor`): 1024 textures where it fits, 955 on MoltenVK.
+(`ResourceTable.TexturesFor`): 4096 textures where it fits, 955 on MoltenVK.
 
 A hidden window asks GLFW for no Retina framebuffer, so a picture has the pixels asked for, and in
 a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`.
@@ -799,9 +799,9 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   0 to 1, and the vignette, grain and sharpening come after it. Tables can't be freed before
   the renderer is, and there is one table, so two views with different grades in a frame would
   bake twice. The tones and split toning use a 2.2 power for display colour, not the sRGB curve.
-- Only cooked models' textures are block-compressed. Textures loaded on their own, graph
-  textures cooked by themselves and generated shapes' textures stay RGBA8.
-- The table holds at most 1024 textures (955 on MoltenVK), 1024 materials and 256 texture arrays.
+- Textures made in code, such as a `GeneratedTexture`, aren't block-compressed.
+- The table holds at most 4096 textures (955 on MoltenVK), 2040 materials and 256 texture arrays.
+- On Direct3D 12 the table holds 1024 textures, since each slot has a sampler of its own and the sampler heap holds 2048.
 - Only the occlusion texture can pick its UV set; the detail mask, in the surface texture's
   blue, is read through the first set. An occlusion texture on a second set the cook makes
   again is left out, where it could be baked across onto the new set. glTF's occlusion

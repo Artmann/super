@@ -194,7 +194,11 @@ The pixel's width comes from the direction one pixel over, since `fwidth` is und
 
 ### Photographed skies
 
-`Super.Cook/Cookers/SkyCooker.cs` turns an equirectangular `.hdr` into `SkyImageData`, a data part: six rgba16f faces 256 texels across with every mip.
+`Super.Cook/Cookers/SkyCooker.cs` turns an equirectangular `.hdr` into `SkyImageData`, a data part: six faces 256 texels across with every mip.
+`FromEquirect` makes them as rgba16f, and `Compress` then encodes every level with `Bc6hEncoder`, the encoder the light bakes use, unless the sky's `compressTextures` is off.
+That takes a sky from 4.2 MB to 0.5 MB, on disk and on the GPU.
+A BC6H level is whole 4 × 4 blocks, so the 2 and 1 texel levels sit in the top left corner of one block, where the GPU reads them, with their last row and column repeated to fill it.
+`EnvironmentSky.Create` takes faces that are all rgba16f or all BC6H.
 The faces are laid out like `cubeDirection` in `environment.comp` (`SkyImageData.FaceDirection`), with the picture's middle towards −Z.
 Each face texel averages a 4 × 4 grid of bilinear reads of the picture.
 

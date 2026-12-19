@@ -54,5 +54,5 @@ const uint MATERIAL_TOON = 65536u;
 
 // A G-buffer emissive alpha at or above this marks a subsurface pixel, holding the
 // material's index plus this. Clearcoat stays within 0 to 1 and foliage is negative.
-// Half floats hold whole numbers exactly up to 2048, which covers every material.
+// Half floats hold whole numbers exactly up to 2048, which covers every material: MaterialTable.MaxMaterials is 2040.
 const float SUBSURFACE_MARK = 2.0;
