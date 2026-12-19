@@ -3387,6 +3387,7 @@ layout(set = 0, binding = 2) uniform sampler2D walls;          // read
 A float texture starts as zeros, only compute writes it, and `Write` throws.
 `shaderFrameTexel(slot, texel)` reads one texel exactly as it was written, where `shaderFrameTexture` blends neighbours.
 Use it for texels that hold packed values, such as light packed into RGBA8 for half the memory of RGBA16F.
+In the browser both read white.
 `edges: TextureEdges.Repeat` makes a texture repeat where a surface shader samples it.
 `Dispose` lets go of a texture's GPU memory.
 
