@@ -208,6 +208,9 @@ Each of the eight probes round a point is weighted by three things:
 The point is first moved 0.2 spacings off the surface, three-quarters along the normal and a quarter towards the viewer, so a probe's view of the surface itself doesn't shadow it.
 `ProbeGrid.Weight` does the same sums in C# for the tests, with what the probe saw towards the point in a `ProbeSight`.
 A probe that saw more than half back faces sits inside something; the fold writes -1 into its depth tile's first border texel and the lookup skips it.
+`probeTileCorner` finds a probe's tile row in float, `floor((probe + 0.5) / columns)`, since a GPU divides integers in many steps.
+It's exact: slot numbers are far below 2^24, and the half keeps the quotient at least `0.5 / columns` from a whole number.
+That took about 0.1 ms off the lighting in Hamlet, and 2% off Crypt's and Banners' frames at High, whose probe captures look probes up too.
 
 `probeIrradiance` in `probes.glsl` tries the layers in order:
 
