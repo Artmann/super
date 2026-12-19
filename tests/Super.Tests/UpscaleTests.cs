@@ -18,6 +18,18 @@ public class UpscaleTests
         Assert.Equal(phases, Upscale.JitterPhaseCount(scale));
     }
 
+    [Theory]
+    // A scene half the window's width samples textures one mip finer (log2 0.5 = -1) on top of the sharpening;
+    // at the window's own width only the sharpening is left.
+    [InlineData(640u, 1280u, -0.75f, -1.75f)]
+    [InlineData(1280u, 1280u, -0.75f, -0.75f)]
+    [InlineData(640u, 1280u, -1f, -2f)]
+    [InlineData(2560u, 1280u, -0.75f, 0.25f)]
+    public void Mip_bias_follows_the_scale_down(uint scene, uint display, float sharpening, float bias)
+    {
+        Assert.Equal(bias, Upscale.MipBias(scene, display, sharpening), 4);
+    }
+
     [Fact]
     public void Jitter_is_halton_two_three()
     {

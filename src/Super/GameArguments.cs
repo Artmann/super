@@ -317,7 +317,8 @@ internal sealed record GameArguments(
     {
         "taa" => Rendition.Upscaler.Taa,
         "fsr" => Rendition.Upscaler.Fsr,
-        _ => throw new ArgumentException($"--upscaler needs taa or fsr, not '{text}'."),
+        "stretch" => Rendition.Upscaler.Stretch,
+        _ => throw new ArgumentException($"--upscaler needs taa, fsr or stretch, not '{text}'."),
     };
 
     private static double PositiveSeconds(string text) =>

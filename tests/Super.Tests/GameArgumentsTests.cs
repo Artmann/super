@@ -338,6 +338,7 @@ public class GameArgumentsTests
     {
         Assert.Equal(Upscaler.Fsr, GameArguments.Parse(["--upscaler", "fsr", "--screenshot", "a.png"]).Upscaler);
         Assert.Equal(Upscaler.Taa, GameArguments.Parse(["--upscaler", "taa"]).Upscaler);
+        Assert.Equal(Upscaler.Stretch, GameArguments.Parse(["--upscaler", "stretch"]).Upscaler);
         Assert.Null(GameArguments.Parse([]).Upscaler);
     }
 
@@ -345,11 +346,11 @@ public class GameArgumentsTests
     [InlineData("dlss")]
     [InlineData("FSR")]
     [InlineData("")]
-    public void An_upscaler_must_be_taa_or_fsr(string name)
+    public void An_upscaler_must_be_taa_fsr_or_stretch(string name)
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--upscaler", name]));
 
-        Assert.Equal($"--upscaler needs taa or fsr, not '{name}'.", error.Message);
+        Assert.Equal($"--upscaler needs taa, fsr or stretch, not '{name}'.", error.Message);
     }
 
     [Fact]

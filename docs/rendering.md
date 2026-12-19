@@ -82,8 +82,8 @@ A value out of range is refused with an exception.
 | `Screen.Vsync` | Off by default, so frames come as fast as the machine draws them and fast movement may tear. On, each frame waits for the display. `--vsync` turns it on too |
 | `Screen.MaxFramesPerSecond` | The most frames drawn a second. 0, the default, is no limit. A limit saves power |
 | `Screen.UnfocusedMaxFramesPerSecond` | The frame limit while the player is in another window. -1, the default, keeps to `MaxFramesPerSecond`. 0 draws nothing until the window has focus again, and pauses streaming and bakes. The game still ticks; read [`input.Window.HasFocus`](input.md#pausing-in-the-background) to pause it |
-| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller and stretched, which is faster and softer. The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
-| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, or `Upscaler.Fsr`. See [upscaling](#upscaling). `--upscaler` sets it too |
+| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller, which is faster, and TAA rebuilds the picture at the window's size from recent frames, so it stays close to full sharpness (see [upscaling](#upscaling)). The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
+| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, `Upscaler.Fsr` or `Upscaler.Stretch`. See [upscaling](#upscaling). `--upscaler` sets it too |
 | `Screen.AntiAliasing` | Off, edges show their pixels and moving things stay sharp. Changing it waits for the GPU once, so do it from a menu, not every frame |
 | `Screen.UploadBudget` | Milliseconds a frame for sending models and textures to the GPU as they [stream in](states.md#loading-screens), from 0.25 to 33. 2 is the default. More loads faster but makes those frames slower |
 | `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
@@ -320,7 +320,7 @@ The two backends draw the same picture, but some of the renderer's features run 
 | Feature | Vulkan | Direct3D 12 |
 |---|---|---|
 | [Ray tracing](#ray-tracing) | Yes, on a GPU that can trace | No: probes and shadows fall back as on a GPU that can't trace |
-| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges instead, and a render scale below 1 stretches the picture |
+| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges and upscales instead |
 | [Baking](#making-a-bake) | Yes | No |
 | Multiview | Yes | No |
 | Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
@@ -360,23 +360,34 @@ On a GPU that can't, a game's `Graphics.DebugView = DebugView.Trace` is ignored 
 
 ### Upscaling
 
-A render scale below 1 stretches the scene to the window, which softens it.
-With `Upscaler.Fsr`, AMD FSR 3.1 rebuilds the full picture instead.
-It gathers detail from recent frames as well as this one, so a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
-It takes the place of TAA, so it also smooths edges at a render scale of 1.
+A render scale below 1 draws the scene smaller than the window, which is faster.
+The upscaler rebuilds the full picture from it.
+The camera shifts by a fraction of a pixel every frame, so recent frames together hold more detail than any one of them, and a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
+The interface is drawn afterwards at the window's own size, so text and icons stay pixel-perfect.
+
+There are three upscalers:
+
+- `Upscaler.Taa`, the default, is the engine's own anti-aliasing. Below a render scale of 1 it blends the frames at the window's size, the way Unreal's TAAU does. It runs everywhere, in the browser too.
+- `Upscaler.Fsr` hands the job to AMD FSR 3.1. It's a little sharper on thin moving things such as grass, and costs a little more.
+- `Upscaler.Stretch` blends the frames at the scene's own size and then stretches the picture to the window. It's a little cheaper and softer, and is what a render scale below 1 did before TAA upscaled.
 
 ```csharp
-Graphics = new Graphics { Screen = { Upscaler = Upscaler.Fsr, RenderScale = 0.67f } },
+Graphics = new Graphics { Screen = { RenderScale = 0.67f } },
 ```
 
-`--upscaler fsr` or `--upscaler taa` picks it from the command line.
+`--render-scale 0.67` with `--upscaler taa`, `--upscaler fsr` or `--upscaler stretch` picks them from the command line.
+At a render scale of 1 or more, TAA and stretch are the same.
+With `AntiAliasing` off, no upscaler runs and the scene is stretched.
+
+![The Courtyard's brick wall at full size, and at render scale 0.67 with TAA and with stretch](media/upscaling.webp)
+
 FSR is used only while `AntiAliasing` is on and the render scale is 1 or less.
 It needs `amd_fidelityfx_vk.dll` next to the game, which the build copies there.
 Without it the renderer says so once and uses TAA.
 That library is built for x64 Windows alone, so a Mac and a game published for Windows on ARM (`-r win-arm64`) use TAA.
 
-At a render scale of 1, FSR costs more than TAA and looks about the same, so TAA stays the default.
-Below 1, FSR is the better choice:
+At a render scale of 1, FSR costs more than TAA and looks about the same.
+At 0.67 the two come out close on a still picture, so TAA stays the default and FSR is there for games that want it:
 
 ![Grass and a window in the Courtyard with TAA, FSR at render scale 1 and FSR at 0.67](media/fsr.webp)
 

@@ -203,8 +203,9 @@ public enum AgxLook
 public enum Upscaler
 {
     /// <summary>
-    /// The engine's own temporal anti-aliasing, at the scene's size, then stretched to the window with a sharp
-    /// resample. Cheap, and it needs nothing outside the engine.
+    /// The engine's own temporal anti-aliasing. Below a render scale of 1 it blends the frames at the window's size,
+    /// so the detail each shifted frame lands on builds up into a picture close to one drawn at full size. It needs
+    /// nothing outside the engine.
     /// </summary>
     Taa,
 
@@ -214,6 +215,13 @@ public enum Upscaler
     /// without it or above a render scale of 1.
     /// </summary>
     Fsr,
+
+    /// <summary>
+    /// The engine's TAA at the scene's own size, then stretched to the window with a sharp resample: softer than
+    /// <see cref="Taa"/> below a render scale of 1, and a little cheaper, since anti-aliasing and the passes after it
+    /// run on fewer pixels. At a render scale of 1 or more it is the same as <see cref="Taa"/>.
+    /// </summary>
+    Stretch,
 }
 
 /// <summary>How a <see cref="ScreenTransition"/> brings in the new picture.</summary>

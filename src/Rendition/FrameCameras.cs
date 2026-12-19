@@ -44,9 +44,11 @@ internal sealed unsafe class FrameCameras(ViewState targets)
         // Without anti-aliasing to gather it, the shift would only make the picture shake.
         // The pixels are the scene's, which the render scale may make smaller or larger than the window's.
         var viewProjection = view.View * view.Projection;
-        // FSR takes as many shifts as it needs to land on every window pixel, more the smaller the scene.
+        // FSR takes as many shifts as it needs to land on every window pixel, more the smaller the scene. TAA keeps
+        // its own 16 until that rule asks for more, as it does below a render scale of about 0.7.
         var scenePixels = new Vector2(gBuffer.Extent.Width, gBuffer.Extent.Height);
-        int jitterPhases = targets.Upscaling ? Upscale.JitterPhaseCount((float)gBuffer.Extent.Width / gBuffer.Picture.Display.Width) : JitterSteps;
+        int needed = Upscale.JitterPhaseCount((float)gBuffer.Extent.Width / gBuffer.Picture.Display.Width);
+        int jitterPhases = targets.Upscaling ? needed : Math.Max(JitterSteps, needed);
         var jitter = Upscale.Jitter(FrameNumber, jitterPhases);
         var shift = antiAliased ? jitter * 2f / scenePixels : Vector2.Zero;
         if (view.Picture.Transition.Cut)
