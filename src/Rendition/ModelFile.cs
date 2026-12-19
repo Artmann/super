@@ -12,8 +12,8 @@ public static class ModelFile
     // 8: a texture is either inside the file or named by the hash of an object of its own. 9: textures say their format.
     // 10: material shaders. 11: vertices gained Uv2, and materials masks. 12: masks lost their height.
     // 13: materials gained Translucency and Wind. 14: skeletons gained the bounds of the vertices each joint moves.
-    // 15: clips carry their events.
-    internal const int Version = 16;
+    // 15: clips carry their events. 17: vertices and indices are packed, inside the file or in an object of their own.
+    internal const int Version = 17;
 
     // Marks the optional sections after the textures, which a model without them leaves out, so its bytes, and the bake
     // ids made from them, stay as they were before the section existed. The end of the stream ends the file.
@@ -28,17 +28,21 @@ public static class ModelFile
 
     /// <summary>Reads a model from <paramref name="stream"/>, which is left open. <paramref name="name"/> is only for messages.</summary>
     /// <param name="texture">
-    /// Finds a texture the model keeps elsewhere, by the name <see cref="ModelData.ToBytes(Func{TextureData, string}?)"/>
+    /// Finds a texture the model keeps elsewhere, by the name <see cref="ModelData.ToBytes(Func{TextureData, string}?, Func{byte[], string}?)"/>
     /// gave it. Null when the model must have every texture inside.
     /// </param>
-    public static ModelData Read(Stream stream, string name, Func<string, TextureData>? texture = null)
+    /// <param name="shared">
+    /// Opens the object the model keeps its vertices and indices in, by the name
+    /// <see cref="ModelData.ToBytes(Func{TextureData, string}?, Func{byte[], string}?)"/> gave it. Null when the model
+    /// must have them inside.
+    /// </param>
+    public static ModelData Read(Stream stream, string name, Func<string, TextureData>? texture = null, Func<string, Stream>? shared = null)
     {
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         ReadHeader(reader, name);
         string[] meshNames = ModelFileParts.ReadNames(reader);
         var (skeleton, clips) = ModelFileParts.ReadRig(reader);
-        var vertices = ModelFileParts.ReadArray<Vertex>(reader);
-        var indices = ModelFileParts.ReadArray<uint>(reader);
+        var (vertices, indices) = ModelFileParts.ReadGeometry(reader, name, shared);
         var parts = ModelFileParts.ReadArray<ModelPart>(reader);
         var materials = ModelFileParts.ReadArray<ModelMaterial>(reader);
         var shaders = ModelFileParts.ReadShaders(reader);
@@ -97,7 +101,7 @@ public static class ModelFile
     }
 
     /// <summary>Writes the whole file. <see cref="ModelData.ToBytes"/> checks the model first.</summary>
-    internal static void WriteTo(BinaryWriter writer, ModelData model, Func<TextureData, string>? share)
+    internal static void WriteTo(BinaryWriter writer, ModelData model, Func<TextureData, string>? share, Func<byte[], string>? shareGeometry)
     {
         writer.Write(Magic);
         writer.Write(Version);
@@ -105,8 +109,7 @@ public static class ModelFile
         // Part names, then the rig, come first, so a game can read either without the geometry and textures.
         ModelFileParts.WriteNames(writer, model.MeshNames);
         ModelFileParts.WriteRig(writer, model.Skeleton, model.Clips);
-        ModelFileParts.WriteArray(writer, model.Vertices);
-        ModelFileParts.WriteArray(writer, model.Indices);
+        ModelFileParts.WriteGeometry(writer, ModelGeometry.Pack(model.Vertices, model.Indices), shareGeometry);
         ModelFileParts.WriteArray(writer, model.Parts);
         ModelFileParts.WriteArray(writer, model.Materials);
         ModelFileParts.WriteShaders(writer, model.MaterialShaders);

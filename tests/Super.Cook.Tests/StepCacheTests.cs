@@ -187,7 +187,7 @@ public sealed class StepCacheTests : IDisposable
     private static ModelData Model(MemoryStore store)
     {
         return ModelFile.Read(new MemoryStream(store.Get(store.Manifest.Assets["models/a.gltf"].Hash)), "models/a.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
     }
 
     private static byte[] Color(MemoryStore store)
