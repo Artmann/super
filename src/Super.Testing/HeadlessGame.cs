@@ -111,6 +111,12 @@ public sealed class HeadlessRun<TGame> : IDisposable
     public Rendition.ScreenEffects Screen => _host.View.Effects.Look.Post.Screen;
 
     /// <summary>
+    /// The lens the last frame showed: the game's own, or a cutscene shot's while it focuses. Call <see cref="Frame"/>
+    /// first.
+    /// </summary>
+    public Rendition.LensSettings Lens => _host.View.Effects.Look.Post.Lens;
+
+    /// <summary>
     /// What the mixer is playing now: each voice's clip, channel, gain, pan and how far in it is. A sound started
     /// in an Update shows up once that tick's Draw has handed it over, so after the tick.
     /// </summary>

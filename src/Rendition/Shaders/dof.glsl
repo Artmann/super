@@ -6,7 +6,11 @@ layout(CONSTANTS) uniform Lens {
     float focusDistance;    // Metres in front of the camera.
     float pixelsAtInfinity; // The circle's width in scene pixels for a point at the horizon.
     float maxRadius;        // The widest circle's radius, in scene pixels.
-    float unused;
+    float tiltCenter;       // The middle of a tilt-shift's sharp band, as a share of the height from the top.
+    float tiltHalfWidth;    // Half the band's height, as a share of the height.
+    float tiltPixels;       // The radius gained per picture height beyond the band; 0 without a tilt-shift.
+    float unused0;
+    float unused1;
 } lens;
 
 // How far in front of the camera a pixel is, along its view, or -1 for the sky.
@@ -23,6 +27,14 @@ float viewDistance(vec2 uv, float depth) {
 // The thin lens circle's radius in scene pixels: f/N * |d - s| / d * f / (s - f), worked out on the CPU
 // up to the |d - s| / d part. Negative in front of the focus, positive behind it.
 float circleRadius(vec2 uv, float depth) {
+    if (lens.tiltPixels > 0.0) {
+        // A tilt-shift goes by height on the screen, not depth. Below the band counts as in front of the focus and
+        // above it as behind, as in a picture looking down on a town, so what's low spreads over what's above it.
+        float below = uv.y - lens.tiltCenter;
+        float beyond = max(abs(below) - lens.tiltHalfWidth, 0.0);
+        return clamp(-sign(below) * beyond * lens.tiltPixels, -lens.maxRadius, lens.maxRadius);
+    }
+
     float metres = viewDistance(uv, depth);
     float away = metres < 0.0 ? 1.0 : (metres - lens.focusDistance) / max(metres, 1e-4);
     return clamp(0.5 * lens.pixelsAtInfinity * away, -lens.maxRadius, lens.maxRadius);

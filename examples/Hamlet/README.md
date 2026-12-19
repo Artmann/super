@@ -54,10 +54,12 @@ The keys switch between:
 | P | Light probes | Draws the live light probes over the scene, on and off, in any lighting. Watch the cart's light move between chunks |
 | R | A new village | The next seed |
 | L | A new look | Steps through the [looks](../../docs/rendering.md#looks), easing into each over a second. `--look name` starts on one |
+| T | Tilt-shift | Blurs the top and bottom of the picture so the village looks like a model, on and off. It stays off indoors |
 
 Keys 1, 2 and 3 and their panel come from `examples/Shared/LightingSwitch.cs`, which the Gallery shares.
 P sets `Graphics.DebugView` to `DebugView.Probes` and back to `None`.
 `--script live` presses key 1 and `--script probes` presses P, so a screenshot shows live lighting or the probes.
+`--script miniature` presses T, so a screenshot shows the [tilt-shift](../../docs/rendering.md#tilt-shift).
 `--debug-view probes` shows the same view from the start, and while it names a view, P changes nothing.
 
 Each light has the mode that suits it:

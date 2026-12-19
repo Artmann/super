@@ -28,7 +28,7 @@ And these when a scene asks for them:
 - [Baked lighting](#baked-lighting) for the finest light in fixed places.
 - A [physical sky](#the-sky) worked out from the sun, with [clouds](#clouds) and a [night sky](#night).
 - [Fog](#fog), with [volumetric fog](#volumetric-fog) that shows shafts of sunlight and halos round lamps.
-- [Auto exposure](#auto-exposure) that adapts like a camera, and [depth of field](#focus).
+- [Auto exposure](#auto-exposure) that adapts like a camera, [depth of field](#focus) and a [tilt-shift](#tilt-shift).
 - [Decals](#decals) for grime, rust and footprints.
 - [Puddles](#puddles), [water](#water) and [planar reflections](#planar-reflections) in flat floors.
 - [Wind](#wind) that sways plants, and [grass](#grass) that grows over the ground.
@@ -133,7 +133,7 @@ A value out of range is refused with an exception.
 | `Surfaces.ParticleCollision` | [Simulated particles](views.md#running-into-the-scene) that `Collide` fly on through the scene instead of running into it |
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
-| `Picture.DepthOfField` | Everything is in [focus](#focus) |
+| `Picture.DepthOfField` | Everything is in [focus](#focus), with no [tilt-shift](#tilt-shift) either |
 | `Picture.ColorGrading` | Contrast, saturation, lift, gain, temperature, tint, hue shift, channel mixer, tones and split toning are neutral. Exposure, bloom, tone mapping and the colour table stay |
 | `Picture.ColorLut` | No [colour table](#a-colour-table). It costs nothing either way |
 | `Picture.Vignette` | The corners are as bright as the middle |
@@ -1100,7 +1100,7 @@ A value left at zero leaves that part unchanged.
 | `Temperature` | White balance, from -1 to 1. Above 0 warms the picture, below 0 cools it. 0.1 is a gentle afternoon warmth |
 | `Tint` | White balance the other way, from -1 to 1. Above 0 leans magenta, below 0 green |
 | `Grade` | The finer colour grade, a `ColorGrade` (next table) |
-| `Lens` | The camera lens for depth of field: `FocusDistance`, `Aperture` and `FocalLength`. See [focus](#focus) |
+| `Lens` | The camera lens for depth of field: `FocusDistance`, `Aperture`, `FocalLength` and `TiltShift`. See [focus](#focus) and [tilt-shift](#tilt-shift) |
 | `AutoExposure`, `AdaptationSpeed`, `Metering` | Let the camera set its own brightness. See [auto exposure](#auto-exposure) |
 | `Screen` | Screen effects that belong to the level, such as a paper texture. See [screen effects](#screen-effects) |
 
@@ -1467,7 +1467,7 @@ world.Spawn(new Finish(new PostSettings
 
 A smaller f-number, a longer lens or a nearer focus blurs more.
 f/8 blurs gently; a portrait look wants f/1.4 to f/2.8 and a longer lens.
-Cutscenes can change the focus each shot to pull attention.
+A cutscene's shots can [focus on someone and pull the focus](cutscenes.md#focus) to someone else.
 `Lens.FocalLength` only sizes the blur: the field of view still comes from the camera, so set them to match if it matters.
 
 A sharp thing never smears into a blurred background, and a blurred thing in front spreads past its own edge, as a branch close to the lens does.
@@ -1476,6 +1476,41 @@ A view refuses a negative `FocusDistance`, `Aperture` or `FocalLength`, and a fo
 [`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off.
 
 ![The Courtyard's window, barrel, puddle and near grass with everything sharp on the left, and through an 85 mm lens at f/2.8 focused on the window 11 m away on the right, where the window and the wall stay sharp and the grass and mud in front blur strongly](media/depth-of-field.webp)
+
+### Tilt-shift
+
+A tilt-shift lens keeps a band across the picture sharp and blurs above and below it.
+Seen from above, a town then looks like a model on a table.
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        TiltShift = new TiltShiftSettings
+        {
+            Blur = 0.012f,     // the blur at the top and bottom, as a share of the picture's height; 0 is off
+            Center = -0.05f,   // where the band is, from -0.5 at the bottom to 0.5 at the top
+            Width = 0.18f,     // the band's height as a share of the picture's; 0 means 0.2
+        },
+    },
+}));
+```
+
+The blur goes by height on the screen, not by depth, so it needs no focus distance.
+It grows evenly from the band's edges, and what is below the band blurs as if it were in front of the focus, so it spreads over what's above it.
+While it's on, it replaces the lens's focus and aperture.
+A view refuses a negative blur, a centre outside -0.5 to 0.5 and a width outside 0 to under 1, with a message that names the value.
+[`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off too.
+In the [Hamlet example](../examples/Hamlet) `T` turns it on.
+
+![Hamlet at noon, sharp all over on the left, and with a tilt-shift on the right, where the middle of the village stays sharp and the near houses and the far hills blur, so it looks like a model](media/tilt-shift-hamlet.webp)
+
+Not yet:
+
+- Manual near and far ranges, as Unity's and Unreal's manual modes have: the blur always comes from the lens.
+- A blur wider than 16 pixels: at 4K a strong blur stops growing at the top and bottom of the picture.
+- A tilted band: the band is always level across the picture.
 
 ## The sky
 

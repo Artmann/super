@@ -65,6 +65,30 @@ Moves, tracks, orbits and rides along a spline ease `InOut` by default; holds an
 Any other easing works too, such as `SineInOut` for a gentler move or `BackOut` for one that goes a little past and settles; [Tweens and curves](tweens.md) lists them all.
 A custom shot can use `Ease.Apply(easing, amount)` or a `Curve`, as in `curve.Sample(time.Amount)`, to shape its own move.
 
+### Focus
+
+`Focus(subject, aperture, focalLength)` keeps a subject sharp through the shot, with [depth of field](rendering.md#focus) blurring what's nearer and further.
+`PullFocus(at, seconds, subject, easing)` moves the focus to another subject partway through, the way a focus puller on a film set does.
+
+```csharp
+.Then(Shot.Move(1.5f, behindHer, overHerShoulder, 0.6f)
+    .Focus(() => erika.Position + Chest, aperture: 2f, focalLength: 50f)
+    .PullFocus(at: 0.6f, seconds: 0.7f, () => dummy.Target))
+```
+
+The focus distance is how far the subject is along the way the camera looks, so a subject at the edge of the picture is as sharp as one in the middle at the same depth.
+It's asked every tick, like any subject, so the focus follows someone walking towards the camera.
+A pull eases `InOut` by default and moves evenly in dioptres, one over the distance, as a lens's focus ring does: it moves quickly through the near distances and slowly through the far ones.
+A subject behind the camera is held just in front of the lens.
+A shot can have several pulls, each starting when it says and from wherever the focus is then.
+
+The next shot starts with its own focus at once, after a cut or a [transition](transitions.md#in-cutscenes).
+A shot without a focus leaves the game's own lens, and when the cutscene ends the game's own lens comes back.
+`Focus` refuses an aperture that isn't above 0 and a negative focal length, and `PullFocus` refuses a pull that starts before the shot, lasts no time or ends after the shot, with a message that names the value.
+`PullFocus` without a `Focus` first throws `InvalidOperationException`.
+
+![The Archer film's second shot, first focused on Erika in front with the dummies soft behind her, then pulled to the dummy she's aiming at, with her shoulder soft in front](media/focus-pull-archer.webp)
+
 ## Moments
 
 `At(seconds, action)` runs something at a moment, counted from the start of the cutscene.
@@ -113,5 +137,5 @@ ffmpeg -i out/draft.mp4 -vf "scale=400:-1,tile=4x4" out/sheet-%02d.png
 
 - The camera can't roll, so there are no dutch angles.
 - There's no motion blur.
-- A shot doesn't carry a focus of its own. For [depth of field](rendering.md#focus), set `Lens.FocusDistance` in the view's `Finish` from the shot that's playing.
+- A [focus](#focus) only follows a subject. There's no rack between fixed distances, and no automatic focus on whatever is in the middle of the picture.
 - A cutscene is code. There's no timeline editor and no file format for one.

@@ -66,10 +66,13 @@ public static class Film
             .Then(Shot.Custom(2f, time => Swing(erika().Position, new Framing(new Spot(1.1f, 10f, 2.6f), 0.75f), new Framing(new Spot(-0.7f, 2.4f, 1.5f), 0.6f), time.Amount, Chest), Easing.InOut))
             .At(0.1f, () => erika().Animator.Moves.Play(Move.Look))
 
-            // 2. Over her shoulder, pushing in, as she draws on the first dummy.
+            // 2. Over her shoulder, pushing in, as she draws on the first dummy. The focus starts on her and pulls
+            // to the dummy as she takes aim.
             .Then(Shot.Move(1.5f,
                 new Camera(new Vector3(-0.8f, 1.65f, -1.7f), dummies[0].Target, 0.6f),
-                new Camera(new Vector3(-0.55f, 1.6f, -0.95f), dummies[0].Target, 0.42f)))
+                new Camera(new Vector3(-0.55f, 1.6f, -0.95f), dummies[0].Target, 0.42f))
+                .Focus(() => erika().Position + Chest, aperture: 2f, focalLength: 50f)
+                .PullFocus(at: 0.6f, seconds: 0.7f, () => dummies[0].Target))
             .At(2.1f, () => Draw(erika()))
 
             // 3. She lets go, the world slows, and the camera rides the arrow in.
