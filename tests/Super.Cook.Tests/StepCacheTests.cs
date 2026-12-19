@@ -416,6 +416,23 @@ public sealed class StepCacheTests : IDisposable
         Assert.Contains("bake masks", PhasesOf(result));
     }
 
+    [Fact]
+    public void Masks_are_baked_again_at_the_new_size_when_maskSize_changes()
+    {
+        string src = Folder(WearAndDirt, Uvs2);
+        string cache = Temp();
+        Cook(src, cache);
+        Rule(src, WearAndDirt + """, "maskSize": 64""");
+
+        var (result, store) = Cook(src, cache);
+
+        Assert.Contains("bake masks", PhasesOf(result));
+        var model = ModelFile.Read(new MemoryStream(ModelCookers.StandAlone(store, store.Manifest.Assets["models/a.gltf"].Hash, "models/a.gltf")), "models/a.gltf");
+        var mask = model.MaskOf(Assert.Single(model.Parts).Material);
+        Assert.NotNull(mask);
+        Assert.Equal((64, 64), (model.Textures[mask.Texture].Width, model.Textures[mask.Texture].Height));
+    }
+
     // Compressed textures.
 
     private static TextureData Texture(byte seed) => new()

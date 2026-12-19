@@ -22,8 +22,8 @@ public sealed record MaskImage(byte[] Rgba, int Size);
 /// </summary>
 public static class MaskBaker
 {
-    /// <summary>The size a mask is baked at, in pixels across.</summary>
-    public const int DefaultSize = 1024;
+    /// <summary>The size a mask is baked at when its rule gives no <c>maskSize</c>, in pixels across.</summary>
+    public const int DefaultSize = 512;
 
     /// <summary>How far from a point an edge or a corner still counts toward its curvature, in metres.</summary>
     public const float CurvatureRadius = 0.025f;

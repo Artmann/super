@@ -2329,7 +2329,7 @@ Besides `match`, a material rule can set:
 | `noDecals` | Keeps [decals](#decals) off it |
 | `toon`, `outline` | [Toon shading and outlines](#toon-shading-and-outlines) |
 | `graph`, `graphSize`, `detailGraph`, `detailGraphSize`, `metreUvs` | A [material graph](#a-material-graph-on-a-model) |
-| `bakeMasks`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
+| `bakeMasks`, `maskSize`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
 | `shader`, `shaderParameters`, `shaderTextures` | A [surface shader](#a-surface-shader-on-a-model) |
 
 `src/Super.Cook.Models/ImportSettings.cs` has the full list.
@@ -2499,7 +2499,10 @@ Some things to know:
 
 - The masks go in the material's second UV set, the one lighting uses.
   The cook makes one when the file has none that fits, so a model needs nothing extra.
-- Each material gets masks 1024 pixels across, so a material spread over many meshes gets fewer pixels for each.
+- Each material gets masks 512 pixels across, so a material spread over many meshes gets fewer pixels for each.
+  Set `"maskSize"` in the rule to change that: a power of two from 16 to 4096.
+  Each step up takes four times the space on disk and on the GPU, about 0.35 MB at 512 and 1.4 MB at 1024.
+  Raise it for a material that covers a whole scene, and lower it for small props.
 - The rest of the model within half a metre shades the dirt, so a deck darkens where crates stand on it.
 - A transparent material can't wear, so the cook warns and ignores `bakeMasks` on one.
 - A wrong rule stops the cook with a message such as `material graph_wood: dirt amount must be from 0 to 1, not 1.5.`

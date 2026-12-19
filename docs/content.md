@@ -383,6 +383,7 @@ See [A surface shader on a model](rendering.md#a-surface-shader-on-a-model).
 ### Wear and dirt on models
 
 A model sidecar's material rule with `"bakeMasks": true` bakes curvature, occlusion and height masks from the material's meshes.
+They are 512 pixels across, or the rule's `maskSize`.
 Its `wear` and `dirt` layers, each an sRGB `color`, an optional `roughness` and an `amount` from 0 to 1, are laid on by those masks.
 See [Wear and dirt](rendering.md#wear-and-dirt).
 

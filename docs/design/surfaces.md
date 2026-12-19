@@ -538,7 +538,9 @@ Mask bakes let a material show wear on its edges and dirt in its hollows and at 
 
 The cooker gathers every triangle of the material, across all its meshes, into one `MeshData`.
 It's laid out by the second UV set (`Vertex.Uv2`): the file's `TEXCOORD_1` when it's fit for a lightmap, or one the cooker [unwrapped](lightmaps.md#lightmap-uvs).
-The bake goes into one 1024-pixel RGBA texture, compressed as BC7.
+The bake goes into one RGBA texture, compressed as BC7.
+It is `maskSize` pixels across, 512 (`MaskBaker.DefaultSize`) unless the rule says, and the size is checked as a graph's is, with `MaterialGraphs.SizeProblem`.
+The size is in the step cache's key for the masks, so a rule that changes it bakes them again.
 The first UV set can't hold masks, because graph materials tile it in metres and many places share a texel.
 
 Before baking, `MaskBaker.Problem` rasterizes the UV set and stops the cook at the first texel two triangles cover, or a UV outside 0 to 1.
