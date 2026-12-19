@@ -95,6 +95,13 @@ In the world, a [`Parent`](ecs.md#drawing-entities) does this for you:
 view.Model(colonist.AxeId, axe, handOffset * colonist.Transform);
 ```
 
+To hold something on a joint of an animated character, `view.Joint(animator, name)` gives the joint or [socket](animation.md#sockets) where this frame draws it.
+Multiply it by the character's transform:
+
+```csharp
+view.Model(colonist.AxeId, axe, view.Joint(colonist.Animator, "hand_r") * colonist.Transform);
+```
+
 ## View memory
 
 | Call | What it gives |
