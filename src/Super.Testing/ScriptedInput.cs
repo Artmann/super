@@ -102,8 +102,8 @@ public sealed class ScriptedInput
     public void MoveMouse(Vector2 position) => Queue(input => input.Mouse.Feed.MouseMoved(position));
 
     /// <summary>
-    /// Moves the cursor at once, as the window does between ticks, so the next frame sees it in <see cref="View.Pointer"/>
-    /// while the next tick still reads the one it had.
+    /// Moves the cursor at once, as the window does between ticks, so the next frame sees it in <see cref="View.Pointer"/>.
+    /// <see cref="MouseInput.Position"/> keeps the last tick's place until the next tick.
     /// </summary>
     public void MoveMouseNow(Vector2 position) => _input.Mouse.Feed.MouseMoved(position);
 

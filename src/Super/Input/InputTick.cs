@@ -8,7 +8,7 @@ namespace Super;
 /// </summary>
 internal sealed class InputTick
 {
-    private const string NotReadable = "Input can only be read in Update. Draw and Ui describe state, so they can't look at input.";
+    private const string NotReadable = "Input can only be read in Update. Draw and Ui describe state, so they can't look at input, apart from the cursor in view.Pointer.";
 
     /// <summary>Whether reads are allowed right now. The host turns it on for Update only.</summary>
     public bool Readable { get; set; }

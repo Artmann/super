@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Super;
 
-/// <summary>Where things are drawn this frame, between the last two ticks.</summary>
+/// <summary>Where and when things are drawn this frame, between the last two ticks.</summary>
 public static class ViewPlacement
 {
     /// <summary>
@@ -34,4 +34,10 @@ public static class ViewPlacement
     /// joint as of the tick, for gameplay. Throws, listing the joints and sockets, when the rig has neither by that name.
     /// </summary>
     public static Matrix4x4 Joint(this View view, Animator animator, string name) => animator.Joint(name, view.Clock.PoseAhead);
+
+    /// <summary>
+    /// How long ago something happened, given the <see cref="GameTime.Tick"/> your Update
+    /// saved at that moment. It's worked out from game time, so it needs no memory.
+    /// </summary>
+    public static float SecondsSince(this View view, long tick) => view.Clock.SecondsSince(tick);
 }

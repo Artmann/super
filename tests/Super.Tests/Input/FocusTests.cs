@@ -97,7 +97,7 @@ public class FocusTests
     {
         var error = Assert.Throws<InvalidOperationException>(() => HeadlessGame.Create<ReadsFocusInDraw>(1));
 
-        Assert.Equal("Input can only be read in Update. Draw and Ui describe state, so they can't look at input.", error.Message);
+        Assert.Equal("Input can only be read in Update. Draw and Ui describe state, so they can't look at input, apart from the cursor in view.Pointer.", error.Message);
     }
 
     [Theory]

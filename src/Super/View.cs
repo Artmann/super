@@ -199,12 +199,6 @@ public sealed class View
     }
 
     /// <summary>
-    /// How long ago something happened, given the <see cref="GameTime.Tick"/> your Update
-    /// saved at that moment. It's worked out from game time, so it needs no memory.
-    /// </summary>
-    public float SecondsSince(long tick) => Clock.SecondsSince(tick);
-
-    /// <summary>
     /// Runs a function that draws models, then replays them without calling it again until
     /// the version changes. Only models are kept, so put lights and the camera outside it,
     /// along with anything that moves or uses Animate.
