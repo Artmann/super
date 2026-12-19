@@ -71,7 +71,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
             }
         }
 
-        var textures = prepared.Textures.ToDictionary(pair => pair.Key, pair => renderer.Assets.CreateTexture(pair.Value));
+        var texture = MadeOnFirstUse(prepared.Textures);
         var model = prepared.Model;
         var parts = renderer.Assets.CreateModel(model, (index, material) =>
         {
@@ -88,12 +88,31 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
 
             for (int i = 0; i < shader.Textures.Length; i++)
             {
-                material.Custom.Textures[i] = textures[shader.Textures[i]];
+                material.Custom.Textures[i] = texture(shader.Textures[i]);
             }
 
             return material;
         });
         return new ModelOnGpu(parts, null, null, model.Skeleton?.Count ?? 0);
+    }
+
+    /// <summary>
+    /// A model's textures by name, each made the first time a material that's made names it, since one that no made
+    /// material names is never freed.
+    /// </summary>
+    private Func<string, TextureHandle> MadeOnFirstUse(Dictionary<string, TextureData> sources)
+    {
+        var made = new Dictionary<string, TextureHandle>();
+        return name =>
+        {
+            if (!made.TryGetValue(name, out var handle))
+            {
+                handle = renderer.Assets.CreateTexture(sources[name]);
+                made[name] = handle;
+            }
+
+            return handle;
+        };
     }
 
     /// <summary>

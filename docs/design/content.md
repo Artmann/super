@@ -423,6 +423,10 @@ Rendition can't resolve names, so `ItemReads.PrepareModel` reads the shaders and
 `ItemUploads.UploadModel` makes them and hands them to `Renderer.Assets.CreateModel` through its `finish` callback, which can change each material before it is made.
 The shaders are kept for the renderer's life, one per name.
 The textures are made for each model, since `DestroyModel` frees every texture its materials name.
+`CreateModel` makes only the materials some part draws with, and a texture only once a made material names it, because `DestroyModel` walks the parts and would never free the rest.
+A cooked mesh can carry such a spare, like the default material Assimp adds.
+`finish` still gets each made material's index in the model.
+`UploadModel` makes its shader textures the same way, on first use.
 
 ### The build
 
