@@ -39,10 +39,8 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>How many texels across each cascade's map is: 1024, 2048 or 4096.</summary>
     public int Resolution { get; private set; }
 
-    private GpuExtent Extent => new((uint)Resolution, (uint)Resolution);
-
     /// <summary>Every point and spot light's shadow, each in its own square of it.</summary>
-    public readonly RenderTarget Atlas;
+    public RenderTarget Atlas { get; private set; }
 
     public ShadowPass(GpuDevice device, GroupLayoutId frame, ResourceTable resources, int resolution)
     {
@@ -50,8 +48,8 @@ internal sealed unsafe class ShadowPass : IDisposable
         _gpu = gpu;
         Resolution = CheckResolution(resolution);
         _clear = new TileClear(gpu);
-        Target = CreateTarget();
-        Atlas = new RenderTarget(gpu, GBuffer.DepthFormat, new GpuExtent(LocalLights.AtlasSize, LocalLights.AtlasSize), TextureUsage.RenderTarget);
+        Target = CreateDepth(Resolution, MaxCascades);
+        Atlas = CreateDepth(ShadowTileAtlas.FirstSize);
 
         _list = new SceneList(device, frame, resources);
         Casters = new CasterShaders(gpu, _list);
@@ -162,10 +160,21 @@ internal sealed unsafe class ShadowPass : IDisposable
     {
         Resolution = CheckResolution(resolution);
         Target.Dispose();
-        Target = CreateTarget();
+        Target = CreateDepth(Resolution, MaxCascades);
     }
 
-    private RenderTarget CreateTarget() => new(_gpu, GBuffer.DepthFormat, Extent, TextureUsage.RenderTarget, MaxCascades);
+    /// <summary>
+    /// Replaces the atlas with an empty one <paramref name="size"/> texels across. As with <see cref="Resize"/>, the
+    /// caller waits for the GPU first and points what reads <see cref="Atlas"/> at the new one, and draws every tile again.
+    /// </summary>
+    public void ResizeAtlas(int size)
+    {
+        Atlas.Dispose();
+        Atlas = CreateDepth(size);
+    }
+
+    private RenderTarget CreateDepth(int size, uint layers = 1) =>
+        new(_gpu, GBuffer.DepthFormat, new GpuExtent((uint)size, (uint)size), TextureUsage.RenderTarget, layers);
 
     /// <summary>Draws one cascade into its layer of the map, which the layer leaves ready to read.</summary>
     public void Record(CommandList list, BindGroupId frameSet, in SceneGeometry casters, int cascade) =>

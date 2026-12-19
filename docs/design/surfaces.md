@@ -221,6 +221,7 @@ A count range has no op yet and throws when compiled.
 `FrameView.Extras` carries a `SimulatedParticleDraw` per drawn simulated emitter: its key, program, transform, age and seed.
 
 `ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
+The pools' buffers take about 50 MB, so `SimulatedParticles` makes them on the first frame that draws a simulated emitter.
 `PoolRanges` hands out the runs first-fit and merges them back when freed.
 A pool's slots are the emitter's count, and birth number n goes to slot n mod the count, only when that slot is free, so a full pool drops new births.
 A pool not drawn in a frame, or drawn past its end, is freed when the frame ends.

@@ -1208,9 +1208,9 @@ A slot's writes only grow, so a source changed, or freed and made again in the s
 `MaterialSlots` keeps the `Material` each slot was last written with for `MaterialOf`.
 The copies go when content unloads, as decal materials do, since they name textures being freed, and past 256 the ones a frame didn't use are let go.
 
-Device memory is sub-allocated from 64 MB blocks in `GpuMemory`, one set of pools
+Device memory is sub-allocated from 16 MB blocks in `GpuMemory`, one set of pools
 per memory type, kept apart for buffers and images and for host-visible memory.
-Anything larger than an eighth of a block gets its own allocation, as screen-sized targets would
+Anything larger than a quarter of a block gets its own allocation, as screen-sized targets would
 leave much of a block empty. A block left empty is freed when its pool
 has another empty one, so loading's staging memory goes back while a pool in steady use doesn't
 free and make a block over and over. `UsedBytes` adds up what every

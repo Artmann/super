@@ -73,6 +73,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->CountBlock.MipBias = switches.Off.HasFlag(RenderEffects.AntiAliasing) ? 0f
             : Upscale.MipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width, target.Upscaling ? Upscale.FsrSharpening : TemporalMipBias);
         lights.LocalLightShadows.Write(frame, uniforms, view, gBuffer.Extent, (bakes.MaskSlots.Channels, lights.ReflectionProbes.Order));
+        lights.GrowAtlas();
 
         // Probe updates and reflection probe captures light their faces with every point and spot light of the frame,
         // and see the sun's shadow through maps of their own, each zero when there is none this frame.

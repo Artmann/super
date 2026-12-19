@@ -18,7 +18,7 @@ internal readonly unsafe struct GpuAllocation
 }
 
 /// <summary>
-/// Sub-allocates all device memory from 64 MB blocks, one set of pools per memory type and
+/// Sub-allocates all device memory from 16 MB blocks, one set of pools per memory type and
 /// kept apart for buffers, images and render targets. Anything larger than <see cref="LargestShared"/> gets its own allocation.
 /// A block left empty goes back to the device, but for one a pool keeps for the next allocation.
 /// Host-visible blocks are mapped once for their whole life. See "GPU layer" in docs/design/gpu-layer.md. With canTrace, every allocation
@@ -27,13 +27,17 @@ internal readonly unsafe struct GpuAllocation
 /// </summary>
 internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, Device device, bool canTrace, DeviceAbilities? abilities = null) : IDisposable
 {
-    public const ulong BlockSize = 64 * 1024 * 1024;
+    /// <summary>
+    /// Small enough that the part-filled last block of each pool wastes little, as a renderer has several pools, and
+    /// large enough that a big scene stays far from the thousands of allocations a device may refuse.
+    /// </summary>
+    public const ulong BlockSize = 16 * 1024 * 1024;
 
     /// <summary>
     /// The most an allocation takes of a shared block. Bigger ones, such as screen-sized targets, fit a block so badly
     /// that they would leave much of it empty, and on their own they go back to the device as they are freed.
     /// </summary>
-    public const ulong LargestShared = BlockSize / 8;
+    public const ulong LargestShared = BlockSize / 4;
 
     /// <summary>The priority of render targets' memory, which every frame reads and writes, out of 0 to 1.</summary>
     public const float TargetPriority = 1f;
