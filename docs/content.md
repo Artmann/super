@@ -468,6 +468,24 @@ It copies the manifest and the objects it names, and nothing else.
 A cook keeps the objects of the content it replaced for a game still running from `bin`, and those don't ship.
 That file is how a game knows it runs from source, so there's nothing to add to the project for shipping.
 
+The published objects go into pack files, `content/packs/*.pack`, rather than a file each, so a game with a thousand assets ships a handful of files.
+Each object is compressed on its own inside its pack, which makes most games about half the size on disk, and `content/packs.index` says where each one lies.
+The game reads an object straight out of its pack, so nothing is unpacked when it's installed or started.
+A build's own `content` folder in `bin` stays a file per object, so building again only writes what changed.
+
+A pack holds up to 64 MB, and an object bigger than that gets a pack to itself.
+Change the size, or publish a file per object as before, in the game's project:
+
+```xml
+<PropertyGroup>
+  <SuperPackSize>128MB</SuperPackSize>
+  <!-- or -->
+  <SuperPackContent>false</SuperPackContent>
+</PropertyGroup>
+```
+
+A pack is named by the hash of its bytes, so a pack whose objects didn't change keeps its name from one publish to the next.
+
 A browser publish ships only part of the content in the page and fetches the rest as the game needs it; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
 
 ## Content sources
@@ -481,6 +499,8 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 ```
 
 A source serves each object by its hash, at `objects/ab/abcd…`, as the cooked folder lays them out, and `super-cook publish --served` writes that layout; see [Publishing a cooked folder](command-line.md#publishing-a-cooked-folder).
+A source can hold pack files instead, as a packed publish writes them: a `FolderSource` reads objects out of the packs in its folder, and an `HttpSource` asks for `packs.index` once and then fetches just an object's bytes out of its pack with a `Range` request.
+On the desktop the server has to answer `Range` requests, which nearly every file host does.
 Each object's bytes are checked against their SHA-256 before anything reads them, and bytes that don't match are refused and the next source is tried.
 An object arrives once, and what arrives is handed to the other sources, so a `FolderSource` with `keeps: true` or a `BrowserCacheSource` keeps it for next time.
 

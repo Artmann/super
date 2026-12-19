@@ -101,7 +101,8 @@ public sealed class CookedFolder : IContentFiles
         }
 
         // The page's server holds only what the page's manifest names, so it isn't asked for a mounted bundle's objects.
-        var page = new HttpSource("content/");
+        // The page holds the index of the packs its server has, so the server isn't asked for it.
+        var page = new HttpSource("content/", FolderPacks.In(folder)?.Index);
         var cooked = new CookedFolder(folder, [new BrowserCacheSource(), page]);
         cooked.Objects.Arrivals!.List(page, cooked.Manifests.All.AllObjects);
         return cooked;

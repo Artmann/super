@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Runtime.Versioning;
 
 namespace Super;
@@ -31,16 +32,26 @@ public interface IContentSource
 }
 
 /// <summary>
-/// A folder laid out as cooked content is, with each object at <c>objects/ab/abcd…</c>, such as a published game's
-/// <c>content</c> folder on a drive the game can read. With <c>keeps</c>, it also keeps every object that arrives from
-/// another source, as a cache on disk.
+/// A folder laid out as cooked content is, with each object at <c>objects/ab/abcd…</c> or in the pack files a publish
+/// writes, such as a published game's <c>content</c> folder on a drive the game can read. With <c>keeps</c>, it also
+/// keeps every object that arrives from another source, as a cache on disk.
 /// </summary>
 public sealed class FolderSource(string folder, bool keeps = false) : IContentSource
 {
+    private readonly Lazy<FolderPacks?> _packs = new(() => FolderPacks.In(Path.GetFullPath(folder)));
+
     /// <summary>The folder's full path.</summary>
     public string Folder { get; } = Path.GetFullPath(folder);
 
-    public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation) => ReadFile(PathOf(hash), cancellation);
+    public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation)
+    {
+        if (_packs.Value is { } packs && packs.Holds(hash))
+        {
+            return ValueTask.FromResult<byte[]?>(packs.Read(hash, $"The object {hash}"));
+        }
+
+        return ReadFile(PathOf(hash), cancellation);
+    }
 
     public ValueTask<byte[]?> Manifest(CancellationToken cancellation) =>
         ReadFile(Path.Combine(Folder, ContentManifest.FileName), cancellation);
@@ -81,14 +92,19 @@ public sealed class FolderSource(string folder, bool keeps = false) : IContentSo
 }
 
 /// <summary>
-/// A web server that serves each object at <c>objects/ab/abcd…</c> under an address, such as the folder of cooked
-/// content beside a page, a CDN or a game's own server. In a browser it fetches with the page's <c>fetch</c>, so the
-/// address may be relative to the page, as <c>content/</c> is. Elsewhere it uses <see cref="HttpClient"/>, and the
-/// address must be absolute. A 404 means the server doesn't have the object; any other failure is an error.
+/// A web server that serves published content under an address, such as the folder of cooked content beside a page, a
+/// CDN or a game's own server: each object at <c>objects/ab/abcd…</c>, or in the pack files a publish writes, which
+/// <c>packs.index</c> under the address lists. An object in a pack is fetched alone, with a <c>Range</c> request for its
+/// part of the pack. In a browser it fetches with the page's <c>fetch</c>, so the address may be relative to the page,
+/// as <c>content/</c> is. Elsewhere it uses <see cref="HttpClient"/>, and the address must be absolute. A 404 means the
+/// server doesn't have the object; any other failure is an error.
 /// </summary>
 public sealed class HttpSource : IContentSource
 {
     private static readonly Lazy<HttpClient> Client = new(() => new HttpClient());
+
+    private readonly Lock _asking = new();
+    private Task<PackIndex?>? _packs;
 
     /// <summary>Fetches objects from under <paramref name="address"/>.</summary>
     public HttpSource(string address)
@@ -103,10 +119,63 @@ public sealed class HttpSource : IContentSource
     /// <summary>The address objects are under, ending with a slash.</summary>
     public string Address { get; }
 
-    /// <summary>Where the object with this hash is fetched from.</summary>
+    /// <summary>
+    /// Fetches from under <paramref name="address"/> what <paramref name="packs"/> says is packed there, and any other
+    /// object as a file of its own, without asking the server for its index. A page has the index of its server's packs.
+    /// </summary>
+    internal HttpSource(string address, PackIndex? packs)
+        : this(address)
+    {
+        _packs = Task.FromResult(packs);
+    }
+
+    /// <summary>Where the object with this hash is fetched from when it's a file of its own.</summary>
     public string AddressOf(string hash) => Address + ContentManifest.ObjectPath(hash);
 
-    public ValueTask<byte[]?> Read(string hash, CancellationToken cancellation) => Get(AddressOf(hash), cancellation);
+    public async ValueTask<byte[]?> Read(string hash, CancellationToken cancellation)
+    {
+        var packs = await Packs(cancellation).ConfigureAwait(false);
+        if (packs is null || !packs.Objects.TryGetValue(hash, out var packed))
+        {
+            return await Get(AddressOf(hash), cancellation).ConfigureAwait(false);
+        }
+
+        string address = Address + PackIndex.PackPath(packs.Packs[packed.Pack]);
+        if (OperatingSystem.IsBrowser())
+        {
+            return await PageFetch.Packed(address, packed, cancellation).ConfigureAwait(false);
+        }
+
+        byte[]? stored = await GetRange(address, packed.Offset, packed.Stored, cancellation).ConfigureAwait(false);
+        return stored is null ? null : PackIndex.Unpack(stored, packed, $"The object {hash}");
+    }
+
+    /// <summary>
+    /// The index of the packs under the address, or null when the server has none. It's asked for once; a failed ask is
+    /// made again by the next read.
+    /// </summary>
+    private async ValueTask<PackIndex?> Packs(CancellationToken cancellation)
+    {
+        Task<PackIndex?> asked;
+        lock (_asking)
+        {
+            if (_packs is null || _packs.IsFaulted || _packs.IsCanceled)
+            {
+                _packs = FetchPacks();
+            }
+
+            asked = _packs;
+        }
+
+        return await asked.WaitAsync(cancellation).ConfigureAwait(false);
+    }
+
+    private async Task<PackIndex?> FetchPacks()
+    {
+        string address = Address + PackIndex.FileName;
+        byte[]? bytes = await Get(address, CancellationToken.None).ConfigureAwait(false);
+        return bytes is null ? null : PackIndex.Parse(bytes, address);
+    }
 
     /// <summary>Fetches <c>content.manifest</c> from the address.</summary>
     public ValueTask<byte[]?> Manifest(CancellationToken cancellation) => Get(Address + ContentManifest.FileName, cancellation);
@@ -127,6 +196,33 @@ public sealed class HttpSource : IContentSource
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException($"{address} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+        }
+
+        return await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>A part of what's at an address, or null when the server has nothing there.</summary>
+    private static async ValueTask<byte[]?> GetRange(string address, long offset, int count, CancellationToken cancellation)
+    {
+        if (count == 0)
+        {
+            return [];
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        request.Headers.Range = new RangeHeaderValue(offset, offset + count - 1);
+        using var response = await Client.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (response.StatusCode != HttpStatusCode.PartialContent)
+        {
+            string answer = response.IsSuccessStatusCode
+                ? "the whole file rather than the part asked for. Packed content needs a server that answers Range requests"
+                : $"{(int)response.StatusCode} {response.ReasonPhrase}";
+            throw new HttpRequestException($"{address} answered {answer}.");
         }
 
         return await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
