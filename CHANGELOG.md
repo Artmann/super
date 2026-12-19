@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.0](https://github.com/Artmann/super/compare/v4.2.0...v4.3.0) (2026-12-19)
+
+
+### Features
+
+* **rendering:** read a frame texture's texels exactly, and an image's pixels without uploading it ([#491](https://github.com/Artmann/super/issues/491)) ([eb1d0a5](https://github.com/Artmann/super/commit/eb1d0a5306a8c2ee9afc838c53a9e0cf4e45674f))
+
+
+### Performance Improvements
+
+* trace mask rays eight at a time and work graph nodes several values at once ([f09c05f](https://github.com/Artmann/super/commit/f09c05f2be47ace30b0275b43ecc0a1342361a35))
+
 ## [4.2.0](https://github.com/Artmann/super/compare/v4.1.1...v4.2.0) (2026-12-19)
 
 
