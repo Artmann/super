@@ -184,6 +184,8 @@ For pixel art, pass `TextureFilter.Nearest` after the pixels.
 
 `image.ReadPixels()` gives an image's pixels in the same layout, to paint new images from.
 A cooked image is decoded afresh on every call, so keep what it returns rather than asking every frame.
+Naming an image uploads it to the GPU, where it stays until it's unloaded.
+For art that is only painted into other pictures, `content.UiImages.Read("icons/axe.png")` gives a `GeneratedTexture` with its size and pixels and uploads nothing.
 
 Turn [`compressTextures`](#rules-and-sidecars) off for interface images.
 A compressed image is decoded back to plain pixels when it loads, so compression saves disk space but not memory, and it softens sharp edges.

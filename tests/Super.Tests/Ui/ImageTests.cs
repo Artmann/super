@@ -137,6 +137,26 @@ public class ImageTests
     }
 
     [Fact]
+    public void Reading_a_cooked_image_gives_its_pixels_and_names_nothing()
+    {
+        var content = new Content(new MemoryContent().Add("a.png", Wide));
+        var read = content.UiImages.Read("a.png");
+        Assert.Empty(content.Store.Items);
+
+        var image = content.UiImages.Image("a.png");
+        Assert.Equal((image.Width, image.Height), (read.Width, read.Height));
+        Assert.Equal(image.ReadPixels(), read.Pixels);
+    }
+
+    [Fact]
+    public void Reading_a_missing_image_says_which_one()
+    {
+        var content = new Content(new MemoryContent());
+        var error = Assert.Throws<ContentException>(() => content.UiImages.Read("gone.png"));
+        Assert.Contains("gone.png isn't in the cooked content.", error.Message);
+    }
+
+    [Fact]
     public void A_cooked_image_gives_its_pixels()
     {
         var pixels = Load(Wide).ReadPixels();
