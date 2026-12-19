@@ -153,6 +153,7 @@ public sealed class ViewEffects
         FinishChecks.Grade(settings);
         ThinLens.Check(
             settings.Lens.FocusDistance, settings.Lens.Aperture, ThinLens.FocalLength(settings.Lens.FocalLength), nameof(settings));
+        settings.Lens.TiltShift.Check(nameof(settings));
         FinishChecks.Screen(settings.Screen, nameof(settings));
         Look.Finish = settings;
 

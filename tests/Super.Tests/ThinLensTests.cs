@@ -97,7 +97,7 @@ public class ThinLensTests
     {
         var post = new PostSettings { Lens = new LensSettings { FocusDistance = 10f, Aperture = 2.8f, FocalLength = 50f } };
 
-        var lens = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 1600);
+        var lens = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 1600, sceneHeight: 1000);
 
         // 0.0897 mm of 36 mm is 1/401.3 of the width: 3.99 of 1600 pixels.
         Assert.NotNull(lens);
@@ -110,8 +110,8 @@ public class ThinLensTests
     {
         var post = new PostSettings { Lens = new LensSettings { FocusDistance = 10f, Aperture = 2.8f, FocalLength = 50f } };
 
-        var full = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 1600);
-        var half = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 800);
+        var full = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 1600, sceneHeight: 1000);
+        var half = DepthOfFieldConstants.For(post, RenderEffects.None, sceneWidth: 800, sceneHeight: 500);
 
         Assert.NotNull(full);
         Assert.NotNull(half);
@@ -123,7 +123,7 @@ public class ThinLensTests
     {
         // f = 0.035 m, N = 8, S1 = 11 m: 0.004375 * 0.035 / 10.965 = 0.00001396 m, 0.01396 mm,
         // which is 0.6206 of 1600 pixels across 36 mm.
-        var lens = DepthOfFieldConstants.For(new PostSettings { Lens = new LensSettings { FocusDistance = 11f, Aperture = 8f } }, RenderEffects.None, 1600);
+        var lens = DepthOfFieldConstants.For(new PostSettings { Lens = new LensSettings { FocusDistance = 11f, Aperture = 8f } }, RenderEffects.None, 1600, 1000);
 
         Assert.NotNull(lens);
         Assert.Equal(0.6206f, lens.Value.PixelsAtInfinity, 0.001f);
@@ -134,11 +134,11 @@ public class ThinLensTests
     {
         var open = new PostSettings { Lens = new LensSettings { FocusDistance = 10f, Aperture = 2.8f } };
 
-        Assert.NotNull(DepthOfFieldConstants.For(open, RenderEffects.None, 1600));
-        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { Aperture = 0f } }, RenderEffects.None, 1600));
-        Assert.Null(DepthOfFieldConstants.For(open, RenderEffects.DepthOfField, 1600));
-        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { FocusDistance = -1f } }, RenderEffects.None, 1600));
-        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { FocusDistance = 0f } }, RenderEffects.None, 1600));
+        Assert.NotNull(DepthOfFieldConstants.For(open, RenderEffects.None, 1600, 1000));
+        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { Aperture = 0f } }, RenderEffects.None, 1600, 1000));
+        Assert.Null(DepthOfFieldConstants.For(open, RenderEffects.DepthOfField, 1600, 1000));
+        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { FocusDistance = -1f } }, RenderEffects.None, 1600, 1000));
+        Assert.Null(DepthOfFieldConstants.For(open with { Lens = open.Lens with { FocusDistance = 0f } }, RenderEffects.None, 1600, 1000));
     }
 
     [Fact]

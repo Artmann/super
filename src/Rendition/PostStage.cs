@@ -51,9 +51,9 @@ internal sealed class PostStage
     /// Takes the lens the view asks for, or none when depth of field is left out or the lens is a pinhole, and whether
     /// the picture is softened, which needs bloom's blur whether or not the glow shows.
     /// </summary>
-    public void TakeLens(in FrameView view, RenderEffects off, int sceneWidth)
+    public void TakeLens(in FrameView view, RenderEffects off, GpuExtent scene)
     {
-        _taken = (DepthOfFieldConstants.For(view.Picture.Post, off, sceneWidth), PostGrade.Without(view.Picture.Post, off).Screen.Blur > 0f);
+        _taken = (DepthOfFieldConstants.For(view.Picture.Post, off, (int)scene.Width, (int)scene.Height), PostGrade.Without(view.Picture.Post, off).Screen.Blur > 0f);
     }
 
     /// <summary>
