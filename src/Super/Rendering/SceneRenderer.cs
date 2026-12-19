@@ -133,10 +133,12 @@ internal sealed class SceneRenderer : IDisposable
         Baking.Follow(content);
         _items.Update(content);
 
-        // Decal materials point at the textures being freed, so they go too, and are made again when next used.
+        // Decal materials and retextured copies point at the textures and materials being freed, so they go too, and
+        // are made again when next used.
         if (content.Store.Slots.PendingUnloads.Length > 0)
         {
             _decals.DestroyAll();
+            _draws.Retextured.DestroyAll();
         }
 
         _uploads.UnloadPending(content);

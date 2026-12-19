@@ -17,6 +17,14 @@ public readonly record struct ModelOptions
     public Vector3? Color { get; init; }
 
     /// <summary>
+    /// A colour texture the model's textured materials read in place of their own, such as one palette of several for a
+    /// model whose UVs index a palette atlas. Materials that are a plain colour keep it. Copies drawn with the same
+    /// texture share one material, so they cost what a tint does, but each texture used with a material takes one of
+    /// the renderer's material slots. Null draws the model's own textures.
+    /// </summary>
+    public TextureRef? Texture { get; init; }
+
+    /// <summary>
     /// Bends the model as it swims. Its head must face +z. Like a color, this costs nothing extra, so every fish can
     /// have its own.
     /// </summary>

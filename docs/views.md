@@ -56,6 +56,7 @@ See [Audio](audio.md).
 | `view.Camera(camera)` | Takes this frame from a different camera than the world's [camera entity](cameras.md#a-camera-entity). Most games only need the entity |
 | `view.Model(key, model, transform, color)` | A model. `color`, if given, tints it and keeps its textures. `ModelRef.Cube`, `Sphere`, `Capsule`, `Cylinder`, `Cone`, `Plane`, `Quad` and `Torus` are [built in](rendering.md#built-in-shapes) |
 | `view.Model(key, model, transform, new ModelOptions { Meshes = meshes })` | Only the meshes a `MeshMask` shows, such as a body without its helmet. See [Showing some meshes](#showing-some-meshes) |
+| `view.Model(key, model, transform, new ModelOptions { Texture = palette })` | A model whose textured materials read another colour texture, such as one palette of several. See [Swapping a texture](#swapping-a-texture) |
 | `view.Model(key, model, transform, new ModelOptions { Static = true })` | A model that never moves, whose lighting can be baked. See [Static draws](#static-draws) |
 | `view.Model(key, model, transform, new ModelOptions { Fade = new DistanceFade(50, 60) })` | A model that fades out between 50 and 60 metres from the camera, such as grass. See [Fading with distance](rendering.md#fading-with-distance) |
 | `view.Model(key, model, transform, new ModelOptions { Opacity = 0.4f })` | A model that shows 40% of its pixels, dithered, wherever it is. See [Fading with distance](rendering.md#fading-with-distance) |
@@ -63,7 +64,7 @@ See [Audio](audio.md).
 | `view.Model(key, model, transform, new Ghost(color, opacity))` | A model in one colour that glows a little, as a [preview of where something will go](rendering.md#ghosts) |
 | `view.TransformOf(entity)` | Where an entity is drawn this frame, so something drawn by hand can sit on it |
 
-`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, `Opacity`, `Layers`, `AlwaysDrawn`, `StudioSubject`, and `Grass`, which grows [grass](rendering.md#grass) over it.
+`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Texture`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, `Opacity`, `Layers`, `AlwaysDrawn`, `StudioSubject`, and `Grass`, which grows [grass](rendering.md#grass) over it.
 Leave out what you don't need.
 
 Lights, the sky, water, wind, fog volumes, decals and the rest of the scene are usually components in the [world](ecs.md#drawing-entities), such as `world.Spawn(new Wind(direction, 0.35f))`.
@@ -242,6 +243,37 @@ A mask belongs to the model it was made for, and drawing it with another model t
 - A draw with a pose or an animator still skins the whole skeleton, however few meshes it shows.
 - A ghost takes a mask too, as `view.Model(key, model, transform, new Ghost(color, opacity), meshes)`.
 - `run.Drawn` entries carry the mask as `Meshes`, or null for a draw that shows every mesh. See [Testing](testing.md).
+
+## Swapping a texture
+
+A model can be drawn with another colour texture, so one cooked model can take several looks.
+This suits models coloured from a palette atlas, where the UVs pick colour cells: cook each palette as a texture, and pick one when drawing.
+`ModelOptions.Texture` takes the place of the colour texture of every material in the model that has one:
+
+```csharp
+TextureRef silver = content.Texture("textures/silver-coat.png");
+view.Model(FoxKey, fox, transform, new ModelOptions { Texture = silver });
+```
+
+With entities, give the `Model` component the texture, and the world draws with it:
+
+```csharp
+world.Add(fox, new Model(foxModel, Texture: silver));
+```
+
+The Fox example swaps its coat for a silver one this way when you press C.
+
+![The Fox example's fox on the same tick, in its own orange coat on the left and drawn with the silver coat texture on the right](media/fox-coat-swap.webp)
+
+To give an outfit's pieces different palettes, draw the model once for each, with a [mesh mask](#showing-some-meshes) that shows the pieces in that palette.
+
+- Materials that are a plain colour, with no colour texture, keep their own look.
+- The texture is laid out by the model's own UVs, so it must be made for them.
+- The material's colour and the draw's `Color` still multiply it, as they do the model's own texture.
+- Copies drawn with the same texture share one material, so they're drawn together and cost what a tint does.
+- Each texture used with a material takes one of the renderer's 1,024 material slots. Up to 256 are kept from frame to frame; past that, the ones a frame didn't use are let go and made again when next drawn.
+- [Placed models](rendering.md#placed-models) (`view.Effects.ShaderInputs.Placed`) and ghosts draw the model's own textures.
+- A static draw's [bake](#static-draws) is found by its model, tint and place, not its texture, so bake again after you change a static model's texture to see its bounced light change.
 
 ## Static draws
 

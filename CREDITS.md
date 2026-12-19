@@ -66,6 +66,7 @@ The low-poly coral pack is not used, because its author and license are unknown.
   [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The rigging and animation
   are © 2014 tomkranis, and the conversion to glTF is © 2017 @AsoboStudio and @scurest,
   both under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
+- `examples/Fox/content/textures/silver-coat.png` is the Fox's own texture, recoloured.
 
 ## Troupe example
 
