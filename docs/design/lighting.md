@@ -573,7 +573,7 @@ Each takes what the ones before it left, fading out over its `blend` towards its
 So a probe captured while the light probes fill in is redone once they first settle.
 The live `ProbesSettled` isn't used, because it turns false whenever the camera crosses a cell of the two finest cascades or a light changes.
 
-`RendererReflections.LightsHash` adds, per probe, the point and spot lights that reach its box: their keys, ranges, cones and shadow switches.
+`RendererReflections.LightsHash` adds, per probe, the point and spot lights that reach its box: their keys, ranges, cones, cookies and shadow switches.
 Their colours and positions are left out, so a flickering candle or a swinging lantern doesn't keep probes busy.
 The camera and the view's shadow settings are out of both, since a capture frames the sun on its own box.
 

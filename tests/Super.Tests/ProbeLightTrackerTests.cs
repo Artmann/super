@@ -69,15 +69,39 @@ public class ProbeLightTrackerTests
         Assert.False(scheduler.Settled);
     }
 
+    [Fact]
+    public void A_cookie_swapped_or_turned_marks_the_probes_and_one_left_alone_does_not()
+    {
+        var radiance = new Vector3(8f);
+        var open = LampLight(radiance) with
+        {
+            Direction = -Vector3.UnitY, InnerAngle = 0.3f, OuterAngle = 0.5f, Cookie = new LightCookie(1, 1, [255]),
+        };
+
+        var (left, leftTracker) = Settled(open);
+        leftTracker.Follow([open], left);
+        Assert.True(left.Settled);
+
+        var (swapped, swappedTracker) = Settled(open);
+        swappedTracker.Follow([open with { Cookie = new LightCookie(1, 1, [0]) }], swapped);
+        Assert.False(swapped.Settled);
+
+        var (turned, turnedTracker) = Settled(open);
+        turnedTracker.Follow([open with { CookieRoll = 0.5f }], turned);
+        Assert.False(turned.Settled);
+    }
+
     // A scheduler whose probes are all captured with the lamp at this colour, and the tracker that saw it.
-    private static (ProbeScheduler Scheduler, ProbeLightTracker Tracker) Settled(Vector3 radiance)
+    private static (ProbeScheduler Scheduler, ProbeLightTracker Tracker) Settled(Vector3 radiance) => Settled(LampLight(radiance));
+
+    private static (ProbeScheduler Scheduler, ProbeLightTracker Tracker) Settled(LocalLight lamp)
     {
         var cascades = new ProbeCascades(ProbeQuality.Low);
         var scheduler = new ProbeScheduler(cascades, 27);
         scheduler.SetFixedGrid(new Vector3(100f, 0f, 100f), 3, 3, 3, 1f);
         scheduler.Scrolled(cascades.Move(Vector3.Zero));
         var tracker = new ProbeLightTracker();
-        tracker.Follow([LampLight(radiance)], scheduler);
+        tracker.Follow([lamp], scheduler);
 
         for (int guard = 0; guard < 1000 && !scheduler.Settled; guard++)
         {

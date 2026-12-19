@@ -50,6 +50,30 @@ public class LocalLightTests
     }
 
     [Fact]
+    public void A_cookie_too_many_or_a_roll_that_is_no_number_is_explained_when_the_light_is_added()
+    {
+        var spot = new SpotLight(Vector3.Zero, -Vector3.UnitY, Vector3.One, 6f) { InnerAngle = 0.3f, OuterAngle = 0.6f };
+        var cookies = Enumerable.Range(0, LightCookie.MaxPerFrame + 1).Select(_ => new LightCookie(1, 1, [255])).ToArray();
+        var view = new View();
+        view.Begin(0f);
+        for (int i = 0; i < LightCookie.MaxPerFrame; i++)
+        {
+            view.Lights.Spot(i, spot with { Cookie = cookies[i] });
+        }
+
+        view.Lights.Spot(50, spot with { Cookie = cookies[0] });
+        var error = Assert.Throws<InvalidOperationException>(() => view.Lights.Spot(77, spot with { Cookie = cookies[^1] }));
+        Assert.Equal(
+            "A frame's lights can use at most 16 different cookies, and light 77 brings one more. Make each cookie once and share it.",
+            error.Message);
+
+        view.Begin(0f);
+        view.Lights.Spot(77, spot with { Cookie = cookies[^1] });
+        var roll = Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Spot(78, spot with { CookieRoll = float.NaN }));
+        Assert.StartsWith("A spot light's cookie roll must be a finite number of radians.", roll.Message);
+    }
+
+    [Fact]
     public void A_bigger_cookie_is_averaged_down()
     {
         var values = new byte[256 * 256];
