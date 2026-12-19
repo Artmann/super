@@ -137,7 +137,14 @@ so they follow the scene size with no code of their own. When the scale changes,
 frame waits for the device to go idle once and rebuilds the targets (`FrameTargets.Rebuild`), the
 same way a window resize does, and history starts again. Probes have their own small
 G-buffers, and `RenderScale` isn't part of `FrameView`, so it never changes the lighting
-hash or photographs a probe again. Each `GBuffer` keeps what its own images hold
+hash or photographs a probe again.
+
+The anti-aliased picture, the history and the traced reflections are full size only when the
+frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind
+them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
+leaves them until the next rebuild. The other cameras' pictures always make them all.
+
+Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
 `OcclusionTargets`), and a new one starts with none of them. A probe's
 history image is never drawn, but the lighting pass still binds it, so each face moves that
@@ -563,6 +570,12 @@ wall out.
 A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `light_data.glsl` is its exponent, and 0 there means the physical falloff, so a light that sets nothing takes the path above unchanged.
 `localLightReaching()` holds both, so the lighting pass, glass, particles, the probes and the volumetric fog agree; the baker has its own copy of the physical one and doesn't read the curve.
 `Wrap` is `falloff.w`, and only the lighting pass reads it: `shade()` in `lighting_shade.glsl` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
+
+A spot's `LightCookie` is kept as 128 x 128 bytes at the front of the frame slot's light buffer, ahead of the lights, in one of 16 slots (`COOKIE_SLOTS` in `light_data.glsl`).
+A buffer rather than textures, so glass, particles, the probes and the fog read it through `localLightReaching()` with no new binding.
+`LocalLights.Prepare` gives each different cookie the next slot, and `LocalLightShadows.WriteCookies` copies one only when that buffer's slot held another.
+`GpuLocalLight.Cookie` holds the picture's right axis, scaled so the picture spans the outer angle, and one more than the slot, so 0 is no cookie.
+The baker doesn't read cookies, and they aren't in a light's bake hash.
 
 The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
 At the end, so no other offset moved.
