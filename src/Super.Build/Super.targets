@@ -197,7 +197,7 @@
     <SuperPageContent Include="fox/fox.glb" />, and every other object is a file beside the page, in content/objects,
     which the game fetches as it needs it.
   -->
-  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" DependsOnTargets="_SuperCookSetup" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+  <Target Name="SuperWebContent" DependsOnTargets="_SuperCookSetup" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <PropertyGroup>
       <_SuperPublishedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-content'))</_SuperPublishedContent>
       <_SuperServedContent>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'super-served'))</_SuperServedContent>
@@ -209,6 +209,13 @@
     <!-- Each bundle is served whole, beside the page in bundles\<Bundle>, as the game mounts it. -->
     <RemoveDir Directories="$(_SuperPublishedBundles)" />
     <Exec Condition="'@(_SuperBundleRoot)' != ''" Command="dotnet &quot;$(_SuperCookTool)&quot; publish &quot;$(_SuperCookOut)bundles/%(_SuperBundleRoot.Bundle)&quot; &quot;$(_SuperPublishedBundles)%(_SuperBundleRoot.Bundle)&quot;$(_SuperPackOption)" />
+  </Target>
+
+  <!--
+    The published content goes in the page's bundle. Publishing it is a target of its own, SuperWebContent, so a page
+    made from another game's bundle, as the examples' gallery makes them, can ask for the content alone.
+  -->
+  <Target Name="_SuperContentInBundle" BeforeTargets="_WasmGenerateAppBundle" DependsOnTargets="SuperWebContent" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <ItemGroup>
       <!-- In two steps: inside a target, metadata on a wildcard's own Include isn't read file by file. -->
       <_SuperContentFile Include="$(_SuperPublishedContent)**" />

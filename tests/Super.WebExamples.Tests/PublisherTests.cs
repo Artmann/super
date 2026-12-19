@@ -28,6 +28,8 @@ public class PublisherTests
 
         Assert.Equal(["Trimmed by Cove"], Said(output, "Trimmed by "));
         Assert.Equal(["Published Cove", "Published Forge"], Said(output, "Published "));
+        // The others' pages are made from those two, each with its own content.
+        Assert.Equal(["Content of Anvil", "Content of Kiln"], Said(output, "Content of "));
         // What the build printed is what tells the publisher who shares a runtime with whom.
         var runtimes = new SharedRuntimes();
         foreach (var line in output)
@@ -54,6 +56,7 @@ public class PublisherTests
         Assert.Equal(["Published Anvil", "Published Cove"], Said(trimmedTogether, "Published "));
         Assert.Empty(Said(eachItsOwn, "Trimmed by "));
         Assert.Equal(["Published Anvil", "Published Cove"], Said(eachItsOwn, "Published "));
+        Assert.Empty(Said(trimmedTogether, "Content of "));
     }
 
     [Fact]
@@ -84,6 +87,9 @@ public class PublisherTests
           </Target>
           <Target Name="SuperSharedTrim">
             <Message Importance="high" Text="Trimmed by {name}" />
+          </Target>
+          <Target Name="SuperWebContent">
+            <Message Importance="high" Text="Content of {name}" />
           </Target>
           <Target Name="Publish">
             <Message Importance="high" Text="Published {name}" />
