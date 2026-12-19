@@ -329,6 +329,11 @@ A per-cascade array of places says where each slot is listed, so a captured prob
 The lower number is the better probe, and the number is also the probe's id.
 `BringLowestForward` then splits the numbers round one of them and goes on with the side the budget ends in, which brings the best `budget` to the front in a few passes, and only those are sorted.
 That beats a heap here, because a scrolled cascade lists its probes farthest first, which would cost a heap a sift for nearly every probe.
+Most frames don't split all of them.
+While numbering, `ProbeBatchPicker` also copies the numbers no higher than a cut into a short list with room for 64 budgets, and the cut is set so about 16 budgets of numbers pass it.
+When at least a budget passed and the list held them all, the best are all in it, so choosing from it alone gives the same batch.
+Otherwise the frame splits every number as before and sets the cut again; as probes are captured and the camera moves, fewer pass, and in the examples that happens once in 20 to 60 frames.
+In Crypt, with some 63,000 probes waiting, that took choosing from about 0.3 ms a frame to almost nothing.
 
 Clean probes are found through a queue of captures in the order `Updated` made them, so the oldest are at its front.
 `Next` reads whole frames of captures from the front until it has enough to fill what is left of the budget, sorts those, and takes the best.
