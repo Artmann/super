@@ -15,7 +15,7 @@ public record struct Sound(SoundRef Clip, float Volume = 1, Channel Channel = Ch
 
 /// <summary>
 /// Makes an entity play an ambience for as long as it has this: it fades in over 2 s and out over 2 s. Put it on an
-/// entity with <see cref="ScopedTo{TState}"/> and the ambience belongs to that state. It sits on
-/// <see cref="Channel.Ambience"/> and ignores <see cref="GameTime.Scale"/>.
+/// entity with <see cref="ScopedTo{TState}"/> and the ambience belongs to that state, or an <see cref="AmbienceZone"/> and
+/// it's heard only near a place. It sits on <see cref="Channel.Ambience"/> and ignores <see cref="GameTime.Scale"/>.
 /// </summary>
 public record struct Ambience(AmbienceRef Value, float Volume = 1);

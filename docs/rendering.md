@@ -509,7 +509,10 @@ view.Lights.Spot(key, spot with { Cookie = cookie, CookieRoll = 1.2f });
 
 The picture spans the outer angle, so it is dark outside the picture, and `CookieRoll` turns it around the direction.
 The cone's own fade still applies, so set the inner angle near the outer one to let the picture give the shape.
-It is kept at 128 pixels square, and one frame's lights can use 16 different cookies.
+Each byte is the share of the light it lets through, so 128 is about half.
+The greys of a picture painted to be looked at are gamma-encoded and come out brighter than they look, so convert them to linear first.
+It is kept at 128 pixels square, and one frame's lights can use 16 different cookies, counting the lights out of view; one more throws.
+Changing or turning a cookie updates the light probes round the light, and changing it updates the reflection probes it reaches.
 Bakes leave cookies out.
 
 `Radius` is the size of the light's glowing part, 0.1 m by default, and must be less than the range.
@@ -1020,7 +1023,7 @@ A probe is photographed again when it moves or its box changes, and otherwise as
 
 | `Update` | Photographed again |
 | --- | --- |
-| `ProbeUpdate.OnChange`, the default | When the light on it changes: the sun, the sky, the bake, the lighting switches, or a point or spot light reaching its box appearing, going out, or changing its range, cone or shadow |
+| `ProbeUpdate.OnChange`, the default | When the light on it changes: the sun, the sky, the bake, the lighting switches, or a point or spot light reaching its box appearing, going out, or changing its range, cone, cookie or shadow |
 | `ProbeUpdate.OnRequest` | Only when `Version` changes, so the game says when |
 | `ProbeUpdate.Always` | Over and over, taking turns with the others |
 

@@ -295,6 +295,67 @@ public class SoundTests
         Assert.Equal(full * 0.5f, Find(run, "creak.wav").Gain, 0.001f);
     }
 
+    private static Entity Zone(HeadlessRun<Hearing> run, AmbienceRef ambience, AmbienceZone zone, Vector3 at)
+    {
+        return run.Game.World.Spawn(new Ambience(ambience), zone, Transform.At(at));
+    }
+
+    [Fact]
+    public void A_zone_is_heard_as_far_as_the_camera_is_into_its_fade()
+    {
+        using var run = Start();
+
+        // The camera is at the origin, 3 m from a sphere's middle and 1 m outside it, a quarter of the way into its fade.
+        Zone(run, run.Game.Forest, AmbienceZone.Sphere(radius: 2f, fade: 4f), new Vector3(3f, 0f, 0f));
+        run.Game.World.Spawn(new Ambience(run.Game.Cave));
+        run.Ticks(70);
+
+        float full = Find(run, "hum.wav").Gain;
+        Assert.True(full > 0f);
+        Assert.Equal(full * 0.75f, Find(run, "creak.wav").Gain, 0.001f);
+    }
+
+    [Fact]
+    public void A_zone_the_camera_is_beyond_plays_nothing_until_it_comes_near()
+    {
+        using var run = Start();
+        Entity river = Zone(run, run.Game.Forest, AmbienceZone.Box(new Vector3(2f), fade: 4f), new Vector3(0f, 0f, -10f));
+        run.Ticks(10);
+        Assert.Empty(run.Sounds);
+
+        // Brought round the camera, it fades in.
+        run.Game.World.Get<Transform>(river).Position = Vector3.Zero;
+        run.Ticks(10);
+        Assert.Equal(Channel.Ambience, Find(run, "creak.wav").Channel);
+
+        // Taken away again, it fades out and stops.
+        run.Game.World.Get<Transform>(river).Position = new Vector3(0f, 0f, -10f);
+        run.Ticks(70);
+        Assert.Empty(run.Sounds);
+    }
+
+    [Fact]
+    public void A_zone_of_higher_priority_quiets_the_ambiences_under_it()
+    {
+        using var run = Start();
+        run.Game.World.Spawn(new Ambience(run.Game.Forest));
+        Entity cabin = Zone(run, run.Game.Cave, AmbienceZone.Sphere(radius: 1f, fade: 4f) with { Priority = 1 }, new Vector3(0f, 0f, -10f));
+        run.Ticks(70);
+        float outdoors = Find(run, "creak.wav").Gain;
+        Assert.DoesNotContain(run.Sounds, sound => sound.Clip == "hum.wav");
+
+        // Halfway into the cabin's fade, the cabin is heard at a half and quiets the forest to a half.
+        run.Game.World.Get<Transform>(cabin).Position = new Vector3(0f, 0f, -3f);
+        run.Ticks(70);
+        Assert.Equal(outdoors * 0.5f, Find(run, "creak.wav").Gain, 0.001f);
+        Assert.Equal(outdoors * 0.5f, Find(run, "hum.wav").Gain, 0.001f);
+
+        // Inside it, the forest is gone.
+        run.Game.World.Get<Transform>(cabin).Position = Vector3.Zero;
+        run.Ticks(70);
+        Assert.Equal("hum.wav", Assert.Single(run.Sounds).Clip);
+    }
+
     [Fact]
     public void AMovingSoundUsesTheBlendedPosition()
     {

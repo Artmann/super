@@ -21,6 +21,9 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
     private BakeSphere[] _partBounds = new BakeSphere[16];
     private int _count;
 
+    /// <summary>The copies of materials that draws with a <see cref="ModelOptions.Texture"/> are given.</summary>
+    public RetexturedMaterials Retextured { get; } = new(RetexturedMaterials.Of(renderer));
+
     /// <summary>The draws <see cref="Fill"/> made.</summary>
     public ReadOnlySpan<DrawItem> Shown => _draws.AsSpan(0, _count);
 
@@ -36,6 +39,7 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
         _count = 0;
         _grassCount = 0;
         _skinning.Clear();
+        Retextured.BeginFrame();
         var context = new DressContext(content, new BakeIdAreas(view.Indirect.BakedSpace, view.Indirect.PlacedBakedChunks, _scratch));
         foreach (ref readonly var draw in view.Drawn)
         {
@@ -50,11 +54,18 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
             var bones = draw.Pose is { } pose ? _skinning.Skin(pose, draw.PoseAhead, model, draw.Model.Index, content) : default;
             var partBounds = draw.Static ? BoundsOf(model.Parts) : default;
             Dress(_draws.AsSpan(first, _count - first), in draw, bones, partBounds, in context);
+            if (items.TextureFor(draw.Texture, content) is { } texture)
+            {
+                Retextured.Swap(_draws.AsSpan(first, _count - first), texture);
+            }
+
             if (draw.Grass is { } grass)
             {
                 GrowOver(_draws.AsSpan(first, _count - first), grass, content);
             }
         }
+
+        Retextured.ForgetUnused();
     }
 
     /// <summary>Grows <paramref name="grass"/> over each of a draw's shown parts, with its density map on the GPU.</summary>

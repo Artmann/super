@@ -10,7 +10,8 @@ namespace Super;
 /// when set, shows only the masked meshes of the model; null shows them all. Static marks a
 /// draw that never moves, so baked lighting can hold it; its parts get bake ids. Grass, when set, grows over it.
 /// Opacity, when set, shows that much of it, from 0 to 1.
-/// Layers decide which cameras draw it, and Marks keep it drawn always or only in pictures.
+/// Layers decide which cameras draw it, and Marks keep it drawn always or only in pictures. Texture, when set, takes
+/// the place of its textured materials' colour textures.
 /// </summary>
 public readonly record struct ModelDraw(
     int Key,
@@ -27,4 +28,5 @@ public readonly record struct ModelDraw(
     Grass? Grass = null,
     float? Opacity = null,
     Layers Layers = default,
-    DrawMarks Marks = DrawMarks.None);
+    DrawMarks Marks = DrawMarks.None,
+    TextureRef? Texture = null);

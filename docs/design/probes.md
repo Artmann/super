@@ -249,7 +249,7 @@ Wear and dirt aren't in it, since neither path draws them into a probe, and neit
 When the key changes, `EverythingChanged` marks every probe dirty.
 
 `ProbeLightTracker.Follow` compares the frame's point and spot lights with last frame's by `Key`.
-A light that appeared, moved, turned, changed colour or range, or went away calls `LightChanged` for where it was and where it is.
+A light that appeared, moved, turned, changed colour, range or cookie, or went away calls `LightChanged` for where it was and where it is.
 The light is compared with what its probes were last marked for, not with last frame.
 A colour counts as changed once any channel is more than `ColorDrift`, a third, of the brighter colour's brightest channel away.
 So a torch flickering by a tenth each frame stays within it, and a light going out never does.

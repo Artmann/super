@@ -16,7 +16,8 @@ public sealed class LightCookie
     private readonly byte[] _texels = new byte[Side * Side];
 
     /// <summary>
-    /// From a picture of any size, one byte a pixel, row by row. A bigger one is averaged down, and one that isn't square
+    /// From a picture of any size, one byte a pixel, row by row from the top. A byte is the share of the light it lets
+    /// through, so 128 is about half; a picture painted to be looked at holds gamma-encoded greys, which let more through. A bigger one is averaged down, and one that isn't square
     /// is stretched to it.
     /// </summary>
     public LightCookie(int width, int height, ReadOnlySpan<byte> values)

@@ -1200,6 +1200,14 @@ by item, and the cache keeps its own copy of each surface's arrays, so a game ch
 place can't change a key under the dictionary. A mesh with its own `GeneratedTexture` names
 that texture in its material, so it gets one of its own and destroys it with the mesh.
 
+A draw with `ModelOptions.Texture` gets copies of its parts' materials.
+`DressedDraws` hands its shown parts to `RetexturedMaterials`, which swaps each part's `DrawItem.Material` for a copy with the texture in its colour slot, made with `RendererMaterials.MaterialOf` and `CreateMaterial`.
+Every pass reads the part's material, so nothing in Rendition knows of the swap, and copies with one texture share one handle, so they batch.
+A copy is keyed by its source's slot, `RendererMaterials.WritesOf` that slot, and the texture's slot.
+A slot's writes only grow, so a source changed, or freed and made again in the same slot, gets a new copy rather than an old one.
+`MaterialSlots` keeps the `Material` each slot was last written with for `MaterialOf`.
+The copies go when content unloads, as decal materials do, since they name textures being freed, and past 256 the ones a frame didn't use are let go.
+
 Device memory is sub-allocated from 64 MB blocks in `GpuMemory`, one set of pools
 per memory type, kept apart for buffers and images and for host-visible memory.
 Anything larger than an eighth of a block gets its own allocation, as screen-sized targets would

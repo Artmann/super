@@ -184,6 +184,49 @@ forest.OnEnter(Screen.Forest, () =>
 });
 ```
 
+### Ambience zones
+
+Give an ambience's entity an `AmbienceZone` and it's heard only near a place, so walking from a forest to a river to a town blends birds, water and market chatter.
+A zone is a box or a sphere, centred on the entity's `Transform` and turned with it:
+
+```csharp
+world.Spawn(
+    new Ambience(content.Sounds.Ambience("sounds/river.ambience.json")),
+    AmbienceZone.Box(new Vector3(4f, 30f, 80f), fade: 6f),
+    Transform.At(new Vector3(-12f, 0f, 0f)));
+
+world.Spawn(
+    new Ambience(content.Sounds.Ambience("sounds/cave.ambience.json")),
+    AmbienceZone.Sphere(radius: 10f, fade: 4f),
+    Transform.At(caveMouth));
+```
+
+The camera hears the ambience in full inside the shape.
+Outside, it gets quieter in a straight line over `fade` metres from the nearest point of the shape, so halfway through the fade it's at half volume.
+A `fade` of 0 cuts it off at the edge.
+The sizes are in metres and ignore the entity's scale.
+Without a `Transform` the zone sits at the world's origin.
+
+The ambience starts when the camera first hears any of it, and stops once it hears none, so zones far away hold no voices.
+Its volume follows the camera with the same 2 s fade as a changed `Volume`, so a quick step across an edge doesn't jump.
+
+Zones may overlap, and their ambiences then play together.
+Give a zone a higher `Priority` to quiet the ones under it, such as a cabin inside a forest:
+
+```csharp
+world.Spawn(
+    new Ambience(content.Sounds.Ambience("sounds/cabin.ambience.json")),
+    AmbienceZone.Box(new Vector3(6f, 3f, 5f), fade: 2f) with { Priority = 1 },
+    Transform.At(cabin));
+```
+
+A zone quiets each zone of a lower priority by as much as it's heard: in full inside it, and to three quarters of their volume when it's heard at a quarter.
+Ambiences without a zone count as priority 0, so the cabin quiets them too.
+When several zones are above one, the loudest of them counts, not their sum.
+
+A negative or non-finite size, radius or fade throws `ArgumentOutOfRangeException` naming it.
+The Forest example has a river along one side, which the circling camera hears come and go.
+
 ## Sounds from animation
 
 Footsteps, swings and other sounds tied to a moment in a clip don't need code.

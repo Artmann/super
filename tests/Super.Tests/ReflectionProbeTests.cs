@@ -196,6 +196,20 @@ public class ReflectionProbeTests
     }
 
     [Fact]
+    public void The_lights_hash_follows_a_swapped_cookie_but_not_its_turning()
+    {
+        var spot = new LocalLight
+        {
+            Key = 1, Position = new Vector3(-4f, 2f, 0f), Range = 2f, Direction = Vector3.UnitX, InnerAngle = 0.3f, OuterAngle = 0.5f,
+            Cookie = new LightCookie(1, 1, [255]),
+        };
+        int lit = RendererReflections.LightsHash([spot], BoxMin, BoxMax);
+
+        Assert.NotEqual(lit, RendererReflections.LightsHash([spot with { Cookie = new LightCookie(1, 1, [0]) }], BoxMin, BoxMax));
+        Assert.Equal(lit, RendererReflections.LightsHash([spot with { CookieRoll = 1f }], BoxMin, BoxMax));
+    }
+
+    [Fact]
     public void The_lights_hash_follows_a_lamp_that_reaches_the_box_but_not_its_flicker_its_sway_or_one_out_of_reach()
     {
         // The lamp is 1 m outside the box's -x side, with a range of 2 m, so it reaches in. The far one is 20 m off.

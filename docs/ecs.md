@@ -220,7 +220,7 @@ var bell = world.Spawn(
 | Component | What it does |
 | --- | --- |
 | `Transform` | Position, rotation and scale. They are fields, so one axis can be set in place: `world.Get<Transform>(entity).Position.Y = 2f`. `Transform.At` and `Transform.Facing` build common ones, and `Transform.From` takes a [spline](splines.md) pose or a matrix |
-| `Model` | A `ModelRef`, plus an optional colour that tints the model and keeps its textures, a `MeshMask` to show only some meshes, a `DistanceFade` that [fades it out with distance](rendering.md#fading-with-distance), and an `Opacity` from 0 to 1 that fades it by hand |
+| `Model` | A `ModelRef`, plus an optional colour that tints the model and keeps its textures, a `Texture` that [takes the place of its colour textures](views.md#swapping-a-texture), a `MeshMask` to show only some meshes, a `DistanceFade` that [fades it out with distance](rendering.md#fading-with-distance), and an `Opacity` from 0 to 1 that fades it by hand |
 | `Parent` | Counts the entity's transform from another entity's, so an attached thing follows. Give a bone name to follow a joint of an `Animated` parent, such as a sword in a hand, or the name of one of its [sockets](animation.md#sockets). Destroying the parent destroys the child too |
 | `Swim` | Bends the model like a swimming fish |
 | `Grass` | Grows [grass](rendering.md#grass) over the model's top surface, all over or where a `GrassMap` says |
@@ -229,6 +229,7 @@ var bell = world.Spawn(
 | `ScopedTo<T>` | Destroys the entity, and its children, when that game state ends. See [Entities that belong to a state](#entities-that-belong-to-a-state) |
 | `Sound` | Plays a looping sound from the entity for as long as it has this. See [Sounds from entities](#sounds-from-entities) |
 | `Ambience` | Plays an ambience for as long as the entity has this |
+| `AmbienceZone` | Plays the entity's `Ambience` only near a box or sphere round it. See [Ambience zones](audio.md#ambience-zones) |
 | `Camera` | The frame is seen from the newest entity with one, following its `Parent`. See [A camera entity](cameras.md#a-camera-entity) |
 | `DrawsTo` | Makes the entity's `Camera` draw into a picture, for a screen in the world or the interface, in place of the window. See [Picture cameras](cameras.md#picture-cameras) |
 | `OnRig` | The entity's `Camera` follows a camera helper such as `BoomCamera`. See [Camera helpers](cameras.md#camera-helpers) |

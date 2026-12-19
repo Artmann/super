@@ -571,6 +571,12 @@ A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `lig
 `localLightReaching()` holds both, so the lighting pass, glass, particles, the probes and the volumetric fog agree; the baker has its own copy of the physical one and doesn't read the curve.
 `Wrap` is `falloff.w`, and only the lighting pass reads it: `shade()` in `lighting_shade.glsl` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
 
+A spot's `LightCookie` is kept as 128 x 128 bytes at the front of the frame slot's light buffer, ahead of the lights, in one of 16 slots (`COOKIE_SLOTS` in `light_data.glsl`).
+A buffer rather than textures, so glass, particles, the probes and the fog read it through `localLightReaching()` with no new binding.
+`LocalLights.Prepare` gives each different cookie the next slot, and `LocalLightShadows.WriteCookies` copies one only when that buffer's slot held another.
+`GpuLocalLight.Cookie` holds the picture's right axis, scaled so the picture spans the outer angle, and one more than the slot, so 0 is no cookie.
+The baker doesn't read cookies, and they aren't in a light's bake hash.
+
 The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
 At the end, so no other offset moved.
 A limit that counts the surfaces' own light stores its most as a negative number, so the flag takes no room; the shaders read its size with `abs()`.

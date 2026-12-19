@@ -225,6 +225,7 @@ internal static class WorldFrame
             view.Model(Entities[i].Id, model.Value, matrix, animator?.Pose, new ModelOptions
             {
                 Color = model.Color,
+                Texture = model.Texture,
                 Swim = swim,
                 Meshes = model.Meshes,
                 Static = IsStatic,
