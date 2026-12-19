@@ -69,6 +69,18 @@ internal static class ProbeKeys
         return budget;
     }
 
+    /// <summary>The highest of the numbers, or 0 when there are none.</summary>
+    public static ulong Highest(ReadOnlySpan<ulong> keys)
+    {
+        ulong highest = 0;
+        foreach (ulong key in keys)
+        {
+            highest = Math.Max(highest, key);
+        }
+
+        return highest;
+    }
+
     // Splits the numbers from `low` to `high` around the pivot. Everything up to `Below` is then no higher than the
     // pivot and everything from `Above` no lower.
     private static (int Below, int Above) Split(Span<ulong> keys, int low, int high, ulong pivot)

@@ -430,6 +430,53 @@ public class ProbeSchedulerTests
     }
 
     [Fact]
+    public void Choosing_from_the_short_list_gives_the_batches_a_new_picker_chooses_from_every_probe()
+    {
+        var random = new Random(11);
+        var states = new ProbeStates();
+        for (int group = 0; group < 4; group++)
+        {
+            int count = group == 0 ? 512 : 4096;
+            states.ReplaceGroup(group, count);
+            for (int slot = 0; slot < count; slot++)
+            {
+                var position = new Vector3(random.NextSingle() * 100f - 50f, random.NextSingle() * 10f, random.NextSingle() * 100f - 50f);
+                states.MakeNew(group, slot, position);
+            }
+        }
+
+        var picker = new ProbeBatchPicker(states);
+        var camera = Vector3.Zero;
+        for (int frame = 0; frame < 400; frame++)
+        {
+            camera = frame % 100 == 99
+                ? new Vector3(random.NextSingle() * 100f - 50f, 2f, random.NextSingle() * 100f - 50f)
+                : camera + new Vector3(0.3f, 0f, 0.1f);
+            var forward = Vector3.Normalize(new Vector3(MathF.Cos(frame * 0.05f), 0f, MathF.Sin(frame * 0.05f)));
+            if (frame % 70 == 69)
+            {
+                states.DirtyAll();
+            }
+            else if (frame % 23 == 22)
+            {
+                for (int slot = 0; slot < 4096; slot++)
+                {
+                    states.DirtyIfNear(2, slot, camera, 15f);
+                }
+            }
+
+            var batch = picker.Pick(frame, 32, camera, forward, 4).ToArray();
+            var fromEvery = new ProbeBatchPicker(states).Pick(frame, 32, camera, forward, 4);
+
+            Assert.True(fromEvery.SequenceEqual(batch), $"frame {frame} differs");
+            foreach (var id in batch)
+            {
+                states.MarkCaptured(id, frame);
+            }
+        }
+    }
+
+    [Fact]
     public void Frame_counts_the_calls_to_Next()
     {
         var cascades = new ProbeCascades(ProbeQuality.Low);
