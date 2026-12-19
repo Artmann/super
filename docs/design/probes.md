@@ -120,9 +120,12 @@ The background only colours the pixels where nothing is drawn.
 The maths lives in `probe_fold.glsl`, which has no bindings of its own, so a traced capture folds the same way.
 The direction each cube face texel looks in comes from `cube_faces.glsl` (`cubeDirection`, `cubeWorldDirection`), which the bake's probes share; see [Baking probes](lightmaps.md#baking-probes).
 
-The fold runs one workgroup per probe, each folding its faces into its own slot.
-Each invocation sums an irradiance texel and up to two depth texels in one walk over the samples, so a sample's direction is worked out once for all three.
-Each texel still adds the samples in the same order, so the sums are the same as three walks would give, for about 0.2 ms less a frame at High on an M4.
+The fold runs four workgroups of 128 invocations per probe, each folding into the probe's own slot.
+Each loads all the probe's samples into shared memory; the first then sums the irradiance tile and the other three the depth tile, a texel an invocation.
+Only the first looks up the sky where the probe saw nothing, since depth reads only the distance.
+A frame folds 8 to 32 probes, and one workgroup per probe, each invocation summing an irradiance texel and two depth texels in one walk, left most of the GPU idle while those long walks ran.
+Splitting them took the light probes from 1.18 to 0.87 ms at Low in Hamlet, and from 3.4 to 2.6 ms at High in Banners, on an M4.
+Each texel still adds the samples in the same order, so the tiles are the same.
 A frame folds its batch in one dispatch for each run of probes in the same cascade, as the spacing that clamps the distances is the cascade's.
 One dispatch per probe would make the GPU layer put a barrier between each, since they write the same buffer, and the folds would run one after another.
 

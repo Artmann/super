@@ -5,11 +5,20 @@
 #include "probe_fold.glsl"
 #include "cube_faces.glsl"
 
-// Folds light probes' six rasterized faces into their two tiles, one workgroup a probe, each in its own slot of the staging
-// buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
+// Folds light probes' six rasterized faces into their two tiles, FOLD_GROUPS workgroups a probe, each probe in its own
+// slot of the staging buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
 // See "Light probes" in docs/design/probes.md.
 
-layout(local_size_x = 16, local_size_y = 16) in;
+// A probe's first workgroups sum its irradiance tile and the rest its depth tile, a texel an invocation. Each reads
+// every sample, but the few probes of a frame then still fill the GPU, and each invocation's walk over them is short:
+// one workgroup a probe, each invocation summing an irradiance texel and two depth texels, took a third longer.
+const int GROUP_SIZE = 128;
+const int IRRADIANCE_GROUPS = (IRRADIANCE_SIDE * IRRADIANCE_SIDE + GROUP_SIZE - 1) / GROUP_SIZE;
+const int DEPTH_GROUPS = (DEPTH_SIDE * DEPTH_SIDE + GROUP_SIZE - 1) / GROUP_SIZE;
+// Must match FoldGroups in Vulkan/ProbeVolumePasses.cs.
+const int FOLD_GROUPS = IRRADIANCE_GROUPS + DEPTH_GROUPS;
+
+layout(local_size_x = GROUP_SIZE) in;
 
 // Six layers per slot, one per face, or the strip that fold.strip says. Alpha holds each pixel's distance from the probe, negative
 // where it saw the back of a surface, and SKY_MARK where nothing was drawn.
@@ -60,7 +69,8 @@ vec3 skyRadianceAlong(vec3 direction) {
 }
 
 void main() {
-    int slot = fold.firstSlot + int(gl_WorkGroupID.x);
+    int slot = fold.firstSlot + int(gl_WorkGroupID.x) / FOLD_GROUPS;
+    int part = int(gl_WorkGroupID.x) % FOLD_GROUPS;
     int local = int(gl_LocalInvocationIndex);
     if (local == 0) {
         backFaces = 0u;
@@ -68,8 +78,10 @@ void main() {
 
     barrier();
 
+    // The depth tile reads only how far each sample is, so only the irradiance's workgroup looks up the sky.
+    bool irradiance = part < IRRADIANCE_GROUPS;
     uint seenBehind = 0u;
-    for (int s = local; s < SAMPLES; s += 256) {
+    for (int s = local; s < SAMPLES; s += GROUP_SIZE) {
         int face = s / (FACE_SIZE * FACE_SIZE);
         int texel = s % (FACE_SIZE * FACE_SIZE);
         ivec3 at = fold.strip != 0
@@ -78,7 +90,7 @@ void main() {
         vec4 seen = texelFetch(faces, at, 0);
         if (seen.a >= SKY_MARK * 0.5) {
             float solidAngle;
-            seen = vec4(skyRadianceAlong(sampleDirection(s, solidAngle)), fold.maxDistance);
+            seen = vec4(irradiance ? skyRadianceAlong(sampleDirection(s, solidAngle)) : vec3(0.0), fold.maxDistance);
         } else if (seen.a < 0.0) {
             seenBehind++;
         }
@@ -89,53 +101,46 @@ void main() {
     atomicAdd(backFaces, seenBehind);
     barrier();
 
-    // Each invocation sums up to three texels, an irradiance texel and two depth texels, in one walk over the samples,
-    // so a sample's direction is worked out once for all three instead of once a texel. Each texel still adds the
-    // samples in the same order, so its sum is the same.
-    bool irradiance = local < IRRADIANCE_SIDE * IRRADIANCE_SIDE;
-    int later = local + 256;
-    bool laterDepth = later < DEPTH_SIDE * DEPTH_SIDE;
-    vec3 irradianceDirection = irradiance
-        ? texelDirection(ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE), IRRADIANCE_TEXELS)
-        : vec3(0.0);
-    vec3 depthDirection = texelDirection(ivec2(local % DEPTH_SIDE, local / DEPTH_SIDE), DEPTH_TEXELS);
-    vec3 laterDirection = laterDepth ? texelDirection(ivec2(later % DEPTH_SIDE, later / DEPTH_SIDE), DEPTH_TEXELS) : vec3(0.0);
+    // Each texel adds the samples in order, one after another.
+    if (irradiance) {
+        int texel = part * GROUP_SIZE + local;
+        if (texel >= IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
+            return;
+        }
 
-    vec3 irradianceSum = vec3(0.0);
-    float irradianceTotal = 0.0;
-    vec2 depthSum = vec2(0.0);
-    float depthTotal = 0.0;
-    vec2 laterSum = vec2(0.0);
-    float laterTotal = 0.0;
+        vec3 direction = texelDirection(ivec2(texel % IRRADIANCE_SIDE, texel / IRRADIANCE_SIDE), IRRADIANCE_TEXELS);
+        vec3 sum = vec3(0.0);
+        float total = 0.0;
+        for (int s = 0; s < SAMPLES; s++) {
+            float solidAngle;
+            vec3 d = sampleDirection(s, solidAngle);
+            float weight = irradianceWeight(direction, d, solidAngle);
+            sum += samples[s].rgb * weight;
+            total += weight;
+        }
+
+        // Texel 0's alpha is how noisy the update is, which only a traced update measures (see probe_trace.comp).
+        tiles[slot].irradiance[texel] = vec4(sum / max(total, 1e-6), 0.0);
+        return;
+    }
+
+    int bordered = (part - IRRADIANCE_GROUPS) * GROUP_SIZE + local;
+    if (bordered >= DEPTH_SIDE * DEPTH_SIDE) {
+        return;
+    }
+
+    vec3 direction = texelDirection(ivec2(bordered % DEPTH_SIDE, bordered / DEPTH_SIDE), DEPTH_TEXELS);
+    vec2 sum = vec2(0.0);
+    float total = 0.0;
     for (int s = 0; s < SAMPLES; s++) {
         float solidAngle;
         vec3 d = sampleDirection(s, solidAngle);
-        vec4 sample_ = samples[s];
-        if (irradiance) {
-            float weight = irradianceWeight(irradianceDirection, d, solidAngle);
-            irradianceSum += sample_.rgb * weight;
-            irradianceTotal += weight;
-        }
-
-        float seen = sample_.a;
-        float weight = depthWeight(depthDirection, d, solidAngle);
-        depthSum += vec2(seen, seen * seen) * weight;
-        depthTotal += weight;
-        if (laterDepth) {
-            float laterWeight = depthWeight(laterDirection, d, solidAngle);
-            laterSum += vec2(seen, seen * seen) * laterWeight;
-            laterTotal += laterWeight;
-        }
-    }
-
-    if (irradiance) {
-        // Texel 0's alpha is how noisy the update is, which only a traced update measures (see probe_trace.comp).
-        tiles[slot].irradiance[local] = vec4(irradianceSum / max(irradianceTotal, 1e-6), 0.0);
+        float seen = samples[s].a;
+        float weight = depthWeight(direction, d, solidAngle);
+        sum += vec2(seen, seen * seen) * weight;
+        total += weight;
     }
 
     bool inside = probeSawInside(backFaces, uint(SAMPLES));
-    tiles[slot].depth[local] = markInside(depthSum / max(depthTotal, 1e-6), local, inside);
-    if (laterDepth) {
-        tiles[slot].depth[later] = markInside(laterSum / max(laterTotal, 1e-6), later, inside);
-    }
+    tiles[slot].depth[bordered] = markInside(sum / max(total, 1e-6), bordered, inside);
 }
