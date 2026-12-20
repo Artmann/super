@@ -23,9 +23,9 @@ dotnet run -c Release --project examples/Archer -- --record out/clearing.mp4 --s
 | `Erika.cs` | Where she stands, root motion, leaps and drops |
 | `Targets.cs` | The dummies and the arrows |
 | `Clearing.cs` | The ground, the boulder, the forest, the scattered plants and the breeze that sways them |
-| `Pond.cs` | The pond: its hollow in the ground and its water |
-| `Shaders/clearing.frag` | The ground's surface shader, blending grass, forest floor and leaves |
-| `Shaders/pond.frag`, `pond.surface.vert` | The pond's water: the vertex part lifts it into ripples and the fragment part tilts the light to match, both from `pond_waves.glsl` |
+| `Pond.cs` | The pond: its hollow in the ground, the finer ground round it that keeps the shoreline round, and its water |
+| `Shaders/clearing.frag` | The ground's surface shader, blending grass, forest floor and leaves, with a wet mud bank round the pond |
+| `Shaders/pond.frag`, `pond.surface.vert` | The pond's water: the vertex part lifts it into a slow swell, and the fragment part tilts the light to match, adds wind ripples in gusts and shows the bed in the shallows. The swell and the depth come from `pond_waves.glsl` |
 | `models/build.py` | Builds the firs, the dummy and the arrow in Blender |
 
 ## Getting the assets
