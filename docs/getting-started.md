@@ -33,7 +33,7 @@ A test project that references the game gets the engine, the cooked content and 
 A Windows build carries two GPU backends, Vulkan and Direct3D 12, and the shaders for both.
 It starts on Vulkan, and draws with Direct3D 12 when Vulkan can't start or crashed on that GPU and driver last time; [choosing the GPU backend](rendering.md#choosing-the-gpu-backend) has the details and what each can do.
 `--gpu vulkan` or `--gpu d3d12` picks one.
-Direct3D 12 needs a GPU with feature level 11_0, resource binding tier 2 and shader model 6.0, which most GPUs from 2015 on have.
+Direct3D 12 needs a GPU with feature level 11_0, resource binding tier 2, shader model 6.0 and typed UAV loads of additional formats, which most GPUs from 2015 on have.
 Intel's Haswell and Broadwell GPUs have tier 1, so they run on Vulkan only.
 
 ### On a Mac

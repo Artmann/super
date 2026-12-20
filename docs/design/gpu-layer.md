@@ -84,7 +84,7 @@ CI runs them on WARP with `--filter "(FullyQualifiedName~D3D12|DisplayName~Direc
 Both jobs install Windows' Graphics Tools first, for the debug layer.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
-The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
+The floor is feature level 11_0, resource binding tier 2, shader model 6.0 and `TypedUAVLoadAdditionalFormats`, which the volumetric fog needs to read the half-float volume that compute wrote.
 A GPU below it fails start-up with a `GpuStartException` that says what fell short, such as `This GPU's Direct3D 12 driver has resource binding tier 1; Super needs tier 2.`, so `Auto` moves on.
 Ray tracing and multiview stay on Vulkan, so the device reports `NoTraceReason` as `ray tracing runs on Vulkan only` and no multiview.
 
@@ -108,6 +108,7 @@ It plays render passes, compute passes, pipelines, bind groups, constants, verte
 Every resource is a committed resource, one heap each.
 A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
 An upload heap can't hold a buffer shaders write, so a storage buffer the CPU writes, such as the frame's lights, is only ever read, and its bind groups get no written view of it.
+A buffer is in one state at a time, so a dispatch that binds one buffer under two names, one `readonly` and one written, throws an `ArgumentException`: Direct3D 12 can't hold a buffer to be read and written at once, where Vulkan allows the pair.
 A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
 `BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
 
@@ -152,6 +153,7 @@ Not yet:
 - Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
 - Moving a storage image only once for a run of draws that write it, when its texture rests ready to sample; each moves it and back, a barrier pair per subresource.
 - A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
+  Placed copies need one, the instance buffer, so `FrameStages` makes `PlacedCopies` on Vulkan only.
 - View instancing, Direct3D 12's multiview, so light probes capture one face a pass and copy each face into its layer, which makes about three times Vulkan's draws and leaves Shapes and Forest at 2.5 to 3.5 times its CPU time a frame (about 2.5 ms against 0.7 to 1 ms).
 - Counting the GPU memory the renderer allocates, `RendererStats.GpuMemoryBytes`, which comes from Vulkan's allocator, so the stats panel shows 0 of 0 MB; the budget from DXGI is there.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
@@ -233,7 +235,7 @@ Three things move under `SUPER_D3D12`:
 Direct3D 12 links a pixel shader's inputs to the vertex shader's outputs by register, and packs both in the order they're declared, so a fragment shader that leaves out an output its vertex shader writes ahead of the ones it reads reads the wrong registers, and the pipeline fails.
 So a fragment shader declares every output of its vertex shader up to the last one it reads, the unread ones under `SUPER_D3D12`, as `transparent.frag` does for `gbuffer.vert`'s, and as `ao.frag`, `ao_blur.frag`, `ao_temporal.frag` and `reflections.frag` do for `fullscreen.vert`'s uv.
 The Direct3D 12 pass builds without glslc's `-O`, which drops inputs that are declared and never read; dxc optimizes the code anyway.
-A surface shader includes `surface.glsl`, which declares all of them.
+A surface shader includes `surface.glsl`, or `transparent_surface.glsl` for a blended one, which declare all of them.
 
 A Direct3D 12 shader resource view's kind must match the shader's declaration, where Vulkan lets a one-layer array view feed a 2D sampler.
 A view of one face of a cube is a 2D array of one layer, since a plain 2D view can't pick a layer, so `mip_down.frag` declares its source as a `sampler2DArray` under `SUPER_D3D12`.
@@ -246,6 +248,7 @@ The Vulkan SDK's dxc signs what it compiles with its own validator, so the shade
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
 A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
 `CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
+A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert` and `name.mirror.frag`, get a layout each too.
 Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
 SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
 Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.

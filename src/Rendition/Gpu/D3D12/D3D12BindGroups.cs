@@ -44,7 +44,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
             }
         }
 
-        return Fill(layout, found, pipeline.Name, binding => pipeline.ReadsArray(group, binding));
+        return Fill(layout, found, pipeline.Name, (binding => pipeline.ReadsArray(group, binding), binding => pipeline.Writes(group, binding)));
     }
 
     /// <inheritdoc cref="GpuDevice.CreateBindGroup(GroupLayoutId, ReadOnlySpan{Bind})"/>
@@ -61,7 +61,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
             }
         }
 
-        return Fill(layout, found, "the group layout", _ => false);
+        return Fill(layout, found, "the group layout", (_ => false, _ => false));
     }
 
     /// <inheritdoc cref="GpuDevice.Destroy(BindGroupId)"/>
@@ -75,13 +75,18 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
 
     // A run of the layout's views, each a view of nothing until a bind fills it, and its samplers' shared run. Errors name
     // maker. A binding readsArray picks out gets a plain 2D view's array descriptor, which its shader's declaration matches.
-    private BindGroupId Fill(D3D12GroupLayout layout, List<(Bind Bind, D3D12Slot Slot)> found, string maker, Func<int, bool> readsArray)
+    // A group made from a shared layout has no pipeline to say which bindings are written, so it passes none and its
+    // buffers are not checked for being bound both ways: a draw that then writes one binding and reads the other still can.
+    private BindGroupId Fill(D3D12GroupLayout layout, List<(Bind Bind, D3D12Slot Slot)> found, string maker,
+        (Func<int, bool> ReadsArray, Func<int, bool> Writes) pipeline)
     {
         // Checked before anything is taken, so a bad bind leaves nothing behind.
         foreach (var (bind, slot) in found)
         {
             _ = Buffered(slot.Kind) ? GroupRules.BufferOf(bind, maker).Value : slot.Kind == ResourceKind.Sampler ? 0 : GroupRules.ViewOf(bind, maker).Value;
         }
+
+        RefuseAliases(found, pipeline.Writes);
 
         int start = heaps.TakeResources(layout.Resources);
         WriteNulls(layout, start);
@@ -99,7 +104,7 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
 
             if (slot.Resource >= 0)
             {
-                Write(start, bind, slot, (buffers, images), readsArray(slot.Binding));
+                Write(start, bind, slot, (buffers, images), pipeline.ReadsArray(slot.Binding));
             }
         }
 
@@ -108,6 +113,31 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
         var tables = (start < 0 ? default : heaps.GpuResourceAt(start), sampled < 0 ? default : heaps.Samplers.GpuAt(sampled));
         var group = new D3D12BindGroup((start, layout.Resources), (sampled, layout.Samplers, key), [.. buffers], tables) { Images = [.. images] };
         return new BindGroupId(_groups.Add(group));
+    }
+
+    // Direct3D 12 holds a buffer in one state at a time, so a group that binds one to read and to write is refused here, once,
+    // and not found as a draw moves its buffers. A buffer the CPU writes never changes state, so it is left out.
+    private void RefuseAliases(List<(Bind Bind, D3D12Slot Slot)> found, Func<int, bool> writes)
+    {
+        for (int i = 0; i < found.Count; i++)
+        {
+            var (first, firstSlot) = found[i];
+            if (!Buffered(firstSlot.Kind) || resources.Buffers.Table[first.BufferId.Value].Fixed)
+            {
+                continue;
+            }
+
+            for (int j = i + 1; j < found.Count; j++)
+            {
+                var (second, secondSlot) = found[j];
+                if (Buffered(secondSlot.Kind))
+                {
+                    D3D12BufferAliases.Check(
+                        (first.Name, first.BufferId.Value, firstSlot.Stored && writes(firstSlot.Binding)),
+                        (second.Name, second.BufferId.Value, secondSlot.Stored && writes(secondSlot.Binding)));
+                }
+            }
+        }
     }
 
     // Every view of the layout's run as a view of nothing, read and, for storage, written, until a bind fills it.
@@ -185,5 +215,25 @@ internal sealed unsafe class D3D12BindGroups(D3D12Heaps heaps, D3D12Resources re
     {
         int texture = resources.ViewTable[view.Value].Texture;
         return texture != 0 && resources.Textures.Table[texture].Rest == ResourceStates.UnorderedAccess;
+    }
+}
+
+/// <summary>The rule for one buffer bound at two bindings of a group, apart from the GPU so it needs none to be tested.</summary>
+internal static class D3D12BufferAliases
+{
+    /// <summary>
+    /// Throws <see cref="ArgumentException"/> when both bindings hold one buffer and exactly one is written. A buffer is
+    /// read through a shader resource view, which isn't valid in the state it is written in, and it can't be in both.
+    /// </summary>
+    public static void Check((string Name, int Buffer, bool Written) first, (string Name, int Buffer, bool Written) second)
+    {
+        if (first.Buffer != second.Buffer || first.Written == second.Written)
+        {
+            return;
+        }
+
+        var (read, write) = first.Written ? (second, first) : (first, second);
+        throw new ArgumentException(
+            $"Direct3D 12 can't bind one buffer to read as '{read.Name}' and to write as '{write.Name}'; declare both without readonly, or use two buffers.");
     }
 }

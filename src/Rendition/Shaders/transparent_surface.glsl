@@ -8,7 +8,17 @@
 layout(location = 0) in vec3 inNormal;
 layout(location = 2) in vec2 inUv;
 layout(location = 3) in vec3 inPosition;
+layout(location = 4) in vec2 inUv2;
 layout(location = 10) flat in float inFade;
+#ifdef SUPER_D3D12
+// Direct3D 12 links inputs to gbuffer.vert's outputs by register, so the ones in between are declared too, unread.
+layout(location = 1) in vec4 inTangent;
+layout(location = 5) in vec3 inClipNow;
+layout(location = 6) in vec3 inClipBefore;
+layout(location = 7) in vec2 inLightmapUv;
+layout(location = 8) flat in ivec4 inLightmap;
+layout(location = 9) in vec3 inChunkPosition;
+#endif
 layout(set = 2, binding = 1) uniform samplerCube irradianceTexture;
 layout(set = 2, binding = 2) uniform sampler2D sceneColor;
 layout(set = 2, binding = 3) uniform sampler2D sceneDepth;

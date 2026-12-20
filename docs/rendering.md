@@ -323,6 +323,8 @@ The two backends draw the same picture, but some of the renderer's features run 
 | [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges and upscales instead |
 | [Baking](#making-a-bake) | Yes | No |
 | Multiview | Yes | No |
+| [Saved shaders](hot-reload.md#shaders) reload while the game runs | Yes | No: a rebuild shows the change |
+| Models a compute shader [places](#placed-models) | Yes | No: they aren't drawn |
 | Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
 
 The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
@@ -335,7 +337,7 @@ Not yet:
 - FSR on Direct3D 12.
 - Baking on Direct3D 12.
 - Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
-- Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
+- Live shader reload on Direct3D 12, which runs DXIL that only the build makes.
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
   Under `auto`, such a game stays on Vulkan once it has made one.
 - Switching backend without restarting the game.
@@ -2615,6 +2617,11 @@ Limits:
 
 For a blended surface of your own, such as water, create `Shaders/water.transparent.frag`, include `transparent_surface.glsl`, and call `writeTransparent(linearColor, opacity, unlit)`.
 Name the shader `water.transparent` in the material.
+It can read `inUv`, the second UV set `inUv2`, `inPosition`, `inNormal` and `frame`.
+`transparent_surface.glsl` declares `inNormal`, `inUv`, `inPosition`, `inUv2` and `inFade` on every backend, so a shader that declares any of them itself fails to compile.
+A shader that declared `inUv2` itself before must drop that line.
+The Direct3D 12 build of the shader, which a Windows build makes by default, also declares `inTangent`, `inClipNow`, `inClipBefore`, `inLightmapUv`, `inLightmap` and `inChunkPosition`, so a shader that declares one of those fails to compile there.
+Don't read those six: they're only there on Direct3D 12.
 These helpers are there:
 
 | Helper | What it gives |
@@ -3077,7 +3084,8 @@ var surface = new Surface
 };
 ```
 
-A shader saved while the game runs shows in the next frame; see [Shaders](hot-reload.md#shaders).
+A shader saved while the game runs shows in the next frame on Vulkan; see [Shaders](hot-reload.md#shaders).
+On Direct3D 12 it doesn't, since the game runs DXIL that only the build makes: the game logs one line saying so, and a rebuild or `--gpu vulkan` shows the change.
 
 ### What a shader can read
 
@@ -3370,6 +3378,9 @@ A shader that only uses buffers includes `game_compute_parameters.glsl`, and is 
 One that also writes an image includes `game_compute.glsl` as before, and its buffers start at binding 1.
 Each dispatch binds every buffer its shader declares; the frame must bind them all, or the frame throws.
 Atomic operations work on `uint` and `int` buffer members.
+One dispatch can't bind a buffer under two names when one is `readonly` and the other is written: on Direct3D 12 that throws an `ArgumentException`.
+Declare both without `readonly`, or use two buffers.
+Vulkan allows the pair, so a shader that does it works there only.
 
 To read results on the CPU, create the buffer with `readable: true` and call `view.Effects.ShaderInputs.ReadBack(buffer)` in `Draw`.
 The buffer is copied after the frame's dispatches.
@@ -3377,7 +3388,7 @@ A few frames later, `buffer.TryRead(bytes)` or `TryRead<T>(items)` fills the spa
 While a copy is still on its way, frames don't copy that buffer again, so asking every frame gives the newest results the GPU can keep up with.
 `Dispose` lets go of the GPU memory.
 
-Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares.
+Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares, on Vulkan.
 
 #### Textures by name
 
