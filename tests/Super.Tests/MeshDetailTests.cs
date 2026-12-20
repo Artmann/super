@@ -36,6 +36,33 @@ public sealed class MeshDetailTests
     private static List<PartDetail> Details(float radius, params DetailLevel[] levels) =>
         [default, new PartDetail(Vector3.Zero, radius, levels)];
 
+    [Fact]
+    public void Shadow_bounds_reject_a_thin_wall_but_keep_it_when_rotated_or_displaced()
+    {
+        var (vertices, indices) = Grid(2);
+        var part = MeshDetail.Full(vertices, indices);
+        var measured = new DrawBalls();
+        var view = new DetailView(Matrix4x4.Identity, Vector3.Zero, 1, 0, 0, far: true) { TestBoxes = true };
+        var wall = At(Vector3.Zero) with
+        {
+            Transform = Matrix4x4.CreateScale(.1f, 6, 1) * Matrix4x4.CreateTranslation(1.2f, -3, .5f),
+        };
+
+        bool Visible(DrawItem draw, WindReach wind = default)
+        {
+            measured.Measure([draw], [default, part], wind);
+            Assert.True(view.CanSee(measured.Balls[0]));
+            return view.CanSee(measured.Balls[0], measured.HalfSizes[0]);
+        }
+
+        Assert.False(Visible(wall));
+        Assert.True(Visible(wall with { Transform = wall.Transform * Matrix4x4.CreateRotationZ(.5f) }));
+        Assert.True(Visible(wall with { Swim = new SwimMotion(.1f, 1, 0) }));
+        Assert.True(Visible(wall with { Marks = DrawMarks.AlwaysDrawn }));
+        Assert.True(Visible(wall with { Bones = new BoneRange(0, 1) }));
+        Assert.True(Visible(wall, new WindReach(.5f, _ => 1f)));
+    }
+
     private static DrawItem At(Vector3 position) => new()
     {
         IndexCount = 300,

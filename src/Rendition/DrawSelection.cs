@@ -89,7 +89,12 @@ internal readonly struct DetailView
     public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
 
     /// <summary>Whether any of a ball, its middle in x, y and z and its radius in w, is in view.</summary>
-    public bool CanSee(Vector4 ball)
+    public bool CanSee(Vector4 ball) => CanSee(ball, default);
+
+    /// <summary>Also test world boxes against the frustum, for narrow shadow views.</summary>
+    public bool TestBoxes { get; init; }
+
+    public bool CanSee(Vector4 ball, Vector3 halfSize)
     {
         if (!_cull)
         {
@@ -99,7 +104,19 @@ internal readonly struct DetailView
         // How far the ball's middle is in front of each plane. It is out of view when it is more than its radius
         // behind any of them.
         var ahead = _xs * ball.X + _ys * ball.Y + _zs * ball.Z + _distances;
-        return !Vector256.LessThanAny(ahead, Vector256.Create(-ball.W));
+        if (Vector256.LessThanAny(ahead, Vector256.Create(-ball.W)))
+        {
+            return false;
+        }
+
+        // A thin wall can span a light's sphere but lie entirely outside a cube face.
+        if (!TestBoxes || halfSize == default)
+        {
+            return true;
+        }
+
+        var reach = Vector256.Abs(_xs) * halfSize.X + Vector256.Abs(_ys) * halfSize.Y + Vector256.Abs(_zs) * halfSize.Z;
+        return !Vector256.LessThanAny(ahead, -reach);
     }
 
     /// <summary>
@@ -221,16 +238,15 @@ internal static class DrawSelection
         tooSmall = 0;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
+        var halfSizes = measured.HalfSizes;
         var keeps = measured.Keeps.For(view);
-        var radii = measured.Radii;
-        var scales = measured.Scales;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
         for (int index = 0; index < draws.Length; index++)
         {
             var ball = balls[index];
             float keep = keeps[index];
-            if (!view.CanSee(ball) || keep == 0f || !view.Draws(draws[index].Layers))
+            if (!view.CanSee(ball, view.TestBoxes ? halfSizes[index] : default) || keep == 0f || !view.Draws(draws[index].Layers))
             {
                 continue;
             }
@@ -243,14 +259,14 @@ internal static class DrawSelection
                 continue;
             }
 
-            float perUnit = PixelsPerUnit(view, ball, radii[index]);
+            float perUnit = PixelsPerUnit(view, ball, measured.Radii[index]);
             if (perUnit < 0f)
             {
                 tooSmall++;
                 continue;
             }
 
-            float pixels = scales[index] * perUnit;
+            float pixels = measured.Scales[index] * perUnit;
             var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
             WriteLevels(ref writer, choice, index, draw, keep);
         }

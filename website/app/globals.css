@@ -126,6 +126,10 @@ pre{overflow-x:auto;margin:0}
 /* example strip on landing */
 .reel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin-top:40px;border-radius:14px;overflow:hidden}
 .reel img{width:100%;aspect-ratio:4/5;object-fit:cover;filter:saturate(.9);transition:filter .2s}
+@media(width < 900px){
+  .reel a[href="/play/alley/"]{grid-column:1/-1;order:-1}
+  .reel a[href="/play/alley/"] img{aspect-ratio:16/9}
+}
 .reel a:hover img{filter:saturate(1.15) brightness(1.08)}
 .prompt{background:var(--code);border:1px solid var(--line);border-radius:14px;position:relative}
 .prompt pre{padding:22px 24px;font-size:13.5px;line-height:1.7;color:#cdd1ec;white-space:pre-wrap}
@@ -360,7 +364,7 @@ kbd.k2{margin-left:auto;font:11px "JetBrains Mono";border:1px solid var(--line);
   .pillars{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:0;border-top:1px solid var(--line)}
   .pillars div{padding:26px 24px 0 0;border-top:0}
   .pillars div+div{padding-left:24px;border-left:1px solid var(--line)}
-  .reel{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .reel{grid-template-columns:repeat(7,minmax(0,1fr))}
   footer .wrap{grid-template-columns:2fr repeat(3,minmax(0,1fr))}
   footer .wrap>:first-child{grid-column:auto}
   .launcher{grid-template-columns:minmax(0,1fr) 190px}

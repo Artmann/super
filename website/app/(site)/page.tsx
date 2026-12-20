@@ -26,6 +26,7 @@ const systems: [string, string, string][] = [
 const reel: [string, string][] = [
   ["crypt", "crypt"],
   ["skylark-hero", "skylark"],
+  ["alley", "alley"],
   ["courtyard", "courtyard"],
   ["cannonball", "cannonball"],
   ["hamlet", "hamlet"],

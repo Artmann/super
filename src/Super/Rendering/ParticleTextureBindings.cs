@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Rendition;
 
 namespace Super;
@@ -9,9 +10,19 @@ namespace Super;
 internal sealed class ParticleTextureBindings
 {
     private Particle[] _mapped = [];
+    private readonly SimulatedModelParts _models = new();
+    private readonly SimulatedSprites _sprites = new();
 
-    /// <summary>The parts of the simulated emitters drawn as models.</summary>
-    public SimulatedModelParts Models { get; } = new();
+    /// <summary>The list's simulated draws with their sprites' slots on the GPU, and those drawn as models given their parts.</summary>
+    public ReadOnlySpan<SimulatedParticleDraw> ResolveSimulated(ParticleDrawList list, UploadedItems items, Content content)
+    {
+        foreach (ref var draw in CollectionsMarshal.AsSpan(list.Simulated))
+        {
+            draw = draw with { Program = _sprites.Resolve(draw.Program, items, content) };
+        }
+
+        return _models.Resolve(list, items, content);
+    }
 
     public ReadOnlySpan<Particle> Resolve(ReadOnlySpan<Particle> particles, UploadedItems items, Content content)
     {
