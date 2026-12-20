@@ -50,7 +50,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     /// <see cref="Casters"/>, with the same draws.
     /// </summary>
     public (int Camera, int Shadows) Select(
-        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
+        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight, Occluders? Occluders) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
     {
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var sunShadows = parts.SceneLighting.SunShadows;
@@ -59,6 +59,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
             switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
         {
             Layers = view.Extras.CameraLayers,
+            Occluders = seen.Occluders,
             SmallestPixels = switches.SmallestPixels,
         };
         _cameraView = camera;

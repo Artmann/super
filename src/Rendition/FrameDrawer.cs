@@ -21,6 +21,9 @@ internal sealed class FrameDrawer
     private DirectionalLight[] _tintedLights = [];
     private bool _drawingWithoutBakedLights;
 
+    // While Capture draws its frame.
+    private bool _capturing;
+
     public FrameDrawer(FrameParts parts, RendererBaking baking, RendererStats stats)
     {
         _parts = parts;
@@ -73,10 +76,12 @@ internal sealed class FrameDrawer
         var capture = surface.RequestCapture();
         try
         {
+            _capturing = true;
             Render(view, draws);
         }
         finally
         {
+            _capturing = false;
             // A frame that throws, such as for a draw it can't make, must not leave the next frame copying it.
             if (ours)
             {
@@ -243,7 +248,8 @@ internal sealed class FrameDrawer
         FrameSlots.WriteBones(frame, view.Bones);
         target.Cameras.Advance(frame, view, draws, camera);
         target.Stages.HeldPicture.Take(view.Picture.Transition, _parts.FrameTargets.Pictures.SplitHeld is null ? null : view.Picture.Split);
-        var (cameraCount, shadowCount) = _picker.Select(view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height), draws, castsShadow);
+        var (cameraCount, shadowCount) = _picker.Select(
+            view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height, Hiding(target, view, camera)), draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
         var placedDraws = placed is null ? [] : _parts.FrameStages.Placings.With(view.Extras.ShaderInputs.Placed, _parts.FrameStages.BlendStage.Pools);
@@ -255,5 +261,22 @@ internal sealed class FrameDrawer
         overhead.WriteUniforms(frame);
         _parts.FrameTargets.Pictures.WriteUniforms(frame, view);
         return cameraCount;
+    }
+
+    /// <summary>
+    /// What hides things from the window's camera this frame, or null when nothing is to be left out for being hidden:
+    /// with <see cref="RenderEffects.OcclusionCulling"/> or all culling off, and in a picture read back while waiting,
+    /// which must owe nothing to the frames before it. A cut forgets what the last shot saw.
+    /// </summary>
+    private Occluders? Hiding(ViewState target, in FrameView view, in FrameCamera camera)
+    {
+        var (capture, switches) = (target.Stages.OccluderCapture, _parts.SceneStores.Switches);
+        bool hides = switches.Culls && !switches.Off.HasFlag(RenderEffects.OcclusionCulling) && !_capturing;
+        if (!hides || view.Picture.Transition.Cut)
+        {
+            capture.Forget();
+        }
+
+        return hides ? capture.Aim(new OccluderCamera(camera.ViewProjection, view.CameraPosition)) : null;
     }
 }

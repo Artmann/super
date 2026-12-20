@@ -1,0 +1,36 @@
+#version 460
+
+// What the camera saw, made small enough for the CPU to read back: a grid of cells over the screen, each thread taking
+// the farthest depth among its cell's pixels. A thing whose nearest point lies beyond every cell it covers is hidden
+// behind what was drawn, and Occluders.cs leaves it out of a later frame. One dispatch of 16 by 9 groups covers the grid.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// Must match Width and Height in Occluders.cs.
+const ivec2 GRID = ivec2(128, 72);
+
+layout(set = 0, binding = 0) buffer Cells
+{
+    // Row after row from the top of the screen.
+    float values[];
+} cells;
+
+layout(set = 0, binding = 1) uniform sampler2D depthTexture;
+
+void main() {
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = textureSize(depthTexture, 0);
+    ivec2 first = cell * size / GRID;
+    // A picture smaller than the grid still gives each cell one pixel.
+    ivec2 end = max((cell + 1) * size / GRID, first + 1);
+
+    // Reversed-Z: farther is smaller, and the sky is 0.
+    float farthest = 1.0;
+    for (int y = first.y; y < end.y; y++) {
+        for (int x = first.x; x < end.x; x++) {
+            farthest = min(farthest, texelFetch(depthTexture, ivec2(x, y), 0).r);
+        }
+    }
+
+    cells.values[cell.y * GRID.x + cell.x] = farthest;
+}

@@ -139,6 +139,9 @@ internal sealed unsafe class FrameRecorder(
                 Placed = stages.Placed?.Camera ?? default,
             });
 
+        // Before anything see-through is drawn, which hides nothing. Too small to time on its own.
+        own.OccluderCapture.Record(list);
+
         // The opaque stage marked the G-buffer's draws and the grass's blades, so this ends the decals.
         stages.GpuTimer.Mark(list);
 

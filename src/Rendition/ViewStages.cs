@@ -5,9 +5,9 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
-/// The stages one view owns, since their sets read its targets and they keep its history: the occlusion, the
-/// lighting, anti-aliasing, the lens, bloom and tonemapping, and the picture a transition holds. The stages every view
-/// shares are in <see cref="FrameStages"/>.
+/// The stages one view owns, since their sets read its targets and they keep its history: the occlusion, the capture
+/// of what the camera saw, the lighting, anti-aliasing, the lens, bloom and tonemapping, and the picture a transition
+/// holds. The stages every view shares are in <see cref="FrameStages"/>.
 /// </summary>
 internal sealed class ViewStages
 {
@@ -15,6 +15,7 @@ internal sealed class ViewStages
     {
         var kit = stores.Kit;
         OcclusionStage = new OcclusionStage(stores.Gpu, kit);
+        OccluderCapture = new OccluderCapture(stores.Gpu, kit.Nearest);
         LightingStage = new LightingStage(stores.Gpu, kit,
             new LightingStage.Sources(stores.Resources, lights.EnvironmentSky.Map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));
         ResolveStage = new ResolveStage(stores.Gpu, kit);
@@ -25,6 +26,9 @@ internal sealed class ViewStages
 
     /// <summary>The screen-space occlusion and bounce.</summary>
     public OcclusionStage OcclusionStage { get; }
+
+    /// <summary>What the camera saw, read back so later frames leave out what lies behind it.</summary>
+    public OccluderCapture OccluderCapture { get; }
 
     /// <summary>The screen-space reflections and the lighting pass.</summary>
     public LightingStage LightingStage { get; }
@@ -42,6 +46,7 @@ internal sealed class ViewStages
     public void WriteSets(GBuffer targets, ViewId shadows, ViewId displaySource)
     {
         OcclusionStage.WriteSets(targets, targets.Depth.Id, targets.Normal.Id, shadows);
+        OccluderCapture.SetDepth(targets.Depth.Id);
         LightingStage.WriteSets(targets, shadows);
         ResolveStage.WriteSet(targets);
         PostStage.WriteSets(displaySource, targets);
@@ -53,6 +58,7 @@ internal sealed class ViewStages
         PostStage.Dispose();
         ResolveStage.Dispose();
         LightingStage.Dispose();
+        OccluderCapture.Dispose();
         OcclusionStage.Dispose();
     }
 }
