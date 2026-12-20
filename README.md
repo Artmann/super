@@ -187,6 +187,7 @@ The examples are the best place to see it running:
 | [Wax](examples/Wax) | Skin, candle wax and jade with subsurface scattering, each beside a plain twin under a hard light |
 | [Dust](examples/Dust) | Trees falling in a clearing, throwing up soft particle dust along where they land |
 | [Forge](examples/Forge) | A smithy's yard on a rainy night, all GPU particles: a trip hammer's sparks bouncing on the floor, flipbook flames with embers, chimney smoke, 100,000 raindrops that splash where they land and a sword's ribbon trail |
+| [Vista](examples/Vista) | A field of 50,000 small props with ten towns on the horizon: each prop is left out once it's a few pixels across, and each far town is one merged mesh in place of its 392 parts; V and M switch them off to compare |
 | [Cannonball](examples/Cannonball) | Ragdolls: a stuntman fired from a cannon tumbles through crates and balls, then gets up where they land; D shows the ragdoll's bodies |
 | [Forest](examples/Forest) | Sound: a looping ambience and music, a hammering builder whose sound pans as the camera circles, and channel volumes |
 | [Outpost](examples/Outpost) | A small tower defense made from built-in shapes, built step by step in [the guide](docs/guides/tower-defense.md) |
