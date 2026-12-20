@@ -68,6 +68,16 @@ A [split screen](post-processing.md#split-screen)'s second camera is one more pi
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
 Its interface image shares the texture's index and generation, so the overlay finds the same GPU texture.
 FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
+An inner renderer (`InnerRenderers.Create`) is a second `Renderer` on the first one's Vulkan device, for a scene that shares nothing with the first: an inner game's.
+It has its own `SceneStores`, and so its own GPU layer (`VulkanGpu`), frame slots, meshes, bindless table, lights, stages and targets, over the outer renderer's `VulkanContext`, which it doesn't own (`VulkanParts.OwnsContext`) and so doesn't dispose or mark as closing.
+The two share the device, its queue, its allocator and its pipeline cache.
+Its surface is a `TextureSurface`: a texture the outer renderer made as a sampled render target and holds in its bindless table, whose image the inner layer adopts as a held view.
+Each inner frame moves the image from `ShaderReadOnlyOptimal` to an attachment and back, and is submitted with no semaphores, since nothing hands it an image and nothing presents it.
+Both renderers submit on the one queue from one thread, the inner one first, so the outer frame samples the picture the inner frame just drew, with no other synchronization.
+A capture copies the texture as a window's does.
+The inner renderer is disposed before the outer one, and the texture is then freed as any other of the outer renderer's.
+It needs Vulkan: the other backends have no layer-over-a-shared-device to make one from, and `InnerRenderers.Create` throws `NotSupportedException` there.
+On the engine's side the picture is a texture item (`TextureItem.Inner`): `InnerScenes.Upload` makes the inner renderer with it, wraps it in a `SceneRenderer` and hands that to the `InnerGame`, and `InnerScenes.Draw` draws each inner game that isn't hidden before the window's frame.
 `FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and

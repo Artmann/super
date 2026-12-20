@@ -21,6 +21,13 @@ internal sealed class VulkanQueue(VulkanContext context, VulkanGpu gpu) : GpuQue
 
     public override void SubmitFrame(int slot, List<IDisposable> retire, GpuSurface surface)
     {
+        // A texture is there to draw into already and is never presented, so its frame waits for and signals nothing.
+        if (surface is TextureSurface)
+        {
+            gpu.Bridge.Frames.Submit(slot, retire, default);
+            return;
+        }
+
         var window = surface as VulkanSurface ?? throw new ArgumentException("A Vulkan frame draws into a VulkanSurface.", nameof(surface));
         gpu.Bridge.Frames.Submit(slot, retire, (window.ImageAvailable, window.RenderFinished));
     }

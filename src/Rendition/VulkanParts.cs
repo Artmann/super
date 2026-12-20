@@ -10,8 +10,14 @@ namespace Rendition;
 /// memory, idle waits and live shader reload; the validation count and memory budget are on <see cref="GpuDevice.Health"/>. <see cref="SceneStores.Vulkan"/> is null on any other backend, where
 /// that work is off.
 /// </summary>
-internal sealed class VulkanParts(VulkanGpu gpu)
+internal sealed class VulkanParts(VulkanGpu gpu, bool ownsContext = true)
 {
+    /// <summary>
+    /// Whether the context is this renderer's to dispose. An inner renderer's is the outer renderer's, which outlives
+    /// it, so its going doesn't close the device either.
+    /// </summary>
+    public bool OwnsContext => ownsContext;
+
     /// <summary>The Vulkan device and what it can do.</summary>
     public VulkanContext Context => gpu.Bridge.Context;
 

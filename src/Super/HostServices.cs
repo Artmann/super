@@ -75,6 +75,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton<Systems>();
         services.AddSingleton<Grids>();
         services.AddSingleton<DebugDraw>();
+        services.AddSingleton<InnerGames>();
         AddHooks(services);
         services.AddSingleton<TGame>();
 
@@ -91,10 +92,12 @@ internal sealed class HostServices : IDisposable
     {
         services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<World>());
         services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<DebugDraw>());
+        services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<InnerGames>());
         services.AddSingleton<IStateHook>(provider => provider.GetRequiredService<World>());
         services.AddSingleton<IDrawHook, SoundSync>();
         services.AddSingleton<IDrawHook, InterfaceSounds>();
         services.AddSingleton<IDrawHook>(provider => provider.GetRequiredService<ArtStyle>());
+        services.AddSingleton<IDrawHook>(provider => provider.GetRequiredService<InnerGames>());
     }
 
     /// <summary>Disposes the services, then deletes the throwaway folder, if there is one.</summary>
