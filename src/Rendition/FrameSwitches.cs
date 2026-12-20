@@ -57,14 +57,27 @@ internal sealed class FrameSwitches
         return TraceView ? view.Off | TraceViewOff : view.Off;
     }
 
-    /// <summary>Takes the effects the frame leaves out, and the wind's reach and the fade rules that follow from them.</summary>
-    public void Take(in FrameView view, RenderEffects viewOff, MaterialTable materials, float smallestPixels)
+    /// <summary>
+    /// Takes the effects the frame leaves out, and the wind's reach and the fade rules that follow from them. The
+    /// camera's picture is <paramref name="sceneHeight"/> pixels high, which gives draws their size on screen.
+    /// </summary>
+    public void Take(in FrameView view, RenderEffects viewOff, MaterialTable materials, float smallestPixels, int sceneHeight)
     {
         // Metering is left out of the shaders unless the view asked for it, so the fixed exposure stays as it was.
         Off = Exposure.ShaderOff(view.Picture.Post, viewOff & RenderEffects.All);
         WindReach = new WindReach(Wind.Strength(view.Weather.Wind, Off), materials.SwayOf);
-        FadeRules = new FadeRules(view.CameraPosition, !Off.HasFlag(RenderEffects.Fades), materials.FadeOf);
         SmallestPixels = Off.HasFlag(RenderEffects.SizeCulling) || !Culls ? 0f : smallestPixels;
+
+        // With no draw left out for being small, the ranges get no sizes on screen, so none is left out for its own.
+        var (atOneUnit, perUnit) = Off.HasFlag(RenderEffects.SizeCulling) || !Culls ? default : Projection.PixelScale(view.Projection, sceneHeight);
+        FadeRules = new FadeRules(view.CameraPosition, !Off.HasFlag(RenderEffects.Fades), materials.FadeOf)
+        {
+            Ranges = new RangeRules(atOneUnit, perUnit)
+            {
+                Off = Off.HasFlag(RenderEffects.VisibilityRanges),
+                MergedOff = Off.HasFlag(RenderEffects.MergedModels),
+            },
+        };
     }
 
     /// <summary>

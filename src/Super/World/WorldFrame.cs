@@ -231,6 +231,7 @@ internal static class WorldFrame
                 Static = IsStatic,
                 Fade = model.Fade,
                 Opacity = model.Opacity,
+                Range = model.Range,
                 Grass = Grasses?[i],
                 Layers = Layers?[i] ?? default,
                 AlwaysDrawn = (Marks & DrawMarks.AlwaysDrawn) != 0,

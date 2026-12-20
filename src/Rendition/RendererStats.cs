@@ -67,6 +67,13 @@ public sealed class RendererStats
     public (int Drawn, int Kept) ShadowTiles { get; internal set; }
 
     /// <summary>
+    /// How many of the last frame's draws were left out for distance and size, while <see cref="RenderSettings.MeasureGpu"/>
+    /// is on: those past a fade or a swap with a stand-in, those in the camera's view too small on screen, by the
+    /// frame's smallest size or their own, and, of the ones still drawn, those past their shadow range.
+    /// </summary>
+    public RangeCounts LeftOut { get; internal set; }
+
+    /// <summary>
     /// The model draw calls the last frame recorded, while <see cref="RenderSettings.MeasureGpu"/> is on: one for each
     /// batch of copies of a model part, in the camera, shadow, reflection and probe passes together.
     /// </summary>

@@ -347,6 +347,8 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.Retro), RenderEffects.Retro)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.Culling), RenderEffects.Culling)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.SimplerModels), RenderEffects.SimplerModels)]
+    [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.VisibilityRanges), RenderEffects.VisibilityRanges)]
+    [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.MergedModels), RenderEffects.MergedModels)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.DepthFirst), RenderEffects.DepthFirst)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.Fades), RenderEffects.Fades)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Subsurface), RenderEffects.Subsurface)]

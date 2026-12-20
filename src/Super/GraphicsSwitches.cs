@@ -52,6 +52,8 @@ internal static class GraphicsSwitches
         (graphics => graphics.Picture.Retro, RenderEffects.Retro),
         (graphics => graphics.Drawing.Culling, RenderEffects.Culling),
         (graphics => graphics.Drawing.SizeCulling, RenderEffects.SizeCulling),
+        (graphics => graphics.Drawing.VisibilityRanges, RenderEffects.VisibilityRanges),
+        (graphics => graphics.Drawing.MergedModels, RenderEffects.MergedModels),
         (graphics => graphics.Drawing.SimplerModels, RenderEffects.SimplerModels),
         (graphics => graphics.Drawing.DepthFirst, RenderEffects.DepthFirst),
         (graphics => graphics.Drawing.Fades, RenderEffects.Fades),

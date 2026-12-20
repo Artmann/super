@@ -52,7 +52,10 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
         var (width, height) = window.FramebufferSize();
         var run = new ProfileRun(request.Title, request.Seed, firstTick, width, height, measured, gpu, stacks,
             scene.CountModels(host.View, host.Content), scene.Renderer.Stats.DrawnTriangles, scene.Renderer.Stats.ShadowTiles,
-            scene.Renderer.Stats.GpuMemoryBudget);
+            scene.Renderer.Stats.GpuMemoryBudget)
+        {
+            LeftOut = scene.Renderer.Stats.LeftOut,
+        };
         File.WriteAllText(path, ProfileReport.Write(run));
         File.WriteAllText(Path.ChangeExtension(path, ".csv"), ProfileReport.WriteFrames(measured));
     }

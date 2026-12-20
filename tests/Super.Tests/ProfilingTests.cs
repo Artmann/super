@@ -118,6 +118,18 @@ public sealed class ProfilingTests
     }
 
     [Fact]
+    public void The_report_counts_draws_left_out_for_distance_and_size_only_when_there_are_any()
+    {
+        ModelCost[] models = [new("small", 100, 10)];
+
+        string withCounts = ProfileReport.Write(Run([]) with { Models = models, LeftOut = new RangeCounts(1200, 34, 5) });
+        string without = ProfileReport.Write(Run([]) with { Models = models });
+
+        Assert.Contains("Left out: 1,200 too far away, 34 too small, and 5 more cast no shadow", withCounts);
+        Assert.DoesNotContain("Left out", without);
+    }
+
+    [Fact]
     public void The_report_gives_the_gpu_memory_budget_and_warns_only_when_other_programs_crowd_it()
     {
         const long megabyte = 1024 * 1024;

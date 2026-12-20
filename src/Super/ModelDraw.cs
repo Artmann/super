@@ -11,7 +11,8 @@ namespace Super;
 /// draw that never moves, so baked lighting can hold it; its parts get bake ids. Grass, when set, grows over it.
 /// Opacity, when set, shows that much of it, from 0 to 1.
 /// Layers decide which cameras draw it, and Marks keep it drawn always or only in pictures. Texture, when set, takes
-/// the place of its textured materials' colour textures.
+/// the place of its textured materials' colour textures. Range, when set, says how small it may get, how far it casts a
+/// shadow, and how it swaps with a merged stand-in.
 /// </summary>
 public readonly record struct ModelDraw(
     int Key,
@@ -29,4 +30,5 @@ public readonly record struct ModelDraw(
     float? Opacity = null,
     Layers Layers = default,
     DrawMarks Marks = DrawMarks.None,
-    TextureRef? Texture = null);
+    TextureRef? Texture = null,
+    VisibilityRange? Range = null);
