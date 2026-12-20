@@ -32,6 +32,9 @@ internal sealed class FrameSwitches
     /// <summary>Whether views leave out what they can't see, which <see cref="RenderEffects.Culling"/> off stops.</summary>
     public bool Culls => !Off.HasFlag(RenderEffects.Culling);
 
+    /// <summary>Whether the camera leaves out what is behind what it saw, which <see cref="RenderEffects.OcclusionCulling"/> off stops.</summary>
+    public bool HidesBehind => Culls && !Off.HasFlag(RenderEffects.OcclusionCulling);
+
     /// <summary>
     /// The fewest pixels across a draw must cover in a view to be drawn this frame, or 0, leaving nothing out for being
     /// small, with <see cref="RenderEffects.SizeCulling"/> or <see cref="RenderEffects.Culling"/> off.

@@ -6,7 +6,7 @@ namespace Rendition.Passes;
 /// <summary>
 /// Brings what a view's camera saw back to the CPU, so later frames can leave out what lies behind it. Each frame
 /// <c>occluders.comp</c> shrinks the scene's depth to the grid of <see cref="Occluders"/> and a copy of it is read
-/// back, without waiting, a few frames later. <see cref="Aim"/> moves the newest one back to where the camera is now.
+/// back, without waiting, a few frames later. <see cref="Hiding"/> moves the newest one back to where the camera is now.
 /// </summary>
 /// <remarks>
 /// A buffer being read can't be copied into, so there are a few of them: one holds the newest depth that is back and
@@ -68,11 +68,24 @@ internal sealed class OccluderCapture : IDisposable
         _group.Make(_layout, [new GroupImage("depthTexture", depth)], [("cells", _cells)]);
 
     /// <summary>
-    /// Starts a frame that leaves out what is hidden, and returns what hides things from <paramref name="now"/>: the
-    /// newest depth that is back, moved to where the camera is. It hides nothing until one is back, or when the newest
-    /// is too old. <see cref="Record"/> then captures this frame.
+    /// What hides things from the camera at <paramref name="now"/> this frame, or null when <paramref name="hides"/>
+    /// is false and nothing is to be left out for being hidden. It is the newest depth that is back, moved to where the
+    /// camera is, and it hides nothing until one is back or when the newest is too old. A <paramref name="cut"/>
+    /// forgets what the last shot saw, as a frame that hides nothing does. <see cref="Record"/> then captures the frame.
     /// </summary>
-    public Occluders Aim(in OccluderCamera now)
+    public Occluders? Hiding(bool hides, bool cut, in OccluderCamera now)
+    {
+        if (!hides || cut)
+        {
+            Forget();
+        }
+
+        return hides ? Aim(now) : null;
+    }
+
+    // Starts a frame that leaves out what is hidden, and returns what hides things from now: the newest depth that is
+    // back, moved to where the camera is. It hides nothing until one is back, or when the newest is too old.
+    private Occluders Aim(in OccluderCamera now)
     {
         _frame++;
         _now = now;
@@ -91,11 +104,8 @@ internal sealed class OccluderCapture : IDisposable
         return _occluders;
     }
 
-    /// <summary>
-    /// Forgets everything seen so far, the depths still on their way included: after a cut, or while nothing is to be
-    /// left out. The frame isn't captured unless <see cref="Aim"/> follows.
-    /// </summary>
-    public void Forget()
+    // Forgets everything seen so far, the depths still on their way included. The frame isn't captured unless Aim follows.
+    private void Forget()
     {
         _aimed = false;
         _occluders.Clear();
@@ -106,7 +116,7 @@ internal sealed class OccluderCapture : IDisposable
     }
 
     /// <summary>
-    /// Records the capture of the frame <see cref="Aim"/> started, after its opaque things are drawn and before
+    /// Records the capture of the frame <see cref="Hiding"/> started, after its opaque things are drawn and before
     /// anything see-through is, and asks for it back. A frame with every copy still on its way is skipped.
     /// </summary>
     public void Record(CommandList list)

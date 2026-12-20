@@ -235,7 +235,6 @@ internal static class DrawSelection
         var balls = measured.Balls;
         var keeps = measured.Keeps.For(view);
         var radii = measured.Radii;
-        var scales = measured.Scales;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
         for (int index = 0; index < draws.Length; index++)
@@ -256,25 +255,36 @@ internal static class DrawSelection
             }
 
             float perUnit = PixelsPerUnit(view, ball, radii[index]);
-            if (perUnit < 0f)
+            if (LeavesOut(view, ball, perUnit, ref tooSmall, ref hidden))
             {
-                tooSmall++;
                 continue;
             }
 
-            if (view.Occluders is { } occluders && occluders.Hides(ball))
-            {
-                hidden++;
-                continue;
-            }
-
-            float pixels = scales[index] * perUnit;
+            float pixels = measured.Scales[index] * perUnit;
             var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
             WriteLevels(ref writer, choice, index, draw, keep);
         }
 
         left = new ViewLeftOut(tooSmall, hidden);
         return writer.Count;
+    }
+
+    // Whether a draw in view is left out, for being too small or for being behind what the camera saw, counting which.
+    private static bool LeavesOut(in DetailView view, Vector4 ball, float perUnit, ref int tooSmall, ref int hidden)
+    {
+        if (perUnit < 0f)
+        {
+            tooSmall++;
+            return true;
+        }
+
+        if (view.Occluders is { } occluders && occluders.Hides(ball))
+        {
+            hidden++;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
