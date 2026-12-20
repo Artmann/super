@@ -68,15 +68,33 @@ public sealed class LightFalloffGpuTests(GpuFixture gpu)
             // One light fills the limit under it and not to its side. Eight more in the same place add nothing where
             // it is full, and still add up where it isn't.
             var limit = new LightResponse(new LightLimit(0.5f, Knee: 0f), default);
-            LocalLight[] nine = [.. Enumerable.Range(0, 9).Select(i => Light() with { Key = 3301 + i, Radiance = new Vector3(0.6f) })];
-            var one = Shade(draws, nine[..1], view => Responding(view, limit));
-            var all = Shade(draws, nine, view => Responding(view, limit));
+            LocalLight[] nine = [.. Enumerable.Range(0, 9).Select(i => Light() with { Key = 3301 + i, Radiance = new Vector3(1.2f) })];
+            // Without highlights: a pixel that takes more of a light than its diffuse light keeps every light.
+            Func<FrameView, FrameView> matte = view =>
+            {
+                view = Responding(view, limit);
+                view.Off |= RenderEffects.Specular;
+                return view;
+            };
+            var one = Shade(draws, nine[..1], matte);
+            var all = Shade(draws, nine, matte);
+            var glossy = Shade(draws, nine, view => Responding(view, limit));
+            Assert.True(Brightness(glossy, Middle) - Brightness(all, Middle) > 2f,
+                $"With highlights every light should still add up: {Brightness(glossy, Middle):F0} against {Brightness(all, Middle):F0}.");
 
             TestPixels.AssertNear(
                 TestPixels.Around(one, Size, Middle, 0.5f), TestPixels.Around(all, Size, Middle, 0.5f), 1f,
                 "the wall under one light that fills the limit and under nine");
             Assert.True(Brightness(all, Aside) - Brightness(one, Aside) > 10f,
                 $"To the side nine lights should be brighter than one: {Brightness(all, Aside):F0} against {Brightness(one, Aside):F0}.");
+
+            // The lights fade out before they stop, so the wall shows no edge where they do.
+            int row = Size / 2 * Size * 4;
+            for (int x = 1; x < Size; x++)
+            {
+                int step = Math.Abs(all[row + x * 4] - all[row + (x - 1) * 4]);
+                Assert.True(step <= 3, $"The wall jumps by {step} between pixels {x - 1} and {x} across its middle.");
+            }
         });
     }
 

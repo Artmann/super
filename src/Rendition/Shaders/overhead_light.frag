@@ -97,7 +97,15 @@ void main() {
     // Every point and spot light of the frame, not only those the camera sees: the picture reaches past its view.
     vec3 arrived = suns;
     int localCount = localFade > 0.0 ? frame.probeLightCount : 0;
+    // As the lighting pass: far past the light limit the lights stop adding up.
+    vec2 stop = lightLimitStop();
+    vec3 fromLocals = vec3(0.0);
     for (int i = 0; i < localCount; i++) {
+        float takes = lightLimitTakes(fromLocals, stop);
+        if (takes <= 0.0) {
+            break;
+        }
+
         LocalLight light = localLights[i];
         vec3 away = light.positionRange.xyz - position;
         if (dot(away, away) >= light.positionRange.w * light.positionRange.w) {
@@ -116,7 +124,9 @@ void main() {
         }
 
         float visibility = localShadowInAir(light, position + normal * OVERHEAD_SHADOW_LIFT);
-        arrived += light.radianceShadow.rgb * (reaching * localFade * visibility * angle / PI);
+        vec3 arriving = light.radianceShadow.rgb * (reaching * localFade * takes * visibility * angle / PI);
+        arrived += arriving;
+        fromLocals += arriving;
     }
 
     // The light limit, as the lighting pass bends it: left alone under its knee, and towards the most above it. When the

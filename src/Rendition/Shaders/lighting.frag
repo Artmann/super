@@ -368,12 +368,14 @@ void main() {
             surface.nDotV = 1.0;
         }
     }
-    // The lights' own light is what is counted here, as where their sums are shared, which know of no other.
-    float full = limited ? lightLimitFull() : 1e30;
+    // Far past the light limit the lights stop adding up (lightLimitStop), on a pixel that takes nothing of a light but
+    // its diffuse light. The lights' own light is counted, before occlusion, as where their sums are shared.
+    bool stopping = limited && !specular && !toon && !subsurface && !foliage && !lightmapped;
+    vec2 stop = stopping ? lightLimitStop() : vec2(1e30, 2e30);
     vec3 fromLocals = vec3(0.0);
     for (uint i = 0; i < localCount; i++) {
-        // Past here the limit bends nearly all of a further light away.
-        if (max(fromLocals.r, max(fromLocals.g, fromLocals.b)) >= full) {
+        float takes = lightLimitTakes(fromLocals, stop);
+        if (takes <= 0.0) {
             break;
         }
 
@@ -394,14 +396,15 @@ void main() {
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
         bool shadowed = LIGHT_SHADOWS && light.radianceShadow.w >= 0.0;
         // As for a sun: all of the occlusion without a shadow map, and the direct share with one or under the baked mask.
+        float unblocked = shadowed ? localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS) : 1.0;
         float visibility = shadowed
-            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS)) * directAo
+            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, unblocked) * directAo
             : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
-        vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
+        vec3 radiance = light.radianceShadow.rgb * (reaching * localFade * takes);
         if (limited) {
-            vec3 arriving = radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);
-            arrived += arriving;
-            fromLocals += arriving;
+            vec3 onFace = radiance * (wrappedAngle(dot(n, l), wrap) / PI);
+            arrived += onFace * visibility;
+            fromLocals += onFace * unblocked;
         }
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);

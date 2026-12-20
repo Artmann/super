@@ -585,8 +585,11 @@ view.Lights.Response.FadeInDaylight(0.25f, 1f);   // torches fade out where the 
 The limit counts the suns, the sky's soft light and the point and spot lights together, in times the surface's base colour under a white light straight on, so 1 shows the colour as painted.
 Light under the knee, 0.6 of the most unless you pass another, is left alone.
 Above it the light bends towards the most without reaching it, so a brighter spot still shows as brighter, and it keeps its colour.
-Once the point and spot lights at a spot have bent four fifths of the way from the knee to the most, the rest of them there aren't worked out, since they would add next to nothing: a room packed with torches costs little more than a well lit one.
+Where the point and spot lights at a spot have bent most of the way from the knee to the most, further lights there count for less and then aren't worked out, since they would add next to nothing: a room packed with torches costs little more than a well lit one.
+They fade out before they stop, so the surface shows no edge there.
+That counts the lights' own light before ambient occlusion, so a crease under many lights is a little darker than if every light were worked out.
 Where lights of different colours overlap that far past the limit, the spot takes the colour of the ones worked out.
+It holds for surfaces that take only a light's diffuse light: with `Specular` on, and on toon, subsurface, foliage and lightmapped surfaces, every light is worked out, as it is in a frame that fades its lights in daylight.
 Reflections, glow and a toon rim aren't limited.
 Light a surface shader hands over with `lightSurfaceBy` isn't either, unless you pass `ownLight: true`: then it counts with the rest and bends with it, so a shader's own light, such as bounce light it samples, can't burn out a surface the lights already fill, and still shows in full where they don't.
 
@@ -607,6 +610,7 @@ A point light's shadow costs six times as much as a spot light's.
 All lights share one shadow atlas, and a light that's bigger on screen gets a sharper shadow.
 When they don't all fit, every light's shadow gets coarser so that they do.
 Only when the coarsest shadows don't fit either do the lights smallest on screen lose theirs.
+The shadows get sharper again once the lights fit with a quarter of the atlas to spare, so a light coming and going doesn't have them all drawn again.
 A light's shadow is only redrawn when the light, or something in its reach, moves or changes shape, so a flickering torch in a still room costs little.
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
 So does a surface whose [shader moves its vertices](#moving-vertices), unless the game says it is holding still.

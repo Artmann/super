@@ -152,18 +152,30 @@ float foliageScatter(vec3 toEye, vec3 l) {
     return FOLIAGE_SCATTER * pow(max(dot(-toEye, l), 0.0), FOLIAGE_SCATTER_POWER);
 }
 
-// The light, in its brightest channel, from which the limit has bent away all but a small share of the room above its
-// knee: more light than this changes the picture too little to see, so the lights stop adding up there. Endless while
-// the frame has no limit.
-const float LIGHT_LIMIT_FULL = 0.8;
-float lightLimitFull() {
+// Where many lights overlap far past the light limit, the limit bends nearly all of a further light away, so the
+// lights stop adding up there. Those two are how far the limit has bent from its knee to its most where a further
+// light starts to count for less, and where it counts for nothing: between them it fades out, so a surface shows no
+// edge where the lights stop.
+const float LIGHT_LIMIT_FADE = 0.7;
+const float LIGHT_LIMIT_FULL = 0.85;
+
+// The light, in its brightest channel, at those two: x where a further light starts to fade and y where it is gone.
+// It counts the point and spot lights' own light on a surface, shadows and all, before occlusion. Endless while the
+// frame has no limit, and while it fades the lights in daylight, which dims them after the count.
+vec2 lightLimitStop() {
     float most = abs(frame.lightResponse.x);
-    if (most <= 0.0) {
-        return 1e30;
+    if (most <= 0.0 || frame.lightResponse.w > 0.0) {
+        return vec2(1e30, 2e30);
     }
 
     float knee = most * frame.lightResponse.y;
-    return knee + (most - knee) * LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL);
+    return knee + (most - knee) * vec2(LIGHT_LIMIT_FADE / (1.0 - LIGHT_LIMIT_FADE), LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL));
+}
+
+// How much of the next light a surface takes when the lights so far sum to soFar: all of it up to the stop's start,
+// and none from its end.
+float lightLimitTakes(vec3 soFar, vec2 stop) {
+    return clamp((stop.y - max(soFar.r, max(soFar.g, soFar.b))) / max(stop.y - stop.x, 1e-6), 0.0, 1.0);
 }
 
 // The share of a pixel's glow that is the surface's own light, from the G-buffer's baked alpha, where it is kept

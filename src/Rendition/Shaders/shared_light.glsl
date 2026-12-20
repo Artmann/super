@@ -50,10 +50,12 @@ void localDiffuseLight(uint cluster, vec3 litPosition, vec3 n, vec3 noiseAt, flo
     open = vec3(0.0);
     onFace = vec3(0.0);
     uint count = clusterLightCount(cluster);
-    // The sums are of light times pi, as the reader takes them.
-    float full = lightLimitFull() * PI;
+    // The sums are of light times pi, as the reader takes them. Foliage keeps every light: the limit doesn't count
+    // the light through it.
+    vec2 stop = through > 0.0 ? vec2(1e30, 2e30) : lightLimitStop() * PI;
     for (uint i = 0; i < count; i++) {
-        if (max(onFace.r, max(onFace.g, onFace.b)) >= full) {
+        float takes = lightLimitTakes(onFace, stop);
+        if (takes <= 0.0) {
             break;
         }
 
@@ -71,7 +73,7 @@ void localDiffuseLight(uint cluster, vec3 litPosition, vec3 n, vec3 noiseAt, flo
             continue;
         }
 
-        vec3 arriving = light.radianceShadow.rgb * reaching;
+        vec3 arriving = light.radianceShadow.rgb * (reaching * takes);
         if (LIGHT_SHADOWS && light.radianceShadow.w >= 0.0) {
             vec3 lightSide = facing >= 0.0 ? n : -n;
             arriving *= localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS);

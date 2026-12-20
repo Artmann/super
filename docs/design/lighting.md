@@ -44,7 +44,9 @@ The blend keeps the lights without a shadow map apart from the whole, as a cell'
 
 Foliage also takes light through it from behind, which a light limit doesn't count, so a cell of foliage sums that light in with the rest and holds, in alpha from 2 up, the share of the whole that is on its face.
 It doesn't keep its two kinds of light apart for the occlusion: all of it takes the direct share.
-The pass stops summing a cell once the lights' own light on its face is past `lightLimitFull`, where the frame's light limit has bent four fifths of the way to its most, and `lighting.frag` stops its own loop at the same count, so the two agree.
+Under a light limit the pass fades the lights out and stops summing a cell as their own light on its face passes `lightLimitStop`, where the limit has bent most of the way to its most.
+`lighting.frag` and `overhead_light.frag` fade and stop their own loops by the same count, the lights' light with its shadows and before occlusion, so the three agree.
+A frame that fades its lights in daylight stops nothing, since the fade dims the lights after the count, and neither does a cell of foliage, whose light from behind the limit doesn't count.
 
 `lighting.frag` shares the sums in `sharedLocalLight`, for a pixel that takes nothing of a light but its diffuse light, or that and the light through foliage: no specular, and not toon, subsurface, lightmapped or water.
 A cell of foliage is only taken by foliage, and the other cells only by the rest.

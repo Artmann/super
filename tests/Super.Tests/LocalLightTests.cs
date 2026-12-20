@@ -271,6 +271,47 @@ public class LocalLightTests
     }
 
     [Fact]
+    public void Lights_that_keep_last_frames_size_still_leave_room_for_the_rest()
+    {
+        // Forty lamps fill most of the atlas at 256. They move off until they ask for 128, and keep 256 while they
+        // are near the line. Fifty small lamps then come into view: all ninety must still get a shadow.
+        LocalLight[] Big(float z) => [.. Enumerable.Range(0, 40).Select(i => Point(i, new Vector3(i % 8 * 0.1f - 0.35f, i / 8 * 0.1f - 0.2f, z), 2f))];
+        var prepared = new LocalLights();
+        var gpu = new GpuLocalLight[LocalLight.MaxPerFrame];
+        var tiles = new GpuShadowTile[LocalLights.MaxTiles];
+        prepared.Prepare(Big(-6f), (LookingDownZ, Perspective, Height), gpu, tiles);
+        Assert.All(prepared.Tiles.ToArray(), tile => Assert.Equal(256, tile.Size));
+
+        LocalLight[] crowd = [.. Big(-11f), .. Enumerable.Range(0, 50).Select(i => Point(100 + i, new Vector3(i % 10 * 0.4f - 2f, i / 10 * 0.4f, -20f), 0.6f))];
+        prepared.Prepare(crowd, (LookingDownZ, Perspective, Height), gpu, tiles);
+
+        Assert.Equal(90, prepared.LightCount);
+        Assert.All(Enumerable.Range(0, 90), light => Assert.True(gpu[light].RadianceShadow.W >= 0f, $"lamp {light} has no shadow"));
+    }
+
+    [Fact]
+    public void The_shared_size_goes_back_up_only_when_there_is_room_to_spare()
+    {
+        // Ten big lamps just fit at the largest size; an eleventh makes them all halve. When it leaves again the ten
+        // fill nearly all of the atlas at the largest size, so they keep the smaller one, and no tile is drawn again.
+        LocalLight[] Lamps(int count) => [.. Enumerable.Range(0, count).Select(i => Point(i, new Vector3(i % 6 - 2.5f, i / 6 - 0.5f, -4f), 3f))];
+        var prepared = new LocalLights();
+        var gpu = new GpuLocalLight[LocalLight.MaxPerFrame];
+        var tiles = new GpuShadowTile[LocalLights.MaxTiles];
+
+        prepared.Prepare(Lamps(10), (LookingDownZ, Perspective, Height), gpu, tiles);
+        Assert.All(prepared.Tiles.ToArray(), tile => Assert.Equal(LocalLights.MaxTile, tile.Size));
+        prepared.Prepare(Lamps(11), (LookingDownZ, Perspective, Height), gpu, tiles);
+        Assert.All(prepared.Tiles.ToArray(), tile => Assert.Equal(LocalLights.MaxTile / 2, tile.Size));
+        prepared.Prepare(Lamps(10), (LookingDownZ, Perspective, Height), gpu, tiles);
+        Assert.All(prepared.Tiles.ToArray(), tile => Assert.Equal(LocalLights.MaxTile / 2, tile.Size));
+
+        // With few enough lamps there is room to spare, and they are sharp again.
+        prepared.Prepare(Lamps(7), (LookingDownZ, Perspective, Height), gpu, tiles);
+        Assert.All(prepared.Tiles.ToArray(), tile => Assert.Equal(LocalLights.MaxTile, tile.Size));
+    }
+
+    [Fact]
     public void Tiles_fill_the_atlas_without_overlapping_and_the_biggest_on_screen_get_the_sharpest()
     {
         // Rows of lamps going away from the camera, more than the atlas holds even at its smallest

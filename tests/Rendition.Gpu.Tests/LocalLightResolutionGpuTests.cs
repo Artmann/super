@@ -227,6 +227,43 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         return (vertices, indices);
     }
 
+    // Far past a light limit the lights stop adding up, by the same count at both resolutions, and not at all while
+    // the frame fades them in daylight.
+    [Fact]
+    public void At_half_resolution_many_lights_past_a_light_limit_are_lit_as_at_full()
+    {
+        Scene(draws =>
+        {
+            LocalLight[] many = [.. Enumerable.Range(0, 12).Select(i => Lights[i % 2] with { Key = 3520 + i })];
+            DirectionalLight[] sun = [new() { Direction = Vector3.UnitZ, Radiance = new Vector3(2.4f) }];
+            (Func<FrameView, FrameView> Change, string Name)[] cases =
+            [
+                (view =>
+                {
+                    view.Picture.LightResponse = new LightResponse(new LightLimit(0.3f), default);
+                    return view;
+                }, "under a limit"),
+                (view =>
+                {
+                    view.Lights = sun;
+                    view.Picture.LightResponse = new LightResponse(new LightLimit(0.3f), new LocalLightFade(0f, 1f));
+                    return view;
+                }, "under a limit and fading in daylight"),
+            ];
+            foreach (var (change, name) in cases)
+            {
+                byte[] full = Shade(draws, LocalLightResolution.Full, Off, many, change);
+                byte[] half = Shade(draws, LocalLightResolution.Half, Off, many, change);
+                foreach (var (across, down) in new[] { (0.5f, 0.5f), (0.5f, 0.2f), (0.86f, 0.5f), (0.2f, 0.8f) })
+                {
+                    TestPixels.AssertNear(
+                        TestPixels.Around(full, Size, across, down), TestPixels.Around(half, Size, across, down), 2f,
+                        $"the wall {name}, {across} across and {down} down at half resolution");
+                }
+            }
+        });
+    }
+
     // Foliage takes light through it from behind as well, which a light limit doesn't count. Its sums hold both.
     [Fact]
     public void At_half_resolution_foliage_lit_from_in_front_and_from_behind_is_lit_as_at_full()
