@@ -157,6 +157,8 @@ A value out of range is refused with an exception.
 | `Drawing.Culling` | Every model is drawn, seen or not. Only for checking that culling hides nothing it shouldn't |
 | `Drawing.SizeCulling` | Models too small to see are drawn anyway. Size culling leaves out a model that would cover fewer than `Drawing.SmallestPixels` pixels across, and a shadow map leaves out what would cover fewer of its texels |
 | `Drawing.SmallestPixels` | How many pixels across a model must cover to be drawn, from 0 to 16. 1, the default, leaves out only what is smaller than a pixel, which nobody sees go. 2 or 3 saves more in a crowded scene, at the cost of small things popping in. A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out |
+| `Drawing.VisibilityRanges` | Models' own [visibility ranges](#visibility-ranges) are ignored: every model goes by `Drawing.SmallestPixels` alone and casts a shadow wherever it's drawn. Only for seeing what the ranges save |
+| `Drawing.MergedModels` | The parts of a far-off place are drawn at any distance and the [merged model](#merged-models) that stands in for them never. Only for seeing what the merging saves |
 | `Drawing.SimplerModels` | Every model is drawn at full detail at any distance. Only for seeing what the simpler versions change |
 | `Drawing.DepthFirst` | Large surfaces are no longer drawn depth first, so hidden surfaces get shaded for nothing. Only for measuring what it saves |
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |
@@ -2197,6 +2199,101 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 ![The Glass example's pool where a stone runs into it: on the left with no soft edge, a hard line where the stone leaves the water; on the right with a soft edge of 0.2 m, the water fading out towards the stone](media/soft-edge-before-after.webp)
 
 [`Graphics.Drawing.Fades`](#graphics-settings) turns all of these off, and an opacity then becomes a hard cut at 0.5.
+
+## Visibility ranges
+
+A crowded scene pays for every pebble, however little of the screen it covers.
+A visibility range says how far away one model is still worth drawing, so small things stop costing anything once nobody would miss them:
+
+```csharp
+var range = new VisibilityRange { SmallestPixels = 6f, Shadows = new DistanceFade(22f, 30f) };
+world.Add(entity, new Model(pebble, Range: range));
+view.Model(key, pebble, transform, new ModelOptions { Range = range });  // the same drawn by hand
+```
+
+| Part | What it does |
+| --- | --- |
+| `SmallestPixels` | The fewest pixels across the model must cover to be drawn, in place of the frame's [`Drawing.SmallestPixels`](#graphics-settings). It dithers away over the last quarter above that size, so it doesn't pop, and its shadow goes with it |
+| `Shadows` | Fades the model's shadow out between two distances from the camera, while the model itself stays. A small prop's shadow is lost in the grass long before the prop is |
+| `GivesWay`, `StandsIn`, `SwapFrom` | Swap the parts of a far-off place for one [merged model](#merged-models) |
+
+Every part may be left out, and a model without a range is drawn as before.
+A size in pixels follows the picture, so the same prop is drawn from further away in a larger window or through a longer lens, and you don't work out a distance for each size of prop.
+Use a [`Fade`](#fading-with-distance) when you want a fixed distance instead; a model can have both.
+A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out for its size.
+A range that can't be used, such as a negative size, is refused with a message saying why.
+
+A model that's left out costs nothing in any view: not in the camera's, the shadow maps' or a mirror's.
+[`--profile`](profiling.md) counts them in its `Left out` line.
+
+[`Graphics.Drawing.VisibilityRanges`](#graphics-settings) turns `SmallestPixels` and `Shadows` off, to see what they save.
+
+The `Vista` example scatters 50,000 small props over a field, each with the range above.
+At 1280×720 on an RTX 4060 Ti, with the ranges and its merged towns on, the camera draws 89,000 triangles in place of 470,000 and the shadow maps 437,000 in place of 2,381,000.
+The GPU's frame goes from 11.2 ms to 7.1 ms, and the whole frame from 71 ms to 54 ms.
+
+Not yet:
+
+- Only models have ranges. Sprites, particles and lights don't.
+- A range belongs to a draw, so a cooked model can't carry one of its own in its sidecar.
+- `Shadows` is measured from the camera whichever light casts the shadow.
+- A model left out is still walked by the game's draw step, so 50,000 entities cost CPU time before any of them is dropped.
+
+## Merged models
+
+A far-off town is hundreds of models, each a draw, each too far away to tell apart.
+`content.Models.Merged` joins models into one mesh with one material, to draw in place of them from far away:
+
+```csharp
+var parts = new List<MergedPart>();
+foreach (var house in houses)
+{
+    parts.Add(new MergedPart(houseModel, house.Transform, house.Tint));
+}
+
+ModelRef merged = content.Models.Merged(parts, new MergeOptions { Divisions = 6 });
+```
+
+Each part is a cooked model or a mesh made with `content.Mesh`, with where it stands and an optional tint.
+The merged mesh keeps each part's colour, and a textured cooked model gives its texture's average colour.
+`MergeOptions.Divisions` is how many grid cells span each part's longest side when its triangles are thinned: 12 by default, fewer for a rougher and cheaper shape, and 0 to keep every triangle.
+`MergeOptions.Roughness` is the roughness of the whole merged surface, 0.8 by default.
+The mesh is built while content loads, off the main thread, like any other model.
+
+Then give the parts and the merged model the same swap, so one fades into the other:
+
+```csharp
+var swap = new DistanceFade(230f, 290f);
+foreach (var part in parts)
+{
+    world.Spawn(part.Transform, new Model(part.Model, part.Tint, Range: new VisibilityRange { GivesWay = swap, SwapFrom = middle }));
+}
+
+world.Spawn(Transform.Identity, new Model(merged, Range: new VisibilityRange { StandsIn = swap, SwapFrom = middle }));
+```
+
+A part with `GivesWay` fades out between the two distances, and the model with `StandsIn` fades in over the same ones.
+The two keep opposite pixels of the same dither, so every pixel is drawn by one or the other and the place never thins out or doubles up on the way.
+`SwapFrom` is where the swap is measured from: the middle of the place, given to every part and the stand-in alike, so a whole town swaps together however wide it is.
+Without it each draw measures from its own middle, which suits a place small enough not to matter.
+Past the swap the parts aren't drawn at all, and before it the stand-in isn't.
+
+[`Graphics.Drawing.MergedModels`](#graphics-settings) turns the swap off: the parts are drawn at any distance and the stand-ins never.
+
+The `Vista` example rings its field with ten towns of 392 models each, and each is one merged mesh until the camera flies into it.
+
+![The Vista example: a field of 50,000 small props thinning out with distance, with three merged towns on the horizon](media/vista.webp)
+
+Not yet:
+
+- No texture atlas. The merged mesh keeps colour only, so the parts' textures, roughness, metal and glow are lost.
+- Glass and cut-out surfaces are left out of the mesh.
+- A mesh made in code gives its surface's colour, not its `ColorTexture`. Use the part's `Tint` for that.
+- A skinned model merges in its bind pose.
+- The built-in shapes and dynamic meshes can't be merged.
+- A merged model can't be drawn [static](views.md#static-draws), so it takes no baked lighting.
+- Nothing picks the places to merge for you. The game chooses the parts and the swap distance.
+- Merging happens when the game loads, not in the cook, so it's paid on every start.
 
 ## Motion vectors
 
