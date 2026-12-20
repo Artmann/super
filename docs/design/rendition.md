@@ -420,7 +420,7 @@ It checks the parts on the main thread, so a built-in shape, a dynamic mesh or a
 `MeshMerge` reads each distinct source once into `Piece`s, triangles of one colour in model space.
 A cooked model's piece takes its material's colour, times the average of its colour texture when it has one, and glass and cut-out materials give no piece.
 Each piece is thinned with `MeshThinning.OnGrid`, which snaps vertices to a grid of `Divisions` cells along the piece's longest side and drops the triangles that collapse.
-`MergeBuilder` then moves every piece to its place and gives its vertices one texel of a palette texture, a row of the distinct tinted colours read with nearest filtering, so parts of many colours share one material and one draw.
+`MergeBuilder` then moves every piece to its place and gives its vertices one texel of a palette texture, a small square of the distinct tinted colours read with nearest filtering, so parts of many colours share one material and one draw.
 
 Not yet:
 
