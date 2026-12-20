@@ -242,6 +242,12 @@ internal sealed unsafe class GpuMemory(Vk api, PhysicalDevice physicalDevice, De
             }
         }
 
+        // Cached memory is only quicker to read, so a device without it gives the plain kind.
+        if ((required & MemoryPropertyFlags.HostCachedBit) != 0)
+        {
+            return FindMemoryType(typeBits, required & ~MemoryPropertyFlags.HostCachedBit);
+        }
+
         throw new InvalidOperationException($"No GPU memory type supports {required}.");
     }
 
