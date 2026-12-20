@@ -17,6 +17,9 @@ internal sealed class ContentItems
     /// <summary>Where the cooked bytes come from. The window reads models and textures through it.</summary>
     public IContentFiles Files { get; }
 
+    /// <summary>The inner games whose pictures are items here, which the window draws before its frame. <see cref="InnerGames"/>' list.</summary>
+    public IReadOnlyList<InnerGame> Inner { get; set; } = [];
+
     /// <summary>How far the window has got with loading the items.</summary>
     public ItemProgress Loading { get; } = new();
 

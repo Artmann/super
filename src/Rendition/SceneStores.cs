@@ -22,14 +22,15 @@ internal sealed class SceneStores
         start ??= options.Surface.Start;
 
         // A device made outside Vulkan has none of Vulkan's parts: no bakes, tracing or FSR, and maybe no material table.
-        var context = start is null ? VulkanContextFor(options) : null;
+        // An inner renderer's target brings the device of the renderer that made it, which this one draws on through a layer of its own.
+        var context = start is not null ? null : options.Surface.Target?.Context ?? VulkanContextFor(options);
         try
         {
-            Vulkan = context is null ? null : new VulkanParts(new VulkanGpu(context));
+            Vulkan = context is null ? null : new VulkanParts(new VulkanGpu(context), ownsContext: options.Surface.Target is null);
             start ??= Vulkan!.AsStart();
             Gpu = start.Device;
             MaxImageSize = start.MaxImageSize;
-            CreateSurface = start.CreateSurface;
+            CreateSurface = options.Surface.Target is { } texture ? (_, _) => new TextureSurface(Vulkan!.Gpu, texture) : start.CreateSurface;
             Kit = new DescriptorKit(Gpu);
             Frames = new FrameSlots(Kit, Gpu);
             Resources = new ResourceTable(Gpu, start.CreateMaterialTable?.Invoke());
@@ -47,7 +48,7 @@ internal sealed class SceneStores
             // for the fallback.
             Tracing?.Dispose();
             DisposeStores();
-            context.Dispose();
+            (options.Surface.Target is null ? context : null)?.Dispose();
             if (e is InvalidOperationException)
             {
                 throw new GpuStartException($"Vulkan couldn't make its stores: {e.Message}", e);

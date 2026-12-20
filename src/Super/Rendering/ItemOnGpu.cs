@@ -13,7 +13,11 @@ internal sealed record ModelOnGpu(DrawItem[] Parts, MaterialHandle? Material, Te
 
 internal sealed record ShaderOnGpu(SurfaceShaderHandle Handle) : ItemOnGpu;
 
-internal sealed record TextureOnGpu(TextureHandle Handle) : ItemOnGpu;
+internal sealed record TextureOnGpu(TextureHandle Handle) : ItemOnGpu
+{
+    /// <summary>What draws into the texture, for an inner game's picture, which goes before the texture does.</summary>
+    public SceneRenderer? Drawer { get; init; }
+}
 
 internal sealed record TextureArrayOnGpu(TextureArrayHandle Handle) : ItemOnGpu;
 

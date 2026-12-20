@@ -39,6 +39,17 @@ Each area's own decisions are in its file in this folder.
 | Game states | `States<TEnum>`, checked with a plain `Is`, not systems registered per state | There's no scheduler, so the game's author keeps the order, and a check costs nothing |
 | State changes | Requested with `Set`, landing at the end of the tick after `Update` | Every system in a tick sees one state, and the Draw after it shows the new one |
 
+## Inner games
+
+An inner game (`InnerGames.Start`, docs/inner-games.md) is a second `GameHost` in the same process: the same services a window's game gets, built again by `HostServices`, with the outer game's `UserData`, `Saves` and content files registered over its own.
+It was made a whole host, and not a second world in the first one's services, so that everything a game reaches through its constructor is already apart: world, input, content, clock, states, scenes, transitions and the interface tree.
+Nothing in the engine had to learn about a second world.
+`InnerGames` is a tick hook and a draw hook of the outer host: it plays each inner host's tick before the outer `Update` and runs each inner host's `Draw` after the outer one.
+Its list of games is also the content store's (`ContentItems.Inner`), which the window's `InnerScenes` reads to draw their pictures.
+The inner host's `LoopTick` plays its `InputScript` into its own `Input` and `UiTree`, as a headless run's does.
+The picture is drawn by an inner renderer; see "Frame structure" in [rendition.md](rendition.md).
+The cost of the choice is that content is loaded and uploaded once for each game.
+
 ## State and view
 
 The rule for dividing data: if gameplay cares, it's state; if only the eyes care, it's view.

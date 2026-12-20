@@ -16,6 +16,9 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     /// <summary>Surface shaders named by cooked models, made once for each name and kept for the renderer's life.</summary>
     private readonly Dictionary<string, SurfaceShaderHandle> _modelShaders = items.Shaders.OnModels;
 
+    /// <summary>The renderers of the inner games whose pictures are uploaded, which share this renderer's device.</summary>
+    public InnerScenes Inner { get; } = new(renderer);
+
     public ItemOnGpu Upload(object prepared, Content content) => prepared switch
     {
         ModelData model => new ModelOnGpu(renderer.Assets.CreateModel(model), null, null, model.Skeleton?.Count ?? 0),
@@ -34,6 +37,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     {
         TextureData texture => new TextureOnGpu(renderer.Assets.CreateTexture(texture)),
         PreparedPicture picture => new TextureOnGpu(renderer.Assets.CreatePicture(picture.Width, picture.Height)),
+        PreparedInner inner => Inner.Upload(inner.Game),
         TextureData[] layers => new TextureArrayOnGpu(renderer.Assets.CreateTextureArray(layers)),
         SkyImageData sky => new SkyOnGpu(renderer.CreateSkyImage(sky)),
         ColorLutData lut => new LutOnGpu(renderer.Luts.Create(lut)),
@@ -299,6 +303,11 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
                 renderer.Assets.DestroyModel(model.Parts);
                 break;
             case TextureOnGpu texture:
+                if (texture.Drawer is { } drawer)
+                {
+                    Inner.Remove(drawer);
+                }
+
                 renderer.Assets.DestroyTexture(texture.Handle);
                 break;
             case LutOnGpu lut:

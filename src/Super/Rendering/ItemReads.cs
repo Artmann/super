@@ -30,6 +30,7 @@ internal static class ItemReads
     private static object ReadPicture(object item) => item switch
     {
         TextureItem { Picture: { } size } => new PreparedPicture(size.Width, size.Height), // Nothing to read: a camera draws it.
+        TextureItem { Inner: { } game } => new PreparedInner(game), // Nothing to read: the inner game draws it.
         TextureItem texture => LoadTexture(texture),
         TextureArrayItem array => Array.ConvertAll(array.Layers, LoadTexture),
         SkyItem sky => LoadSky(sky),
@@ -279,6 +280,9 @@ internal sealed record PreparedMesh(GeneratedMesh Mesh, TextureData? OwnedTextur
 
 /// <summary>A picture a camera draws into, which the window makes at this size.</summary>
 internal sealed record PreparedPicture(int Width, int Height);
+
+/// <summary>The picture an inner game is drawn into, which the window makes with the renderer that draws it.</summary>
+internal sealed record PreparedInner(InnerGame Game);
 
 /// <summary>A surface shader's compiled code, and its name so live shader reload can read the file again.</summary>
 internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCode? Vertex = null)
