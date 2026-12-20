@@ -166,9 +166,14 @@ public sealed class RendererAssets
     /// opaque shader without a vertex part, or null to draw them there as any material is. See "In the planar
     /// reflection" in docs/rendering.md.
     /// </param>
+    /// <param name="shadow">
+    /// The same shader built with <c>SURFACE_SHADOW</c>, which the shadow maps draw its surfaces with, so the pixels it
+    /// discards cast no shadow, for an opaque shader without a vertex part, or null to draw them there as any material
+    /// is. See "In the shadow maps" in docs/rendering.md.
+    /// </param>
     public SurfaceShaderHandle CreateSurfaceShader(
-        byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null, byte[]? mirror = null) =>
-        _materials.CreateShader(spirv, name, vertex, mirror);
+        byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null, byte[]? mirror = null, byte[]? shadow = null) =>
+        _materials.CreateShader(spirv, name, new SurfaceBuilds(vertex, mirror, shadow));
 
     /// <summary>
     /// Builds every pipeline that uses one of these shaders again, from the compiled files in the <c>shaders</c>

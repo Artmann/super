@@ -53,7 +53,7 @@ It doesn't go through `dotnet watch`, which would restart the game for a file it
 There are three parts.
 
 `src/Shaders.targets` writes a `<Project>.sources` file into the `shaders` output folder of every project that compiles shaders.
-It has four lines: the path to `glslc`, the flags, the include folder and the project's `Shaders` folder.
+It has four lines, the path to `glslc`, the flags, the include folder and the project's `Shaders` folder, then a `mirrors=` and a `shadows=` line that list the shaders with a mirror part and a shadow part.
 So the running game compiles a shader exactly as the build did, and finds the sources without guessing where the repository is.
 The file isn't published, and a folder it names that doesn't exist is ignored, so a copied build or a published game watches nothing.
 

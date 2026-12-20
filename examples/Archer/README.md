@@ -22,8 +22,10 @@ dotnet run -c Release --project examples/Archer -- --record out/clearing.mp4 --s
 | `ArcherGame.cs` | Loading, the sky and light and the grade, and the entities for her, the dummies and the arrows |
 | `Erika.cs` | Where she stands, root motion, leaps and drops |
 | `Targets.cs` | The dummies and the arrows |
-| `Clearing.cs` | The ground, the boulder, the forest and the scattered plants |
+| `Clearing.cs` | The ground, the boulder, the forest, the scattered plants and the breeze that sways them |
+| `Pond.cs` | The pond: its hollow in the ground and its water |
 | `Shaders/clearing.frag` | The ground's surface shader, blending grass, forest floor and leaves |
+| `Shaders/pond.frag`, `pond.surface.vert` | The pond's water: the vertex part lifts it into ripples and the fragment part tilts the light to match, both from `pond_waves.glsl` |
 | `models/build.py` | Builds the firs, the dummy and the arrow in Blender |
 
 ## Getting the assets

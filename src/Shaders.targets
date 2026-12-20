@@ -103,6 +103,18 @@
           Link="shaders\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />
+    <!--
+      A surface shader whose own code cuts its shadow, listed by the game as SurfaceShadow. It's built once more with
+      SURFACE_SHADOW, as name.shadow.frag beside name.frag; see surface.glsl.
+    -->
+    <None Include="@(SurfaceShadow->'$(ShaderOutputDir)%(Filename).shadow.frag.spv')"
+          Link="shaders\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+    <None Include="@(SurfaceShadow->'$(ShaderOutputDir)%(Filename).shadow.frag.layout.spv')"
+          Link="shaders\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
     <None Include="@(Shader->'$(ShaderOutputDir)%(Filename)%(Extension).spv')"
           Link="shaders\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
@@ -124,9 +136,13 @@
   </ItemGroup>
 
   <Target Name="WriteShaderSources" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <_SurfaceMirrorNames>@(SurfaceMirror->'%(Filename)%(Extension)', ',')</_SurfaceMirrorNames>
+      <_SurfaceShadowNames>@(SurfaceShadow->'%(Filename)%(Extension)', ',')</_SurfaceShadowNames>
+    </PropertyGroup>
     <MakeDir Directories="$(ShaderOutputDir)" />
     <WriteLinesToFile File="$(ShaderSourcesFile)"
-                      Lines="$(Glslc);$(GlslcFlags);$(ShaderIncludeDir);$(MSBuildProjectDirectory)\Shaders;@(SurfaceMirror->'%(Filename)%(Extension)', ',')"
+                      Lines="$(Glslc);$(GlslcFlags);$(ShaderIncludeDir);$(MSBuildProjectDirectory)\Shaders;mirrors=$(_SurfaceMirrorNames);shadows=$(_SurfaceShadowNames)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
   </Target>
@@ -189,6 +205,27 @@
     <RunShaderCommands Commands="@(_SurfaceMirrorCommand)" />
     <Move SourceFiles="$(ShaderOutputDir)surface-mirror.keys.new" DestinationFiles="$(ShaderOutputDir)surface-mirror.keys" />
     <Touch Files="$(ShaderOutputDir)surface-mirror.keys" />
+  </Target>
+
+  <Target Name="CompileSurfaceShadowShaders"
+          BeforeTargets="AssignTargetPaths"
+          Condition="'@(SurfaceShadow)' != ''"
+          Inputs="@(SurfaceShadow);@(ShaderDependency);$(MSBuildThisFileFullPath);@(SurfaceShadow->'$(ShaderOutputDir)%(Filename).shadow.frag.spv');@(SurfaceShadow->'$(ShaderOutputDir)%(Filename).shadow.frag.layout.spv')"
+          Outputs="$(ShaderOutputDir)surface-shadow.keys">
+    <MakeDir Directories="$(ShaderOutputDir)" />
+    <ItemGroup>
+      <_SurfaceShadow Include="@(SurfaceShadow)" Outputs="$(ShaderOutputDir)%(Filename).shadow.frag.spv;$(ShaderOutputDir)%(Filename).shadow.frag.layout.spv" />
+    </ItemGroup>
+    <FindStaleShaders Shaders="@(_SurfaceShadow)" IncludeFolder="$(ShaderIncludeDir)" Settings="$(Glslc) $(GlslcFlags) $(GlslcLayoutFlags)" Rules="$(MSBuildThisFileFullPath)" KeysFile="$(ShaderOutputDir)surface-shadow.keys">
+      <Output TaskParameter="Stale" ItemName="_StaleSurfaceShadow" />
+    </FindStaleShaders>
+    <ItemGroup>
+      <_SurfaceShadowCommand Include="@(_StaleSurfaceShadow->'%(FullPath)-shadow')" Command="&quot;$(Glslc)&quot; $(GlslcFlags) -DSURFACE_SHADOW -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename).shadow.frag.spv&quot;" />
+      <_SurfaceShadowCommand Include="@(_StaleSurfaceShadow->'%(FullPath)-shadow-layout')" Command="&quot;$(Glslc)&quot; $(GlslcLayoutFlags) -DSURFACE_SHADOW -I &quot;$(ShaderIncludeDir)&quot; &quot;%(FullPath)&quot; -o &quot;$(ShaderOutputDir)%(Filename).shadow.frag.layout.spv&quot;" />
+    </ItemGroup>
+    <RunShaderCommands Commands="@(_SurfaceShadowCommand)" />
+    <Move SourceFiles="$(ShaderOutputDir)surface-shadow.keys.new" DestinationFiles="$(ShaderOutputDir)surface-shadow.keys" />
+    <Touch Files="$(ShaderOutputDir)surface-shadow.keys" />
   </Target>
 
   <Target Name="CompileShaderLayouts"
@@ -724,6 +761,7 @@
       <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).channels.vert" Defines="-DSURFACE_CHANNELS" />
       <D3D12Shader Include="@(SurfaceVertex)" BuildName="%(Filename).shadow.vert" Defines="-DSURFACE_SHADOW" />
       <D3D12Shader Include="@(SurfaceMirror)" BuildName="%(Filename).mirror.frag" Defines="-DSURFACE_MIRROR" />
+      <D3D12Shader Include="@(SurfaceShadow)" BuildName="%(Filename).shadow.frag" Defines="-DSURFACE_SHADOW" />
       <D3D12Shader Condition="'%(Extension)' == '.vert'" Profile="vs_6_0" CrossFlags="--flip-vert-y --hlsl-support-nonzero-basevertex-baseinstance --hlsl-basevertex-baseinstance-binding 1 15" />
       <D3D12Shader Condition="'%(Extension)' == '.frag'" Profile="ps_6_0" CrossFlags="" />
       <D3D12Shader Condition="'%(Extension)' == '.comp'" Profile="cs_6_0" CrossFlags="" />

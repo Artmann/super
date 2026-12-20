@@ -1,6 +1,6 @@
 {
   "materials": [
-    { "match": "dandelion_01", "alpha": "dandelion_01_alpha_1k.png", "alphaCutoff": 0.5, "foliage": true }
+    { "match": "dandelion_01", "alpha": "dandelion_01_alpha_1k.png", "alphaCutoff": 0.5, "foliage": true, "wind": true }
   ],
   "parts": {
     "a": { "node": "dandelion_01_a" },

@@ -25,6 +25,12 @@ public readonly record struct SurfaceShaderHandle(int Index)
 
     /// <summary>Whether the shader has a vertex part of its own, a <see cref="SurfaceVertexCode"/>.</summary>
     public bool MovesVertices { get; init; }
+
+    /// <summary>
+    /// Whether the shader has a shadow part, the shader built with <c>SURFACE_SHADOW</c>, so the pixels it discards cast
+    /// no shadow.
+    /// </summary>
+    public bool CutsShadows { get; init; }
 }
 
 /// <summary>

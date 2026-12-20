@@ -39,13 +39,24 @@ internal sealed partial class ShaderSources
             string[] lines = File.ReadAllLines(file);
             if (lines.Length >= 4 && Directory.Exists(lines[3]))
             {
-                // A fifth line lists the surface shaders built for the mirror too, by file name, between commas.
-                string[] mirrored = lines.Length >= 5 ? lines[4].Split(',', StringSplitOptions.RemoveEmptyEntries) : [];
-                sources.Add(new Source(lines[0], lines[1], lines[2], Path.GetFullPath(lines[3])) { Mirrored = mirrored });
+                // The lines after name the surface shaders built again for the mirror and for the shadow maps, by file
+                // name, between commas: mirrors=a.frag,b.frag and shadows=a.frag.
+                sources.Add(new Source(lines[0], lines[1], lines[2], Path.GetFullPath(lines[3]))
+                {
+                    Mirrored = Listed(lines, "mirrors="),
+                    Shadowed = Listed(lines, "shadows="),
+                });
             }
         }
 
         return sources.Count == 0 ? null : new ShaderSources(outputFolder, [.. sources]);
+    }
+
+    // The names a .sources file lists on its line that starts with this prefix, or none.
+    private static string[] Listed(string[] lines, string prefix)
+    {
+        string? line = lines.Skip(4).FirstOrDefault(listed => listed.StartsWith(prefix, StringComparison.Ordinal));
+        return line is null ? [] : line[prefix.Length..].Split(',', StringSplitOptions.RemoveEmptyEntries);
     }
 
     /// <summary>
@@ -81,13 +92,18 @@ internal sealed partial class ShaderSources
         return stages;
     }
 
-    // A surface shader's vertex part is compiled twice more, and a surface shader the game lists as a SurfaceMirror once
-    // more for the mirror, as Shaders.targets does.
+    // A surface shader's vertex part is compiled twice more, and a surface shader the game lists as a SurfaceMirror or a
+    // SurfaceShadow once more for each, as Shaders.targets does.
     private static IEnumerable<Stage> Variants(Source source, string path)
     {
         if (source.Mirrored.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
         {
             yield return new Stage(source, path, "SURFACE_MIRROR", SurfaceMirrorNames.For(path));
+        }
+
+        if (source.Shadowed.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+        {
+            yield return new Stage(source, path, "SURFACE_SHADOW", SurfaceShadowNames.For(path));
         }
 
         if (!path.EndsWith(SurfaceVertexNames.Plain, StringComparison.OrdinalIgnoreCase))
@@ -260,6 +276,9 @@ internal sealed partial class ShaderSources
     {
         /// <summary>The file names of the surface shaders built for the mirror too, such as <c>terrain.frag</c>.</summary>
         public IReadOnlyList<string> Mirrored { get; init; } = [];
+
+        /// <summary>The file names of the surface shaders built for the shadow maps too, such as <c>leaves.frag</c>.</summary>
+        public IReadOnlyList<string> Shadowed { get; init; } = [];
     }
 
     /// <summary>

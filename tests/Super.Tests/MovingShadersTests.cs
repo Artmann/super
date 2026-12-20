@@ -13,6 +13,8 @@ public class MovingShadersTests
     private static readonly MaterialHandle Shaking = new(3);
     private static readonly SurfaceShaderHandle Wave = new(4);
     private static readonly SurfaceShaderHandle Shake = new(5);
+    private static readonly MaterialHandle Cutting = new(6);
+    private static readonly SurfaceShaderHandle Cut = new(7);
 
     [Fact]
     public void Only_a_material_whose_shader_has_a_vertex_part_moves()
@@ -22,6 +24,18 @@ public class MovingShadersTests
         Assert.False(moving.Moves(Plain));
         Assert.True(moving.Moves(Waving));
         Assert.True(moving.Moves(Shaking));
+    }
+
+    [Fact]
+    public void A_material_whose_shader_cuts_its_own_shadow_moves_until_the_shader_is_held()
+    {
+        var moving = Moving();
+
+        Assert.True(moving.Moves(Cutting));
+
+        moving.Hold([Cut]);
+
+        Assert.False(moving.Moves(Cutting));
     }
 
     [Fact]
@@ -132,12 +146,13 @@ public class MovingShadersTests
             [Plain.Index] = Facts(shader: 0, moves: false),
             [Waving.Index] = Facts(Wave.Index, moves: true),
             [Shaking.Index] = Facts(Shake.Index, moves: true),
+            [Cutting.Index] = Facts(Cut.Index, moves: false, cuts: true),
         };
         return new MovingShaders(material => facts[material.Index]);
     }
 
-    private static MaterialFacts Facts(int shader, bool moves) =>
-        new(MaterialFlags.None, shader, Cutouts: false, Wind: 0f, Fade: null, Glows: false, Subsurface: false, ShadowShape: 0, Moves: moves, Toon: false);
+    private static MaterialFacts Facts(int shader, bool moves, bool cuts = false) =>
+        new(MaterialFlags.None, shader, Cutouts: false, Wind: 0f, Fade: null, Glows: false, Subsurface: false, ShadowShape: 0, Moves: moves, Toon: false, CutsShadows: cuts);
 
     private static DrawItem Caster(MaterialHandle material) => new()
     {

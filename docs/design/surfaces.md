@@ -499,8 +499,18 @@ Under the define `surface.glsl` writes two outputs, the colour lit by `mirror_li
 `MirrorPipeline` numbers its pipelines as the G-buffer numbers shaders, repeating `mirror.frag`'s for shaders without a mirror part, so a material picks its own through `SceneDraws.Record`.
 A mirror part draws with `mirror_surface.vert`, `gbuffer_vertex.glsl` with `SURFACE_MIRROR`, which places it with `frame.mirrorViewProjection` and hands the surface shader every input the G-buffer's vertex shader does.
 `MaterialAssets.CreateShader` makes the mirror's pipelines before the G-buffer's and adds them after, as it does the shadow casters', so a part that can't be built grows no list.
-Live shader reload builds the part again with its shader: the fifth line of the `.sources` file names the mirrored shaders.
+Live shader reload builds the part again with its shader: a `mirrors=` line of the `.sources` file names the mirrored shaders.
 A shader with a vertex part can't have one, since its vertex code places it with the camera's own view-projection.
+
+A shader the game lists as a `SurfaceShadow` is built once more with `SURFACE_SHADOW`, as `name.shadow.frag`, and `ItemReads.LoadShadowPart` reads it beside the shader.
+Under the define `surface.glsl` has no outputs: the G-buffer's are plain variables, `writeSurface` only applies the draw's distance fade, and `frameNoise` is `shadow.frag`'s fixed pattern, so a dithered edge doesn't crawl in a cached tile.
+`CasterShaders.Make` gives such a shader one set of pipelines, used for its materials with and without cut-outs, since the code decides every pixel.
+They draw with `shadow_surface.vert`, or `shadow_surface_channels.vert` when the part reads channels: `gbuffer_vertex.glsl` with `SURFACE_CASTER`, which places the vertex with the light's matrix, picked by `draw.cascade` as `shadow.vert` picks it, and hands over every input the G-buffer's vertex shader does.
+The handle says so (`SurfaceShaderHandle.CutsShadows`) and `MaterialFacts.CutsShadows` carries it to `SceneDraws.PipelineFor`, which otherwise gives the shadow maps a shader's own pipelines only when it moves its vertices.
+Unlike a moving shader, a cut one keeps its own pipelines in a pass drawn at rest, such as the probes' sun shadow.
+`MovingShaders` counts it as moving, so a cached tile with such a caster is drawn every frame unless the game holds the shader still: `MaterialFacts.ShadowShape` doesn't cover the parameters the holes may depend on.
+A shader with a vertex part can't have one, since `name.surface.shadow.vert` hands the fragment stage only what `shadow.frag` reads, and neither can a transparent shader; `MaterialAssets.MakeShader` and `CasterShaders.Make` throw.
+The `.sources` file names the shadowed shaders in a `shadows=` line.
 
 `shaderFrameData` reads binding 16 of the frame group, one buffer of `FrameShaderInputs.MaxDataBytes` that `FrameSlots` owns and every slot's group binds.
 A frame that gives data (`FrameShaderInputs.Data`) copies the game's storage buffer into it after the game's dispatches, so no group is made again when the game's buffer changes.

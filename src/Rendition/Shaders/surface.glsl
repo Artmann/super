@@ -21,12 +21,22 @@ layout(location = 8) flat in ivec4 inLightmap;
 layout(location = 9) in vec3 inChunkPosition; // where the pixel is in that chunk's own space
 layout(location = 10) flat in float inFade;    // how much of the copy is drawn; see instanceFade in instances.glsl
 
-#ifdef SURFACE_MIRROR
+#if defined(SURFACE_MIRROR)
 // Built for the planar reflection (see MirrorPipeline.cs): writeSurface lights the surface as mirror_light.glsl does
 // and writes what mirror.frag writes, the colour with a coverage of 1 and how high the surface stands over the plane.
 // The G-buffer's targets are plain variables here, so a shader that writes them still builds, and nothing reads them.
 layout(location = 0) out vec4 outMirrorColor;
 layout(location = 1) out vec4 outMirrorHeight;
+vec4 outBaseColorMetallic;
+vec4 outNormalRoughnessAo;
+vec4 outEmissiveClearcoat;
+vec2 outMotion;
+vec4 outBaked;
+vec4 outShadowMask;
+float outReflectionSource;
+#elif defined(SURFACE_SHADOW)
+// Built for the shadow maps (see ShadowPass.cs), which have no colour to write: the shader runs for its discards
+// alone, so what it cuts away casts no shadow. Every target is a plain variable that nothing reads.
 vec4 outBaseColorMetallic;
 vec4 outNormalRoughnessAo;
 vec4 outEmissiveClearcoat;
@@ -133,12 +143,26 @@ vec3 blendNormals(vec3 base, vec3 detail) {
     return normalize(t * dot(t, u) / t.z - u);
 }
 
+#ifdef SURFACE_SHADOW
+// In a shadow map the noise is a 4x4 ordered pattern that stays where it is, as shadow.frag's does: a map drawn once
+// and kept must not hold one frame's noise, and the soft shadow filter smooths the pattern.
+float frameNoise() {
+    const float DITHER[16] = float[16](
+        0.0, 8.0, 2.0, 10.0,
+        12.0, 4.0, 14.0, 6.0,
+        3.0, 11.0, 1.0, 9.0,
+        15.0, 7.0, 13.0, 5.0);
+    ivec2 texel = ivec2(gl_FragCoord.xy) & 3;
+    return (DITHER[texel.y * 4 + texel.x] + 0.5) / 16.0;
+}
+#else
 // Noise from 0 to 1 that changes from pixel to pixel and from frame to frame, interleaved gradient
 // noise, so anti-aliasing blends a dithered share of pixels into a smooth one.
 float frameNoise() {
     vec2 pixel = gl_FragCoord.xy + 5.588238 * float(frame.frameNumber % 64);
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
+#endif
 
 // The surface as the material's constants and textures describe it at this uv, with
 // cut-out pixels discarded. Textures pick their mip level from inUv, so pass inUv or a uv
@@ -233,7 +257,7 @@ Surface materialSurface() {
 #include "surface_light.glsl"
 #include "surface_baked.glsl"
 
-#ifdef SURFACE_MIRROR
+#if defined(SURFACE_MIRROR)
 // Lights the surface as the planar reflection sees it, with the draw's tint, and writes it. The shader's own light
 // joins its glow, foliage takes the light from behind as far as it lets it through, and takeDaylight's share dims the
 // soft light; the suns' share and their shadows, and takeSunlight, are left out, since the mirror's direct light is the
@@ -264,6 +288,13 @@ void writeSurface(Surface surface) {
     vec3 soft = mirrorSoftLight(position, normal) * surfaceDaylight.x * clamp(surfaceOcclusion, 0.0, 1.0);
     outMirrorColor = vec4(mirrorShade(color, metallic, direct, soft, emissive), 1.0);
     outMirrorHeight = vec4(max(inPosition.y - frame.mirrorPlane.x, 0.0), 0.0, 0.0, 1.0);
+}
+#elif defined(SURFACE_SHADOW)
+// A copy fading out casts as much shadow as it shows; see shadow.frag.
+void writeSurface(Surface surface) {
+    if (!fadeKeeps(inFade, frameNoise())) {
+        discard;
+    }
 }
 #else
 // Applies the draw's tint, so every surface shader gets it. Foliage has no clearcoat, so
