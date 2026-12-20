@@ -151,7 +151,7 @@ public sealed class Clearing
             Roughness = 0.95f,
             Shader = new SurfaceShader(content.Shader("clearing"))
             {
-                Parameters = [new Vector4(Middle.X, Middle.Z, ForestStart, ForestFull), new Vector4(Worn.X, Worn.Z, WornRadius, 0f)],
+                Parameters = [new Vector4(Middle.X, Middle.Z, ForestStart, ForestFull), new Vector4(Worn.X, Worn.Z, WornRadius, 0f), Pond.Bank],
                 Arrays = [content.TextureArray(colors), content.TextureArray(normals)],
             },
         };
@@ -162,12 +162,9 @@ public sealed class Clearing
             content.Unload(texture);
         }
 
-        for (int z = -GroundChunks; z < GroundChunks; z++)
+        foreach (var chunk in Pond.Ground(Field, GroundChunks, ChunkQuads, ground, uvPerMetre: 0.3f))
         {
-            for (int x = -GroundChunks; x < GroundChunks; x++)
-            {
-                _things.Add((content.Mesh(Field.Chunk(x, z, ChunkQuads, ground, uvPerMetre: 0.3f)), Matrix4x4.Identity, null));
-            }
+            _things.Add((content.Mesh(chunk), Matrix4x4.Identity, null));
         }
     }
 

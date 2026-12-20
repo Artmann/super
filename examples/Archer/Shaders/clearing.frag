@@ -8,6 +8,8 @@
 // shaderParameters[0] holds the clearing's middle in x and z, then where the forest floor
 // starts and where it has taken over, in metres from the middle.
 // shaderParameters[1] holds the worn patch's middle in x and z and its radius.
+// shaderParameters[2] holds the pond's middle in x and z, where its shore is and how wide the wet ground round it is,
+// in metres.
 
 float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -33,6 +35,7 @@ void main() {
     Material material = materials[draw.material];
     vec4 clearing = material.shaderParameters[0];
     vec4 worn = material.shaderParameters[1];
+    vec4 pond = material.shaderParameters[2];
 
     vec2 at = inPosition.xz;
     float wobble = clouds(at * 0.12) - 0.5;
@@ -43,6 +46,11 @@ void main() {
     bare *= smoothstep(0.25, 0.55, clouds(at * 0.6));
     // A few drifts of leaves in the grass, so the open ground isn't one carpet.
     float drift = smoothstep(0.66, 0.85, clouds(at * 0.09 + 5.0)) * (1.0 - forest);
+
+    // Round the pond the ground is wet mud: bare at the water's edge, with the grass thinning into it a little way up the bank.
+    float fromShore = length(at - pond.xy) - pond.z + (clouds(at * 1.7) - 0.5) * 0.5;
+    float damp = 1.0 - smoothstep(0.0, pond.w, fromShore);
+    float mud = 1.0 - smoothstep(-0.1, pond.w * 0.45, fromShore);
 
     float weights[3];
     weights[2] = max(bare, drift * 0.6);
@@ -73,6 +81,11 @@ void main() {
     // Under the firs the floor gets little light; the sun alone can't make that dark.
     color *= mix(1.0, 0.35, forest);
 
+    // Wet earth is darker and richer, and mud is smoother than turf.
+    color = mix(color, color * color * 1.6 * vec3(1.0, 0.92, 0.8), damp * 0.85);
+    color = mix(color, vec3(0.075, 0.055, 0.035), mud);
+    bump = mix(bump, vec3(0.0, 0.0, 1.0), mud * 0.5);
+
     vec3 n = normalize(gl_FrontFacing ? inNormal : -inNormal);
     vec3 t = normalize(inTangent.xyz - n * dot(n, inTangent.xyz));
     vec3 b = cross(n, t) * inTangent.w;
@@ -80,7 +93,7 @@ void main() {
     Surface surface;
     surface.baseColor = color;
     surface.metallic = 0.0;
-    surface.roughness = material.roughness;
+    surface.roughness = mix(material.roughness, 0.6, mud);
     surface.normal = normalize(t * bump.x + b * bump.y + n * bump.z);
     surface.emissive = vec3(0.0);
     surface.clearcoat = 0.0;

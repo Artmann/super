@@ -3197,7 +3197,8 @@ vec3 vertexOffset(SurfaceVertex vertex) {
 
 The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
 Shadows move with the surface, and motion vectors follow it.
-The [Archer](../examples/Archer)'s pond is a flat square cut into small ones, which `pond.surface.vert` lifts into ripples; `pond.frag` works the same ripples out again for the normal.
+The [Archer](../examples/Archer)'s pond is a flat square cut into small ones, which `pond.surface.vert` lifts into a slow swell.
+`pond.frag` works the same swell out again for the normal, adds fine wind ripples that are too small for the mesh, and colours the water by how deep it is.
 
 The engine can't tell when a vertex part stops moving, so a point or spot light draws the shadows of such surfaces again every frame, where it keeps the shadows of surfaces that stand still.
 For a vertex part that moves only now and then, such as jelly that wobbles when it is poked, say when it rests:
