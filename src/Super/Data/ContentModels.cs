@@ -26,6 +26,22 @@ public sealed class ContentModels
     internal AnimatorRunner Animators { get; }
 
     /// <summary>
+    /// Joins models into one mesh with one material, to draw in place of them from far away: a town or a wood as one
+    /// draw. Each part is a cooked model or a mesh made in code, with where it stands. Its triangles are thinned as
+    /// <paramref name="options"/> say, and it keeps only its colour: a textured cooked model takes its texture's
+    /// average colour. Glass and cut-out surfaces are left out. The cooked models are read and the mesh is built
+    /// while content loads, off the main thread. Draw the result with <see cref="VisibilityRange.StandsIn"/> and the
+    /// parts with <see cref="VisibilityRange.GivesWay"/> over the same distances, so one fades into the other. It
+    /// can't be drawn static.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// There are no parts, a part is a built-in shape, a dynamic mesh, unloaded or not a model, or
+    /// <see cref="MergeOptions.Divisions"/> is negative.
+    /// </exception>
+    public ModelRef Merged(IReadOnlyList<MergedPart> parts, MergeOptions? options = null) =>
+        MergedMeshes.Add(_items, parts, options ?? new MergeOptions());
+
+    /// <summary>
     /// Makes a mesh the game writes again whenever it changes, with <see cref="Super.DynamicMesh.Write"/>, such as a batch
     /// of sprites rebuilt as they move. It draws with <paramref name="surface"/>, whose textures must have been named
     /// first. Made <paramref name="channels"/>, each write gives <see cref="GeneratedMesh.ChannelsPerVertex"/> channels per
@@ -117,7 +133,7 @@ public sealed class ContentModels
         ItemChecks.RequireNamed(_items, model.Index, nameof(model));
         ItemChecks.RequireLoaded(_items, model.Index, model.Generation, nameof(model));
         object item = _items.Items[model.Index - 1];
-        if (item is not (string or GeneratedMesh or Super.DynamicMesh))
+        if (item is not (string or GeneratedMesh or MergedItem or Super.DynamicMesh))
         {
             throw new ArgumentException($"{nameof(model)} names {model.Index}, which is not a model.", nameof(model));
         }
