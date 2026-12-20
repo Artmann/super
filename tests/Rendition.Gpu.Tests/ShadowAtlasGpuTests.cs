@@ -48,6 +48,42 @@ public sealed class ShadowAtlasGpuTests(GpuFixture gpu)
         }
     }
 
+    [Fact]
+    public void A_shadow_stays_when_more_lights_make_the_atlas_grow()
+    {
+        int errors = gpu.ValidationErrors;
+        var (quadVertices, quadIndices) = TestMeshes.Quad();
+        var (cubeVertices, cubeIndices) = TestMeshes.Cube();
+        var quad = gpu.Renderer.Assets.CreateMesh(quadVertices, quadIndices);
+        var cube = gpu.Renderer.Assets.CreateMesh(cubeVertices, cubeIndices);
+        try
+        {
+            gpu.RenderOneFrame(); // Uploads the meshes.
+            DrawItem[] draws =
+            [
+                Draw(quad, quadIndices.Length, Matrix4x4.CreateScale(4f) * Matrix4x4.CreateTranslation(0f, 0f, -1f)),
+                Draw(cube, cubeIndices.Length, Matrix4x4.CreateScale(0.3f)),
+            ];
+            var still = Spot(2111, new Vector3(0.6f, 0.3f, 1.5f), casts: true);
+            var alone = Shade(draws, [still]);
+
+            // Dark lights that cast shadows: their tiles need the largest atlas, and they change nothing else.
+            var others = Enumerable.Range(0, 80)
+                .Select(i => Spot(2200 + i, new Vector3(-0.6f, 0.3f, 1.5f + i * 0.001f), casts: true) with { Radiance = new Vector3(1e-6f) });
+            var among = Shade(draws, [still, .. others]);
+            var kept = Shade(draws, [still]);
+
+            TestPixels.AssertNear(alone, among, 2f, "the shadow in the frame the atlas grew");
+            TestPixels.AssertNear(alone, kept, 2f, "the shadow in the grown atlas");
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(cube);
+            gpu.Renderer.Assets.DestroyMesh(quad);
+        }
+    }
+
     // The wall where the still light's shadow falls, in a frame lit by the lights given.
     private Vector3 Shade(DrawItem[] draws, LocalLight[] lights)
     {

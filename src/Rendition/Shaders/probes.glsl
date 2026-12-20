@@ -26,7 +26,10 @@ const float PROBE_MIN_WEIGHT = 1e-3;
 // The texel of a probe's tile's top-left border corner. Each atlas is as many tiles across as fit.
 ivec2 probeTileCorner(int probe, int side, int atlasWidth) {
     int columns = atlasWidth / side;
-    return ivec2(probe % columns, probe / columns) * side;
+    // The row in float, which a GPU does in a few steps where an integer division takes many. Exact: a slot number is
+    // far below 2^24, and half a probe keeps the quotient at least 0.5 / columns from a whole number.
+    int row = int(floor((float(probe) + 0.5) / float(columns)));
+    return ivec2(probe - row * columns, row) * side;
 }
 
 // Where a direction falls in a probe's tile, as a fraction of the atlas. The tile's border

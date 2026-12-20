@@ -80,6 +80,14 @@ public sealed class NoVulkanTests
             error.Message);
     }
 
+    [Fact]
+    public void Direct3d12_runs_a_games_compute_dispatches()
+    {
+        using var renderer = OnDirect3D12("unused.frag", history: null);
+
+        Assert.NotNull(renderer.FrameParts.FrameStages.GameCompute);
+    }
+
     // A renderer on a device that says it is Direct3D 12 and can't make the shader named unbuilt from code.
     private static Renderer OnDirect3D12(string unbuilt, BackendHistory? history)
     {

@@ -86,7 +86,7 @@ public sealed class MetreUvTests : TempFolders
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
         var entry = store.Manifest.Assets["models/islands.gltf"];
         return ModelFile.Read(new MemoryStream(store.Get(entry.Hash)), entry.Hash,
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
     }
 
     // The vertex at a corner of the file's triangles. Cooking centres the model, so corners are found by their place

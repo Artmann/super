@@ -16,6 +16,16 @@ public sealed class RendererSurface
         Start = start;
     }
 
+    /// <summary>The texture drawn into, and the device it is on, for <see cref="RendererSurfaceKind.Texture"/>.</summary>
+    internal Gpu.Vulkan.InnerTarget? Target { get; private init; }
+
+    /// <summary>
+    /// Draws into a texture another renderer made, on that renderer's Vulkan device, which the two then share. See
+    /// <see cref="InnerRenderers.Create"/>.
+    /// </summary>
+    internal static RendererSurface Into(in Gpu.Vulkan.InnerTarget target) =>
+        new(RendererSurfaceKind.Texture, 0) { Target = target };
+
     /// <summary>
     /// Draws into nothing a window shows. Each frame can still be read back with <see cref="Renderer.Capture"/>, which
     /// suits tests and machines without a display.
@@ -65,4 +75,5 @@ internal enum RendererSurfaceKind
     Glfw,
     Headless,
     Device,
+    Texture,
 }

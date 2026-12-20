@@ -78,7 +78,7 @@ public sealed class AlphaCoverageTests : IDisposable
     private static TextureData Colour(MemoryStore store)
     {
         var model = ModelFile.Read(new MemoryStream(store.Get(store.Manifest.Assets["a.gltf"].Hash)), "a.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
         return model.Textures[model.Materials[Assert.Single(model.Parts).Material].BaseColorTexture];
     }
 
@@ -155,7 +155,7 @@ public sealed class AlphaCoverageTests : IDisposable
 
         var store = Cook(src);
         var model = ModelFile.Read(new MemoryStream(store.Get(store.Manifest.Assets["a.gltf"].Hash)), "a.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
         var material = model.Materials[Assert.Single(model.Parts).Material];
         var colour = model.Textures[material.BaseColorTexture];
         var cookedSurface = model.Textures[material.SurfaceTexture];

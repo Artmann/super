@@ -20,6 +20,17 @@ internal static class Upscale
         return Math.Max((int)Math.Ceiling(8d * ratio * ratio - 1e-4), 1);
     }
 
+    /// <summary>How many mip levels sharper than the window's pixels FSR asks material textures to be read.</summary>
+    public const float FsrSharpening = -1f;
+
+    /// <summary>
+    /// The mip bias for a scene <paramref name="sceneWidth"/> wide shown <paramref name="displayWidth"/> wide:
+    /// textures read as sharp as the window's pixels would read them, then <paramref name="sharpening"/> levels more,
+    /// since the frames blended together gather the detail. With FSR's -1 that's -1 at a render scale of 1 and -2 at 0.5.
+    /// </summary>
+    public static float MipBias(uint sceneWidth, uint displayWidth, float sharpening) =>
+        MathF.Log2((float)sceneWidth / displayWidth) + sharpening;
+
     /// <summary>
     /// The camera's shift for <paramref name="frame"/>, in fractions of a scene pixel from -0.5 to 0.5, with x to
     /// the right and y down. It's the Halton (2, 3) sequence from its first point, starting again every

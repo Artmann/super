@@ -100,6 +100,7 @@ public sealed partial class Graphics
             Bloom = false,
             AutoExposure = false,
             DepthOfField = false,
+            MotionBlur = false,
             Vignette = false,
             Grain = false,
             Sharpening = false,
@@ -165,7 +166,7 @@ public sealed partial class Graphics
         // Puddles and wind stay on: in the Courtyard each costs less than a frame's noise, and the water is part
         // of the place, not a finish on it.
         Surfaces = { Decals = false, HeightMaps = false },
-        Picture = { AutoExposure = false, DepthOfField = false, Paint = false },
+        Picture = { AutoExposure = false, DepthOfField = false, MotionBlur = false, Paint = false },
         Baking = { BakeBudget = 1f },
         Drawing = { MeshDetail = 0.5f, GrassDetail = 0.5f, PictureCameras = 2 },
     };

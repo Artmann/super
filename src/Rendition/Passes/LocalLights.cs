@@ -26,7 +26,6 @@ internal sealed class LocalLights
     /// </summary>
     public const int ClusterBytes = ClusterCount * sizeof(uint) * (1 + 2 + ClusterLights / 2);
 
-    public const int AtlasSize = ShadowTileAtlas.AtlasSize;
     public const int MinTile = ShadowTileAtlas.MinTile;
     public const int MaxTile = ShadowTileAtlas.MaxTile;
     public const int MaxTiles = ShadowTileAtlas.MaxTiles;
@@ -42,11 +41,16 @@ internal sealed class LocalLights
     private readonly float[] _priority = new float[LocalLight.MaxPerFrame];
     private readonly float[] _pixels = new float[LocalLight.MaxPerFrame];
     private readonly ShadowTileAtlas _atlas = new();
+    private readonly List<LightCookie> _cookies = new(LightCookie.MaxPerFrame);
+
+    /// <summary>The cookies the lights <see cref="Prepare"/> wrote use, in the order of their slots.</summary>
+    public IReadOnlyList<LightCookie> Cookies => _cookies;
 
     /// <summary>How many lights reach the view, written to the front of the GPU list.</summary>
     public int LightCount { get; private set; }
 
-    public int TileCount => _atlas.Count;
+    /// <summary>How many texels across the atlas the tiles were placed in is, at most <see cref="ShadowTileAtlas.AtlasSize"/>.</summary>
+    public int AtlasSize => _atlas.Size;
 
     /// <summary>
     /// The nearest and furthest depth from the camera any kept light reaches, widened to the depths
@@ -164,10 +168,11 @@ internal sealed class LocalLights
         bool shadows,
         IReadOnlyDictionary<int, int>? maskChannels)
     {
+        _cookies.Clear();
         for (int k = 0; k < LightCount; k++)
         {
             ref readonly var light = ref lights[_kept[k]];
-            gpuLights[k] = ToGpu(light, _atlas.TileOf(k), shadows && light.CastsShadow, maskChannels);
+            gpuLights[k] = ToGpu(light, (_atlas.TileOf(k), CookieSlot(light)), shadows && light.CastsShadow, maskChannels);
         }
 
         // Light probes behind the camera still see the lights the view misses, so those follow, with no shadow tile.
@@ -178,7 +183,7 @@ internal sealed class LocalLights
             ref readonly var light = ref lights[i];
             if (light.Range > 0f && !frustum.CanSee(new Vector4(light.Position, light.Range)))
             {
-                gpuLights[all++] = ToGpu(light, -1f, shadows && light.CastsShadow, maskChannels);
+                gpuLights[all++] = ToGpu(light, (-1f, CookieSlot(light)), shadows && light.CastsShadow, maskChannels);
             }
         }
 
@@ -191,8 +196,32 @@ internal sealed class LocalLights
     /// </summary>
     public int ProbeLightCount { get; private set; }
 
+    // The slot of a spot's cookie among the frame's, taking the next one for a cookie not seen yet; -1 for none.
+    private int CookieSlot(in LocalLight light)
+    {
+        if (light.Cookie is not { } cookie || !light.IsSpot)
+        {
+            return -1;
+        }
+
+        int slot = _cookies.IndexOf(cookie);
+        if (slot >= 0)
+        {
+            return slot;
+        }
+
+        if (_cookies.Count == LightCookie.MaxPerFrame)
+        {
+            throw new ArgumentException(
+                $"A frame's lights can use at most {LightCookie.MaxPerFrame} different cookies. Share them between lights.");
+        }
+
+        _cookies.Add(cookie);
+        return _cookies.Count - 1;
+    }
+
     private static GpuLocalLight ToGpu(
-        in LocalLight light, float shadow, bool castsShadow, IReadOnlyDictionary<int, int>? maskChannels)
+        in LocalLight light, (float Tile, int Cookie) slots, bool castsShadow, IReadOnlyDictionary<int, int>? maskChannels)
     {
         float cosOuter = MathF.Cos(light.OuterAngle);
         float cosInner = MathF.Cos(MathF.Min(light.InnerAngle, light.OuterAngle));
@@ -205,13 +234,14 @@ internal sealed class LocalLights
         return new GpuLocalLight
         {
             PositionRange = new Vector4(light.Position, light.Range),
-            RadianceShadow = new Vector4(light.Radiance, shadow),
+            RadianceShadow = new Vector4(light.Radiance, slots.Tile),
             DirectionCone = light.IsSpot
                 ? new Vector4(Vector3.Normalize(light.Direction), cosOuter)
                 : new Vector4(0f, 0f, 0f, -2f),
             Fade = new Vector4(1f / MathF.Max(cosInner - cosOuter, 1e-4f), RadiusOf(light), light.Volumetric,
                 GpuLocalLight.ShadowFlags(castsShadow, maskChannel)),
             Falloff = GpuLocalLight.FalloffOf(light),
+            Cookie = GpuLocalLight.CookieOf(light, slots.Cookie),
         };
     }
 

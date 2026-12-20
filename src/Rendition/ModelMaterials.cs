@@ -8,9 +8,9 @@ internal static class ModelMaterials
     /// handles and -1 for none. The mask and occlusion textures come separately, from <see cref="ModelData.MaskOf"/>
     /// and <see cref="ModelData.OcclusionOf"/>.
     /// </summary>
-    public static Material MaterialOf(in ModelMaterial source, ReadOnlySpan<TextureHandle> textures)
+    public static Material MaterialOf(in ModelMaterial source, Func<int, TextureHandle> textures)
     {
-        static TextureHandle? Texture(int index, ReadOnlySpan<TextureHandle> textures) => index >= 0 ? textures[index] : null;
+        static TextureHandle? Texture(int index, Func<int, TextureHandle> textures) => index >= 0 ? textures(index) : null;
 
         return new Material
         {
@@ -46,22 +46,22 @@ internal static class ModelMaterials
     /// The material <paramref name="model"/>'s material <paramref name="index"/> makes, with its weathering mask,
     /// occlusion texture and toon shading, which the cooked material holds apart.
     /// </summary>
-    public static Material Finished(ModelData model, int index, ReadOnlySpan<TextureHandle> textures)
+    public static Material Finished(ModelData model, int index, Func<int, TextureHandle> textures)
     {
         var material = MaterialOf(model.Materials[index], textures);
         if (model.MaskOf(index) is { } masks)
         {
-            material.Weathering = new MaterialWeathering { Mask = textures[masks.Texture], Wear = masks.Wear, Dirt = masks.Dirt };
+            material.Weathering = new MaterialWeathering { Mask = textures(masks.Texture), Wear = masks.Wear, Dirt = masks.Dirt };
         }
 
         if (model.OcclusionOf(index) is >= 0 and int occlusion)
         {
-            material.Textures.Occlusion = textures[occlusion];
+            material.Textures.Occlusion = textures(occlusion);
         }
 
         if (model.ToonOf(index) is { } toon)
         {
-            material.Toon = new ToonShading { Steps = toon.Steps, Ramp = toon.Ramp >= 0 ? textures[toon.Ramp] : null, Rim = toon.Rim };
+            material.Toon = new ToonShading { Steps = toon.Steps, Ramp = toon.Ramp >= 0 ? textures(toon.Ramp) : null, Rim = toon.Rim };
         }
 
         return material;

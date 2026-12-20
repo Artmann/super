@@ -259,16 +259,8 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     }
 
     /// <summary>Hands the game's graphics settings, as they are now, to the renderer for the next frame.</summary>
-    public void ApplyGraphics(Graphics graphics)
-    {
-        var settings = scene.Renderer.Settings;
-        (scene.Off, settings.Vsync, settings.ShadowResolution, settings.MaxShadowCascades, settings.MeshDetailScale, settings.GrassDetail,
-            settings.RenderScale, settings.Upscaler, settings.ProbeQuality, settings.ReflectionResolution,
-            settings.OcclusionResolution, settings.VolumetricFogCellSize, settings.VolumetricFogSlices, scene.DebugView) =
-            RendererSettings(graphics, hidden, _takingShot, CommandLineDebugView, scene.Renderer.Gpu.CanTrace);
-        scene.PictureCameras = graphics.Drawing.PictureCameras;
-        settings.SmallestPixels = graphics.Drawing.SmallestPixels;
-    }
+    public void ApplyGraphics(Graphics graphics) =>
+        RendererGraphics.Apply(scene, graphics, hidden, _takingShot, CommandLineDebugView);
 
     /// <summary>
     /// What the renderer is told from the game's graphics settings: the effects left out, whether to wait

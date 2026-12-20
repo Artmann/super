@@ -177,9 +177,9 @@ internal sealed class FrameShaderBindings(RendererAssets assets, RendererStorage
     {
         if (!_made.TryGetValue(texture, out var made))
         {
-            // An RGBA16F texture keeps no pixels, so it starts from zeros made for the upload alone.
-            bool half = texture.Format == TextureFormat.Rgba16f;
-            byte[] pixels = half ? new byte[checked(texture.Width * texture.Height * 8)] : texture.Pixels;
+            // A texture the CPU never wrote keeps no pixels, so it starts from zeros made for the upload alone.
+            int texel = texture.Format == TextureFormat.Rgba16f ? 8 : 4;
+            byte[] pixels = texture.Pixels ?? new byte[checked(texture.Width * texture.Height * texel)];
             var data = new TextureData { Width = texture.Width, Height = texture.Height, Kind = texture.Kind, Format = texture.Format, Mips = [pixels] };
             var handle = texture.ComputeWritable && !OperatingSystem.IsBrowser()
                 ? assets.CreateComputeTexture(data, texture.Edges)

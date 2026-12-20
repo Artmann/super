@@ -24,7 +24,7 @@ internal sealed class ProbeLightTracker
 
     /// <summary>
     /// Marks the probes near each point and spot light that appeared, went out, or changed its place,
-    /// range, cone or shadow since the probes were last marked for it, both where it was and where it is now, or whose
+    /// range, cone, cookie or shadow since the probes were last marked for it, both where it was and where it is now, or whose
     /// colour drifted by more than <see cref="ColorDrift"/>.
     /// </summary>
     public void Follow(ReadOnlySpan<LocalLight> lights, ProbeScheduler scheduler)
@@ -84,6 +84,8 @@ internal sealed class ProbeLightTracker
         && a.Direction == b.Direction
         && a.InnerAngle == b.InnerAngle
         && a.OuterAngle == b.OuterAngle
+        && a.Cookie == b.Cookie
+        && a.CookieRoll == b.CookieRoll
         && a.CastsShadow == b.CastsShadow;
 
     // Whether two colours are within the drift of each other, channel by channel, against the brighter one's

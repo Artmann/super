@@ -5,7 +5,7 @@ namespace Rendition;
 
 /// <summary>
 /// What every view of a frame needs to know of each draw before it looks at the draw itself, measured once and kept
-/// side by side: the ball round it, how much its transform stretches it, and how much of it the frame's fades keep.
+/// side by side: the ball round it, how much its transform stretches it, and how much of it the frame's fades and ranges keep.
 /// None of it depends on the view, and a frame has many: the camera, the sun's cascades and every light's shadow
 /// tiles. So a view reads 16 bytes for a draw it can't see, and not the draw.
 /// </summary>
@@ -18,7 +18,6 @@ internal sealed class DrawBalls
     private Vector4[] _casters = [];
     private float[] _radii = [];
     private float[] _scales = [];
-    private float[] _keeps = [];
     private int _count;
     private int _casterCount;
     private List<PartDetail> _details = [];
@@ -40,8 +39,8 @@ internal sealed class DrawBalls
     /// <summary>How much each draw's transform stretches its longest axis.</summary>
     public ReadOnlySpan<float> Scales => _scales.AsSpan(0, _count);
 
-    /// <summary>How much of each draw the frame's fades keep, from 0 to 1.</summary>
-    public ReadOnlySpan<float> Keeps => _keeps.AsSpan(0, _count);
+    /// <summary>How much of each draw the frame's fades and ranges keep, for what's seen and for shadows.</summary>
+    public DrawKeeps Keeps { get; } = new();
 
     /// <summary>Whether a draw near swapping to a finer version is drawn as both, cross-fading.</summary>
     public bool Smooth { get; private set; }
@@ -59,9 +58,7 @@ internal sealed class DrawBalls
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, WindReach wind = default, FadeRules? fades = null,
         Func<MaterialHandle, bool>? castsNoShadow = null)
     {
-        MakeRoom(draws.Length);
-        _details = details;
-        _count = draws.Length;
+        Begin(draws.Length, details);
         Smooth = fades is { Smooth: true };
         var parts = CollectionsMarshal.AsSpan(details);
         int casters = 0;
@@ -87,7 +84,8 @@ internal sealed class DrawBalls
             // A draw that's always drawn gets an endless ball, so every view sees it and none leaves it for being
             // small, but the sun's shadows are still fitted to where it really is.
             _balls[i] = (draw.Marks & DrawMarks.AlwaysDrawn) != 0 ? ball with { W = float.PositiveInfinity } : ball;
-            if ((draw.Marks & DrawMarks.PicturesOnly) == 0 && (castsNoShadow is null || !castsNoShadow(draw.Material)))
+            bool shadowed = Keeps.Set(i, draw, fades, center, radius);
+            if (shadowed && (draw.Marks & DrawMarks.PicturesOnly) == 0 && (castsNoShadow is null || !castsNoShadow(draw.Material)))
             {
                 _casters[casters++] = ball;
             }
@@ -105,7 +103,6 @@ internal sealed class DrawBalls
 
             _radii[i] = radius;
             _scales[i] = scale;
-            _keeps[i] = FadeRules.Keep(fades, draw, center);
         }
 
         _casterCount = casters;
@@ -119,11 +116,15 @@ internal sealed class DrawBalls
         _halfSizes[i] = default;
         _radii[i] = float.PositiveInfinity;
         _scales[i] = 0f;
-        _keeps[i] = FadeRules.Keep(fades, draw, origin);
+        Keeps.Set(i, draw, fades, origin, float.PositiveInfinity);
     }
 
-    private void MakeRoom(int count)
+    // Starts a frame of this many draws, with room for each.
+    private void Begin(int count, List<PartDetail> details)
     {
+        _details = details;
+        _count = count;
+        Keeps.Begin(count);
         if (_balls.Length >= count)
         {
             return;
@@ -135,7 +136,6 @@ internal sealed class DrawBalls
         _casters = new Vector4[room];
         _radii = new float[room];
         _scales = new float[room];
-        _keeps = new float[room];
     }
 
     /// <summary>How much a transform stretches its longest axis.</summary>

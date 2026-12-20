@@ -75,6 +75,19 @@ public sealed class ProfilingTests
     }
 
     [Fact]
+    public void A_driver_sleeping_inside_a_call_does_not_count_as_cpu_work()
+    {
+        // The frame takes 10 ms, but the game's thread ran on the CPU for 1.5 ms of it and slept in the driver for the
+        // rest, so the GPU's 4 ms is the limit.
+        ProfiledFrame[] frames = [new(1, 2.0, 3.0, 5.0, 0.0, 128, CpuTime: 1.5), new(0, 2.0, 3.0, 5.0, 0.0, 128, CpuTime: 1.5)];
+
+        string report = ProfileReport.Write(Run([]) with { Frames = frames });
+
+        Assert.Contains("CPU time       1.50 ms", report);
+        Assert.Contains("Limited by the GPU: CPU busy 1.5 ms, GPU busy 4.0 ms", report);
+    }
+
+    [Fact]
     public void The_report_says_when_there_are_no_gpu_times()
     {
         Assert.Contains("can't time its passes", ProfileReport.Write(Run([], new Dictionary<string, double>())));
@@ -102,6 +115,18 @@ public sealed class ProfilingTests
 
         Assert.Contains("Light shadow tiles: 3 drawn, 1,200 kept from earlier frames", withTiles);
         Assert.DoesNotContain("Light shadow tiles", without);
+    }
+
+    [Fact]
+    public void The_report_counts_draws_left_out_for_distance_and_size_only_when_there_are_any()
+    {
+        ModelCost[] models = [new("small", 100, 10)];
+
+        string withCounts = ProfileReport.Write(Run([]) with { Models = models, LeftOut = new RangeCounts(1200, 34, 5) });
+        string without = ProfileReport.Write(Run([]) with { Models = models });
+
+        Assert.Contains("Left out: 1,200 too far away, 34 too small, and 5 more cast no shadow", withCounts);
+        Assert.DoesNotContain("Left out", without);
     }
 
     [Fact]

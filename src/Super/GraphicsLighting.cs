@@ -16,6 +16,25 @@ public sealed class GraphicsLighting
     public bool LocalLights { get; set; } = true;
 
     /// <summary>
+    /// How many pixels sum the point and spot lights' diffuse light each frame, when <see cref="LocalLights"/> is on.
+    /// <see cref="Rendition.LocalLightResolution.Full"/>, the default, has every pixel work out every light that
+    /// reaches it. <see cref="Rendition.LocalLightResolution.Half"/> sums the lights for one pixel in four and gives
+    /// the sum to the pixels beside it that face the same way and are lit at the same place or lie on the same surface
+    /// right next to it; a pixel with none sums its own. It suits flat surfaces where many lights overlap: a curved or
+    /// normal-mapped surface shares nothing. It takes effect only while <see cref="Specular"/> is off, as a highlight
+    /// is each pixel's own, and leaves out the sheen a matte surface keeps where the view and a light both skim it. Foliage,
+    /// toon and subsurface materials, lightmapped surfaces and water are lit pixel by pixel either way. A change while
+    /// the game runs rebuilds the renderer's targets on the next frame, which waits for the GPU once.
+    /// </summary>
+    public LocalLightResolution LocalLightResolution
+    {
+        get;
+        set => field = Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Local light resolution can be Full or Half.");
+    } = LocalLightResolution.Full;
+
+    /// <summary>
     /// The light bounced off walls and floors by <see cref="ViewIndirect.LightProbes"/>. Off, nothing is drawn
     /// into the probes and every surface takes its soft light from the sky, as with no probes at all.
     /// </summary>
@@ -138,6 +157,7 @@ public sealed class GraphicsLighting
     internal void CopyFrom(GraphicsLighting other)
     {
         LocalLights = other.LocalLights;
+        LocalLightResolution = other.LocalLightResolution;
         LightProbes = other.LightProbes;
         ProbeQuality = other.ProbeQuality;
         AmbientOcclusion = other.AmbientOcclusion;

@@ -133,6 +133,12 @@ public struct DrawItem
     public float? Opacity;
 
     /// <summary>
+    /// How small this draw may get on screen, how far it casts a shadow, and its swap with a merged stand-in. Null
+    /// leaves all of that to the frame. Sizes need <see cref="Detail"/>, as only a draw with bounds has one.
+    /// </summary>
+    public VisibilityRange? Range;
+
+    /// <summary>
     /// The layers this draw is on, one bit each, which decide which cameras draw it: a camera draws it when either has
     /// no layers, or they share one. See <see cref="FrameExtras.CameraLayers"/> and <see cref="PictureCamera.Layers"/>.
     /// Zero, the default, is on no layer, so every camera draws it. Layers don't change shadows, probes or reflections.

@@ -28,6 +28,7 @@
     <Project Path="examples/Dust/Dust.csproj" />
     <Project Path="examples/Forge/Forge.csproj" />
     <Project Path="examples/Alley/Alley.csproj" />
+    <Project Path="examples/Arcade/Arcade.csproj" />
     <Project Path="examples/Archer/Archer.csproj" />
     <Project Path="examples/Forest/Forest.csproj" />
     <Project Path="examples/Fox/Fox.csproj" />
@@ -48,6 +49,7 @@
     <Project Path="examples/Toon/Toon.csproj" />
     <Project Path="examples/Transitions/Transitions.csproj" />
     <Project Path="examples/Troupe/Troupe.csproj" />
+    <Project Path="examples/Vista/Vista.csproj" />
     <Project Path="examples/Wax/Wax.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -74,5 +76,6 @@
     <Project Path="tests/Super.Tests/Super.Tests.csproj" />
     <Project Path="tests/Super.WebExamples.Tests/Super.WebExamples.Tests.csproj" />
     <Project Path="tests/Terrain.Tests/Terrain.Tests.csproj" />
+    <Project Path="tests/Vista.Tests/Vista.Tests.csproj" />
   </Folder>
 </Solution>

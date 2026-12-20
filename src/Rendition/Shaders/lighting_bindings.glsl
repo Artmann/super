@@ -15,6 +15,7 @@ layout(set = 1, binding = 3) uniform texture2DArray shadowDepthTexture_image;
 layout(set = 1, binding = 4) uniform texture2DArray shadowCompareTexture_image;
 layout(set = 1, binding = 7) uniform texture2D emissiveClearcoatTexture_image;
 layout(set = 1, binding = 8) uniform texture2D ambientOcclusionTexture_image;
+layout(set = 1, binding = 9) uniform texture2D sharedLightTexture_image;
 layout(set = 1, binding = 13) uniform texture2D bakedTexture_image;
 layout(set = 1, binding = 14) uniform texture2D shadowMaskTexture_image;
 layout(set = 1, binding = 15) uniform texture2D tracedTexture_image;
@@ -26,6 +27,7 @@ layout(set = 1, binding = 18) uniform texture2DArray planarTexture_image;
 #define shadowCompareTexture sampler2DArrayShadow(shadowCompareTexture_image, shadowSampler)
 #define emissiveClearcoatTexture sampler2D(emissiveClearcoatTexture_image, nearestSampler)
 #define ambientOcclusionTexture sampler2D(ambientOcclusionTexture_image, nearestSampler)
+#define sharedLightTexture sampler2D(sharedLightTexture_image, nearestSampler)
 #define bakedTexture sampler2D(bakedTexture_image, nearestSampler)
 #define shadowMaskTexture sampler2D(shadowMaskTexture_image, nearestSampler)
 #define tracedTexture sampler2D(tracedTexture_image, nearestSampler)
@@ -38,6 +40,10 @@ layout(set = 1, binding = 3) uniform sampler2DArray shadowDepthTexture;
 layout(set = 1, binding = 4) uniform sampler2DArrayShadow shadowCompareTexture;
 layout(set = 1, binding = 7) uniform sampler2D emissiveClearcoatTexture;
 layout(set = 1, binding = 8) uniform sampler2D ambientOcclusionTexture;
+// What shared_light.frag summed of the point and spot lights' diffuse light, at half the screen's size, or one texel
+// while the lights aren't shared. rgb is the light and a the share of it from lights without a shadow map, or -1
+// where the cell has no sum. See shared_light.glsl.
+layout(set = 1, binding = 9) uniform sampler2D sharedLightTexture;
 // The G-buffer's baked light and shadow mask; see writeBaked in surface_baked.glsl. Alpha above 0 in the baked light marks a
 // pixel with a lightmap, whose soft light comes from it instead of the probes or the sky; alpha below 1 is a chunk's edge
 // band, which blends the two.
@@ -55,7 +61,6 @@ layout(set = 1, binding = 18) uniform sampler2DArray planarTexture;
 layout(set = 1, binding = 2) uniform sampler2D depthTexture;
 layout(set = 1, binding = 5) uniform samplerCube reflectionTexture;
 layout(set = 1, binding = 6) uniform samplerCube irradianceTexture;
-// Binding 9 is last frame's picture, which only reflections.frag reads now, through its own set.
 layout(set = 1, binding = 10) uniform samplerCubeArray probeTexture;
 // The environment without the sun's disc, at its sharpest: the sky shown where nothing was drawn, and what fog and
 // haze melt into.

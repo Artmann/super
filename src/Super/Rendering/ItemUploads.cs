@@ -16,12 +16,16 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     /// <summary>Surface shaders named by cooked models, made once for each name and kept for the renderer's life.</summary>
     private readonly Dictionary<string, SurfaceShaderHandle> _modelShaders = items.Shaders.OnModels;
 
+    /// <summary>The renderers of the inner games whose pictures are uploaded, which share this renderer's device.</summary>
+    public InnerScenes Inner { get; } = new(renderer);
+
     public ItemOnGpu Upload(object prepared, Content content) => prepared switch
     {
         ModelData model => new ModelOnGpu(renderer.Assets.CreateModel(model), null, null, model.Skeleton?.Count ?? 0),
         PreparedModel model => UploadModel(model),
         PreparedShader shader => new ShaderOnGpu(
-            items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(shader.Spirv, shader.Name + ".frag", shader.Vertex, shader.Mirror)),
+            items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(
+                shader.Spirv, shader.Name + ".frag", shader.Vertex, shader.Mirror, shader.Shadow)),
         PreparedMesh(var mesh, var owned) => UploadMesh(mesh, owned, content),
         DynamicMesh mesh => UploadDynamic(mesh, content),
         UnloadedItem => ItemLetGo.Instance,
@@ -33,6 +37,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
     {
         TextureData texture => new TextureOnGpu(renderer.Assets.CreateTexture(texture)),
         PreparedPicture picture => new TextureOnGpu(renderer.Assets.CreatePicture(picture.Width, picture.Height)),
+        PreparedInner inner => Inner.Upload(inner.Game),
         TextureData[] layers => new TextureArrayOnGpu(renderer.Assets.CreateTextureArray(layers)),
         SkyImageData sky => new SkyOnGpu(renderer.CreateSkyImage(sky)),
         ColorLutData lut => new LutOnGpu(renderer.Luts.Create(lut)),
@@ -71,7 +76,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
             }
         }
 
-        var textures = prepared.Textures.ToDictionary(pair => pair.Key, pair => renderer.Assets.CreateTexture(pair.Value));
+        var texture = MadeOnFirstUse(prepared.Textures);
         var model = prepared.Model;
         var parts = renderer.Assets.CreateModel(model, (index, material) =>
         {
@@ -88,12 +93,31 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
 
             for (int i = 0; i < shader.Textures.Length; i++)
             {
-                material.Custom.Textures[i] = textures[shader.Textures[i]];
+                material.Custom.Textures[i] = texture(shader.Textures[i]);
             }
 
             return material;
         });
         return new ModelOnGpu(parts, null, null, model.Skeleton?.Count ?? 0);
+    }
+
+    /// <summary>
+    /// A model's textures by name, each made the first time a material that's made names it, since one that no made
+    /// material names is never freed.
+    /// </summary>
+    private Func<string, TextureHandle> MadeOnFirstUse(Dictionary<string, TextureData> sources)
+    {
+        var made = new Dictionary<string, TextureHandle>();
+        return name =>
+        {
+            if (!made.TryGetValue(name, out var handle))
+            {
+                handle = renderer.Assets.CreateTexture(sources[name]);
+                made[name] = handle;
+            }
+
+            return handle;
+        };
     }
 
     /// <summary>
@@ -279,6 +303,11 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
                 renderer.Assets.DestroyModel(model.Parts);
                 break;
             case TextureOnGpu texture:
+                if (texture.Drawer is { } drawer)
+                {
+                    Inner.Remove(drawer);
+                }
+
                 renderer.Assets.DestroyTexture(texture.Handle);
                 break;
             case LutOnGpu lut:

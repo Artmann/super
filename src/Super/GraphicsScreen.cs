@@ -65,9 +65,10 @@ public sealed class GraphicsScreen
 
     /// <summary>
     /// What smooths the scene's edges when <see cref="AntiAliasing"/> is on. <see cref="Upscaler.Taa"/> blends
-    /// each frame with the last. <see cref="Upscaler.Fsr"/> hands the frame to AMD FSR, which rebuilds it at the
-    /// window's size from the scene and its own history, so a <see cref="RenderScale"/> below 1 comes back
-    /// sharper than a stretch. FSR needs amd_fidelityfx_vk.dll next to the game and is used only at a render
+    /// each frame with the last, at the window's size, so a <see cref="RenderScale"/> below 1 comes back sharper
+    /// than a stretch. <see cref="Upscaler.Fsr"/> hands the frame to AMD FSR, which does the same with more care for
+    /// thin detail. <see cref="Upscaler.Stretch"/> blends at the scene's size and stretches the result, softer but
+    /// a little cheaper. FSR needs amd_fidelityfx_vk.dll next to the game and is used only at a render
     /// scale of 1 or less; otherwise TAA is used. <c>--upscaler</c> sets it from the command line, and
     /// <see cref="Graphics.Fastest"/> uses TAA.
     /// </summary>

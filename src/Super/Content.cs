@@ -35,6 +35,9 @@ internal sealed record TextureItem(string? Name, GeneratedTexture? Generated, IC
 {
     /// <summary>Set when it's a picture a camera draws into, of this many pixels, with no file and no pixels of its own.</summary>
     public (int Width, int Height)? Picture { get; init; }
+
+    /// <summary>Set when it's the picture an inner game is drawn into, with no file and no pixels of its own.</summary>
+    public InnerGame? Inner { get; init; }
 }
 
 /// <summary>A texture array the game named, from textures named before it.</summary>
@@ -340,6 +343,11 @@ public sealed class Content
             if (items[i].Picture is not null)
             {
                 throw new ArgumentException($"{nameof(layers)}[{i}] is a camera's picture, which can't be a layer of a texture array.", nameof(layers));
+            }
+
+            if (items[i].Inner is not null)
+            {
+                throw new ArgumentException($"{nameof(layers)}[{i}] is an inner game's picture, which can't be a layer of a texture array.", nameof(layers));
             }
         }
 

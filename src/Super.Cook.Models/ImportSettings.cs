@@ -371,6 +371,12 @@ public sealed class MaterialRule
     /// </summary>
     public bool BakeMasks { get; set; }
 
+    /// <summary>
+    /// The size the masks of <see cref="BakeMasks"/> bake at, in pixels across: a power of two from 16 to 4096. The
+    /// default is 512. Each step up takes four times the space.
+    /// </summary>
+    public int? MaskSize { get; set; }
+
     /// <summary>Worn edges: the colour and roughness convex edges turn to. Needs <see cref="BakeMasks"/>.</summary>
     public LayerRule? Wear { get; set; }
 

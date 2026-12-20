@@ -49,21 +49,33 @@ public sealed class RendererAssets
     /// <summary>
     /// Uploads a cooked model and returns one draw per part. <paramref name="finish"/>, given each
     /// material's index and what the model holds, can change it before it's made, such as to give it
-    /// the surface shader <see cref="ModelData.ShaderOf"/> names. <see cref="DestroyModel"/> frees
-    /// every texture a material names, its shader textures too, so give each model textures of its own.
+    /// the surface shader <see cref="ModelData.ShaderOf"/> names. Only the materials a part draws with, and the textures
+    /// they name, are made. <see cref="DestroyModel"/> frees every texture a material names, its shader textures too,
+    /// so give each model textures of its own.
     /// </summary>
     public DrawItem[] CreateModel(ModelData model, Func<int, Material, Material>? finish = null)
     {
-        var textures = new TextureHandle[model.Textures.Length];
-        for (int i = 0; i < textures.Length; i++)
+        // DestroyModel frees what the parts draw with, so a material no part uses, such as a spare default one a
+        // cooked mesh can carry, isn't made, and a texture is made only once a made material names it. Materials keep
+        // their indices in the model, for finish.
+        var used = new bool[model.Materials.Length];
+        foreach (var part in model.Parts)
         {
-            textures[i] = Textures.Create(model.Textures[i], model.EdgesOf(i));
+            used[part.Material] = true;
         }
+
+        var textures = new TextureHandle?[model.Textures.Length];
+        TextureHandle Texture(int i) => textures[i] ??= Textures.Create(model.Textures[i], model.EdgesOf(i));
 
         var materials = new MaterialHandle[model.Materials.Length];
         for (int i = 0; i < materials.Length; i++)
         {
-            var material = ModelMaterials.Finished(model, i, textures);
+            if (!used[i])
+            {
+                continue;
+            }
+
+            var material = ModelMaterials.Finished(model, i, Texture);
             materials[i] = _materials.Create(finish is null ? material : finish(i, material));
         }
 
@@ -154,9 +166,14 @@ public sealed class RendererAssets
     /// opaque shader without a vertex part, or null to draw them there as any material is. See "In the planar
     /// reflection" in docs/rendering.md.
     /// </param>
+    /// <param name="shadow">
+    /// The same shader built with <c>SURFACE_SHADOW</c>, which the shadow maps draw its surfaces with, so the pixels it
+    /// discards cast no shadow, for an opaque shader without a vertex part, or null to draw them there as any material
+    /// is. See "In the shadow maps" in docs/rendering.md.
+    /// </param>
     public SurfaceShaderHandle CreateSurfaceShader(
-        byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null, byte[]? mirror = null) =>
-        _materials.CreateShader(spirv, name, vertex, mirror);
+        byte[] spirv, string? name = null, SurfaceVertexCode? vertex = null, byte[]? mirror = null, byte[]? shadow = null) =>
+        _materials.CreateShader(spirv, name, new SurfaceBuilds(vertex, mirror, shadow));
 
     /// <summary>
     /// Builds every pipeline that uses one of these shaders again, from the compiled files in the <c>shaders</c>

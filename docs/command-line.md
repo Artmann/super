@@ -39,7 +39,7 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | `--graphics name` | Starts from a [quality preset or profile](rendering.md#quality-presets-and-profiles): `low`, `medium`, `high`, `ultra`, `fastest`, `auto`, or the path to a `.json` profile. `auto` picks the quality `Graphics.Recommend` gives for the GPU and prints it. It replaces the game's own settings but keeps its vsync, frame limit and GPU backend, and the options below apply on top |
 | `--gpu auto\|vulkan\|d3d12` | Picks the [GPU backend](rendering.md#choosing-the-gpu-backend): `auto`, the default, starts on Vulkan and on Windows falls back to Direct3D 12, `vulkan` uses only Vulkan and `d3d12` only Direct3D 12, which needs Windows. It wins over [`Graphics.Screen.Backend`](rendering.md#choosing-the-gpu-backend). A mistake, such as `--gpu dx11`, stops the game with `--gpu takes auto, vulkan or d3d12, not "dx11".` |
 | `--render-scale N` | Draws the scene this many times the window's size each way, from 0.5 to 2, such as `2` for smoother edges or `0.5` for speed. The saved picture is still `--size`. Same as [`Graphics.Screen.RenderScale`](rendering.md#graphics-settings) |
-| `--upscaler taa\|fsr` | Picks what smooths edges and rebuilds the picture below a render scale of 1: the engine's TAA, the default, or AMD FSR. Same as [`Graphics.Screen.Upscaler`](rendering.md#upscaling) |
+| `--upscaler taa\|fsr\|stretch` | Picks what smooths edges and rebuilds the picture below a render scale of 1: the engine's TAA, the default, AMD FSR, or `stretch` for TAA at the scene's own size stretched to the window. Same as [`Graphics.Screen.Upscaler`](rendering.md#upscaling) |
 | `--look name` | Starts with one of the [built-in looks](rendering.md#looks): `natural`, `painterly`, `candy`, `golden-hour`, `noir`, `horror`, `vhs`, `psx` or `security-camera`. It wins over the look the game picks, and the game can still change it later |
 | `--no-materials` | Draws every surface as plain grey clay, to judge the lighting. Same as [`Graphics.Surfaces.Materials`](rendering.md#graphics-settings) set to false |
 | `--no-trace` | Turns off ray tracing even on a GPU that has it, to see what a player without it gets: the bounced light fills in and follows changes more slowly. See [Ray tracing](rendering.md#ray-tracing) |
@@ -81,6 +81,7 @@ It stops waiting after 2,048 frames, which a big scene without ray tracing can r
 The nearest probes are drawn first, so a shot that stops early has most of its bounced light, but it isn't the picture the full wait gives.
 Use the same number for shots you compare.
 No frame of a screenshot run waits for the display, so this goes as fast as the GPU can draw.
+A screenshot is one still moment, so it has no [motion blur](rendering.md#motion-blur); take a `--record` to see the streaks.
 
 A screenshot or a recording runs under the GPU backend's validation and prints how many messages it gave.
 On Vulkan that's the validation layer, and on Direct3D 12 (`--gpu d3d12`) it's the debug layer, which comes with Windows' Graphics Tools, an optional feature in Windows' settings.
@@ -384,10 +385,20 @@ super-cook publish bin/Release/net10.0/content page/content --served served --pa
 ```
 
 `--served dir` splits the publish for a browser, which fetches content as the game needs it.
-The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`.
+The output folder gets the manifest, every data file, every sound and the assets `--page` names, and the served folder gets every other object, laid out as `objects/ab/abcd…`, or in pack files with `--pack`.
 `--page` takes names split by semicolons, and `*` matches anything, so `hero/*` is every asset under `hero`.
 A `--page` name that matches no asset fails the publish.
 A browser publish runs it for you, with the project's `SuperPageContent` items as `--page`; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
+
+```
+super-cook publish bin/Release/net10.0/content publish/content --pack 64MB
+```
+
+`--pack size` writes the objects into pack files in `packs`, each of at most that size, rather than a file each, and `packs.index` beside the manifest.
+Each object is deflated on its own, unless that wouldn't make it smaller, and the command says what the packs came to.
+`--pack none` sets no limit, so everything goes in one pack.
+With `--served`, the page's objects are packed in the output folder and the others in the served folder, and the one index in the output folder covers both.
+`dotnet publish` packs at 64 MB unless the project sets `SuperPackSize` or turns `SuperPackContent` off; see [Shipping](content.md#shipping).
 
 ### In the build
 

@@ -1,0 +1,80 @@
+using System.Numerics;
+
+namespace Rendition.Gpu.Tests;
+
+// A frame texture's texels can hold packed values, where any blending with a neighbour gives nonsense. The shader here
+// shows one texel a pixel, and the neighbours are as unlike as bytes can be.
+[Collection(GpuCollection.Name)]
+[Trait("Speed", "Slow")]
+[Trait("Needs", "GPU")]
+public sealed class FrameTexelGpuTests(GpuFixture gpu) : IDisposable
+{
+    private const int Across = 4;
+    private const int Down = 2;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "rendition-frame-texel-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_surface_shader_reads_each_texel_of_a_frame_texture_as_it_was_written()
+    {
+        int errors = gpu.ValidationErrors;
+        (int R, int G, int B)[] texels =
+        [
+            (0, 255, 17), (255, 0, 200), (3, 254, 0), (128, 1, 255),
+            (255, 255, 0), (0, 2, 254), (201, 0, 99), (0, 255, 255),
+        ];
+        var assets = gpu.Renderer.Assets;
+        var texture = assets.CreateTexture(TextureData.FromPixels(
+            Across, Down, TextureKind.Linear, [.. texels.SelectMany(t => new[] { (byte)t.R, (byte)t.G, (byte)t.B, (byte)255 })]));
+        var material = assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0f, 0f, 0f, 1f),
+            Roughness = 1f,
+            Custom = new CustomSurface { Shader = assets.CreateSurfaceShader(File.ReadAllBytes(CompileShader()), "frame_texel.frag") },
+        });
+        var (vertices, indices) = TestMeshes.Quad();
+        var quad = assets.CreateDrawItem(vertices, indices, material) with { Transform = Matrix4x4.CreateScale(2f) };
+        var view = gpu.View(DebugView.None);
+        view.Lights = [];
+        view.Off = RenderEffects.All & ~(RenderEffects.Emissive | RenderEffects.Materials);
+        view.Picture = new PictureSettings { Post = new PostSettings { Tonemapper = Tonemapper.None } };
+        // In slot 2, so a shader that read the first slot would show white.
+        TextureHandle?[] slots = [null, null, texture];
+        view.Extras.ShaderInputs = new FrameShaderInputs([], slots);
+
+        var pixels = gpu.Renderer.Capture(view, [quad], out int width, out int height);
+
+        int left = width / 2 / Across * Across;
+        int top = height / 2 / Down * Down;
+        var shown = Enumerable.Range(0, texels.Length).Select(i =>
+        {
+            int at = ((top + i / Across) * width + left + i % Across) * 4;
+            return ((int)pixels[at], (int)pixels[at + 1], (int)pixels[at + 2]);
+        });
+        Assert.Equal(texels, shown);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // Shows the texel under each pixel, as light that comes out of the capture as the bytes the texel holds.
+    private string CompileShader() => TestShaders.Compile(_root, "frame_texel.frag", """
+        #version 460
+        #extension GL_GOOGLE_include_directive : require
+        #include "surface.glsl"
+
+        void main() {
+            Surface surface = materialSurface();
+            ivec2 texel = ivec2(gl_FragCoord.xy) & ivec2(3, 1);
+            vec3 srgb = shaderFrameTexel(2, texel).rgb;
+            surface.emissive = mix(srgb / 12.92, pow((srgb + 0.055) / 1.055, vec3(2.4)), greaterThan(srgb, vec3(0.04045)));
+            writeSurface(surface);
+        }
+        """);
+}

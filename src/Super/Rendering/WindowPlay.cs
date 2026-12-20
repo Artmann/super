@@ -39,7 +39,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         IDisposable? fineSleep = null;
 
         // From source, a saved shader is compiled and swapped in while the game runs. A shipped game has no sources.
-        using var shaders = hidden ? null : ShaderWatch.Start(ShaderWatch.DefaultFolder, Console.WriteLine);
+        using var shaders = hidden ? null : ShaderWatch.Start(ShaderWatch.DefaultFolder, scene.Renderer.Gpu.Backend, Console.WriteLine);
         try
         {
             while (!window.ShouldClose && !display.QuitRequested)

@@ -64,6 +64,22 @@ public sealed class GraphicsDrawing
     } = 1f;
 
     /// <summary>
+    /// Models' own <see cref="VisibilityRange"/>s: a model's own smallest size, which leaves it out sooner than
+    /// <see cref="SmallestPixels"/> does, and its shadow range, which ends its shadow before the model itself. Off,
+    /// every model goes by <see cref="SmallestPixels"/> alone and casts a shadow wherever it's drawn, which only costs
+    /// time. Every preset leaves it on.
+    /// </summary>
+    public bool VisibilityRanges { get; set; } = true;
+
+    /// <summary>
+    /// Far-off places drawn as the one merged model that stands in for their parts, by
+    /// <see cref="VisibilityRange.GivesWay"/> and <see cref="VisibilityRange.StandsIn"/>. Off, the parts are drawn at
+    /// any distance and the stand-ins never, which only costs time: it's there to see what the merging saves. Every
+    /// preset leaves it on.
+    /// </summary>
+    public bool MergedModels { get; set; } = true;
+
+    /// <summary>
     /// Models switching to their simpler versions as they move away, as <see cref="MeshDetail"/> tunes. Off, every model
     /// is drawn at full detail at any distance, which only costs time: it's there to check what the simpler versions
     /// change. Every preset leaves it on.
@@ -114,6 +130,8 @@ public sealed class GraphicsDrawing
         Culling = other.Culling;
         SizeCulling = other.SizeCulling;
         SmallestPixels = other.SmallestPixels;
+        VisibilityRanges = other.VisibilityRanges;
+        MergedModels = other.MergedModels;
         SimplerModels = other.SimplerModels;
         DepthFirst = other.DepthFirst;
         Fades = other.Fades;

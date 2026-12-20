@@ -30,6 +30,16 @@ public class GraphicsTests
         Assert.Equal(ProbeQuality.High, graphics.Lighting.ProbeQuality);
         Assert.Equal(ReflectionResolution.Half, graphics.Lighting.ReflectionResolution);
         Assert.Equal(OcclusionResolution.Half, graphics.Lighting.OcclusionResolution);
+        Assert.Equal(LocalLightResolution.Full, graphics.Lighting.LocalLightResolution);
+    }
+
+    [Fact]
+    public void An_undefined_local_light_resolution_is_refused()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new Graphics { Lighting = { LocalLightResolution = (LocalLightResolution)7 } });
+
+        Assert.StartsWith("Local light resolution can be Full or Half.", error.Message);
+        Assert.Equal("value", error.ParamName);
     }
 
     [Fact]
@@ -313,6 +323,7 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.Fog), RenderEffects.Fog)]
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.AutoExposure), RenderEffects.AutoExposure)]
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.DepthOfField), RenderEffects.DepthOfField)]
+    [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.MotionBlur), RenderEffects.MotionBlur)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Decals), RenderEffects.Decals)]
     [InlineData(nameof(Graphics.Atmosphere), nameof(GraphicsAtmosphere.VolumetricFog), RenderEffects.VolumetricFog)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Puddles), RenderEffects.Puddles)]
@@ -336,6 +347,8 @@ public class GraphicsTests
     [InlineData(nameof(Graphics.Picture), nameof(GraphicsPicture.Retro), RenderEffects.Retro)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.Culling), RenderEffects.Culling)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.SimplerModels), RenderEffects.SimplerModels)]
+    [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.VisibilityRanges), RenderEffects.VisibilityRanges)]
+    [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.MergedModels), RenderEffects.MergedModels)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.DepthFirst), RenderEffects.DepthFirst)]
     [InlineData(nameof(Graphics.Drawing), nameof(GraphicsDrawing.Fades), RenderEffects.Fades)]
     [InlineData(nameof(Graphics.Surfaces), nameof(GraphicsSurfaces.Subsurface), RenderEffects.Subsurface)]
@@ -374,7 +387,7 @@ public class GraphicsTests
             RenderEffects.SunShadows | RenderEffects.LightShadows | RenderEffects.AmbientOcclusion
             | RenderEffects.Reflections | RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.ContactShadows
             | RenderEffects.LightProbes | RenderEffects.MultiscatterSpecular | RenderEffects.WearAndDirt | RenderEffects.Fog
-            | RenderEffects.AutoExposure | RenderEffects.DepthOfField | RenderEffects.Decals | RenderEffects.VolumetricFog
+            | RenderEffects.AutoExposure | RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.Decals | RenderEffects.VolumetricFog
             | RenderEffects.Puddles | RenderEffects.Wind | RenderEffects.HeightMaps | RenderEffects.Vignette
             | RenderEffects.Grain | RenderEffects.Sharpening | RenderEffects.Subsurface | RenderEffects.FogVolumes
             | RenderEffects.ScreenBounce | RenderEffects.OcclusionHistory | RenderEffects.ChromaticAberration | RenderEffects.SpeedBlur

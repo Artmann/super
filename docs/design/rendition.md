@@ -68,6 +68,16 @@ A [split screen](post-processing.md#split-screen)'s second camera is one more pi
 On the engine's side a picture is a texture item (`TextureItem.Picture`), uploaded by `ItemUploads` through `CreatePicture`, and `PictureShots` turns the world's cameras with `DrawsTo` into the frame's `PictureCamera`s.
 Its interface image shares the texture's index and generation, so the overlay finds the same GPU texture.
 FSR only draws to the window, so its pass is `FrameTargets.Fsr`.
+An inner renderer (`InnerRenderers.Create`) is a second `Renderer` on the first one's Vulkan device, for a scene that shares nothing with the first: an inner game's.
+It has its own `SceneStores`, and so its own GPU layer (`VulkanGpu`), frame slots, meshes, bindless table, lights, stages and targets, over the outer renderer's `VulkanContext`, which it doesn't own (`VulkanParts.OwnsContext`) and so doesn't dispose or mark as closing.
+The two share the device, its queue, its allocator and its pipeline cache.
+Its surface is a `TextureSurface`: a texture the outer renderer made as a sampled render target and holds in its bindless table, whose image the inner layer adopts as a held view.
+Each inner frame moves the image from `ShaderReadOnlyOptimal` to an attachment and back, and is submitted with no semaphores, since nothing hands it an image and nothing presents it.
+Both renderers submit on the one queue from one thread, the inner one first, so the outer frame samples the picture the inner frame just drew, with no other synchronization.
+A capture copies the texture as a window's does.
+The inner renderer is disposed before the outer one, and the texture is then freed as any other of the outer renderer's.
+It needs Vulkan: the other backends have no layer-over-a-shared-device to make one from, and `InnerRenderers.Create` throws `NotSupportedException` there.
+On the engine's side the picture is a texture item (`TextureItem.Inner`): `InnerScenes.Upload` makes the inner renderer with it, wraps it in a `SceneRenderer` and hands that to the `InnerGame`, and `InnerScenes.Draw` draws each inner game that isn't hidden before the window's frame.
 `FrameParts` hands these four to each step of a frame. `FrameDrawer` runs a frame: it keeps the
 targets, takes the effects and the bakes, plans the probes, has `FrameUniformWriter` write the uniforms,
 `FrameCameras` move the camera on, `FrameDrawPicker` pick the draws, `FrameRecorder` record the command buffer and
@@ -88,7 +98,7 @@ the timer's marks go on it in order, and the sky's redraws (its tables, cube fac
 
 ```
 ShadowPass    scene geometry   -> depth from the key light (1024, 2048 or 4096 square, up to 4 cascades)
-              scene geometry   -> point and spot light shadows, tiles of one 4096 x 4096 atlas
+              scene geometry   -> point and spot light shadows, tiles of one atlas, up to 4096 x 4096
 cluster.comp  compute          -> the point and spot lights reaching each of 16 x 9 x 24 clusters, and the
                                   reflection probes whose box touches it
 volumetric_inject.comp compute -> with volumetric fog, each froxel's extinction and in-scattered light from the height fog,
@@ -116,6 +126,7 @@ TaaPass       fullscreen       -> this frame blended with history, then copied t
   or FsrPass  fullscreen x 2, FSR -> with Upscaler.Fsr, motion and exposure for FSR, then FSR's own
                                   compute passes rebuild the frame at the window's size; see [Upscaling](post-processing.md#upscaling)
 DepthOfFieldPass fullscreen x 3 -> with an open aperture, circles and near and far layers at half size, blended over the frame
+MotionBlurPass fullscreen x 4  -> the longest streak per 8x8 block, then per tile, gathered along the motion and copied back
 BloomPass     fullscreen x 9   -> glow, by shrinking and regrowing the image
 exposure_*.comp compute x 2     -> with auto exposure, a histogram of the lit frame, then the adapted exposure in a buffer
 TonemapPass   fullscreen       -> display colour (white balance, colour grade, AgX or ACES)
@@ -136,7 +147,14 @@ so they follow the scene size with no code of their own. When the scale changes,
 frame waits for the device to go idle once and rebuilds the targets (`FrameTargets.Rebuild`), the
 same way a window resize does, and history starts again. Probes have their own small
 G-buffers, and `RenderScale` isn't part of `FrameView`, so it never changes the lighting
-hash or photographs a probe again. Each `GBuffer` keeps what its own images hold
+hash or photographs a probe again.
+
+The anti-aliased picture, the history and the traced reflections are full size only when the
+frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind
+them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
+leaves them until the next rebuild. The other cameras' pictures always make them all.
+
+Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
 `OcclusionTargets`), and a new one starts with none of them. A probe's
 history image is never drawn, but the lighting pass still binds it, so each face moves that
@@ -302,6 +320,8 @@ set 0 binding 9, 96 bytes a copy (`PreviousInstance`), and last frame's skin mat
 copied into the bone buffer right after this frame's, so the buffer holds twice
 `Renderer.MaxBones`. Probe captures use no history. Glass and particles write no
 motion.
+A frame whose `ScreenTransition.Cut` is set forgets last frame's camera as well, so a camera cut reads as no motion rather than a jump.
+[Motion blur](post-processing.md#motion-blur) streaks along the same vectors.
 
 Games talk to the renderer with plain structs: `Renderer.Render(in FrameView,
 ReadOnlySpan<DrawItem>)`. Meshes, textures and materials are created up front and
@@ -376,6 +396,46 @@ through bit 29 of `frame.off` (`OFF_FADES`), which is free in the uniform becaus
 `DepthFirst`, the effect that owns bit 29, is only read on the CPU, so the renderer clears it
 and sets bit 29 from `Fades` instead. `transparent.frag` reads it to drop the soft edge.
 Probe captures draw the unselected list, so they never fade.
+
+### Visibility ranges
+
+A draw's own `VisibilityRange` (`DrawItem.Range`, from `Model.Range` or `ModelOptions.Range`) rides on the same shares as a fade.
+`DrawBalls.Measure` works every draw's share out once a frame into `DrawKeeps`, and every view reads it from there, so a draw a range drops is dropped from the camera, the cascades, the light tiles, mirrors and pictures alike before any of them culls it.
+`DrawKeeps` holds two shares a draw: one for views that see it, and one for shadow views (`DetailView.Shadow`), which is the first times `RangeRules.Shadowed`, the range's shadow fade.
+`DrawSelection.Select` picks the array with `Keeps.For(view)`.
+
+`RangeRules` travels in the frame's `FadeRules`, made by `FrameSwitches` from the camera's pixel scales.
+`Sized` measures the draw's ball as size culling does, `2 * radius * (PixelsPerUnit + PixelsAtOneUnit / distance)` from the ball's nearest point, and keeps a share that runs from 0 at the draw's smallest size to 1 a quarter above it (`SizeBand`), so the draw dithers out instead of popping.
+It is measured for the camera only, so a small draw leaves the shadow maps when it leaves the picture.
+An endless ball or an `AlwaysDrawn` draw keeps 1.
+
+`Swapped` is the swap with a merged stand-in.
+A part with `GivesWay` keeps the fade's share `k`, and the stand-in with `StandsIn` over the same distances keeps `-(1 - k)` while it is partway in.
+A share below 0 keeps the other end of the dither's thresholds, as the finer level of a detail swap does, so parts and stand-in keep complementary pixels.
+Both measure from `VisibilityRange.SwapFrom` when it is set, in place of the draw's own middle, so the parts of a wide place and its stand-in get the same `k` on the same frame.
+A stand-in partway in is written at one detail level, without the cross-fade between levels (`LevelChoice` takes `keep > 0`), since its share already uses the dither's other end.
+
+`RenderEffects.VisibilityRanges` (bit 61) sets `RangeRules.Off`, which makes `Sized` and `Shadowed` return 1.
+`RenderEffects.MergedModels` (bit 62) sets `MergedOff`: a part keeps 1 and a stand-in 0.
+With `Fades` off, a size is a cut at the smallest size and a swap a cut at the fade's midpoint, the same for both sides.
+
+`DrawKeeps.Counts` counts the draws with a share of 0 by why (`RangeCounts`: too far, too small, no shadow), and `FrameDrawPicker` adds the camera's size-culled draws to the too-small count for `RendererStats.LeftOut`, which `--profile` prints.
+
+### Merged meshes
+
+`ContentModels.Merged` adds a `MergedItem` to the content's items: the parts' sources (a cooked model's name or a `GeneratedMesh`), each with its world matrix and tint, plus the `MergeOptions`.
+It checks the parts on the main thread, so a built-in shape, a dynamic mesh or an unloaded model fails where it was asked for.
+`ItemReads.Prepare` turns it into a `GeneratedMesh` on the load thread with `MeshMerge.Merge`, and from there it uploads like any mesh made in code, with detail levels and a trace structure of its own.
+
+`MeshMerge` reads each distinct source once into `Piece`s, triangles of one colour in model space.
+A cooked model's piece takes its material's colour, times the average of its colour texture when it has one, and glass and cut-out materials give no piece.
+Each piece is thinned with `MeshThinning.OnGrid`, which snaps vertices to a grid of `Divisions` cells along the piece's longest side and drops the triangles that collapse.
+`MergeBuilder` then moves every piece to its place and gives its vertices one texel of a palette texture, a small square of the distinct tinted colours read with nearest filtering, so parts of many colours share one material and one draw.
+
+Not yet:
+
+- The palette holds colour only, so there is no atlas of the parts' textures.
+- The merge isn't cooked or cached, so it runs on every load.
 
 Model files often link only colour and normal maps. Each model's
 `<file>.cook.json` sidecar connects the remaining textures and sets material
@@ -561,6 +621,12 @@ A light with a `LightFalloff` dims by a drawn curve instead: `falloff.x` in `lig
 `localLightReaching()` holds both, so the lighting pass, glass, particles, the probes and the volumetric fog agree; the baker has its own copy of the physical one and doesn't read the curve.
 `Wrap` is `falloff.w`, and only the lighting pass reads it: `shade()` in `lighting_shade.glsl` takes it for the diffuse angle (`wrappedAngle()`), and a wrap of 0 gives the plain cosine.
 
+A spot's `LightCookie` is kept as 128 x 128 bytes at the front of the frame slot's light buffer, ahead of the lights, in one of 16 slots (`COOKIE_SLOTS` in `light_data.glsl`).
+A buffer rather than textures, so glass, particles, the probes and the fog read it through `localLightReaching()` with no new binding.
+`LocalLights.Prepare` gives each different cookie the next slot, and `LocalLightShadows.WriteCookies` copies one only when that buffer's slot held another.
+`GpuLocalLight.Cookie` holds the picture's right axis, scaled so the picture spans the outer angle, and one more than the slot, so 0 is no cookie.
+The baker doesn't read cookies, and they aren't in a light's bake hash.
+
 The frame's light limit and daylight fade are one vec4 at the end of the frame uniforms, `lightResponse`, all zero when the frame asks for neither (`LightResponse.Pack`).
 At the end, so no other offset moved.
 A limit that counts the surfaces' own light stores its most as a negative number, so the flag takes no room; the shaders read its size with `abs()`.
@@ -586,7 +652,7 @@ The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
 `SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
 The traced scene doesn't read the flag, so traced probes, lightmap bakes and the baked shadow mask still count the material as a blocker.
 
-Shadows share one 4096 x 4096 depth atlas in tiles of 64 to 512 pixels. Each shadowed
+Shadows share one depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of
 two, and the lights biggest on screen choose first. A light keeps last frame's size,
 under its key, until it wants under 0.4 or over 1.2 times it, so a light near the line
@@ -595,6 +661,8 @@ fit at 64 gets no shadow. A point light takes six tiles, one per cube face, and 
 one. The tiles are laid out biggest first along a Z-order curve, which packs powers of
 two with no gaps, and tiles of one size go in the order of their lights' keys, so a light
 keeps its place from frame to frame.
+The atlas starts 1024 texels across and grows to 2048 and 4096 when the tiles need it (`SceneLighting.GrowAtlas`), which waits for the GPU once each.
+Tiles get their sizes as if it were 4096 already, so a smaller atlas never costs sharpness.
 An unstable sort on size alone would shuffle lights of one size between frames, which redraws their kept shadows.
 Each tile's projection is widened by three texels so the soft filter
 doesn't read across its edge, and its depth is reversed with the light's range at 0. The
@@ -709,6 +777,7 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
 - Size culling (`SizeCulling`, bit 58) leaves out a bounded draw whose ball is narrower on screen than `RenderSettings.SmallestPixels`, measured as `2 * radius * (PixelsPerUnit + PixelsAtOneUnit / distance)` from the ball's nearest point, as the levels measure size.
   `FrameSwitches.SmallestPixels` is 0 with the switch or `Culling` off, and every `DetailView` (camera, mirror, overhead, cascades, light tiles and pictures) takes it. A cascade or light tile measures in its own texels, so a caster leaves its shadow map when it would cover less than that there, whatever it covers on screen.
   An endless ball, an unbounded draw or an `AlwaysDrawn` one, is never too small.
+- `VisibilityRanges` (bit 61) and `MergedModels` (bit 62) are read on the CPU only, into `RangeRules.Off` and `MergedOff`. See [Visibility ranges](#visibility-ranges).
 - `DepthFirst` (bit 29) keeps the camera's `DetailView` from `GBufferPass.Record`, so
   `SceneDraws.Record` runs its shading round alone.
 
@@ -763,6 +832,11 @@ A Mac has no Vulkan driver, so the renderer runs on MoltenVK, which turns Vulkan
 lists a driver that isn't fully conformant to an instance that asks, and turns on
 `VK_KHR_portability_subset` and its features on the device.
 
+`MoltenVkSettings` turns MoltenVK's synchronous queue submits off through `VK_EXT_layer_settings` on the instance, where the driver lists it.
+MoltenVK turns a frame's commands into Metal when they're submitted, and by default it does that on the thread that submits, the game's.
+Asynchronous, it does it on a thread of its own, which took 31% off the game thread's CPU time summed over six examples on an M4, with the same pictures and GPU time.
+A player who sets `MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS` keeps their own value.
+
 `VulkanLibrary` picks what to load, once. Elsewhere it's the system's loader, found by name. On a
 Mac it's `libvulkan.1.dylib` from `$VULKAN_SDK/lib`, `/opt/homebrew/lib` or `/usr/local/lib`, since
 only a loader brings the validation layer, and otherwise the `libMoltenVK.dylib` that
@@ -779,7 +853,7 @@ texture table and the lighting group, which with the frame group's five samples 
 update-after-bind (`Descriptors.CreateSetLayout` with `updateAfterBind`, and the layer's layouts of more than 16 images), which counts them against
 the far higher update-after-bind limits, so the device needs
 `descriptorBindingSampledImageUpdateAfterBind`. The table sizes itself from `maxPerSetDescriptors`
-(`ResourceTable.TexturesFor`): 1024 textures where it fits, 955 on MoltenVK.
+(`ResourceTable.TexturesFor`): 4096 textures where it fits, 955 on MoltenVK.
 
 A hidden window asks GLFW for no Retina framebuffer, so a picture has the pixels asked for, and in
 a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`.
@@ -791,9 +865,9 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   0 to 1, and the vignette, grain and sharpening come after it. Tables can't be freed before
   the renderer is, and there is one table, so two views with different grades in a frame would
   bake twice. The tones and split toning use a 2.2 power for display colour, not the sRGB curve.
-- Only cooked models' textures are block-compressed. Textures loaded on their own, graph
-  textures cooked by themselves and generated shapes' textures stay RGBA8.
-- The table holds at most 1024 textures (955 on MoltenVK), 1024 materials and 256 texture arrays.
+- Textures made in code, such as a `GeneratedTexture`, aren't block-compressed.
+- The table holds at most 4096 textures (955 on MoltenVK), 2040 materials and 256 texture arrays.
+- On Direct3D 12 the table holds 1024 textures, since each slot has a sampler of its own and the sampler heap holds 2048.
 - Only the occlusion texture can pick its UV set; the detail mask, in the surface texture's
   blue, is read through the first set. An occlusion texture on a second set the cook makes
   again is left out, where it could be baked across onto the new set. glTF's occlusion
@@ -816,6 +890,10 @@ a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`
   they fade with distance but miss the shafts of light. Glass in the same place as dust
   is sorted against the whole puff run by its middle, so a big pane reaching through a
   cloud can't be partly in front and partly behind.
+- Motion blur streaks each point in a straight line along its motion vector, so a fast
+  swing streaks along the chord of its arc, not the curve. Glass and particles write no
+  motion, so they take the streaks of what's behind them, and no model can opt out. A
+  streak stops at two tiles, 8% of the picture's width end to end.
 - The car's surface map channels are an educated guess, because the model has no
   documentation. The paint's metalness is set to 0.2 by eye. Its normal maps were
   measured: they use the green direction the renderer expects.

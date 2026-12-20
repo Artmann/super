@@ -11,7 +11,8 @@ internal static class Traversal
 {
     /// <summary>
     /// Publishing: the examples are trimmed together when SuperSharedTrim names their list, then the first example of
-    /// each runtime, or every example when they don't share runtimes, is published in full.
+    /// each runtime, or every example when they don't share runtimes, is published in full. The others publish only
+    /// their content, for the page that is made from their lead's.
     /// </summary>
     private const string PublishTargets = """
           <Target Name="Publish" DependsOnTargets="TrimTogether;ChooseLeads;PublishInFull" />
@@ -44,6 +45,11 @@ internal static class Traversal
               <Full Include="@(Example)" Condition="'$(SuperSharedRuntime)' != 'true'" />
             </ItemGroup>
             <MSBuild Projects="@(Full)" Targets="Publish" BuildInParallel="true" ContinueOnError="true" />
+            <!-- The others' pages are made from a lead's, with their own content, which only a publish in full makes. -->
+            <ItemGroup>
+              <Borrower Include="@(Example)" Exclude="@(Full)" />
+            </ItemGroup>
+            <MSBuild Projects="@(Borrower)" Targets="SuperWebContent" BuildInParallel="true" ContinueOnError="true" />
           </Target>
         """;
 

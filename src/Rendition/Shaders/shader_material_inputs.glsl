@@ -61,3 +61,16 @@ vec4 shaderFrameTexture(int slot, vec2 uv) {
     return SHADER_SAMPLE(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot])), uv);
 #endif
 }
+
+// One texel of a frame texture exactly as it was written, with nothing blended in: for bytes that hold packed values.
+// The texel must be inside the texture.
+vec4 shaderFrameTexel(int slot, ivec2 texel) {
+#ifdef SUPER_WEB
+    return vec4(1.0);
+#else
+    if (slot < 0 || slot >= 4) {
+        return vec4(1.0);
+    }
+    return texelFetch(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot])), texel, 0);
+#endif
+}

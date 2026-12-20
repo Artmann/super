@@ -37,6 +37,18 @@ public sealed class ContentUiImages
     }
 
     /// <summary>
+    /// Reads a cooked texture's pixels without naming an image, so the window uploads nothing: for art that is only
+    /// painted into other pictures, such as an atlas. Read afresh on every call, as <see cref="GameImage.ReadPixels"/>
+    /// is, and stops with a <see cref="ContentException"/> where <see cref="Image(string)"/> does.
+    /// </summary>
+    public GeneratedTexture Read(string name)
+    {
+        ContentNames.Require(_items.Files, name, ContentKind.Texture);
+        var cooked = CookedTexture.Read(CookedBytes.Read(_items.Files, name, "image"), name);
+        return new GeneratedTexture(cooked.SourceWidth, cooked.SourceHeight, cooked.DecodePixels());
+    }
+
+    /// <summary>
     /// Hands over an image painted in code, to show in the interface like a cooked one. Each
     /// call makes a new one, so a picture that changes is painted again and the old one let go
     /// with <see cref="Unload(GameImage)"/>. <paramref name="pixels"/> are rows from the top,

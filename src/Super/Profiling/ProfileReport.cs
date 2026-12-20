@@ -6,11 +6,12 @@ namespace Super.Profiling;
 
 /// <summary>
 /// One measured frame, in milliseconds: its parts, the GPU time the renderer read back during it, how many times it
-/// stopped until the GPU had nothing left to do, and how many reflection probe captures it drew.
+/// stopped until the GPU had nothing left to do, how many reflection probe captures it drew, and how long the game's
+/// thread ran on the CPU, which leaves out sleeps inside the GPU driver, or null where the system can't say.
 /// </summary>
 internal readonly record struct ProfiledFrame(
     int Ticks, double Update, double Draw, double Render, double Waiting, long AllocatedBytes, double Gpu = 0.0, int IdleWaits = 0,
-    int ReflectionCaptures = 0)
+    int ReflectionCaptures = 0, double? CpuTime = null)
 {
     public double Total => Update + Draw + Render;
 }
@@ -34,7 +35,8 @@ internal sealed record ProfileRun(
     IReadOnlyList<ModelCost>? Models = null,
     (long Camera, long Shadows) DrawnTriangles = default,
     (int Drawn, int Kept) ShadowTiles = default,
-    GpuMemoryBudget GpuMemoryBudget = default);
+    GpuMemoryBudget GpuMemoryBudget = default,
+    RangeCounts LeftOut = default);
 
 /// <summary>Writes a profile as plain text, short enough to read in one go, by a person or an agent.</summary>
 internal static class ProfileReport
@@ -52,7 +54,7 @@ internal static class ProfileReport
         WriteSummary(text, run);
         WriteSlowest(text, run.Frames);
         WriteGpu(text, run);
-        WriteModels(text, run.Models ?? [], run.DrawnTriangles, run.ShadowTiles);
+        WriteModels(text, run);
         WriteFunctions(text, run.Stacks);
         WriteStacks(text, run.Stacks);
         return text.ToString();
@@ -112,9 +114,18 @@ internal static class ProfileReport
         Formatted(text, $"    Draw      {frames.Average(frame => frame.Draw),7:0.00} ms  (the game's Draw, and the interface)");
         Formatted(text, $"    Render    {frames.Average(frame => frame.Render) - waiting,7:0.00} ms  (recording and sending the frame to the GPU)");
         Formatted(text, $"  Waiting     {waiting,7:0.00} ms  (for the GPU and the display)");
+        double busy = total - waiting;
+        if (frames.All(frame => frame.CpuTime is not null))
+        {
+            // A driver can sleep inside a call that counts as busy, such as MoltenVK waiting for the display while it
+            // submits, so the thread's own CPU time is the truer measure of the work.
+            busy = Math.Min(busy, frames.Average(frame => frame.CpuTime!.Value));
+            Formatted(text, $"  CPU time    {busy,7:0.00} ms  (the game's thread on the CPU, without sleeps inside the GPU driver)");
+        }
+
         Formatted(text, $"  Allocated   {frames.Average(frame => frame.AllocatedBytes),7:N0} bytes per frame");
         Line(text);
-        WriteLimit(text, total - waiting, run.GpuMilliseconds.Values.Sum());
+        WriteLimit(text, busy, run.GpuMilliseconds.Values.Sum());
         Line(text);
     }
 
@@ -198,9 +209,9 @@ internal static class ProfileReport
         Line(text);
     }
 
-    private static void WriteModels(
-        StringBuilder text, IReadOnlyList<ModelCost> models, (long Camera, long Shadows) drawn, (int Drawn, int Kept) tiles)
+    private static void WriteModels(StringBuilder text, ProfileRun run)
     {
+        var (models, drawn, tiles, left) = (run.Models ?? [], run.DrawnTriangles, run.ShadowTiles, run.LeftOut);
         if (models.Count == 0)
         {
             return;
@@ -212,6 +223,11 @@ internal static class ProfileReport
         if (tiles.Drawn + tiles.Kept > 0)
         {
             Formatted(text, $"Light shadow tiles: {tiles.Drawn:N0} drawn, {tiles.Kept:N0} kept from earlier frames");
+        }
+
+        if (left != default)
+        {
+            Formatted(text, $"Left out: {left.TooFar:N0} too far away, {left.TooSmall:N0} too small, and {left.NoShadow:N0} more cast no shadow");
         }
 
         foreach (var model in models.OrderByDescending(model => model.Triangles))

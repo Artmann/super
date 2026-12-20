@@ -7,6 +7,9 @@ R plays it again.
 
 The look is a forest clearing in golden-hour light.
 A low warm sun comes from the side, with a soft warm fill and a blue sky overhead, and a dark wall of firs stands round a bright meadow under a gentle grade.
+Auto exposure follows the film from wide shots to close-ups, a little under the meter to keep the evening mood.
+The second shot [pulls focus](../../docs/cutscenes.md#focus) from Erika to the dummy as she draws.
+The sprint for the boulder [opens the shutter](../../docs/cutscenes.md#motion-blur) to 360 degrees, so the meadow smears past as the camera pans with her, and the fast cuts at the end close it to 90 for a crisp, jittery look.
 
 ```
 dotnet run -c Release --project examples/Archer
@@ -19,8 +22,10 @@ dotnet run -c Release --project examples/Archer -- --record out/clearing.mp4 --s
 | `ArcherGame.cs` | Loading, the sky and light and the grade, and the entities for her, the dummies and the arrows |
 | `Erika.cs` | Where she stands, root motion, leaps and drops |
 | `Targets.cs` | The dummies and the arrows |
-| `Clearing.cs` | The ground, the boulder, the forest and the scattered plants |
-| `Shaders/clearing.frag` | The ground's surface shader, blending grass, forest floor and leaves |
+| `Clearing.cs` | The ground, the boulder, the forest, the scattered plants and the breeze that sways them |
+| `Pond.cs` | The pond: its hollow in the ground, the finer ground round it that keeps the shoreline round, and its water |
+| `Shaders/clearing.frag` | The ground's surface shader, blending grass, forest floor and leaves, with a wet mud bank round the pond |
+| `Shaders/pond.frag`, `pond.surface.vert` | The pond's water: the vertex part lifts it into a slow swell, and the fragment part tilts the light to match, adds wind ripples in gusts and shows the bed in the shallows. The swell and the depth come from `pond_waves.glsl` |
 | `models/build.py` | Builds the firs, the dummy and the arrow in Blender |
 
 ## Getting the assets

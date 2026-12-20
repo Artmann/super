@@ -114,6 +114,24 @@ internal static class LightChecks
         }
     }
 
+    /// <summary>
+    /// Adds a spot light's cookie to the frame's <paramref name="cookies"/>. Throws for a roll that isn't a number, and for
+    /// one cookie more than a frame can have.
+    /// </summary>
+    public static void Cookie(in LocalLight light, HashSet<LightCookie> cookies, string name)
+    {
+        if (!float.IsFinite(light.CookieRoll))
+        {
+            throw new ArgumentOutOfRangeException(name, light.CookieRoll, "A spot light's cookie roll must be a finite number of radians.");
+        }
+
+        if (light.Cookie is { } cookie && cookies.Add(cookie) && cookies.Count > LightCookie.MaxPerFrame)
+        {
+            throw new InvalidOperationException(
+                $"A frame's lights can use at most {LightCookie.MaxPerFrame} different cookies, and light {light.Key} brings one more. Make each cookie once and share it.");
+        }
+    }
+
     private static void Reach(float range, float radius, string name)
     {
         if (!(range > 0f) || !float.IsFinite(range))

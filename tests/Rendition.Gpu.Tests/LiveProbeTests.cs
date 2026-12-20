@@ -39,6 +39,19 @@ public sealed class LiveProbeTests(GpuFixture shared)
         }
     }
 
+    // Walls without holes are drawn with a pipeline that never cuts any, so a wall with holes must still get its own.
+    [Fact]
+    public void A_red_wall_cut_away_whole_does_not_tint_the_probe()
+    {
+        var point = new Vector3(0.7f, 0.3f, 0f);
+        var (cut, _) = Settled(false, ProbeScenes.CutAwayWall, point, Vector3.UnitX);
+        var (white, _) = Settled(false, gpu => ProbeScenes.RedWall(gpu, lightIsSpot: false, wallIsWhite: true), point, Vector3.UnitX);
+
+        Assert.True(cut.Y > 0.001f, $"Without the wall the probe read {cut}.");
+        Assert.True(cut.X < 1.2f * cut.Y, $"Without the wall the probe read {cut}, red, as if the wall were there.");
+        Assert.True(cut.X < 0.9f * white.X, $"Without the wall the probe read {cut}, as much as with a white one, {white}.");
+    }
+
     // The browser has no multiview, so each face is drawn in a pass of its own, and the probes must see the same.
     [Fact]
     public void Drawn_a_face_a_pass_the_red_wall_tints_the_probe_as_much_as_in_one_pass()
@@ -424,6 +437,24 @@ public sealed class LiveProbeTests(GpuFixture shared)
 
         Assert.InRange(gpu.Renderer.FrameParts.SceneLighting.LightProbes.UpdatesLastFrame, 1, ProbeBudget.For(ProbeQuality.High).Raster);
         Assert.False(gpu.Renderer.ProbesSettled);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Rasterized_probes_capture_many_batches_without_losing_the_gpu()
+    {
+        // Issue #341: drawing all six faces of a cube in one multiview pass lost the device on an NVIDIA GeForce RTX 4060
+        // Ti once each probe drew about 50 batches. Archer without ray tracing lost it every run.
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        Assert.True(gpu.Context.Abilities.Multiview, "This test needs a GPU with multiview.");
+        var scene = ProbeScenes.MottledPebbles(gpu, ProbeScenes.RedWall(gpu, lightIsSpot: false), 64);
+
+        for (int frame = 0; frame < 120; frame++)
+        {
+            Render(gpu, scene, Vector3.Zero);
+        }
+
+        Assert.True(gpu.Renderer.FrameParts.SceneLighting.LightProbes.UpdatesLastFrame > 0);
         Assert.Equal(0, gpu.ValidationErrors);
     }
 

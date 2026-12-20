@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Rendition;
 
 namespace Super;
 
@@ -22,6 +23,8 @@ public sealed class Shot
 {
     private readonly Func<ShotTime, Camera> _camera;
     private readonly Easing _easing;
+    private ShotFocus? _focus;
+    private MotionBlurSettings? _motionBlur;
 
     private Shot(float seconds, Easing easing, Func<ShotTime, Camera> camera)
     {
@@ -111,9 +114,63 @@ public sealed class Shot
     public static Shot Custom(float seconds, Func<ShotTime, Camera> camera, Easing easing = Easing.Linear) =>
         new(seconds, easing, camera);
 
+    /// <summary>
+    /// Focuses the lens on <paramref name="subject"/>, asked every tick, at its distance along the camera's view, and
+    /// opens it to <paramref name="aperture"/>, an f-number: 1.4 blurs everything else strongly, 8 gently. A
+    /// <paramref name="focalLength"/> of 0 is the default 35 mm. Without a focus, a shot leaves the game's lens alone.
+    /// </summary>
+    public Shot Focus(Func<Vector3> subject, float aperture, float focalLength = 0f)
+    {
+        _focus = new ShotFocus(subject, aperture, focalLength);
+        return this;
+    }
+
+    /// <summary>
+    /// Pulls the focus to <paramref name="subject"/>, starting <paramref name="at"/> seconds into the shot and taking
+    /// <paramref name="seconds"/>, as a focus puller turns the ring: evenly in dioptres, so it settles slowly on a far
+    /// subject. Set the first subject with <see cref="Focus"/>. Several pulls go one after another.
+    /// </summary>
+    public Shot PullFocus(float at, float seconds, Func<Vector3> subject, Easing easing = Easing.InOut)
+    {
+        if (_focus is null)
+        {
+            throw new InvalidOperationException("The shot has no focus to pull from. Set it with Focus first.");
+        }
+
+        _focus.Pull(at, seconds, subject, easing, Seconds);
+        return this;
+    }
+
+    /// <summary>
+    /// Opens the shutter to <paramref name="shutterAngle"/> degrees for this shot, as a film camera's: 180, the default,
+    /// streaks what moves for half a frame, 360 for a whole frame, for a dreamy or a frantic shot, and 0 keeps every frame
+    /// sharp. With <paramref name="objectsOnly"/>, only things that move blur, not the world as the camera moves. Without
+    /// a shutter, a shot keeps the game's motion blur. A player who turned motion blur off in the settings still sees none.
+    /// </summary>
+    public Shot MotionBlur(float shutterAngle, bool objectsOnly = false)
+    {
+        if (!(shutterAngle >= 0f && shutterAngle <= 360f))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shutterAngle),
+                string.Create(CultureInfo.InvariantCulture, $"A shot's shutter opens from 0 to 360 degrees, but it is {shutterAngle}."));
+        }
+
+        _motionBlur = shutterAngle == 0f
+            ? new MotionBlurSettings { Off = true }
+            : new MotionBlurSettings { ShutterAngle = shutterAngle, ObjectsOnly = objectsOnly };
+        return this;
+    }
+
+    /// <summary>The shot's shutter, or none when it keeps the game's motion blur.</summary>
+    internal MotionBlurSettings? ShutterSettings => _motionBlur;
+
     /// <summary>The camera this far into the shot, in seconds.</summary>
     internal Camera CameraAt(float seconds) =>
         _camera(new ShotTime(Ease.Apply(_easing, seconds / Seconds), seconds));
+
+    /// <summary>The lens this far into the shot through <paramref name="camera"/>, or none when it has no focus.</summary>
+    internal LensSettings? LensAt(float seconds, Camera camera) => _focus?.At(seconds, camera);
 }
 
 /// <summary>
@@ -303,6 +360,16 @@ public sealed class Cutscene
         var (index, into) = ShotAt(seconds);
         return _shots[index].Shot.CameraAt(into);
     }
+
+    /// <summary>The lens of the shot playing at a moment, through its camera, or none when that shot has no focus.</summary>
+    internal LensSettings? LensAt(float seconds, Camera camera)
+    {
+        var (index, into) = ShotAt(seconds);
+        return _shots[index].Shot.LensAt(into, camera);
+    }
+
+    /// <summary>The shutter of the shot playing at a moment, or none when that shot keeps the game's motion blur.</summary>
+    internal MotionBlurSettings? MotionBlurAt(float seconds) => _shots[ShotAt(seconds).Index].Shot.ShutterSettings;
 
     /// <summary>Runs the moments after <paramref name="from"/> up to and including <paramref name="to"/>.</summary>
     internal void Cue(float from, float to)

@@ -393,7 +393,9 @@ internal static unsafe class SceneDraws
         var facts = resources.Materials[draw.Material];
         var flags = facts.Flags;
         var choices = solids is not null && !HasHoles(draw, resources) ? solids : pipelines.Shaded;
-        bool own = choices.Count > 1 && draw.Ghost is null && (!pipelines.OnlyMoving || (facts.Moves && !pipelines.AtRest));
+        // The shadow maps draw a shader with its own pipelines only when it moves its vertices or cuts its own shadow.
+        bool needed = !pipelines.OnlyMoving || facts.CutsShadows || (facts.Moves && !pipelines.AtRest);
+        bool own = choices.Count > 1 && draw.Ghost is null && needed;
         var variants = choices[own ? facts.Shader : 0];
         return (flags & MaterialFlags.TwoSided) != 0 ? variants.TwoSided : variants.Culled;
     }

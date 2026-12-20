@@ -52,7 +52,10 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
         var (width, height) = window.FramebufferSize();
         var run = new ProfileRun(request.Title, request.Seed, firstTick, width, height, measured, gpu, stacks,
             scene.CountModels(host.View, host.Content), scene.Renderer.Stats.DrawnTriangles, scene.Renderer.Stats.ShadowTiles,
-            scene.Renderer.Stats.GpuMemoryBudget);
+            scene.Renderer.Stats.GpuMemoryBudget)
+        {
+            LeftOut = scene.Renderer.Stats.LeftOut,
+        };
         File.WriteAllText(path, ProfileReport.Write(run));
         File.WriteAllText(Path.ChangeExtension(path, ".csv"), ProfileReport.WriteFrames(measured));
     }
@@ -67,6 +70,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             int idleWaits = scene.Renderer.Stats.GpuIdleWaits;
             int captures = scene.Renderer.Reflections.CapturesDrawn;
             long allocated = GC.GetAllocatedBytesForCurrentThread();
+            double? cpuStart = ThreadCpuClock.Milliseconds();
             long start = Stopwatch.GetTimestamp();
             int due = host.Step(clock, step);
             long ticked = Stopwatch.GetTimestamp();
@@ -74,6 +78,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             long drawn = Stopwatch.GetTimestamp();
             frames.Show(host, time + (float)(frame * step));
             long shown = Stopwatch.GetTimestamp();
+            double? cpuTime = ThreadCpuClock.Milliseconds() - cpuStart;
 
             double gpuTotal = 0.0;
             foreach (ref readonly var pass in scene.Renderer.Stats.GpuTimes)
@@ -91,7 +96,8 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
                 GC.GetAllocatedBytesForCurrentThread() - allocated,
                 gpuTotal,
                 scene.Renderer.Stats.GpuIdleWaits - idleWaits,
-                scene.Renderer.Reflections.CapturesDrawn - captures);
+                scene.Renderer.Reflections.CapturesDrawn - captures,
+                cpuTime);
         }
     }
 }

@@ -32,7 +32,7 @@ public sealed class NoDecalsRuleTests : IDisposable
 
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
         var model = ModelFile.Read(new MemoryStream(store.Get(store.Manifest.Assets["quads.gltf"].Hash)), "quads.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
         Assert.Equal(expected, model.Materials[0].Flags & MaterialFlags.NoDecals);
     }
 }

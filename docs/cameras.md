@@ -81,6 +81,8 @@ public void Update(GameTime time)
 Super doesn't search your objects for you, since only your game knows what can be clicked.
 These calls test simple shapes, not a model's triangles.
 With the ECS, give entities a `Collider` and [`Super.Physics`](physics.md) finds the nearest one for you.
+To drag the camera with the mouse, start and end the drag in `Update`, but place the camera in `Draw` from `view.Pointer`, the cursor as the frame starts.
+`input.Mouse.Position` changes only on a tick, so a camera placed from it trails the hand.
 `input.Mouse.OverUi` is true while the cursor is over the [interface](interfaces.md#the-mouse), so your game can leave those clicks alone.
 
 ## Is it in view?
@@ -447,6 +449,7 @@ It costs a draw in every view each frame, so keep it for the few things that nee
 
 Cameras also leave out models too small to see, those that would cover less than a pixel across.
 The [graphics settings](rendering.md) `Drawing.SmallestPixels` and `Drawing.SizeCulling` change that.
+A model can ask to be left out sooner with a [visibility range](rendering.md#visibility-ranges) of its own.
 
 Not yet:
 

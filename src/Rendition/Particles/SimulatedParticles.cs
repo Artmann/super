@@ -41,33 +41,29 @@ internal sealed class SimulatedParticles : IDisposable
     private readonly (ComputePass Step, ComputePass Gather, ComputePass Sort, ComputePass Write) _passes;
     private readonly SlotBuffers _slots;
     private readonly Groups?[] _groups = new Groups?[FrameRing.Count];
-    private readonly (BufferId Keys, BufferId Events) _scratch;
+    private readonly PoolBuffers _buffers;
     private readonly List<PoolDraw> _draws = [];
 
     /// <summary>Pools for at most <paramref name="capacity"/> particles in all.</summary>
     public SimulatedParticles(GpuDevice gpu, int capacity = Particle.MaxSimulated)
     {
         _gpu = gpu;
+        _buffers = new PoolBuffers(gpu, capacity);
         _pools = new ParticlePools(capacity);
         _passes = (
             new ComputePass(gpu, "particle_step.comp"),
             new ComputePass(gpu, "particle_gather.comp"),
             new ComputePass(gpu, "particle_sort.comp"),
             new ComputePass(gpu, "particle_write.comp"));
-        States = gpu.CreateBuffer(new BufferDescription((long)capacity * StateSize, BufferUsage.Storage | BufferUsage.CopySource));
-        _scratch = (
-            gpu.CreateBuffer(new BufferDescription(2L * capacity * KeySize, BufferUsage.Storage)),
-            gpu.CreateBuffer(new BufferDescription((long)capacity * EventSize, BufferUsage.Storage | BufferUsage.CopyDestination)));
-        Instances = gpu.CreateBuffer(new BufferDescription((long)capacity * Marshal.SizeOf<Particle>(), BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource));
         _slots = new SlotBuffers(gpu);
         Models = new PoolModels(gpu, capacity);
     }
 
-    /// <summary>Every slot's state, 64 bytes each, as <c>ParticleState</c> in <c>particle_ops.glsl</c> lays it out.</summary>
-    public BufferId States { get; }
+    /// <summary>Every slot's state, 64 bytes each, as <c>ParticleState</c> in <c>particle_ops.glsl</c> lays it out. Made by the first <see cref="Record"/> with a pool.</summary>
+    public BufferId States => _buffers.States;
 
-    /// <summary>The particles the pools draw, each pool's from its first slot on.</summary>
-    public BufferId Instances { get; }
+    /// <summary>The particles the pools draw, each pool's from its first slot on. Made with <see cref="States"/>.</summary>
+    public BufferId Instances => _buffers.Instances;
 
     /// <summary>The placings the pools drawn as models write, and the parts the last <see cref="Record"/> drew them as.</summary>
     public PoolModels Models { get; }
@@ -112,6 +108,7 @@ internal sealed class SimulatedParticles : IDisposable
             return;
         }
 
+        _buffers.Make();
         var groups = GroupsFor(slot, view.ViewProjection, collide, Models.BufferFor(jobs));
         var (slots, keys) = _jobs.Most;
         var parameters = new PoolParameters { Eye = new Vector4(view.Eye, 0f), Forward = new Vector4(view.Forward, 0f) };
@@ -143,7 +140,7 @@ internal sealed class SimulatedParticles : IDisposable
         {
             if (work.Reset && work.Family.PerEvent > 0)
             {
-                list.ClearBuffer(_scratch.Events, work.Range.First * EventSize, EventSize);
+                list.ClearBuffer(_buffers.Events, work.Range.First * EventSize, EventSize);
             }
         }
 
@@ -171,10 +168,10 @@ internal sealed class SimulatedParticles : IDisposable
 
         _groups[slot]?.Dispose();
         var (states, ops, tables, jobs) = (("states", States), ("particleOps", binds.Ops), ("particleTables", binds.Tables), ("jobs", binds.Jobs));
-        var (args, keys) = (("args", binds.Args), ("keys", _scratch.Keys));
+        var (args, keys) = (("args", binds.Args), ("keys", _buffers.Keys));
         var groups = new Groups(binds, placings, new ImageGroup(_gpu, _slots.Sampler), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default), new ImageGroup(_gpu, default));
         groups.Step.Make(_passes.Step.Pipeline, 0, [("sceneDepthTexture", binds.Depth), ("sceneNormalTexture", binds.Normal)],
-            [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _scratch.Events), ("scene", binds.Scene)]);
+            [states, ops, tables, jobs, ("steps", binds.Steps), ("events", _buffers.Events), ("scene", binds.Scene)]);
         groups.Gather.Make(_passes.Gather.Pipeline, 0, [], [states, ops, tables, jobs, args, keys]);
         groups.Sort.Make(_passes.Sort.Pipeline, 0, [], [ops, tables, jobs, keys]);
         groups.Write.Make(_passes.Write.Pipeline, 0, [], [states, ops, tables, jobs, keys, ("instances", Instances), ("placings", placings)]);
@@ -194,11 +191,50 @@ internal sealed class SimulatedParticles : IDisposable
         _passes.Sort.Dispose();
         _passes.Write.Dispose();
         _slots.Dispose();
-        _gpu.Destroy(States);
-        _gpu.Destroy(_scratch.Keys);
-        _gpu.Destroy(_scratch.Events);
-        _gpu.Destroy(Instances);
+        _buffers.Dispose();
         Models.Dispose();
+    }
+
+    // The pools' particles, with the keys they are sorted by and the events they raise. They hold every particle there may
+    // be, about 50 MB, so a game with no simulated emitter never makes them.
+    private sealed class PoolBuffers(GpuDevice gpu, int capacity) : IDisposable
+    {
+        public BufferId States { get; private set; }
+
+        public BufferId Keys { get; private set; }
+
+        public BufferId Events { get; private set; }
+
+        public BufferId Instances { get; private set; }
+
+        public void Make()
+        {
+            if (States.Value != 0)
+            {
+                return;
+            }
+
+            States = Create(StateSize, BufferUsage.Storage | BufferUsage.CopySource);
+            Keys = Create(2 * KeySize, BufferUsage.Storage);
+            Events = Create(EventSize, BufferUsage.Storage | BufferUsage.CopyDestination);
+            Instances = Create(Marshal.SizeOf<Particle>(), BufferUsage.Vertex | BufferUsage.Storage | BufferUsage.CopySource);
+        }
+
+        public void Dispose()
+        {
+            if (States.Value == 0)
+            {
+                return;
+            }
+
+            gpu.Destroy(States);
+            gpu.Destroy(Keys);
+            gpu.Destroy(Events);
+            gpu.Destroy(Instances);
+        }
+
+        private BufferId Create(int bytesEach, BufferUsage usage) =>
+            gpu.CreateBuffer(new BufferDescription((long)capacity * bytesEach, usage));
     }
 
     // The buffers each frame slot writes the frame's jobs, steps, ops, tables, camera and draw arguments into, and the

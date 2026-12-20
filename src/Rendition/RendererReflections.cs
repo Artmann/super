@@ -122,8 +122,8 @@ public sealed class RendererReflections
 
     /// <summary>
     /// A number that changes when a point or spot light that reaches a reflection probe's box appears, goes, or changes
-    /// its range, cone or shadow, so update the probe when it does. Its colour, where it is and where it points aren't in
-    /// it, so a flickering or swinging light doesn't keep a probe busy: update a probe near a light that moves around
+    /// its range, cone, cookie or shadow, so update the probe when it does. Its colour, where it is, where it points and how
+    /// its cookie is turned aren't in it, so a flickering or swinging light doesn't keep a probe busy: update a probe near a light that moves around
     /// all the time on every frame, or by hand when a light near it dims or moves for good.
     /// </summary>
     public static int LightsHash(ReadOnlySpan<LocalLight> lights, Vector3 boxMin, Vector3 boxMax)
@@ -141,6 +141,7 @@ public sealed class RendererReflections
             hash.Add(light.Range);
             hash.Add(light.InnerAngle);
             hash.Add(light.OuterAngle);
+            hash.Add(light.Cookie);
             hash.Add(light.CastsShadow);
         }
 

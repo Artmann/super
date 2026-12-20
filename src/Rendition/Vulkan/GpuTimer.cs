@@ -18,7 +18,7 @@ internal sealed class GpuTimer : IDisposable
         "Game compute", "Sky", "Grass scatter", "Shadows", "Grass shadows", "Light probes", "Reflection probes", "Planar reflection",
         "Light clusters", "Clouds", "Volumetric fog", "Picture cameras", "G-buffer", "Grass blades", "Decals", "Ambient occlusion", "AO blur",
         "Reflections", "Lighting", "Subsurface", "Glass and particles",
-        "Anti-aliasing", "Depth of field", "Bloom", "Paint", "Tonemap", "Finish", "Overlay",
+        "Anti-aliasing", "Depth of field", "Motion blur", "Bloom", "Paint", "Tonemap", "Finish", "Overlay",
     ];
 
     private readonly string[] _passNames;

@@ -157,6 +157,17 @@ public class ViewTests
     }
 
     [Fact]
+    public void Model_with_a_texture_carries_it_to_its_draw()
+    {
+        var view = new View();
+        view.Begin(0f);
+
+        view.Model(3, ModelRef.Cube, Matrix4x4.Identity, new ModelOptions { Texture = new TextureRef(5) });
+
+        Assert.Equal(new TextureRef(5), view.Drawn[0].Texture);
+    }
+
+    [Fact]
     public void Model_with_an_animator_whose_rig_has_no_model_is_explained()
     {
         var view = new View();

@@ -28,7 +28,7 @@ And these when a scene asks for them:
 - [Baked lighting](#baked-lighting) for the finest light in fixed places.
 - A [physical sky](#the-sky) worked out from the sun, with [clouds](#clouds) and a [night sky](#night).
 - [Fog](#fog), with [volumetric fog](#volumetric-fog) that shows shafts of sunlight and halos round lamps.
-- [Auto exposure](#auto-exposure) that adapts like a camera, and [depth of field](#focus).
+- [Auto exposure](#auto-exposure) that adapts like a camera, [depth of field](#focus) and a [tilt-shift](#tilt-shift).
 - [Decals](#decals) for grime, rust and footprints.
 - [Puddles](#puddles), [water](#water) and [planar reflections](#planar-reflections) in flat floors.
 - [Wind](#wind) that sways plants, and [grass](#grass) that grows over the ground.
@@ -82,8 +82,8 @@ A value out of range is refused with an exception.
 | `Screen.Vsync` | Off by default, so frames come as fast as the machine draws them and fast movement may tear. On, each frame waits for the display. `--vsync` turns it on too |
 | `Screen.MaxFramesPerSecond` | The most frames drawn a second. 0, the default, is no limit. A limit saves power |
 | `Screen.UnfocusedMaxFramesPerSecond` | The frame limit while the player is in another window. -1, the default, keeps to `MaxFramesPerSecond`. 0 draws nothing until the window has focus again, and pauses streaming and bakes. The game still ticks; read [`input.Window.HasFocus`](input.md#pausing-in-the-background) to pause it |
-| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller and stretched, which is faster and softer. The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
-| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, or `Upscaler.Fsr`. See [upscaling](#upscaling). `--upscaler` sets it too |
+| `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller, which is faster, and TAA rebuilds the picture at the window's size from recent frames, so it stays close to full sharpness (see [upscaling](#upscaling)). The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
+| `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, `Upscaler.Fsr` or `Upscaler.Stretch`. See [upscaling](#upscaling). `--upscaler` sets it too |
 | `Screen.AntiAliasing` | Off, edges show their pixels and moving things stay sharp. Changing it waits for the GPU once, so do it from a menu, not every frame |
 | `Screen.UploadBudget` | Milliseconds a frame for sending models and textures to the GPU as they [stream in](states.md#loading-screens), from 0.25 to 33. 2 is the default. More loads faster but makes those frames slower |
 | `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
@@ -94,6 +94,7 @@ A value out of range is refused with an exception.
 | `Shadowing.LightShadows` | Point and spot lights cast no shadows, so they shine through walls |
 | `Shadowing.SoftShadows` | Shadows filtered over a fixed texel or so instead of sharp where things touch and blurred with distance: four shadow reads a pixel instead of up to fifty. Shadows that are sharp anyway, such as from a small sun or with pixel-snapped lighting, look much the same. Sharp shadows with soft edges are the cost: what the soft filter blurs with distance comes out hard |
 | `Lighting.LocalLights` | Point and spot lights give no light, so the sun and sky light the scene alone. Light already in a bake stays |
+| `Lighting.LocalLightResolution` | How many pixels sum the point and spot lights each frame. `Full`, the default, has every pixel work out every light that reaches it. `Half` sums them for one pixel in four and shares the sum with the pixels beside it on the same surface, which is cheaper on flat surfaces where [many lights overlap](#many-lights-at-once). It takes effect only with `Specular` off |
 | `Lighting.AmbientOcclusion` | Corners and creases are as bright as open ground. The [screen bounce](#light-bounced-across-the-screen) goes off with it. A material's [occlusion map](#occlusion-maps) still works |
 | `Lighting.OcclusionResolution` | How many pixels work out [ambient occlusion](#ambient-occlusion) each frame. `Half`, the default, does one pixel in four and fills in the rest, and is hard to tell from `Full`. Pick `Full` with `AntiAliasing` off. `Quarter` does one pixel in sixteen: the cheapest and the softest, for wide, gentle occlusion; thin things lose theirs, and it needs `OcclusionHistory` or `AntiAliasing` on to blend its frames |
 | `Lighting.OcclusionHistory` | Ambient occlusion and the screen bounce are no longer averaged over recent frames. Each frame is blurred on its own instead, so shade turns softer and small detail washes out |
@@ -133,7 +134,8 @@ A value out of range is refused with an exception.
 | `Surfaces.ParticleCollision` | [Simulated particles](views.md#running-into-the-scene) that `Collide` fly on through the scene instead of running into it |
 | `Picture.Bloom` | No glow round bright things |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
-| `Picture.DepthOfField` | Everything is in [focus](#focus) |
+| `Picture.DepthOfField` | Everything is in [focus](#focus), with no [tilt-shift](#tilt-shift) either |
+| `Picture.MotionBlur` | No [motion blur](#motion-blur): every frame is sharp, which some players prefer |
 | `Picture.ColorGrading` | Contrast, saturation, lift, gain, temperature, tint, hue shift, channel mixer, tones and split toning are neutral. Exposure, bloom, tone mapping and the colour table stay |
 | `Picture.ColorLut` | No [colour table](#a-colour-table). It costs nothing either way |
 | `Picture.Vignette` | The corners are as bright as the middle |
@@ -155,12 +157,14 @@ A value out of range is refused with an exception.
 | `Drawing.Culling` | Every model is drawn, seen or not. Only for checking that culling hides nothing it shouldn't |
 | `Drawing.SizeCulling` | Models too small to see are drawn anyway. Size culling leaves out a model that would cover fewer than `Drawing.SmallestPixels` pixels across, and a shadow map leaves out what would cover fewer of its texels |
 | `Drawing.SmallestPixels` | How many pixels across a model must cover to be drawn, from 0 to 16. 1, the default, leaves out only what is smaller than a pixel, which nobody sees go. 2 or 3 saves more in a crowded scene, at the cost of small things popping in. A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out |
+| `Drawing.VisibilityRanges` | Models' own [visibility ranges](#visibility-ranges) are ignored: every model goes by `Drawing.SmallestPixels` alone and casts a shadow wherever it's drawn. Only for seeing what the ranges save |
+| `Drawing.MergedModels` | The parts of a far-off place are drawn at any distance and the [merged model](#merged-models) that stands in for them never. Only for seeing what the merging saves |
 | `Drawing.SimplerModels` | Every model is drawn at full detail at any distance. Only for seeing what the simpler versions change |
 | `Drawing.DepthFirst` | Large surfaces are no longer drawn depth first, so hidden surfaces get shaded for nothing. Only for measuring what it saves |
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |
 | `Drawing.PictureCameras` | The most [cameras that draw into pictures](cameras.md#picture-cameras) in one frame, from 0 to 64. 4 is the default and Low sets 2. Past it, the ones that have waited longest draw first. 0 turns them off, and every picture keeps what it showed last |
 
-A few settings rebuild GPU resources when changed, so the next frame waits for the GPU once: `ShadowResolution`, `RenderScale`, `Upscaler`, `ProbeQuality`, `ReflectionResolution`, `OcclusionResolution` and the volumetric fog grid.
+A few settings rebuild GPU resources when changed, so the next frame waits for the GPU once: `ShadowResolution`, `RenderScale`, `Upscaler`, `ProbeQuality`, `ReflectionResolution`, `OcclusionResolution`, `LocalLightResolution` and the volumetric fog grid.
 Change them from a menu, not every frame.
 
 A switch that is off also leaves its part out of the lighting pass, which then runs faster than it would with the part only skipped.
@@ -212,7 +216,7 @@ The others change:
 
 | Quality | What changes from `High` |
 |---|---|
-| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, paint, decals, volumetric fog, volumetric clouds and height maps |
+| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
 | `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
@@ -319,9 +323,11 @@ The two backends draw the same picture, but some of the renderer's features run 
 | Feature | Vulkan | Direct3D 12 |
 |---|---|---|
 | [Ray tracing](#ray-tracing) | Yes, on a GPU that can trace | No: probes and shadows fall back as on a GPU that can't trace |
-| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges instead, and a render scale below 1 stretches the picture |
+| [FSR upscaling](#upscaling) | Yes | No: TAA smooths edges and upscales instead |
 | [Baking](#making-a-bake) | Yes | No |
 | Multiview | Yes | No |
+| [Saved shaders](hot-reload.md#shaders) reload while the game runs | Yes | No: a rebuild shows the change |
+| Models a compute shader [places](#placed-models) | Yes | No: they aren't drawn |
 | Cube captures, such as the environment and reflection probes | Every face in one pass | One face a pass |
 
 The stats panel's last row names the GPU and the backend drawing, such as `NVIDIA GeForce RTX 4060 Ti, Direct3D 12`, and `GpuInfo.Backend` tells a game which it is.
@@ -334,11 +340,11 @@ Not yet:
 - FSR on Direct3D 12.
 - Baking on Direct3D 12.
 - Intel's Haswell and Broadwell GPUs on Direct3D 12, whose resource binding tier 1 is below what it needs.
-- Live shader reload on Direct3D 12, which keeps each shader's old DXIL.
+- Live shader reload on Direct3D 12, which runs DXIL that only the build makes.
 - A game's shaders made at run time, such as material graphs, on Direct3D 12, which needs each shader's DXIL from the build.
   Under `auto`, such a game stays on Vulkan once it has made one.
 - Switching backend without restarting the game.
-- Multiview on Direct3D 12, so cube captures draw every face in one pass as on Vulkan.
+- Multiview on Direct3D 12, so cube captures draw two faces a pass as on Vulkan.
 - FSR on Windows on ARM, as AMD's library is built for x64 alone.
 - A list of known bad drivers that `auto` sends straight to Direct3D 12.
 - Falling back when Vulkan starts and makes its swapchain but fails while making the first pipelines.
@@ -359,23 +365,34 @@ On a GPU that can't, a game's `Graphics.DebugView = DebugView.Trace` is ignored 
 
 ### Upscaling
 
-A render scale below 1 stretches the scene to the window, which softens it.
-With `Upscaler.Fsr`, AMD FSR 3.1 rebuilds the full picture instead.
-It gathers detail from recent frames as well as this one, so a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
-It takes the place of TAA, so it also smooths edges at a render scale of 1.
+A render scale below 1 draws the scene smaller than the window, which is faster.
+The upscaler rebuilds the full picture from it.
+The camera shifts by a fraction of a pixel every frame, so recent frames together hold more detail than any one of them, and a scene drawn at 0.67 of the window's size comes back close to one drawn at full size.
+The interface is drawn afterwards at the window's own size, so text and icons stay pixel-perfect.
+
+There are three upscalers:
+
+- `Upscaler.Taa`, the default, is the engine's own anti-aliasing. Below a render scale of 1 it blends the frames at the window's size, the way Unreal's TAAU does. It runs everywhere, in the browser too.
+- `Upscaler.Fsr` hands the job to AMD FSR 3.1. It's a little sharper on thin moving things such as grass, and costs a little more.
+- `Upscaler.Stretch` blends the frames at the scene's own size and then stretches the picture to the window. It's a little cheaper and softer, and is what a render scale below 1 did before TAA upscaled.
 
 ```csharp
-Graphics = new Graphics { Screen = { Upscaler = Upscaler.Fsr, RenderScale = 0.67f } },
+Graphics = new Graphics { Screen = { RenderScale = 0.67f } },
 ```
 
-`--upscaler fsr` or `--upscaler taa` picks it from the command line.
+`--render-scale 0.67` with `--upscaler taa`, `--upscaler fsr` or `--upscaler stretch` picks them from the command line.
+At a render scale of 1 or more, TAA and stretch are the same.
+With `AntiAliasing` off, no upscaler runs and the scene is stretched.
+
+![The Courtyard's brick wall at full size, and at render scale 0.67 with TAA and with stretch](media/upscaling.webp)
+
 FSR is used only while `AntiAliasing` is on and the render scale is 1 or less.
 It needs `amd_fidelityfx_vk.dll` next to the game, which the build copies there.
 Without it the renderer says so once and uses TAA.
 That library is built for x64 Windows alone, so a Mac and a game published for Windows on ARM (`-r win-arm64`) use TAA.
 
-At a render scale of 1, FSR costs more than TAA and looks about the same, so TAA stays the default.
-Below 1, FSR is the better choice:
+At a render scale of 1, FSR costs more than TAA and looks about the same.
+At 0.67 the two come out close on a still picture, so TAA stays the default and FSR is there for games that want it:
 
 ![Grass and a window in the Courtyard with TAA, FSR at render scale 1 and FSR at 0.67](media/fsr.webp)
 
@@ -484,6 +501,45 @@ It dims with the square of the distance and fades smoothly to nothing at its ran
 A light can dim by a [drawn falloff](#drawn-falloff) instead.
 A spot light is full inside its inner angle and fades out by its outer one.
 Both angles are in radians from the light's direction, and the outer one must be under a right angle.
+
+#### Many lights at once
+
+Every pixel works out every light whose range reaches it, so a room with eighty torches that each reach across it costs eighty lights a pixel.
+Keep ranges short where you can.
+Where the lights must overlap, and the game draws without highlights, set `Lighting.LocalLightResolution` to `Half`:
+
+```csharp
+game.Graphics.Lighting.Specular = false;
+game.Graphics.Lighting.LocalLightResolution = LocalLightResolution.Half;
+```
+
+One pixel in four then sums the lights, and the pixels beside it that face the same way and are lit at the same place, or lie on the same surface right next to it, take its sum.
+A pixel with no such neighbour works its own lights out, so the edges of things stay sharp.
+On a flat surface lit where it is, a pixel between two sums takes a blend of them, so a hard shadow's edge or a tight spot's is a pixel softer than at `Full`, and a soft shadow's grain holds still from frame to frame.
+That makes it a saving for flat surfaces: a curved surface, or one with a normal map, has pixels that each face their own way, so they share nothing and cost what they did at `Full`.
+A surface lit texel by texel with [`lightSurfaceAt`](#what-a-shader-can-read) looks the same as at `Full` while a texel is two pixels or more across.
+It has no effect with `Specular` on, since a highlight is each pixel's own.
+It also drops the sheen a matte surface keeps with `Specular` off where the view and a light both skim it, from every pixel, so a floor seen at a low angle with a light beyond it comes out a little darker than at `Full`.
+Seen from above, or lit from the viewer's side, the two look the same.
+Foliage, toon and subsurface materials, lightmapped surfaces and water are lit pixel by pixel either way, as are glass and particles.
+
+#### Light cookies
+
+A spot light can shine through a grayscale picture, such as the gaps in a roof or the bars of a window.
+White lets the light through and black stops it:
+
+```csharp
+var cookie = new LightCookie(width, height, values); // One byte a pixel. Make it once and share it.
+view.Lights.Spot(key, spot with { Cookie = cookie, CookieRoll = 1.2f });
+```
+
+The picture spans the outer angle, so it is dark outside the picture, and `CookieRoll` turns it around the direction.
+The cone's own fade still applies, so set the inner angle near the outer one to let the picture give the shape.
+Each byte is the share of the light it lets through, so 128 is about half.
+The greys of a picture painted to be looked at are gamma-encoded and come out brighter than they look, so convert them to linear first.
+It is kept at 128 pixels square, and one frame's lights can use 16 different cookies, counting the lights out of view; one more throws.
+Changing or turning a cookie updates the light probes round the light, and changing it updates the reflection probes it reaches.
+Bakes leave cookies out.
 
 `Radius` is the size of the light's glowing part, 0.1 m by default, and must be less than the range.
 No surface gets brighter than it would be that far from the light.
@@ -993,7 +1049,7 @@ A probe is photographed again when it moves or its box changes, and otherwise as
 
 | `Update` | Photographed again |
 | --- | --- |
-| `ProbeUpdate.OnChange`, the default | When the light on it changes: the sun, the sky, the bake, the lighting switches, or a point or spot light reaching its box appearing, going out, or changing its range, cone or shadow |
+| `ProbeUpdate.OnChange`, the default | When the light on it changes: the sun, the sky, the bake, the lighting switches, or a point or spot light reaching its box appearing, going out, or changing its range, cone, cookie or shadow |
 | `ProbeUpdate.OnRequest` | Only when `Version` changes, so the game says when |
 | `ProbeUpdate.Always` | Over and over, taking turns with the others |
 
@@ -1100,7 +1156,7 @@ A value left at zero leaves that part unchanged.
 | `Temperature` | White balance, from -1 to 1. Above 0 warms the picture, below 0 cools it. 0.1 is a gentle afternoon warmth |
 | `Tint` | White balance the other way, from -1 to 1. Above 0 leans magenta, below 0 green |
 | `Grade` | The finer colour grade, a `ColorGrade` (next table) |
-| `Lens` | The camera lens for depth of field: `FocusDistance`, `Aperture` and `FocalLength`. See [focus](#focus) |
+| `Lens` | The camera lens and shutter: `FocusDistance`, `Aperture`, `FocalLength`, `TiltShift` and `MotionBlur`. See [focus](#focus), [tilt-shift](#tilt-shift) and [motion blur](#motion-blur) |
 | `AutoExposure`, `AdaptationSpeed`, `Metering` | Let the camera set its own brightness. See [auto exposure](#auto-exposure) |
 | `Screen` | Screen effects that belong to the level, such as a paper texture. See [screen effects](#screen-effects) |
 
@@ -1467,7 +1523,7 @@ world.Spawn(new Finish(new PostSettings
 
 A smaller f-number, a longer lens or a nearer focus blurs more.
 f/8 blurs gently; a portrait look wants f/1.4 to f/2.8 and a longer lens.
-Cutscenes can change the focus each shot to pull attention.
+A cutscene's shots can [focus on someone and pull the focus](cutscenes.md#focus) to someone else.
 `Lens.FocalLength` only sizes the blur: the field of view still comes from the camera, so set them to match if it matters.
 
 A sharp thing never smears into a blurred background, and a blurred thing in front spreads past its own edge, as a branch close to the lens does.
@@ -1476,6 +1532,81 @@ A view refuses a negative `FocusDistance`, `Aperture` or `FocalLength`, and a fo
 [`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off.
 
 ![The Courtyard's window, barrel, puddle and near grass with everything sharp on the left, and through an 85 mm lens at f/2.8 focused on the window 11 m away on the right, where the window and the wall stay sharp and the grass and mud in front blur strongly](media/depth-of-field.webp)
+
+### Tilt-shift
+
+A tilt-shift lens keeps a band across the picture sharp and blurs above and below it.
+Seen from above, a town then looks like a model on a table.
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        TiltShift = new TiltShiftSettings
+        {
+            Blur = 0.012f,     // the blur at the top and bottom, as a share of the picture's height; 0 is off
+            Center = -0.05f,   // where the band is, from -0.5 at the bottom to 0.5 at the top
+            Width = 0.18f,     // the band's height as a share of the picture's; 0 means 0.2
+        },
+    },
+}));
+```
+
+The blur goes by height on the screen, not by depth, so it needs no focus distance.
+It grows evenly from the band's edges, and what is below the band blurs as if it were in front of the focus, so it spreads over what's above it.
+While it's on, it replaces the lens's focus and aperture.
+A view refuses a negative blur, a centre outside -0.5 to 0.5 and a width outside 0 to under 1, with a message that names the value.
+[`Graphics.Picture.DepthOfField`](#graphics-settings) turns it off too.
+In the [Hamlet example](../examples/Hamlet) `T` turns it on.
+
+![Hamlet at noon, sharp all over on the left, and with a tilt-shift on the right, where the middle of the village stays sharp and the near houses and the far hills blur, so it looks like a model](media/tilt-shift-hamlet.webp)
+
+Not yet:
+
+- Manual near and far ranges, as Unity's and Unreal's manual modes have: the blur always comes from the lens.
+- A blur wider than 16 pixels: at 4K a strong blur stops growing at the top and bottom of the picture.
+- A tilted band: the band is always level across the picture.
+
+### Motion blur
+
+What moves fast on screen streaks along its motion, as a film camera's open shutter blurs it.
+It's on by default, with the shutter open for half of each frame, as film is shot.
+Turning the camera streaks the whole picture, and a thing running past streaks over the still background beside it, while a still thing in front stays sharp.
+
+![A thrown tennis ball in the Banners example, sharp without motion blur and streaked along its flight with it, while the post and hammock behind stay sharp](media/motion-blur-ball.webp)
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings
+    {
+        MotionBlur = new MotionBlurSettings
+        {
+            ShutterAngle = 90f,   // degrees, from 0 to 360; 0, the default, means 180
+            ObjectsOnly = true,   // only what moves by itself streaks, not the camera's turn
+        },
+    },
+}));
+```
+
+A wider shutter streaks further: 360 smears a thing over all the distance it moves in a frame, 90 over a quarter for a crisper, more nervous look.
+`ObjectsOnly` keeps the picture sharp while the camera turns, which some players find less tiring.
+`MotionBlur.Off` turns it off for one view, such as a menu.
+A cutscene's shots can [open their own shutter](cutscenes.md#motion-blur).
+
+A streak is at most 4% of the picture's width each way, so a very fast thing doesn't smear across the whole screen.
+The frame after a camera cut has no streaks, since the camera didn't move from the last shot, and a blend between two cameras keeps them.
+Glass and particles take the streaks of what's behind them.
+A view refuses a shutter angle outside 0 to 360.
+[`Graphics.Picture.MotionBlur`](#graphics-settings) turns it off, and the Fastest and Low presets leave it off.
+In the [Fox example](../examples/Fox), the `run` [script](command-line.md) runs the fox in circles; record it with `--record`, since a still `--screenshot` has no previous frame to streak from.
+
+Not yet:
+
+- Turning it off for one model, as Unreal's per-object setting does: every model with [motion vectors](#motion-vectors) streaks.
+- Streaks on glass and particles of their own.
+- A shutter that changes with the exposure: the angle stays as set, however bright the scene.
 
 ## The sky
 
@@ -1659,6 +1790,10 @@ Like the physical sky, the picture gives no light for its sun, so aim a `Sun` at
 With an `Image` set, `Turbidity`, the moon and the stars aren't used.
 A 2k picture is plenty.
 Changing to another picture waits for the GPU, so load and set skies up front; changing `Rotation` or `Exposure` is cheap.
+
+The cook compresses the picture to BC6H, which takes an eighth of the memory and disk that half floats do: about half a megabyte a sky instead of four.
+Smooth skies come out the same to the eye.
+If a picture with sharp, bright detail shows blocks, keep it as half floats with `"compressTextures": false` in its sidecar, `skies/meadow.hdr.cook.json`, or in a rule's `"sky"` settings.
 
 The lineup in the [Courtyard example](../examples/Courtyard#the-lineup) stands under Poly Haven's Meadow 2:
 
@@ -1886,6 +2021,7 @@ world.Get<Wind>(wind) = new Wind(surgeDirection * MathF.Sign(surge), 0.45f * Mat
 
 [`Graphics.Surfaces.Wind`](#graphics-settings) turns it off.
 The Courtyard blows a breeze of 0.35 across its grass, with a share of 0.08 for the ivy and 0.4 for the tree's crown.
+The [Archer](../examples/Archer)'s clearing has a breeze of 0.25, taken whole by its grass and flowers, by half by its ferns and nettles and by 0.06 by its firs.
 
 ## Grass
 
@@ -2064,11 +2200,107 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 
 [`Graphics.Drawing.Fades`](#graphics-settings) turns all of these off, and an opacity then becomes a hard cut at 0.5.
 
+## Visibility ranges
+
+A crowded scene pays for every pebble, however little of the screen it covers.
+A visibility range says how far away one model is still worth drawing, so small things stop costing anything once nobody would miss them:
+
+```csharp
+var range = new VisibilityRange { SmallestPixels = 6f, Shadows = new DistanceFade(22f, 30f) };
+world.Add(entity, new Model(pebble, Range: range));
+view.Model(key, pebble, transform, new ModelOptions { Range = range });  // the same drawn by hand
+```
+
+| Part | What it does |
+| --- | --- |
+| `SmallestPixels` | The fewest pixels across the model must cover to be drawn, in place of the frame's [`Drawing.SmallestPixels`](#graphics-settings). It dithers away over the last quarter above that size, so it doesn't pop, and its shadow goes with it |
+| `Shadows` | Fades the model's shadow out between two distances from the camera, while the model itself stays. A small prop's shadow is lost in the grass long before the prop is |
+| `GivesWay`, `StandsIn`, `SwapFrom` | Swap the parts of a far-off place for one [merged model](#merged-models) |
+
+Every part may be left out, and a model without a range is drawn as before.
+A size in pixels follows the picture, so the same prop is drawn from further away in a larger window or through a longer lens, and you don't work out a distance for each size of prop.
+Use a [`Fade`](#fading-with-distance) when you want a fixed distance instead; a model can have both.
+A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out for its size.
+A range that can't be used, such as a negative size, is refused with a message saying why.
+
+A model that's left out costs nothing in any view: not in the camera's, the shadow maps' or a mirror's.
+[`--profile`](profiling.md) counts them in its `Left out` line.
+
+[`Graphics.Drawing.VisibilityRanges`](#graphics-settings) turns `SmallestPixels` and `Shadows` off, to see what they save.
+
+The `Vista` example scatters 50,000 small props over a field, each with the range above.
+At 1280×720 on an RTX 4060 Ti, with the ranges and its merged towns on, the camera draws 89,000 triangles in place of 470,000 and the shadow maps 437,000 in place of 2,381,000.
+The GPU's frame goes from 11.2 ms to 7.1 ms, and the whole frame from 71 ms to 54 ms.
+
+Not yet:
+
+- Only models have ranges. Sprites, particles and lights don't.
+- A range belongs to a draw, so a cooked model can't carry one of its own in its sidecar.
+- `Shadows` is measured from the camera whichever light casts the shadow.
+- A model left out is still walked by the game's draw step, so 50,000 entities cost CPU time before any of them is dropped.
+
+## Merged models
+
+A far-off town is hundreds of models, each a draw, each too far away to tell apart.
+`content.Models.Merged` joins models into one mesh with one material, to draw in place of them from far away:
+
+```csharp
+var parts = new List<MergedPart>();
+foreach (var house in houses)
+{
+    parts.Add(new MergedPart(houseModel, house.Transform, house.Tint));
+}
+
+ModelRef merged = content.Models.Merged(parts, new MergeOptions { Divisions = 6 });
+```
+
+Each part is a cooked model or a mesh made with `content.Mesh`, with where it stands and an optional tint.
+The merged mesh keeps each part's colour, and a textured cooked model gives its texture's average colour.
+`MergeOptions.Divisions` is how many grid cells span each part's longest side when its triangles are thinned: 12 by default, fewer for a rougher and cheaper shape, and 0 to keep every triangle.
+`MergeOptions.Roughness` is the roughness of the whole merged surface, 0.8 by default.
+The mesh is built while content loads, off the main thread, like any other model.
+
+Then give the parts and the merged model the same swap, so one fades into the other:
+
+```csharp
+var swap = new DistanceFade(230f, 290f);
+foreach (var part in parts)
+{
+    world.Spawn(part.Transform, new Model(part.Model, part.Tint, Range: new VisibilityRange { GivesWay = swap, SwapFrom = middle }));
+}
+
+world.Spawn(Transform.Identity, new Model(merged, Range: new VisibilityRange { StandsIn = swap, SwapFrom = middle }));
+```
+
+A part with `GivesWay` fades out between the two distances, and the model with `StandsIn` fades in over the same ones.
+The two keep opposite pixels of the same dither, so every pixel is drawn by one or the other and the place never thins out or doubles up on the way.
+`SwapFrom` is where the swap is measured from: the middle of the place, given to every part and the stand-in alike, so a whole town swaps together however wide it is.
+Without it each draw measures from its own middle, which suits a place small enough not to matter.
+Past the swap the parts aren't drawn at all, and before it the stand-in isn't.
+
+[`Graphics.Drawing.MergedModels`](#graphics-settings) turns the swap off: the parts are drawn at any distance and the stand-ins never.
+
+The `Vista` example rings its field with ten towns of 392 models each, and each is one merged mesh until the camera flies into it.
+
+![The Vista example: a field of 50,000 small props thinning out with distance, with three merged towns on the horizon](media/vista.webp)
+
+Not yet:
+
+- No texture atlas. The merged mesh keeps colour only, so the parts' textures, roughness, metal and glow are lost.
+- Glass and cut-out surfaces are left out of the mesh.
+- A mesh made in code gives its surface's colour, not its `ColorTexture`. Use the part's `Tint` for that.
+- A skinned model merges in its bind pose.
+- The built-in shapes and dynamic meshes can't be merged.
+- A merged model can't be drawn [static](views.md#static-draws), so it takes no baked lighting.
+- Nothing picks the places to merge for you. The game chooses the parts and the swap distance.
+- Merging happens when the game loads, not in the cook, so it's paid on every start.
+
 ## Motion vectors
 
 Anti-aliasing blends each pixel with where its surface was last frame.
 To do that, every model draw records how far it moved on screen: its own movement, its animation, the sway of grass, as well as the camera's.
 So a swinging lantern or a running character keeps its edge instead of leaving a faint trail.
+[Motion blur](#motion-blur) streaks things along the same motion.
 There's nothing to turn on.
 
 Super finds where a model stood last frame by its [key](views.md#keys).
@@ -2241,7 +2473,7 @@ Besides `match`, a material rule can set:
 | `noDecals` | Keeps [decals](#decals) off it |
 | `toon`, `outline` | [Toon shading and outlines](#toon-shading-and-outlines) |
 | `graph`, `graphSize`, `detailGraph`, `detailGraphSize`, `metreUvs` | A [material graph](#a-material-graph-on-a-model) |
-| `bakeMasks`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
+| `bakeMasks`, `maskSize`, `wear`, `dirt` | [Wear and dirt](#wear-and-dirt) |
 | `shader`, `shaderParameters`, `shaderTextures` | A [surface shader](#a-surface-shader-on-a-model) |
 
 `src/Super.Cook.Models/ImportSettings.cs` has the full list.
@@ -2411,7 +2643,10 @@ Some things to know:
 
 - The masks go in the material's second UV set, the one lighting uses.
   The cook makes one when the file has none that fits, so a model needs nothing extra.
-- Each material gets masks 1024 pixels across, so a material spread over many meshes gets fewer pixels for each.
+- Each material gets masks 512 pixels across, so a material spread over many meshes gets fewer pixels for each.
+  Set `"maskSize"` in the rule to change that: a power of two from 16 to 4096.
+  Each step up takes four times the space on disk and on the GPU, about 0.35 MB at 512 and 1.4 MB at 1024.
+  Raise it for a material that covers a whole scene, and lower it for small props.
 - The rest of the model within half a metre shades the dirt, so a deck darkens where crates stand on it.
 - A transparent material can't wear, so the cook warns and ignores `bakeMasks` on one.
 - A wrong rule stops the cook with a message such as `material graph_wood: dirt amount must be from 0 to 1, not 1.5.`
@@ -2502,6 +2737,11 @@ Limits:
 
 For a blended surface of your own, such as water, create `Shaders/water.transparent.frag`, include `transparent_surface.glsl`, and call `writeTransparent(linearColor, opacity, unlit)`.
 Name the shader `water.transparent` in the material.
+It can read `inUv`, the second UV set `inUv2`, `inPosition`, `inNormal` and `frame`.
+`transparent_surface.glsl` declares `inNormal`, `inUv`, `inPosition`, `inUv2` and `inFade` on every backend, so a shader that declares any of them itself fails to compile.
+A shader that declared `inUv2` itself before must drop that line.
+The Direct3D 12 build of the shader, which a Windows build makes by default, also declares `inTangent`, `inClipNow`, `inClipBefore`, `inLightmapUv`, `inLightmap` and `inChunkPosition`, so a shader that declares one of those fails to compile there.
+Don't read those six: they're only there on Direct3D 12.
 These helpers are there:
 
 | Helper | What it gives |
@@ -2661,7 +2901,7 @@ var strip = new Surface { Color = new Vector3(1f), Emissive = new Vector3(14f, 1
 The texture multiplies `Emissive`, and shows as it is when `Emissive` is left at zero.
 A [camera's picture](cameras.md#picture-cameras) goes here to make a screen that shows what the camera sees.
 
-Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 1024 materials.
+Meshes with the same surface share one material, so you can load as many chunks as you like from one `Surface` without running out of the renderer's 2040 materials.
 Surfaces match by value, so a surface built again with the same values shares too.
 Changing a surface's array in place gives meshes loaded after that a new material, and leaves the ones already loaded as they were.
 A mesh with its own `GeneratedTexture` always gets its own material.
@@ -2964,7 +3204,8 @@ var surface = new Surface
 };
 ```
 
-A shader saved while the game runs shows in the next frame; see [Shaders](hot-reload.md#shaders).
+A shader saved while the game runs shows in the next frame on Vulkan; see [Shaders](hot-reload.md#shaders).
+On Direct3D 12 it doesn't, since the game runs DXIL that only the build makes: the game logs one line saying so, and a rebuild or `--gpu vulkan` shows the change.
 
 ### What a shader can read
 
@@ -3075,6 +3316,8 @@ vec3 vertexOffset(SurfaceVertex vertex) {
 
 The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
 Shadows move with the surface, and motion vectors follow it.
+The [Archer](../examples/Archer)'s pond is a flat square cut into small ones, which `pond.surface.vert` lifts into a slow swell.
+`pond.frag` works the same swell out again for the normal, adds fine wind ripples that are too small for the mesh, and colours the water by how deep it is.
 
 The engine can't tell when a vertex part stops moving, so a point or spot light draws the shadows of such surfaces again every frame, where it keeps the shadows of surfaces that stand still.
 For a vertex part that moves only now and then, such as jelly that wobbles when it is poked, say when it rests:
@@ -3118,6 +3361,7 @@ A lightmapped surface still finds its baked light by the mesh's own second UV.
 What it can't do yet:
 
 - A transparent surface moves, with a `name.transparent.surface.vert` beside its `name.transparent.frag`, but its shadow stays where the mesh is.
+- A shader with a vertex part can't have a [shadow part](#in-the-shadow-maps), so its own `discard` leaves no hole in its shadow.
 - Normals stay as the mesh has them, so lighting doesn't follow a bend.
 - Culling still uses the mesh's bounds, so a vertex moved far outside them can vanish with its mesh at the edge of the view, along with its shadow.
 - Ray tracing, baked light, light and reflection probes and planar reflections see the mesh unmoved.
@@ -3182,6 +3426,49 @@ What it can't do yet:
 - A shader with a [vertex part](#moving-vertices) can't have one.
 - Transparent shaders can't have one.
 - The browser draws the shader's surfaces with the plain shader.
+
+### In the shadow maps
+
+The shadow maps draw a surface as its mesh, with the holes its material's own colour texture cuts.
+A shader that discards pixels by its own rule, such as a pattern it works out or a parameter that dissolves it, casts the whole mesh's shadow.
+To give the shadow the same holes, list the shader as a `SurfaceShadow` in the game's project:
+
+```xml
+<ItemGroup>
+  <SurfaceShadow Include="Shaders\dissolve.frag" />
+</ItemGroup>
+```
+
+The build compiles it once more with `SURFACE_SHADOW` defined, and every sun, point and spot light draws the shader's casters with that build.
+There only `discard` counts: `writeSurface` writes nothing, and the shadow falls wherever the shader reaches the end of `main`.
+The shader gets the same inputs as in the camera's picture, [channels](#channels) included, so the code needs no change.
+Leave out with `#ifndef SURFACE_SHADOW` what the holes don't depend on, to keep the shadow maps cheap, and anything that reads the camera, such as `frame.viewProjection`: a light looks from somewhere else.
+
+```glsl
+void main() {
+    if (shaderTexture(0, inUv).r < shaderParameter(0).x) {
+        discard;   // dissolved here, in the picture and in the shadow
+    }
+
+    Surface surface = materialSurface();
+#ifndef SURFACE_SHADOW
+    surface.emissive += glowAlongTheEdge();
+#endif
+    writeSurface(surface);
+}
+```
+
+`materialSurface` discards the material's own cut-out pixels there as it does in the picture; a shader that fills in its `Surface` by hand cuts them itself, as a pixel it doesn't discard casts a shadow.
+The engine can't tell when the holes change, so a point or spot light draws these shadows again every frame, as it does for a [vertex part](#moving-vertices).
+While they stay as they are, `view.Effects.ShaderInputs.Still(shader)` keeps them, the same way.
+
+What it can't do yet:
+
+- A shader with a [vertex part](#moving-vertices) can't have one, and loading it throws.
+- Transparent shaders can't have one, and loading it throws.
+- A [material graph](materials.md) can't have one.
+- Light and reflection probes still see the whole mesh's shadow when they [ray trace](#ray-tracing) it, and so does baked light.
+- The browser draws the whole mesh's shadow.
 
 ### Values shared by the frame
 
@@ -3257,6 +3544,9 @@ A shader that only uses buffers includes `game_compute_parameters.glsl`, and is 
 One that also writes an image includes `game_compute.glsl` as before, and its buffers start at binding 1.
 Each dispatch binds every buffer its shader declares; the frame must bind them all, or the frame throws.
 Atomic operations work on `uint` and `int` buffer members.
+One dispatch can't bind a buffer under two names when one is `readonly` and the other is written: on Direct3D 12 that throws an `ArgumentException`.
+Declare both without `readonly`, or use two buffers.
+Vulkan allows the pair, so a shader that does it works there only.
 
 To read results on the CPU, create the buffer with `readable: true` and call `view.Effects.ShaderInputs.ReadBack(buffer)` in `Draw`.
 The buffer is copied after the frame's dispatches.
@@ -3264,7 +3554,7 @@ A few frames later, `buffer.TryRead(bytes)` or `TryRead<T>(items)` fills the spa
 While a copy is still on its way, frames don't copy that buffer again, so asking every frame gives the newest results the GPU can keep up with.
 `Dispose` lets go of the GPU memory.
 
-Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares.
+Saving a compute shader while the game runs with live shaders makes its kernel again, with the buffers it now declares, on Vulkan.
 
 #### Textures by name
 
@@ -3279,6 +3569,9 @@ layout(set = 0, binding = 2) uniform sampler2D walls;          // read
 
 `new ShaderFrameTexture(width, height, computeWritable: true, format: TextureFormat.Rgba16f)` holds values past 1.
 A float texture starts as zeros, only compute writes it, and `Write` throws.
+`shaderFrameTexel(slot, texel)` reads one texel exactly as it was written, where `shaderFrameTexture` blends neighbours.
+Use it for texels that hold packed values, such as light packed into RGBA8 for half the memory of RGBA16F.
+In the browser both read white.
 `edges: TextureEdges.Repeat` makes a texture repeat where a surface shader samples it.
 `Dispose` lets go of a texture's GPU memory.
 

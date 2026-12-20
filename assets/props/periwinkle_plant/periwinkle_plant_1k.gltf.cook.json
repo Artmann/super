@@ -1,6 +1,6 @@
 {
   "materials": [
-    { "match": "periwinkle_plant", "alpha": "periwinkle_plant_opacity_1k.png", "alphaCutoff": 0.5, "foliage": true }
+    { "match": "periwinkle_plant", "alpha": "periwinkle_plant_opacity_1k.png", "alphaCutoff": 0.5, "foliage": true, "wind": { "sway": 0.5 } }
   ],
   "parts": {
     "a": { "node": "periwinkle_plant_01" },

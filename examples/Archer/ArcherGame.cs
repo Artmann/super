@@ -102,7 +102,11 @@ public sealed class ArcherGame(World world, Content content, Director director, 
             new Shadows(14f, 3),
             new Finish(new PostSettings
             {
-                Exposure = 0.2f,
+                // The forest ring keeps the low sun off most of the clearing, so a fixed exposure left
+                // it nearly black. Metering follows the film from wide shots to close-ups, and
+                // -0.4 stops keeps the evening mood.
+                Exposure = -0.4f,
+                AutoExposure = true,
                 Contrast = 0.18f,
                 Saturation = 0.05f,
                 Vignette = 0.4f,

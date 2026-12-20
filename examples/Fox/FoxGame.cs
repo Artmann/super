@@ -11,6 +11,9 @@ public enum Control
 
     /// <summary>Look around without stopping.</summary>
     Look,
+
+    /// <summary>Swap the fox's coat for a silver one, and back: C.</summary>
+    Coat,
 }
 
 /// <summary>The fox's base states. Each loops until the game picks another.</summary>
@@ -29,7 +32,8 @@ public enum FoxAction
 /// <summary>
 /// A fox trotting round a meadow. Its pace blends walk into run, it stands and looks
 /// about when it stops, and Look turns its head without breaking stride. Each paw kicks up
-/// a little dust as it lands, from the clips' <c>step</c> events.
+/// a little dust as it lands, from the clips' <c>step</c> events. C swaps its coat for a silver one, drawn from the
+/// same model with another texture.
 /// </summary>
 public sealed class FoxGame(World world, Content content, Actions<Control> actions) : IGame
 {
@@ -59,7 +63,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     private float _angle;
     private Entity _fox;
     private Entity _camera;
-    private int _steps;
+    private TextureRef _silverCoat;
 
     /// <summary>How fast the fox wants to go, in metres per second.</summary>
     public float TargetSpeed { get; private set; } = StartSpeed;
@@ -75,19 +79,23 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     public Task Planted { get; private set; } = Task.CompletedTask;
 
     /// <summary>How many paws have landed so far.</summary>
-    public int Steps => _steps;
+    public int Steps { get; private set; }
 
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["look"] = new InputScript().Click(new Vector2(800f, 450f)).Wait(25),
+        ["run"] = new InputScript().Hold(Control.Pace).Wait(600),
+        ["silver"] = new InputScript().Press(Key.C),
     };
 
     public void Load()
     {
         actions.Bind(Control.Pace, Binding.Axis(Key.S, Key.W), Binding.Axis(Key.Down, Key.Up));
         actions.Bind(Control.Look, Key.Space, MouseButton.Left);
+        actions.Bind(Control.Coat, Key.C);
 
         var rig = content.Rig("fox/fox.glb");
+        _silverCoat = content.Texture("textures/silver-coat.png");
         var controller = new AnimationController<FoxState, FoxAction>(rig) { CrossFadeSeconds = 0.3f }
             .State(FoxState.Idle, rig.Clip("Survey"))
             .State(FoxState.Moving, rig.Blend((rig.Clip("Walk"), WalkSpeed), (rig.Clip("Run"), RunSpeed)))
@@ -97,7 +105,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
 
         world.Spawn(new Sun(new Vector3(0.4f, 1f, 0.3f), new Vector3(4f, 3.8f, 3.4f)), new Shadows(4f));
         world.Spawn(new Transform(new Vector3(0f, -0.05f, 0f), Quaternion.Identity, new Vector3(40f, 0.1f, 40f)), new Model(ModelRef.Cube, new Vector3(0.33f, 0.45f, 0.22f)));
-        _fox = world.Spawn(Transform.From(FoxTransform(_angle)), new Animated(_animator));
+        _fox = world.Spawn(Transform.From(FoxTransform(_angle)), new Animated(_animator), new Model(rig.Model!.Value));
 
         // A stick across the jaws, on the mouth socket the fox's sidecar sets, so it follows the head as the fox trots.
         world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, new Vector3(0.03f, 0.03f, 0.45f)), new Model(ModelRef.Cube, new Vector3(0.3f, 0.19f, 0.1f)), new Parent(_fox, "mouth"));
@@ -128,6 +136,12 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         {
             _animator.Moves.Play(FoxAction.Look);
         }
+
+        if (actions.Pressed(Control.Coat))
+        {
+            ref var model = ref world.Get<Model>(_fox);
+            model = model with { Texture = model.Texture is null ? _silverCoat : null };
+        }
     }
 
     /// <summary>
@@ -143,7 +157,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
             {
                 var landed = (paw * FoxTransform(_angle)).Translation;
                 world.Spawn(Transform.At(new Vector3(landed.X, 0f, landed.Z)), new Burst(StepDust));
-                _steps++;
+                Steps++;
             }
         }
     }

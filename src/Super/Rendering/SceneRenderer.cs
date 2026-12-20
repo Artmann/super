@@ -22,8 +22,14 @@ internal sealed class SceneRenderer : IDisposable
     private readonly ReflectionProbeUpdater _probes;
 
     public SceneRenderer(RendererOptions options)
+        : this(new Renderer(options))
     {
-        Renderer = new Renderer(options);
+    }
+
+    /// <summary>Draws with a renderer made already, such as an inner game's, and disposes it with the scene.</summary>
+    public SceneRenderer(Renderer renderer)
+    {
+        Renderer = renderer;
         Baking = new SceneBakes(Renderer);
 
         // Shots, recordings and profiles show each bake whole from the first frame; play in a window fades them in.
@@ -121,6 +127,8 @@ internal sealed class SceneRenderer : IDisposable
 
     public void Dispose()
     {
+        // They draw on this renderer's device, so they go first.
+        _uploads.Inner.Dispose();
         Renderer.Dispose();
 
         // A bake still being written would leave a temp file in the sources if the process ended under it.
@@ -133,14 +141,17 @@ internal sealed class SceneRenderer : IDisposable
         Baking.Follow(content);
         _items.Update(content);
 
-        // Decal materials point at the textures being freed, so they go too, and are made again when next used.
+        // Decal materials and retextured copies point at the textures and materials being freed, so they go too, and
+        // are made again when next used.
         if (content.Store.Slots.PendingUnloads.Length > 0)
         {
             _decals.DestroyAll();
+            _draws.Retextured.DestroyAll();
         }
 
         _uploads.UnloadPending(content);
         _uploads.SendDynamicMeshes(content);
+        _uploads.Inner.Draw(content, _items, request.Time);
         _frames.KeepEnvironment(view, Off);
         _overlay.Update(view, content);
         _draws.Fill(view, content);

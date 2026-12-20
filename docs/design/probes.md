@@ -43,10 +43,15 @@ The lookup multiplies each probe's trilinear weight by it, so a probe never capt
 ### Rasterised capture
 
 An update draws a probe's six faces at 16² with `ProbeCapturePass`, into the probe's slot of `ProbeVolume.Faces` (a `ProbeFaces`), through the GPU layer's `CubeCapture`.
-Where the device has multiview, one pass a probe draws all six faces at once, with view mask `0x3F` and `probe_capture.vert`, and `gl_ViewIndex` picks the face.
+Where the device has multiview, a probe draws its faces two at a time (`CubeViews.MultiviewFaces`), three passes or viewports a probe, with view mask `0x3` and `probe_capture.vert`, where `gl_ViewIndex` plus the probe constant's w picks the face.
+All six at once lost the device on an NVIDIA GeForce RTX 4060 Ti once a probe drew about 50 batches (issue #341), and so did five; three at once lit the probes a few percent differently from a face a pass there, while two match it exactly.
+A batch of up to `ProbeCapturePass.MaxStripTriangles` (1.5 million, counted once per probe) is drawn in one pass into `ProbeFaces.Strip`: two layers, with the slots side by side along them, each probe in three 16-texel columns of its own through a viewport each, faces 0 and 1 in the first.
+The fold reads that batch's faces from the strip, through a second bind group and its `strip` constant.
+A heavier batch draws three passes a probe into the probe's own six layers instead.
+On an M4 at High a pass a probe took 1.2 ms of Troupe's 1.4 ms of captures, but in one shared pass each triangle costs more: Reef's 3 million triangles took 1.4 ms longer than in 32 passes.
 Without multiview, as in the browser, every face of the frame's batch is drawn in one pass into `ProbeFaces.Atlas`.
 That texture has a row of six faces a slot, each face its own viewport, drawn with `probe_capture_face.vert`, where the probe constant's w picks the face.
-After the pass, `ProbeFaces.CopyFromAtlas` copies each face into its layer, so the fold reads the same layers either way.
+After the pass, `ProbeFaces.CopyFromAtlas` copies each face into its layer, so the fold reads the same layers as after a pass a probe.
 One pass for the whole batch avoids the cost of beginning and ending a pass per face, which is high in the browser.
 The first face writes each batch's copies into the instance buffer and the other five draw those same copies, so a capture takes the room the frame counted for it once, not six times.
 Both vertex shaders share `probe_capture.glsl`.
@@ -56,6 +61,8 @@ So a probe a few centimetres from a wall still sees the wall rather than through
 The depth is 32-bit float, which keeps the same relative precision whatever the near plane.
 
 It is forward shading in one pass, `probe_capture.vert` and `probe_capture.frag`, with no G-buffer.
+Materials without holes (an alpha cutoff of 0) are drawn with a second pipeline whose `CUT_OUTS` constant is off, so the shader never discards, and the GPU can skip a hidden pixel before shading it, as the G-buffer's solid pipelines do.
+In Crypt at High on an M4, that took the probes from 5.0 to 4.6 ms a frame.
 Each surface sends on the light `probeRadiance` in `probe_light.glsl` gives it: `albedo * (direct / π + bounce) + emissive`.
 Direct is the suns plus every point and spot light of the frame in range (cone included).
 Bounce is `probeIrradiance` at the surface, the light the probes already hold, which gives the second and later bounces over successive updates.
@@ -83,7 +90,7 @@ The instances go into the frame's instance buffer, which is sized for them first
 The batch takes probes in order until their draws reach one of two limits:
 
 - `MaxTrianglesPerFrame`, 8 million, counted once per probe, not per face. Too many triangles in one frame can lose the device.
-- `MaxDrawsPerFrame`, 6,000 instanced draws as `CubeCapture.Batches` groups them, where a draw into one face without multiview counts six times. Too many draws stall the CPU, above all in the browser.
+- `MaxDrawsPerFrame`, 6,000 instanced draws as `CubeCapture.Batches` groups them, where a draw counts three times with multiview and six times without. Too many draws stall the CPU, above all in the browser.
 
 The first probe is always taken.
 The renderer cuts the batch there, and the rest stay in the scheduler for a later frame.
@@ -114,7 +121,12 @@ The background only colours the pixels where nothing is drawn.
 The maths lives in `probe_fold.glsl`, which has no bindings of its own, so a traced capture folds the same way.
 The direction each cube face texel looks in comes from `cube_faces.glsl` (`cubeDirection`, `cubeWorldDirection`), which the bake's probes share; see [Baking probes](lightmaps.md#baking-probes).
 
-The fold runs one workgroup per probe, each folding its faces into its own slot.
+The fold runs four workgroups of 128 invocations per probe, each folding into the probe's own slot.
+Each loads all the probe's samples into shared memory; the first then sums the irradiance tile and the other three the depth tile, a texel an invocation.
+Only the first looks up the sky where the probe saw nothing, since depth reads only the distance.
+A frame folds 8 to 32 probes, and one workgroup per probe, each invocation summing an irradiance texel and two depth texels in one walk, left most of the GPU idle while those long walks ran.
+Splitting them took the light probes from 1.18 to 0.87 ms at Low in Hamlet, and from 3.4 to 2.6 ms at High in Banners, on an M4.
+Each texel still adds the samples in the same order, so the tiles are the same.
 A frame folds its batch in one dispatch for each run of probes in the same cascade, as the spacing that clamps the distances is the cascade's.
 One dispatch per probe would make the GPU layer put a barrier between each, since they write the same buffer, and the folds would run one after another.
 
@@ -200,6 +212,9 @@ Each of the eight probes round a point is weighted by three things:
 The point is first moved 0.2 spacings off the surface, three-quarters along the normal and a quarter towards the viewer, so a probe's view of the surface itself doesn't shadow it.
 `ProbeGrid.Weight` does the same sums in C# for the tests, with what the probe saw towards the point in a `ProbeSight`.
 A probe that saw more than half back faces sits inside something; the fold writes -1 into its depth tile's first border texel and the lookup skips it.
+`probeTileCorner` finds a probe's tile row in float, `floor((probe + 0.5) / columns)`, since a GPU divides integers in many steps.
+It's exact: slot numbers are far below 2^24, and the half keeps the quotient at least `0.5 / columns` from a whole number.
+That took about 0.1 ms off the lighting in Hamlet, and 2% off Crypt's and Banners' frames at High, whose probe captures look probes up too.
 
 `probeIrradiance` in `probes.glsl` tries the layers in order:
 
@@ -234,7 +249,7 @@ Wear and dirt aren't in it, since neither path draws them into a probe, and neit
 When the key changes, `EverythingChanged` marks every probe dirty.
 
 `ProbeLightTracker.Follow` compares the frame's point and spot lights with last frame's by `Key`.
-A light that appeared, moved, turned, changed colour or range, or went away calls `LightChanged` for where it was and where it is.
+A light that appeared, moved, turned, changed colour, range or cookie, or went away calls `LightChanged` for where it was and where it is.
 The light is compared with what its probes were last marked for, not with last frame.
 A colour counts as changed once any channel is more than `ColorDrift`, a third, of the brighter colour's brightest channel away.
 So a torch flickering by a tenth each frame stays within it, and a light going out never does.
@@ -318,6 +333,11 @@ A per-cascade array of places says where each slot is listed, so a captured prob
 The lower number is the better probe, and the number is also the probe's id.
 `BringLowestForward` then splits the numbers round one of them and goes on with the side the budget ends in, which brings the best `budget` to the front in a few passes, and only those are sorted.
 That beats a heap here, because a scrolled cascade lists its probes farthest first, which would cost a heap a sift for nearly every probe.
+Most frames don't split all of them.
+While numbering, `ProbeBatchPicker` also copies the numbers no higher than a cut into a short list with room for 64 budgets, and the cut is set so about 16 budgets of numbers pass it.
+When at least a budget passed and the list held them all, the best are all in it, so choosing from it alone gives the same batch.
+Otherwise the frame splits every number as before and sets the cut again; as probes are captured and the camera moves, fewer pass, and in the examples that happens once in 20 to 60 frames.
+In Crypt, with some 63,000 probes waiting, that took choosing from about 0.3 ms a frame to almost nothing.
 
 Clean probes are found through a queue of captures in the order `Updated` made them, so the oldest are at its front.
 `Next` reads whole frames of captures from the front until it has enough to fill what is left of the budget, sorts those, and takes the best.

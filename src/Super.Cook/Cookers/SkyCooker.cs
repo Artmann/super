@@ -5,9 +5,20 @@ using StbImageSharp;
 
 namespace Super.Cook;
 
+/// <summary>A sky's settings in its <c>.cook.json</c>.</summary>
+public sealed record SkySettings
+{
+    /// <summary>
+    /// Whether the faces are compressed to BC6H, an eighth of the size. Turn it off to keep them as half floats, exactly
+    /// as the image had them.
+    /// </summary>
+    public bool CompressTextures { get; init; } = true;
+}
+
 /// <summary>
-/// Turns an equirectangular Radiance .hdr into a <see cref="SkyImageData"/>: a half-float cube with its mips, with the
-/// sun taken out and kept as a disc. See "A photographed sky" in docs/rendering.md.
+/// Turns an equirectangular Radiance .hdr into a <see cref="SkyImageData"/>: a cube with its mips, with the
+/// sun taken out and kept as a disc. The faces are BC6H, an eighth of half floats' size, unless
+/// <see cref="SkySettings.CompressTextures"/> is off. See "A photographed sky" in docs/rendering.md.
 /// </summary>
 public sealed class SkyCooker : ICooker
 {
@@ -26,7 +37,8 @@ public sealed class SkyCooker : ICooker
 
     public string Id => "sky";
 
-    public int Version => 1;
+    // 2: the faces are BC6H.
+    public int Version { get; } = unchecked(2 * 31 + Bc6hEncoder.Version);
 
     public IReadOnlyList<string> Extensions { get; } = [".hdr"];
 
@@ -59,6 +71,14 @@ public sealed class SkyCooker : ICooker
             sky = FromEquirect(image.Data, image.Width, image.Height);
         }
 
+        if (input.SettingsAs<SkySettings>().CompressTextures)
+        {
+            using (input.Time("compress"))
+            {
+                sky = Compress(sky);
+            }
+        }
+
         output.Add(ContentKind.Data, sky.ToBytes());
     }
 
@@ -88,6 +108,62 @@ public sealed class SkyCooker : ICooker
             SunRadiance = sun.Radiance,
             SunCosine = sun.Cosine,
         };
+    }
+
+    /// <summary>The sky with every level of its faces as BC6H blocks. A level smaller than a block sits in the block's top left corner, where the GPU reads it.</summary>
+    internal static SkyImageData Compress(SkyImageData sky)
+    {
+        var faces = new TextureData[sky.Faces.Length];
+        for (int face = 0; face < faces.Length; face++)
+        {
+            var source = sky.Faces[face];
+            var mips = new byte[source.Mips.Length][];
+            for (int level = 0; level < mips.Length; level++)
+            {
+                int size = Math.Max(source.Width >> level, 1);
+                int padded = Math.Max(size, 4);
+                mips[level] = Bc6hEncoder.Encode(Padded(source.Mips[level], size, padded), padded, padded);
+            }
+
+            faces[face] = new TextureData
+            {
+                Width = source.Width,
+                Height = source.Height,
+                Kind = TextureKind.Linear,
+                Format = TextureFormat.Bc6h,
+                Mips = mips,
+            };
+        }
+
+        return new SkyImageData
+        {
+            Faces = faces,
+            SunDirection = sky.SunDirection,
+            SunRadiance = sky.SunRadiance,
+            SunCosine = sky.SunCosine,
+        };
+    }
+
+    // A square level of 8-byte pixels made `padded` across by repeating its last row and column, so the filler doesn't
+    // pull the block's colours away from the level's own.
+    private static byte[] Padded(byte[] pixels, int size, int padded)
+    {
+        if (size == padded)
+        {
+            return pixels;
+        }
+
+        var wide = new byte[padded * padded * 8];
+        for (int y = 0; y < padded; y++)
+        {
+            for (int x = 0; x < padded; x++)
+            {
+                int from = Math.Min(y, size - 1) * size + Math.Min(x, size - 1);
+                pixels.AsSpan(from * 8, 8).CopyTo(wide.AsSpan((y * padded + x) * 8));
+            }
+        }
+
+        return wide;
     }
 
     private static float Finite(float value) => float.IsFinite(value) && value > 0f ? value : 0f;

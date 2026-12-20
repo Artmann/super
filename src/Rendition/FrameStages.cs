@@ -27,7 +27,10 @@ internal sealed class FrameStages
         Grass = new GrassStage(stores, GpuTimer);
         StorageBuffers = new RendererStorageBuffers(stores);
         Overhead = new OverheadStage(stores.Gpu, kit, OpaqueStage.Pass, (meshes.MeshSlots, meshes.DetailSlots));
-        GameCompute = vulkan is null ? null : new FrameComputeStage(stores, StorageBuffers, () => Overhead.Picture);
+        // The browser doesn't run a game's compute dispatches; every desktop backend does.
+        GameCompute = stores.Gpu.Abilities.Info.Backend == GpuBackend.WebGpu ? null
+            : new FrameComputeStage(stores, StorageBuffers, () => Overhead.Picture);
+        // Compute writes the copies into the instance buffer, which the CPU writes too, and Direct3D 12 can't have both.
         Placed = vulkan is null ? null : new PlacedCopies(stores, StorageBuffers);
         Placings = new ParticlePlacings(stores, StorageBuffers);
         OpaqueStage.Pass.Grass = Grass;
@@ -63,7 +66,7 @@ internal sealed class FrameStages
     /// <summary>The game's compute dispatches, or null on a device that can't run them.</summary>
     public FrameComputeStage? GameCompute { get; }
 
-    /// <summary>The parts drawn where the game's compute dispatches placed them, or null on a device that can't run them.</summary>
+    /// <summary>The parts drawn where the game's compute dispatches placed them, or null off Vulkan.</summary>
     public PlacedCopies? Placed { get; }
 
     /// <summary>The placed draws of a frame with the simulated particles drawn as models added.</summary>

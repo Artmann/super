@@ -38,3 +38,6 @@ layout(constant_id = 15) const bool CLOUDS = true;
 layout(constant_id = 16) const bool UNDERWATER = true;
 // The soft shadow filter, or the fixed one (SoftShadows), for the suns' and the lights' shadows.
 layout(constant_id = 17) const bool SOFT_SHADOWS = true;
+// The point and spot lights' diffuse light summed at half resolution and shared between pixels
+// (LocalLightResolution.Half), where the view's targets hold the sums.
+layout(constant_id = 18) const bool SHARED_LOCAL_LIGHTS = true;

@@ -7,6 +7,12 @@ internal sealed class EvaluationContext(int size, int maxThreads)
 {
     public int Size { get; } = size;
 
+    /// <summary>
+    /// Whether a node may work several values at a time where it knows how. Both ways give the same bits, which is
+    /// what lets a machine without the instructions cook the same image, and tests turn this off to check it.
+    /// </summary>
+    public bool Wide { get; init; } = true;
+
     /// <summary>Runs <paramref name="row"/> for every row, in parallel. Rows must not depend on each other.</summary>
     public void Rows(Action<int> row)
     {
@@ -109,7 +115,7 @@ public static class GraphRunner
     /// <summary>
     /// Builds the graph and returns the root's pixels, interleaved, <c>size * size * channels</c> floats.
     /// </summary>
-    internal static float[] Evaluate(Func<Image> build, int size, int seed = 0, int? maxThreads = null)
+    internal static float[] Evaluate(Func<Image> build, int size, int seed = 0, int? maxThreads = null, bool wide = true)
     {
         Image root;
 
@@ -118,16 +124,16 @@ public static class GraphRunner
             root = build();
         }
 
-        return Execute([root.Node], size, maxThreads ?? -1)[0];
+        return Execute([root.Node], size, maxThreads ?? -1, wide)[0];
     }
 
     /// <summary>Works out every root, sharing the nodes between them. The roots' buffers are never reused.</summary>
-    static float[][] Execute(Node[] roots, int size, int maxThreads)
+    static float[][] Execute(Node[] roots, int size, int maxThreads, bool wide = true)
     {
         var order = PostOrder(roots);
         var isRoot = new HashSet<Node>(roots, ReferenceEqualityComparer.Instance);
         var remaining = ReadCounts(order);
-        var context = new EvaluationContext(size, maxThreads);
+        var context = new EvaluationContext(size, maxThreads) { Wide = wide };
         var buffers = new Dictionary<Node, float[]>(ReferenceEqualityComparer.Instance);
         var pool = new Dictionary<int, Stack<float[]>>();
 

@@ -57,6 +57,7 @@ internal sealed class LightShadowTiles(
             {
                 SmallestPixels = switches.SmallestPixels,
                 TestBoxes = true,
+                Shadow = true,
             };
             int count = ShadowCasters.Keep(
                 _draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))), casters.Materials,
@@ -73,6 +74,9 @@ internal sealed class LightShadowTiles(
         Counts = (drawn, tiles.Length - drawn);
         return total;
     }
+
+    /// <summary>Has every tile drawn again, for an atlas made anew.</summary>
+    public void Forget() => _cache.Forget();
 
     /// <summary>
     /// Draws the tiles that need it into the atlas. Tiles that weren't drawn keep their depths from earlier frames, so

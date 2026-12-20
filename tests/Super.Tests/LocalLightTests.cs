@@ -16,11 +16,75 @@ public class LocalLightTests
     [Fact]
     public void The_gpu_lights_and_tiles_match_light_data_glsl()
     {
-        Assert.Equal(80, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(96, Marshal.SizeOf<GpuLocalLight>());
+        Assert.Equal(80, (int)Marshal.OffsetOf<GpuLocalLight>(nameof(GpuLocalLight.Cookie)));
         Assert.Equal(64, (int)Marshal.OffsetOf<GpuLocalLight>(nameof(GpuLocalLight.Falloff)));
         Assert.Equal(96, Marshal.SizeOf<GpuShadowTile>());
         Assert.Equal(64, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Rect)));
         Assert.Equal(80, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Depth)));
+    }
+
+    [Fact]
+    public void Spots_sharing_a_cookie_share_its_slot_and_point_lights_take_none()
+    {
+        var first = new LightCookie(1, 1, [255]);
+        var second = new LightCookie(1, 1, [255]);
+        var spot = new LocalLight
+        {
+            Position = new Vector3(0f, 2f, -5f), Radiance = Vector3.One, Range = 4f,
+            Direction = -Vector3.UnitY, OuterAngle = MathF.PI / 4f,
+        };
+        LocalLight[] lights =
+        [
+            spot with { Key = 1, Cookie = first },
+            spot with { Key = 2, Cookie = second },
+            spot with { Key = 3, Cookie = first },
+            Point(4, new Vector3(0f, 0f, -5f), 2f) with { Cookie = second },
+        ];
+
+        var (prepared, gpu, _) = Prepare(lights);
+
+        Assert.Equal([first, second], prepared.Cookies);
+        Assert.Equal([1f, 2f, 1f, 0f], gpu.Take(4).Select(light => light.Cookie.W));
+        Assert.Equal(0.5f, new Vector3(gpu[0].Cookie.X, gpu[0].Cookie.Y, gpu[0].Cookie.Z).Length(), 5);
+    }
+
+    [Fact]
+    public void A_cookie_too_many_or_a_roll_that_is_no_number_is_explained_when_the_light_is_added()
+    {
+        var spot = new SpotLight(Vector3.Zero, -Vector3.UnitY, Vector3.One, 6f) { InnerAngle = 0.3f, OuterAngle = 0.6f };
+        var cookies = Enumerable.Range(0, LightCookie.MaxPerFrame + 1).Select(_ => new LightCookie(1, 1, [255])).ToArray();
+        var view = new View();
+        view.Begin(0f);
+        for (int i = 0; i < LightCookie.MaxPerFrame; i++)
+        {
+            view.Lights.Spot(i, spot with { Cookie = cookies[i] });
+        }
+
+        view.Lights.Spot(50, spot with { Cookie = cookies[0] });
+        var error = Assert.Throws<InvalidOperationException>(() => view.Lights.Spot(77, spot with { Cookie = cookies[^1] }));
+        Assert.Equal(
+            "A frame's lights can use at most 16 different cookies, and light 77 brings one more. Make each cookie once and share it.",
+            error.Message);
+
+        view.Begin(0f);
+        view.Lights.Spot(77, spot with { Cookie = cookies[^1] });
+        var roll = Assert.Throws<ArgumentOutOfRangeException>(() => view.Lights.Spot(78, spot with { CookieRoll = float.NaN }));
+        Assert.StartsWith("A spot light's cookie roll must be a finite number of radians.", roll.Message);
+    }
+
+    [Fact]
+    public void A_bigger_cookie_is_averaged_down()
+    {
+        var values = new byte[256 * 256];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = (byte)(i % 2 == 0 ? 0 : 200);
+        }
+
+        var cookie = new LightCookie(256, 256, values);
+
+        Assert.All(cookie.Texels.ToArray(), texel => Assert.Equal(100, texel));
     }
 
     [Fact]
@@ -166,7 +230,7 @@ public class LocalLightTests
 
         var (prepared, gpu, _) = Prepare(lights);
 
-        Assert.Equal(7, prepared.TileCount);
+        Assert.Equal(7, prepared.Tiles.Length);
         int point = (int)gpu[0].RadianceShadow.W;
         int spot = (int)gpu[1].RadianceShadow.W;
         Assert.Equal(Enumerable.Range(0, 7), Enumerable.Range(point, 6).Append(spot).Order());
@@ -183,7 +247,7 @@ public class LocalLightTests
 
         var (prepared, gpu, _) = Prepare(lights, shadows: false);
 
-        Assert.Equal(0, prepared.TileCount);
+        Assert.Equal(0, prepared.Tiles.Length);
         Assert.Equal(2, prepared.LightCount);
         Assert.Equal(-1f, gpu[0].RadianceShadow.W);
         Assert.Equal(-1f, gpu[1].RadianceShadow.W);
@@ -206,8 +270,8 @@ public class LocalLightTests
         {
             Assert.True(BitOperations.IsPow2(tile.Size), $"{tile.Size} isn't a power of two");
             Assert.InRange(tile.Size, LocalLights.MinTile, LocalLights.MaxTile);
-            Assert.InRange(tile.X, 0, LocalLights.AtlasSize - tile.Size);
-            Assert.InRange(tile.Y, 0, LocalLights.AtlasSize - tile.Size);
+            Assert.InRange(tile.X, 0, prepared.AtlasSize - tile.Size);
+            Assert.InRange(tile.Y, 0, prepared.AtlasSize - tile.Size);
         }
 
         for (int a = 0; a < tiles.Length; a++)

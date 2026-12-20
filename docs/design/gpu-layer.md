@@ -84,7 +84,7 @@ CI runs them on WARP with `--filter "(FullyQualifiedName~D3D12|DisplayName~Direc
 Both jobs install Windows' Graphics Tools first, for the debug layer.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
-The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
+The floor is feature level 11_0, resource binding tier 2, shader model 6.0 and `TypedUAVLoadAdditionalFormats`, which the volumetric fog needs to read the half-float volume that compute wrote.
 A GPU below it fails start-up with a `GpuStartException` that says what fell short, such as `This GPU's Direct3D 12 driver has resource binding tier 1; Super needs tier 2.`, so `Auto` moves on.
 Ray tracing and multiview stay on Vulkan, so the device reports `NoTraceReason` as `ray tracing runs on Vulkan only` and no multiview.
 
@@ -108,6 +108,7 @@ It plays render passes, compute passes, pipelines, bind groups, constants, verte
 Every resource is a committed resource, one heap each.
 A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
 An upload heap can't hold a buffer shaders write, so a storage buffer the CPU writes, such as the frame's lights, is only ever read, and its bind groups get no written view of it.
+A buffer is in one state at a time, so a dispatch that binds one buffer under two names, one `readonly` and one written, throws an `ArgumentException`: Direct3D 12 can't hold a buffer to be read and written at once, where Vulkan allows the pair.
 A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
 `BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
 
@@ -152,6 +153,7 @@ Not yet:
 - Pipeline overrides, Vulkan's specialization constants, which are ignored, so every shader keeps the defaults its cuts declare.
 - Moving a storage image only once for a run of draws that write it, when its texture rests ready to sample; each moves it and back, a barrier pair per subresource.
 - A storage buffer the CPU writes that a shader also writes, since it lives in an upload heap.
+  Placed copies need one, the instance buffer, so `FrameStages` makes `PlacedCopies` on Vulkan only.
 - View instancing, Direct3D 12's multiview, so light probes capture one face a pass and copy each face into its layer, which makes about three times Vulkan's draws and leaves Shapes and Forest at 2.5 to 3.5 times its CPU time a frame (about 2.5 ms against 0.7 to 1 ms).
 - Counting the GPU memory the renderer allocates, `RendererStats.GpuMemoryBytes`, which comes from Vulkan's allocator, so the stats panel shows 0 of 0 MB; the budget from DXGI is there.
 - Null views of kinds other than 2D textures and 2D texture arrays, for a binding a group leaves empty.
@@ -233,7 +235,7 @@ Three things move under `SUPER_D3D12`:
 Direct3D 12 links a pixel shader's inputs to the vertex shader's outputs by register, and packs both in the order they're declared, so a fragment shader that leaves out an output its vertex shader writes ahead of the ones it reads reads the wrong registers, and the pipeline fails.
 So a fragment shader declares every output of its vertex shader up to the last one it reads, the unread ones under `SUPER_D3D12`, as `transparent.frag` does for `gbuffer.vert`'s, and as `ao.frag`, `ao_blur.frag`, `ao_temporal.frag` and `reflections.frag` do for `fullscreen.vert`'s uv.
 The Direct3D 12 pass builds without glslc's `-O`, which drops inputs that are declared and never read; dxc optimizes the code anyway.
-A surface shader includes `surface.glsl`, which declares all of them.
+A surface shader includes `surface.glsl`, or `transparent_surface.glsl` for a blended one, which declare all of them.
 
 A Direct3D 12 shader resource view's kind must match the shader's declaration, where Vulkan lets a one-layer array view feed a 2D sampler.
 A view of one face of a cube is a 2D array of one layer, since a plain 2D view can't pick a layer, so `mip_down.frag` declares its source as a `sampler2DArray` under `SUPER_D3D12`.
@@ -246,6 +248,7 @@ The Vulkan SDK's dxc signs what it compiles with its own validator, so the shade
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
 A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
 `CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
+A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert`, `name.mirror.frag` and `name.shadow.frag`, get a layout each too.
 Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
 SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
 Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
@@ -529,7 +532,7 @@ their `Overrides`, and the depth-drawn one tests `Equal` without writing. Every 
 shadows' or the mirror's, so a list gives that size as the description's `ConstantsSize`, which
 sizes the pipeline's constants to at least that; Vulkan would reject a push past them. The
 probe captures add 16 bytes for the probe. The layer builds its pipelines through
-`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws six faces at once, is
+`PipelineFactory`, so live shader reload still reaches them. The captures' multiview pipeline, which draws two faces at once, is
 made by the layer too: `RenderPipelineDescription.Views` says how many layers each draw renders
 to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
 in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
@@ -557,7 +560,7 @@ whenever the kind of draw changes, and glass forgets the pipeline, mesh and mate
 bound. The G-buffer begins its pass through the layer over its targets' own ids, in
 `GBufferTargets`, and the blades and the decals begin theirs over the same targets, keeping what
 they hold. The light and reflection probes' captures begin their passes through the layer too,
-in `CubeCapture`: one pass a cube with multiview or one a face without, each setting its
+in `CubeCapture`: one pass for every two faces of a cube with multiview or one a face without, each setting its
 pipeline, its frame and lights groups and its probe constants again, since a WebGPU pass begins
 with nothing set. The light probes' faces and depth are layer textures, a view a cube or a
 face. The reflection capture's cube and its depth are layer textures too, drawn through views from `CubeViews.Of`, so the layer moves them to drawing, round the sky fill and through the mips.
@@ -839,7 +842,10 @@ as a linear blit does: at even sizes the sample lands between four texels and av
 and at odd sizes it leans the same way the blit does (a 5×3 chain matches the blit within one
 step of 8 bits).
 A view covers one mip and layer, and a pass moves only those, so one pass draws a mip while
-the mip above rests ready to be sampled. Given a view to copy from,
+the mip above rests ready to be sampled.
+Where the device has multiview, a texture of several layers, such as a cube, gets one view of each mip covering every layer instead, and one pass a mip draws them all with `mip_down_layers.frag`, which reads the layer `gl_ViewIndex` names in the mip above.
+A pass a layer cost more than the drawing: Hamlet's sky took 2.5 ms a frame at Low on an M4 with 84 passes, and 1.0 ms with 14.
+Given a view to copy from,
 `MipDraws` first draws that into the first mip with a nearest sampler, which keeps every texel,
 as the glass copy of HDR does from Hdr's own view. The glass copy, the environment cubes, the
 reflection capture and the mirror are all layer textures, and the layer leaves their sharpest mip ready to sample after the
@@ -1009,7 +1015,7 @@ The release packs with `SuperRequireWebShaders`, so a package without them fails
 shader change that breaks the web fails there. `DesktopOnlyShader` in `Rendition.csproj` lists the
 shaders a browser never runs: light is baked on the desktop and ships with the game, so every
 `bake_` shader stays there, the traced probes need ray queries, and
-`probe_capture.vert` draws all six faces at once with multiview, where the web captures with
+`probe_capture.vert` draws two faces at once with multiview, where the web captures with
 `probe_capture_face.vert`. Every other shader converts. `WebShaderUnoptimized` lists the
 ones the web takes without `-O`: optimized, `probe_fold.comp` reads a value outside the block that
 makes it, which naga rejects.
@@ -1197,9 +1203,20 @@ by item, and the cache keeps its own copy of each surface's arrays, so a game ch
 place can't change a key under the dictionary. A mesh with its own `GeneratedTexture` names
 that texture in its material, so it gets one of its own and destroys it with the mesh.
 
-Device memory is sub-allocated from 64 MB blocks in `GpuMemory`, one set of pools
+A draw with `ModelOptions.Texture` gets copies of its parts' materials.
+`DressedDraws` hands its shown parts to `RetexturedMaterials`, which swaps each part's `DrawItem.Material` for a copy with the texture in its colour slot, made with `RendererMaterials.MaterialOf` and `CreateMaterial`.
+Every pass reads the part's material, so nothing in Rendition knows of the swap, and copies with one texture share one handle, so they batch.
+A copy is keyed by its source's slot, `RendererMaterials.WritesOf` that slot, and the texture's slot.
+A slot's writes only grow, so a source changed, or freed and made again in the same slot, gets a new copy rather than an old one.
+`MaterialSlots` keeps the `Material` each slot was last written with for `MaterialOf`.
+The copies go when content unloads, as decal materials do, since they name textures being freed, and past 256 the ones a frame didn't use are let go.
+
+Device memory is sub-allocated from 16 MB blocks in `GpuMemory`, one set of pools
 per memory type, kept apart for buffers and images and for host-visible memory.
-Anything larger than a block gets its own allocation. `UsedBytes` adds up what every
+Anything larger than a quarter of a block gets its own allocation, as screen-sized targets would
+leave much of a block empty. A block left empty is freed when its pool
+has another empty one, so loading's staging memory goes back while a pool in steady use doesn't
+free and make a block over and over. `UsedBytes` adds up what every
 block's arena has handed out and the allocations of their own, and `ReservedBytes` counts
 every block whole, for the stats panel's GPU memory. Both walk the pools, which number a
 handful, so they are read once a frame at most.

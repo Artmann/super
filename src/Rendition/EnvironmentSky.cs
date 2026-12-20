@@ -173,11 +173,11 @@ internal sealed class EnvironmentSky
         var content = new System.IO.Hashing.XxHash64();
         foreach (var face in data.Faces)
         {
-            if (face.Width != first.Width || face.Height != first.Width || face.Format != TextureFormat.Rgba16f
-                || face.Mips.Length != first.Mips.Length)
+            bool known = face.Format is TextureFormat.Rgba16f or TextureFormat.Bc6h && face.Format == first.Format;
+            if (face.Width != first.Width || face.Height != first.Width || !known || face.Mips.Length != first.Mips.Length)
             {
                 throw new ArgumentException(
-                    $"Every face of a sky image must be square Rgba16f, {first.Width} wide with {first.Mips.Length} mips.",
+                    $"Every face of a sky image must be square and all Rgba16f or all Bc6h, {first.Width} wide with {first.Mips.Length} mips.",
                     nameof(data));
             }
 

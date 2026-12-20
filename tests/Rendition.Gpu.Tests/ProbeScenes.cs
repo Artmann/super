@@ -75,6 +75,21 @@ internal static class ProbeScenes
     }
 
     /// <summary>
+    /// <see cref="RedWall"/> with its point light and a red wall whose opacity, 0 everywhere, is under its cutoff, so
+    /// the wall is cut away whole and only the floor is left.
+    /// </summary>
+    public static ProbeScene CutAwayWall(GpuFixture gpu)
+    {
+        var scene = RedWall(gpu, lightIsSpot: false);
+        var draws = scene.Draws.ToArray();
+        draws[1].Material = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0.8f, 0.02f, 0.02f, 0f), Roughness = 1f, AlphaCutoff = 0.5f,
+        });
+        return scene with { Draws = draws };
+    }
+
+    /// <summary>
     /// <paramref name="scene"/> with <paramref name="count"/> white squares 5 cm across lying on its floor, in rows of
     /// 40, for a scene of many draws.
     /// </summary>
@@ -89,6 +104,23 @@ internal static class ProbeScenes
         }
 
         return scene with { Draws = [.. scene.Draws, .. pebbles] };
+    }
+
+    /// <summary>
+    /// <see cref="Pebbles"/>, but each pebble in a grey of its own material, so a capture can't draw two of them in one
+    /// batch and every probe makes about <paramref name="count"/> draws.
+    /// </summary>
+    public static ProbeScene MottledPebbles(GpuFixture gpu, ProbeScene scene, int count)
+    {
+        var pebbles = Pebbles(scene, count);
+        var draws = pebbles.Draws;
+        for (int i = scene.Draws.Length; i < draws.Length; i++)
+        {
+            float grey = 0.3f + 0.5f * (i % count) / count;
+            draws[i].Material = gpu.Renderer.Assets.CreateMaterial(new Material { BaseColor = new Vector4(grey, grey, grey, 1f), Roughness = 1f });
+        }
+
+        return pebbles;
     }
 
     /// <summary>

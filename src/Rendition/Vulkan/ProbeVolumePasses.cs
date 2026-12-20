@@ -21,12 +21,16 @@ internal readonly record struct ProbeInvalidation(int Layer, Int3 Origin, Int3 C
 /// </summary>
 internal sealed class ProbeVolumePasses : IDisposable
 {
+    /// <summary>The fold's workgroups for each probe: one for the irradiance tile and three for the depth tile. Must match FOLD_GROUPS in Shaders/probe_fold.comp.</summary>
+    private const int FoldGroups = 4;
+
     /// <summary>Must match the Fold block in Shaders/probe_fold.comp.</summary>
     private struct FoldConstants
     {
         public int FirstSlot;
         public float MaxDistance;
         public float EnvironmentIntensity;
+        public int Strip;
     }
 
     /// <summary>Must match the Blend block in Shaders/probe_blend.comp.</summary>
@@ -56,6 +60,8 @@ internal sealed class ProbeVolumePasses : IDisposable
     private readonly (ComputePass Fold, ComputePass Blend, ComputePass Store, ComputePass Invalidate)? _passes;
     // The blend and the store have a group for each frame in flight, as each frame writes its own ids.
     private readonly (ImageGroup Fold, ImageGroup[] Blend, ImageGroup[] Store, ImageGroup Invalidate) _groups;
+    // The fold's group reading the faces' strip, made where the faces have one.
+    private readonly ImageGroup _foldStrip;
     private readonly CommandList _commands = new();
 
     /// <summary>The passes, reading <paramref name="sky"/>'s sharpest level where a probe saw nothing.</summary>
@@ -67,6 +73,7 @@ internal sealed class ProbeVolumePasses : IDisposable
         var faces = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         // The blend reads the atlases texel by texel too.
         _groups = (new ImageGroup(gpu, faces), PerFrame(gpu, faces), PerFrame(gpu, faces), new ImageGroup(gpu, faces));
+        _foldStrip = new ImageGroup(gpu, faces);
         if (supported)
         {
             _passes = (new ComputePass(gpu, "probe_fold.comp"), new ComputePass(gpu, "probe_blend.comp"),
@@ -78,17 +85,21 @@ internal sealed class ProbeVolumePasses : IDisposable
         [.. Enumerable.Range(0, FrameRing.Count).Select(_ => new ImageGroup(gpu, sampler))];
 
     /// <summary>
-    /// Points the passes at the faces the fold reads and the atlases, staging slots and ids they use. The GPU must have
-    /// finished every pass recorded before.
+    /// Points the passes at the faces the fold reads, and their <paramref name="strip"/> where they have one, and the
+    /// atlases, staging slots and ids they use. The GPU must have finished every pass recorded before.
     /// </summary>
-    public void PointAt(ProbeVolumeAtlases atlases, ViewId faces)
+    public void PointAt(ProbeVolumeAtlases atlases, ViewId faces, ViewId? strip)
     {
         var passes = _passes ?? throw new InvalidOperationException("This GPU can't update the probes.");
         var staging = atlases.Staging;
 
         var irradiance = new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Written);
-        _groups.Fold.Make(passes.Fold.Pipeline, 0, [("faces", faces), new GroupImage("sky", _sky.View, _sky.Sampler)],
-            [("StagingTiles", staging)]);
+        var sky = new GroupImage("sky", _sky.View, _sky.Sampler);
+        _groups.Fold.Make(passes.Fold.Pipeline, 0, [("faces", faces), sky], [("StagingTiles", staging)]);
+        if (strip is { } stripView)
+        {
+            _foldStrip.Make(passes.Fold.Pipeline, 0, [("faces", stripView), sky], [("StagingTiles", staging)]);
+        }
         GroupImage[] readAtlases =
         [
             new GroupImage("irradianceAtlas", atlases.IrradianceView, Use: GroupImageUse.Stored),
@@ -114,14 +125,19 @@ internal sealed class ProbeVolumePasses : IDisposable
     }
 
     /// <summary>
-    /// Folds the six faces of each of <paramref name="count"/> slots from <paramref name="firstSlot"/> into the same
-    /// staging slots, with distances stopping at <paramref name="maxDistance"/>. One dispatch folds them all side by
-    /// side; a dispatch a slot would run one after another, as each writes the staging buffer.
+    /// Folds the six faces of each of the <paramref name="slots"/> into the same staging slots, with distances stopping
+    /// at <paramref name="maxDistance"/>. One dispatch folds them all side by side; a dispatch a slot would run one
+    /// after another, as each writes the staging buffer. <paramref name="strip"/> reads them from the faces' strip
+    /// instead of their layers.
     /// </summary>
-    public void RecordFold(CommandList list, int firstSlot, int count, float maxDistance, float environmentIntensity)
+    public void RecordFold(CommandList list, (int First, int Count) slots, float maxDistance, float environmentIntensity, bool strip)
     {
-        var constants = new FoldConstants { FirstSlot = firstSlot, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity };
-        Dispatch(list, (_passes!.Value.Fold, _groups.Fold), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), count);
+        var constants = new FoldConstants
+        {
+            FirstSlot = slots.First, MaxDistance = maxDistance, EnvironmentIntensity = environmentIntensity, Strip = strip ? 1 : 0,
+        };
+        var group = strip ? _foldStrip : _groups.Fold;
+        Dispatch(list, (_passes!.Value.Fold, group), MemoryMarshal.AsBytes(new ReadOnlySpan<FoldConstants>(in constants)), slots.Count * FoldGroups);
     }
 
     /// <summary>Makes uncaptured the cells of a slab of one layer, <paramref name="total"/> cells in the layer's box.</summary>
@@ -153,6 +169,7 @@ internal sealed class ProbeVolumePasses : IDisposable
     public void Dispose()
     {
         _groups.Fold.Dispose();
+        _foldStrip.Dispose();
         Array.ForEach(_groups.Blend, group => group.Dispose());
         Array.ForEach(_groups.Store, group => group.Dispose());
         _groups.Invalidate.Dispose();

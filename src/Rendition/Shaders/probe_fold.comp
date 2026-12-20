@@ -5,13 +5,22 @@
 #include "probe_fold.glsl"
 #include "cube_faces.glsl"
 
-// Folds light probes' six rasterized faces into their two tiles, one workgroup a probe, each in its own slot of the staging
-// buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
+// Folds light probes' six rasterized faces into their two tiles, FOLD_GROUPS workgroups a probe, each probe in its own
+// slot of the staging buffer. probe_blend.comp then blends them into the atlases. The sums are in probe_fold.glsl.
 // See "Light probes" in docs/design/probes.md.
 
-layout(local_size_x = 16, local_size_y = 16) in;
+// A probe's first workgroups sum its irradiance tile and the rest its depth tile, a texel an invocation. Each reads
+// every sample, but the few probes of a frame then still fill the GPU, and each invocation's walk over them is short:
+// one workgroup a probe, each invocation summing an irradiance texel and two depth texels, took a third longer.
+const int GROUP_SIZE = 128;
+const int IRRADIANCE_GROUPS = (IRRADIANCE_SIDE * IRRADIANCE_SIDE + GROUP_SIZE - 1) / GROUP_SIZE;
+const int DEPTH_GROUPS = (DEPTH_SIDE * DEPTH_SIDE + GROUP_SIZE - 1) / GROUP_SIZE;
+// Must match FoldGroups in Vulkan/ProbeVolumePasses.cs.
+const int FOLD_GROUPS = IRRADIANCE_GROUPS + DEPTH_GROUPS;
 
-// Six layers per slot, one per face. Alpha holds each pixel's distance from the probe, negative
+layout(local_size_x = GROUP_SIZE) in;
+
+// Six layers per slot, one per face, or the strip that fold.strip says. Alpha holds each pixel's distance from the probe, negative
 // where it saw the back of a surface, and SKY_MARK where nothing was drawn.
 layout(set = 0, binding = 0) uniform sampler2DArray faces;
 
@@ -29,10 +38,13 @@ layout(CONSTANTS) uniform Fold {
     int firstSlot;
     float maxDistance;
     float environmentIntensity; // the frame's, as lighting.frag scales the environment by
+    int strip;                  // 1 where faces is ProbeFaces.Strip: VIEWS layers, face f of a slot in its column f / VIEWS, FACE_SIZE across
 } fold;
 
 // Must match ProbeVolume.cs and probe_capture.frag's clear.
 const int FACE_SIZE = 16;
+// Faces drawn at once with multiview. Must match CubeViews.MultiviewFaces in CubeCapture.cs.
+const int VIEWS = 2;
 const float SKY_MARK = 1e4;
 const int SAMPLES = 6 * FACE_SIZE * FACE_SIZE;
 
@@ -59,7 +71,8 @@ vec3 skyRadianceAlong(vec3 direction) {
 }
 
 void main() {
-    int slot = fold.firstSlot + int(gl_WorkGroupID.x);
+    int slot = fold.firstSlot + int(gl_WorkGroupID.x) / FOLD_GROUPS;
+    int part = int(gl_WorkGroupID.x) % FOLD_GROUPS;
     int local = int(gl_LocalInvocationIndex);
     if (local == 0) {
         backFaces = 0u;
@@ -67,14 +80,19 @@ void main() {
 
     barrier();
 
+    // The depth tile reads only how far each sample is, so only the irradiance's workgroup looks up the sky.
+    bool irradiance = part < IRRADIANCE_GROUPS;
     uint seenBehind = 0u;
-    for (int s = local; s < SAMPLES; s += 256) {
+    for (int s = local; s < SAMPLES; s += GROUP_SIZE) {
         int face = s / (FACE_SIZE * FACE_SIZE);
         int texel = s % (FACE_SIZE * FACE_SIZE);
-        vec4 seen = texelFetch(faces, ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face), 0);
+        ivec3 at = fold.strip != 0
+            ? ivec3((slot * (6 / VIEWS) + face / VIEWS) * FACE_SIZE + texel % FACE_SIZE, texel / FACE_SIZE, face % VIEWS)
+            : ivec3(texel % FACE_SIZE, texel / FACE_SIZE, slot * 6 + face);
+        vec4 seen = texelFetch(faces, at, 0);
         if (seen.a >= SKY_MARK * 0.5) {
             float solidAngle;
-            seen = vec4(skyRadianceAlong(sampleDirection(s, solidAngle)), fold.maxDistance);
+            seen = vec4(irradiance ? skyRadianceAlong(sampleDirection(s, solidAngle)) : vec3(0.0), fold.maxDistance);
         } else if (seen.a < 0.0) {
             seenBehind++;
         }
@@ -85,9 +103,14 @@ void main() {
     atomicAdd(backFaces, seenBehind);
     barrier();
 
-    if (local < IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
-        ivec2 bordered = ivec2(local % IRRADIANCE_SIDE, local / IRRADIANCE_SIDE);
-        vec3 direction = texelDirection(bordered, IRRADIANCE_TEXELS);
+    // Each texel adds the samples in order, one after another.
+    if (irradiance) {
+        int texel = part * GROUP_SIZE + local;
+        if (texel >= IRRADIANCE_SIDE * IRRADIANCE_SIDE) {
+            return;
+        }
+
+        vec3 direction = texelDirection(ivec2(texel % IRRADIANCE_SIDE, texel / IRRADIANCE_SIDE), IRRADIANCE_TEXELS);
         vec3 sum = vec3(0.0);
         float total = 0.0;
         for (int s = 0; s < SAMPLES; s++) {
@@ -99,25 +122,27 @@ void main() {
         }
 
         // Texel 0's alpha is how noisy the update is, which only a traced update measures (see probe_trace.comp).
-        tiles[slot].irradiance[local] = vec4(sum / max(total, 1e-6), 0.0);
+        tiles[slot].irradiance[texel] = vec4(sum / max(total, 1e-6), 0.0);
+        return;
+    }
+
+    int bordered = (part - IRRADIANCE_GROUPS) * GROUP_SIZE + local;
+    if (bordered >= DEPTH_SIDE * DEPTH_SIDE) {
+        return;
+    }
+
+    vec3 direction = texelDirection(ivec2(bordered % DEPTH_SIDE, bordered / DEPTH_SIDE), DEPTH_TEXELS);
+    vec2 sum = vec2(0.0);
+    float total = 0.0;
+    for (int s = 0; s < SAMPLES; s++) {
+        float solidAngle;
+        vec3 d = sampleDirection(s, solidAngle);
+        float seen = samples[s].a;
+        float weight = depthWeight(direction, d, solidAngle);
+        sum += vec2(seen, seen * seen) * weight;
+        total += weight;
     }
 
     bool inside = probeSawInside(backFaces, uint(SAMPLES));
-
-    for (int b = local; b < DEPTH_SIDE * DEPTH_SIDE; b += 256) {
-        ivec2 bordered = ivec2(b % DEPTH_SIDE, b / DEPTH_SIDE);
-        vec3 direction = texelDirection(bordered, DEPTH_TEXELS);
-        vec2 sum = vec2(0.0);
-        float total = 0.0;
-        for (int s = 0; s < SAMPLES; s++) {
-            float solidAngle;
-            vec3 d = sampleDirection(s, solidAngle);
-            float weight = depthWeight(direction, d, solidAngle);
-            float seen = samples[s].a;
-            sum += vec2(seen, seen * seen) * weight;
-            total += weight;
-        }
-
-        tiles[slot].depth[b] = markInside(sum / max(total, 1e-6), b, inside);
-    }
+    tiles[slot].depth[bordered] = markInside(sum / max(total, 1e-6), bordered, inside);
 }

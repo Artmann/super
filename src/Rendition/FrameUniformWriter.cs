@@ -71,9 +71,9 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         bool castsShadow = lights.SunShadows.Write(uniforms, view, casters, stores.Settings.MaxShadowCascades, bakes.MaskSlots.Sun);
         uniforms->CountBlock.Off = OffBits(switches.Off) | (switches.TraceView ? DebugViewBit : 0);
         uniforms->CountBlock.MipBias = switches.Off.HasFlag(RenderEffects.AntiAliasing) ? 0f
-            : target.Upscaling ? FsrMipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width)
-            : TemporalMipBias;
+            : Upscale.MipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width, target.Upscaling ? Upscale.FsrSharpening : TemporalMipBias);
         lights.LocalLightShadows.Write(frame, uniforms, view, gBuffer.Extent, (bakes.MaskSlots.Channels, lights.ReflectionProbes.Order));
+        lights.GrowAtlas();
 
         // Probe updates and reflection probe captures light their faces with every point and spot light of the frame,
         // and see the sun's shadow through maps of their own, each zero when there is none this frame.
@@ -173,11 +173,4 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->BackgroundBlock.Parameters = new Vector4(
             haze ? view.Background.FadeStart : 0f, haze ? view.Background.FadeEnd : 0f, view.Shadows.LightAngle, normalOffset);
     }
-
-    /// <summary>
-    /// The mip bias FSR asks for: textures read as sharp as the window's pixels would read them, and one level sharper
-    /// still, since FSR gathers the detail over its frames. -1 at a render scale of 1, -2 at 0.5.
-    /// </summary>
-    private static float FsrMipBias(uint sceneWidth, uint displayWidth) =>
-        MathF.Log2((float)sceneWidth / displayWidth) - 1f;
 }

@@ -43,8 +43,9 @@ public sealed class ModelCooker : ICooker
     // direction gets one along the surface. 28: triangles with no area are taken out, so every platform cooks the same
     // bytes. 29: a rule's metre UVs. 30: palette names for a rule's colours. 31: textures are scaled to whole 4x4 blocks,
     // as WebGPU needs of a compressed one. 32: the nearest filter. 33: clips from another
-    // skeleton are retargeted, and a file of several clips keeps their names.
-    public int Version => 34;
+    // skeleton are retargeted, and a file of several clips keeps their names. 35: the vertices and indices are packed
+    // and go out as an object of their own. 36: masks bake at a rule's maskSize, 512 unless it says.
+    public int Version => 36;
 
     /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
     public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;
@@ -314,8 +315,8 @@ public sealed class ModelCooker : ICooker
 
         using (cook.Input.Time("write model"))
         {
-            // Textures go out as objects of their own, so models that share an image share one copy of it.
-            return model.ToBytes(texture => ModelTextures.Share(texture, cook.Output));
+            // Textures and the mesh go out as objects of their own, so models that share an image or a mesh share one copy.
+            return model.ToBytes(texture => ModelTextures.Share(texture, cook.Output), cook.Output.AddObject);
         }
     }
 
@@ -333,8 +334,8 @@ public static class ModelCookers
     public static IReadOnlyList<ICooker> All { get; } = [.. BuiltInCookers.All, new MaterialCooker(), new ModelCooker()];
 
     /// <summary>
-    /// A cooked model with every texture inside it, so it can be read on its own, away from the store its
-    /// shared textures are in. <paramref name="name"/> is only for messages.
+    /// A cooked model with every texture and its mesh inside it, so it can be read on its own, away from the store its
+    /// shared objects are in. <paramref name="name"/> is only for messages.
     /// </summary>
     public static byte[] StandAlone(ICookedStore store, string hash, string name)
     {
@@ -343,7 +344,7 @@ public static class ModelCookers
         {
             using var bytes = new MemoryStream(store.Get(texture), writable: false);
             return TextureData.Read(bytes, $"{name}: texture {texture}");
-        });
+        }, geometry => new MemoryStream(store.Get(geometry), writable: false));
         return model.ToBytes();
     }
 }

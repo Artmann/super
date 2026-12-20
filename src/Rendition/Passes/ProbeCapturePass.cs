@@ -7,8 +7,9 @@ namespace Rendition.Passes;
 
 /// <summary>
 /// Draws the scene round a few light probes a frame, each into the six faces of its own slot of
-/// <see cref="ProbeVolume.Faces"/>, in one multiview pass a probe or, without multiview, every face of the batch in one
-/// pass over <see cref="ProbeFaces.Atlas"/>, through the GPU layer. Each surface is lit as
+/// <see cref="ProbeVolume.Faces"/>: with multiview a pass a group of slots, each probe drawing its faces
+/// <see cref="CubeViews.MultiviewFaces"/> at once into each of its columns, or without, every face of the batch in one pass over <see cref="ProbeFaces.Atlas"/>, through the
+/// GPU layer. Each surface is lit as
 /// probe_light.glsl says, with the sun, the point and spot lights, the bounce the probes already
 /// hold and its own glow, and the alpha keeps its distance from the probe: negative where the probe
 /// saw the back of a one-sided surface. Everything is drawn two-sided, so a probe inside a wall can
@@ -32,12 +33,16 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     private readonly LitCaptureGroup _lights;
     private readonly SceneList _list;
     private readonly List<PipelineVariants> _pipelines = [];
+    private readonly List<PipelineVariants> _solids = [];
     private readonly CubeCapture _faces;
 
     // The draws kept for each probe of the batch: _kept[_starts[p] .. _starts[p + 1]).
     private readonly List<int> _kept = [];
     private readonly List<int> _starts = [];
     private readonly List<Vector3> _positions = [];
+
+    // How many triangles the batch draws round its probes, counted once per probe.
+    private long _triangles;
 
     public ProbeCapturePass(
         GpuDevice device, GroupLayoutId frame, ResourceTable resources,
@@ -47,9 +52,12 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
 
         _lights = new LitCaptureGroup(device, samplers, "probeSunShadow", environment: false);
         _list = new SceneList(device, frame, resources, _lights.Layout, CaptureConstantsSize);
-        _faces = new CubeCapture(resources, _pipelines, ProbeVolume.FaceSize);
+        _faces = new CubeCapture(resources, _pipelines, ProbeVolume.FaceSize, _solids);
 
         _pipelines.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false));
+
+        // probe_capture.frag's CUT_OUTS off, for materials without holes.
+        _solids.Add(CapturePipelines(device, _list, ("probe_capture.frag", ProbeVolume.FacesFormat), cull: false, overrides: [0u]));
     }
 
     /// <summary>How many bytes of constants a capture's draws set: the scene's, then the probe's.</summary>
@@ -58,10 +66,11 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     /// <summary>
     /// A capture's pipelines, drawing with <paramref name="fragment"/>'s shader into its format, and with the scene's
     /// position, normal and UV, which is all the capture's vertex shaders read. Where the GPU has multiview, they draw
-    /// the six faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants.
+    /// <see cref="CubeViews.MultiviewFaces"/> faces at once; elsewhere, as on WebGPU, a face a pass, told which by the constants. The fragment shader's
+    /// specialization constants are <paramref name="overrides"/>, or its own defaults without them.
     /// </summary>
     internal static PipelineVariants CapturePipelines(
-        GpuDevice gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull)
+        GpuDevice gpu, SceneList list, (string Shader, GpuFormat Format) fragment, bool cull, uint[]? overrides = null)
     {
         return list.Make(new RenderPipelineDescription
         {
@@ -70,7 +79,8 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
             Targets = [new ColorTargetState(fragment.Format)],
             Vertices = SceneDraws.Reading(0, 1, 3),
             Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
-            Views = gpu.Abilities.Multiview ? 6 : 1,
+            Views = gpu.Abilities.Multiview ? CubeViews.MultiviewFaces : 1,
+            Overrides = overrides,
         }, cull);
     }
 
@@ -101,11 +111,19 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
     public const long MaxTrianglesPerFrame = 8_000_000;
 
     /// <summary>
-    /// The most instanced draws one frame makes round its probes, where a draw into all six faces at once counts once and one
-    /// into a single face, without multiview, counts for that face. Each draw costs the CPU, and the GPU a pass's
+    /// The most instanced draws one frame makes round its probes, where a draw into several faces at once with multiview
+    /// counts once and one into a single face, without multiview, counts for that face. Each draw costs the CPU, and the GPU a pass's
     /// worth of state: Archer's 32 probes, drawn a face at a time in the browser, made 120,000 draws a frame.
     /// </summary>
     public const int MaxDrawsPerFrame = 6_000;
+
+    /// <summary>
+    /// The most triangles, counted once per probe, a batch draws in one pass over <see cref="ProbeFaces.Strip"/>. A
+    /// pass a probe costs the GPU about as much as a light probe's draws, but in a shared pass every triangle costs
+    /// more: on an M4, a pass a probe took 1.2 ms of Troupe's 1.4 ms of captures, and Reef's 3 million triangles took
+    /// 1.4 ms longer in one pass than in 32.
+    /// </summary>
+    public const long MaxStripTriangles = 1_500_000;
 
     /// <summary>
     /// Picks the draws each probe of this frame's batch will see, from <paramref name="positions"/>
@@ -119,7 +137,7 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, ReadOnlySpan<Vector3> positions, ReadOnlySpan<float> spacings, float error,
         long maxTriangles = MaxTrianglesPerFrame, int maxDraws = MaxDrawsPerFrame)
     {
-        int drawsPerBatch = _gpu.Abilities.Multiview ? 1 : 6;
+        int drawsPerBatch = _gpu.Abilities.Multiview ? 6 / CubeViews.MultiviewFaces : 6;
         _kept.Clear();
         _starts.Clear();
         _positions.Clear();
@@ -148,61 +166,84 @@ internal sealed unsafe class ProbeCapturePass : IDisposable
         }
 
         _starts.Add(_kept.Count);
+        _triangles = triangles;
         return (_positions.Count, _kept.Count);
     }
 
     /// <summary>
     /// Draws each probe <see cref="Prepare"/> picked into the slot of the same index in
-    /// <paramref name="volume"/>'s faces, and leaves the faces ready for <see cref="ProbeVolume.RecordFold(Gpu.CommandList, int, int, float, float)"/>.
+    /// <paramref name="volume"/>'s faces, and leaves the faces ready for
+    /// <see cref="ProbeVolume.RecordFold(Gpu.CommandList, ValueTuple{int, int}, float, float, bool)"/>. Returns whether it drew them
+    /// into the faces' <see cref="ProbeFaces.Strip"/>, for the fold to read them from there.
     /// </summary>
-    public void Record(CommandList list, ProbeVolume volume, BindGroupId frameSet, in SceneGeometry scene)
+    public bool Record(CommandList list, ProbeVolume volume, BindGroupId frameSet, in SceneGeometry scene)
     {
         int probes = _positions.Count;
         if (probes == 0)
         {
-            return;
+            return false;
         }
 
+        // A light batch with multiview goes into one pass over the strip, a column a probe, and a heavy one a pass a
+        // probe into its own layers. Without multiview every face goes into one pass over the atlas, a row a probe, and
+        // is copied into its layer after.
         var faces = volume.Faces!;
-        var clear = new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark);
+        var start = new CubeShot(default, new Vector4(0f, 0f, 0f, ProbeVolume.SkyMark), frameSet, _lights.Id);
+        var shared = faces.Atlas is { } atlas ? (atlas.ColorView, atlas.DepthView)
+            : _triangles <= MaxStripTriangles && faces.Strip is { } strip ? (strip.ColorView, strip.DepthView)
+            : ((ViewId Color, ViewId Depth)?)null;
+        if (shared is { } views)
+        {
+            Begin(list, views.Color, views.Depth, start);
+        }
+
+        DrawProbes(list, faces, start, scene, shared is not null);
+        if (shared is null)
+        {
+            return false;
+        }
+
+        list.EndPass();
+        if (faces.Atlas is null)
+        {
+            return true;
+        }
+
+        faces.CopyFromAtlas(list, probes);
+        return false;
+    }
+
+    // Draws each probe of the batch from the start's frame: into its row of the atlas or its column of the strip, in the
+    // pass begun over the one that's shared, or else a pass a probe into the probe's own six layers.
+    private void DrawProbes(CommandList list, ProbeFaces faces, in CubeShot start, in SceneGeometry scene, bool shared)
+    {
         var target = _list.Begin(list);
         int[] order = System.Buffers.ArrayPool<int>.Shared.Rent(Math.Max(_kept.Count, 1));
-
-        // Without multiview every face goes into one pass over the atlas, a row a probe, and is copied to its layer after.
-        if (faces.Atlas is { } atlas)
-        {
-            BeginAtlas(list, atlas, new CubeShot(default, clear, frameSet, _lights.Id));
-        }
-
-        for (int p = 0; p < probes; p++)
+        for (int p = 0; p < _positions.Count; p++)
         {
             var kept = KeptBy(p, order);
-            var shot = new CubeShot(_positions[p], clear, frameSet, _lights.Id);
-            if (faces.Atlas is null)
+            var shot = start with { Position = _positions[p] };
+            if (!shared)
             {
                 _faces.Record(target, faces.Views(p), shot, scene, kept);
             }
-            else
+            else if (faces.Atlas is not null)
             {
                 _faces.RecordFaces(target, shot, scene, kept, p);
             }
-        }
-
-        if (faces.Atlas is not null)
-        {
-            list.EndPass();
-            faces.CopyFromAtlas(list, probes);
+            else
+            {
+                _faces.RecordColumns(target, shot, scene, kept, p);
+            }
         }
 
         System.Buffers.ArrayPool<int>.Shared.Return(order);
     }
 
-    // Begins the one pass every face of the batch is drawn in, clearing the depth to the reversed-Z far plane.
-    private void BeginAtlas(CommandList list, FaceAtlas atlas, in CubeShot shot)
+    // Begins a pass that faces are drawn in, clearing the depth to the reversed-Z far plane.
+    private void Begin(CommandList list, ViewId color, ViewId depth, in CubeShot shot)
     {
-        list.BeginRenderPass(
-            [new ColorTarget(atlas.ColorView, LoadOp.Clear, shot.Clear)],
-            new DepthTarget(atlas.DepthView, LoadOp.Clear, 0f, ReadOnly: false));
+        list.BeginRenderPass([new ColorTarget(color, LoadOp.Clear, shot.Clear)], new DepthTarget(depth, LoadOp.Clear, 0f, ReadOnly: false));
         _faces.Start(list, shot);
     }
 

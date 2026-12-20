@@ -9,7 +9,28 @@ namespace Super.Cook;
 /// <param name="LeftOutBytes">Their size together.</param>
 /// <param name="Served">The objects put in the served folder of a split publish, which a game fetches as it needs them.</param>
 /// <param name="ServedBytes">Their size together.</param>
-public sealed record PublishResult(int Objects, long Bytes, int LeftOut, long LeftOutBytes, int Served = 0, long ServedBytes = 0);
+/// <param name="Packs">The pack files a packed publish wrote, in both folders, or 0 for a publish of a file per object.</param>
+/// <param name="PackedBytes">Their size together, which is what the published objects take on disk once packed.</param>
+public sealed record PublishResult(int Objects, long Bytes, int LeftOut, long LeftOutBytes, int Served = 0, long ServedBytes = 0, int Packs = 0, long PackedBytes = 0);
+
+/// <summary>How a publish lays the content out.</summary>
+public sealed record PublishOptions
+{
+    /// <summary>The most a pack file holds unless told otherwise: small enough for any host, and few enough files for a big game.</summary>
+    public const long DefaultPackSize = 64L << 20;
+
+    /// <summary>Where the objects that don't go in the page go, for a browser, or null to publish every object to one folder.</summary>
+    public string? Served { get; init; }
+
+    /// <summary>The assets that go in the page of a split publish besides the data and the sounds, as names where <c>*</c> matches anything.</summary>
+    public IReadOnlyCollection<string> Page { get; init; } = [];
+
+    /// <summary>
+    /// The most bytes a pack file holds, to write the objects into deflated pack files, or null for a file per object.
+    /// An object bigger than this gets a pack of its own.
+    /// </summary>
+    public long? PackSize { get; init; }
+}
 
 /// <summary>
 /// Copies a cooked content folder to where a published game reads it: the manifest and the objects it names, and nothing
@@ -40,6 +61,22 @@ public static class ContentPublish
     /// </exception>
     public static PublishResult Copy(string cooked, string output, string? served, IReadOnlyCollection<string> page)
     {
+        return Copy(cooked, output, new PublishOptions { Served = served, Page = page });
+    }
+
+    /// <summary>
+    /// Publishes as <see cref="Copy(string, string, string?, IReadOnlyCollection{string})"/> does, and with
+    /// <see cref="PublishOptions.PackSize"/> writes the objects into pack files in <c>packs</c> rather than a file each,
+    /// with <c>packs.index</c> beside the manifest saying where each object lies. A split publish packs the page's
+    /// objects and the served ones apart, and the page holds the one index of both.
+    /// </summary>
+    /// <exception cref="ContentException">
+    /// The cooked folder has no manifest, or is missing an object it names, or a name in the page content matches no asset.
+    /// </exception>
+    public static PublishResult Copy(string cooked, string output, PublishOptions options)
+    {
+        string? served = options.Served;
+        var page = options.Page;
         cooked = Path.GetFullPath(cooked);
         output = Path.GetFullPath(output);
         string manifestPath = Path.Combine(cooked, ContentManifest.FileName);
@@ -51,6 +88,20 @@ public static class ContentPublish
         var manifest = ContentManifest.Parse(File.ReadAllBytes(manifestPath), manifestPath);
         var hashes = manifest.AllObjects.ToHashSet(StringComparer.Ordinal);
         var inPage = served is null ? hashes : InPage(manifest, page);
+        if (options.PackSize is { } packSize)
+        {
+            var ordered = Ordered(manifest);
+            if (ordered.Find(hash => !File.Exists(ObjectFile(cooked, hash))) is { } missing)
+            {
+                throw new ContentException([$"{cooked} names the object {missing} but doesn't hold it. Build the game again, so its content is cooked again."]);
+            }
+
+            var packed = Pack(new PackWriter(cooked, packSize), output, served, ordered, inPage);
+            File.Copy(manifestPath, Path.Combine(output, ContentManifest.FileName), overwrite: true);
+            var (unnamed, unnamedBytes) = Unnamed(cooked, hashes);
+            return packed with { LeftOut = unnamed, LeftOutBytes = unnamedBytes };
+        }
+
         var (objects, bytes) = Place(cooked, output, inPage, Path.Combine(output, ContentManifest.FileName));
         File.Copy(manifestPath, Path.Combine(output, ContentManifest.FileName), overwrite: true);
 
@@ -62,6 +113,48 @@ public static class ContentPublish
 
         var (leftOut, leftOutBytes) = Unnamed(cooked, hashes);
         return new PublishResult(objects, bytes, leftOut, leftOutBytes, servedObjects, servedBytes);
+    }
+
+    /// <summary>
+    /// Every object once, in the order of the names of the assets that hold them and then the unnamed ones by hash, so
+    /// the same content always packs the same way and an asset's neighbours in its folder are its neighbours in the pack.
+    /// </summary>
+    private static List<string> Ordered(ContentManifest manifest)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return manifest.Assets
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => pair.Value.Hash)
+            .Concat(manifest.Objects)
+            .Where(seen.Add)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Packs the objects in <paramref name="inPage"/> into <paramref name="output"/> and the others into
+    /// <paramref name="served"/>, writes the index of both to <paramref name="output"/>, and deletes anything else in
+    /// either folder but the manifest.
+    /// </summary>
+    private static PublishResult Pack(PackWriter writer, string output, string? served, List<string> ordered, HashSet<string> inPage)
+    {
+        var here = ordered.Where(inPage.Contains).ToList();
+        var (files, bytes) = writer.Write(here, output);
+        string index = Path.Combine(output, PackIndex.FileName);
+        var keep = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase) { index, Path.Combine(output, ContentManifest.FileName) };
+
+        var (servedObjects, servedBytes) = (0, 0L);
+        if (served is not null)
+        {
+            served = Path.GetFullPath(served);
+            var there = ordered.Where(hash => !inPage.Contains(hash)).ToList();
+            (var servedFiles, servedBytes) = writer.Write(there, served);
+            servedObjects = there.Count;
+            DeleteAllBut(served, new HashSet<string>(servedFiles, StringComparer.OrdinalIgnoreCase));
+        }
+
+        File.WriteAllBytes(index, writer.Index().Serialize());
+        DeleteAllBut(output, keep);
+        return new PublishResult(here.Count, bytes, 0, 0, servedObjects, servedBytes, writer.Packs, writer.Bytes);
     }
 
     /// <summary>

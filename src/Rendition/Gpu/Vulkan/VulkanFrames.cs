@@ -136,17 +136,19 @@ internal sealed unsafe class VulkanFrames(VulkanContext context, VulkanBridge br
             Semaphore = surface.RenderFinished,
             StageMask = PipelineStageFlags2.AllCommandsBit,
         };
+        // A frame drawn into a texture has no semaphores: nothing hands it an image, and nothing presents it.
+        uint semaphores = surface.ImageAvailable.Handle == 0 ? 0u : 1u;
         var commandInfos = stackalloc CommandBufferSubmitInfo[2];
         commandInfos[0] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = writes };
         commandInfos[1] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = frame };
         var submit = new SubmitInfo2
         {
             SType = StructureType.SubmitInfo2,
-            WaitSemaphoreInfoCount = 1,
+            WaitSemaphoreInfoCount = semaphores,
             PWaitSemaphoreInfos = &waitInfo,
             CommandBufferInfoCount = 2,
             PCommandBufferInfos = commandInfos,
-            SignalSemaphoreInfoCount = 1,
+            SignalSemaphoreInfoCount = semaphores,
             PSignalSemaphoreInfos = &signalInfo,
         };
         context.Api.QueueSubmit2(context.Queue, 1, &submit, done).Check();

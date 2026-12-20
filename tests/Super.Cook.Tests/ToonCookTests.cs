@@ -123,6 +123,6 @@ public sealed class ToonCookTests : IDisposable
     {
         var entry = store.Manifest.Assets["quads.gltf"];
         return ModelFile.Read(new MemoryStream(store.Get(entry.Hash)), "quads.gltf",
-            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash));
+            hash => TextureData.Read(new MemoryStream(store.Get(hash)), hash), mesh => new MemoryStream(store.Get(mesh)));
     }
 }

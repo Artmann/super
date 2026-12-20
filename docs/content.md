@@ -184,6 +184,8 @@ For pixel art, pass `TextureFilter.Nearest` after the pixels.
 
 `image.ReadPixels()` gives an image's pixels in the same layout, to paint new images from.
 A cooked image is decoded afresh on every call, so keep what it returns rather than asking every frame.
+Naming an image uploads it to the GPU, where it stays until it's unloaded.
+For art that is only painted into other pictures, `content.UiImages.Read("icons/axe.png")` gives a `GeneratedTexture` with its size and pixels and uploads nothing.
 
 Turn [`compressTextures`](#rules-and-sidecars) off for interface images.
 A compressed image is decoded back to plain pixels when it loads, so compression saves disk space but not memory, and it softens sharp edges.
@@ -284,7 +286,7 @@ Every file is an asset, and its extension says what kind:
 | `.png` `.jpg` `.jpeg` `.tga` | texture | Block-compressed with every mip, unless `compressTextures` is off |
 | `.wav` `.ogg` `.mp3` | sound | The file itself, once it decodes; see [Audio](audio.md) |
 | `.glb` `.gltf` `.fbx` `.obj` | model | A `.rmodel` file; see [Models](rendering.md#models) |
-| `.hdr` | data | A [photographed sky](rendering.md#a-photographed-sky) |
+| `.hdr` | data | A [photographed sky](rendering.md#a-photographed-sky), compressed to BC6H unless `compressTextures` is off |
 | `.cube` `.lut.png` | data | A [colour table](rendering.md#a-colour-table), loaded with `content.Lut` |
 | `.ttf` `.otf` | data | The font file, once it reads. Load it with `content.Fonts` |
 | `.lightbake` | baked lighting | The bake, compressed; see [Cooking a bake](#cooking-a-bake) |
@@ -357,6 +359,9 @@ Turn it off to keep every pixel and the exact size, such as for pixel art and in
 
 The cook can't tell which textures are only shown as images, since that's decided by the code that loads them, so the Crafting example says so with exactly this rule for its icons.
 
+A sky takes one setting, `compressTextures`, on by default; see [A photographed sky](rendering.md#a-photographed-sky).
+In a rule it goes under `"sky"`, as a texture's go under `"texture"`.
+
 A cooked normal map keeps only red and green, so a surface shader that reads one rebuilds the third axis with `normalFrom`; see [Surface shaders](rendering.md#surface-shaders).
 
 A plain texture knows nothing about alpha cutoffs, so a surface shader that cuts out by alpha will see thin shapes such as leaves fade out in the distance.
@@ -383,6 +388,7 @@ See [A surface shader on a model](rendering.md#a-surface-shader-on-a-model).
 ### Wear and dirt on models
 
 A model sidecar's material rule with `"bakeMasks": true` bakes curvature, occlusion and height masks from the material's meshes.
+They are 512 pixels across, or the rule's `maskSize`.
 Its `wear` and `dirt` layers, each an sRGB `color`, an optional `roughness` and an `amount` from 0 to 1, are laid on by those masks.
 See [Wear and dirt](rendering.md#wear-and-dirt).
 
@@ -468,6 +474,24 @@ It copies the manifest and the objects it names, and nothing else.
 A cook keeps the objects of the content it replaced for a game still running from `bin`, and those don't ship.
 That file is how a game knows it runs from source, so there's nothing to add to the project for shipping.
 
+The published objects go into pack files, `content/packs/*.pack`, rather than a file each, so a game with a thousand assets ships a handful of files.
+Each object is compressed on its own inside its pack, which makes most games about half the size on disk, and `content/packs.index` says where each one lies.
+The game reads an object straight out of its pack, so nothing is unpacked when it's installed or started.
+A build's own `content` folder in `bin` stays a file per object, so building again only writes what changed.
+
+A pack holds up to 64 MB, and an object bigger than that gets a pack to itself.
+Change the size, or publish a file per object as before, in the game's project:
+
+```xml
+<PropertyGroup>
+  <SuperPackSize>128MB</SuperPackSize>
+  <!-- or -->
+  <SuperPackContent>false</SuperPackContent>
+</PropertyGroup>
+```
+
+A pack is named by the hash of its bytes, so a pack whose objects didn't change keeps its name from one publish to the next.
+
 A browser publish ships only part of the content in the page and fetches the rest as the game needs it; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
 
 ## Content sources
@@ -481,6 +505,9 @@ services.AddContentSource(new HttpSource("https://cdn.example.com/my-game/conten
 ```
 
 A source serves each object by its hash, at `objects/ab/abcd…`, as the cooked folder lays them out, and `super-cook publish --served` writes that layout; see [Publishing a cooked folder](command-line.md#publishing-a-cooked-folder).
+A source can hold pack files instead, as a packed publish writes them: a `FolderSource` reads objects out of the packs in its folder, and an `HttpSource` asks for `packs.index` once and then fetches just an object's bytes out of its pack with a `Range` request.
+On the desktop the server has to answer `Range` requests, which nearly every file host does.
+A server with no `packs.index` is read as loose objects, whether it answers the ask with a 404, a 403 or a page of its own.
 Each object's bytes are checked against their SHA-256 before anything reads them, and bytes that don't match are refused and the next source is tried.
 An object arrives once, and what arrives is handed to the other sources, so a `FolderSource` with `keeps: true` or a `BrowserCacheSource` keeps it for next time.
 

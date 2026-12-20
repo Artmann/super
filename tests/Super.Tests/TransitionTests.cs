@@ -163,6 +163,44 @@ public class TransitionTests
     }
 
     [Fact]
+    public void A_cut_tells_only_the_frame_after_it_that_the_camera_cut()
+    {
+        // Every tick draws a frame after it.
+        using var run = Start(Transition.Cut);
+        run.Ticks(10);
+        Assert.False(run.Transition.Cut);
+
+        run.Ticks(1);
+        Assert.True(run.Transition.Cut);
+
+        run.Frame(0.5f);
+        Assert.False(run.Transition.Cut);
+    }
+
+    [Fact]
+    public void A_fade_cuts_on_the_frame_after_its_change()
+    {
+        using var run = Start(Transition.Fade(1f));
+        run.Ticks(25);
+        Assert.False(run.Transition.Cut);
+
+        // The change runs on tick 25.
+        run.Ticks(1);
+
+        Assert.True(run.Transition.Cut);
+    }
+
+    [Fact]
+    public void A_blend_carries_on_from_the_frame_before_without_a_cut()
+    {
+        using var run = Start(Transition.Blend(1f));
+
+        run.Ticks(11);
+
+        Assert.False(run.Transition.Cut);
+    }
+
+    [Fact]
     public void Playing_another_makes_the_waiting_fade_change_first()
     {
         using var run = Start(Transition.Fade(1f));
@@ -264,6 +302,47 @@ public class TransitionTests
         run.Ticks(1);
         Assert.True(run.Game.Transitions.IsPlaying);
         Assert.Equal(TransitionKind.Dissolve, run.Game.Transitions.Playing!.Kind);
+    }
+
+    [Fact]
+    public void A_cut_between_shots_tells_the_frame_that_the_camera_cut()
+    {
+        using var run = Film_(() => new Cutscene()
+            .Then(Shot.Hold(1f, At(0f)))
+            .Then(Shot.Hold(1f, At(100f))));
+
+        // Every tick draws a frame after it. Tick 30 is the first at 1 s.
+        run.Ticks(30);
+        Assert.False(run.Transition.Cut);
+
+        run.Ticks(1);
+
+        Assert.True(run.Transition.Cut);
+    }
+
+    [Fact]
+    public void A_cutscene_ending_cuts_back_to_the_games_camera()
+    {
+        using var run = Film_(() => new Cutscene().Then(Shot.Hold(0.51f, At(0f))));
+
+        // Tick 16 at 0.533 s is the first past the end.
+        run.Ticks(16);
+        Assert.False(run.Transition.Cut);
+        run.Ticks(1);
+
+        Assert.True(run.Transition.Cut);
+    }
+
+    [Fact]
+    public void A_blend_into_the_first_shot_is_no_cut()
+    {
+        using var run = Film_(() => new Cutscene()
+            .Then(Shot.Hold(1f, At(100f)), Transition.Blend(0.5f, Easing.Linear)));
+        run.Frame(0f);
+
+        run.Ticks(1);
+
+        Assert.False(run.Transition.Cut);
     }
 
     [Fact]

@@ -41,6 +41,7 @@ Everything works today, except code marked as planned.
 | [Cutscenes](cutscenes.md) | Shots, moments, slow motion and the `Director` |
 | [Transitions](transitions.md) | Fades, dissolves, wipes, irises and camera blends |
 | [Split screen](split-screen.md) | A second camera beside the game's own, sliding in and out |
+| [Inner games](inner-games.md) | A second game running inside yours, drawn into a picture for the interface or a surface |
 
 ## Running, testing and shipping
 

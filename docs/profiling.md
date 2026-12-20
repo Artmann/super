@@ -19,9 +19,10 @@ Frame: 13.1 ms on average (76 fps), fastest 1.1, slowest 27.9
     Draw         0.19 ms  (the game's Draw, and the interface)
     Render       1.02 ms  (recording and sending the frame to the GPU)
   Waiting        9.47 ms  (for the GPU and the display)
+  CPU time       3.61 ms  (the game's thread on the CPU, without sleeps inside the GPU driver)
   Allocated       792 bytes per frame
 
-Limited by the GPU: CPU busy 3.7 ms, GPU busy 7.0 ms per frame, enough for about 143 fps.
+Limited by the GPU: CPU busy 3.6 ms, GPU busy 7.0 ms per frame, enough for about 143 fps.
 
 GPU: 6.98 ms per frame
   Shadows               2.62 ms   37%
@@ -47,6 +48,8 @@ The report is plain text, so a coding agent can read it and act on it directly.
 
 - Trust the busy times.
   The frame time is CPU busy plus waiting, and waiting for the GPU and the display can keep it near the screen's refresh rate however light the game is.
+- CPU time is how long the game's thread really ran on the CPU, as the system counts it.
+  It's less than CPU busy when the GPU driver sleeps inside a call, as MoltenVK on a Mac does while it waits for the display to hand back an image, and the verdict line goes by it then.
 - The verdict line says what to fix.
   "Limited by the GPU" means draw less or draw it more cheaply, and "limited by the CPU" means look at `Update`, `Draw` and the function table.
 - Waiting counts as time in the function table.
@@ -64,6 +67,17 @@ The triangles for shadows are those the sun and the point and spot lights drew t
 A light's shadow that stood still is kept from an earlier frame and isn't counted, so a still scene with many shadowed lamps can show far fewer triangles here than you'd expect.
 The next line says how many of the lights' shadow tiles that frame drew and how many it kept.
 A tile is drawn again when something in it moved, and every frame while an animated character, a plant in the wind or a surface whose [shader moves its vertices](rendering.md#moving-vertices) is in it.
+
+A scene with [visibility ranges](rendering.md#visibility-ranges), fades or [merged models](rendering.md#merged-models) gets a line for what they dropped before any view looked at it:
+
+```
+Left out: 3,920 too far away, 46,210 too small, and 2,966 more cast no shadow
+```
+
+Too far away is past a fade's end or on the hidden side of a swap with a merged model.
+Too small is under the model's own smallest size or the frame's.
+The last number is models still drawn whose shadow is past their shadow range.
+The line is left out when all three are 0.
 
 ## Comparing before and after
 

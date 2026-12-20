@@ -31,6 +31,8 @@ public sealed class ModelCookerTests : IDisposable
         return (result, store);
     }
 
+    private static bool IsMesh(MemoryStore store, string hash) => store.Get(hash).AsSpan(0, 4).SequenceEqual("RGEO"u8);
+
     private static ModelData Model(MemoryStore store, string name)
     {
         var entry = store.Manifest.Assets[name];
@@ -40,6 +42,10 @@ public sealed class ModelCookerTests : IDisposable
             // Every texture a model points to must be listed, or committing a folder would prune it.
             Assert.Contains(hash, store.Manifest.Objects);
             return TextureData.Read(new MemoryStream(store.Get(hash)), hash);
+        }, mesh =>
+        {
+            Assert.Contains(mesh, store.Manifest.Objects);
+            return new MemoryStream(store.Get(mesh));
         });
     }
 
@@ -476,7 +482,9 @@ public sealed class ModelCookerTests : IDisposable
         var (result, store) = Cook(new FolderRoot(src));
 
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
-        string hash = Assert.Single(store.Manifest.Objects);
+        string hash = Assert.Single(store.Manifest.Objects, hash => !IsMesh(store, hash));
+        // The two models are one triangle each, the same one, so they share their mesh too.
+        Assert.Single(store.Manifest.Objects, hash => IsMesh(store, hash));
         var texture = TextureData.Read(new MemoryStream(store.Get(hash)), hash);
         Assert.Equal(new byte[] { 200, 255, 0, 255, 100, 255, 0, 128 }, texture.Mips[0]);
 
@@ -505,7 +513,9 @@ public sealed class ModelCookerTests : IDisposable
         var (result, store) = Cook(new FolderRoot(src));
 
         Assert.True(result.Succeeded, string.Join("; ", result.Problems));
-        string hash = Assert.Single(store.Manifest.Objects);
+        string hash = Assert.Single(store.Manifest.Objects, hash => !IsMesh(store, hash));
+        // The two models are one triangle each, the same one, so they share their mesh too.
+        Assert.Single(store.Manifest.Objects, hash => IsMesh(store, hash));
         var texture = TextureData.Read(new MemoryStream(store.Get(hash)), hash);
         Assert.Equal(TextureFormat.Bc7, texture.Format);
         // A 2 by 1 level still takes one 4 by 4 block, which BC7 keeps in 16 bytes.

@@ -17,6 +17,14 @@ public readonly record struct ModelOptions
     public Vector3? Color { get; init; }
 
     /// <summary>
+    /// A colour texture the model's textured materials read in place of their own, such as one palette of several for a
+    /// model whose UVs index a palette atlas. Materials that are a plain colour keep it. Copies drawn with the same
+    /// texture share one material, so they cost what a tint does, but each texture used with a material takes one of
+    /// the renderer's material slots. Null draws the model's own textures.
+    /// </summary>
+    public TextureRef? Texture { get; init; }
+
+    /// <summary>
     /// Bends the model as it swims. Its head must face +z. Like a color, this costs nothing extra, so every fish can
     /// have its own.
     /// </summary>
@@ -44,6 +52,13 @@ public readonly record struct ModelOptions
     /// a fade with distance, and multiplies it. Null shows it whole.
     /// </summary>
     public float? Opacity { get; init; }
+
+    /// <summary>
+    /// How small the model may get on screen before it's left out, how far it casts a shadow, and its swap with the
+    /// merged model that stands in for it far away. See "Visibility ranges" in docs/rendering.md. Null leaves all of
+    /// that to the graphics settings.
+    /// </summary>
+    public VisibilityRange? Range { get; init; }
 
     /// <summary>
     /// Grows grass over the model's top surface, as the <see cref="Super.Grass"/> component does. Null grows none.
@@ -82,13 +97,22 @@ public readonly record struct ModelOptions
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Model {key}'s opacity {opacity} must be from 0 to 1."), name);
         }
 
-        Grass?.Check(key, name);
-
-        if (!Static)
+        if (Range is { } range && VisibilityRange.Problem(range) is { } trouble)
         {
-            return;
+            throw new ArgumentException($"Model {key}'s {trouble}", name);
         }
 
+        Grass?.Check(key, name);
+
+        if (Static)
+        {
+            CheckStatic(key, posed, name);
+        }
+    }
+
+    // A static model is baked where it stands, so it can't swim or move in a pose.
+    private void CheckStatic(int key, bool posed, string name)
+    {
         if (Swim.Amplitude != 0f)
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,

@@ -31,6 +31,36 @@ Glass has the local lights, specular light, multiscatter, fog and air; particles
 `TransparentPass` swaps the plain glass pipeline, shader 0, for the frame's mix before it draws, and `ParticlePass.Bind` takes the mix to pick its own.
 Glass shaders a game adds have no constants, so they are built once.
 
+### The local lights' shared sums
+
+Every pixel works out every point and spot light in its cluster, so where many lights overlap the lighting costs lights times pixels.
+At `LocalLightResolution.Half`, `shared_light.frag` runs before `lighting.frag`, into `LightingTargets.SharedLight`, half the scene's size each way, rounded up.
+Each of its pixels stands for a block of four on screen and sums the lights for the block's first pixel, as `localDiffuseLight` in `shared_light.glsl`: each light's brightness there times the share its angle takes, wrap and shadow included, before the surface's colour and the screen's occlusion.
+A light with a shadow map takes the direct share of the occlusion and one without takes all of it, so the two kinds are summed apart.
+The target holds all of the light in rgb and, in alpha, the share of it by brightness that came from lights without a shadow map, which splits lights of one colour exactly and gives the two kinds the colour of the whole where they differ.
+Alpha is -1 where nothing was drawn and on a lightmapped pixel, which weighs each light by its baked shadow mask.
+The shadow filters take still noise there (`sharedShadowNoise`), since the pixels that share a sum change together and moving noise would make each block flicker.
+The blend keeps the lights without a shadow map apart from the whole, as a cell's share is by its own brightness and shares of cells of different brightness don't average.
+
+`lighting.frag` shares the sums in `sharedLocalLight`, for a pixel that takes nothing of a light but its diffuse light: no specular, and not toon, subsurface, foliage, lightmapped or water.
+It looks at the four cells round it, and reads where each cell's pixel is lit and its normal back from the G-buffer.
+A cell lit within `SHARED_SAME_PLACE` of the pixel, facing the same way, has the pixel's own light, and the first one found is taken as it is.
+That holds only for a surface lit somewhere other than where it is: one lit where it is has a place to every pixel, and close to the camera several cells fall within that distance, so there only the pixel's own cell is taken whole (`SHARED_OWN_CELL`) and the rest are blended, or the light would be a pixel out in blocks of four.
+That is every pixel of a surface lit texel by texel (`lightSurfaceAt`) while a texel is at least two pixels wide, since a texel that wide always holds one of the four.
+Failing that, the cells on the same surface within a pixel and a half are blended by how near they are, which is where a flat surface lit at its own place gets its light.
+Facing the same way means within `SHARED_NORMAL`, a twelfth of a degree, which is what the normal target's rounding leaves between two pixels of a flat surface.
+It can't be looser: a light that skims a surface changes fast with the normal, and at two and a half degrees a normal-mapped floor came out a tenth darker with dotted edges.
+So a curved or normal-mapped surface shares nothing, and costs what it did at `Full`.
+A pixel with no such cell, at an edge or beside something thin, falls through to the loop over the lights, as every pixel does at `Full`.
+
+The sum carries no highlight, so the pass runs only for a frame with `Specular` off and `LocalLights` on, and `FrameTargets` makes the target the first time such a frame comes, one pixel big until then.
+With specular off `shade()` still gives a light a sheen where it and the view both skim the surface, from the Fresnel term at a zero f0, and that depends on the view, so the sum leaves it out.
+Where a rough wall mirrors the camera onto the light it is a large share of what the light gives; seen from above it is nothing.
+A pixel that works its lights out must match the ones beside it that took a sum, so `lighting.frag` lights it as if seen from straight on (`surface.v = n`), where the term is nothing.
+The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows` and `SoftShadows`.
+`GpuTimer` counts the pass as part of "Lighting".
+Picture cameras and probe captures have no sums, and glass and particles light themselves as before.
+
 ## The BRDF
 
 The BRDF is the formula for how much light a surface sends towards the eye.
@@ -194,7 +224,11 @@ The pixel's width comes from the direction one pixel over, since `fwidth` is und
 
 ### Photographed skies
 
-`Super.Cook/Cookers/SkyCooker.cs` turns an equirectangular `.hdr` into `SkyImageData`, a data part: six rgba16f faces 256 texels across with every mip.
+`Super.Cook/Cookers/SkyCooker.cs` turns an equirectangular `.hdr` into `SkyImageData`, a data part: six faces 256 texels across with every mip.
+`FromEquirect` makes them as rgba16f, and `Compress` then encodes every level with `Bc6hEncoder`, the encoder the light bakes use, unless the sky's `compressTextures` is off.
+That takes a sky from 4.2 MB to 0.5 MB, on disk and on the GPU.
+A BC6H level is whole 4 × 4 blocks, so the 2 and 1 texel levels sit in the top left corner of one block, where the GPU reads them, with their last row and column repeated to fill it.
+`EnvironmentSky.Create` takes faces that are all rgba16f or all BC6H.
 The faces are laid out like `cubeDirection` in `environment.comp` (`SkyImageData.FaceDirection`), with the picture's middle towards −Z.
 Each face texel averages a 4 × 4 grid of bilinear reads of the picture.
 
@@ -483,7 +517,7 @@ A reflection comes from the most accurate source that can answer:
 ### Screen-space reflections
 
 The rays are traced in a pass of their own, `reflections.frag`, between the occlusion blur and the lighting, which `GpuTimer` reports as "Reflections".
-It writes `GBuffer.Traced` (RGBA16F): the colour each ray found, with alpha how far to trust it, or -1 where the surface is too rough to trace or nothing was drawn.
+It writes `LightingTargets.Traced` (RGBA16F): the colour each ray found, with alpha how far to trust it, or -1 where the surface is too rough to trace or nothing was drawn.
 `lighting.frag` reads it at set 1 binding 15 and blends it over the probe's reflection.
 `screen_trace.glsl` holds what the two shaders share: `traceStrength`, which says whether a surface is traced at all, and which pixel of a block is traced this frame.
 
@@ -528,7 +562,7 @@ That map is a 1024² `ProbeSunShadow` centred on the probe's box, reaching twice
 
 `FrameReflectionCapture.Record` runs after the light probes' update, inside the frame's command buffer.
 It draws the shadow map, then the scene round the probe into the six faces of a 128² capture cube, as the light probes' capture does.
-It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in one multiview pass or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
+It uses the shared `ProbeCapturePass.CapturePipelines` and `CubeCapture`, in a multiview pass for every two faces or a pass a face, but with culled one-sided pipelines and `reflection_capture.frag`.
 That shader lights each surface with `probeDirectLight` from `probe_light.glsl` (the suns through the capture's map, every local light through `localShadowInAir`) over π.
 It adds `softLight` from `soft_light.glsl`, which the lighting pass uses too: the bake's probes, the live light probes, then the sky.
 A metal takes its colour times the soft light.
@@ -573,7 +607,7 @@ Each takes what the ones before it left, fading out over its `blend` towards its
 So a probe captured while the light probes fill in is redone once they first settle.
 The live `ProbesSettled` isn't used, because it turns false whenever the camera crosses a cell of the two finest cascades or a light changes.
 
-`RendererReflections.LightsHash` adds, per probe, the point and spot lights that reach its box: their keys, ranges, cones and shadow switches.
+`RendererReflections.LightsHash` adds, per probe, the point and spot lights that reach its box: their keys, ranges, cones, cookies and shadow switches.
 Their colours and positions are left out, so a flickering candle or a swinging lantern doesn't keep probes busy.
 The camera and the view's shadow settings are out of both, since a capture frames the sun on its own box.
 

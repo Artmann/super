@@ -136,7 +136,8 @@ public sealed class Renderer : IDisposable
         var (stores, stages) = (FrameParts.SceneStores, FrameParts.FrameStages);
 
         // Closing often follows a lost device, and the error that lost it is the one to report.
-        if (stores.Vulkan is { } vulkan)
+        // An inner renderer goes while the outer one plays on, so the device isn't closing.
+        if (stores.Vulkan is { OwnsContext: true } vulkan)
         {
             vulkan.Context.Waits.Closing = true;
         }
@@ -165,6 +166,9 @@ public sealed class Renderer : IDisposable
         // Before the stores, since the targets are textures the GPU layer made.
         FrameParts.FrameTargets.Dispose();
         stores.DisposeStores();
-        stores.Vulkan?.Context.Dispose();
+        if (stores.Vulkan is { OwnsContext: true } owned)
+        {
+            owned.Context.Dispose();
+        }
     }
 }

@@ -12,7 +12,7 @@ Each area's own decisions are in its file in this folder.
 | Projects | `Super`, which holds the world (`src/Super/World`, registered by `HostServices` for every game), `Super.Random`, optional `Super.Physics` and `Super.Testing`, and `Rendition`, which knows nothing of the others | Each layer stays usable without those above it |
 | Namespaces | `Super.Random` keeps its types in the `Super` namespace | `using Super;` is enough, and it can't hide `System.Random` |
 | Random generator | xoshiro256**, with streams seeded by hashing their name with FNV-1a | Fast and well tested. `string.GetHashCode` changes between runs, so it can't be used. A test pins the sequence, because changing it breaks every recorded seed |
-| Per-draw color | A tint pushed with each draw, multiplied into the model's own material | Textured models keep their textures, and no draw needs a material of its own, so the 1024 material slots can't run out however many colors a game uses |
+| Per-draw color | A tint pushed with each draw, multiplied into the model's own material | Textured models keep their textures, and no draw needs a material of its own, so the 2040 material slots can't run out however many colors a game uses |
 | Falling behind | The clock drops time beyond 0.25 seconds of backlog. After `FixedStepClock.Resume`, such as a browser tab coming back from the background, the next frame counts one tick at most and drops what was waiting | Trying to catch up after a stall would slow a struggling game further, and time the game wasn't shown isn't time the player played |
 | A frame's ticks | `LoopSteps.Step(host, clock, seconds)` advances the clock and runs the ticks due. It's an extension so `GameLoop` stays under Roe's member limit. The window's play, recording and profiling, and the browser, all go through it | One place decides how real time becomes ticks |
 | Closing | When the player closes the window, `WindowPlay.Run` hides it as soon as the loop ends, before the renderer and the game are disposed | Tearing them down takes a moment, and a window left frozen on screen meanwhile makes closing feel slow |
@@ -38,6 +38,17 @@ Each area's own decisions are in its file in this folder.
 | Actions | The game's own enum, bound to a list of `Binding` values | Typed, no strings, and the list is plain data a settings screen can edit |
 | Game states | `States<TEnum>`, checked with a plain `Is`, not systems registered per state | There's no scheduler, so the game's author keeps the order, and a check costs nothing |
 | State changes | Requested with `Set`, landing at the end of the tick after `Update` | Every system in a tick sees one state, and the Draw after it shows the new one |
+
+## Inner games
+
+An inner game (`InnerGames.Start`, docs/inner-games.md) is a second `GameHost` in the same process: the same services a window's game gets, built again by `HostServices`, with the outer game's `UserData`, `Saves` and content files registered over its own.
+It was made a whole host, and not a second world in the first one's services, so that everything a game reaches through its constructor is already apart: world, input, content, clock, states, scenes, transitions and the interface tree.
+Nothing in the engine had to learn about a second world.
+`InnerGames` is a tick hook and a draw hook of the outer host: it plays each inner host's tick before the outer `Update` and runs each inner host's `Draw` after the outer one.
+Its list of games is also the content store's (`ContentItems.Inner`), which the window's `InnerScenes` reads to draw their pictures.
+The inner host's `LoopTick` plays its `InputScript` into its own `Input` and `UiTree`, as a headless run's does.
+The picture is drawn by an inner renderer; see "Frame structure" in [rendition.md](rendition.md).
+The cost of the choice is that content is loaded and uploaded once for each game.
 
 ## State and view
 

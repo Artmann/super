@@ -33,7 +33,7 @@ A test project that references the game gets the engine, the cooked content and 
 A Windows build carries two GPU backends, Vulkan and Direct3D 12, and the shaders for both.
 It starts on Vulkan, and draws with Direct3D 12 when Vulkan can't start or crashed on that GPU and driver last time; [choosing the GPU backend](rendering.md#choosing-the-gpu-backend) has the details and what each can do.
 `--gpu vulkan` or `--gpu d3d12` picks one.
-Direct3D 12 needs a GPU with feature level 11_0, resource binding tier 2 and shader model 6.0, which most GPUs from 2015 on have.
+Direct3D 12 needs a GPU with feature level 11_0, resource binding tier 2, shader model 6.0 and typed UAV loads of additional formats, which most GPUs from 2015 on have.
 Intel's Haswell and Broadwell GPUs have tier 1, so they run on Vulkan only.
 
 ### On a Mac
@@ -48,7 +48,7 @@ A few things differ from Windows:
 - MoltenVK can't trace rays, so light probes are drawn instead of traced, as with `--no-trace`.
   [`--bake`](command-line.md#baking-lighting) and `--debug-view trace` don't run, but a game can use bakes made on a GPU that can trace.
 - AMD's FSR is built for Windows only, so `--upscaler fsr` falls back to TAA.
-- The renderer holds 955 textures at once instead of 1024.
+- The renderer holds 955 textures at once instead of 4096.
 - A Retina screen has twice the pixels, so the [interface](interfaces.md#scale) is drawn twice as big to look the same.
   Screenshots and videos have exactly the pixels you ask for with `--size`.
 - A drag treats Cmd as Ctrl, since Ctrl with a click means a right-click on a Mac.

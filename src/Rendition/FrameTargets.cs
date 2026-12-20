@@ -15,6 +15,9 @@ internal sealed class FrameTargets
     private readonly SceneLighting _lights;
     private readonly FrameStages _stages;
 
+    // What the last frame's effects read of the targets.
+    private TargetUses _uses;
+
     public FrameTargets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, (GpuSurface Window, GBuffer Scene) first)
     {
         _stores = stores;
@@ -40,32 +43,24 @@ internal sealed class FrameTargets
     /// <summary>The FSR version in use, such as "3.1.4", or null while FSR isn't drawing the picture.</summary>
     public string? UpscalerVersion => Main.Upscaling ? Fsr!.Version : null;
 
-    /// <summary>The window's surface, made while the backend started, and the first scene targets for it.</summary>
+    /// <summary>
+    /// The window's surface, made while the backend started, and the first scene targets for it, without those that
+    /// depend on the effects: the first frame's aren't known yet.
+    /// </summary>
     public static (GpuSurface Window, GBuffer Scene) Start(SceneStores stores, GpuSurface surface) =>
-        (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent)));
-
-    // Whether FSR draws this frame. Without Vulkan there is no FSR, and TAA draws.
-    private bool Upscales(RenderSettings settings, RenderEffects viewOff) =>
-        Fsr is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f
-        && !viewOff.HasFlag(RenderEffects.AntiAliasing);
+        (surface, new GBuffer(stores.Gpu, SceneExtent(stores, surface.Extent), uses: TargetUses.None));
 
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
-    /// upscaler or a resolution changed since the last frame.
+    /// upscaler or a resolution changed since the last frame, or an effect came on whose targets weren't made. One that
+    /// goes off leaves its targets until they're next made, so switching it back on costs nothing.
     /// </summary>
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
-        if (Fsr is null && settings.UpscalerUsed == Upscaler.Fsr)
-        {
-            // Without Vulkan there is no FSR, so TAA draws, and the upscaler in use says so.
-            settings.UpscalerUsed = Upscaler.Taa;
-        }
-
-        // FSR draws the picture at the window's size, so starting or stopping it changes the targets.
-        bool upscaling = Upscales(settings, viewOff);
-        bool upscalingChanged = upscaling != Main.Upscaling;
-        Main.Upscaling = upscaling;
+        _uses = TargetUse.Of(viewOff);
+        bool sharesLight = Main.GBuffer.Lighting.KeepsSharedLight(settings.LocalLightResolution, viewOff);
+        bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
         if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
         {
@@ -73,12 +68,12 @@ internal sealed class FrameTargets
         }
 
         // A surface configured at the same size keeps the targets, so the upscaler starting or stopping still asks for them.
-        if (!rebuilt && (upscalingChanged || TargetsChanged()))
+        if ((!rebuilt && (upscalingChanged || TargetsChanged())) || sharesLight != Main.GBuffer.Lighting.SharesLight)
         {
             // Frames in flight still read the targets being replaced. Changing the scale, the upscaler or the
             // resolution of the reflections or the occlusion is rare.
             _stores.Gpu.Queue.WaitIdle();
-            Rebuild();
+            Rebuild(sharesLight);
         }
 
         if (settings.ShadowResolution != _lights.ShadowPass.Resolution)
@@ -88,6 +83,26 @@ internal sealed class FrameTargets
             _lights.ShadowPass.Resize(settings.ShadowResolution);
             WriteDescriptors();
         }
+    }
+
+    // Settles which upscaler draws this frame and returns whether that changed. FSR, and TAA below a render scale of 1,
+    // draw the picture at the window's size, so starting or stopping either changes the targets.
+    private bool KeepUpscaler(RenderSettings settings, RenderEffects viewOff)
+    {
+        if (Fsr is null && settings.UpscalerUsed == Upscaler.Fsr)
+        {
+            // Without Vulkan there is no FSR, so TAA draws, and the upscaler in use says so.
+            settings.UpscalerUsed = Upscaler.Taa;
+        }
+
+        // Without anti-aliasing neither runs, and the scene is stretched to the window.
+        bool antiAliasing = !viewOff.HasFlag(RenderEffects.AntiAliasing);
+        bool upscaling = antiAliasing && Fsr is not null && settings.UpscalerUsed == Upscaler.Fsr && settings.RenderScale <= 1f;
+        bool taaUpscaling = antiAliasing && settings.UpscalerUsed == Upscaler.Taa && settings.RenderScale < 1f;
+        bool changed = upscaling != Main.Upscaling || taaUpscaling != Main.TaaUpscaling;
+        Main.Upscaling = upscaling;
+        Main.TaaUpscaling = taaUpscaling;
+        return changed;
     }
 
     /// <summary>
@@ -127,13 +142,15 @@ internal sealed class FrameTargets
         Surface.Dispose();
     }
 
-    // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets'.
+    // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets', or the
+    // frame reads a target that was left out of them.
     private bool TargetsChanged()
     {
         var (settings, targets) = (_stores.Settings, Main.GBuffer);
         var scene = SceneExtent(_stores, Surface.Extent);
-        return settings.ReflectionResolution != targets.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
-            || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height;
+        return settings.ReflectionResolution != targets.Lighting.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
+            || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height
+            || (_uses & ~targets.Picture.Uses) != 0;
     }
 
     /// <summary>
@@ -141,12 +158,17 @@ internal sealed class FrameTargets
     /// surface, with everything that follows their size: bloom's chain, the exposure meter's dispatch and the
     /// anti-aliasing history, which starts again.
     /// </summary>
-    private void Rebuild()
+    private void Rebuild(bool? sharesLight = null)
     {
+        bool shares = sharesLight ?? Main.GBuffer.Lighting.SharesLight;
         Main.GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
-        var targets = new GBuffer(_stores.Gpu, scene, Main.Upscaling ? Surface.Extent : scene, settings.ReflectionResolution, settings.OcclusionResolution);
+        // FSR keeps its own history, so the one here holds the lit scene, while TAA's holds its own picture.
+        var display = Main.Upscaling || Main.TaaUpscaling ? Surface.Extent : scene;
+        var targets = new GBuffer(
+            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses,
+            shares);
         if (Main.Upscaling)
         {
             try
@@ -155,12 +177,15 @@ internal sealed class FrameTargets
             }
             catch (InvalidOperationException e)
             {
-                // TAA draws instead, at the scene's size, until the upscaler is asked for again.
+                // TAA draws instead, at the scene's size this frame and upscaling from the next, until the upscaler is
+                // asked for again.
                 Console.Error.WriteLine($"{e.Message} Anti-aliasing uses TAA instead.");
                 settings.UpscalerUsed = Upscaler.Taa;
                 Main.Upscaling = false;
                 targets.Dispose();
-                targets = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution);
+                targets = new GBuffer(
+                    _stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses,
+                    sharesLight: shares);
             }
         }
         else

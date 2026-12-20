@@ -3,7 +3,8 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
-/// Which materials move their vertices in a frame: the ones whose surface shader has a vertex part, less the shaders
+/// Which materials change their shadow by themselves in a frame: the ones whose surface shader has a vertex part, which
+/// moves the vertices, or a shadow part, which cuts the shadow by whatever its code reads, less the shaders
 /// the frame holds still with <see cref="FrameShaderInputs.Still"/>.
 /// </summary>
 internal sealed class MovingShaders
@@ -20,11 +21,11 @@ internal sealed class MovingShaders
         Moves = material =>
         {
             var facts = _factsOf(material);
-            return facts.Moves && !IsHeld(facts.Shader);
+            return (facts.Moves || facts.CutsShadows) && !IsHeld(facts.Shader);
         };
     }
 
-    /// <summary>Whether a material's shader moves its vertices this frame, as a lookup made once.</summary>
+    /// <summary>Whether a material's shader moves its vertices or cuts its shadow this frame, as a lookup made once.</summary>
     public Func<MaterialHandle, bool> Moves { get; }
 
     /// <summary>

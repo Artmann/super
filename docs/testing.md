@@ -121,6 +121,8 @@ run.Input.Hold(Control.Move, new Vector2(1, 0));
 run.Ticks(1);
 ```
 
+`run.Input.MoveMouseNow(position)` is the exception: it moves the cursor at once, as the window does between ticks, to test what `Draw` does with `view.Pointer`.
+
 To test a menu without the mouse, press the keys a player would and read `Focused`.
 Tab moves focus only in a game that [turns it on](interfaces.md#focus-the-keyboard-and-the-gamepad):
 

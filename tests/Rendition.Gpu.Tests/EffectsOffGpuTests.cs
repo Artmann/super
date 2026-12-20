@@ -34,6 +34,7 @@ public sealed class EffectsOffGpuTests(GpuFixture gpu, ITestOutputHelper output)
     [InlineData("Reflections")]
     [InlineData("Anti-aliasing")]
     [InlineData("Depth of field")]
+    [InlineData("Motion blur")]
     [InlineData("Bloom")]
     [InlineData("Paint")]
     [InlineData("Subsurface")]

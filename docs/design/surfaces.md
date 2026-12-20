@@ -49,7 +49,7 @@ Specular light and glow stay sharp.
 
 The G-buffer has no room for another channel, so a subsurface pixel puts its material index, plus 2, where clearcoat goes.
 Clearcoat stays within 0 and 1 and foliage is negative, so the three can't be mistaken for one another.
-Half floats hold whole numbers exactly up to 2048, beyond the 1024 materials.
+Half floats hold whole numbers exactly up to 2048, beyond the 2040 materials.
 The lighting pass and the blur bind the material table as set 2 to read the spread and transmission.
 `Scatter` carries the index plus 1 in its alpha, and 0 for every other pixel.
 
@@ -59,7 +59,8 @@ It also stops light bleeding across a silhouette to whatever is behind, so there
 The taps reach three standard deviations of the widest colour, at most 96 pixels.
 They shift a little every frame, so anti-aliasing turns the gaps between them into smooth grain.
 
-When no material has subsurface, both blur passes are skipped.
+When no material has subsurface, both blur passes are skipped, and the blurred copy is only made by the first frame that lights such a material (`GBuffer.ScatterBlurred`).
+`Scatter` has no image of its own: it is the first mip of `SceneColor`, which holds nothing until glass copies the lit picture over it.
 With `RenderEffects.Subsurface` off, `writeSurface()` marks no surface and the blur is skipped, so the surface is lit as plain matte.
 
 ## Decals
@@ -224,6 +225,7 @@ It keeps the copy for as long as the slots stay the same, because `ParticlePools
 It also knows the copies it made, so a frame drawn twice from the same list, as a screenshot settling does, isn't swapped a second time.
 
 `ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
+The pools' buffers take about 50 MB, so `SimulatedParticles` makes them on the first frame that draws a simulated emitter.
 `PoolRanges` hands out the runs first-fit and merges them back when freed.
 A pool's slots are the emitter's count, and birth number n goes to slot n mod the count, only when that slot is free, so a full pool drops new births.
 A pool not drawn in a frame, or drawn past its end, is freed when the frame ends.
@@ -271,6 +273,8 @@ The groups are made again when a slot's buffers grow or the scene's images chang
   It works in blocks of 1,024 keys held in 16 KB of shared memory by 256 threads, inside WebGPU's limits: one dispatch sorts every block, and each bigger merge runs one global compare and swap per distance down to 1,024, then finishes in the blocks.
   A pool of 131,072 keys takes 36 dispatches instead of 153, which took the Forge's 100,000 raindrops from about 17 ms to about 1 ms.
   The pass sets `POOL_LOCAL_SIZE` before including `particle_pool.glsl` to get its 256 threads.
+  A workgroup past a pool's last key leaves before the first barrier on the desktop.
+  On the web it stays and sorts empty keys, since WGSL can't tell that the whole workgroup leaves together and refuses a barrier after such a way out.
 - `particle_write.comp` writes the sorted particles as `Particle` instances at the start of the pool's run, moved, coloured and given their sprite from their age by the write ops.
   For a ribbon (`Particle.Ribbon` in its sprite flags) it also looks at the slot before, where births go round the pool in order, and when that particle is alive and was born just before, puts the way to it in `Stretch` and its size and opacity in `Facing`'s X and Y.
   `particle.vert` draws the strip between the two ends facing the camera.
@@ -499,8 +503,18 @@ Under the define `surface.glsl` writes two outputs, the colour lit by `mirror_li
 `MirrorPipeline` numbers its pipelines as the G-buffer numbers shaders, repeating `mirror.frag`'s for shaders without a mirror part, so a material picks its own through `SceneDraws.Record`.
 A mirror part draws with `mirror_surface.vert`, `gbuffer_vertex.glsl` with `SURFACE_MIRROR`, which places it with `frame.mirrorViewProjection` and hands the surface shader every input the G-buffer's vertex shader does.
 `MaterialAssets.CreateShader` makes the mirror's pipelines before the G-buffer's and adds them after, as it does the shadow casters', so a part that can't be built grows no list.
-Live shader reload builds the part again with its shader: the fifth line of the `.sources` file names the mirrored shaders.
+Live shader reload builds the part again with its shader: a `mirrors=` line of the `.sources` file names the mirrored shaders.
 A shader with a vertex part can't have one, since its vertex code places it with the camera's own view-projection.
+
+A shader the game lists as a `SurfaceShadow` is built once more with `SURFACE_SHADOW`, as `name.shadow.frag`, and `ItemReads.LoadShadowPart` reads it beside the shader.
+Under the define `surface.glsl` has no outputs: the G-buffer's are plain variables, `writeSurface` only applies the draw's distance fade, and `frameNoise` is `shadow.frag`'s fixed pattern, so a dithered edge doesn't crawl in a cached tile.
+`CasterShaders.Make` gives such a shader one set of pipelines, used for its materials with and without cut-outs, since the code decides every pixel.
+They draw with `shadow_surface.vert`, or `shadow_surface_channels.vert` when the part reads channels: `gbuffer_vertex.glsl` with `SURFACE_CASTER`, which places the vertex with the light's matrix, picked by `draw.cascade` as `shadow.vert` picks it, and hands over every input the G-buffer's vertex shader does.
+The handle says so (`SurfaceShaderHandle.CutsShadows`) and `MaterialFacts.CutsShadows` carries it to `SceneDraws.PipelineFor`, which otherwise gives the shadow maps a shader's own pipelines only when it moves its vertices.
+Unlike a moving shader, a cut one keeps its own pipelines in a pass drawn at rest, such as the probes' sun shadow.
+`MovingShaders` counts it as moving, so a cached tile with such a caster is drawn every frame unless the game holds the shader still: `MaterialFacts.ShadowShape` doesn't cover the parameters the holes may depend on.
+A shader with a vertex part can't have one, since `name.surface.shadow.vert` hands the fragment stage only what `shadow.frag` reads, and neither can a transparent shader; `MaterialAssets.MakeShader` and `CasterShaders.Make` throw.
+The `.sources` file names the shadowed shaders in a `shadows=` line.
 
 `shaderFrameData` reads binding 16 of the frame group, one buffer of `FrameShaderInputs.MaxDataBytes` that `FrameSlots` owns and every slot's group binds.
 A frame that gives data (`FrameShaderInputs.Data`) copies the game's storage buffer into it after the game's dispatches, so no group is made again when the game's buffer changes.
@@ -542,7 +556,9 @@ Mask bakes let a material show wear on its edges and dirt in its hollows and at 
 
 The cooker gathers every triangle of the material, across all its meshes, into one `MeshData`.
 It's laid out by the second UV set (`Vertex.Uv2`): the file's `TEXCOORD_1` when it's fit for a lightmap, or one the cooker [unwrapped](lightmaps.md#lightmap-uvs).
-The bake goes into one 1024-pixel RGBA texture, compressed as BC7.
+The bake goes into one RGBA texture, compressed as BC7.
+It is `maskSize` pixels across, 512 (`MaskBaker.DefaultSize`) unless the rule says, and the size is checked as a graph's is, with `MaterialGraphs.SizeProblem`.
+The size is in the step cache's key for the masks, so a rule that changes it bakes them again.
 The first UV set can't hold masks, because graph materials tile it in metres and many places share a texel.
 
 Before baking, `MaskBaker.Problem` rasterizes the UV set and stops the cook at the first texel two triangles cover, or a UV outside 0 to 1.
@@ -550,7 +566,11 @@ A set that passed the lightmap check passes this too, so it's a guard rather tha
 The check counts only texels well inside a triangle, so neighbours that share an edge don't count as overlapping.
 
 The bake then rasterizes again.
-For each covered texel it works out the point on the mesh and its face normal, and traces rays against a `Bvh`, a median-split bounding volume hierarchy over the triangles.
+For each covered texel it works out the point on the mesh and its face normal, and traces rays against a `Bvh`, a bounding volume hierarchy over the triangles.
+`BvhBuilder` splits each box where the two halves' surface areas times their triangle counts add up to least, trying 16 slices along each axis, so a ray passes by most of the mesh, and the same triangles always give the same tree.
+The sky rays go eight at a time through `BvhPackets`, which tests a box or a triangle against all eight with one `Vector256`, or in two halves on a machine without 256-bit vectors, with the same answers.
+A ray in a packet is only tested against the leaves whose box it enters, so its answer never depends on the rays it travels with.
+The 64 sky directions are worked out once (`MaskBaker.SkyRays`) and turned per texel.
 Each channel holds one thing:
 
 - Red is curvature. 16 rays run along the surface in every direction, once from 1 mm below it and once from 1 mm above. A ray from below that leaves through another face has found a convex edge, and one from above that meets another face has found a concave corner. Each hit counts more the closer it is, out to 2.5 cm, so a worn band is about 1 to 2 cm wide once the shader's threshold cuts its tail. How much the face turns counts from 20 degrees, fully at 45, so the shallow folds between a rough face's triangles, or a flat quad's diagonal, don't read as edges. The texel is 0.5 plus half of the strongest convex hit less the strongest concave one. Tracing tells a stave's edge from its flat face whatever the mesh's normals are, where comparing vertex normals would miss a flat-shaded or split edge.

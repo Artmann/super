@@ -53,7 +53,7 @@ It doesn't go through `dotnet watch`, which would restart the game for a file it
 There are three parts.
 
 `src/Shaders.targets` writes a `<Project>.sources` file into the `shaders` output folder of every project that compiles shaders.
-It has four lines: the path to `glslc`, the flags, the include folder and the project's `Shaders` folder.
+It has four lines, the path to `glslc`, the flags, the include folder and the project's `Shaders` folder, then a `mirrors=` and a `shadows=` line that list the shaders with a mirror part and a shadow part.
 So the running game compiles a shader exactly as the build did, and finds the sources without guessing where the repository is.
 The file isn't published, and a folder it names that doesn't exist is ignored, so a copied build or a published game watches nothing.
 
@@ -86,7 +86,8 @@ With the option on, `PipelineFactory.Create` also copies the description and kee
 `Renderer.Assets.ReloadShaders` rebuilds the ones that use a named shader, waits for the device to be idle, and destroys the old handles.
 A surface shader is made from bytes, so `CreateSurfaceShader` takes the name of its compiled file as well, and a rebuild reads the file again.
 Without the option nothing is copied or listed, which is how screenshots, tests and published games run.
-`GameWindow` turns it on for a shown window whose shader folder has sources.
+`GameWindow` turns it on for a shown window whose shader folder has sources, on Vulkan.
+Direct3D 12 runs the DXIL the build made with `dxc`, which the running game can't make, so it turns nothing on and logs one line saying so.
 
 A rebuilt pipeline keeps its layout.
 A shader whose bindings, push constants or outputs changed no longer matches the layout or the C# that fills it, and the validation layers say so.

@@ -30,9 +30,10 @@ internal static class GalleryServer
         types.Mappings[".mjs"] = "text/javascript";
         app.Use((context, next) =>
         {
-            // A new publish has to show on a reload, not the one the browser kept. A content object is named by the hash
-            // of its bytes, so it never changes, and a browser may keep it as long as it likes.
-            context.Response.Headers.CacheControl = context.Request.Path.Value?.Contains("/content/objects/", StringComparison.Ordinal) == true
+            // A new publish has to show on a reload, not the one the browser kept. A content object and a pack of them
+            // are named by the hash of their bytes, so they never change, and a browser may keep them as long as it likes.
+            string path = context.Request.Path.Value ?? "";
+            context.Response.Headers.CacheControl = path.Contains("/content/objects/", StringComparison.Ordinal) || path.Contains("/content/packs/", StringComparison.Ordinal)
                 ? "public, max-age=31536000, immutable"
                 : "no-cache";
             return next(context);

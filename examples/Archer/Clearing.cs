@@ -26,6 +26,7 @@ public sealed class Clearing
     private static readonly Vector3 Worn = new(0.2f, 0f, 1.2f);
     private const float WornRadius = 3.2f;
 
+
     /// <summary>
     /// Flat across the clearing, where everything happens, then rising into low hills
     /// behind the trees so the world has no edge in sight.
@@ -42,7 +43,11 @@ public sealed class Clearing
         var flora = Flora.Load(content);
         AddGround(content);
         AddLandmarks(content, flora.MossyRocks);
+        var (water, lies) = Pond.Water(content);
+        _things.Add((content.Mesh(water), lies, null));
         Plant(flora);
+        // A breeze through the clearing. The plants' cook rules say how much of it each one takes.
+        world.Spawn(new Wind(new Vector3(0.8f, 0f, 0.3f), 0.25f));
         foreach (var (model, transform, tint) in _things)
         {
             world.Spawn(Transform.From(transform), new Model(model, tint));
@@ -146,7 +151,7 @@ public sealed class Clearing
             Roughness = 0.95f,
             Shader = new SurfaceShader(content.Shader("clearing"))
             {
-                Parameters = [new Vector4(Middle.X, Middle.Z, ForestStart, ForestFull), new Vector4(Worn.X, Worn.Z, WornRadius, 0f)],
+                Parameters = [new Vector4(Middle.X, Middle.Z, ForestStart, ForestFull), new Vector4(Worn.X, Worn.Z, WornRadius, 0f), Pond.Bank],
                 Arrays = [content.TextureArray(colors), content.TextureArray(normals)],
             },
         };
@@ -157,12 +162,9 @@ public sealed class Clearing
             content.Unload(texture);
         }
 
-        for (int z = -GroundChunks; z < GroundChunks; z++)
+        foreach (var chunk in Pond.Ground(Field, GroundChunks, ChunkQuads, ground, uvPerMetre: 0.3f))
         {
-            for (int x = -GroundChunks; x < GroundChunks; x++)
-            {
-                _things.Add((content.Mesh(Field.Chunk(x, z, ChunkQuads, ground, uvPerMetre: 0.3f)), Matrix4x4.Identity, null));
-            }
+            _things.Add((content.Mesh(chunk), Matrix4x4.Identity, null));
         }
     }
 
@@ -171,7 +173,7 @@ public sealed class Clearing
         float distance = new Vector2(x - Middle.X, z - Middle.Z).Length();
         float rise = Smooth(24f, 70f, distance);
         float hills = 3.5f + 2f * MathF.Sin(x * 0.05f + 1.3f) * MathF.Cos(z * 0.04f) + 0.8f * MathF.Sin((x + z) * 0.11f);
-        return rise * hills;
+        return rise * hills - Pond.Hollow(x, z);
     }
 
     private static float Smooth(float from, float to, float value)
@@ -233,6 +235,13 @@ public sealed class Clearing
         float size = float.Lerp(planting.Smallest, planting.Largest, _random.NextSingle());
         var model = planting.Models[_random.Next(planting.Models.Length)];
         var transform = Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(_random.NextSingle() * MathF.Tau) * Matrix4x4.CreateTranslation(at);
-        _things.Add((model, transform, planting.Tint?.Invoke(_random)));
+        var tint = planting.Tint?.Invoke(_random);
+        // Nothing grows in the water. The plant is still drawn from the random numbers, so the rest stay where they were.
+        if (Pond.Covers(at))
+        {
+            return;
+        }
+
+        _things.Add((model, transform, tint));
     }
 }

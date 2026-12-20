@@ -45,8 +45,6 @@ public sealed class ShaderFrameTexture : IDisposable
         Kind = kind;
         Format = format;
         Edges = edges;
-        // An RGBA16F texture has no pixels the CPU writes, so it keeps no copy of them.
-        Pixels = format == TextureFormat.Rgba8 ? new byte[checked(width * height * BytesPerPixel)] : [];
     }
 
     public int Width { get; }
@@ -61,7 +59,9 @@ public sealed class ShaderFrameTexture : IDisposable
 
     /// <summary>Lets go of the GPU memory, at the next frame that draws.</summary>
     public void Dispose() => IsDisposed = true;
-    internal byte[] Pixels { get; }
+
+    /// <summary>The CPU's copy of the pixels, or null until the first <see cref="Write(ReadOnlySpan{byte})"/>: one only compute shaders write needs none.</summary>
+    internal byte[]? Pixels { get; private set; }
     internal long Version { get; private set; }
 
     /// <summary>Replaces all pixels with tightly packed RGBA8 data.</summary>
@@ -86,6 +86,7 @@ public sealed class ShaderFrameTexture : IDisposable
             throw new ArgumentException("The data must have four bytes per pixel.", nameof(rgba));
         }
 
+        Pixels ??= new byte[checked(Width * Height * BytesPerPixel)];
         for (int row = 0; row < height; row++)
         {
             rgba.Slice(row * bytes, bytes).CopyTo(Pixels.AsSpan(((y + row) * Width + x) * BytesPerPixel, bytes));

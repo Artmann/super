@@ -209,8 +209,16 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         return (work, Path.Combine(RepositoryRoot(), "examples", example, $"{example}.csproj"));
     }
 
-    private Task Publish(string project, string web) =>
-        Run("dotnet", ["publish", project, "-c", "Release", "-r", "browser-wasm", "-p:RunAOTCompilation=false", "-o", web]);
+    private async Task Publish(string project, string web)
+    {
+        await Run("dotnet", ["publish", project, "-c", "Release", "-r", "browser-wasm", "-p:RunAOTCompilation=false", "-o", web]);
+
+        // The page gives its static draws the ids of a desktop bake from these, and without them every bake is stale.
+        string files = Path.Combine(web, "_framework", "supportFiles");
+        Assert.True(
+            Directory.EnumerateFiles(files, "*_lighting.frag.spv.sha256").Any(),
+            $"The web build has no desktop hash of the lighting shader in {files}.");
+    }
 
     // Compares the browser's shot of an example, with the page options in query added, with the desktop's.
     private async Task Compare(string example, double leastPsnr, int ticks = Ticks, string query = "")

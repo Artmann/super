@@ -38,9 +38,9 @@ public sealed class PublishContentTests : IDisposable
     [Fact]
     public void Publishes_only_the_objects_the_manifest_names()
     {
-        Publish();
+        Publish("-p:SuperPackContent=false");
         File.WriteAllText(Game("content", "rock.json"), """{ "weight": 4 }""");
-        Publish();
+        Publish("-p:SuperPackContent=false");
 
         // The cook keeps the first rock for a game still running from bin, and the publish leaves it there.
         var cooked = Objects(Game("bin", "Release", "net10.0", "content"));
@@ -50,6 +50,24 @@ public sealed class PublishContentTests : IDisposable
         Assert.Equal(2, cooked.Count);
         Assert.Equal(named, published);
         Assert.Single(published);
+        Assert.False(File.Exists(Game("publish", "content", "packs.index")));
+    }
+
+    [Fact]
+    public void Packs_the_objects_unless_the_project_says_not_to()
+    {
+        string output = Publish();
+        string first = Assert.Single(Directory.GetFiles(Game("publish", "content", "packs")));
+        File.WriteAllText(Game("content", "rock.json"), """{ "weight": 4 }""");
+        Publish();
+
+        // One pack holds the rock, named by its bytes, so the second publish's replaces the first's.
+        string second = Assert.Single(Directory.GetFiles(Game("publish", "content", "packs")));
+
+        Assert.Contains("Packed them into 1 file", output);
+        Assert.NotEqual(Path.GetFileName(first), Path.GetFileName(second));
+        Assert.True(File.Exists(Game("publish", "content", "packs.index")));
+        Assert.False(Directory.Exists(Game("publish", "content", "objects")));
     }
 
     private static List<string> Objects(string content)
@@ -63,12 +81,14 @@ public sealed class PublishContentTests : IDisposable
         return [.. assets.Select(asset => asset.Value!["hash"]!.GetValue<string>()).Order(StringComparer.Ordinal)];
     }
 
-    private void Publish()
+    private string Publish(params string[] options)
     {
-        var (exitCode, output) = CookSkipTests.Dotnet(folder.FullName, "publish", "Game.csproj", "-o", "publish", "-nologo");
+        var (exitCode, output) = CookSkipTests.Dotnet(folder.FullName, ["publish", "Game.csproj", "-o", "publish", "-nologo", .. options]);
 
         Assert.True(exitCode == 0, output);
         Assert.Contains("Published 1 object", output);
+
+        return output;
     }
 
     private string Game(params string[] parts)

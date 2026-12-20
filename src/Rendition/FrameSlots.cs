@@ -121,7 +121,7 @@ internal sealed unsafe class FrameSlots
             Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
             OverheadUniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
             Bones = Create(2L * MaxBones * sizeof(Matrix4x4)),
-            Lights = Create((long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight)),
+            Lights = Create(LocalLightShadows.CookieBytes + (long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight)),
             ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile)),
             // Only the cluster pass writes the lists, so they stay on the GPU.
             Clusters = _gpu.CreateBuffer(new BufferDescription(LocalLights.ClusterBytes, BufferUsage.Storage)),
