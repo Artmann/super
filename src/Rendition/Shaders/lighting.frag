@@ -255,7 +255,7 @@ void main() {
 
     // Subsurface materials keep the diffuse light of every light apart, for the blur.
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
-        foliage ? translucency : 0.0);
+        foliage ? translucency : 0.0, v);
     // A pixel that takes none of the suns' light works none of them out, shadows and all.
     int sunCount = daylightTaken.z > 0.0 ? frame.lightCount : 0;
     for (int i = 0; i < sunCount; i++) {
@@ -340,23 +340,43 @@ void main() {
     // f0, which is each pixel's own. So a pixel that works its lights out here is lit as if seen from straight on,
     // where that term is nothing, or it would come out brighter than the pixels beside it that took a sum.
     bool sharing = SHARED_LOCAL_LIGHTS && textureSize(sharedLightTexture, 0).x > 1;
-    if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water && translucency == 0.0) {
+    // Foliage shares too: its sum holds the light through it from behind apart from the light on its face, which
+    // alone counts for the limit.
+    if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water) {
         vec3 shadowedLight;
         vec3 openLight;
-        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, shadowedLight, openLight)) {
-            // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
-            vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
-            if (limited) {
-                arrived += arriving;
+        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, foliage, shadowedLight, openLight)) {
+            if (foliage) {
+                // Here the two are the light through the surface and the light on its face. Both take the direct
+                // share of the occlusion, as if every light had a shadow map.
+                vec3 onFace = openLight * (directAo * localFade / PI);
+                if (limited) {
+                    arrived += onFace;
+                }
+                color += baseColor * (onFace + shadowedLight * (directAo * localFade / PI));
+            } else {
+                // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
+                vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
+                if (limited) {
+                    arrived += arriving;
+                }
+                color += baseColor * arriving;
             }
-            color += baseColor * arriving;
             localCount = 0u;
         } else {
             surface.v = n;
             surface.nDotV = 1.0;
         }
     }
+    // The lights' own light is what is counted here, as where their sums are shared, which know of no other.
+    float full = limited ? lightLimitFull() : 1e30;
+    vec3 fromLocals = vec3(0.0);
     for (uint i = 0; i < localCount; i++) {
+        // Past here the limit bends nearly all of a further light away.
+        if (max(fromLocals.r, max(fromLocals.g, fromLocals.b)) >= full) {
+            break;
+        }
+
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;
         float reaching = localLightReaching(light, litPosition, l);
@@ -379,7 +399,9 @@ void main() {
             : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
         vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
         if (limited) {
-            arrived += radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);
+            vec3 arriving = radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);
+            arrived += arriving;
+            fromLocals += arriving;
         }
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);

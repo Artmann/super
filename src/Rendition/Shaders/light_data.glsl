@@ -142,6 +142,30 @@ float lightLimitKept(float brightest) {
     return (knee + room * over / (over + room)) / brightest;
 }
 
+// How tightly the glow of foliage seen against the light gathers round the light, and how bright it is at most.
+const float FOLIAGE_SCATTER_POWER = 6.0;
+const float FOLIAGE_SCATTER = 0.6;
+
+// The glow of foliage seen from toEye against a light along l, for each unit of its translucency: light through a
+// thin blade mostly keeps going the way it was.
+float foliageScatter(vec3 toEye, vec3 l) {
+    return FOLIAGE_SCATTER * pow(max(dot(-toEye, l), 0.0), FOLIAGE_SCATTER_POWER);
+}
+
+// The light, in its brightest channel, from which the limit has bent away all but a small share of the room above its
+// knee: more light than this changes the picture too little to see, so the lights stop adding up there. Endless while
+// the frame has no limit.
+const float LIGHT_LIMIT_FULL = 0.8;
+float lightLimitFull() {
+    float most = abs(frame.lightResponse.x);
+    if (most <= 0.0) {
+        return 1e30;
+    }
+
+    float knee = most * frame.lightResponse.y;
+    return knee + (most - knee) * LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL);
+}
+
 // The share of a pixel's glow that is the surface's own light, from the G-buffer's baked alpha, where it is kept
 // under 0. See lightSurfaceBy in surface_light.glsl.
 float ownLightShareOf(float bakedAlpha) {

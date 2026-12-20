@@ -227,6 +227,49 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         return (vertices, indices);
     }
 
+    // Foliage takes light through it from behind as well, which a light limit doesn't count. Its sums hold both.
+    [Fact]
+    public void At_half_resolution_foliage_lit_from_in_front_and_from_behind_is_lit_as_at_full()
+    {
+        int errors = gpu.ValidationErrors;
+        var leaf = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.8f, Flags = MaterialFlags.Foliage, Translucency = 1f,
+        });
+        using var wall = TestWall.Facing(gpu);
+        DrawItem[] draws = [.. wall.Draws.Select(draw => draw with { Material = leaf })];
+        LocalLight[] behind = [new() { Key = 3504, Position = new Vector3(0.3f, 0.2f, -2.2f), Radiance = new Vector3(3f), Range = 4f }];
+        LocalLight[] both = [.. Lights, .. behind];
+        // The limit counts the light on the face, which a sum holds as a share of all its light: exact where the
+        // lights are of one colour.
+        LocalLight[] white = [Lights[0], .. behind];
+        Func<FrameView, FrameView> limit = view =>
+        {
+            view.Picture.LightResponse = new LightResponse(new LightLimit(0.3f), default);
+            return view;
+        };
+
+        byte[] dark = Shade(draws, LocalLightResolution.Full, Off, []);
+        byte[] lit = Shade(draws, LocalLightResolution.Full, Off, behind);
+        Assert.True(TestPixels.BrightnessAround(lit, Size, 0.5f) - TestPixels.BrightnessAround(dark, Size, 0.5f) > 10f,
+            "The light behind should shine through the wall.");
+        (LocalLight[] Lights, Func<FrameView, FrameView>? Change, string Name)[] cases =
+            [(behind, null, "from behind"), (both, null, "from both sides"), (white, limit, "under a light limit")];
+        foreach (var (lights, change, name) in cases)
+        {
+            byte[] full = Shade(draws, LocalLightResolution.Full, Off, lights, change);
+            byte[] half = Shade(draws, LocalLightResolution.Half, Off, lights, change);
+            foreach (var (across, down) in new[] { (0.5f, 0.5f), (0.5f, 0.2f), (0.86f, 0.5f), (0.2f, 0.8f) })
+            {
+                TestPixels.AssertNear(
+                    TestPixels.Around(full, Size, across, down), TestPixels.Around(half, Size, across, down), 2f,
+                    $"the foliage lit {name}, {across} across and {down} down at half resolution");
+            }
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     [Fact]
     public void At_half_resolution_the_lighting_also_runs_once_for_every_block_of_four_pixels()
     {
@@ -275,13 +318,19 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         return view;
     }
 
-    private byte[] Shade(DrawItem[] draws, LocalLightResolution resolution, RenderEffects off, LocalLight[]? lights = null)
+    private byte[] Shade(DrawItem[] draws, LocalLightResolution resolution, RenderEffects off, LocalLight[]? lights = null,
+        Func<FrameView, FrameView>? change = null)
     {
         gpu.Renderer.Settings.LocalLightResolution = resolution;
         try
         {
             var view = View(off);
             view.LocalLights = lights ?? Lights;
+            if (change is not null)
+            {
+                view = change(view);
+            }
+
             return gpu.Renderer.Capture(view, draws, out _, out _);
         }
         finally

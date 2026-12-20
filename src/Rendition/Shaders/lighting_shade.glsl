@@ -61,11 +61,8 @@ struct Surface {
     float translucency;
     vec3 transmissionTint;
     float scatter; // for foliage, its translucency: thin blades and leaves glow most looking toward the light
+    vec3 toEye; // where the eye is, for that glow, whatever v is set to
 };
-
-// How tightly the glow of foliage seen against the light gathers round the light, and how bright it is at most.
-const float FOLIAGE_SCATTER_POWER = 6.0;
-const float FOLIAGE_SCATTER = 0.6;
 
 // The light a surface sends to the eye from a light arriving along l, for each unit of
 // the light's brightness, kept as diffuse and specular so subsurface materials can blur
@@ -82,7 +79,7 @@ bool shade(Surface s, vec3 l, float wrap, out vec3 diffuseLit, out vec3 specular
     // Leaves lit from behind glow with their own colour, and foliage the more so the nearer the light is behind it, as
     // light through a thin blade mostly keeps going the way it was.
     float transmitted = s.translucency * max(-facing, 0.0);
-    transmitted += s.scatter * FOLIAGE_SCATTER * pow(max(dot(-s.v, l), 0.0), FOLIAGE_SCATTER_POWER);
+    transmitted += s.scatter * foliageScatter(s.toEye, l);
     if (diffuseAngle == 0.0 && transmitted == 0.0) {
         return false;
     }

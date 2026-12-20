@@ -8,8 +8,8 @@ internal readonly record struct ShadowView(Matrix4x4 Matrix, Vector3 Eye, float 
 /// <summary>
 /// Gets a frame's point and spot lights ready for the GPU. Lights whose reach misses the
 /// view are dropped. Those that cast a shadow are given tiles of the shadow atlas, sized by
-/// how big they look, and the nearest and biggest go first: when the atlas is full the rest
-/// get smaller tiles, and then none. No Vulkan here, so it can be tested on its own.
+/// how big they look, and the nearest and biggest go first: when they don't all fit every
+/// light's tiles get smaller, and then the rest get none. No Vulkan here, so it can be tested on its own.
 /// </summary>
 internal sealed class LocalLights
 {

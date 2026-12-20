@@ -254,6 +254,23 @@ public class LocalLightTests
     }
 
     [Fact]
+    public void Many_big_lights_share_the_atlas_with_coarser_shadows_before_any_goes_without()
+    {
+        // Thirty lamps right in front of the camera, each big enough for the largest tile: the atlas holds ten of those.
+        var lights = Enumerable.Range(0, 30)
+            .Select(i => Point(i, new Vector3(i % 6 - 2.5f, i / 6 - 2f, -4f), 3f))
+            .ToArray();
+
+        var (prepared, gpu, _) = Prepare(lights);
+
+        var tiles = prepared.Tiles.ToArray();
+        Assert.Equal(30, prepared.LightCount);
+        Assert.Equal(30 * 6, tiles.Length);
+        Assert.All(Enumerable.Range(0, 30), light => Assert.True(gpu[light].RadianceShadow.W >= 0f, $"lamp {light} has no shadow"));
+        Assert.All(tiles, tile => Assert.Equal(LocalLights.MaxTile / 2, tile.Size));
+    }
+
+    [Fact]
     public void Tiles_fill_the_atlas_without_overlapping_and_the_biggest_on_screen_get_the_sharpest()
     {
         // Rows of lamps going away from the camera, more than the atlas holds even at its smallest

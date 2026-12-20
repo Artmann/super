@@ -61,6 +61,26 @@ public sealed class LightFalloffGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void Lights_stop_adding_up_where_the_limit_bends_nearly_all_of_them_away()
+    {
+        Wall(draws =>
+        {
+            // One light fills the limit under it and not to its side. Eight more in the same place add nothing where
+            // it is full, and still add up where it isn't.
+            var limit = new LightResponse(new LightLimit(0.5f, Knee: 0f), default);
+            LocalLight[] nine = [.. Enumerable.Range(0, 9).Select(i => Light() with { Key = 3301 + i, Radiance = new Vector3(0.6f) })];
+            var one = Shade(draws, nine[..1], view => Responding(view, limit));
+            var all = Shade(draws, nine, view => Responding(view, limit));
+
+            TestPixels.AssertNear(
+                TestPixels.Around(one, Size, Middle, 0.5f), TestPixels.Around(all, Size, Middle, 0.5f), 1f,
+                "the wall under one light that fills the limit and under nine");
+            Assert.True(Brightness(all, Aside) - Brightness(one, Aside) > 10f,
+                $"To the side nine lights should be brighter than one: {Brightness(all, Aside):F0} against {Brightness(one, Aside):F0}.");
+        });
+    }
+
+    [Fact]
     public void A_point_light_fades_out_where_the_sun_lights_the_wall()
     {
         Wall(draws =>

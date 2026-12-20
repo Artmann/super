@@ -16,11 +16,38 @@ internal readonly ref struct SeenLights(ReadOnlySpan<int> kept, ReadOnlySpan<flo
     public Span<int> Shadowed { get; } = shadowed;
 
     public Span<float> Priority { get; } = priority;
+
+    /// <summary>
+    /// The largest tile at which every shadowed light's tiles fit in the atlas together, each no bigger than its look on
+    /// screen asks for: many lights share the atlas with a coarser shadow each, before any of them goes without one.
+    /// The smallest tile when even that is too much, and the lights smallest on screen then get none.
+    /// </summary>
+    public int LargestTileThatFits(ReadOnlySpan<LocalLight> lights)
+    {
+        for (int largest = ShadowTileAtlas.MaxTile; largest > ShadowTileAtlas.MinTile; largest /= 2)
+        {
+            long texels = 0;
+            foreach (int k in Shadowed)
+            {
+                int size = Math.Clamp(
+                    (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(Pixels[k], 1f)), ShadowTileAtlas.MinTile, largest);
+                texels += (lights[Kept[k]].IsSpot ? 1L : 6L) * size * size;
+            }
+
+            if (texels <= (long)ShadowTileAtlas.AtlasSize * ShadowTileAtlas.AtlasSize)
+            {
+                return largest;
+            }
+        }
+
+        return ShadowTileAtlas.MinTile;
+    }
 }
 
 /// <summary>
 /// Gives the shadowed point and spot lights tiles of the shadow atlas, sized by how big they look, the nearest and
-/// biggest first: when the atlas is full the rest get smaller tiles, and then none.
+/// biggest first: when they don't all fit every light's tiles get smaller, and when the smallest don't fit either the
+/// rest get none.
 /// </summary>
 internal sealed class ShadowTileAtlas
 {
@@ -97,8 +124,8 @@ internal sealed class ShadowTileAtlas
     }
 
     /// <summary>
-    /// Gives each shadowed light the tile size its look on screen asks for, biggest first,
-    /// halving what's left over until it fits in the atlas. Those that don't fit get none.
+    /// Gives each shadowed light the tile size its look on screen asks for, up to the largest at which all of them fit,
+    /// biggest first, halving what's left over until it fits in the atlas. Those that don't fit get none.
     /// </summary>
     private void ChooseSizes(ReadOnlySpan<LocalLight> lights, in SeenLights seen)
     {
@@ -108,15 +135,16 @@ internal sealed class ShadowTileAtlas
         _nextSizes.Clear();
 
         long free = (long)AtlasSize * AtlasSize;
+        int largest = seen.LargestTileThatFits(lights);
         foreach (int k in seen.Shadowed)
         {
             ref readonly var light = ref lights[seen.Kept[k]];
             float pixels = seen.Pixels[k];
             int size = Math.Clamp(
-                (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(pixels, 1f)), MinTile, MaxTile);
+                (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(pixels, 1f)), MinTile, largest);
 
             // Keeping last frame's size while the light is near the line saves a visible jump.
-            if (_lastSizes.TryGetValue(light.Key, out int last) && pixels >= last * 0.4f && pixels <= last * 1.2f)
+            if (_lastSizes.TryGetValue(light.Key, out int last) && last <= largest && pixels >= last * 0.4f && pixels <= last * 1.2f)
             {
                 size = last;
             }

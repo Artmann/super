@@ -519,7 +519,9 @@ A surface lit texel by texel with [`lightSurfaceAt`](#what-a-shader-can-read) lo
 It has no effect with `Specular` on, since a highlight is each pixel's own.
 It also drops the sheen a matte surface keeps with `Specular` off where the view and a light both skim it, from every pixel, so a floor seen at a low angle with a light beyond it comes out a little darker than at `Full`.
 Seen from above, or lit from the viewer's side, the two look the same.
-Foliage, toon and subsurface materials, lightmapped surfaces and water are lit pixel by pixel either way, as are glass and particles.
+Flat foliage, such as a card with a sprite on it, shares its sums too, with the light that shines through it from behind.
+There a light limit counts the light on its face in the colour of all its light, which is exact while the lights in front and behind are of one colour.
+Toon and subsurface materials, lightmapped surfaces and water are lit pixel by pixel either way, as are glass and particles.
 
 #### Light cookies
 
@@ -583,6 +585,8 @@ view.Lights.Response.FadeInDaylight(0.25f, 1f);   // torches fade out where the 
 The limit counts the suns, the sky's soft light and the point and spot lights together, in times the surface's base colour under a white light straight on, so 1 shows the colour as painted.
 Light under the knee, 0.6 of the most unless you pass another, is left alone.
 Above it the light bends towards the most without reaching it, so a brighter spot still shows as brighter, and it keeps its colour.
+Once the point and spot lights at a spot have bent four fifths of the way from the knee to the most, the rest of them there aren't worked out, since they would add next to nothing: a room packed with torches costs little more than a well lit one.
+Where lights of different colours overlap that far past the limit, the spot takes the colour of the ones worked out.
 Reflections, glow and a toon rim aren't limited.
 Light a surface shader hands over with `lightSurfaceBy` isn't either, unless you pass `ownLight: true`: then it counts with the rest and bends with it, so a shader's own light, such as bounce light it samples, can't burn out a surface the lights already fill, and still shows in full where they don't.
 
@@ -601,7 +605,8 @@ Lights cast soft shadows unless you set `Shadows = false`.
 Shadows are what cost the most, so turn them off on small lights, such as rows of candles.
 A point light's shadow costs six times as much as a spot light's.
 All lights share one shadow atlas, and a light that's bigger on screen gets a sharper shadow.
-When the atlas is full, the lights smallest on screen lose their shadows.
+When they don't all fit, every light's shadow gets coarser so that they do.
+Only when the coarsest shadows don't fit either do the lights smallest on screen lose theirs.
 A light's shadow is only redrawn when the light, or something in its reach, moves or changes shape, so a flickering torch in a still room costs little.
 Animated characters and plants in the wind redraw the shadows of the lights that reach them every frame.
 So does a surface whose [shader moves its vertices](#moving-vertices), unless the game says it is holding still.
