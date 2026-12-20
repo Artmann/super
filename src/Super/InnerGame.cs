@@ -18,9 +18,9 @@ public sealed record InnerGameOptions(int Width, int Height)
 /// <summary>
 /// Runs games inside the game: each has a world, input, interface, content and light of its own, plays a tick for each
 /// of the outer game's, and is drawn into a picture the outer game shows in its interface or on a surface. Ask for it
-/// in your game's constructor. See docs/inner-games.md.
+/// in your game's constructor. The inner games still running end with your game. See docs/inner-games.md.
 /// </summary>
-public sealed class InnerGames : ITickHook, IDrawHook
+public sealed class InnerGames : ITickHook, IDrawHook, IDisposable
 {
     private readonly List<InnerGame> _games = [];
     private readonly Content _content;
@@ -85,7 +85,8 @@ public sealed class InnerGames : ITickHook, IDrawHook
     /// <summary>Runs the Draw of each inner game that isn't hidden. The window then draws their pictures.</summary>
     void IDrawHook.AfterDraw(View view)
     {
-        foreach (var game in _games)
+        // A copy, as an inner game's Draw may end another.
+        foreach (var game in _games.ToArray())
         {
             if (!game.Hidden)
             {
@@ -94,12 +95,30 @@ public sealed class InnerGames : ITickHook, IDrawHook
         }
     }
 
-    /// <summary>Ends an inner game: its picture is let go, and its services are disposed.</summary>
+    /// <summary>
+    /// Lets an inner game's picture go and stops drawing it. The picture goes first: while a model still names it,
+    /// unloading it throws, and the game stays as it was.
+    /// </summary>
     internal void End(InnerGame game)
     {
-        if (_games.Remove(game))
+        if (_games.Contains(game))
         {
             _content.Unload(game.Texture);
+            _games.Remove(game);
+        }
+    }
+
+    /// <summary>
+    /// Ends every inner game still running, when the outer game goes. Their pictures go with the outer game's content,
+    /// so a model that still shows one doesn't stop them: they leave the list first, so ending them lets no picture go.
+    /// </summary>
+    public void Dispose()
+    {
+        var games = _games.ToArray();
+        _games.Clear();
+        foreach (var game in games)
+        {
+            game.Dispose();
         }
     }
 }
@@ -222,7 +241,11 @@ public abstract class InnerGame : IDisposable
     /// <summary>Tells the inner game which GPU draws it.</summary>
     private protected abstract void Fill(GpuInfo info);
 
-    /// <summary>Ends the inner game. Its picture goes with the next frame.</summary>
+    /// <summary>
+    /// Ends the inner game. Its picture goes with the next frame. Unload the models that show the picture first: while
+    /// one still names it, this throws and the game plays on.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A model still names the picture.</exception>
     public void Dispose()
     {
         if (_disposed)
@@ -230,8 +253,8 @@ public abstract class InnerGame : IDisposable
             return;
         }
 
-        _disposed = true;
         _owner.End(this);
+        _disposed = true;
         DisposeHost();
     }
 

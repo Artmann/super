@@ -13,7 +13,8 @@ internal sealed class InnerScenes(Renderer renderer) : IDisposable
 
     /// <summary>
     /// Makes an inner game's picture and the renderer that draws it, and hands the game the renderer. Waits for the
-    /// GPU. On a backend that has no inner renderer the picture stays black, and a line says so.
+    /// GPU. On a backend that has no inner renderer, and for a picture larger than the GPU can hold, the picture stays
+    /// black, and a line says so.
     /// </summary>
     public TextureOnGpu Upload(InnerGame game)
     {
@@ -24,10 +25,11 @@ internal sealed class InnerScenes(Renderer renderer) : IDisposable
         {
             inner = InnerRenderers.Create(renderer, new InnerRendererOptions(width, height), out picture);
         }
-        catch (NotSupportedException e)
+        catch (Exception e) when (e is NotSupportedException or ArgumentException)
         {
             Console.Error.WriteLine($"An inner game's picture stays black: {e.Message}");
-            return new TextureOnGpu(renderer.Assets.CreatePicture(width, height));
+            // One pixel, since a picture of the size asked for may be past what the GPU holds.
+            return new TextureOnGpu(renderer.Assets.CreatePicture(1, 1));
         }
 
         var scene = new SceneRenderer(inner);
@@ -42,7 +44,8 @@ internal sealed class InnerScenes(Renderer renderer) : IDisposable
     /// </summary>
     public void Draw(Content content, UploadedItems items, float time)
     {
-        foreach (var game in content.Store.Inner)
+        // A copy, as drawing one may end another.
+        foreach (var game in content.Store.Inner.ToArray())
         {
             if (game.Hidden)
             {

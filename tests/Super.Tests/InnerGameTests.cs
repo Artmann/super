@@ -1,5 +1,6 @@
 using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
+using Rendition;
 using Super.Testing;
 using Super.Ui;
 
@@ -11,8 +12,14 @@ public class InnerGameTests
     private sealed record Note(string Text);
 
     /// <summary>The inner game: counts its ticks, frames and presses of Space, and shows a button.</summary>
-    private sealed class Counter(Input input, IServiceProvider services) : IGame
+    private sealed class Counter(Input input, IServiceProvider services) : IGame, IDisposable
     {
+        /// <summary>Whether its services were disposed, which disposes the game.</summary>
+        public bool Ended { get; private set; }
+
+        /// <summary>Runs in its Draw, for a game that ends another while drawing.</summary>
+        public Action? WhileDrawing { get; set; }
+
         public int Updates { get; private set; }
 
         public int Draws { get; private set; }
@@ -39,14 +46,19 @@ public class InnerGameTests
 
         public void Draw(View view)
         {
+            WhileDrawing?.Invoke();
             Draws++;
             view.Model(1, ModelRef.Cube, Matrix4x4.Identity);
         }
+
+        public void Dispose() => Ended = true;
     }
 
     /// <summary>The outer game: starts a counter while loading, and counts its own presses of Space.</summary>
-    private sealed class Outer(InnerGames inner, Input input) : IGame
+    private sealed class Outer(InnerGames inner, Input input, Content content) : IGame
     {
+        public Content Content => content;
+
         public static Action<IServiceCollection>? Services { get; set; }
 
         public InnerGames Inner => inner;
@@ -231,6 +243,49 @@ public class InnerGameTests
         Assert.Empty(run.Game.Inner.Running);
     }
 
+    [Fact]
+    public void The_inner_games_end_with_the_outer_game()
+    {
+        var run = Start();
+        var shown = run.Game.Shown;
+
+        run.Dispose();
+
+        Assert.True(shown.Game.Ended);
+    }
+
+    [Fact]
+    public void An_inner_game_can_end_another_while_it_draws()
+    {
+        using var run = Start();
+        var first = run.Game.Shown;
+        var second = run.Game.Inner.Start<Counter>(new InnerGameOptions(64, 64));
+        second.Game.WhileDrawing = first.Dispose;
+
+        run.Frame(0.5f);
+
+        Assert.True(first.Game.Ended);
+        Assert.Equal([second], run.Game.Inner.Running);
+    }
+
+    [Fact]
+    public void An_inner_game_whose_picture_a_model_shows_plays_on_until_the_model_goes()
+    {
+        using var run = Start();
+        var shown = run.Game.Shown;
+        var screen = run.Game.Content.Mesh(Shapes.Quad(Vector2.One, new Surface { EmissiveTexture = shown.Texture }));
+
+        var problem = Assert.Throws<InvalidOperationException>(shown.Dispose);
+        run.Ticks(2);
+        run.Game.Content.Models.Unload(screen);
+        shown.Dispose();
+
+        Assert.Contains("Unload the model first", problem.Message);
+        Assert.Equal(2, shown.Game.Updates);
+        Assert.True(shown.Game.Ended);
+        Assert.Empty(run.Game.Inner.Running);
+    }
+
     [Theory]
     [InlineData(0, 64)]
     [InlineData(64, -1)]
@@ -239,5 +294,47 @@ public class InnerGameTests
         using var run = Start();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => run.Game.Inner.Start<Counter>(new InnerGameOptions(width, height)));
+    }
+}
+
+/// <summary>Inner games drawn through a scene renderer in a hidden window, alone, as the dynamic mesh ones are.</summary>
+[Collection(DynamicMeshRenderTests.Name)]
+public class InnerGameRenderTests
+{
+    private sealed class Blank : IGame
+    {
+        public void Update(GameTime time)
+        {
+        }
+    }
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    [Trait("Speed", "Slow")]
+    public void A_picture_larger_than_the_GPU_holds_stays_black_and_the_window_draws_on()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "super-inner-" + Guid.NewGuid().ToString("N"));
+        var content = new Content(new MemoryContent());
+        var view = new View();
+        view.Sources = (content, new World());
+        using var games = new InnerGames(content, new GameTime(30), new UserData(Path.Combine(folder, "user")),
+            new Saves(Path.Combine(folder, "saves")));
+        // The window makes each inner game's picture before its frame, whether or not anything shows it.
+        games.Start<Blank>(new InnerGameOptions(1 << 20, 64));
+        view.Begin(0f);
+        using var window = OperatingSystem.IsMacOS() ? null : new OsWindow(new WindowSetup("Inner game test", 64, 64) { Hidden = true });
+        using var scene = new SceneRenderer(new RendererOptions
+        {
+            Surface = window is null ? RendererSurface.Headless : RendererSurface.Window(window.Handle),
+            Width = 64,
+            Height = 64,
+            EnableValidation = true,
+            DisableRayTracing = true,
+        });
+
+        scene.Render(view, content, 64, 64, time: 0f);
+        scene.Render(view, content, 64, 64, time: 0f);
+
+        Assert.Equal(0, scene.Renderer.ValidationErrors);
     }
 }

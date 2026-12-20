@@ -65,7 +65,7 @@ An inner game plays one tick for each of yours, before your `Update`, and is dra
 | `Hidden` | Stops its `Draw` and its picture, which keeps what it last showed and costs nothing. Its ticks play on unless it is paused |
 | `Time` | Its own clock |
 | `Entering`, `Left` | Raised before and after the inner game's code runs, for each tick and each frame. For pointing a static at the game that is running |
-| `Dispose()` | Ends it, and frees its picture with the next frame |
+| `Dispose()` | Ends it, and frees its picture with the next frame. Unload the models that show the picture first: while one does, it throws and the game plays on. The inner games still running end with your game |
 
 Your game's input never reaches it, and its script never reaches yours.
 Its sound is off.
@@ -90,6 +90,7 @@ In a [test](testing.md) and anywhere else without a window, an inner game plays 
 Not yet:
 
 - It needs Vulkan. On Direct3D 12 and in a browser the inner game plays, its picture stays black, and a line on the error stream says so.
+  A picture larger than the GPU can hold stays black the same way.
 - The player can't use it: only a script feeds its input. Mapping the pointer over its picture to its screen is not done.
 - Its sound can't be heard.
 - An inner game inside an inner game is untested.

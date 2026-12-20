@@ -47,6 +47,8 @@ public static class InnerRenderers
             return new Renderer(new RendererOptions
             {
                 Surface = RendererSurface.Into(target),
+                // Its device is Vulkan's: a failure to start is an error, not a reason to try another backend.
+                Backend = GpuBackend.Vulkan,
                 Width = width,
                 Height = height,
                 ShadowResolution = options.ShadowResolution,
