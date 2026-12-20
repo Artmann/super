@@ -165,7 +165,7 @@ internal sealed class FrameMaker
         GridOverlays = view.Overlays.Drawn,
         GridCells = view.Overlays.Words,
         Particles = off.HasFlag(RenderEffects.Particles) ? default : _particles.Resolve(view.Effects.DrawnParticles, _items, content),
-        Simulated = off.HasFlag(RenderEffects.Particles) ? default : _particles.Models.Resolve(view.Effects.ParticleDraws, _items, content),
+        Simulated = off.HasFlag(RenderEffects.Particles) ? default : _particles.ResolveSimulated(view.Effects.ParticleDraws, _items, content),
         Decals = _decals.Drawn,
         FogVolumes = off.HasFlag(RenderEffects.FogVolumes) || off.HasFlag(RenderEffects.VolumetricFog) ? default : view.Effects.DrawnFogVolumes,
         Grass = off.HasFlag(RenderEffects.Grass) ? default : _draws.Grass,

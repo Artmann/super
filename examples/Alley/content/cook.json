@@ -1,0 +1,9 @@
+{
+  "rules": [
+    { "match": "materials/*", "cook": false },
+    { "match": "materials/plum.material.cs", "cook": true },
+    { "match": "materials/striped.material.json", "cook": true },
+    { "match": "lanterns/*.png", "cook": false },
+    { "match": "shop/*.png", "cook": false }
+  ]
+}

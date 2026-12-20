@@ -23,7 +23,7 @@ public sealed class AlleyLeaf : MaterialGraph
             Depth = 0.003f,
             Color = tone.GradientMap(Ramp.Of("#192610", "#335225", "#577432", "#90a44b", "#bbbd68")),
             Height = network.Multiply(0.49f).Add(wax.Multiply(0.29f)).Add(cells.Multiply(0.08f)),
-            Roughness = wax.Remap(0.36f, 0.54f).Add(network.Multiply(0.12f)),
+            Roughness = wax.Remap(0.2f, 0.46f).Add(network.Multiply(0.12f)),
         };
     }
 }

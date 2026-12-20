@@ -496,7 +496,7 @@ The work is in three passes:
 
 - `dof_coc.frag` halves the frame, keeping the circle of the nearest of each four pixels so a blurred thing in front keeps its edge.
 - `dof_blur.frag` gathers two premultiplied layers from a 48-tap golden-angle disc. The far layer is gathered over this pixel's own circle, from taps whose circles reach it, so sharp things in front never smear into the background. In the near layer, taps spread their colour over their own circle's area, so it covers past its edges and its alpha says how much.
-- `dof_combine.frag` blends them back at full size: the far layer by the pixel's own full-size circle, so edges stay crisp, and the near layer from the strongest of five taps 2 pixels apart. Circles under a quarter of a pixel blend nothing.
+- `dof_combine.frag` blends them back at full size: the far layer by the pixel's own full-size circle, so edges stay crisp, and the near layer by blending premultiplied colour and coverage across five taps. The centre contributes half and the four neighbours 2 pixels away contribute one eighth each. This avoids abrupt changes between equally covered taps along backlit edges. Circles under a quarter of a pixel blend nothing.
 
 The pass runs only when `PostSettings.Lens.Aperture` is above 0, the lens is valid and `RenderEffects.DepthOfField` isn't in `Off`.
 A lens `view.Effects.Finish` would refuse simply gives no blur in Rendition alone.

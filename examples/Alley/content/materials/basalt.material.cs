@@ -20,11 +20,11 @@ public sealed class AlleyBasalt : MaterialGraph
         return new Material
         {
             Width = 2.4f,
-            Depth = 0.008f,
-            Height = hollows.Multiply(0.62f).Add(cleft.Multiply(0.22f)).Add(grains.Multiply(0.048f))
-                .Add(0.105f).Subtract(pores.Multiply(0.046f)).Subtract(fissures.Multiply(0.12f)),
+            Depth = 0.011f,
+            Height = hollows.Multiply(0.58f).Add(cleft.Multiply(0.26f)).Add(grains.Multiply(0.074f))
+                .Add(0.105f).Subtract(pores.Multiply(0.046f)).Subtract(fissures.Multiply(0.23f)),
             Color = mineral.GradientMap(Ramp.Of("#39383d", "#64626a", "#929093", "#b6ada2")),
-            Roughness = cleft.Remap(0.21f, 0.58f).Add(grains.Remap(-0.06f, 0.06f)),
+            Roughness = hollows.Remap(0.13f, 0.52f).Add(cleft.Remap(-0.035f, 0.07f)).Add(grains.Remap(-0.06f, 0.06f)),
         };
     }
 }

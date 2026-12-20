@@ -24,12 +24,12 @@ shader = next(n for n in neon.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 shader.inputs["Emission Color"].default_value = (1,.024,.219,1)
 shader.inputs["Emission Strength"].default_value = 30
 metal = bpy.data.materials["Gunmetal"]
-origin = Vector((1.165,5.13,1.747))
+origin = Vector((1.265,5.75,1.765))
 
 
 def tube(label, points, radius=.0036, material=neon, closed=False):
     # Local XY is the face of the sign. Positive depth faces the street.
-    path = [Vector(p) for p in points]
+    path = [Vector((1.07*x, 1.07*y + .065*x, z)) for x,y,z in points]
     vertices, faces = [], []
     sides = 12
     for i, point in enumerate(path):
@@ -59,7 +59,7 @@ def tube(label, points, radius=.0036, material=neon, closed=False):
     obj = bpy.data.objects.new(label,mesh)
     group.objects.link(obj)
     obj.location = origin
-    obj.rotation_euler = (pi/2,0,-.185)
+    obj.rotation_euler = (pi/2,0,-.73)
 
 
 def arc(start,end,count=48):
@@ -82,13 +82,17 @@ for i,(x,h,phase) in enumerate([(-.047,.212,.12),(0,.247,-.14),(.048,.225,.22)])
     for p in (points[0],points[-1]):
         tube("Electrode",[p,(p[0],p[1],-.021)],.0036,metal)
 
-# Thin suspension rods and ceramic-sized clips leave the wall visible through the logo.
+# Rigid hangers behind the glass. The stand-offs meet the curved bowl and lip.
+hanger = bpy.data.materials["Pewter"]
 for side in (-1,1):
     x = side*.105
-    tube("Drop wire",[(x,-.1,-.027),(x,.59,-.027)],.0024,metal)
+    tube("Drop rod",[(x,-.106,-.027),(x,.515,-.027)],.007,hanger)
+    for y in (.275,.453):
+        tube("Hanger locknut",[(x,y,-.027),(x,y+.018,-.027)],.011,metal)
     for y in (-.101,.020):
-        tube("Stand-off",[(x,y,-.033),(x,y,0)],.004,metal)
-tube("Mounting rail",[(-.148,.515,-.027),(.61,.515,-.027)],.011,metal)
+        tube("Stand-off",[(x,y,-.035),(x,y,0)],.006,metal)
+tube("Mounting rail",[(-.148,.515,-.027),(.61,.515,-.027)],.018,hanger)
+tube("Suspension crossbar",[(-.123,.30,-.027),(.121,.30,-.027)],.008,metal)
 tube("Feed",[(-.105,.507,-.027),(-.105,.485,-.027),(-.093,.466,-.027),(-.083,.434,-.027),
              (-.078,.313,-.027),(-.065,.24,-.027),(-.04,.212,-.027)],.0023,metal)
 

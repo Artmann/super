@@ -99,6 +99,10 @@ Hot paths allocate nothing, and Super keeps no global state, so many games can r
 [Rendition](src/Rendition/README.md) is a physically based renderer, on Vulkan or Direct3D 12, with soft shadows, bounced light, reflections, anti-aliasing, ambient occlusion, bloom, colour grading and your own surface shaders.
 It also works on its own, without the engine.
 
+![Paper lanterns and a pink neon bowl reflected on wet paving beside a bicycle and cherry blossoms](docs/media/alley.webp)
+
+<sub>In [Alley](examples/Alley), rain ripples across the paving, petals drift past the lanterns and a simulated cloth curtain moves in the breeze.</sub>
+
 ![The Courtyard example: a brick wall with ivy, a barrel, a cart wheel and a puddle on flagstones and dirt](docs/media/courtyard.webp)
 
 <sub>The [Courtyard](examples/Courtyard) example: every brick, flagstone, plank and patch of dirt is a material graph made in code.</sub>
@@ -168,6 +172,7 @@ The examples are the best place to see it running:
 | [Banners](examples/Banners) | Cloth: a towel and a sheet on a drying rack, a pointed wool banner on a post and a roped hammock, in a gusty wind; W calms it |
 | [Bricks](examples/Bricks) | A brick wall and a cobbled street whose mortar sinks in with height maps and darkens with occlusion maps, with fine grit from detail maps; P, D and O turn them off |
 | [Rooms](examples/Rooms) | Game states, a loading screen, JSON content, clicking the ground and huts that rise on a curve |
+| [Alley](examples/Alley) | A rainy Japanese alley with planar reflections, GPU particles and cloth simulation. Press P to move the camera in or back out. |
 | [Courtyard](examples/Courtyard) | Material graphs: bricks, flagstones, dirt, wood, leather and rusty metal made in code, on a courtyard modelled in Blender |
 | [Crafting](examples/Crafting) | An inventory and crafting bench driven entirely by the mouse |
 | [Storybook](examples/Storybook) | Every built-in interface element on its own page, in dark, light and textured themes |

@@ -144,7 +144,14 @@ def lathe(label, profile, mat, shade=False):
     for j,(z,r) in enumerate(profile):
         for i in range(n):
             angle = facing+tau*(i/n-.5)
-            verts.append((r*cos(angle),r*sin(angle),z))
+            # Slightly uneven hoop tension and a pair of shallow dents in the paper.
+            radius = r
+            if shade:
+                v = j/(len(profile)-1)
+                radius += sin(pi*v)**2 * (.0013*sin(7*angle+z*13+y) + .0007*cos(11*angle-z*22))
+                for a,t in [(facing+.87,.28),(facing-1.09,.68)]:
+                    radius -= .0045*max(0,1-((angle-a)/.33)**2-((v-t)/.125)**2)**2
+            verts.append((radius*cos(angle),radius*sin(angle),z))
             if j:
                 a = (j-1)*n+i
                 b = (j-1)*n+(i+1)%n
@@ -202,6 +209,13 @@ for x,y,z,r,h,ceiling,red in [
     top = h/2+.05
     wire("Bail",[(r*.43*cos(t),0,top+.077*sin(t)) for t in [pi*i/18 for i in range(19)]],.0042,iron)
     wire("Suspension",[(0,0,top+.071),(0,0,ceiling-z+.02)],.005,iron)
+    lathe("Crimped ferrule",[(top+d,w) for d,w in
+        [(.069,.008),(.073,.012),(.087,.012),(.089,.008),(.094,.008)]],brass)
+    for side in (-1,1):
+        x0=side*r*.43
+        lathe_mesh = [(x0+.012*cos(tau*i/24),0,top+.009+.014*sin(tau*i/24)) for i in range(25)]
+        wire("Bail eye",lathe_mesh,.0027,brass)
+        wire("Bail seat",[(x0,0,top-.004),(x0,0,top+.005)],.009,iron)
     if red:
         wire("Wall arm",[(-1.36-x,0,ceiling-z),(.042,0,ceiling-z)],.019,iron)
         wire("Brace",[(-1.41-x,0,ceiling-z-.17),(-.116,0,ceiling-z)],.012,iron)

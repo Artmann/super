@@ -1,0 +1,15 @@
+{
+  "keepOrigin": true,
+  "materials": [
+    {
+      "match": "Pewter",
+      "graph": "materials/hardware.material.cs",
+      "graphSize": 1024,
+      "color": [
+        0.31,
+        0.35,
+        0.41
+      ]
+    }
+  ]
+}

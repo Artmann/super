@@ -413,6 +413,33 @@ tube([lamp+Y*t for t in [-.062,-.052,.008,.038,.053]],[.038,.044,.043,.028,.009]
 hoop(lamp-.062*Y,.039,.005,nickel,(X,Z),40)
 rod(lamp-.066*Y,lamp-.063*Y,.035,"Headlight glass",32)
 finish("Dynamo lamp",lamp)
+# The stamped badge is clamped through the basket wires, just under the rolled lip.
+badge=corner(0,-1,.76)-Y*.006
+box(badge,(.106,.007,.048),black)
+box(badge-Y*.004,(.098,.004,.041),hide)
+finish("Basket • leather badge",badge,.002)
+for s in (-1,1):
+    p=badge+s*X*.041
+    rod(p+.009*Y,p-.009*Y,.0036,trim,10)
+    for k in range(7):
+        x=s*(.159+.0055*k)
+        p=corner(x/.233,-1,1)
+        hoop(p,.0066,.00175,hide,(Y,Z),16,6)
+hoop(badge-.007*Y,.015,.0013,trim,(X,Z),28,6)
+for i in range(5):
+    a=tau*i/5
+    p=badge+.008*(X*sin(a)+Z*cos(a))
+    rod(p-.006*Y,p-.008*Y,.0041,trim,10)
+finish("Basket • crest, rivets and rim lashings",badge)
+# Ribbed glass and two screws recessed into the lamp bezel.
+for i in range(-5,6):
+    p=lamp-.066*Y+i*.0057*X
+    dz=(.034**2-(i*.0057)**2)**.5
+    rod(p-Z*dz,p+Z*dz,.00115,"Headlight glass",6)
+for s in (-1,1):
+    p=lamp+s*.039*X
+    rod(p-.064*Y,p-.069*Y,.0038,alloy,8)
+finish("Dynamo • fluted lens and bezel screws",lamp)
 
 group("Luggage carrier")
 rack=V((0,1.168,.792))
@@ -431,6 +458,15 @@ for s in (-1,1):
     rod((s*.032,.774,.777),(s*.042,.774,.777),.011,nickel,6)
 rod((-.029,1.327,.807),(.029,1.327,.807),.003,black)
 finish("Rear rack and sprung clip",rack)
+# A loop of rubber-coated cable with a brass lock across the rack.
+for j in range(3):
+    hoop(rack+Z*(.029+j*.009),.083,.0044,rubber,(X,Y),48)
+lock=rack+X*.078+Z*.038
+rod(lock-.038*Y,lock+.031*Y,.016,black,16)
+rod(lock-.04*Y,lock-.031*Y,.014,trim,16)
+for j in range(4):
+    hoop(lock+Y*(.009*j-.017),.016,.0018,alloy,(X,Z),20)
+finish("Coiled cable lock and combination barrel",rack)
 box((0,1.363,.766),(.112,.019,.057),black)
 box((0,1.377,.766),(.09,.014,.036),"Ruby reflector")
 finish("Tail reflector",rack,.005)

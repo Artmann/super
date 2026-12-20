@@ -38,14 +38,16 @@ iron,steel,brass,rubber = "Gunmetal","Satin alloy","Aged brass","Tyre rubber"
 cream,red,yellow,clay = "Powder coat","Lacquer red","Marigold","Kiln terracotta"
 palette = {
     cream: ((.59,.563,.493),.46,.13),
-    red: ((.45,.021,.012),.43,0),
-    yellow: ((.92,.454,.024),.38,0),
+    red: ((.55,.026,.012),.27,0),
+    yellow: ((.97,.425,.014),.24,0),
+    "Zinc casing": ((.51,.54,.56),.32,.81),
     clay: ((.42,.155,.077),.73,0),
     "Celadon": ((.124,.244,.203),.31,0),
     "Pewter": ((.165,.195,.214),.34,.73),
     "Porcelain": ((.69,.67,.59),.28,.05),
     "Bottle": ((.016,.063,.029),.21,.19),
     "Cast stone": ((.24,.205,.168),.64,0),
+    "Graphite grille": ((.058,.064,.073),.67,.24),
     "Channel iron": ((.054,.05,.052),.53,.61),
 }
 for label,(rgb,rough,metal) in palette.items():
@@ -163,11 +165,12 @@ for upper in [False,True]:
           (1.515,4.82,2.38) if upper else (1.45,5.885,.646))
     w,h,t=(.86,.52,.355) if upper else (1.01,.92,.418)
     edge=-t/2
-    box((0,0,0),(t,w,h),cream)
+    casing="Zinc casing"
+    box((0,0,0),(t,w,h),casing)
     finish("Folded casing",.013)
-    box((0,0,h/2+.009),(t+.026,w+.02,.029),cream)
+    box((0,0,h/2+.009),(t+.026,w+.02,.029),casing)
     box((0,0,-h/2+.009),(t+.016,w+.018,.031),"Pewter")
-    box((edge-.008,w*.414,0),(.021,w*.15,h-.042),cream)
+    box((edge-.008,w*.414,0),(.021,w*.15,h-.042),casing)
     for sign in [-1,1]:
         box((0,sign*w*.344,-h/2-.022),(t+.069,.065,.044),steel)
         if upper:
@@ -180,7 +183,8 @@ for upper in [False,True]:
     r=.201 if upper else .352
     p=V((edge-.014,-.073,0))
     rod(p+X*.017,p,r*1.04,rubber,56)
-    hoop(p,r*1.045,.011,cream,(Y,Z),64)
+    hoop(p,r*1.045,.011,casing,(Y,Z),64)
+    finish("Fan shroud")
     for i in range(5):
         a=tau*i/5
         blade=[]
@@ -195,24 +199,33 @@ for upper in [False,True]:
                 face.material_index=material("Pewter")
     rod(p,p-X*.027,r*.19,iron,32)
     rod(p-X*.027,p-X*.033,r*.077,steel,20)
-    finish("Rotor and fan shroud")
-    for j in range(1,13):
-        hoop(p-X*.04,r*(.105+.074*j),.0025 if upper else .0033,steel,(Y,Z),48)
+    rotor=finish("Fan impeller")
+    rotor.data.transform(Matrix.Translation(-p))
+    rotor.location+=p
+    # At street level the wire loops are almost edge-on. Space them far
+    # enough apart to avoid a band of subpixel highlights across the hub.
+    rings = 12 if upper else 9
+    for j in range(1,rings+1):
+        radius = r*(.105+.888*j/rings)
+        hoop(p-X*.04,radius,.0025 if upper else .004,steel if upper else "Graphite grille",(Y,Z),48)
     for i in range(12):
         d=Y*cos(tau*i/12)+Z*sin(tau*i/12)
-        rod(p-X*.044+d*r*.1,p-X*.044+d*r,.0032,iron,6)
+        rod(p-X*.044+d*r*.1,p-X*.044+d*r,.0032,iron if upper else "Graphite grille",6)
     finish("Fan safety grille")
-    # Louvres on the short end face the street camera.
-    for j in range(14 if upper else 23):
-        z=h*.32-j*.032
+    # Folded service panel above the low intake bank on the short end.
+    box((0,-w/2-.002,h*.196),(t*.79,.008,h*.416),iron)
+    box((0,-w/2-.007,h*.196),(t*.77,.011,h*.405),casing)
+    finish("Pressed service door",.003)
+    for j in range(5 if upper else 9):
+        z=-h*.07-j*.032
         box((-.039,-w/2-.003,z),(t*.55,.008,.019),iron)
-        box((-.04,-w/2-.012,z+.009),(t*.58,.031,.009),cream,-.32)
+        box((-.04,-w/2-.012,z+.009),(t*.58,.031,.009),casing,-.32)
     for x in [edge+.022,-edge-.022]:
         for z in [-h*.41,0,h*.41]:
             rod((x,-w/2,z),(x,-w/2-.009,z),.007,steel,6)
-    box((t*.313,-w/2-.006,h*.229),(.09,.008,.129),"Pewter")
+    box((t*.22,-w/2-.015,h*.197),(.09,.008,.092),"Pewter")
     for j in range(6):
-        box((t*.313,-w/2-.011,h*.26-j*.012),(.064,.003,.004),cream)
+        box((t*.22,-w/2-.02,h*.197+.03-j*.012),(.064,.003,.004),cream)
     finish("Cooling slots and service plate",.001)
     for k in range(2):
         x=.067+k*.043
@@ -306,7 +319,7 @@ for i,(x,y) in enumerate([(-1.48,3.08),(-1.45,5.84),(-1.4,7.23),(-1.48,10.38),
         finish("Wheel-thrown bands")
 
 for i,(x,y,reach) in enumerate([(-1.61,5.69,.44),(-1.49,9.79,.65),(-1.55,15.2,.68),
-                             (1.54,4.23,.73),(1.54,6.83,.73),(1.53,12.3,.61),(1.52,16.3,.61)]):
+                             (1.25,4.23,.44),(1.54,6.83,.73),(1.53,12.3,.61),(1.52,16.3,.61)]):
     group("Rainwater %02d"%(i+1),(x,y,0))
     sign=1 if x<0 else -1
     end=2.58 if i==0 else [0,2.7,2.8,2.71,2.71,2.65,2.65][i]
@@ -314,28 +327,36 @@ for i,(x,y,reach) in enumerate([(-1.61,5.69,.44),(-1.49,9.79,.65),(-1.55,15.2,.6
         return V((d*sign,0,h))
     # Divert the izakaya outlet around the square fern planter.
     offset=-.169*Y if i==0 else V((0,0,0))
-    tube([pipe(.182,.049)+offset,pipe(.132,.049)+offset,pipe(.081,.061)+offset,pipe(.032,.096)+offset,
-          pipe(.006,.145)+offset,pipe(0,.19)+offset,pipe(0,.72)+offset,pipe(0,.774)+offset*.91,
+    # Keep the flared outlets above the raised kerb.
+    tube([pipe(.182,.17)+offset,pipe(.132,.17)+offset,pipe(.081,.182)+offset,pipe(.032,.217)+offset,
+          pipe(.006,.266)+offset,pipe(0,.311)+offset,pipe(0,.72)+offset,pipe(0,.774)+offset*.91,
           pipe(0,.955)+offset*.085,pipe(0,1.008),pipe(0,2.25),pipe(.012,2.306),pipe(.046,2.346),
           pipe(reach-.056,end-.109),pipe(reach-.012,end-.067),pipe(reach,end-.026),pipe(reach,end)],.047,"Pewter",18)
     rod(pipe(reach,end-.068),pipe(reach,end+.026),.059,"Pewter",18,.089)
-    rod(pipe(.16,.049)+offset,pipe(.191,.049)+offset,.052,"Pewter",18)
-    rod(pipe(.19,.049)+offset,pipe(.192,.049)+offset,.043,rubber,18)
     finish("Bent zinc downpipe and hopper")
+    rod(pipe(.16,.17)+offset,pipe(.191,.17)+offset,.052,"Pewter",18)
+    rod(pipe(.19,.17)+offset,pipe(.192,.17)+offset,.043,rubber,18)
+    for d in (.16,.19):
+        hoop(pipe(d,.17)+offset,.052,.003,steel,(Y,Z),24)
     finish("Outlet ferrule")
-    for h in [.29,1.31,2.18]:
+    for h in [.37,1.31,2.18]:
         rod(pipe(0,h-.021),pipe(0,h+.021),.054,iron,20)
         for z in [h-.02,h+.02]:
             hoop((0,0,z),.054,.003,"Pewter",count=20)
         for side in [-1,1]:
-            box((-.092*sign,.048*side,h),(.174,.018,.034),iron)
+            span=.464 if i==3 else .174
+            box((-(span/2+.005)*sign,.048*side,h),(span,.018,.034),iron)
+            if i==3:
+                rod((.067,.048*side,h),(.452,.048*side,h-.148),.009,iron)
             rod((0,.053*side,h),(sign*.021,.053*side,h),.008,steel,6)
         clip=finish("Wall clips, flanges and bolts")
         if h<.72:
             clip.location+=offset
 
 for i,(x,y,w) in enumerate([(1.41,6.43,.319),(1.54,7.63,.423),(1.33,12.94,.494),(1.77,16.98,.566)]):
-    group("Electrical %02d"%(i+1),(x,y,1.46))
+    # Keep the two near cabinets clear of the suspended bowl.
+    height = 1.28 if i < 2 else 1.46
+    group("Electrical %02d"%(i+1),(x,y,height))
     box((0,0,0),(.171,w,.472),"Pewter")
     box((-.091,0,0),(.021,w-.022,.439),cream)
     box((-.105,0,.079),(.015,.194,.134),iron)
@@ -349,7 +370,7 @@ for i,(x,y,w) in enumerate([(1.41,6.43,.319),(1.54,7.63,.423),(1.33,12.94,.494),
     rod((-.148,0,.079),(-.148,.023,.106),.003,red)
     finish("Meter and dial")
     for side in [-1,1]:
-        for a,b in [(-1.32,-.236),(.236,1.143)]:
+        for a,b in [(.14-height,-.236),(.236,2.603-height)]:
             rod((0,side*.082,a),(0,side*.082,b),.016,"Pewter")
             for z in [a+.034,b-.034]:
                 rod((0,side*.082,z-.02),(0,side*.082,z+.02),.023,iron,8)

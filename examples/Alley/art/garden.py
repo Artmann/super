@@ -105,7 +105,13 @@ class Batch:
             ring = []
             for j in range(sides+1):
                 a = tau*j/sides
-                ring.append(self.point(p+radius*(u*cos(a)+v*sin(a)), (j/sides, distance/.45)))
+                width = radius
+                if mat == "Cherry bark":
+                    # Lobed bark, with a flared root collar and calluses at branch forks.
+                    width *= 1+.056*sin(5*a+distance*3)+.038*sin(3*a-distance*7)
+                    if r > .06:
+                        width *= 1+.34*max(0,1-distance/.28)**2+.105*cos(i*pi/4)**8
+                ring.append(self.point(p+width*(u*cos(a)+v*sin(a)), (j/sides, distance/.45)))
             if i:
                 for j in range(sides):
                     self.face(mat, prev[j], prev[j+1], ring[j+1], ring[j])
@@ -265,7 +271,7 @@ def flower(p, n, size):
     counts["flowers"] += 1
     u,v = axes(n)
     phase = rand(0,tau)
-    shade = rng.choice(["Blush","Pearl pink","Blush","Rosebud"])
+    shade = rng.choice(["Blush","Pearl pink","Pearl pink","Rosebud"])
     for k in range(5):
         a = phase+tau*k/5+rand(-.063,.063)
         d = u*cos(a)+v*sin(a)
@@ -300,7 +306,12 @@ for index,coords in enumerate(paths):
         tangent_b = (path[min(len(path)-1,i+2)]-a)*.48
         for t in (.25,.5,.75,1):
             curved.append(a.lerp(b,t*t*(3-2*t))+tangent_a*t*(1-t)**2-tangent_b*t*t*(1-t))
-    wood.branch(curved,.074 if index==0 else .031,.034 if index==0 else .004,"Cherry bark",12)
+    wood.branch(curved,.074 if index==0 else .031,.034 if index==0 else .004,"Cherry bark",24)
+    if index == 0:
+        for i in range(6):
+            d=radial(i*tau/6+.21)
+            wood.branch([path[0]+up*.18+d*.048, path[0]+up*.051+d*.079,
+                         path[0]+d*.121, path[0]+d*.154-up*.024],.029,.007,"Cherry bark",9)
     for k in range(5 if index==0 else 1,len(path)):
         for j in range(4):
             start = curved[4*(k-1)+j]
@@ -315,7 +326,7 @@ for index,coords in enumerate(paths):
                     n = (radial(l*2.4+rand(-.5,.5))+V((0,-.52,rand(-1.4,.63)))).normalized()
                     p = spur+n*rand(.032,.068)
                     centers.branch([spur,p],.0012,.00085,"Calyx",4)
-                    if rng.random()<.21:
+                    if rng.random()<.31:
                         centers.bead(p,n,.012,.007,"Rosebud",7)
                         centers.bead(p-n*.009,n,.006,.005,"Calyx")
                     else:
@@ -332,6 +343,12 @@ for i in range(218):
     y = rand(5.33,9.3) if i<164 else rand(5,15)
     fallen.petal(V((x,y,.006)),radial(rand(0,tau)),up,rand(.019,.04),
                  rng.choice(["Blush","Pearl pink","Rosebud"]),True)
+for x0,y0,n in [(-.93,6.35,76),(-.74,7.53,54),(-1.01,5.84,42),(.98,8.48,34),(-.94,10.32,38)]:
+    for j in range(n):
+        x=max(-1.04,min(1.04,rng.gauss(x0,.104)))
+        y=rng.gauss(y0,.24)
+        fallen.petal(V((x,y,rand(.005,.008))),radial(rand(0,tau)),up,rand(.022,.048),
+                     rng.choice(["Pearl pink","Blush","Rosebud"]),True)
 fallen.save(c,"Fallen petals",V((0,7,0)))
 print(dict(counts))
 

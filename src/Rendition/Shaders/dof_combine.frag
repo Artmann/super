@@ -5,8 +5,8 @@
 
 // The last depth of field pass, at full size, blended over the picture. The far layer shows where
 // this pixel's own circle, worked out again here at full size for crisp edges, says it's out of
-// focus behind. The near layer goes over that wherever it covers, taken from the strongest of five
-// taps two scene pixels apart, so a blurred thing in front spreads a little past its own edge.
+// focus behind. The near layer goes over that wherever it covers, using a tent filter on premultiplied
+// colour and coverage. Picking the strongest tap switches colours abruptly along backlit edges.
 
 layout(location = 0) in vec2 inUv;
 
@@ -24,19 +24,14 @@ void main() {
     float farAlpha = farTap.a > 0.0 ? layerShare(radius) : 0.0;
     vec3 farColor = farTap.a > 0.0 ? farTap.rgb / farTap.a : vec3(0.0);
 
-    vec4 nearTap = texture(nearTexture, inUv);
+    vec4 nearTap = texture(nearTexture, inUv) * 0.5;
     const vec2 SPREAD[4] = vec2[](vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
     for (int i = 0; i < 4; i++) {
-        vec4 tap = texture(nearTexture, inUv + SPREAD[i] * scenePixel);
-        if (tap.a > nearTap.a) {
-            nearTap = tap;
-        }
+        nearTap += texture(nearTexture, inUv + SPREAD[i] * scenePixel) * 0.125;
     }
 
     float nearAlpha = nearTap.a;
-    vec3 nearColor = nearAlpha > 0.0 ? nearTap.rgb / nearAlpha : vec3(0.0);
-
     // Premultiplied: the picture keeps 1 - alpha of itself.
     float alpha = 1.0 - (1.0 - farAlpha) * (1.0 - nearAlpha);
-    outColor = vec4(farColor * farAlpha * (1.0 - nearAlpha) + nearColor * nearAlpha, alpha);
+    outColor = vec4(farColor * farAlpha * (1.0 - nearAlpha) + nearTap.rgb, alpha);
 }

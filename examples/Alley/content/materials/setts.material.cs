@@ -22,12 +22,13 @@ public sealed class AlleySetts : MaterialGraph
         var tone = stone.Multiply(0.29f).Add(grit.Multiply(0.26f)).Add(worn.Multiply(0.38f))
             .Subtract(damp.Multiply(0.16f));
 
+        var moss = damp.Multiply(worn.Remap(1f, 0f)).Multiply(grit.Levels(0.32f, 0.59f));
         return new Material
         {
             Width = 1.28f,
             Depth = 0.009f,
             Height = worn.Multiply(0.7f).Add(stone.Multiply(0.17f)).Add(grit.Multiply(0.085f)),
-            Color = tone.GradientMap(Ramp.Of("#201c1c", "#60544c", "#988978", "#cac0a9")),
+            Color = tone.GradientMap(Ramp.Of("#201c1c", "#60544c", "#988978", "#cac0a9")).Blend(Rgb.Of("#364128"), mask: moss),
             Roughness = damp.Remap(0.67f, 0.24f).Add(grit.Remap(-0.06f, 0.06f)),
         };
     }

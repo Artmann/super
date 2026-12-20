@@ -11,6 +11,9 @@ namespace Rendition;
 /// </summary>
 internal sealed class DrawBalls
 {
+    private Vector3[] _halfSizes = [];
+    public ReadOnlySpan<Vector3> HalfSizes => _halfSizes.AsSpan(0, _count);
+
     private Vector4[] _balls = [];
     private Vector4[] _casters = [];
     private float[] _radii = [];
@@ -78,7 +81,8 @@ internal sealed class DrawBalls
 
             // The sway is in world metres, so it's added after the scale. Only the test for being seen counts it, so
             // the wind doesn't change which simpler version is picked.
-            var ball = new Vector4(center, radius + wind.Pad(draw.Material));
+            float sway = wind.Pad(draw.Material);
+            var ball = new Vector4(center, radius + sway);
 
             // A draw that's always drawn gets an endless ball, so every view sees it and none leaves it for being
             // small, but the sun's shadows are still fitted to where it really is.
@@ -87,6 +91,17 @@ internal sealed class DrawBalls
             {
                 _casters[casters++] = ball;
             }
+
+            // Project the local box onto each world axis once, shared by every light face.
+            // Skinned parts use an expanded sphere because their bind-pose box can be too small.
+            var half = part.HalfSize;
+            var m = draw.Transform;
+            _halfSizes[i] = half == default || draw.Bones != default || !float.IsFinite(_balls[i].W)
+                ? default
+                : Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * half.X
+                + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * half.Y
+                + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * half.Z
+                + new Vector3(MathF.Abs(draw.Swim.Amplitude) * scale + sway + 0.0001f);
 
             _radii[i] = radius;
             _scales[i] = scale;
@@ -101,6 +116,7 @@ internal sealed class DrawBalls
     {
         var origin = draw.Transform.Translation;
         _balls[i] = new Vector4(origin, float.PositiveInfinity);
+        _halfSizes[i] = default;
         _radii[i] = float.PositiveInfinity;
         _scales[i] = 0f;
         _keeps[i] = FadeRules.Keep(fades, draw, origin);
@@ -114,6 +130,7 @@ internal sealed class DrawBalls
         }
 
         int room = Math.Max(count, _balls.Length * 2);
+        _halfSizes = new Vector3[room];
         _balls = new Vector4[room];
         _casters = new Vector4[room];
         _radii = new float[room];

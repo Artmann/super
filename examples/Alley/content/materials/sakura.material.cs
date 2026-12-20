@@ -12,7 +12,7 @@ public sealed class AlleySakura : MaterialGraph
         {
             Width = 1f,
             Depth = 0.0016f,
-            Color = blush.GradientMap(Ramp.Of("#a02249", "#ee6a91", "#ffb2c8", "#fff3f4")),
+            Color = blush.GradientMap(Ramp.Of("#a02249", "#e986a2", "#ffd1db", "#fff6f5")),
             Height = veins.Multiply(0.26f).Add(tissue.Multiply(0.15f)),
             Roughness = tissue.Remap(0.5f, 0.71f),
         };
