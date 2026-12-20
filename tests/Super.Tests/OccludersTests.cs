@@ -240,4 +240,46 @@ public sealed class OccludersTests
 
         Assert.False(occluders.Hides(Ball(0f, 0f, -10f, 1f)));
     }
+
+    // A model whose ball has radius 1, where a draw's Transform puts it.
+    private static List<PartDetail> Model => [default, new PartDetail(Vector3.Zero, 1f, [])];
+
+    private static DrawItem At(float x, float z, DrawMarks marks = DrawMarks.None) => new()
+    {
+        IndexCount = 300,
+        Transform = Matrix4x4.CreateTranslation(x, 0f, z),
+        Detail = new DetailHandle(1),
+        Marks = marks,
+    };
+
+    private static DetailView View(Occluders? occluders) =>
+        new(AtOrigin.ViewProjection, Vector3.Zero, 500f, 0f, 1f) { Occluders = occluders };
+
+    [Fact]
+    public void A_view_leaves_out_and_counts_the_draws_behind_what_the_camera_saw()
+    {
+        // The wall fills the left half of the screen: the first draw is behind it, the second beside it, and the third
+        // behind it but always drawn.
+        DrawItem[] draws = [At(-5f, -10f), At(5f, -10f), At(-5f, -10f, DrawMarks.AlwaysDrawn)];
+        var measured = new DrawBalls();
+        measured.Measure(draws, Model);
+        var selected = new DrawItem[6];
+
+        int kept = DrawSelection.Select(View(Seen(column => column < 64 ? 5f : Sky)), draws, measured, selected, out var left);
+
+        Assert.Equal((2, 1), (kept, left.Hidden));
+        Assert.Equal([draws[1].Transform, draws[2].Transform], [selected[0].Transform, selected[1].Transform]);
+    }
+
+    [Fact]
+    public void A_view_that_was_given_nothing_seen_keeps_the_draws_behind_the_wall()
+    {
+        DrawItem[] draws = [At(-5f, -10f), At(5f, -10f)];
+        var measured = new DrawBalls();
+        measured.Measure(draws, Model);
+
+        int kept = DrawSelection.Select(View(null), draws, measured, new DrawItem[4], out var left);
+
+        Assert.Equal((2, 0), (kept, left.Hidden));
+    }
 }

@@ -227,7 +227,7 @@ internal static class ProfileReport
 
         if (left != default)
         {
-            Formatted(text, $"Left out: {left.TooFar:N0} too far away, {left.TooSmall:N0} too small, and {left.NoShadow:N0} more cast no shadow");
+            Formatted(text, $"Left out: {left.TooFar:N0} too far away, {left.TooSmall:N0} too small, {left.Hidden:N0} hidden behind other things, and {left.NoShadow:N0} more cast no shadow");
         }
 
         foreach (var model in models.OrderByDescending(model => model.Triangles))

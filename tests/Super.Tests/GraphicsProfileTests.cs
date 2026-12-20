@@ -82,7 +82,7 @@ public class GraphicsProfileTests
             Retro = false,
         },
         Baking = { BakedLighting = false, BakeOnArrival = false, BakeBudget = 3f },
-        Drawing = { MeshDetail = 1.5f, GrassDetail = 0.5f, Culling = false, SimplerModels = false, DepthFirst = false, Fades = false, PictureCameras = 1, SizeCulling = false, SmallestPixels = 3f, VisibilityRanges = false, MergedModels = false },
+        Drawing = { MeshDetail = 1.5f, GrassDetail = 0.5f, Culling = false, SimplerModels = false, DepthFirst = false, Fades = false, PictureCameras = 1, SizeCulling = false, SmallestPixels = 3f, VisibilityRanges = false, MergedModels = false, OcclusionCulling = false },
         DebugView = DebugView.Probes,
     };
 
@@ -105,7 +105,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(84, Settings().Length);
+        Assert.Equal(85, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

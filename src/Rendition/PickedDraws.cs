@@ -22,8 +22,8 @@ internal sealed class PickedDraws
     /// <summary>The placed chunk each picked draw is relit as, -1 for none. Only filled on frames that relight a chunk.</summary>
     public int[] Chunks => _chunks;
 
-    /// <summary>How many draws in view were left out for being smaller than the view's smallest size.</summary>
-    public int TooSmall { get; private set; }
+    /// <summary>How many draws in view were left out, for being too small or hidden.</summary>
+    public ViewLeftOut LeftOut { get; private set; }
 
     /// <summary>
     /// Picks what <paramref name="view"/> sees of the measured <paramref name="draws"/> and returns how many. While
@@ -35,8 +35,8 @@ internal sealed class PickedDraws
         ReusedArrays.Grow(ref _items, draws.Length * 2);
         if (!relight.Active)
         {
-            Count = DrawSelection.Select(view, draws, measured, _items, out int small);
-            TooSmall = small;
+            Count = DrawSelection.Select(view, draws, measured, _items, out ViewLeftOut left);
+            LeftOut = left;
             return Count;
         }
 
@@ -46,8 +46,8 @@ internal sealed class PickedDraws
             _chunks = new int[_items.Length];
         }
 
-        Count = DrawSelection.Select(view, draws, measured, _items, out int tooSmall, _sources);
-        TooSmall = tooSmall;
+        Count = DrawSelection.Select(view, draws, measured, _items, out ViewLeftOut leftOut, _sources);
+        LeftOut = leftOut;
         for (int i = 0; i < Count; i++)
         {
             _chunks[i] = relight.ChunkOf(_sources[i]);

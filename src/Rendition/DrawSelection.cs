@@ -85,6 +85,11 @@ internal readonly struct DetailView
     /// </summary>
     public bool Shadow { get; init; }
 
+    /// <summary>
+    /// What this view saw a moment ago, which hides the draws wholly behind it. Null, the default, hides nothing.
+    /// </summary>
+    public Occluders? Occluders { get; init; }
+
     /// <summary>Whether this view keeps a draw on <paramref name="layers"/>.</summary>
     public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
 
@@ -187,6 +192,12 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
     }
 }
 
+/// <summary>
+/// How many draws in a view were left out of it: for being smaller on screen than the view's smallest size, and for
+/// being hidden behind what the view saw.
+/// </summary>
+internal readonly record struct ViewLeftOut(int TooSmall, int Hidden);
+
 /// <summary>Picks what a view needs from a list of draws, keeping their order.</summary>
 internal static class DrawSelection
 {
@@ -211,14 +222,15 @@ internal static class DrawSelection
         Select(view, draws, measured, selected, out _, sources);
 
     /// <summary>
-    /// As the other <c>Select</c>, also giving how many draws in view were left out for covering fewer pixels than the
-    /// view's <see cref="DetailView.SmallestPixels"/>.
+    /// As the other <c>Select</c>, also giving how many draws in view were left out: for covering fewer pixels than the
+    /// view's <see cref="DetailView.SmallestPixels"/>, and for being behind its <see cref="DetailView.Occluders"/>.
     /// </summary>
     public static int Select(
-        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out int tooSmall,
+        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out ViewLeftOut left,
         Span<int> sources = default)
     {
-        tooSmall = 0;
+        int tooSmall = 0;
+        int hidden = 0;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
         var keeps = measured.Keeps.For(view);
@@ -250,11 +262,18 @@ internal static class DrawSelection
                 continue;
             }
 
+            if (view.Occluders is { } occluders && occluders.Hides(ball))
+            {
+                hidden++;
+                continue;
+            }
+
             float pixels = scales[index] * perUnit;
             var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
             WriteLevels(ref writer, choice, index, draw, keep);
         }
 
+        left = new ViewLeftOut(tooSmall, hidden);
         return writer.Count;
     }
 

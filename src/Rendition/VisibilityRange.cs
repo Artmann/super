@@ -143,11 +143,14 @@ internal readonly record struct RangeRules(float PixelsAtOneUnit, float PixelsPe
 }
 
 /// <summary>
-/// How many of a frame's draws were left out before any view looked at them, by why: beyond a fade or a swap with a
-/// stand-in, smaller than their own smallest size, and, of those still drawn, how many cast no shadow for being past
-/// their shadow range.
+/// How many of a frame's draws were left out, by why: beyond a fade or a swap with a stand-in, smaller than their own
+/// smallest size, and, of those still drawn, how many cast no shadow for being past their shadow range.
 /// </summary>
-public readonly record struct RangeCounts(int TooFar, int TooSmall, int NoShadow);
+public readonly record struct RangeCounts(int TooFar, int TooSmall, int NoShadow)
+{
+    /// <summary>How many draws the camera left out for being hidden behind what it saw, with <see cref="RenderEffects.OcclusionCulling"/>.</summary>
+    public int Hidden { get; init; }
+}
 
 /// <summary>
 /// How much of each draw a frame keeps, from 0 to 1, which every view shares: for what the camera and its like see, and

@@ -181,6 +181,13 @@ public enum RenderEffects : long
     MergedModels = 1L << 62,
 
     /// <summary>
+    /// Leaving out what the window's camera can't see for the things in front of it, such as the rooms behind a wall:
+    /// the depth it drew a moment ago says how far each part of the screen reaches, and a draw wholly behind that is
+    /// skipped. Without it everything inside the camera's view is drawn, hidden or not, which only costs time.
+    /// </summary>
+    OcclusionCulling = 1L << 30,
+
+    /// <summary>
     /// Swapping in a model's simpler versions as it moves away, by <see cref="RenderSettings.MeshDetailScale"/>. Without it every
     /// model is drawn at full detail at any distance, which only costs time, so it's for checking what the simpler
     /// versions change.
@@ -368,7 +375,7 @@ public enum RenderEffects : long
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
         | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | MotionBlur | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
-        | Culling | SizeCulling | VisibilityRanges | MergedModels | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
+        | Culling | SizeCulling | VisibilityRanges | MergedModels | OcclusionCulling | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
         | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows | DetailedOcclusion,
 }

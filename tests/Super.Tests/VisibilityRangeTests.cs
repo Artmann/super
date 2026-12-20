@@ -229,9 +229,9 @@ public sealed class VisibilityRangeTests
         measured.Measure(draws, Ball(), fades: Rules());
         var selected = new DrawItem[6];
 
-        int kept = DrawSelection.Select(View() with { SmallestPixels = 200f }, draws, measured, selected, out int tooSmall);
+        int kept = DrawSelection.Select(View() with { SmallestPixels = 200f }, draws, measured, selected, out var left);
 
-        Assert.Equal((1, 2), (kept, tooSmall));
+        Assert.Equal((1, 2), (kept, left.TooSmall));
     }
 
     [Fact]
