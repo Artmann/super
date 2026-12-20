@@ -40,8 +40,10 @@ void main() {
 
     vec3 n = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
     vec3 position;
-    vec3 noiseAt;
-    vec3 litPosition = sharedLitPosition(pixel, size, depth, baked, position, noiseAt);
+    vec3 litPosition = sharedLitPosition(pixel, size, depth, baked, position);
+    // The shadow filters' noise holds still from frame to frame: the pixels that share this sum change together,
+    // which no anti-aliasing averages, so noise that moved would make each block flicker.
+    vec3 noiseAt = sharedShadowNoise(litPosition);
 
     vec3 shadowed;
     vec3 open;

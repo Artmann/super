@@ -39,10 +39,13 @@ Each of its pixels stands for a block of four on screen and sums the lights for 
 A light with a shadow map takes the direct share of the occlusion and one without takes all of it, so the two kinds are summed apart.
 The target holds all of the light in rgb and, in alpha, the share of it by brightness that came from lights without a shadow map, which splits lights of one colour exactly and gives the two kinds the colour of the whole where they differ.
 Alpha is -1 where nothing was drawn and on a lightmapped pixel, which weighs each light by its baked shadow mask.
+The shadow filters take still noise there (`sharedShadowNoise`), since the pixels that share a sum change together and moving noise would make each block flicker.
+The blend keeps the lights without a shadow map apart from the whole, as a cell's share is by its own brightness and shares of cells of different brightness don't average.
 
 `lighting.frag` shares the sums in `sharedLocalLight`, for a pixel that takes nothing of a light but its diffuse light: no specular, and not toon, subsurface, foliage, lightmapped or water.
 It looks at the four cells round it, and reads where each cell's pixel is lit and its normal back from the G-buffer.
 A cell lit within `SHARED_SAME_PLACE` of the pixel, facing the same way, has the pixel's own light, and the first one found is taken as it is.
+That holds only for a surface lit somewhere other than where it is: one lit where it is has a place to every pixel, and close to the camera several cells fall within that distance, so there only the pixel's own cell is taken whole (`SHARED_OWN_CELL`) and the rest are blended, or the light would be a pixel out in blocks of four.
 That is every pixel of a surface lit texel by texel (`lightSurfaceAt`) while a texel is at least two pixels wide, since a texel that wide always holds one of the four.
 Failing that, the cells on the same surface within a pixel and a half are blended by how near they are, which is where a flat surface lit at its own place gets its light.
 Facing the same way means within `SHARED_NORMAL`, a twelfth of a degree, which is what the normal target's rounding leaves between two pixels of a flat surface.

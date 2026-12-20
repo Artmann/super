@@ -8,9 +8,11 @@
 // What a cell holds where its pixel has no sum to share: nothing drawn, or a lightmapped pixel.
 const vec4 NOT_SHARED = vec4(0.0, 0.0, 0.0, -1.0);
 
-// How far apart two places still count as one, in metres: a surface lit texel by texel works every pixel of a texel
-// out at the same place, give or take what each pixel's own depth adds.
+// How far apart two places still count as one, in metres, for a surface lit somewhere other than where it is: one lit
+// texel by texel works every pixel of a texel out at the same place, give or take what each pixel's own depth adds.
+// A surface lit where it is has a place to every pixel, so there only a pixel's own cell is the same place.
 const float SHARED_SAME_PLACE = 1.0 / 128.0;
+const float SHARED_OWN_CELL = 0.05;
 // How far from a pixel's place a sum still stands in for its own, in pixels, and how far off its surface, as a share
 // of that. The pixels beside a pixel are within one and a half.
 const float SHARED_REACH = 1.5;
@@ -27,19 +29,12 @@ ivec2 sharedLightPixel(ivec2 cell, ivec2 screenSize) {
 }
 
 // Where a pixel is lit: where it is, or where its surface asked to be lit instead (lightSurfaceAt in
-// surface_light.glsl), as lighting.frag works it out. The noise is the shadow filters', taken from there too.
-vec3 sharedLitPosition(ivec2 pixel, ivec2 screenSize, float depth, vec4 baked, out vec3 position, out vec3 noiseAt) {
+// surface_light.glsl), as lighting.frag works it out.
+vec3 sharedLitPosition(ivec2 pixel, ivec2 screenSize, float depth, vec4 baked, out vec3 position) {
     vec4 clip = vec4((vec2(pixel) + 0.5) / vec2(screenSize) * 2.0 - 1.0, depth, 1.0);
     vec4 world = frame.inverseViewProjection * clip;
     position = world.xyz / world.w;
-    vec3 litPosition = position;
-    noiseAt = pixelShadowNoise();
-    if (baked.a <= 0.0 && baked.rgb != vec3(0.0)) {
-        litPosition += baked.rgb;
-        noiseAt = sharedShadowNoise(litPosition);
-    }
-
-    return litPosition;
+    return baked.a <= 0.0 && baked.rgb != vec3(0.0) ? position + baked.rgb : position;
 }
 
 #ifdef SHARED_LIGHT_WRITER
@@ -102,7 +97,14 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, out 
     float slant = max(abs(dot(n, normalize(frame.cameraPosition.xyz - position))), 0.25);
     float reach = SHARED_REACH * pixelSize / slant;
 
-    vec4 near = vec4(0.0);
+    // A cell further off than that is blended with the others, so a shadow's edge falls between them and not on
+    // the block's.
+    float samePlace = litPosition != position ? SHARED_SAME_PLACE : SHARED_OWN_CELL * pixelSize;
+
+    // The lights without a shadow map are blended apart from the rest: a cell's share of them is by its own
+    // brightness, so shares of cells of different brightness don't average.
+    vec3 nearAll = vec3(0.0);
+    vec3 nearOpen = vec3(0.0);
     float total = 0.0;
     for (int i = 0; i < 4; i++) {
         ivec2 corner = ivec2(i & 1, i >> 1);
@@ -119,13 +121,12 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, out 
         }
 
         vec3 fromPosition;
-        vec3 fromNoise;
         vec3 fromLit = sharedLitPosition(from, size, texelFetch(depthTexture, from, 0).r, texelFetch(bakedTexture, from, 0),
-            fromPosition, fromNoise);
+            fromPosition);
         vec3 apart = fromLit - litPosition;
         float distanceApart = length(apart);
         // The same place has the same light, so the first one found is the pixel's own.
-        if (distanceApart <= SHARED_SAME_PLACE) {
+        if (distanceApart <= samePlace) {
             open = tap.rgb * tap.a;
             shadowed = tap.rgb - open;
             return true;
@@ -138,7 +139,8 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, out 
         vec2 nearness = mix(1.0 - between, between, vec2(corner));
         // A little weight even at no nearness, so a pixel whose nearest cells miss still has the others.
         float weight = nearness.x * nearness.y + 0.02;
-        near += tap * weight;
+        nearAll += tap.rgb * weight;
+        nearOpen += tap.rgb * (tap.a * weight);
         total += weight;
     }
 
@@ -146,9 +148,8 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, out 
         return false;
     }
 
-    near /= total;
-    open = near.rgb * near.a;
-    shadowed = near.rgb - open;
+    open = nearOpen / total;
+    shadowed = nearAll / total - open;
     return true;
 }
 #endif

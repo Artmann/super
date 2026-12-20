@@ -510,7 +510,8 @@ game.Graphics.Lighting.LocalLightResolution = LocalLightResolution.Half;
 ```
 
 One pixel in four then sums the lights, and the pixels beside it that face the same way and are lit at the same place, or lie on the same surface right next to it, take its sum.
-A pixel with no such neighbour works its own lights out, so edges and shadows stay where they are.
+A pixel with no such neighbour works its own lights out, so the edges of things stay sharp.
+On a flat surface lit where it is, a pixel between two sums takes a blend of them, so a hard shadow's edge or a tight spot's is a pixel softer than at `Full`, and a soft shadow's grain holds still from frame to frame.
 That makes it a saving for flat surfaces: a curved surface, or one with a normal map, has pixels that each face their own way, so they share nothing and cost what they did at `Full`.
 A surface lit texel by texel with [`lightSurfaceAt`](#what-a-shader-can-read) looks the same as at `Full` while a texel is two pixels or more across.
 It has no effect with `Specular` on, since a highlight is each pixel's own.

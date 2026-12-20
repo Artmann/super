@@ -79,6 +79,70 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         }
     }
 
+    // A spot's cone fades out over a few pixels at its edge. A pixel between two sums takes a blend of them: one that
+    // took its neighbour's whole would be a pixel out, which shows where the light changes this fast. The wall is
+    // half a metre from the camera, where a pixel is under two millimetres.
+    [Fact]
+    public void At_half_resolution_the_edge_of_a_spots_cone_is_lit_as_at_full()
+    {
+        int errors = gpu.ValidationErrors;
+        using var wall = new TestWall(gpu, Matrix4x4.CreateScale(4f, 4f, 0.1f) * Matrix4x4.CreateTranslation(0f, 0f, 2.45f));
+        LocalLight[] close =
+        [
+            new()
+            {
+                Key = 3505,
+                Position = new Vector3(0f, 0f, 2.8f),
+                Radiance = new Vector3(0.3f),
+                Range = 2f,
+                Direction = -Vector3.UnitZ,
+                InnerAngle = 5f * MathF.PI / 180f,
+                OuterAngle = 7f * MathF.PI / 180f,
+            },
+        ];
+
+        byte[] full = Shade(wall.Draws, LocalLightResolution.Full, Off, close);
+        byte[] half = Shade(wall.Draws, LocalLightResolution.Half, Off, close);
+
+        var (steepest, apart) = (0, 0);
+        for (int y = Size / 4; y < Size * 3 / 4; y++)
+        {
+            for (int x = Size / 4; x < Size * 3 / 4; x++)
+            {
+                int at = (y * Size + x) * 4;
+                steepest = Math.Max(steepest, Math.Abs(full[at] - full[at + 4]));
+                apart += Math.Abs(full[at] - half[at]) > 8 ? 1 : 0;
+            }
+        }
+
+        Assert.True(steepest >= 8, $"The cone's edge should be steep: {steepest} steps a pixel at most.");
+        // A blend of two sums is a few steps off where the edge bends; a pixel out is up to the edge's steepness off.
+        Assert.True(apart <= 100, $"At half resolution {apart} pixels are more than 8 steps from the same ones at full.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // The pixels that share a sum share its shadow filter's noise, so the noise must hold still: a block of pixels
+    // that changed together every frame would flicker, and no anti-aliasing averages that.
+    [Fact]
+    public void At_half_resolution_a_soft_shadow_is_the_same_from_frame_to_frame()
+    {
+        Scene(draws =>
+        {
+            // No ambient occlusion, whose own noise moves from frame to frame.
+            byte[] first = Shade(draws, LocalLightResolution.Half, Off | RenderEffects.AmbientOcclusion);
+            byte[] second = Shade(draws, LocalLightResolution.Half, Off | RenderEffects.AmbientOcclusion);
+
+            // The pixels along the card's edges find no sum and work their lights out, with noise that moves.
+            int moved = 0;
+            for (int at = 0; at < first.Length; at += 4)
+            {
+                moved += Math.Abs(first[at] - second[at]) > 1 ? 1 : 0;
+            }
+
+            Assert.True(moved <= Size * Size / 400, $"{moved} pixels changed between two frames of the same scene.");
+        });
+    }
+
     // A pixel that finds no sum works its lights out, and must come out as the pixels beside it that took one. The
     // wall is seen at a slant with the light beyond it, where a light worked out on its own is dimmed by the view. One
     // wall is flat, so its pixels share, and the other leans half a degree by turns: too little to see, and
@@ -93,7 +157,7 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         gpu.RenderOneFrame(); // Uploads the meshes.
         try
         {
-            // Turned 70 degrees about its middle, two metres away, with the light where the wall would mirror the camera.
+            // Turned 70 degrees about its middle, with the light beyond it from the camera.
             var slanted = Matrix4x4.CreateTranslation(0f, 0f, 1f) * Matrix4x4.CreateRotationY(70f * MathF.PI / 180f)
                 * Matrix4x4.CreateTranslation(0f, 0f, -2f);
             LocalLight[] beyond = [new() { Key = 3504, Position = new Vector3(0.96f, 0f, -3.15f), Radiance = new Vector3(12f), Range = 6f }];
