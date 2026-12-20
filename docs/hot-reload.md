@@ -86,7 +86,9 @@ Screenshots, recordings, profiles and headless runs never keep going after an er
 
 ## Shaders
 
-Save a shader while the game runs and the next frame is drawn with it.
+Save a shader while the game runs and the next frame is drawn with it, on Vulkan.
+On Direct3D 12 nothing reloads: the game runs DXIL that only the build makes, and logs one line saying so.
+Rebuild, or start with `--gpu vulkan`, to see the change.
 This needs no `dotnet watch`: any game run from source in its window does it, with `dotnet run` or by starting the built program.
 It covers the game's own [surface shaders](rendering.md#surface-shaders) in its `Shaders` folder and the engine's shaders in `src/Rendition/Shaders`.
 
@@ -119,7 +121,7 @@ The shader sources moved to another commit since the game started, so the game k
 
 A commit you make while the game runs counts too, so restart after committing to keep swapping shaders.
 
-Screenshots, recordings, headless runs and published games don't watch shaders.
+Screenshots, recordings, headless runs and published games don't watch shaders, and neither does a game drawing with Direct3D 12.
 
 ## In tests
 

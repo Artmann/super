@@ -70,6 +70,27 @@ public sealed class ShaderWatch : IDisposable
         return watch;
     }
 
+    /// <summary>
+    /// <see cref="Start(string, Action{string})"/> for the GPU library the game draws with. Direct3D 12 runs the
+    /// <c>.dxil</c> files, which a save doesn't rebuild, while it takes bindings from the <c>.layout.spv</c> files
+    /// that a save does, so swapping would pair a new layout with an old shader. It watches nothing there, and says
+    /// so once when a watch would have been opened.
+    /// </summary>
+    public static ShaderWatch? Start(string outputFolder, GpuBackend backend, Action<string> log)
+    {
+        if (backend != GpuBackend.Direct3D12)
+        {
+            return Start(outputFolder, log);
+        }
+
+        if (CanWatch(outputFolder))
+        {
+            log("Saved shaders aren't reloaded on Direct3D 12; build the game again to see them, or run it with --gpu vulkan.");
+        }
+
+        return null;
+    }
+
     /// <summary>The same without watching: <see cref="Compile"/> is called by hand. Null when the folder names no sources.</summary>
     internal static ShaderWatch? Open(string outputFolder, Action<string> log) =>
         ShaderSources.Read(outputFolder) is { } sources ? new ShaderWatch(sources, log) : null;

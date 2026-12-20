@@ -7,7 +7,7 @@ namespace Rendition.Gpu.D3D12;
 
 /// <summary>
 /// Starts Direct3D 12: picks the GPU, checks it meets the floor (feature level 11_0, resource binding tier 2, shader
-/// model 6.0), turns the debug layer on when validation is asked for, and makes the window's swapchain, so a GPU or a
+/// model 6.0, typed loads of more formats), turns the debug layer on when validation is asked for, and makes the window's swapchain, so a GPU or a
 /// window Direct3D 12 can't draw to fails here and <see cref="GpuBackend.Auto"/> moves on to Vulkan.
 /// </summary>
 internal static unsafe class D3D12Start
@@ -44,7 +44,7 @@ internal static unsafe class D3D12Start
 
             Check(dxgi.CreateDXGIFactory2(options.EnableValidation ? FactoryDebug : 0, out factory), "make a DXGI factory");
             var (device, info) = options.UseWarp ? Warp(d3d12, factory) : Fastest(d3d12, factory);
-            var made = new D3D12Gpu(d3d12, device, Abilities(device, info), Health(device, factory, info, options.EnableValidation));
+            var made = new D3D12Gpu(d3d12, device, Abilities(info), Health(device, factory, info, options.EnableValidation));
             gpu = made;
             var surface = new D3D12Surface(made.Native, factory, hwnd, FrameRing.Count, (options.Width, options.Height, !options.DisableVsync));
             return new GpuStart(made, (frames, window) => surface.Take(frames, window), MaxImageSize)
@@ -195,9 +195,9 @@ internal static unsafe class D3D12Start
     {
         FeatureDataD3D12Options options = default;
         Check(device.CheckFeatureSupport(Silk.NET.Direct3D12.Feature.D3D12Options, &options, (uint)sizeof(FeatureDataD3D12Options)), "read the GPU's features");
-        if (options.ResourceBindingTier < ResourceBindingTier.Tier2)
+        if (Shortfall(options.ResourceBindingTier, options.TypedUAVLoadAdditionalFormats) is { } lacking)
         {
-            return $"This GPU's Direct3D 12 driver has resource binding tier {(int)options.ResourceBindingTier}; Super needs tier 2.";
+            return lacking;
         }
 
         // The device answers with the highest model it has up to the one asked, and fails when it doesn't know the one
@@ -215,6 +215,21 @@ internal static unsafe class D3D12Start
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// What a device with these options lacks of the floor, or null. Typed loads of more formats than the base set are
+    /// part of it since the volumetric fog, whose passes are made as the renderer starts, reads a half-float image that
+    /// compute wrote.
+    /// </summary>
+    internal static string? Shortfall(ResourceBindingTier tier, bool typedLoads)
+    {
+        if (tier < ResourceBindingTier.Tier2)
+        {
+            return $"This GPU's Direct3D 12 driver has resource binding tier {(int)tier}; Super needs tier 2.";
+        }
+
+        return typedLoads ? null : "This GPU's Direct3D 12 driver lacks TypedUAVLoadAdditionalFormats, reading images that shaders write, which Super needs.";
     }
 
     // The GPU's name, kind and memory, as its driver reports them: a software device is virtual, one sharing the
@@ -240,18 +255,12 @@ internal static unsafe class D3D12Start
         return new D3D12Health(validation, adapter, info.MemoryBytes);
     }
 
-    private static GpuAbilities Abilities(ComPtr<ID3D12Device> device, GpuInfo info)
-    {
-        FeatureDataD3D12Options options = default;
-        device.CheckFeatureSupport(Silk.NET.Direct3D12.Feature.D3D12Options, &options, (uint)sizeof(FeatureDataD3D12Options));
-
-        // Storage images of two half floats need typed loads of more formats than the base set.
-        var halfFloatPairs = options.TypedUAVLoadAdditionalFormats ? GpuFormat.Rg16Float : GpuFormat.Rgba16Float;
-        return new GpuAbilities(info, "ray tracing runs on Vulkan only", Multiview: false, halfFloatPairs, MaterialTable: true)
+    // The floor's typed loads cover storage images of two half floats.
+    private static GpuAbilities Abilities(GpuInfo info) =>
+        new(info, "ray tracing runs on Vulkan only", Multiview: false, GpuFormat.Rg16Float, MaterialTable: true)
         {
             IndirectFirstInstance = true,
         };
-    }
 
     /// <summary>Throws <see cref="GpuStartException"/> saying what failed when <paramref name="result"/> is a failure.</summary>
     public static void Check(int result, string doing)

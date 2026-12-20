@@ -169,6 +169,32 @@ public sealed class ShaderWatchTests : IDisposable
         Assert.False(ShaderWatch.CanWatch(Path.Combine(_root, "nowhere")));
     }
 
+    [Fact]
+    public void Direct3D_12_watches_nothing_and_says_so_once()
+    {
+        using var watch = ShaderWatch.Start(Output, GpuBackend.Direct3D12, Log);
+
+        Assert.Null(watch);
+        Assert.Equal(["Saved shaders aren't reloaded on Direct3D 12; build the game again to see them, or run it with --gpu vulkan."], _log);
+    }
+
+    [Fact]
+    public void Direct3D_12_says_nothing_for_a_published_game()
+    {
+        Assert.Null(ShaderWatch.Start(Path.Combine(_root, "nowhere"), GpuBackend.Direct3D12, Log));
+
+        Assert.Empty(_log);
+    }
+
+    [Fact]
+    public void Vulkan_watches_the_sources_and_says_nothing()
+    {
+        using var watch = ShaderWatch.Start(Output, GpuBackend.Vulkan, Log);
+
+        Assert.NotNull(watch);
+        Assert.Empty(_log);
+    }
+
     private void Log(string line)
     {
         lock (_log)

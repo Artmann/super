@@ -84,7 +84,7 @@ CI runs them on WARP with `--filter "(FullyQualifiedName~D3D12|DisplayName~Direc
 Both jobs install Windows' Graphics Tools first, for the debug layer.
 `EnableValidation` turns on the debug layer, and stops start-up with a `GpuStartException` when Windows' Graphics Tools aren't installed.
 
-The floor is feature level 11_0, resource binding tier 2 and shader model 6.0.
+The floor is feature level 11_0, resource binding tier 2, shader model 6.0 and `TypedUAVLoadAdditionalFormats`, which the volumetric fog needs to read the half-float volume that compute wrote.
 A GPU below it fails start-up with a `GpuStartException` that says what fell short, such as `This GPU's Direct3D 12 driver has resource binding tier 1; Super needs tier 2.`, so `Auto` moves on.
 Ray tracing and multiview stay on Vulkan, so the device reports `NoTraceReason` as `ray tracing runs on Vulkan only` and no multiview.
 
@@ -108,6 +108,7 @@ It plays render passes, compute passes, pipelines, bind groups, constants, verte
 Every resource is a committed resource, one heap each.
 A buffer the CPU writes lives in an upload heap and one it reads in a readback heap, both mapped for their whole life; every other buffer lives in the GPU's own memory.
 An upload heap can't hold a buffer shaders write, so a storage buffer the CPU writes, such as the frame's lights, is only ever read, and its bind groups get no written view of it.
+A buffer is in one state at a time, so a dispatch that binds one buffer under two names, one `readonly` and one written, throws an `ArgumentException`: Direct3D 12 can't hold a buffer to be read and written at once, where Vulkan allows the pair.
 A uniform buffer's size is rounded up to 256 bytes, as Direct3D 12 binds constant buffers in 256-byte steps.
 `BufferRules` checks what is made, written and read with the same messages on Vulkan and Direct3D 12, `MappedBuffers` keeps the buffers the CPU writes in place, and `BufferReads` the reads asked for, keyed by a `VkFence` on Vulkan and a fence value on Direct3D 12.
 
