@@ -90,17 +90,7 @@ internal sealed class DrawBalls
                 _casters[casters++] = ball;
             }
 
-            // Project the local box onto each world axis once, shared by every light face.
-            // Skinned parts use an expanded sphere because their bind-pose box can be too small.
-            var half = part.HalfSize;
-            var m = draw.Transform;
-            _halfSizes[i] = half == default || draw.Bones != default || !float.IsFinite(_balls[i].W)
-                ? default
-                : Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * half.X
-                + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * half.Y
-                + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * half.Z
-                + new Vector3(MathF.Abs(draw.Swim.Amplitude) * scale + sway + 0.0001f);
-
+            _halfSizes[i] = float.IsFinite(_balls[i].W) ? part.WorldHalfSize(draw, scale, sway) : default;
             _radii[i] = radius;
             _scales[i] = scale;
         }

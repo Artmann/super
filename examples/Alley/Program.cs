@@ -48,6 +48,14 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         float scale = .201f / .352f;
         world.Spawn(new Transform(Street(new(1.3235f, 4.747f, 2.38f)), Quaternion.Identity,
             new Vector3(1f, scale, scale)), fan, new Rotor(1.14f));
+        SetAtmosphere();
+        SpawnLights();
+        SpawnWeather();
+        HangCurtains();
+    }
+
+    private void SetAtmosphere()
+    {
         world.Spawn(
             new Sun(Vector3.Normalize(new Vector3(-0.24f, 1f, 0.46f)), new Vector3(0.105f, 0.205f, 0.46f), CastsShadows: true),
             new Sky(new SkySettings
@@ -76,10 +84,6 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
             Saturation = -0.055f,
             Grain = 0.002f,
         }));
-
-        SpawnLights();
-        SpawnWeather();
-        HangCurtains();
     }
 
     // The inner edge of each gutter run as (x, from, to, height) down the alley, where the drips fall from.
@@ -144,7 +148,6 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
 
     private void SpawnLights()
     {
-        bool full = FullDetail;
         // Low reflected light on the wet pavement.
         Light(new(0.74f, 8.85f, 0.62f), new(2.1f, 0.018f, 0.81f), 2.95f);
         Light(new(-0.49f, 10.1f, 0.86f), new(1.55f, 0.24f, 0.04f), 4.5f);
@@ -154,7 +157,7 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         // Shop windows and cool fill along the bicycle.
         Light(new(-0.62f, 5.84f, 1.28f), new(0.63f, 0.32f, 0.115f), 1.28f);
         Light(new(-0.22f, 6.5f, 0.84f), new(0.36f, 0.66f, 1.42f), 2.5f);
-        Light(new(-0.74f, 4.65f, 1.03f), new(1.28f, 0.48f, 0.16f), 2.65f, shadows: full);
+        Light(new(-0.74f, 4.65f, 1.03f), new(1.28f, 0.48f, 0.16f), 2.65f, shadows: FullDetail);
         Light(new(0.1f, 5.3f, 1.6f), new(0.28f, 0.39f, 0.84f), 3.8f);
         Light(new(-0.36f, 7.65f, 1.4f), new(0.75f, 0.39f, 0.15f), 2.25f);
 
@@ -166,6 +169,12 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         Light(new(-1.21f, 2.69f, 2.36f), new(0.84f, 1.07f, 1.35f), 1.22f);
         Light(new(-0.71f, 6.72f, 1.54f), new(0.42f, 0.28f, 0.095f), 1.72f);
 
+        SpawnLanternsAndSigns();
+        SpawnStreetLights();
+    }
+
+    private void SpawnLanternsAndSigns()
+    {
         // Keep the light sources steady as the paper shades sway. Even a small
         // shift moves bright highlights and shadow edges across the eaves.
         HangLantern(0, new(-1.46f, 3.528f, 2.77f), .85f);
@@ -176,7 +185,7 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         Light(new(-0.72f, 9.24f, 1.96f), new(2.1f, 0.155f, 0.025f), 2.52f);
         HangLantern(3, new(-.715f, 12.2f, 2.79f), .755f);
         Light(new(-0.51f, 12.16f, 1.93f), new(1.72f, 0.13f, 0.028f), 2.4f);
-        Light(new(1.31f, 5.84f, 1.79f), new(0.81f, 0.006f, 0.25f), 1.48f, shadows: full);
+        Light(new(1.31f, 5.84f, 1.79f), new(0.81f, 0.006f, 0.25f), 1.48f, shadows: FullDetail);
         Light(new(1.32f, 6.84f, 1.85f), new(0.52f, 0.005f, 0.16f), 1.55f);
         // Cool street bounce across the crate rims and the condenser door.
         Light(new(0.86f, 4.12f, 1.22f), new(0.23f, 0.29f, 0.39f), 1.82f);
@@ -184,12 +193,15 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         Light(new(-0.92f, 17.8f, 0.55f), new(0.013f, 0.73f, 1.55f), 3f);
         Light(new(1.2f, 28.9f, 1.6f), new(2.4f, 0.95f, 0.24f), 3.5f);
         Light(new(-0.9f, 32f, 2.1f), new(0.27f, 0.57f, 1.38f), 4f);
+    }
 
+    private void SpawnStreetLights()
+    {
         // Skylight through the canopy and hanging lamps.
         Light(new(0.32f, 7.1f, 3.85f), new(1.24f, 3.38f, 8.65f), 5f);
         Light(new(0.25f, 14f, 4f), new(0.44f, 0.98f, 2.45f), 4.7f);
         Light(new(-0.2f, 22f, 4f), new(0.42f, 0.69f, 1.6f), 7f);
-        Light(new(1.12f, 8.52f, 2.05f), new(2.2f, 0.83f, 0.21f), 3.4f, shadows: full);
+        Light(new(1.12f, 8.52f, 2.05f), new(2.2f, 0.83f, 0.21f), 3.4f, shadows: FullDetail);
         Light(new(-1.03f, 13f, 2.3f), new(1.8f, 0.64f, 0.14f), 4f);
         Light(new(1.04f, 15.46f, 2.14f), new(2f, 0.76f, 0.17f), 4f);
         Light(new(1.1f, 21.13f, 2.33f), new(2f, 0.71f, 0.18f), 4f);

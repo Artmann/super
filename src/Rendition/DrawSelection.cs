@@ -240,8 +240,6 @@ internal static class DrawSelection
         var balls = measured.Balls;
         var halfSizes = measured.HalfSizes;
         var keeps = measured.Keeps.For(view);
-        var radii = measured.Radii;
-        var scales = measured.Scales;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
         for (int index = 0; index < draws.Length; index++)
@@ -261,14 +259,14 @@ internal static class DrawSelection
                 continue;
             }
 
-            float perUnit = PixelsPerUnit(view, ball, radii[index]);
+            float perUnit = PixelsPerUnit(view, ball, measured.Radii[index]);
             if (perUnit < 0f)
             {
                 tooSmall++;
                 continue;
             }
 
-            float pixels = scales[index] * perUnit;
+            float pixels = measured.Scales[index] * perUnit;
             var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
             WriteLevels(ref writer, choice, index, draw, keep);
         }

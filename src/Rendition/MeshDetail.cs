@@ -9,7 +9,21 @@ internal readonly record struct DetailLevel(uint FirstIndex, uint IndexCount, fl
 /// The sphere around a part, in the model's units, and its simpler versions, finest first. <see cref="MinY"/> is
 /// its lowest height, where the wind sways nothing.
 /// </summary>
-internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f, Vector3 HalfSize = default);
+internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f, Vector3 HalfSize = default)
+{
+    public Vector3 WorldHalfSize(in DrawItem draw, float scale, float sway)
+    {
+        // Project the local box onto each world axis once, shared by every light face.
+        // Skinned parts use an expanded sphere because their bind-pose box can be too small.
+        var m = draw.Transform;
+        return HalfSize == default || draw.Bones != default
+            ? default
+            : Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * HalfSize.X
+            + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * HalfSize.Y
+            + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * HalfSize.Z
+            + new Vector3(MathF.Abs(draw.Swim.Amplitude) * scale + sway + 0.0001f);
+    }
+}
 
 /// <summary>
 /// Makes simpler versions of a mesh that use the same vertices, so each is only another
