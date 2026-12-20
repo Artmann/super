@@ -38,6 +38,13 @@ public readonly record struct VisibilityRange
     /// </summary>
     public DistanceFade? StandsIn { get; init; }
 
+    /// <summary>
+    /// Where the swap is measured from, in the world, in place of the draw's own middle: the middle of the place, given
+    /// to every part and to the stand-in alike, so a whole town swaps as one however wide it is. Null measures from the
+    /// draw. Only <see cref="GivesWay"/> and <see cref="StandsIn"/> use it.
+    /// </summary>
+    public Vector3? SwapFrom { get; init; }
+
     /// <summary>Says why a range can't be used, or returns null when it can.</summary>
     public static string? Problem(VisibilityRange range)
     {
@@ -49,6 +56,11 @@ public readonly record struct VisibilityRange
         if (range is { GivesWay: not null, StandsIn: not null })
         {
             return "range can't both give way to a stand-in and stand in for others.";
+        }
+
+        if (range.SwapFrom is { } place && !(float.IsFinite(place.X) && float.IsFinite(place.Y) && float.IsFinite(place.Z)))
+        {
+            return "swap point must be a real place, not infinite or NaN.";
         }
 
         return Problem(range.Shadows, "shadow") ?? Problem(range.GivesWay, "swap") ?? Problem(range.StandsIn, "stand-in");
@@ -183,7 +195,8 @@ internal sealed class DrawKeeps
         if (fades is { } rules && draw.Range is { } range)
         {
             float distance = Vector3.Distance(rules.From, center);
-            far *= rules.Ranges.Swapped(range, distance, rules.Smooth);
+            float swap = range.SwapFrom is { } place ? Vector3.Distance(rules.From, place) : distance;
+            far *= rules.Ranges.Swapped(range, swap, rules.Smooth);
             small = (draw.Marks & DrawMarks.AlwaysDrawn) != 0 ? 1f : rules.Ranges.Sized(range, radius, distance, rules.Smooth);
             shadow = rules.Ranges.Shadowed(range, distance, rules.Smooth);
         }
