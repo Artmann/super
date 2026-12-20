@@ -44,6 +44,10 @@ internal sealed class Occluders
 
     private readonly float[] _cells = new float[Cells];
     private readonly float[] _scratch = new float[Cells];
+
+    // The cell each captured cell lands in, or -1 for none.
+    private readonly int[] _targets = new int[Cells];
+    private static readonly float[] Columns = MakeColumns();
     private Matrix4x4 _viewProjection;
     private float _across;
     private float _down;
@@ -126,32 +130,51 @@ internal sealed class Occluders
     // Puts each cell's depth where the camera sees it now, keeping the farthest of those that share a cell.
     private void Land(ReadOnlySpan<float> depths, in Matrix4x4 back, in Matrix4x4 across, float moved)
     {
-        Array.Fill(_cells, Empty);
-        for (int y = 0; y < Height; y++)
+        // First where each cell lands and how far away it is there, several cells at a time: this is most of the
+        // work. A cell's place now is a sum of one part for its column, one for its depth and one for its row.
+        var (width, height, zero) = (new Vector<float>(Width), new Vector<float>(Height), Vector<float>.Zero);
+        for (int cell = 0; cell < Cells; cell += Vector<float>.Count)
         {
-            float screenY = (y + 0.5f) / Height * 2f - 1f;
-            for (int x = 0; x < Width; x++)
+            float y = (cell / Width + 0.5f) / Height * 2f - 1f;
+            var x = new Vector<float>(Columns, cell % Width);
+            var depth = new Vector<float>(depths[cell..]);
+
+            // One over how far away it was, and 0 for the sky.
+            var closeness = x * back.M14 + depth * back.M34 + new Vector<float>(y * back.M24 + back.M44);
+            var w = x * across.M14 + depth * across.M34 + new Vector<float>(y * across.M24 + across.M44);
+            var column = x * across.M11 + depth * across.M31 + new Vector<float>(y * across.M21 + across.M41);
+            var row = x * across.M12 + depth * across.M32 + new Vector<float>(y * across.M22 + across.M42);
+            column = (column / w * 0.5f + new Vector<float>(0.5f)) * width;
+            row = (row / w * 0.5f + new Vector<float>(0.5f)) * height;
+            var lands = Vector.GreaterThan(w, zero) & ~Vector.GreaterThan(closeness * moved, new Vector<float>(Parallax))
+                & Vector.GreaterThanOrEqual(column, zero) & Vector.LessThan(column, width)
+                & Vector.GreaterThanOrEqual(row, zero) & Vector.LessThan(row, height);
+            var target = Vector.ConvertToInt32(row) * Width + Vector.ConvertToInt32(column);
+            Vector.ConditionalSelect(lands, target, new Vector<int>(-1)).CopyTo(_targets, cell);
+            Vector.ConditionalSelect(Vector.GreaterThan(closeness, zero), w / closeness, new Vector<float>(Open)).CopyTo(_scratch, cell);
+        }
+
+        Array.Fill(_cells, Empty);
+        for (int cell = 0; cell < Cells; cell++)
+        {
+            int target = _targets[cell];
+            if (target >= 0 && _scratch[cell] > _cells[target])
             {
-                float depth = depths[y * Width + x];
-                var seen = new Vector4((x + 0.5f) / Width * 2f - 1f, screenY, depth, 1f);
-
-                // One over how far away it was, and 0 for the sky.
-                float closeness = seen.X * back.M14 + seen.Y * back.M24 + seen.Z * back.M34 + back.M44;
-                Vector4 now = Vector4.Transform(seen, across);
-                if (moved * closeness > Parallax || !(now.W > 0f))
-                {
-                    continue;
-                }
-
-                float distance = closeness > 0f ? now.W / closeness : Open;
-                int column = (int)MathF.Floor((now.X / now.W * 0.5f + 0.5f) * Width);
-                int row = (int)MathF.Floor((now.Y / now.W * 0.5f + 0.5f) * Height);
-                if ((uint)column < Width && (uint)row < Height && distance > _cells[row * Width + column])
-                {
-                    _cells[row * Width + column] = distance;
-                }
+                _cells[target] = _scratch[cell];
             }
         }
+    }
+
+    // Each column's middle across the screen, from -1 at the left edge to 1 at the right.
+    private static float[] MakeColumns()
+    {
+        var columns = new float[Width];
+        for (int x = 0; x < Width; x++)
+        {
+            columns[x] = (x + 0.5f) / Width * 2f - 1f;
+        }
+
+        return columns;
     }
 
     // Closes the gaps one cell wide that open when a surface comes closer and its cells spread out: across first, so
