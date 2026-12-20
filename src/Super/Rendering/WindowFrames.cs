@@ -268,6 +268,7 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
             RendererSettings(graphics, hidden, _takingShot, CommandLineDebugView, scene.Renderer.Gpu.CanTrace);
         scene.PictureCameras = graphics.Drawing.PictureCameras;
         settings.SmallestPixels = graphics.Drawing.SmallestPixels;
+        settings.LocalLightResolution = graphics.Lighting.LocalLightResolution;
     }
 
     /// <summary>

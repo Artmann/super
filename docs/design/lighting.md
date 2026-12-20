@@ -31,6 +31,36 @@ Glass has the local lights, specular light, multiscatter, fog and air; particles
 `TransparentPass` swaps the plain glass pipeline, shader 0, for the frame's mix before it draws, and `ParticlePass.Bind` takes the mix to pick its own.
 Glass shaders a game adds have no constants, so they are built once.
 
+### The local lights' shared sums
+
+Every pixel works out every point and spot light in its cluster, so where many lights overlap the lighting costs lights times pixels.
+At `LocalLightResolution.Half`, `shared_light.frag` runs before `lighting.frag`, into `LightingTargets.SharedLight`, half the scene's size each way, rounded up.
+Each of its pixels stands for a block of four on screen and sums the lights for the block's first pixel, as `localDiffuseLight` in `shared_light.glsl`: each light's brightness there times the share its angle takes, wrap and shadow included, before the surface's colour and the screen's occlusion.
+A light with a shadow map takes the direct share of the occlusion and one without takes all of it, so the two kinds are summed apart.
+The target holds all of the light in rgb and, in alpha, the share of it by brightness that came from lights without a shadow map, which splits lights of one colour exactly and gives the two kinds the colour of the whole where they differ.
+Alpha is -1 where nothing was drawn and on a lightmapped pixel, which weighs each light by its baked shadow mask.
+The shadow filters take still noise there (`sharedShadowNoise`), since the pixels that share a sum change together and moving noise would make each block flicker.
+The blend keeps the lights without a shadow map apart from the whole, as a cell's share is by its own brightness and shares of cells of different brightness don't average.
+
+`lighting.frag` shares the sums in `sharedLocalLight`, for a pixel that takes nothing of a light but its diffuse light: no specular, and not toon, subsurface, foliage, lightmapped or water.
+It looks at the four cells round it, and reads where each cell's pixel is lit and its normal back from the G-buffer.
+A cell lit within `SHARED_SAME_PLACE` of the pixel, facing the same way, has the pixel's own light, and the first one found is taken as it is.
+That holds only for a surface lit somewhere other than where it is: one lit where it is has a place to every pixel, and close to the camera several cells fall within that distance, so there only the pixel's own cell is taken whole (`SHARED_OWN_CELL`) and the rest are blended, or the light would be a pixel out in blocks of four.
+That is every pixel of a surface lit texel by texel (`lightSurfaceAt`) while a texel is at least two pixels wide, since a texel that wide always holds one of the four.
+Failing that, the cells on the same surface within a pixel and a half are blended by how near they are, which is where a flat surface lit at its own place gets its light.
+Facing the same way means within `SHARED_NORMAL`, a twelfth of a degree, which is what the normal target's rounding leaves between two pixels of a flat surface.
+It can't be looser: a light that skims a surface changes fast with the normal, and at two and a half degrees a normal-mapped floor came out a tenth darker with dotted edges.
+So a curved or normal-mapped surface shares nothing, and costs what it did at `Full`.
+A pixel with no such cell, at an edge or beside something thin, falls through to the loop over the lights, as every pixel does at `Full`.
+
+The sum carries no highlight, so the pass runs only for a frame with `Specular` off and `LocalLights` on, and `FrameTargets` makes the target the first time such a frame comes, one pixel big until then.
+With specular off `shade()` still gives a light a sheen where it and the view both skim the surface, from the Fresnel term at a zero f0, and that depends on the view, so the sum leaves it out.
+Where a rough wall mirrors the camera onto the light it is a large share of what the light gives; seen from above it is nothing.
+A pixel that works its lights out must match the ones beside it that took a sum, so `lighting.frag` lights it as if seen from straight on (`surface.v = n`), where the term is nothing.
+The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows` and `SoftShadows`.
+`GpuTimer` counts the pass as part of "Lighting".
+Picture cameras and probe captures have no sums, and glass and particles light themselves as before.
+
 ## The BRDF
 
 The BRDF is the formula for how much light a surface sends towards the eye.
@@ -487,7 +517,7 @@ A reflection comes from the most accurate source that can answer:
 ### Screen-space reflections
 
 The rays are traced in a pass of their own, `reflections.frag`, between the occlusion blur and the lighting, which `GpuTimer` reports as "Reflections".
-It writes `GBuffer.Traced` (RGBA16F): the colour each ray found, with alpha how far to trust it, or -1 where the surface is too rough to trace or nothing was drawn.
+It writes `LightingTargets.Traced` (RGBA16F): the colour each ray found, with alpha how far to trust it, or -1 where the surface is too rough to trace or nothing was drawn.
 `lighting.frag` reads it at set 1 binding 15 and blends it over the probe's reflection.
 `screen_trace.glsl` holds what the two shaders share: `traceStrength`, which says whether a surface is traced at all, and which pixel of a block is traced this frame.
 

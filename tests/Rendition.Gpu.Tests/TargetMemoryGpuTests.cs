@@ -19,7 +19,7 @@ public sealed class TargetMemoryGpuTests
         gpu.RenderOneFrame(off: Readers);
         Assert.Equal(1u, targets.Main.GBuffer.Picture.Resolved.Extent.Width);
         Assert.Equal(1u, targets.Main.GBuffer.Picture.History.Extent.Width);
-        Assert.Equal(1u, targets.Main.GBuffer.Traced.Extent.Width);
+        Assert.Equal(1u, targets.Main.GBuffer.Lighting.Traced.Extent.Width);
 
         gpu.RenderOneFrame();
         var made = targets.Main.GBuffer;

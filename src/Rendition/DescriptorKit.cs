@@ -70,11 +70,11 @@ internal static class KitEntries
     private const ShaderStages EveryStage = ShaderStages.Vertex | ShaderStages.Fragment | ShaderStages.Compute;
 
     // The lighting pass's textures, one to a binding from 0, as lighting.frag and LightingStage.WriteLightingSet
-    // have them, by the names the shaders give them, which the web binds by. History is bound but not read there.
+    // have them, by the names the shaders give them, which the web binds by.
     public static readonly string[] LightingTextures =
     [
         "baseColorMetallicTexture", "normalRoughnessAoTexture", "depthTexture", "shadowDepthTexture", "shadowCompareTexture",
-        "reflectionTexture", "irradianceTexture", "emissiveClearcoatTexture", "ambientOcclusionTexture", "historyTexture",
+        "reflectionTexture", "irradianceTexture", "emissiveClearcoatTexture", "ambientOcclusionTexture", "sharedLightTexture",
         "probeTexture", "probeIrradianceAtlas", "probeDepthAtlas", "bakedTexture", "shadowMaskTexture", "tracedTexture",
         "bounceTexture", "backgroundTexture", "planarTexture",
     ];

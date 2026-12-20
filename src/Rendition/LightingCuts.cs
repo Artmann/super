@@ -28,7 +28,8 @@ internal enum LightingParts : uint
     Clouds = 1u << 15,
     Underwater = 1u << 16,
     SoftShadows = 1u << 17,
-    All = (1u << 18) - 1,
+    SharedLocalLights = 1u << 18,
+    All = (1u << 19) - 1,
 }
 
 /// <summary>
@@ -40,11 +41,13 @@ internal enum LightingParts : uint
 internal static class LightingCuts
 {
     /// <summary>How many parts there are, one specialization constant each.</summary>
-    public const int Count = 18;
+    public const int Count = 19;
 
     /// <summary>
     /// The parts a frame that leaves out <paramref name="off"/> needs, with materials that have
-    /// <paramref name="looks"/>. Subsurface, toon and outlines are kept only while a live material has them.
+    /// <paramref name="looks"/>. Subsurface, toon and outlines are kept only while a live material has them. The
+    /// shared sums of the local lights stay kept here: <see cref="LightingStage"/> cuts them for a view whose targets
+    /// hold none.
     /// </summary>
     public static LightingParts Kept(RenderEffects off, MaterialLooks looks)
     {

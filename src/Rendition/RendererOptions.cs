@@ -108,6 +108,22 @@ public enum ReflectionResolution
     Full
 }
 
+/// <summary>How many of the screen's pixels sum the point and spot lights' diffuse light each frame.</summary>
+public enum LocalLightResolution
+{
+    /// <summary>Every pixel works out every light that reaches it.</summary>
+    Full,
+
+    /// <summary>
+    /// One pixel in four sums the lights' diffuse light, and the pixels beside it that face the same way and are lit
+    /// at the same place, or on the same surface right next to it, take its sum. A pixel with none beside it sums its
+    /// own, as every pixel of a curved or normal-mapped surface does. It takes effect on plain matte surfaces while
+    /// specular light is off, as a highlight is each pixel's own, and leaves out the sheen such a surface keeps where
+    /// the view and a light both skim it.
+    /// </summary>
+    Half
+}
+
 /// <summary>How many of the screen's pixels work out their ambient occlusion each frame.</summary>
 public enum OcclusionResolution
 {

@@ -24,6 +24,8 @@ layout(set = 1, binding = 21) uniform samplerShadow shadowSampler;
 #include "lighting_cuts.glsl"
 
 #include "lighting_bindings.glsl"
+#define SHARED_LIGHT_READER
+#include "shared_light.glsl"
 #include "lighting_atmosphere.glsl"
 #include "lighting_shade.glsl"
 #include "sun_shadows.glsl"
@@ -331,6 +333,29 @@ void main() {
 
     uint cluster = clusterAt(gl_FragCoord.xy, position);
     uint localCount = LOCAL_LIGHTS && localFade > 0.0 ? clusterLightCount(cluster) : 0u;
+    // A plain matte surface takes each light's diffuse light and nothing else of it, which is the same for every pixel
+    // lit at one place. So where the frame holds the lights' sums at half resolution, such a pixel takes the sum of a
+    // pixel beside it lit at the same place, and works the lights out below only where none is. The sum leaves out
+    // the sheen shade() still gives a light where it and the view both skim the surface, the Fresnel term at a zero
+    // f0, which is each pixel's own. So a pixel that works its lights out here is lit as if seen from straight on,
+    // where that term is nothing, or it would come out brighter than the pixels beside it that took a sum.
+    bool sharing = SHARED_LOCAL_LIGHTS && textureSize(sharedLightTexture, 0).x > 1;
+    if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water && translucency == 0.0) {
+        vec3 shadowedLight;
+        vec3 openLight;
+        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, shadowedLight, openLight)) {
+            // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
+            vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
+            if (limited) {
+                arrived += arriving;
+            }
+            color += baseColor * arriving;
+            localCount = 0u;
+        } else {
+            surface.v = n;
+            surface.nDotV = 1.0;
+        }
+    }
     for (uint i = 0; i < localCount; i++) {
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;

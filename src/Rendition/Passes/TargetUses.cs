@@ -15,7 +15,7 @@ internal enum TargetUses
     /// <summary>Last frame's picture, <see cref="PictureTargets.History"/>.</summary>
     History = 1 << 1,
 
-    /// <summary>The screen-space reflections, <see cref="GBuffer.Traced"/>.</summary>
+    /// <summary>The screen-space reflections, <see cref="LightingTargets.Traced"/>.</summary>
     Reflections = 1 << 2,
 
     All = AntiAliased | History | Reflections,

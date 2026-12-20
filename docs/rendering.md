@@ -94,6 +94,7 @@ A value out of range is refused with an exception.
 | `Shadowing.LightShadows` | Point and spot lights cast no shadows, so they shine through walls |
 | `Shadowing.SoftShadows` | Shadows filtered over a fixed texel or so instead of sharp where things touch and blurred with distance: four shadow reads a pixel instead of up to fifty. Shadows that are sharp anyway, such as from a small sun or with pixel-snapped lighting, look much the same. Sharp shadows with soft edges are the cost: what the soft filter blurs with distance comes out hard |
 | `Lighting.LocalLights` | Point and spot lights give no light, so the sun and sky light the scene alone. Light already in a bake stays |
+| `Lighting.LocalLightResolution` | How many pixels sum the point and spot lights each frame. `Full`, the default, has every pixel work out every light that reaches it. `Half` sums them for one pixel in four and shares the sum with the pixels beside it on the same surface, which is cheaper on flat surfaces where [many lights overlap](#many-lights-at-once). It takes effect only with `Specular` off |
 | `Lighting.AmbientOcclusion` | Corners and creases are as bright as open ground. The [screen bounce](#light-bounced-across-the-screen) goes off with it. A material's [occlusion map](#occlusion-maps) still works |
 | `Lighting.OcclusionResolution` | How many pixels work out [ambient occlusion](#ambient-occlusion) each frame. `Half`, the default, does one pixel in four and fills in the rest, and is hard to tell from `Full`. Pick `Full` with `AntiAliasing` off. `Quarter` does one pixel in sixteen: the cheapest and the softest, for wide, gentle occlusion; thin things lose theirs, and it needs `OcclusionHistory` or `AntiAliasing` on to blend its frames |
 | `Lighting.OcclusionHistory` | Ambient occlusion and the screen bounce are no longer averaged over recent frames. Each frame is blurred on its own instead, so shade turns softer and small detail washes out |
@@ -161,7 +162,7 @@ A value out of range is refused with an exception.
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |
 | `Drawing.PictureCameras` | The most [cameras that draw into pictures](cameras.md#picture-cameras) in one frame, from 0 to 64. 4 is the default and Low sets 2. Past it, the ones that have waited longest draw first. 0 turns them off, and every picture keeps what it showed last |
 
-A few settings rebuild GPU resources when changed, so the next frame waits for the GPU once: `ShadowResolution`, `RenderScale`, `Upscaler`, `ProbeQuality`, `ReflectionResolution`, `OcclusionResolution` and the volumetric fog grid.
+A few settings rebuild GPU resources when changed, so the next frame waits for the GPU once: `ShadowResolution`, `RenderScale`, `Upscaler`, `ProbeQuality`, `ReflectionResolution`, `OcclusionResolution`, `LocalLightResolution` and the volumetric fog grid.
 Change them from a menu, not every frame.
 
 A switch that is off also leaves its part out of the lighting pass, which then runs faster than it would with the part only skipped.
@@ -498,6 +499,27 @@ It dims with the square of the distance and fades smoothly to nothing at its ran
 A light can dim by a [drawn falloff](#drawn-falloff) instead.
 A spot light is full inside its inner angle and fades out by its outer one.
 Both angles are in radians from the light's direction, and the outer one must be under a right angle.
+
+#### Many lights at once
+
+Every pixel works out every light whose range reaches it, so a room with eighty torches that each reach across it costs eighty lights a pixel.
+Keep ranges short where you can.
+Where the lights must overlap, and the game draws without highlights, set `Lighting.LocalLightResolution` to `Half`:
+
+```csharp
+game.Graphics.Lighting.Specular = false;
+game.Graphics.Lighting.LocalLightResolution = LocalLightResolution.Half;
+```
+
+One pixel in four then sums the lights, and the pixels beside it that face the same way and are lit at the same place, or lie on the same surface right next to it, take its sum.
+A pixel with no such neighbour works its own lights out, so the edges of things stay sharp.
+On a flat surface lit where it is, a pixel between two sums takes a blend of them, so a hard shadow's edge or a tight spot's is a pixel softer than at `Full`, and a soft shadow's grain holds still from frame to frame.
+That makes it a saving for flat surfaces: a curved surface, or one with a normal map, has pixels that each face their own way, so they share nothing and cost what they did at `Full`.
+A surface lit texel by texel with [`lightSurfaceAt`](#what-a-shader-can-read) looks the same as at `Full` while a texel is two pixels or more across.
+It has no effect with `Specular` on, since a highlight is each pixel's own.
+It also drops the sheen a matte surface keeps with `Specular` off where the view and a light both skim it, from every pixel, so a floor seen at a low angle with a light beyond it comes out a little darker than at `Full`.
+Seen from above, or lit from the viewer's side, the two look the same.
+Foliage, toon and subsurface materials, lightmapped surfaces and water are lit pixel by pixel either way, as are glass and particles.
 
 #### Light cookies
 
