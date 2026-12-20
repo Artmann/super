@@ -173,6 +173,34 @@ public sealed class VisibilityRangeTests
     }
 
     [Fact]
+    public void A_part_swaps_by_the_distance_to_the_place_it_shares_with_its_stand_in()
+    {
+        // The part is 10 from the eye, halfway through the swap, but the place's middle is 20 away, past it.
+        var range = new VisibilityRange { GivesWay = new DistanceFade(5f, 15f), SwapFrom = new Vector3(0f, 0f, -10f) };
+
+        Assert.Empty(Select(AtOrigin(range), Rules()));
+    }
+
+    [Fact]
+    public void A_stand_in_swaps_by_the_distance_to_the_place_it_shares_with_its_parts()
+    {
+        // The stand-in's own middle is 10 from the eye, halfway in, but the place's middle is 4 away, nearer than the swap.
+        var range = new VisibilityRange { StandsIn = new DistanceFade(5f, 15f), SwapFrom = new Vector3(0f, 0f, 6f) };
+
+        Assert.Empty(Select(AtOrigin(range), Rules()));
+    }
+
+    [Fact]
+    public void A_shadow_range_is_measured_from_the_draw_whatever_place_it_swaps_from()
+    {
+        var range = new VisibilityRange { Shadows = new DistanceFade(5f, 15f), SwapFrom = new Vector3(0f, 0f, -100f) };
+
+        var drawn = Assert.Single(Select(AtOrigin(range), Rules(), shadow: true));
+
+        Assert.Equal(0.5f, drawn.Dither, 1e-5f);
+    }
+
+    [Fact]
     public void With_merged_models_off_the_parts_stay_and_the_stand_in_is_never_drawn()
     {
         var rules = Rules(merged: false);
@@ -253,6 +281,14 @@ public sealed class VisibilityRangeTests
         var both = new VisibilityRange { GivesWay = new DistanceFade(1f, 2f), StandsIn = new DistanceFade(1f, 2f) };
 
         Assert.Equal("range can't both give way to a stand-in and stand in for others.", VisibilityRange.Problem(both));
+    }
+
+    [Fact]
+    public void A_swap_point_that_is_not_a_real_place_has_a_problem_that_says_so()
+    {
+        Assert.Equal(
+            "swap point must be a real place, not infinite or NaN.",
+            VisibilityRange.Problem(new VisibilityRange { SwapFrom = new Vector3(0f, float.NaN, 0f) }));
     }
 
     [Fact]
