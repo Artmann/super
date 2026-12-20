@@ -185,7 +185,7 @@ public enum RenderEffects : long
     /// the depth it drew a moment ago says how far each part of the screen reaches, and a draw wholly behind that is
     /// skipped. Without it everything inside the camera's view is drawn, hidden or not, which only costs time.
     /// </summary>
-    OcclusionCulling = 1L << 30,
+    OcclusionCulling = 1L << 63,
 
     /// <summary>
     /// Swapping in a model's simpler versions as it moves away, by <see cref="RenderSettings.MeshDetailScale"/>. Without it every
