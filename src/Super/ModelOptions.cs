@@ -54,6 +54,13 @@ public readonly record struct ModelOptions
     public float? Opacity { get; init; }
 
     /// <summary>
+    /// How small the model may get on screen before it's left out, how far it casts a shadow, and its swap with the
+    /// merged model that stands in for it far away. See "Visibility ranges" in docs/rendering.md. Null leaves all of
+    /// that to the graphics settings.
+    /// </summary>
+    public VisibilityRange? Range { get; init; }
+
+    /// <summary>
     /// Grows grass over the model's top surface, as the <see cref="Super.Grass"/> component does. Null grows none.
     /// </summary>
     public Grass? Grass { get; init; }
@@ -88,6 +95,11 @@ public readonly record struct ModelOptions
         if (Opacity is { } opacity && !(opacity >= 0f && opacity <= 1f))
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Model {key}'s opacity {opacity} must be from 0 to 1."), name);
+        }
+
+        if (Range is { } range && VisibilityRange.Problem(range) is { } trouble)
+        {
+            throw new ArgumentException($"Model {key}'s {trouble}", name);
         }
 
         Grass?.Check(key, name);

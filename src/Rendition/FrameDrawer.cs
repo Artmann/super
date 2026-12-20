@@ -144,7 +144,7 @@ internal sealed class FrameDrawer
         var (stores, targets) = (_parts.SceneStores, _parts.FrameTargets);
         var settings = stores.Settings;
         var scene = targets.Main.GBuffer.Extent;
-        stores.Switches.Take(view, viewOff, stores.Resources.Materials, settings.SmallestPixels);
+        stores.Switches.Take(view, viewOff, stores.Resources.Materials, settings.SmallestPixels, (int)scene.Height);
         if (_parts.SceneLighting.FogStage.KeepTargets(view, scene, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices)))
         {
             targets.WriteDescriptors();

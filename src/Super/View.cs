@@ -152,7 +152,7 @@ public sealed class View
         pose?.Drawn = transform;
         _models.Add(new ModelDraw(
             key, model, transform, options.Color, options.Swim, pose, pose is null ? 0f : Clock.PoseAhead, null, options.Meshes, options.Static, options.Fade, options.Grass, options.Opacity,
-            options.Layers, options.Marks, options.Texture));
+            options.Layers, options.Marks, options.Texture, options.Range));
     }
 
     /// <summary>

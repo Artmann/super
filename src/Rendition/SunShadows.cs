@@ -117,6 +117,7 @@ internal sealed unsafe class SunShadows
                 _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls)
             {
                 SmallestPixels = _switches.SmallestPixels,
+                Shadow = true,
             };
             _views[cascade] = shadow;
             _counts[cascade] = ShadowCasters.Keep(

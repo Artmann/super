@@ -67,6 +67,8 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         if (settings.MeasureGpu)
         {
             stats.DrawnTriangles = (DrawSelection.Triangles(_camera.Items), sunShadows.Triangles());
+            var left = _balls.Keeps.Counts;
+            stats.LeftOut = left with { TooSmall = left.TooSmall + _camera.TooSmall };
         }
 
         return (cameraCount, shadowCount);

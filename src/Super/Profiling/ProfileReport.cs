@@ -35,7 +35,8 @@ internal sealed record ProfileRun(
     IReadOnlyList<ModelCost>? Models = null,
     (long Camera, long Shadows) DrawnTriangles = default,
     (int Drawn, int Kept) ShadowTiles = default,
-    GpuMemoryBudget GpuMemoryBudget = default);
+    GpuMemoryBudget GpuMemoryBudget = default,
+    RangeCounts LeftOut = default);
 
 /// <summary>Writes a profile as plain text, short enough to read in one go, by a person or an agent.</summary>
 internal static class ProfileReport
@@ -53,7 +54,7 @@ internal static class ProfileReport
         WriteSummary(text, run);
         WriteSlowest(text, run.Frames);
         WriteGpu(text, run);
-        WriteModels(text, run.Models ?? [], run.DrawnTriangles, run.ShadowTiles);
+        WriteModels(text, run);
         WriteFunctions(text, run.Stacks);
         WriteStacks(text, run.Stacks);
         return text.ToString();
@@ -208,9 +209,9 @@ internal static class ProfileReport
         Line(text);
     }
 
-    private static void WriteModels(
-        StringBuilder text, IReadOnlyList<ModelCost> models, (long Camera, long Shadows) drawn, (int Drawn, int Kept) tiles)
+    private static void WriteModels(StringBuilder text, ProfileRun run)
     {
+        var (models, drawn, tiles, left) = (run.Models ?? [], run.DrawnTriangles, run.ShadowTiles, run.LeftOut);
         if (models.Count == 0)
         {
             return;
@@ -222,6 +223,11 @@ internal static class ProfileReport
         if (tiles.Drawn + tiles.Kept > 0)
         {
             Formatted(text, $"Light shadow tiles: {tiles.Drawn:N0} drawn, {tiles.Kept:N0} kept from earlier frames");
+        }
+
+        if (left != default)
+        {
+            Formatted(text, $"Left out: {left.TooFar:N0} too far away, {left.TooSmall:N0} too small, and {left.NoShadow:N0} more cast no shadow");
         }
 
         foreach (var model in models.OrderByDescending(model => model.Triangles))

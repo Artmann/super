@@ -166,6 +166,21 @@ public enum RenderEffects : long
     SizeCulling = 1L << 58,
 
     /// <summary>
+    /// Draws' own <see cref="VisibilityRange"/>s: a draw's own <see cref="VisibilityRange.SmallestPixels"/>, which leaves
+    /// it out sooner than <see cref="RenderSettings.SmallestPixels"/> does, and its <see cref="VisibilityRange.Shadows"/>,
+    /// which ends its shadow before the draw itself. Without them every draw goes by the frame's smallest size alone and
+    /// casts a shadow wherever it's drawn, which costs time in a scene of many small things.
+    /// </summary>
+    VisibilityRanges = 1L << 61,
+
+    /// <summary>
+    /// Swapping the parts of a far-off place for the one merged mesh that stands in for them, by
+    /// <see cref="VisibilityRange.GivesWay"/> and <see cref="VisibilityRange.StandsIn"/>. Without it the parts are drawn
+    /// at any distance and the stand-ins never, which shows what the merging saves.
+    /// </summary>
+    MergedModels = 1L << 62,
+
+    /// <summary>
     /// Swapping in a model's simpler versions as it moves away, by <see cref="RenderSettings.MeshDetailScale"/>. Without it every
     /// model is drawn at full detail at any distance, which only costs time, so it's for checking what the simpler
     /// versions change.
@@ -353,7 +368,7 @@ public enum RenderEffects : long
     All =SunShadows | LightShadows | AmbientOcclusion | Reflections | AntiAliasing | Bloom | Materials | ContactShadows | LightProbes
         | MultiscatterSpecular | WearAndDirt | Fog | AutoExposure | DepthOfField | MotionBlur | Decals | VolumetricFog | Puddles | Wind
         | BakedLighting | HeightMaps | Specular | EnvironmentLight | Emissive | Vignette | Grain | Sharpening | ColorGrading
-        | Culling | SizeCulling | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
+        | Culling | SizeCulling | VisibilityRanges | MergedModels | SimplerModels | DepthFirst | Subsurface | Particles | ParticleCollision | LocalLights | Haze | Underwater | Fades | FogVolumes
         | ScreenBounce | AerialPerspective | Stars | OcclusionHistory | ColorLut | ChromaticAberration | SpeedBlur | Flashes
         | ScreenEffects | LensFlare | Paint | Clouds | VolumetricClouds | CloudShadows | Grass | PlanarReflections | Retro | Dither | SoftShadows | DetailedOcclusion,
 }

@@ -79,6 +79,12 @@ internal readonly struct DetailView
     /// </summary>
     public float SmallestPixels { get; init; }
 
+    /// <summary>
+    /// Whether this view draws shadows, which a draw's <see cref="VisibilityRange.Shadows"/> can end sooner than the
+    /// draw itself.
+    /// </summary>
+    public bool Shadow { get; init; }
+
     /// <summary>Whether this view keeps a draw on <paramref name="layers"/>.</summary>
     public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
 
@@ -150,6 +156,9 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
 
     public bool Smooth { get; } = smooth;
 
+    /// <summary>How draws' own <see cref="VisibilityRange"/>s count. The default knows no sizes, so leaves nothing out for one.</summary>
+    public RangeRules Ranges { get; init; }
+
     /// <summary>How much of a draw the fade keeps, from 0 to 1, given where its middle is.</summary>
     public float Keep(in DrawItem draw, Vector3 center)
     {
@@ -159,29 +168,22 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
             return 1f;
         }
 
-        float distance = Vector3.Distance(From, center);
-        if (!Smooth)
-        {
-            return distance < (distances.Start + distances.End) * 0.5f ? 1f : 0f;
-        }
-
-        return distances.Keep(distance);
+        return RangeRules.Faded(distances, Vector3.Distance(From, center), Smooth);
     }
 
     /// <summary>
-    /// How much of a draw to keep, from 0 to 1: its fade by <paramref name="rules"/>, given where its middle is, times
-    /// its <see cref="DrawItem.Opacity"/>. With no rules nothing fades with distance, but the opacity still counts.
+    /// How much of a draw its <see cref="DrawItem.Opacity"/> keeps, from 0 to 1. With <paramref name="rules"/> that
+    /// aren't smooth it's all or nothing, and with no rules the opacity still counts.
     /// </summary>
-    public static float Keep(FadeRules? rules, in DrawItem draw, Vector3 center)
+    public static float Opacity(FadeRules? rules, in DrawItem draw)
     {
-        float keep = rules?.Keep(draw, center) ?? 1f;
         if (draw.Opacity is not { } opacity)
         {
-            return keep;
+            return 1f;
         }
 
         bool smooth = rules is not { Smooth: false };
-        return keep * (smooth ? Math.Clamp(opacity, 0f, 1f) : opacity >= 0.5f ? 1f : 0f);
+        return smooth ? Math.Clamp(opacity, 0f, 1f) : opacity >= 0.5f ? 1f : 0f;
     }
 }
 
@@ -205,11 +207,21 @@ internal static class DrawSelection
     /// <paramref name="selected"/> needs room for twice as many draws.
     /// </summary>
     public static int Select(
-        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, Span<int> sources = default)
+        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, Span<int> sources = default) =>
+        Select(view, draws, measured, selected, out _, sources);
+
+    /// <summary>
+    /// As the other <c>Select</c>, also giving how many draws in view were left out for covering fewer pixels than the
+    /// view's <see cref="DetailView.SmallestPixels"/>.
+    /// </summary>
+    public static int Select(
+        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out int tooSmall,
+        Span<int> sources = default)
     {
+        tooSmall = 0;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
-        var keeps = measured.Keeps;
+        var keeps = measured.Keeps.For(view);
         var radii = measured.Radii;
         var scales = measured.Scales;
 
@@ -218,7 +230,7 @@ internal static class DrawSelection
         {
             var ball = balls[index];
             float keep = keeps[index];
-            if (!view.CanSee(ball) || keep <= 0f || !view.Draws(draws[index].Layers))
+            if (!view.CanSee(ball) || keep == 0f || !view.Draws(draws[index].Layers))
             {
                 continue;
             }
@@ -234,11 +246,13 @@ internal static class DrawSelection
             float perUnit = PixelsPerUnit(view, ball, radii[index]);
             if (perUnit < 0f)
             {
+                tooSmall++;
                 continue;
             }
 
             float pixels = scales[index] * perUnit;
-            WriteLevels(ref writer, new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth), index, draw, keep);
+            var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
+            WriteLevels(ref writer, choice, index, draw, keep);
         }
 
         return writer.Count;
