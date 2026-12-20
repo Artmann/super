@@ -55,10 +55,7 @@ internal sealed class DrawBalls
         ReadOnlySpan<DrawItem> draws, List<PartDetail> details, WindReach wind = default, FadeRules? fades = null,
         Func<MaterialHandle, bool>? castsNoShadow = null)
     {
-        MakeRoom(draws.Length);
-        _details = details;
-        _count = draws.Length;
-        Keeps.Begin(draws.Length);
+        Begin(draws.Length, details);
         Smooth = fades is { Smooth: true };
         var parts = CollectionsMarshal.AsSpan(details);
         int casters = 0;
@@ -106,8 +103,12 @@ internal sealed class DrawBalls
         Keeps.Set(i, draw, fades, origin, float.PositiveInfinity);
     }
 
-    private void MakeRoom(int count)
+    // Starts a frame of this many draws, with room for each.
+    private void Begin(int count, List<PartDetail> details)
     {
+        _details = details;
+        _count = count;
+        Keeps.Begin(count);
         if (_balls.Length >= count)
         {
             return;

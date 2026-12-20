@@ -181,3 +181,14 @@ internal static class MeshDetail
         return simpler.ToArray();
     }
 }
+
+/// <summary>Thins a mesh for a use of the game's own, such as a stand-in seen from far away.</summary>
+public static class MeshThinning
+{
+    /// <summary>
+    /// The triangles left when the vertices that share a cell of a grid <paramref name="cellSize"/> wide, and face the
+    /// same way, merge into one. They index the same <paramref name="vertices"/>.
+    /// </summary>
+    public static uint[] OnGrid(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, float cellSize) =>
+        MeshDetail.Simplify(vertices, indices, cellSize);
+}

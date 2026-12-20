@@ -104,11 +104,15 @@ public readonly record struct ModelOptions
 
         Grass?.Check(key, name);
 
-        if (!Static)
+        if (Static)
         {
-            return;
+            CheckStatic(key, posed, name);
         }
+    }
 
+    // A static model is baked where it stands, so it can't swim or move in a pose.
+    private void CheckStatic(int key, bool posed, string name)
+    {
         if (Swim.Amplitude != 0f)
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,

@@ -21,6 +21,7 @@ internal static class ItemReads
         },
         GameImage image => LoadImage(image),
         GeneratedMesh mesh => PrepareMesh(mesh),
+        MergedItem merged => PrepareMesh(MeshMerge.Merge(merged, files)),
         DynamicMesh mesh => mesh, // Nothing to read: its triangles come with its writes.
         UnloadedItem unloaded => unloaded, // Let go before the window saw it.
         _ => ReadPicture(item),
