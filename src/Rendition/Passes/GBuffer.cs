@@ -74,14 +74,8 @@ internal sealed class GBuffer : IDisposable
     /// <summary>The ambient occlusion's and screen bounce's targets.</summary>
     public readonly OcclusionTargets Occlusion;
 
-    /// <summary>
-    /// The screen-space reflections, traced before the lighting reads them: the colour each ray found, with alpha how
-    /// far to trust it, or -1 where the surface isn't traced.
-    /// </summary>
-    public readonly RenderTarget Traced;
-
-    /// <summary>What <see cref="Traced"/> was sized for.</summary>
-    public readonly ReflectionResolution Reflections;
+    /// <summary>The screen-space reflections and the local lights' shared sums, worked out before the lighting reads them.</summary>
+    public readonly LightingTargets Lighting;
 
     /// <summary>
     /// The picture after anti-aliasing, at the display's size: the scene's own size, unless FSR or TAA upscales it to the
@@ -96,15 +90,13 @@ internal sealed class GBuffer : IDisposable
     /// <param name="display">The picture's size after anti-aliasing, the scene's own unless an upscaler draws it larger.</param>
     /// <param name="history">The size of the history: the scene's own unless TAA blends at <paramref name="display"/>.</param>
     /// <param name="uses">Which of the targets that depend on the effects to make full size.</param>
+    /// <param name="sharesLight">Whether to make <see cref="LightingTargets.SharedLight"/> half the scene's size, for <see cref="LocalLightResolution.Half"/>.</param>
     public GBuffer(
         GpuDevice device, GpuExtent extent, GpuExtent? display = null, ReflectionResolution reflections = ReflectionResolution.Half,
         OcclusionResolution occlusion = OcclusionResolution.Half, GpuExtent? history = null,
-        TargetUses uses = TargetUses.All)
+        TargetUses uses = TargetUses.All, bool sharesLight = false)
     {
         Extent = extent;
-        Reflections = reflections;
-        var tracedExtent = !uses.HasFlag(TargetUses.Reflections) ? new GpuExtent(1, 1)
-            : reflections == ReflectionResolution.Full ? extent : OcclusionTargets.HalfSize(extent);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
@@ -119,7 +111,7 @@ internal sealed class GBuffer : IDisposable
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
         Picture = new PictureTargets(device, display ?? extent, history ?? extent, uses);
         Occlusion = new OcclusionTargets(device, extent, occlusion);
-        Traced = new RenderTarget(device, HdrFormat, tracedExtent, TextureUsage.RenderTarget);
+        Lighting = new LightingTargets(device, extent, reflections, uses.HasFlag(TargetUses.Reflections), sharesLight);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.
         uint mips = Math.Min(SceneColorMips, (uint)Math.Floor(Math.Log2(Math.Max(1u, Math.Min(extent.Width, extent.Height)))) + 1);
@@ -129,7 +121,7 @@ internal sealed class GBuffer : IDisposable
 
     public void Dispose()
     {
-        Traced.Dispose();
+        Lighting.Dispose();
         BaseColor.Dispose();
         Normal.Dispose();
         NormalCopy.Dispose();

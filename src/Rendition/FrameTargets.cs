@@ -59,6 +59,7 @@ internal sealed class FrameTargets
     {
         var settings = _stores.Settings;
         _uses = TargetUse.Of(viewOff);
+        bool sharesLight = Main.GBuffer.Lighting.KeepsSharedLight(settings.LocalLightResolution, viewOff);
         bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
         if (settings.SwapchainChanged || (uint)view.Width != Surface.Extent.Width || (uint)view.Height != Surface.Extent.Height)
@@ -67,12 +68,12 @@ internal sealed class FrameTargets
         }
 
         // A surface configured at the same size keeps the targets, so the upscaler starting or stopping still asks for them.
-        if (!rebuilt && (upscalingChanged || TargetsChanged()))
+        if ((!rebuilt && (upscalingChanged || TargetsChanged())) || sharesLight != Main.GBuffer.Lighting.SharesLight)
         {
             // Frames in flight still read the targets being replaced. Changing the scale, the upscaler or the
             // resolution of the reflections or the occlusion is rare.
             _stores.Gpu.Queue.WaitIdle();
-            Rebuild();
+            Rebuild(sharesLight);
         }
 
         if (settings.ShadowResolution != _lights.ShadowPass.Resolution)
@@ -147,7 +148,7 @@ internal sealed class FrameTargets
     {
         var (settings, targets) = (_stores.Settings, Main.GBuffer);
         var scene = SceneExtent(_stores, Surface.Extent);
-        return settings.ReflectionResolution != targets.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
+        return settings.ReflectionResolution != targets.Lighting.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
             || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height
             || (_uses & ~targets.Picture.Uses) != 0;
     }
@@ -157,15 +158,17 @@ internal sealed class FrameTargets
     /// surface, with everything that follows their size: bloom's chain, the exposure meter's dispatch and the
     /// anti-aliasing history, which starts again.
     /// </summary>
-    private void Rebuild()
+    private void Rebuild(bool? sharesLight = null)
     {
+        bool shares = sharesLight ?? Main.GBuffer.Lighting.SharesLight;
         Main.GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
         // FSR keeps its own history, so the one here holds the lit scene, while TAA's holds its own picture.
         var display = Main.Upscaling || Main.TaaUpscaling ? Surface.Extent : scene;
         var targets = new GBuffer(
-            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses);
+            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses,
+            shares);
         if (Main.Upscaling)
         {
             try
@@ -180,7 +183,9 @@ internal sealed class FrameTargets
                 settings.UpscalerUsed = Upscaler.Taa;
                 Main.Upscaling = false;
                 targets.Dispose();
-                targets = new GBuffer(_stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses);
+                targets = new GBuffer(
+                    _stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses,
+                    sharesLight: shares);
             }
         }
         else

@@ -207,6 +207,18 @@ public sealed class RenderSettings
     } = OcclusionResolution.Half;
 
     /// <summary>
+    /// How many pixels sum the point and spot lights' diffuse light each frame: see
+    /// <see cref="Rendition.LocalLightResolution"/>. A change rebuilds the targets before the next frame.
+    /// </summary>
+    public LocalLightResolution LocalLightResolution
+    {
+        get;
+        set => field = Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Local light resolution can be Full or Half.");
+    } = LocalLightResolution.Full;
+
+    /// <summary>
     /// What anti-aliases the scene and, below a <see cref="RenderScale"/> of 1, rebuilds it at the window's size: the
     /// engine's own TAA, AMD's FSR 3.1, or TAA at the scene's size stretched to the window. FSR needs Vulkan and its
     /// library, amd_fidelityfx_vk.dll, next to the game; without them, or above a render scale of 1, TAA is used, and a missing

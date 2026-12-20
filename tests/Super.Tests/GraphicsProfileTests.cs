@@ -27,6 +27,7 @@ public class GraphicsProfileTests
             EnvironmentLight = false,
             Emissive = false,
             LocalLights = false,
+            LocalLightResolution = LocalLightResolution.Half,
             ScreenBounce = false,
             OcclusionHistory = false,
             DetailedOcclusion = false,
@@ -104,7 +105,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(81, Settings().Length);
+        Assert.Equal(82, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

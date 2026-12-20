@@ -5,8 +5,8 @@ using Rendition.Vulkan;
 namespace Rendition;
 
 /// <summary>
-/// Lights the G-buffer: the screen-space reflections the lighting reads, the lighting pass itself, and the spread of
-/// skin and wax across the screen and down it, drawn through the GPU layer.
+/// Lights the G-buffer: the screen-space reflections and the local lights' shared sums the lighting reads, the
+/// lighting pass itself, and the spread of skin and wax across the screen and down it, drawn through the GPU layer.
 /// </summary>
 internal sealed unsafe class LightingStage : IDisposable
 {
@@ -18,6 +18,7 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly PartPipelines<LightingParts, FullscreenPass> _lightingPasses;
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
+    private readonly SharedLightPass _sharedLight;
 
     // The reflections' images, and the spread's: across from the lit scatter, then down from the blurred one.
     private readonly (ImageGroup Reflection, ImageGroup Across, ImageGroup Down, SamplerId Linear) _inputs;
@@ -36,6 +37,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _sources = sources;
         _lightingPasses = new(MakeLightingPass, pass => pass.Dispose());
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
+        _sharedLight = new SharedLightPass(gpu, kit, nearest);
         _lighting = new ImageGroup(gpu, kit.Nearest);
         _inputs = (new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest), new ImageGroup(gpu, nearest),
             gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear)));
@@ -64,8 +66,8 @@ internal sealed unsafe class LightingStage : IDisposable
             return;
         }
 
-        int scale = targets.Reflections == ReflectionResolution.Full ? 1 : 2;
-        _reflectionPass.Record(list, [new ColorTarget(targets.Traced.Id, LoadOp.DontCare, default)],
+        int scale = targets.Lighting.Reflections == ReflectionResolution.Full ? 1 : 2;
+        _reflectionPass.Record(list, [new ColorTarget(targets.Lighting.Traced.Id, LoadOp.DontCare, default)],
             [frameSet, _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
         timer.Mark(list);
     }
@@ -75,14 +77,22 @@ internal sealed unsafe class LightingStage : IDisposable
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
     /// sample, as the layer leaves every target. The lighting runs without the parts <paramref name="off"/> and the
     /// materials leave nothing to do (<see cref="LightingCuts"/>); the first frame that needs a new mix of them waits
-    /// while its pipeline is built.
+    /// while its pipeline is built. Where the targets hold the local lights' shared sums
+    /// (<see cref="LightingTargets.SharesLight"/>) and the frame has local lights and no specular light, the sums are drawn
+    /// first, at half the size, and the lighting shares them between pixels; the timer counts both as the lighting.
     /// </summary>
     public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
     {
         var resources = _sources.Resources;
         var frame = frameSet;
         var looks = resources.Materials.Looks;
-        var lighting = _lightingPasses.For(LightingCuts.Kept(off, looks));
+        var kept = LightingCuts.Kept(off, looks);
+        if (!_sharedLight.Record(list, targets, frame, kept))
+        {
+            kept &= ~LightingParts.SharedLocalLights;
+        }
+
+        var lighting = _lightingPasses.For(kept);
         lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter, LoadOp.DontCare, default)],
             [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
@@ -111,12 +121,13 @@ internal sealed unsafe class LightingStage : IDisposable
     }
 
     /// <summary>
-    /// Points the lighting pass, the screen reflections and the spread of skin and wax at the targets. Makes the bind
-    /// groups again, so it must only be called while the GPU is idle.
+    /// Points the lighting pass, the screen reflections, the local lights' sums and the spread of skin and wax at the
+    /// targets. Makes the bind groups again, so it must only be called while the GPU is idle.
     /// </summary>
     public void WriteSets(GBuffer targets, ViewId shadowDepth)
     {
         WriteLightingGroup(targets, shadowDepth);
+        _sharedLight.Write(targets);
         _inputs.Reflection.Make(_reflectionPass.Pipeline, 1,
         [
             ("depthTexture", targets.Depth.Id),
@@ -144,7 +155,7 @@ internal sealed unsafe class LightingStage : IDisposable
     private void WriteDownGroup(GBuffer targets, RenderTarget blurred) =>
         _inputs.Down.Make(_scatterDownPass.Pipeline, 1, [("scatterTexture", blurred.Id), ("depthTexture", targets.Depth.Id)]);
 
-    // Every texture but the history, the shadow comparison, the probe atlases and the planar picture reads its nearest
+    // Every texture but the shadow comparison, the probe atlases and the planar picture reads its nearest
     // texel; the environment and the reflection probes blend texels and mips. The names are KitEntries.LightingTextures.
     private void WriteLightingGroup(GBuffer targets, ViewId shadowDepth)
     {
@@ -160,13 +171,13 @@ internal sealed unsafe class LightingStage : IDisposable
             new GroupImage("irradianceTexture", environment.Irradiance, mip),
             ("emissiveClearcoatTexture", targets.Emissive.Id),
             ("ambientOcclusionTexture", targets.Occlusion.AoBlurred.Id),
-            new GroupImage("historyTexture", targets.Picture.History.Id, _kit.Linear),
+            ("sharedLightTexture", targets.Lighting.SharedLight.Id),
             new GroupImage("probeTexture", _sources.ReflectionProbes.Cubes.View, mip),
             new GroupImage("probeIrradianceAtlas", volume.Atlases.IrradianceView, _kit.Linear, GroupImageUse.Stored),
             new GroupImage("probeDepthAtlas", volume.Atlases.DepthView, _kit.Linear, GroupImageUse.Stored),
             ("bakedTexture", targets.Baked.Id),
             ("shadowMaskTexture", targets.Mask.Id),
-            ("tracedTexture", targets.Traced.Id),
+            ("tracedTexture", targets.Lighting.Traced.Id),
             ("bounceTexture", targets.Occlusion.BounceBlurred.Id),
             new GroupImage("backgroundTexture", environment.Background, mip),
             new GroupImage("planarTexture", _sources.Planar.Picture.Layers, mip),
@@ -176,6 +187,7 @@ internal sealed unsafe class LightingStage : IDisposable
     public void Dispose()
     {
         _lighting.Dispose();
+        _sharedLight.Dispose();
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();

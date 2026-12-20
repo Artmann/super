@@ -30,6 +30,16 @@ public class GraphicsTests
         Assert.Equal(ProbeQuality.High, graphics.Lighting.ProbeQuality);
         Assert.Equal(ReflectionResolution.Half, graphics.Lighting.ReflectionResolution);
         Assert.Equal(OcclusionResolution.Half, graphics.Lighting.OcclusionResolution);
+        Assert.Equal(LocalLightResolution.Full, graphics.Lighting.LocalLightResolution);
+    }
+
+    [Fact]
+    public void An_undefined_local_light_resolution_is_refused()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new Graphics { Lighting = { LocalLightResolution = (LocalLightResolution)7 } });
+
+        Assert.StartsWith("Local light resolution can be Full or Half.", error.Message);
+        Assert.Equal("value", error.ParamName);
     }
 
     [Fact]
