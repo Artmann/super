@@ -397,6 +397,46 @@ through bit 29 of `frame.off` (`OFF_FADES`), which is free in the uniform becaus
 and sets bit 29 from `Fades` instead. `transparent.frag` reads it to drop the soft edge.
 Probe captures draw the unselected list, so they never fade.
 
+### Visibility ranges
+
+A draw's own `VisibilityRange` (`DrawItem.Range`, from `Model.Range` or `ModelOptions.Range`) rides on the same shares as a fade.
+`DrawBalls.Measure` works every draw's share out once a frame into `DrawKeeps`, and every view reads it from there, so a draw a range drops is dropped from the camera, the cascades, the light tiles, mirrors and pictures alike before any of them culls it.
+`DrawKeeps` holds two shares a draw: one for views that see it, and one for shadow views (`DetailView.Shadow`), which is the first times `RangeRules.Shadowed`, the range's shadow fade.
+`DrawSelection.Select` picks the array with `Keeps.For(view)`.
+
+`RangeRules` travels in the frame's `FadeRules`, made by `FrameSwitches` from the camera's pixel scales.
+`Sized` measures the draw's ball as size culling does, `2 * radius * (PixelsPerUnit + PixelsAtOneUnit / distance)` from the ball's nearest point, and keeps a share that runs from 0 at the draw's smallest size to 1 a quarter above it (`SizeBand`), so the draw dithers out instead of popping.
+It is measured for the camera only, so a small draw leaves the shadow maps when it leaves the picture.
+An endless ball or an `AlwaysDrawn` draw keeps 1.
+
+`Swapped` is the swap with a merged stand-in.
+A part with `GivesWay` keeps the fade's share `k`, and the stand-in with `StandsIn` over the same distances keeps `-(1 - k)` while it is partway in.
+A share below 0 keeps the other end of the dither's thresholds, as the finer level of a detail swap does, so parts and stand-in keep complementary pixels.
+Both measure from `VisibilityRange.SwapFrom` when it is set, in place of the draw's own middle, so the parts of a wide place and its stand-in get the same `k` on the same frame.
+A stand-in partway in is written at one detail level, without the cross-fade between levels (`LevelChoice` takes `keep > 0`), since its share already uses the dither's other end.
+
+`RenderEffects.VisibilityRanges` (bit 61) sets `RangeRules.Off`, which makes `Sized` and `Shadowed` return 1.
+`RenderEffects.MergedModels` (bit 62) sets `MergedOff`: a part keeps 1 and a stand-in 0.
+With `Fades` off, a size is a cut at the smallest size and a swap a cut at the fade's midpoint, the same for both sides.
+
+`DrawKeeps.Counts` counts the draws with a share of 0 by why (`RangeCounts`: too far, too small, no shadow), and `FrameDrawPicker` adds the camera's size-culled draws to the too-small count for `RendererStats.LeftOut`, which `--profile` prints.
+
+### Merged meshes
+
+`ContentModels.Merged` adds a `MergedItem` to the content's items: the parts' sources (a cooked model's name or a `GeneratedMesh`), each with its world matrix and tint, plus the `MergeOptions`.
+It checks the parts on the main thread, so a built-in shape, a dynamic mesh or an unloaded model fails where it was asked for.
+`ItemReads.Prepare` turns it into a `GeneratedMesh` on the load thread with `MeshMerge.Merge`, and from there it uploads like any mesh made in code, with detail levels and a trace structure of its own.
+
+`MeshMerge` reads each distinct source once into `Piece`s, triangles of one colour in model space.
+A cooked model's piece takes its material's colour, times the average of its colour texture when it has one, and glass and cut-out materials give no piece.
+Each piece is thinned with `MeshThinning.OnGrid`, which snaps vertices to a grid of `Divisions` cells along the piece's longest side and drops the triangles that collapse.
+`MergeBuilder` then moves every piece to its place and gives its vertices one texel of a palette texture, a row of the distinct tinted colours read with nearest filtering, so parts of many colours share one material and one draw.
+
+Not yet:
+
+- The palette holds colour only, so there is no atlas of the parts' textures.
+- The merge isn't cooked or cached, so it runs on every load.
+
 Model files often link only colour and normal maps. Each model's
 `<file>.cook.json` sidecar connects the remaining textures and sets material
 values. The surface texture holds metalness in red, roughness in green
@@ -737,6 +777,7 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
 - Size culling (`SizeCulling`, bit 58) leaves out a bounded draw whose ball is narrower on screen than `RenderSettings.SmallestPixels`, measured as `2 * radius * (PixelsPerUnit + PixelsAtOneUnit / distance)` from the ball's nearest point, as the levels measure size.
   `FrameSwitches.SmallestPixels` is 0 with the switch or `Culling` off, and every `DetailView` (camera, mirror, overhead, cascades, light tiles and pictures) takes it. A cascade or light tile measures in its own texels, so a caster leaves its shadow map when it would cover less than that there, whatever it covers on screen.
   An endless ball, an unbounded draw or an `AlwaysDrawn` one, is never too small.
+- `VisibilityRanges` (bit 61) and `MergedModels` (bit 62) are read on the CPU only, into `RangeRules.Off` and `MergedOff`. See [Visibility ranges](#visibility-ranges).
 - `DepthFirst` (bit 29) keeps the camera's `DetailView` from `GBufferPass.Record`, so
   `SceneDraws.Record` runs its shading round alone.
 

@@ -449,6 +449,7 @@ It costs a draw in every view each frame, so keep it for the few things that nee
 
 Cameras also leave out models too small to see, those that would cover less than a pixel across.
 The [graphics settings](rendering.md) `Drawing.SmallestPixels` and `Drawing.SizeCulling` change that.
+A model can ask to be left out sooner with a [visibility range](rendering.md#visibility-ranges) of its own.
 
 Not yet:
 
