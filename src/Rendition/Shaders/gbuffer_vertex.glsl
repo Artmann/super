@@ -1,11 +1,15 @@
 // The scene's vertex shader, shared by gbuffer.vert and gbuffer_channels.vert, which defines SURFACE_CHANNELS to read
 // a generated mesh's channels too. mirror_surface.vert defines SURFACE_MIRROR to place it for the planar reflection's
-// mirrored camera instead, for surface shaders built for the mirror.
+// mirrored camera instead, for surface shaders built for the mirror, and shadow_surface.vert defines SURFACE_CASTER to
+// place it in a shadow map, for surface shaders built for the shadow maps.
 #include "common.glsl"
 #include "skinning.glsl"
 #include "instances.glsl"
 #include "wind.glsl"
 #include "chunks.glsl"
+#ifdef SURFACE_CASTER
+#include "light_data.glsl"
+#endif
 
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
@@ -129,8 +133,13 @@ void main() {
 #endif
     outPosition = position.xyz;
     outChunkPosition = chunk >= 0 ? position * chunkData.chunks[chunk].intoChunk : vec3(0.0);
-#ifdef SURFACE_MIRROR
+#if defined(SURFACE_MIRROR)
     gl_Position = frame.mirrorViewProjection * position;
+#elif defined(SURFACE_CASTER)
+    // The light's matrix, as shadow_vertex.glsl picks it.
+    mat4 light = draw.cascade < 0 ? frame.probeSunMatrix
+        : draw.cascade < 4 ? frame.shadowMatrices[draw.cascade] : shadowTiles[draw.cascade - 4].matrix;
+    gl_Position = light * position;
 #else
     gl_Position = frame.viewProjection * position;
 #endif

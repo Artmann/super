@@ -78,11 +78,11 @@ internal sealed class MaterialAssets(
     /// game plays, which has no DXIL built from it, keeps the game on Vulkan from the next start under
     /// <see cref="GpuBackend.Auto"/>, so it doesn't fail the same way on every start.
     /// </summary>
-    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceVertexCode? vertex = null, byte[]? mirror = null)
+    public SurfaceShaderHandle CreateShader(byte[] spirv, string? name, SurfaceBuilds builds = default)
     {
         try
         {
-            return MakeShader(spirv, name, vertex, mirror);
+            return MakeShader(spirv, name, builds);
         }
         catch (NotSupportedException e) when (stores.Gpu.Abilities.Info.Backend == GpuBackend.Direct3D12)
         {
@@ -97,7 +97,7 @@ internal sealed class MaterialAssets(
         }
     }
 
-    private SurfaceShaderHandle MakeShader(byte[] spirv, string? name, SurfaceVertexCode? vertex, byte[]? mirror)
+    private SurfaceShaderHandle MakeShader(byte[] spirv, string? name, SurfaceBuilds builds)
     {
         const uint spirvMagic = 0x07230203;
         if (spirv.Length < 20 || spirv.Length % sizeof(uint) != 0 || BitConverter.ToUInt32(spirv, 0) != spirvMagic)
@@ -107,22 +107,27 @@ internal sealed class MaterialAssets(
 
         if (name is not null && name.EndsWith(".transparent.frag", StringComparison.Ordinal))
         {
-            if (mirror is not null)
+            if (builds.Mirror is not null)
             {
-                throw new ArgumentException("A transparent surface shader can't have a mirror part.", nameof(mirror));
+                throw new ArgumentException("A transparent surface shader can't have a mirror part.", nameof(builds));
             }
 
-            return shaders.Glass.AddShader(spirv, name, vertex);
+            if (builds.Shadow is not null)
+            {
+                throw new ArgumentException("A transparent surface shader can't have a shadow part.", nameof(builds));
+            }
+
+            return shaders.Glass.AddShader(spirv, name, builds.Vertex);
         }
 
         // The shadow maps and the planar reflection number their shaders as the G-buffer does, so theirs are made first
         // and added last: code that can't be built throws before any list has grown.
-        var casters = shaders.Shadows.Casters.Make(vertex?.Shadow, name);
-        var mirrored = shaders.Planar.Pipeline.Make(mirror, SurfaceMirrorNames.For(name), vertex is not null);
-        var made = shaders.Opaque.AddShader(spirv, name, vertex);
+        var casters = shaders.Shadows.Casters.Make(builds.Vertex?.Shadow, builds.Shadow, name);
+        var mirrored = shaders.Planar.Pipeline.Make(builds.Mirror, SurfaceMirrorNames.For(name), builds.Vertex is not null);
+        var made = shaders.Opaque.AddShader(spirv, name, builds.Vertex);
         shaders.Shadows.Casters.Add(casters);
         shaders.Planar.Pipeline.Add(mirrored);
-        return made;
+        return made with { CutsShadows = builds.Shadow is not null };
     }
 
     /// <summary>See <see cref="RendererAssets.ReloadShaders"/>.</summary>
@@ -145,3 +150,9 @@ internal sealed class MaterialAssets(
         stores.Retired.AfterLastSubmitted.FreedMaterials.Add(slot);
     }
 }
+
+/// <summary>
+/// The other builds of a surface shader, each null when it has none: its vertex part, and the shader built again for
+/// the planar reflection and for the shadow maps.
+/// </summary>
+internal readonly record struct SurfaceBuilds(SurfaceVertexCode? Vertex, byte[]? Mirror, byte[]? Shadow);

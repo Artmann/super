@@ -238,7 +238,7 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
-    private static FrameView Lit(GpuFixture on, LocalLight[] spots)
+    internal static FrameView Lit(GpuFixture on, LocalLight[] spots)
     {
         var view = on.View(DebugView.None);
         view.LocalLights = spots;
@@ -247,7 +247,7 @@ public sealed class SurfaceVertexGpuTests(GpuFixture gpu) : IDisposable
     }
 
     // A white wall, and before it a cube drawn with the shader, and a spot that casts shadows on them.
-    private static (LocalLight[] Spots, DrawItem[] Draws) ShadowScene(GpuFixture on, SurfaceShaderHandle shader, out Action<Vector3> move)
+    internal static (LocalLight[] Spots, DrawItem[] Draws) ShadowScene(GpuFixture on, SurfaceShaderHandle shader, out Action<Vector3> move)
     {
         var assets = on.Renderer.Assets;
         var surface = new Material { BaseColor = Vector4.One, Roughness = 1f };

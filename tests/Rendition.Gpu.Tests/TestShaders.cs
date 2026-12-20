@@ -7,16 +7,24 @@ internal static class TestShaders
     /// Compiles <paramref name="text"/> as <paramref name="name"/> under <paramref name="root"/> and returns the compiled
     /// file. Its layout, which keeps the binding names, is beside it with <c>.layout.spv</c> in place of <c>.spv</c>.
     /// </summary>
-    public static string Compile(string root, string name, string text) => Compile(root, name, text, mirrored: false).Shader;
+    public static string Compile(string root, string name, string text) => Compile(root, name, text, part: null).Shader;
 
     /// <summary>
     /// Compiles a surface shader as <see cref="Compile(string, string, string)"/> does, and again for the mirror, as a
     /// game's SurfaceMirror is, and returns both compiled files.
     /// </summary>
     public static (string Shader, string Mirror) CompileMirrored(string root, string name, string text) =>
-        Compile(root, name, text, mirrored: true);
+        Compile(root, name, text, "mirrors=");
 
-    private static (string Shader, string Mirror) Compile(string root, string name, string text, bool mirrored)
+    /// <summary>
+    /// Compiles a surface shader as <see cref="Compile(string, string, string)"/> does, and again for the shadow maps, as
+    /// a game's SurfaceShadow is, and returns both compiled files.
+    /// </summary>
+    public static (string Shader, string Shadow) CompileShadowed(string root, string name, string text) =>
+        Compile(root, name, text, "shadows=");
+
+    // The part is the line of the .sources file that lists the shader for another build, mirrors= or shadows=.
+    private static (string Shader, string Part) Compile(string root, string name, string text, string? part)
     {
         string[] real = RealSources();
         string sources = Path.Combine(root, "src");
@@ -26,16 +34,16 @@ internal static class TestShaders
         string source = Path.Combine(sources, name);
         File.WriteAllText(source, text);
         string[] lines = [real[0], real[1], real[2], sources];
-        File.WriteAllLines(Path.Combine(output, "Test.sources"), mirrored ? [.. lines, name] : lines);
+        File.WriteAllLines(Path.Combine(output, "Test.sources"), part is null ? lines : [.. lines, part + name]);
 
         var log = new List<string>();
         using var watch = ShaderWatch.Open(output, log.Add)!;
         watch.Compile([source]);
         var changed = watch.TakeChanged();
         Assert.True(changed.Contains(name), string.Join(Environment.NewLine, log));
-        string mirror = SurfaceMirrorNames.For(name)!;
-        Assert.True(!mirrored || changed.Contains(mirror), string.Join(Environment.NewLine, log));
-        return (Path.Combine(output, name + ".spv"), Path.Combine(output, mirror + ".spv"));
+        string built = (part == "shadows=" ? SurfaceShadowNames.For(name) : SurfaceMirrorNames.For(name))!;
+        Assert.True(part is null || changed.Contains(built), string.Join(Environment.NewLine, log));
+        return (Path.Combine(output, name + ".spv"), Path.Combine(output, built + ".spv"));
     }
 
     /// <summary>The text of a surface shader that draws the material, after running lines of its own.</summary>

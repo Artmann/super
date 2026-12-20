@@ -68,6 +68,14 @@ internal sealed unsafe class ShadowPass : IDisposable
         private readonly GpuDevice _gpu;
         private readonly SceneList _list;
 
+        // shadow_surface.vert, and shadow_surface_channels.vert for shadow parts that read a mesh's channels, made when
+        // the first shadow part needs them.
+        private ShaderId? _surfacePlain;
+        private ShaderId? _surfaceChannels;
+
+        /// <summary>How every caster is tested against, and written to, a shadow map.</summary>
+        public static readonly DepthState Depth = new(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true);
+
         public CasterShaders(GpuDevice gpu, SceneList list)
         {
             _gpu = gpu;
@@ -81,10 +89,18 @@ internal sealed unsafe class ShadowPass : IDisposable
 
         /// <summary>
         /// Makes the pipelines of a surface shader, for <see cref="Add"/>: with a vertex part its casters move as it
-        /// says, and without one they're drawn as any other.
+        /// says, with a shadow part, the shader built with SURFACE_SHADOW, they cast no shadow where it discards, and
+        /// without either they're drawn as any other.
         /// </summary>
-        public (PipelineVariants Shaded, PipelineVariants Solid) Make(byte[]? vertex, string? name)
+        public (PipelineVariants Shaded, PipelineVariants Solid) Make(byte[]? vertex, byte[]? shadow, string? name)
         {
+            if (shadow is not null)
+            {
+                return vertex is null
+                    ? MakeCut(shadow, name)
+                    : throw new ArgumentException("A surface shader with a vertex part can't have a shadow part.", nameof(shadow));
+            }
+
             if (vertex is null)
             {
                 return (Shaded[0], Solid[0]);
@@ -93,6 +109,25 @@ internal sealed unsafe class ShadowPass : IDisposable
             var moving = _gpu.CreateShader(vertex, ShaderStages.Vertex, SurfaceVertexNames.For(name, SurfaceVertexNames.Shadow));
             // Every attribute the shadow variant can read; each build keeps the ones its code does.
             return CreatePipelines(_gpu, _list, moving, SceneDraws.Reading(0, 1, 3, 4, 5, 6));
+        }
+
+        // A shadow part's pipelines. Its code decides every pixel, so a material without holes runs it too.
+        private (PipelineVariants Shaded, PipelineVariants Solid) MakeCut(byte[] shadow, string? name)
+        {
+            bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(shadow).HighestInput);
+            var vertex = channels
+                ? _surfaceChannels ??= _gpu.CreateShader("shadow_surface_channels.vert")
+                : _surfacePlain ??= _gpu.CreateShader("shadow_surface.vert");
+            var fragment = _gpu.CreateShader(shadow, ShaderStages.Fragment, SurfaceShadowNames.For(name));
+            var cut = _list.Make(new RenderPipelineDescription
+            {
+                VertexShader = vertex,
+                FragmentShader = fragment,
+                Targets = [],
+                Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
+                Depth = CasterShaders.Depth,
+            });
+            return (cut, cut);
         }
 
         /// <summary>Adds a surface shader's pipelines, in the order the G-buffer pass adds its own.</summary>
@@ -139,7 +174,7 @@ internal sealed unsafe class ShadowPass : IDisposable
             FragmentShader = gpu.CreateShader("shadow.frag"),
             Targets = [],
             Vertices = vertices,
-            Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+            Depth = CasterShaders.Depth,
         };
         var shaded = list.Make(description);
 

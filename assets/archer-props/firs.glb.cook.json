@@ -1,6 +1,6 @@
 {
   "materials": [
-    { "match": "twigs", "alphaCutoff": 0.5, "foliage": true },
+    { "match": "twigs", "alphaCutoff": 0.5, "foliage": true, "wind": { "sway": 0.06 } },
     { "match": "bark", "roughness": 0.9 }
   ],
   "parts": {

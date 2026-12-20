@@ -16,9 +16,10 @@ namespace Rendition.Vulkan;
 /// </param>
 /// <param name="Moves">Whether its surface shader moves vertices.</param>
 /// <param name="Toon">Whether it is cel shaded.</param>
+/// <param name="CutsShadows">Whether its surface shader has a shadow part, which decides what of it casts a shadow.</param>
 internal readonly record struct MaterialFacts(
     MaterialFlags Flags, int Shader, bool Cutouts, float Wind, DistanceFade? Fade, bool Glows, bool Subsurface, int ShadowShape,
-    bool Moves, bool Toon);
+    bool Moves, bool Toon, bool CutsShadows);
 
 /// <summary>The looks the lighting pass draws only for materials that have them.</summary>
 [Flags]
@@ -162,7 +163,8 @@ internal sealed unsafe class MaterialTable
             material.Subsurface.IsOn,
             HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags),
             material.Custom.Shader is { MovesVertices: true },
-            material.Toon is not null);
+            material.Toon is not null,
+            material.Custom.Shader is { CutsShadows: true });
 
         Slots.Write(index, material);
     }

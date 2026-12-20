@@ -248,7 +248,7 @@ The Vulkan SDK's dxc signs what it compiles with its own validator, so the shade
 `D3D12Gpu.CreateShader(name)` reads `name.dxil` and the shader's `name.layout.spv` from the game's `shaders` folder through `D3D12Shaders`.
 A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebuild the game with the Vulkan SDK's dxc.`, and a file that isn't a DXIL container throws `InvalidDataException`.
 `CreateShader(code, stage, name)` takes a vertex or fragment shader's DXIL and reads its layout from `name.layout.spv` in the same folder.
-A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert` and `name.mirror.frag`, get a layout each too.
+A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert`, `name.mirror.frag` and `name.shadow.frag`, get a layout each too.
 Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
 SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
 Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.

@@ -23,6 +23,7 @@ public sealed class SurfaceShaderBuildTests : IDisposable
               <Import Project="{Path.Combine(source, "Shaders.targets")}" />
               <ItemGroup>
                 <SurfaceMirror Include="Shaders\post.frag" />
+                <SurfaceShadow Include="Shaders\post.frag" />
               </ItemGroup>
             </Project>
             """);
@@ -47,9 +48,9 @@ public sealed class SurfaceShaderBuildTests : IDisposable
     [Fact]
     public void Every_build_of_a_surface_shader_has_a_layout()
     {
-        Build("CompileSurfaceVertexShaders;CompileSurfaceMirrorShaders");
+        Build("CompileSurfaceVertexShaders;CompileSurfaceMirrorShaders;CompileSurfaceShadowShaders");
 
-        string[] names = ["post.surface.channels.vert", "post.surface.shadow.vert", "post.mirror.frag"];
+        string[] names = ["post.surface.channels.vert", "post.surface.shadow.vert", "post.mirror.frag", "post.shadow.frag"];
         Assert.All(names, name => Assert.True(File.Exists(Output(name + ".spv")), name));
         Assert.All(names, name => Assert.True(File.Exists(Output(name + ".layout.spv")), name));
 

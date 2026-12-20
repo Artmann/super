@@ -1997,6 +1997,7 @@ world.Get<Wind>(wind) = new Wind(surgeDirection * MathF.Sign(surge), 0.45f * Mat
 
 [`Graphics.Surfaces.Wind`](#graphics-settings) turns it off.
 The Courtyard blows a breeze of 0.35 across its grass, with a share of 0.08 for the ivy and 0.4 for the tree's crown.
+The [Archer](../examples/Archer)'s clearing has a breeze of 0.25, taken whole by its grass and flowers, by half by its ferns and nettles and by 0.06 by its firs.
 
 ## Grass
 
@@ -3196,6 +3197,7 @@ vec3 vertexOffset(SurfaceVertex vertex) {
 
 The game's code doesn't change: `content.Shader("pulse")` finds both, as does a [shader on a model](#a-surface-shader-on-a-model).
 Shadows move with the surface, and motion vectors follow it.
+The [Archer](../examples/Archer)'s pond is a flat square cut into small ones, which `pond.surface.vert` lifts into ripples; `pond.frag` works the same ripples out again for the normal.
 
 The engine can't tell when a vertex part stops moving, so a point or spot light draws the shadows of such surfaces again every frame, where it keeps the shadows of surfaces that stand still.
 For a vertex part that moves only now and then, such as jelly that wobbles when it is poked, say when it rests:
@@ -3239,6 +3241,7 @@ A lightmapped surface still finds its baked light by the mesh's own second UV.
 What it can't do yet:
 
 - A transparent surface moves, with a `name.transparent.surface.vert` beside its `name.transparent.frag`, but its shadow stays where the mesh is.
+- A shader with a vertex part can't have a [shadow part](#in-the-shadow-maps), so its own `discard` leaves no hole in its shadow.
 - Normals stay as the mesh has them, so lighting doesn't follow a bend.
 - Culling still uses the mesh's bounds, so a vertex moved far outside them can vanish with its mesh at the edge of the view, along with its shadow.
 - Ray tracing, baked light, light and reflection probes and planar reflections see the mesh unmoved.
@@ -3303,6 +3306,49 @@ What it can't do yet:
 - A shader with a [vertex part](#moving-vertices) can't have one.
 - Transparent shaders can't have one.
 - The browser draws the shader's surfaces with the plain shader.
+
+### In the shadow maps
+
+The shadow maps draw a surface as its mesh, with the holes its material's own colour texture cuts.
+A shader that discards pixels by its own rule, such as a pattern it works out or a parameter that dissolves it, casts the whole mesh's shadow.
+To give the shadow the same holes, list the shader as a `SurfaceShadow` in the game's project:
+
+```xml
+<ItemGroup>
+  <SurfaceShadow Include="Shaders\dissolve.frag" />
+</ItemGroup>
+```
+
+The build compiles it once more with `SURFACE_SHADOW` defined, and every sun, point and spot light draws the shader's casters with that build.
+There only `discard` counts: `writeSurface` writes nothing, and the shadow falls wherever the shader reaches the end of `main`.
+The shader gets the same inputs as in the camera's picture, [channels](#channels) included, so the code needs no change.
+Leave out with `#ifndef SURFACE_SHADOW` what the holes don't depend on, to keep the shadow maps cheap, and anything that reads the camera, such as `frame.viewProjection`: a light looks from somewhere else.
+
+```glsl
+void main() {
+    if (shaderTexture(0, inUv).r < shaderParameter(0).x) {
+        discard;   // dissolved here, in the picture and in the shadow
+    }
+
+    Surface surface = materialSurface();
+#ifndef SURFACE_SHADOW
+    surface.emissive += glowAlongTheEdge();
+#endif
+    writeSurface(surface);
+}
+```
+
+`materialSurface` discards the material's own cut-out pixels there as it does in the picture; a shader that fills in its `Surface` by hand cuts them itself, as a pixel it doesn't discard casts a shadow.
+The engine can't tell when the holes change, so a point or spot light draws these shadows again every frame, as it does for a [vertex part](#moving-vertices).
+While they stay as they are, `view.Effects.ShaderInputs.Still(shader)` keeps them, the same way.
+
+What it can't do yet:
+
+- A shader with a [vertex part](#moving-vertices) can't have one, and loading it throws.
+- Transparent shaders can't have one, and loading it throws.
+- A [material graph](materials.md) can't have one.
+- Light and reflection probes still see the whole mesh's shadow when they [ray trace](#ray-tracing) it, and so does baked light.
+- The browser draws the whole mesh's shadow.
 
 ### Values shared by the frame
 

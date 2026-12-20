@@ -21,7 +21,8 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
         ModelData model => new ModelOnGpu(renderer.Assets.CreateModel(model), null, null, model.Skeleton?.Count ?? 0),
         PreparedModel model => UploadModel(model),
         PreparedShader shader => new ShaderOnGpu(
-            items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(shader.Spirv, shader.Name + ".frag", shader.Vertex, shader.Mirror)),
+            items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(
+                shader.Spirv, shader.Name + ".frag", shader.Vertex, shader.Mirror, shader.Shadow)),
         PreparedMesh(var mesh, var owned) => UploadMesh(mesh, owned, content),
         DynamicMesh mesh => UploadDynamic(mesh, content),
         UnloadedItem => ItemLetGo.Instance,

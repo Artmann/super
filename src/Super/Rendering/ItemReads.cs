@@ -17,6 +17,7 @@ internal static class ItemReads
         ShaderItem shader => new PreparedShader(shader.Name, LoadShader(shader.Name), LoadVertexPart(shader.Name))
         {
             Mirror = LoadMirrorPart(shader.Name),
+            Shadow = LoadShadowPart(shader.Name),
         },
         GameImage image => LoadImage(image),
         GeneratedMesh mesh => PrepareMesh(mesh),
@@ -208,12 +209,20 @@ internal static class ItemReads
     /// Reads the mirror part of the surface shader <paramref name="name"/>, built from <c>Shaders/name.frag</c> when the
     /// game lists it as a <c>SurfaceMirror</c>, or null when it has none. The browser has none: it isn't built there.
     /// </summary>
-    internal static byte[]? LoadMirrorPart(string name) => LoadMirrorPart(name, AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+    internal static byte[]? LoadMirrorPart(string name) =>
+        LoadBuiltPart(name + ".mirror.frag.spv", AppContext.BaseDirectory, OperatingSystem.IsBrowser());
 
-    /// <summary>The same, from <paramref name="folder"/>'s <c>shaders</c>.</summary>
-    internal static byte[]? LoadMirrorPart(string name, string folder, bool web)
+    /// <summary>
+    /// Reads the shadow part of the surface shader <paramref name="name"/>, built from <c>Shaders/name.frag</c> when the
+    /// game lists it as a <c>SurfaceShadow</c>, or null when it has none. The browser has none: it isn't built there.
+    /// </summary>
+    internal static byte[]? LoadShadowPart(string name) =>
+        LoadBuiltPart(name + ".shadow.frag.spv", AppContext.BaseDirectory, OperatingSystem.IsBrowser());
+
+    // Another build of a surface shader, by its file in the shaders of a folder, or null when it isn't there.
+    private static byte[]? LoadBuiltPart(string file, string folder, bool web)
     {
-        string path = Path.Combine(folder, "shaders", name + ".mirror.frag.spv");
+        string path = Path.Combine(folder, "shaders", file);
         return web || !File.Exists(path) ? null : File.ReadAllBytes(path);
     }
 
@@ -276,6 +285,9 @@ internal sealed record PreparedShader(string Name, byte[] Spirv, SurfaceVertexCo
 {
     /// <summary>The shader built for the planar reflection, or null when the game didn't list it as a SurfaceMirror.</summary>
     public byte[]? Mirror { get; init; }
+
+    /// <summary>The shader built for the shadow maps, or null when the game didn't list it as a SurfaceShadow.</summary>
+    public byte[]? Shadow { get; init; }
 }
 
 /// <summary>A model whose materials name surface shaders, with the shaders and textures they read.</summary>
