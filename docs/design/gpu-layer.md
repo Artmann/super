@@ -793,6 +793,7 @@ they are there, then true with the bytes, which ends the read. A copy into the b
 that asked is fine, but once that frame is submitted, a copy into it throws until the read ends,
 since on the web the buffer is being mapped. Each copy's barrier makes the bytes visible to the
 host too.
+On Vulkan such a buffer asks for host-cached memory (`GpuBuffer.CreateHostVisible` with `cached`), which is quicker for the CPU to read, and takes the plain kind on a device without it.
 
 Work copies one texture into another with `CommandList.Copy(source, destination)`, two
 `TextureCopy`s of the same size, as `copyTextureToTexture` does. On Vulkan both move out of their

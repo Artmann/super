@@ -68,16 +68,17 @@ A light's shadow that stood still is kept from an earlier frame and isn't counte
 The next line says how many of the lights' shadow tiles that frame drew and how many it kept.
 A tile is drawn again when something in it moved, and every frame while an animated character, a plant in the wind or a surface whose [shader moves its vertices](rendering.md#moving-vertices) is in it.
 
-A scene with [visibility ranges](rendering.md#visibility-ranges), fades or [merged models](rendering.md#merged-models) gets a line for what they dropped before any view looked at it:
+A scene with [visibility ranges](rendering.md#visibility-ranges), fades, [merged models](rendering.md#merged-models) or models hidden behind others gets a line for what was dropped:
 
 ```
-Left out: 3,920 too far away, 46,210 too small, and 2,966 more cast no shadow
+Left out: 3,920 too far away, 46,210 too small, 212 hidden behind other things, and 2,966 more cast no shadow
 ```
 
 Too far away is past a fade's end or on the hidden side of a swap with a merged model.
 Too small is under the model's own smallest size or the frame's.
+Hidden behind other things is what [occlusion culling](rendering.md#occlusion-culling) left out of the camera's view in the last frame.
 The last number is models still drawn whose shadow is past their shadow range.
-The line is left out when all three are 0.
+The line is left out when all four are 0.
 
 ## Comparing before and after
 

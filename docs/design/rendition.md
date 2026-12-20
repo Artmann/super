@@ -419,7 +419,47 @@ A stand-in partway in is written at one detail level, without the cross-fade bet
 `RenderEffects.MergedModels` (bit 62) sets `MergedOff`: a part keeps 1 and a stand-in 0.
 With `Fades` off, a size is a cut at the smallest size and a swap a cut at the fade's midpoint, the same for both sides.
 
-`DrawKeeps.Counts` counts the draws with a share of 0 by why (`RangeCounts`: too far, too small, no shadow), and `FrameDrawPicker` adds the camera's size-culled draws to the too-small count for `RendererStats.LeftOut`, which `--profile` prints.
+`DrawKeeps.Counts` counts the draws with a share of 0 by why (`RangeCounts`: too far, too small, no shadow), and `FrameDrawPicker` adds the camera's size-culled draws to the too-small count and its [occlusion-culled](#occlusion-culling) ones as hidden for `RendererStats.LeftOut`, which `--profile` prints.
+
+### Occlusion culling
+
+The window's view leaves out the draws hidden behind what its camera saw a few frames ago.
+`OccluderCapture`, one of the `ViewStages`, records `occluders.comp` after the opaque stage: it shrinks the scene's depth to the 128 by 72 cells of `Occluders`, keeping the farthest depth of each cell (the smallest, as depth is reversed), into a storage buffer that is copied into one of four buffers the CPU reads.
+`GpuDevice.Read` hands the bytes over without waiting, usually two or three frames later, so one buffer holds the newest depth that is back while the others are on their way, and a frame with every buffer on its way isn't captured.
+Each copy keeps the `OccluderCamera` (view-projection and eye) of the frame that drew it.
+
+`FrameDrawer.WriteFrameData` calls `OccluderCapture.Hiding` before the draws are picked.
+It takes the newest copy that is back and has `Occluders.Take` move it to the frame's camera in three steps.
+`Land` unprojects each cell's middle with the old camera and projects it with the new one, several cells at a time with `Vector<float>`, and keeps the farthest distance of the cells that land together.
+A cell isn't moved when the camera has gone more than a quarter of the way to what it saw (`Parallax`), since it may now be looking at the thing's back.
+`Mend` fills a gap one cell wide between two neighbours at about the same distance (within `Similar`, 1.25 times), which is a surface whose cells spread as it came closer, and leaves a gap between a near thing and a far one, which is what the near thing was hiding.
+`Spread` makes each cell as far as the farthest of the nine round it, a gap counting as endlessly far, because an edge isn't known closer than a cell.
+A cell nothing landed in hides nothing, and so does the sky.
+
+`FrameDrawPicker` puts the `Occluders` on the camera's `DetailView`, and `DrawSelection.Select` asks `Occluders.Hides` for each draw's ball after the view and size tests: the ball's rectangle of cells, and whether its nearest point is further than every one of them by `Bias` (2%).
+A ball that crosses the camera's near plane or covers a gap is drawn.
+The hidden draws are counted in `RangeCounts.Hidden` for the profile.
+
+Nothing is hidden in these cases:
+
+- `RenderEffects.OcclusionCulling` (bit 63) or `Culling` is off (`FrameSwitches.HidesBehind`).
+- The frame is a picture read back while waiting (`FrameCapture.Waited`, set by `Renderer.Capture`), so screenshots, recordings and the picture tests don't depend on earlier frames.
+- No copy is back yet, or the newest is more than 8 frames old.
+- The camera has no perspective, since `Take` then clears the map.
+
+A cut (`view.Picture.Transition.Cut`) or a frame that hides nothing forgets every copy, those on their way included, so a new shot never goes by the old one's depth.
+Only the window's `ViewState` aims its capture; a picture camera's is made but never asked, so it records nothing.
+
+The whole test costs about 0.1 ms of CPU a frame: about 0.07 ms for `Take` and the rest for the read and the balls.
+In the Gallery example it hides 79 of 181 models from the overview and the camera's triangles fall from 34,720 to 7,174, with no change in frame time, as the scene is limited by its lighting.
+With 300 marble busts (4.3 million triangles) put in a room behind a wall, the G-buffer pass falls from 0.90 ms to 0.21 ms.
+A recording of a fast turn through the Gallery with the waiting rule lifted, up to 81 draws hidden a frame, is the same in every pixel as one with the switch off.
+
+Not yet:
+
+- It tests on the CPU against a copy that is frames old. GPU-driven drawing (issue #28) would test against this frame's depth in two passes and cull shadow casters too.
+- A thing that stops hiding while the camera holds still isn't noticed until the next copy is back.
+- No debug view draws the hidden draws.
 
 ### Merged meshes
 
@@ -778,11 +818,12 @@ Bits 19 to 28 skip no pass either; each is read where its effect is made:
   `FrameSwitches.SmallestPixels` is 0 with the switch or `Culling` off, and every `DetailView` (camera, mirror, overhead, cascades, light tiles and pictures) takes it. A cascade or light tile measures in its own texels, so a caster leaves its shadow map when it would cover less than that there, whatever it covers on screen.
   An endless ball, an unbounded draw or an `AlwaysDrawn` one, is never too small.
 - `VisibilityRanges` (bit 61) and `MergedModels` (bit 62) are read on the CPU only, into `RangeRules.Off` and `MergedOff`. See [Visibility ranges](#visibility-ranges).
+- `OcclusionCulling` (bit 63, the last bit of the `long`) is read on the CPU only, as `FrameSwitches.HidesBehind`. See [Occlusion culling](#occlusion-culling).
 - `DepthFirst` (bit 29) keeps the camera's `DetailView` from `GBufferPass.Record`, so
   `SceneDraws.Record` runs its shading round alone.
 
-`Subsurface` (bit 31, `OFF_SUBSURFACE`) is the last bit the shaders can read. `RenderEffects` is a `long`, and the
-renderer passes only its low 32 bits on, as `frame.off` (`ShadedEffects` in `FrameUniformWriter.cs`). Bit 30 is the debug view bit,
+`Subsurface` (bit 31, `OFF_SUBSURFACE`) is the last bit the shaders can read. `RenderEffects` is a `long` with every bit from 0 to 63 now taken, so the next switch needs a second field. The
+renderer passes only the low 32 bits on, as `frame.off` (`ShadedEffects` in `FrameUniformWriter.cs`). Bit 30 is the debug view bit,
 so no effect uses it, and bit 31 fills the `int`: a switch the shaders must read after this needs a new uniform field,
 or a bit the shaders don't otherwise read, as `Fades` (bit 36) borrows bit 29 (see [Fades](#fades)).
 `writeSurface()` in `surface.glsl` marks a subsurface surface plain, so the lighting shades it as matte and writes no

@@ -155,6 +155,7 @@ A value out of range is refused with an exception.
 | `Drawing.MeshDetail` | How soon models switch to simpler versions with distance, from 0.5 to 2. 1, the default, switches where the change is under a pixel. 0.5 switches twice as soon, for fewer triangles |
 | `Drawing.GrassDetail` | How far [grass](#grass) reaches, from 0.25 to 2. 1 is the default. The blades drawn go with its square, so 0.5 draws about a quarter as many |
 | `Drawing.Culling` | Every model is drawn, seen or not. Only for checking that culling hides nothing it shouldn't |
+| `Drawing.OcclusionCulling` | Models hidden behind walls and other things are drawn anyway. [Occlusion culling](#occlusion-culling) leaves out what the camera can't see for what is in front of it. Only for seeing what it saves |
 | `Drawing.SizeCulling` | Models too small to see are drawn anyway. Size culling leaves out a model that would cover fewer than `Drawing.SmallestPixels` pixels across, and a shadow map leaves out what would cover fewer of its texels |
 | `Drawing.SmallestPixels` | How many pixels across a model must cover to be drawn, from 0 to 16. 1, the default, leaves out only what is smaller than a pixel, which nobody sees go. 2 or 3 saves more in a crowded scene, at the cost of small things popping in. A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out |
 | `Drawing.VisibilityRanges` | Models' own [visibility ranges](#visibility-ranges) are ignored: every model goes by `Drawing.SmallestPixels` alone and casts a shadow wherever it's drawn. Only for seeing what the ranges save |
@@ -2199,6 +2200,34 @@ var water = new Surface { Color = new Vector3(0.35f, 0.55f, 0.6f), Roughness = 0
 ![The Glass example's pool where a stone runs into it: on the left with no soft edge, a hard line where the stone leaves the water; on the right with a soft edge of 0.2 m, the water fading out towards the stone](media/soft-edge-before-after.webp)
 
 [`Graphics.Drawing.Fades`](#graphics-settings) turns all of these off, and an opacity then becomes a hard cut at 0.5.
+
+## Occlusion culling
+
+A camera in a corridor faces the rooms behind the walls too, and culling by the camera's view alone draws them all.
+Occlusion culling leaves out the models that are wholly hidden behind what the camera saw a moment ago, so a dungeon, a town or an interior draws about what is on screen.
+It is on by default and needs nothing from the game: no occluder meshes to mark and nothing to bake.
+
+Every frame the renderer keeps a small copy of the depth the camera drew, 128 by 72 cells with the farthest depth in each.
+It comes back from the GPU two or three frames later, is moved to where the camera is now, and a model whose bounding ball lies behind it in every cell it covers is skipped.
+Wherever the moved copy leaves doubt, such as the part of the screen a turn just brought into view, nothing is hidden, so a fast turn shows no models popping in.
+
+[`Graphics.Drawing.OcclusionCulling`](#graphics-settings) turns it off, and `Drawing.Culling` off turns it off too.
+The [profile](profiling.md) counts what it left out as "hidden behind other things".
+
+It saves the most where many detailed models sit behind walls.
+A scene of a few hundred simple models gains little, since drawing them was cheap already.
+
+Not yet:
+
+- Only the window's camera is occlusion-culled. Shadow maps, mirrors, picture cameras, a split screen's second camera and the overhead capture draw what their own view holds.
+- A camera with no perspective hides nothing.
+- A screenshot, a recording and `Renderer.Capture` hide nothing, so they never depend on the frames before them.
+- Something that stops hiding without the camera moving, such as a door swinging open, can leave what is behind it undrawn for the two or three frames the depth takes to come back. A [cut](transitions.md) starts over at once.
+- The test is by a model's bounding ball, so a large model behind a large one is rarely left out, and a model is never partly drawn.
+- Placed copies, grass and particles aren't tested.
+- A model drawn `AlwaysDrawn` is never left out.
+- Nothing shows the hidden models as outlines, so use the profile's count to see what it does.
+- The test runs on the CPU, one model at a time. It moves to the GPU with GPU-driven drawing.
 
 ## Visibility ranges
 
