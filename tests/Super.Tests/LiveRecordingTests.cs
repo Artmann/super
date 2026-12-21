@@ -161,6 +161,48 @@ public class LiveRecordingTests
         Assert.Empty(log.ToString());
     }
 
+    [Theory]
+    [InlineData(144, 60)]
+    [InlineData(300, 60)]
+    [InlineData(60, 60)]
+    [InlineData(59.94, 60)]
+    [InlineData(45, 60)]
+    [InlineData(144, 24)]
+    public void A_video_keeps_its_own_rate_however_fast_the_game_draws(double drawn, int video)
+    {
+        const int seconds = 20;
+        var pace = new VideoPace(video);
+
+        // From a time other than zero, as recordings start in the middle of play.
+        int pictures = Enumerable.Range(0, (int)(drawn * seconds)).Sum(i => pace.Due(100 + (i / drawn)));
+
+        Assert.InRange(pictures, (video * seconds) - 2, (video * seconds) + 2);
+    }
+
+    [Fact]
+    public void A_game_drawing_at_the_videos_rate_has_every_frame_in_it_once()
+    {
+        // Frames that come up to 40 percent of a frame early or late.
+        var random = new Random(7);
+        var pace = new VideoPace(60);
+        pace.Due(0);
+
+        for (int i = 1; i < 1000; i++)
+        {
+            Assert.Equal(1, pace.Due((i + (random.NextDouble() * 0.8) - 0.4) / 60));
+        }
+    }
+
+    [Fact]
+    public void A_frame_after_a_stall_is_shown_for_as_long_as_it_took()
+    {
+        var pace = new VideoPace(60);
+        pace.Due(0);
+
+        Assert.Equal(15, pace.Due(0.25));
+        Assert.Equal(1, pace.Due(0.25 + (1 / 60.0)));
+    }
+
     private static Task WriteMoreThanFit(FrameWriter writer) => Task.Run(() =>
     {
         for (int i = 0; i < FrameWriter.MostWaiting * 4; i++)
@@ -237,6 +279,28 @@ public sealed class LiveVideoTests : IDisposable
         Assert.False(capture.IsRecording);
         Assert.True(File.Exists(shot));
         Assert.Equal(3, FramesIn(video));
+    }
+
+    [Fact]
+    public void A_live_video_holds_its_last_picture_while_nothing_is_drawn()
+    {
+        string video = Path.Combine(_folder, "clip.mp4");
+        using var capture = new GameCapture();
+        capture.StartRecording(video, 30);
+
+        // Nothing to hold yet, so this time isn't in the video.
+        capture.Hold(3);
+        Assert.Equal(1, capture.PicturesDue(5));
+        var picture = new FrameCapture();
+        capture.Follow(picture);
+        picture.Complete(new byte[16 * 16 * 4], 16, 16);
+        capture.AcceptRead();
+
+        capture.Hold(5.5);
+        capture.Hold(6);
+        capture.StopRecording();
+
+        Assert.Equal(31, FramesIn(video));
     }
 
     private static int FramesIn(string video)

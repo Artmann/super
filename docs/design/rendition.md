@@ -877,10 +877,11 @@ frame into a CPU-readable buffer made for that frame, so `Render` pays nothing b
 null check for the feature; see [Presenting](gpu-layer.md#presenting) under "GPU layer".
 
 Videos are built from those same frames. `GameCapture` pipes them as raw RGBA to an
-ffmpeg process, and the game steps a fixed `1 / fps` per frame while recording, so
-the output doesn't depend on how fast the machine is.
+ffmpeg process.
+With `--record` the game steps a fixed `1 / fps` per frame, so the output doesn't depend on how fast the machine is.
 `--record` and screenshots wait on the GPU for each frame they capture.
-A recording in live play doesn't: it asks for each frame with `Renderer.RequestCapture` and takes the picture a couple of frames later (`PendingPictures`).
+A recording in live play doesn't, and the game keeps its own frame rate: `VideoPace` says how many times the video needs each frame, by the ticks played.
+It asks for those frames with `Renderer.RequestCapture` and takes the pictures a couple of frames later (`PendingPictures`).
 In both, `FrameWriter` hands the frames to ffmpeg from a thread of its own.
 
 `--validate` doesn't check synchronization, which is slow. To check it too, set

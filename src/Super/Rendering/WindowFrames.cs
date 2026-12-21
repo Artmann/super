@@ -230,29 +230,30 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     /// <summary>
     /// Puts the last Draw on screen, and hands it to the capture if that wants it, and to the stats panel while it
-    /// shows. A recording waits for each picture, so every frame asked for is in the video, except in
-    /// <paramref name="live"/> play, where waiting would slow the game down: there each picture reaches the video a
-    /// couple of frames later.
+    /// shows. A recording waits for each picture, so every frame asked for is in the video, except in live play, where
+    /// waiting would slow the game down: there the video takes the frames it needs to keep its own rate, and each
+    /// picture reaches it a couple of frames later.
     /// </summary>
-    public void Show(GameLoop host, float time, bool live = false)
+    /// <param name="liveSeconds">How long live play has gone on, by the ticks its sound is mixed for. Null when it isn't live play.</param>
+    public void Show(GameLoop host, float time, double? liveSeconds = null)
     {
         var (width, height) = framebufferSize();
         bool measured = Stats.Begin(host.Stats);
 
         // A minimized window has no pixels to read.
-        bool reads = host.Capture.WantsFrame && width != 0 && height != 0;
-        bool follows = reads && live && host.Capture.IsRecording;
-        if (follows)
+        bool drawable = width != 0 && height != 0;
+        if (liveSeconds is { } seconds)
         {
-            host.Capture.Follow(scene.Renderer.RequestCapture());
+            host.Capture.FollowLive(seconds, drawable ? scene.Renderer : null);
         }
 
         // A screenshot waits for its picture, and shares it with a recording that follows the frame.
-        if (reads && (!follows || host.Capture.WantsScreenshot))
+        bool waits = liveSeconds is null ? host.Capture.WantsFrame : host.Capture.WantsScreenshot;
+        if (drawable && waits)
         {
             ApplyGraphics(host.Graphics);
             byte[] pixels = scene.Capture(host.View, host.Content, width, height, time, out int capturedWidth, out int capturedHeight);
-            host.Capture.Accept(pixels, capturedWidth, capturedHeight, toVideo: !follows);
+            host.Capture.Accept(pixels, capturedWidth, capturedHeight, toVideo: liveSeconds is null);
         }
         else
         {

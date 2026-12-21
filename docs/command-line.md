@@ -207,11 +207,13 @@ internal sealed class MyColony(GameCapture capture) : IGame
 - `Screenshot` saves the next frame as a PNG, and creates the folders for you.
 - `Screenshot(path, neutralLut: true)` stamps the neutral colour table on it, as `--neutral-lut` does.
   Turn `Graphics.Picture.ColorLut` off first so the game's own table isn't in the picture.
-- While recording, each frame moves the game on by exactly one video frame, so the game may run slowly until `StopRecording`, but the video doesn't stutter.
+- The game plays on at its own frame rate while it records, and the video keeps to the rate you gave it.
+  It leaves frames out when the game draws faster than that, and shows some twice when it draws slower.
+  `--record` is the way to a video that never stutters: it draws every frame the video needs, however long that takes.
 - Recording includes the game's sound, as `--record` does.
   The sound device is paused while recording, so you hear nothing through the speakers.
 - While it records in a window, the game doesn't wait for the GPU to finish each frame, and ffmpeg encodes on the side.
-  It waits only when ffmpeg falls eight frames behind, so a game that draws faster than ffmpeg encodes slows down to its speed.
+  It waits only when ffmpeg falls eight frames behind, so the game slows down only when ffmpeg can't encode the video's frame rate in time.
   Each picture reaches the video a couple of frames after it was drawn, and the last couple before `StopRecording` are left out.
   A recording stopped within its first couple of frames saves no video, and a line on the console says so.
 - `StopRecording` waits for the file to be finished.

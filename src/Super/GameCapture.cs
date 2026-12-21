@@ -27,12 +27,10 @@ public sealed class GameCapture : IDisposable
     }
 
     /// <summary>
-    /// While this is true each frame moves the game on by exactly one video frame. A
-    /// slow capture slows the game down rather than making the video stutter.
+    /// Whether a video is being recorded. Live play keeps its own frame rate meanwhile: the video leaves frames out, or
+    /// shows some again, to keep to its own.
     /// </summary>
     public bool IsRecording => _recording is not null;
-
-    internal int FramesPerSecond => _recording?.FramesPerSecond ?? 0;
 
     internal bool WantsFrame => IsRecording || WantsScreenshot;
 
@@ -101,6 +99,31 @@ public sealed class GameCapture : IDisposable
     }
 
     public void Dispose() => StopRecording();
+
+    /// <summary>
+    /// Records the frame of live play that <paramref name="renderer"/> is about to draw, as often as the video needs it to
+    /// keep its own rate, which can be never. Without a renderer nothing is drawn, and the video holds its last picture.
+    /// </summary>
+    internal void FollowLive(double seconds, Renderer? renderer)
+    {
+        if (renderer is null)
+        {
+            Hold(seconds);
+            return;
+        }
+
+        // Asking again before the frame is drawn gives the same picture, which then counts that many times.
+        for (int due = PicturesDue(seconds); due > 0; due--)
+        {
+            Follow(renderer.RequestCapture());
+        }
+    }
+
+    /// <summary>How many times the video needs the frame about to be drawn, at this time in live play. None when nothing is recording.</summary>
+    internal int PicturesDue(double seconds) => _recording?.PicturesDue(seconds) ?? 0;
+
+    /// <summary>In place of <see cref="PicturesDue"/> for a frame of live play that isn't drawn: the video keeps showing its last picture.</summary>
+    internal void Hold(double seconds) => Record(recording => recording.Hold(seconds));
 
     /// <summary>
     /// Records the frame about to be drawn from <paramref name="picture"/>, which is read back while later frames are

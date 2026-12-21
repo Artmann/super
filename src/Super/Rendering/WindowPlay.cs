@@ -20,6 +20,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     private WindowInputFeed? _feed;
     private double _last;
     private double _played;
+    private long _ticks;
 
     /// <summary>Clears the "starting on Vulkan" mark once play has drawn for a while, when this run wrote one.</summary>
     public BackendWatch? Watch { get; init; }
@@ -99,13 +100,13 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         bool draws = host.Graphics.Screen.Draws(focused);
 
         double now = realTime.Elapsed.TotalSeconds;
-        double step = host.Capture.IsRecording ? 1.0 / host.Capture.FramesPerSecond : now - _last;
+        double step = now - _last;
         _last = now;
         _played += step;
 
         host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(host.Graphics.Screen.UploadBudget);
 
-        host.Step(clock, step);
+        _ticks += host.Step(clock, step);
         UpdateDisplay(display);
 
         unsafe
@@ -116,15 +117,22 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         // Nothing goes to the GPU, so streaming and bakes wait for the window to come back.
         if (!draws)
         {
+            host.Capture.FollowLive(TickedSeconds(host, clock), null);
             return;
         }
 
         host.DrawSteps.BakeProgress = scene.Renderer.Baking.Progress;
         frames.Draw(host, clock.Blend);
         ApplyAutoBake(host);
-        frames.Show(host, (float)_played, live: true);
+        frames.Show(host, (float)_played, TickedSeconds(host, clock));
         Watch?.Presented();
     }
+
+    /// <summary>
+    /// How long play has gone on by its ticks. A recording's sound is mixed a tick at a time, so its pictures keep to
+    /// this too, not to the real time.
+    /// </summary>
+    private double TickedSeconds(GameLoop host, FixedStepClock clock) => (_ticks + clock.Blend) / host.Time.TicksPerSecond;
 
     /// <summary>Applies the game's display requests to a window someone sees, and tells the renderer of the mode.</summary>
     private void UpdateDisplay(GameDisplay display)

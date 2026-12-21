@@ -10,13 +10,33 @@ namespace Super;
 internal sealed class VideoRecording(Audio? audio, string path, int framesPerSecond, int? height)
 {
     private readonly PendingPictures _pending = new();
+    private readonly VideoPace _pace = new(framesPerSecond);
+    private byte[]? _last;
     private VideoFile? _video;
     private string? _soundPath;
     private bool _awaitsFirst;
 
     public string Path => path;
 
-    public int FramesPerSecond => framesPerSecond;
+    /// <summary>How many times the frame about to be drawn, at this time in live play, goes in the video: see <see cref="VideoPace"/>.</summary>
+    public int PicturesDue(double seconds) => _pace.Due(seconds);
+
+    /// <summary>
+    /// Shows the last picture for as long as live play has gone on without drawing, as in a minimized window, so the
+    /// video stays as long as the sound.
+    /// </summary>
+    public void Hold(double seconds)
+    {
+        if (!_pace.Started)
+        {
+            return;
+        }
+
+        for (int due = _pace.Due(seconds); due > 0 && _last is not null; due--)
+        {
+            _video!.Write(_last);
+        }
+    }
 
     /// <summary>
     /// Adds the picture the frame about to be drawn copies, which is read back while later frames are drawn.
@@ -51,6 +71,7 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
         }
 
         _video.Write(pixels);
+        _last = pixels;
         return true;
     }
 
