@@ -108,7 +108,7 @@ public sealed class GameCapture : IDisposable
     {
         if (renderer is null)
         {
-            Hold(seconds);
+            Record(recording => recording.Hold(seconds));
             return;
         }
 
@@ -122,8 +122,11 @@ public sealed class GameCapture : IDisposable
     /// <summary>How many times the video needs the frame about to be drawn, at this time in live play. None when nothing is recording.</summary>
     internal int PicturesDue(double seconds) => _recording?.PicturesDue(seconds) ?? 0;
 
-    /// <summary>In place of <see cref="PicturesDue"/> for a frame of live play that isn't drawn: the video keeps showing its last picture.</summary>
-    internal void Hold(double seconds) => Record(recording => recording.Hold(seconds));
+    /// <summary>
+    /// How long live play has waited for ffmpeg since this was last called. That time mustn't count as play: the video
+    /// would need more pictures for it, which would wait longer still.
+    /// </summary>
+    internal TimeSpan TakeWaited() => _recording?.TakeWaited() ?? TimeSpan.Zero;
 
     /// <summary>
     /// Records the frame about to be drawn from <paramref name="picture"/>, which is read back while later frames are

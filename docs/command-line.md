@@ -213,7 +213,9 @@ internal sealed class MyColony(GameCapture capture) : IGame
 - Recording includes the game's sound, as `--record` does.
   The sound device is paused while recording, so you hear nothing through the speakers.
 - While it records in a window, the game doesn't wait for the GPU to finish each frame, and ffmpeg encodes on the side.
-  It waits only when ffmpeg falls eight frames behind, so the game slows down only when ffmpeg can't encode the video's frame rate in time.
+  It waits only when ffmpeg falls eight frames behind, as when it can't encode the video's frame rate in time.
+  The game then plays in slow motion, and the video still shows it at its usual speed.
+  A smaller window or a lower frame rate helps.
   Each picture reaches the video a couple of frames after it was drawn, and the last couple before `StopRecording` are left out.
   A recording stopped within its first couple of frames saves no video, and a line on the console says so.
 - `StopRecording` waits for the file to be finished.

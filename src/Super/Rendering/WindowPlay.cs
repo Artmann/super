@@ -100,7 +100,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         bool draws = host.Graphics.Screen.Draws(focused);
 
         double now = realTime.Elapsed.TotalSeconds;
-        double step = now - _last;
+        double step = Math.Max(0, now - _last - host.Capture.TakeWaited().TotalSeconds);
         _last = now;
         _played += step;
 

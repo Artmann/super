@@ -882,6 +882,7 @@ With `--record` the game steps a fixed `1 / fps` per frame, so the output doesn'
 `--record` and screenshots wait on the GPU for each frame they capture.
 A recording in live play doesn't, and the game keeps its own frame rate: `VideoPace` says how many times the video needs each frame, by the ticks played.
 It asks for those frames with `Renderer.RequestCapture` and takes the pictures a couple of frames later (`PendingPictures`).
+The time play waits for ffmpeg is left out of the game's step (`GameCapture.TakeWaited`), or a longer frame would need more pictures, which would wait longer still.
 In both, `FrameWriter` hands the frames to ffmpeg from a thread of its own.
 
 `--validate` doesn't check synchronization, which is slow. To check it too, set

@@ -21,6 +21,9 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
     /// <summary>How many times the frame about to be drawn, at this time in live play, goes in the video: see <see cref="VideoPace"/>.</summary>
     public int PicturesDue(double seconds) => _pace.Due(seconds);
 
+    /// <summary>How long adding pictures has waited for ffmpeg since this was last called.</summary>
+    public TimeSpan TakeWaited() => _video?.TakeWaited() ?? TimeSpan.Zero;
+
     /// <summary>
     /// Shows the last picture for as long as live play has gone on without drawing, as in a minimized window, so the
     /// video stays as long as the sound.

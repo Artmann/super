@@ -139,6 +139,33 @@ public class LiveRecordingTests
     }
 
     [Fact]
+    public async Task The_writer_says_how_long_the_game_waited_for_room()
+    {
+        using var taken = new ManualResetEventSlim();
+        using var room = new ManualResetEventSlim();
+        var stream = new KeptStream { Gate = room, Reached = taken };
+
+        // The writer reads the time only once it has to wait, so that is when the stream goes on.
+        var writer = new FrameWriter(stream, new WaitClock(room));
+        await Task.Run(() =>
+        {
+            writer.Write([1]);
+            taken.Wait();
+            for (int i = 0; i < FrameWriter.MostWaiting; i++)
+            {
+                writer.Write([1]);
+            }
+
+            Assert.Equal(TimeSpan.Zero, writer.TakeWaited());
+            writer.Write([1]);
+        }).WaitAsync(Patience);
+
+        Assert.Equal(TimeSpan.FromSeconds(3), writer.TakeWaited());
+        Assert.Equal(TimeSpan.Zero, writer.TakeWaited());
+        writer.Finish();
+    }
+
+    [Fact]
     public void A_recording_stopped_before_its_first_picture_is_ready_says_so()
     {
         var recording = new VideoRecording(null, "clip.mp4", 60, null);
@@ -211,8 +238,24 @@ public class LiveRecordingTests
         }
     }).WaitAsync(Patience);
 
+    /// <summary>Moves on by three seconds each time it is read, and opens the gate.</summary>
+    private sealed class WaitClock(ManualResetEventSlim gate) : TimeProvider
+    {
+        private long _seconds;
+
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp()
+        {
+            gate.Set();
+            return _seconds += 3;
+        }
+    }
+
     private sealed class KeptStream : MemoryStream
     {
+        public ManualResetEventSlim? Reached { get; init; }
+
         public ManualResetEventSlim? Gate { get; init; }
 
         public Exception? Failure { get; init; }
@@ -223,6 +266,7 @@ public class LiveRecordingTests
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
+            Reached?.Set();
             Gate?.Wait();
             Writing?.Invoke();
             if (Failure is not null)
@@ -289,15 +333,15 @@ public sealed class LiveVideoTests : IDisposable
         capture.StartRecording(video, 30);
 
         // Nothing to hold yet, so this time isn't in the video.
-        capture.Hold(3);
+        capture.FollowLive(3, null);
         Assert.Equal(1, capture.PicturesDue(5));
         var picture = new FrameCapture();
         capture.Follow(picture);
         picture.Complete(new byte[16 * 16 * 4], 16, 16);
         capture.AcceptRead();
 
-        capture.Hold(5.5);
-        capture.Hold(6);
+        capture.FollowLive(5.5, null);
+        capture.FollowLive(6, null);
         capture.StopRecording();
 
         Assert.Equal(31, FramesIn(video));
