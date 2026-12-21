@@ -369,7 +369,9 @@ It pauses a device if there is one, which `Audio.Device.StopRecording()` resumes
 The fractional frames carried between ticks mean the file holds exactly the frames the clock mixed.
 `StopRecording` goes back and fixes the header sizes.
 
-`GameCapture` starts it when the video gets its first frame, and stops it first in `StopRecording`, in a `finally` so the video is still finished.
+`VideoRecording`, one video of `GameCapture`'s, starts it with the video's first frame, and stops it first in `Finish`, with the video finished in a `finally`.
+In live play the first frame's picture is read back a couple of frames later (`PendingPictures`), and the sound still starts with the frame itself.
+A frame that couldn't be drawn shows the next frame's picture, so the video stays as long as the sound.
 Then `VideoFile.AddSound` runs `ffmpeg -nostdin -y -i video -i wav -c:v copy -c:a aac -shortest` into a temp file beside the video, moves it over the video and deletes the WAV.
 On any failure it deletes the temp file, keeps both and writes the one-line message.
 Tests give it a stand-in for the ffmpeg run.

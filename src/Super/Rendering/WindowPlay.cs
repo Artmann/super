@@ -122,7 +122,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         host.DrawSteps.BakeProgress = scene.Renderer.Baking.Progress;
         frames.Draw(host, clock.Blend);
         ApplyAutoBake(host);
-        frames.Show(host, (float)_played);
+        frames.Show(host, (float)_played, live: true);
         Watch?.Presented();
     }
 

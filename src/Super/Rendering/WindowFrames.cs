@@ -230,24 +230,36 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     /// <summary>
     /// Puts the last Draw on screen, and hands it to the capture if that wants it, and to the stats panel while it
-    /// shows.
+    /// shows. A recording waits for each picture, so every frame asked for is in the video, except in
+    /// <paramref name="live"/> play, where waiting would slow the game down: there each picture reaches the video a
+    /// couple of frames later.
     /// </summary>
-    public void Show(GameLoop host, float time)
+    public void Show(GameLoop host, float time, bool live = false)
     {
         var (width, height) = framebufferSize();
         bool measured = Stats.Begin(host.Stats);
 
         // A minimized window has no pixels to read.
-        if (!host.Capture.WantsFrame || width == 0 || height == 0)
+        bool reads = host.Capture.WantsFrame && width != 0 && height != 0;
+        bool follows = reads && live && host.Capture.IsRecording;
+        if (follows)
         {
-            Render(host, width, height, time);
+            host.Capture.Follow(scene.Renderer.RequestCapture());
         }
-        else
+
+        // A screenshot waits for its picture, and shares it with a recording that follows the frame.
+        if (reads && (!follows || host.Capture.WantsScreenshot))
         {
             ApplyGraphics(host.Graphics);
             byte[] pixels = scene.Capture(host.View, host.Content, width, height, time, out int capturedWidth, out int capturedHeight);
-            host.Capture.Accept(pixels, capturedWidth, capturedHeight);
+            host.Capture.Accept(pixels, capturedWidth, capturedHeight, toVideo: !follows);
         }
+        else
+        {
+            Render(host, width, height, time);
+        }
+
+        host.Capture.AcceptRead();
 
         if (measured)
         {

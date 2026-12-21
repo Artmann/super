@@ -20,7 +20,11 @@ internal sealed class FramePresenter(FrameParts parts, BackgroundBakes? backgrou
         // Which ends the reads asked for while the frame last in this slot was recorded.
         stores.Gpu.Queue.WaitFrame(stores.Ring.Index);
         stores.Retired.Release(stores.Ring.Index);
+
+        // Copying a capture's pixels is the CPU's work, so it doesn't count as waiting.
+        long collectStart = Stopwatch.GetTimestamp();
         targets.Surface.Collect(stores.Ring.Index);
+        waitStart += Stopwatch.GetTimestamp() - collectStart;
         background?.Slicer.Timer.Measure(stores.Ring.Index, background.AutoBake);
 
         if (!targets.Surface.Acquire(stores.Ring.Index, out image))

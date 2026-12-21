@@ -18,7 +18,8 @@ internal sealed unsafe class SurfaceReadback(VulkanContext context) : IDisposabl
     public void Copy(CommandBuffer cmd, (Image Image, GpuFormat Format) image, Extent2D extent, FrameCapture capture)
     {
         var api = context.Api;
-        var buffer = GpuBuffer.CreateHostVisible(context, (ulong)extent.Width * extent.Height * 4, BufferUsageFlags.TransferDstBit);
+        // Cached: the CPU reads every byte, which takes many times longer from memory that isn't.
+        var buffer = GpuBuffer.CreateHostVisible(context, (ulong)extent.Width * extent.Height * 4, BufferUsageFlags.TransferDstBit, cached: true);
         _copied.Add((capture, buffer, extent, image.Format));
         api.Transition(cmd, new ImageTransition(image.Image, ImageAspectFlags.ColorBit,
             ImageLayout.ColorAttachmentOptimal, ImageLayout.TransferSrcOptimal),
