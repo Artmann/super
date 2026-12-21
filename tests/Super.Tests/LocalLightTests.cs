@@ -287,13 +287,14 @@ public class LocalLightTests
 
         Assert.Equal(90, prepared.LightCount);
         Assert.All(Enumerable.Range(0, 90), light => Assert.True(gpu[light].RadianceShadow.W >= 0f, $"lamp {light} has no shadow"));
+        Assert.Equal(128, prepared.Tiles.ToArray().Max(tile => tile.Size));
     }
 
     [Fact]
     public void The_shared_size_goes_back_up_only_when_there_is_room_to_spare()
     {
         // Ten big lamps just fit at the largest size; an eleventh makes them all halve. When it leaves again the ten
-        // fill nearly all of the atlas at the largest size, so they keep the smaller one, and no tile is drawn again.
+        // fill nearly all of the atlas at the largest size, so they keep the smaller one.
         LocalLight[] Lamps(int count) => [.. Enumerable.Range(0, count).Select(i => Point(i, new Vector3(i % 6 - 2.5f, i / 6 - 0.5f, -4f), 3f))];
         var prepared = new LocalLights();
         var gpu = new GpuLocalLight[LocalLight.MaxPerFrame];

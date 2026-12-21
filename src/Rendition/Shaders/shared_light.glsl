@@ -23,6 +23,9 @@ const float SHARED_OFF_SURFACE = 0.25;
 // and every pixel of it works its lights out.
 const float SHARED_NORMAL = 0.999999;
 
+// How many steps the share of the lights without a shadow map has in a cell of foliage.
+const float SHARED_FOLIAGE_OPEN_STEPS = 7.0;
+
 // The screen pixel a cell of the half-size target sums the lights for.
 ivec2 sharedLightPixel(ivec2 cell, ivec2 screenSize) {
     return min(cell * 2, screenSize - 1);
@@ -53,8 +56,9 @@ void localDiffuseLight(uint cluster, vec3 litPosition, vec3 n, vec3 noiseAt, flo
     // The sums are of light times pi, as the reader takes them. Foliage keeps every light: the limit doesn't count
     // the light through it.
     vec2 stop = through > 0.0 ? vec2(1e30, 2e30) : lightLimitStop() * PI;
+    vec3 counted = vec3(0.0);
     for (uint i = 0; i < count; i++) {
-        float takes = lightLimitTakes(onFace, stop);
+        float takes = lightLimitTakes(counted, stop);
         if (takes <= 0.0) {
             break;
         }
@@ -73,10 +77,16 @@ void localDiffuseLight(uint cluster, vec3 litPosition, vec3 n, vec3 noiseAt, flo
             continue;
         }
 
-        vec3 arriving = light.radianceShadow.rgb * (reaching * takes);
-        if (LIGHT_SHADOWS && light.radianceShadow.w >= 0.0) {
+        vec3 whole = light.radianceShadow.rgb * reaching;
+        bool mapped = LIGHT_SHADOWS && light.radianceShadow.w >= 0.0;
+        if (mapped) {
             vec3 lightSide = facing >= 0.0 ? n : -n;
-            arriving *= localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS);
+            whole *= localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS);
+        }
+
+        counted += whole * angle;
+        vec3 arriving = whole * takes;
+        if (mapped) {
             shadowed += arriving * (angle + behind);
         } else {
             open += arriving * (angle + behind);
@@ -95,11 +105,19 @@ vec4 packSharedLight(vec3 shadowed, vec3 open) {
 }
 
 // The sums of foliage as a cell holds them: all of the light in rgb, and in a, from 2 up so that it tells the cell
-// from one of another surface, the share of it that is on the face, by brightness. Where the light on the face and the
-// light through differ in colour, the face's comes back in the colour of the whole.
-vec4 packSharedFoliageLight(vec3 all, vec3 onFace) {
+// from one of another surface, two shares of it by brightness: in whole steps the share from lights without a shadow
+// map, and in the half above each step the share that is on the face. Where the kinds differ in colour, each comes
+// back in the colour of the whole.
+vec4 packSharedFoliageLight(vec3 shadowed, vec3 open, vec3 onFace) {
+    vec3 all = shadowed + open;
     float brightness = all.r + all.g + all.b;
-    return vec4(all, 2.0 + (brightness > 0.0 ? min((onFace.r + onFace.g + onFace.b) / brightness, 1.0) : 0.0));
+    if (brightness <= 0.0) {
+        return vec4(all, 2.0);
+    }
+
+    float openShare = (open.r + open.g + open.b) / brightness;
+    float faceShare = min((onFace.r + onFace.g + onFace.b) / brightness, 1.0);
+    return vec4(all, 2.0 + floor(openShare * SHARED_FOLIAGE_OPEN_STEPS + 0.5) + faceShare * 0.5);
 }
 #endif
 
@@ -107,9 +125,13 @@ vec4 packSharedFoliageLight(vec3 all, vec3 onFace) {
 // The sum of a pixel beside this one that is lit at the same place facing the same way, or of the ones on the same
 // surface within reach, blended by how near they are. False where there is none, and the pixel works its lights out.
 // position is the pixel's own place, which sets how big a pixel is there, and litPosition where it is lit.
-// For foliage the two that come back are the light through it from behind, as shadowed, and the light on its face,
-// as open, and only a cell of foliage is taken.
-bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool foliage, out vec3 shadowed, out vec3 open) {
+// foliageMark is what the pixel holds in the clearcoat channel, negative for foliage, which takes only a cell of
+// foliage as translucent as itself, since its sums hold the light through it. onFace is then the share of the light
+// that is on its face, and 1 for any other surface.
+bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, float foliageMark, out vec3 shadowed, out vec3 open,
+    out float onFace) {
+    bool foliage = foliageMark < 0.0;
+    onFace = 1.0;
     ivec2 size = textureSize(depthTexture, 0);
     ivec2 cells = textureSize(sharedLightTexture, 0);
     ivec2 first = pixel >> 1;
@@ -131,6 +153,8 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool
     // brightness, so shares of cells of different brightness don't average.
     vec3 nearAll = vec3(0.0);
     vec3 nearOpen = vec3(0.0);
+    float nearFace = 0.0;
+    float nearBrightness = 0.0;
     float total = 0.0;
     for (int i = 0; i < 4; i++) {
         ivec2 corner = ivec2(i & 1, i >> 1);
@@ -140,9 +164,19 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool
             continue;
         }
 
-        float share = foliage ? tap.a - 2.0 : tap.a;
+        float share = tap.a;
+        float face = 1.0;
+        if (foliage) {
+            float steps = floor(tap.a - 2.0 + 0.125);
+            share = steps / SHARED_FOLIAGE_OPEN_STEPS;
+            face = clamp((tap.a - 2.0 - steps) * 2.0, 0.0, 1.0);
+        }
 
         ivec2 from = sharedLightPixel(cell, size);
+        if (foliage && abs(texelFetch(emissiveClearcoatTexture, from, 0).a - foliageMark) > 1.0 / 512.0) {
+            continue;
+        }
+
         vec3 fromNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, from, 0).xy);
         if (dot(n, fromNormal) < SHARED_NORMAL) {
             continue;
@@ -157,6 +191,7 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool
         if (distanceApart <= samePlace) {
             open = tap.rgb * share;
             shadowed = tap.rgb - open;
+            onFace = face;
             return true;
         }
 
@@ -169,6 +204,9 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool
         float weight = nearness.x * nearness.y + 0.02;
         nearAll += tap.rgb * weight;
         nearOpen += tap.rgb * (share * weight);
+        float brightness = (tap.r + tap.g + tap.b) * weight;
+        nearFace += brightness * face;
+        nearBrightness += brightness;
         total += weight;
     }
 
@@ -178,6 +216,7 @@ bool sharedLocalLight(ivec2 pixel, vec3 position, vec3 litPosition, vec3 n, bool
 
     open = nearOpen / total;
     shadowed = nearAll / total - open;
+    onFace = nearBrightness > 0.0 ? nearFace / nearBrightness : 1.0;
     return true;
 }
 #endif

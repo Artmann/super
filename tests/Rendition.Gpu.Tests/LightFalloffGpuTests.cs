@@ -79,8 +79,9 @@ public sealed class LightFalloffGpuTests(GpuFixture gpu)
             var one = Shade(draws, nine[..1], matte);
             var all = Shade(draws, nine, matte);
             var glossy = Shade(draws, nine, view => Responding(view, limit));
-            Assert.True(Brightness(glossy, Middle) - Brightness(all, Middle) > 2f,
-                $"With highlights every light should still add up: {Brightness(glossy, Middle):F0} against {Brightness(all, Middle):F0}.");
+            var glossyOne = Shade(draws, nine[..1], view => Responding(view, limit));
+            Assert.True(Brightness(glossy, Middle) - Brightness(glossyOne, Middle) > 1.5f,
+                $"With highlights every light should still add up: {Brightness(glossy, Middle):F1} against {Brightness(glossyOne, Middle):F1} for one.");
 
             TestPixels.AssertNear(
                 TestPixels.Around(one, Size, Middle, 0.5f), TestPixels.Around(all, Size, Middle, 0.5f), 1f,
@@ -88,12 +89,36 @@ public sealed class LightFalloffGpuTests(GpuFixture gpu)
             Assert.True(Brightness(all, Aside) - Brightness(one, Aside) > 10f,
                 $"To the side nine lights should be brighter than one: {Brightness(all, Aside):F0} against {Brightness(one, Aside):F0}.");
 
-            // The lights fade out before they stop, so the wall shows no edge where they do.
-            int row = Size / 2 * Size * 4;
-            for (int x = 1; x < Size; x++)
+            // The lights fade out before they stop, so the wall shows no edge where they do. Nor under a limit with no
+            // room above its knee, where lights of another colour would show one: there the colour changes over a
+            // few pixels, a third as fast as at an edge.
+            LocalLight[] coloured = [nine[0], .. nine[1..].Select(light => light with { Radiance = new Vector3(1.2f, 0.2f, 0.2f) })];
+            var hard = Shade(draws, coloured, view =>
             {
-                int step = Math.Abs(all[row + x * 4] - all[row + (x - 1) * 4]);
-                Assert.True(step <= 3, $"The wall jumps by {step} between pixels {x - 1} and {x} across its middle.");
+                view = Responding(view, new LightResponse(new LightLimit(0.5f, Knee: 1f), default));
+                view.Off |= RenderEffects.Specular;
+                return view;
+            });
+            int row = Size / 2 * Size * 4;
+            foreach (var (pixels, name, allowed) in new[] { (all, "wall", 3), (hard, "wall under a hard limit", 8) })
+            {
+                int most = 0;
+                int at = 0;
+                for (int x = 1; x < Size; x++)
+                {
+                    for (int channel = 0; channel < 3; channel++)
+                    {
+                        int step = Math.Abs(pixels[row + x * 4 + channel] - pixels[row + (x - 1) * 4 + channel]);
+                        if (step > most)
+                        {
+                            most = step;
+                            at = x;
+                        }
+                    }
+                }
+
+                string around = string.Join(" ", Enumerable.Range(at - 4, 8).Select(x => $"{pixels[row + x * 4]}/{pixels[row + x * 4 + 1]}"));
+                Assert.True(most <= allowed, $"The {name} jumps by {most} at pixel {at} across its middle: {around}.");
             }
         });
     }

@@ -614,10 +614,13 @@ The traced scene doesn't read the flag, so traced probes, lightmap bakes and the
 
 Shadows share one depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of
-two, and the lights biggest on screen choose first. A light keeps last frame's size,
+two. A light keeps last frame's size,
 under its key, until it wants under 0.4 or over 1.2 times it, so a light near the line
-doesn't flicker between sizes. Sizes that don't fit are halved, and a light that won't
-fit at 64 gets no shadow. A point light takes six tiles, one per cube face, and a spot
+doesn't flicker between sizes. When those sizes don't all fit, `ShadowTileSizes` caps
+every light at the largest size at which they do, and raises the cap again only once
+they fit at the next size in three quarters of the atlas, so a light at the edge of
+fitting doesn't have every tile drawn again. Only when they don't fit at 64 either do
+the lights smallest on screen get no shadow. A point light takes six tiles, one per cube face, and a spot
 one. The tiles are laid out biggest first along a Z-order curve, which packs powers of
 two with no gaps, and tiles of one size go in the order of their lights' keys, so a light
 keeps its place from frame to frame.

@@ -33,7 +33,7 @@ Glass shaders a game adds have no constants, so they are built once.
 
 ### The local lights' shared sums
 
-Every pixel works out every point and spot light in its cluster, so where many lights overlap the lighting costs lights times pixels.
+Every pixel works out every point and spot light in its cluster, or as many as a light limit lets through, so where many lights overlap the lighting costs lights times pixels.
 At `LocalLightResolution.Half`, `shared_light.frag` runs before `lighting.frag`, into `LightingTargets.SharedLight`, half the scene's size each way, rounded up.
 Each of its pixels stands for a block of four on screen and sums the lights for the block's first pixel, as `localDiffuseLight` in `shared_light.glsl`: each light's brightness there times the share its angle takes, wrap and shadow included, before the surface's colour and the screen's occlusion.
 A light with a shadow map takes the direct share of the occlusion and one without takes all of it, so the two kinds are summed apart.
@@ -42,11 +42,12 @@ Alpha is -1 where nothing was drawn and on a lightmapped pixel, which weighs eac
 The shadow filters take still noise there (`sharedShadowNoise`), since the pixels that share a sum change together and moving noise would make each block flicker.
 The blend keeps the lights without a shadow map apart from the whole, as a cell's share is by its own brightness and shares of cells of different brightness don't average.
 
-Foliage also takes light through it from behind, which a light limit doesn't count, so a cell of foliage sums that light in with the rest and holds, in alpha from 2 up, the share of the whole that is on its face.
-It doesn't keep its two kinds of light apart for the occlusion: all of it takes the direct share.
+Foliage also takes light through it from behind, which a light limit doesn't count, so a cell of foliage sums that light in with the rest and holds two shares in alpha, from 2 up: in whole steps of a seventh the share from lights without a shadow map, and in the half above each step the share that is on its face.
+A pixel of foliage takes only a cell of foliage as translucent as itself, and no other pixel takes one.
 Under a light limit the pass fades the lights out and stops summing a cell as their own light on its face passes `lightLimitStop`, where the limit has bent most of the way to its most.
 `lighting.frag` and `overhead_light.frag` fade and stop their own loops by the same count, the lights' light with its shadows and before occlusion, so the three agree.
-A frame that fades its lights in daylight stops nothing, since the fade dims the lights after the count, and neither does a cell of foliage, whose light from behind the limit doesn't count.
+A frame that fades its lights in daylight stops nothing, since the sums are made without the fade and couldn't count it, and neither does a cell of foliage, whose light from behind the limit doesn't count.
+The fade to the stop is never narrower than the limit's most, so a limit with a knee of 1 shows no edge either.
 
 `lighting.frag` shares the sums in `sharedLocalLight`, for a pixel that takes nothing of a light but its diffuse light, or that and the light through foliage: no specular, and not toon, subsurface, lightmapped or water.
 A cell of foliage is only taken by foliage, and the other cells only by the rest.

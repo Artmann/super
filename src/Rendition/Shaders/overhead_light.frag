@@ -124,9 +124,9 @@ void main() {
         }
 
         float visibility = localShadowInAir(light, position + normal * OVERHEAD_SHADOW_LIFT);
-        vec3 arriving = light.radianceShadow.rgb * (reaching * localFade * takes * visibility * angle / PI);
-        arrived += arriving;
-        fromLocals += arriving;
+        vec3 whole = light.radianceShadow.rgb * (reaching * localFade * visibility * angle / PI);
+        arrived += whole * takes;
+        fromLocals += whole;
     }
 
     // The light limit, as the lighting pass bends it: left alone under its knee, and towards the most above it. When the

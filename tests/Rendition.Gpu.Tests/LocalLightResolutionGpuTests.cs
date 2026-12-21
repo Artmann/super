@@ -234,7 +234,9 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
     {
         Scene(draws =>
         {
-            LocalLight[] many = [.. Enumerable.Range(0, 12).Select(i => Lights[i % 2] with { Key = 3520 + i })];
+            // Of two colours, so that a count that stops elsewhere shows in the colour.
+            Vector3[] colours = [new(4f, 0.5f, 0.5f), new(0.3f, 0.6f, 3f)];
+            LocalLight[] many = [.. Enumerable.Range(0, 12).Select(i => Lights[i % 2] with { Key = 3520 + i, Radiance = colours[i % 2] })];
             DirectionalLight[] sun = [new() { Direction = Vector3.UnitZ, Radiance = new Vector3(2.4f) }];
             (Func<FrameView, FrameView> Change, string Name)[] cases =
             [
@@ -278,8 +280,8 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         LocalLight[] behind = [new() { Key = 3504, Position = new Vector3(0.3f, 0.2f, -2.2f), Radiance = new Vector3(3f), Range = 4f }];
         LocalLight[] both = [.. Lights, .. behind];
         // The limit counts the light on the face, which a sum holds as a share of all its light: exact where the
-        // lights are of one colour.
-        LocalLight[] white = [Lights[0], .. behind];
+        // lights are of one colour. Two on the face, far past the limit: foliage keeps every light.
+        LocalLight[] white = [Lights[0], Lights[0] with { Key = 3505 }, .. behind];
         Func<FrameView, FrameView> limit = view =>
         {
             view.Picture.LightResponse = new LightResponse(new LightLimit(0.3f), default);
@@ -292,18 +294,106 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
             "The light behind should shine through the wall.");
         (LocalLight[] Lights, Func<FrameView, FrameView>? Change, string Name)[] cases =
             [(behind, null, "from behind"), (both, null, "from both sides"), (white, limit, "under a light limit")];
-        foreach (var (lights, change, name) in cases)
+        try
         {
-            byte[] full = Shade(draws, LocalLightResolution.Full, Off, lights, change);
-            byte[] half = Shade(draws, LocalLightResolution.Half, Off, lights, change);
-            foreach (var (across, down) in new[] { (0.5f, 0.5f), (0.5f, 0.2f), (0.86f, 0.5f), (0.2f, 0.8f) })
+            foreach (var (lights, change, name) in cases)
             {
-                TestPixels.AssertNear(
-                    TestPixels.Around(full, Size, across, down), TestPixels.Around(half, Size, across, down), 2f,
-                    $"the foliage lit {name}, {across} across and {down} down at half resolution");
+                byte[] full = Shade(draws, LocalLightResolution.Full, Off, lights, change);
+                byte[] half = Shade(draws, LocalLightResolution.Half, Off, lights, change);
+                foreach (var (across, down) in new[] { (0.5f, 0.5f), (0.5f, 0.2f), (0.86f, 0.5f), (0.2f, 0.8f) })
+                {
+                    TestPixels.AssertNear(
+                        TestPixels.Around(full, Size, across, down), TestPixels.Around(half, Size, across, down), 2f,
+                        $"the foliage lit {name}, {across} across and {down} down at half resolution");
+                }
+            }
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(leaf);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // Foliage takes the sums as any surface does. A pixel that worked its lights out would filter the card's soft
+    // shadow with noise that moves from frame to frame, and one that took a sum with the sum's noise, which holds still.
+    [Fact]
+    public void At_half_resolution_a_soft_shadow_on_foliage_is_the_same_from_frame_to_frame()
+    {
+        int errors = gpu.ValidationErrors;
+        var leaf = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.8f, Flags = MaterialFlags.Foliage, Translucency = 0.5f,
+        });
+        try
+        {
+            using var wall = TestWall.Facing(gpu);
+            DrawItem[] draws = [.. wall.Draws.Select(draw => draw with { Material = leaf }), wall.Card()];
+            // No ambient occlusion, whose own noise moves from frame to frame.
+            int Moved(LocalLightResolution resolution)
+            {
+                byte[] first = Shade(draws, resolution, Off | RenderEffects.AmbientOcclusion);
+                byte[] second = Shade(draws, resolution, Off | RenderEffects.AmbientOcclusion);
+                int moved = 0;
+                for (int at = 0; at < first.Length; at += 4)
+                {
+                    moved += Math.Abs(first[at] - second[at]) > 1 ? 1 : 0;
+                }
+
+                return moved;
+            }
+
+            // At full resolution every pixel works its lights out, so the shadow's soft edge moves.
+            int atFull = Moved(LocalLightResolution.Full);
+            int atHalf = Moved(LocalLightResolution.Half);
+
+            Assert.True(atFull > Size * Size / 200, $"The soft shadow's edge on the foliage should move at full resolution: {atFull} pixels did.");
+            // The pixels along the card's edges find no sum and work their lights out, with noise that moves.
+            Assert.True(atHalf <= Size * Size / 400, $"{atHalf} pixels of the foliage changed between two frames at half resolution, {atFull} at full.");
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMaterial(leaf);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    // A light without a shadow map takes all of the screen's occlusion, on foliage as on any surface.
+    [Fact]
+    public void At_half_resolution_foliage_in_a_crease_is_as_dark_under_a_light_without_a_shadow_as_at_full()
+    {
+        int errors = gpu.ValidationErrors;
+        var leaf = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.8f, Flags = MaterialFlags.Foliage, Translucency = 0.5f,
+        });
+        using var wall = TestWall.Facing(gpu);
+        DrawItem[] draws = [.. wall.Draws.Select(draw => draw with { Material = leaf }), wall.Card()];
+        LocalLight[] open = [Lights[1] with { Radiance = new Vector3(4f) }];
+
+        byte[] full = Shade(draws, LocalLightResolution.Full, Off, open);
+        byte[] half = Shade(draws, LocalLightResolution.Half, Off, open);
+        byte[] unoccluded = Shade(draws, LocalLightResolution.Full, Off | RenderEffects.AmbientOcclusion, open);
+
+        int occluded = 0;
+        int differing = 0;
+        for (int i = 0; i < full.Length; i += 4)
+        {
+            if (unoccluded[i] - full[i] > 8)
+            {
+                occluded++;
+                if (Math.Abs(half[i] - full[i]) > 4)
+                {
+                    differing++;
+                }
             }
         }
 
+        gpu.Renderer.Assets.DestroyMaterial(leaf);
+        Assert.True(occluded > 50, $"The card should darken the wall behind it: {occluded} pixels did.");
+        Assert.True(differing * 10 < occluded, $"{differing} of the {occluded} darkened pixels differ at half resolution.");
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 

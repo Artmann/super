@@ -161,7 +161,8 @@ const float LIGHT_LIMIT_FULL = 0.85;
 
 // The light, in its brightest channel, at those two: x where a further light starts to fade and y where it is gone.
 // It counts the point and spot lights' own light on a surface, shadows and all, before occlusion. Endless while the
-// frame has no limit, and while it fades the lights in daylight, which dims them after the count.
+// frame has no limit, and while it fades the lights in daylight, which the shared sums can't count. The fade is never
+// narrower than the most, so a limit with no room above its knee shows no edge either.
 vec2 lightLimitStop() {
     float most = abs(frame.lightResponse.x);
     if (most <= 0.0 || frame.lightResponse.w > 0.0) {
@@ -169,11 +170,13 @@ vec2 lightLimitStop() {
     }
 
     float knee = most * frame.lightResponse.y;
-    return knee + (most - knee) * vec2(LIGHT_LIMIT_FADE / (1.0 - LIGHT_LIMIT_FADE), LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL));
+    vec2 stop = knee + (most - knee) * vec2(LIGHT_LIMIT_FADE / (1.0 - LIGHT_LIMIT_FADE), LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL));
+    return vec2(stop.x, max(stop.y, stop.x + most));
 }
 
 // How much of the next light a surface takes when the lights so far sum to soFar: all of it up to the stop's start,
-// and none from its end.
+// and none from its end. soFar is of the lights whole, not of what was taken of each, or the sum would creep
+// towards the end and never reach it.
 float lightLimitTakes(vec3 soFar, vec2 stop) {
     return clamp((stop.y - max(soFar.r, max(soFar.g, soFar.b))) / max(stop.y - stop.x, 1e-6), 0.0, 1.0);
 }

@@ -23,8 +23,8 @@ internal sealed class ShadowTileSizes
 
     /// <summary>
     /// Writes each kept light's tile size to <paramref name="sizes"/>, 0 for none, the biggest on screen first, and
-    /// returns how many texels they take. When even the smallest tiles don't all fit, what's left over is halved until
-    /// it fits, and the lights smallest on screen get none. Sorts the shadowed lights by their priority.
+    /// returns how many texels they take. When even the smallest tiles don't all fit, the lights smallest on screen get
+    /// none. Sorts the shadowed lights by their priority.
     /// </summary>
     public long Choose(ReadOnlySpan<LocalLight> lights, in SeenLights seen, Span<int> sizes)
     {

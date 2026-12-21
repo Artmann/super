@@ -345,23 +345,15 @@ void main() {
     if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water) {
         vec3 shadowedLight;
         vec3 openLight;
-        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, foliage, shadowedLight, openLight)) {
-            if (foliage) {
-                // Here the two are the light through the surface and the light on its face. Both take the direct
-                // share of the occlusion, as if every light had a shadow map.
-                vec3 onFace = openLight * (directAo * localFade / PI);
-                if (limited) {
-                    arrived += onFace;
-                }
-                color += baseColor * (onFace + shadowedLight * (directAo * localFade / PI));
-            } else {
-                // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
-                vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
-                if (limited) {
-                    arrived += arriving;
-                }
-                color += baseColor * arriving;
+        float onFace;
+        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, emissiveClearcoat.a, shadowedLight, openLight, onFace)) {
+            // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
+            // Of foliage's light the limit counts what is on its face, not what shines through it.
+            vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
+            if (limited) {
+                arrived += arriving * onFace;
             }
+            color += baseColor * arriving;
             localCount = 0u;
         } else {
             surface.v = n;
@@ -400,11 +392,13 @@ void main() {
         float visibility = shadowed
             ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, unblocked) * directAo
             : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
-        vec3 radiance = light.radianceShadow.rgb * (reaching * localFade * takes);
+        vec3 whole = light.radianceShadow.rgb * (reaching * localFade);
+        vec3 radiance = whole * takes;
         if (limited) {
-            vec3 onFace = radiance * (wrappedAngle(dot(n, l), wrap) / PI);
-            arrived += onFace * visibility;
-            fromLocals += onFace * unblocked;
+            float onFace = wrappedAngle(dot(n, l), wrap) / PI;
+            arrived += radiance * (onFace * visibility);
+            // Of the light whole, not of what was taken of it: see lightLimitTakes.
+            fromLocals += whole * (onFace * unblocked);
         }
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);

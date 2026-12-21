@@ -54,5 +54,5 @@ void main() {
     vec3 onFace;
     localDiffuseLight(clusterAt(vec2(pixel) + 0.5, position), litPosition, n, noiseAt, through,
         normalize(frame.cameraPosition.xyz - position), shadowed, open, onFace);
-    outShared = through > 0.0 ? packSharedFoliageLight(shadowed + open, onFace) : packSharedLight(shadowed, open);
+    outShared = through > 0.0 ? packSharedFoliageLight(shadowed, open, onFace) : packSharedLight(shadowed, open);
 }
