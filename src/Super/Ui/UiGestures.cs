@@ -11,20 +11,17 @@ namespace Super.Ui;
 internal sealed class UiGestures(UiTree tree, Input input)
 {
     /// <summary>Far enough that a sloppy click stays a click.</summary>
-    private const float DragThreshold = 4f;
+    internal const float DragThreshold = 4f;
 
-    private readonly UiPanZoom _panZoom = new();
     private readonly UiScrollPan _scrollPan = new();
     private LeftHold? _hold;
     private PointerDrag? _drag;
     private Action? _slide;
 
+    /// <summary>The middle button's pan of a pan-and-zoom viewport, which comes before the gestures here.</summary>
+    public UiPanZoom PanZoom { get; } = new();
+
     /// <summary>What a moving drag shows under the cursor.</summary>
-    public bool GrabPanZoom(MouseButton button, UiNode hit, Vector2 position) =>
-        button == MouseButton.Middle && _panZoom.Grab(hit, position);
-
-    public bool ReleasePanZoom(MouseButton button) => button == MouseButton.Middle && _panZoom.Release();
-
     public UiView? Preview => (_drag as MovingDrag)?.Floating;
 
     /// <summary>The scroll view whose thumb the left button holds.</summary>
@@ -70,7 +67,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
     /// <summary>The cursor moved here: a held thumb follows it, and a drag starts once it's far enough. Returns whether that scrolled.</summary>
     public bool Follow(Vector2 position)
     {
-        if (_panZoom.Follow(position))
+        if (PanZoom.Follow(position))
         {
             return true;
         }
@@ -134,6 +131,24 @@ internal sealed class UiGestures(UiTree tree, Input input)
 
         return callback;
     }
+
+    /// <summary>
+    /// Lets go of a moving drag whose source takes cancelling by another input, without dropping it. A press that
+    /// hasn't moved far enough to drag may still be a click, so it's left alone. Returns whether a drag was cancelled.
+    /// </summary>
+    public bool CancelDrag()
+    {
+        if (_drag is not MovingDrag { Source.View: DragModifier { CancelOnInput: true } })
+        {
+            return false;
+        }
+
+        _drag = null;
+        return true;
+    }
+
+    /// <summary>A fresh key press cancels a drag too. Returns whether that used the key up: an Escape that cancels closes nothing else.</summary>
+    public bool CancelDrag(in KeyEvent key) => key.Kind == KeyEventKind.Down && CancelDrag() && key.Key == Key.Escape;
 
     /// <summary>Lets go of what left the tree. What a drag carried may be gone too, so a drag doesn't outlive where it came from.</summary>
     public void ForgetUnmounted()

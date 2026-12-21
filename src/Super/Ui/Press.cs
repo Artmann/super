@@ -182,7 +182,8 @@ internal sealed record IgnoresPointerModifier(UiView Child) : Modifier(Child)
     internal override bool PassesPointer => true;
 }
 
-internal sealed record DragModifier(UiView Child, Func<DragStart, object?> Grab, Func<object, UiView?> Preview) : PointerModifier(Child);
+/// <summary>A drag source. With <paramref name="CancelOnInput"/> another button, a key or the wheel lets go of the drag without dropping it.</summary>
+internal sealed record DragModifier(UiView Child, Func<DragStart, object?> Grab, Func<object, UiView?> Preview, bool CancelOnInput = false) : PointerModifier(Child);
 
 /// <summary>How a drag began: the button pressed, and which modifier keys were held at that moment.</summary>
 public readonly record struct DragStart(MouseButton Button, bool Shift = false, bool Control = false, bool Alt = false);

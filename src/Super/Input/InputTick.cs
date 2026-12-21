@@ -10,6 +10,8 @@ internal sealed class InputTick
 {
     private const string NotReadable = "Input can only be read in Update. Draw and Ui describe state, so they can't look at input, apart from the cursor in view.Pointer.";
 
+    private long _order;
+
     /// <summary>Whether reads are allowed right now. The host turns it on for Update only.</summary>
     public bool Readable { get; set; }
 
@@ -34,4 +36,7 @@ internal sealed class InputTick
         Check();
         return value;
     }
+
+    /// <summary>The next place in line, which the keyboard and the mouse share, so their events can be read in the order they happened.</summary>
+    public long NextOrder() => _order++;
 }

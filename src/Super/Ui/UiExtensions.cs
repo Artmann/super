@@ -103,7 +103,15 @@ public static class UiExtensions
     /// </summary>
     public static UiView Draggable<T>(this UiView view, Func<DragStart, T?> grab, Func<T, UiView?>? preview = null)
         where T : class =>
-        new DragModifier(view, start => grab(start), payload => preview?.Invoke((T)payload));
+        view.Draggable(grab, preview, cancelOnInput: false);
+
+    /// <summary>
+    /// As the one above. With <paramref name="cancelOnInput"/>, another mouse button, a key or the wheel lets go of
+    /// the drag without dropping it.
+    /// </summary>
+    public static UiView Draggable<T>(this UiView view, Func<DragStart, T?> grab, Func<T, UiView?>? preview, bool cancelOnInput)
+        where T : class =>
+        new DragModifier(view, start => grab(start), payload => preview?.Invoke((T)payload), cancelOnInput);
 
     /// <summary>
     /// Takes what's dropped here, on the next tick. <paramref name="canDrop"/> can turn

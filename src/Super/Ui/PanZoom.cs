@@ -23,6 +23,9 @@ public sealed class PanZoomState
         MaximumZoom = maximumZoom;
     }
 
+    private Vector2 _minimumPan = new(float.NegativeInfinity);
+    private Vector2 _maximumPan = new(float.PositiveInfinity);
+
     public float MinimumZoom { get; }
     public float MaximumZoom { get; }
 
@@ -39,7 +42,38 @@ public sealed class PanZoomState
         set => Move(Pan, value);
     }
 
-    /// <summary>Sets pan and zoom together. Zoom stays within the configured bounds.</summary>
+    /// <summary>
+    /// Limits the pan, inclusive, per axis, now and for every later change including the live drag.
+    /// Infinity leaves a side open and equal limits pin the axis. Calling it again with the same limits changes nothing.
+    /// </summary>
+    public void LimitPan(Vector2 minimum, Vector2 maximum)
+    {
+        CheckLimits(minimum.X, maximum.X);
+        CheckLimits(minimum.Y, maximum.Y);
+        _minimumPan = minimum;
+        _maximumPan = maximum;
+        Move(Pan, Zoom);
+    }
+
+    private static void CheckLimits(float minimum, float maximum)
+    {
+        if (float.IsNaN(minimum) || float.IsNaN(maximum))
+        {
+            throw new ArgumentException("The pan limits can't be NaN.");
+        }
+
+        if (minimum > maximum)
+        {
+            throw new ArgumentException("A minimum pan can't exceed its maximum.");
+        }
+
+        if (float.IsPositiveInfinity(minimum) || float.IsNegativeInfinity(maximum))
+        {
+            throw new ArgumentException("The pan limits must leave a finite pan between them.");
+        }
+    }
+
+    /// <summary>Sets pan and zoom together. Zoom stays within the configured bounds, and the pan within its limits.</summary>
     public void Move(Vector2 pan, float zoom)
     {
         if (!float.IsFinite(pan.X) || !float.IsFinite(pan.Y))
@@ -52,7 +86,7 @@ public sealed class PanZoomState
             throw new ArgumentOutOfRangeException(nameof(zoom));
         }
 
-        _view.Value = (pan, Math.Clamp(zoom, MinimumZoom, MaximumZoom));
+        _view.Value = (Vector2.Clamp(pan, _minimumPan, _maximumPan), Math.Clamp(zoom, MinimumZoom, MaximumZoom));
     }
 
     internal void ZoomAt(Vector2 point, float notches)
@@ -66,10 +100,19 @@ public sealed class PanZoomState
 /// <summary>A clipped viewport that pans with middle-button dragging and zooms around the mouse wheel.</summary>
 public sealed record PanZoom(UiView Content, PanZoomState State) : UiView
 {
-    public override UiView Body => new PanZoomViewport(Content, State, State.Pan, State.Zoom);
+    /// <summary>Called on the next tick when the middle button is pressed and released here without moving far enough to pan.</summary>
+    public Action? OnMiddleClick { get; init; }
+
+    /// <summary>
+    /// Called on the next tick with the wheel's notches (positive is up or away) turned over the viewport, in place
+    /// of zooming the state, for a caller that does its own zoom. With it set, the wheel never changes <see cref="State"/>.
+    /// </summary>
+    public Action<float>? OnWheel { get; init; }
+
+    public override UiView Body => new PanZoomViewport(Content, State, State.Pan, State.Zoom, OnMiddleClick, OnWheel);
 }
 
-internal sealed record PanZoomViewport(UiView Content, PanZoomState State, Vector2 Pan, float Zoom) : PrimitiveView
+internal sealed record PanZoomViewport(UiView Content, PanZoomState State, Vector2 Pan, float Zoom, Action? OnMiddleClick = null, Action<float>? OnWheel = null) : PrimitiveView
 {
     internal override int ChildCount => 1;
     internal override UiView? ChildAt(int index) => Content;

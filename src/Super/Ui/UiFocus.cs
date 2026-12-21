@@ -34,18 +34,13 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
     /// <summary>The focused view, while it's still on screen.</summary>
     private UiNode? Current => Mark.Node is { Mounted: true } node ? node : null;
 
-    /// <summary>Handles the keys pressed since the last time this ran, and passes on the rest.</summary>
-    public void PumpKeys()
+    /// <summary>Handles what a key did, or passes it on to the game.</summary>
+    public void Pump(in KeyEvent key)
     {
-        foreach (var key in input.Keys.Events)
+        if (!Take(key))
         {
-            if (!Take(key))
-            {
-                input.Keys.Apply(key);
-            }
+            input.Keys.Apply(key);
         }
-
-        input.Keys.Events.Clear();
     }
 
     /// <summary>

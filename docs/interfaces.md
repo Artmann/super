@@ -814,6 +814,9 @@ Outside a scroll view it makes every row.
 Wrap a diagram, map or tree in `PanZoom` and give it a frame.
 The middle mouse button pans and the wheel zooms round the pointer.
 Keep the `PanZoomState` to read or set the pan and zoom from game code.
+`LimitPan(minimum, maximum)` keeps the pan within limits per axis, at once and live while dragging, so no out-of-range pan is ever drawn.
+`OnMiddleClick` runs on the next tick for a middle press and release that didn't move far enough to pan.
+`OnWheel` takes the wheel instead: it runs on the next tick with the notches (positive up), and the zoom stays as it was, so the game can zoom its own way.
 
 ```csharp
 new PanZoom(graph.Frame(1200f, 800f), state).Frame(500f, 300f)
@@ -1254,6 +1257,8 @@ new Pressable(look => Cell(stack))
     }, carry => Icon(carry))
     .DropTarget<Carry>(carry => bag.Move(carry, cell));
 ```
+
+With `cancelOnInput: true`, another mouse button, a key or the wheel cancels the drag once it's moving, so releasing the button later drops nothing. Escape cancels it too, and the game doesn't see that press.
 
 In a tick, the order is: clicks, then `Update`, then the next `Draw`.
 So `Update` already sees what a click changed, and the press the button took never reaches `Input`, so `Pressed(MouseButton.Left)` stays false.

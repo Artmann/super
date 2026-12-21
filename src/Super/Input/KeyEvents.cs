@@ -15,7 +15,8 @@ internal enum KeyEventKind
     Character,
 }
 
-internal readonly record struct KeyEvent(KeyEventKind Kind, Key Key, char Character = '\0');
+/// <summary>One thing the keyboard did, and its place among the mouse's events.</summary>
+internal readonly record struct KeyEvent(KeyEventKind Kind, Key Key, char Character = '\0', long Order = 0);
 
 /// <summary>
 /// Text the player copies and pastes. Out of a window it's only kept here, so a test can copy and paste
@@ -67,7 +68,7 @@ internal sealed class KeyFeed(InputTick tick)
     {
         if (Routes)
         {
-            Events.Add(new KeyEvent(KeyEventKind.Repeat, key));
+            Events.Add(new KeyEvent(KeyEventKind.Repeat, key, Order: tick.NextOrder()));
         }
     }
 
@@ -105,7 +106,7 @@ internal sealed class KeyFeed(InputTick tick)
     {
         if (Routes)
         {
-            Events.Add(key);
+            Events.Add(key with { Order = tick.NextOrder() });
         }
         else
         {

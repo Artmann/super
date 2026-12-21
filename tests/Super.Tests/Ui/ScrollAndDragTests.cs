@@ -605,6 +605,162 @@ public sealed class ScrollAndDragTests
         Assert.DoesNotContain(run.ShownText, shown => shown.Text == "preview");
     }
 
+    public enum Interruption
+    {
+        RightButton,
+        Key,
+        Wheel,
+    }
+
+    private static UiView Cancelling(PointerGame game) => Corner(new HStack(Spacing: 0f)
+    {
+        new Text("source").Frame(100f, 100f).Background(Solid)
+            .Draggable(start => new Item("gem"), item => new Text("preview"), cancelOnInput: true),
+        new Text("target").Frame(100f, 100f).Background(Solid).DropTarget<Item>(item => game.Log.Add(item.Name)),
+    });
+
+    private static void Interrupt(HeadlessRun<PointerGame> run, Interruption interruption)
+    {
+        if (interruption == Interruption.Wheel)
+        {
+            run.Input.Scroll(1f);
+            run.Ticks(1);
+            return;
+        }
+
+        if (interruption == Interruption.RightButton)
+        {
+            run.Input.Hold(MouseButton.Right);
+            run.Ticks(1);
+            run.Input.Release(MouseButton.Right);
+        }
+        else
+        {
+            run.Input.Hold(Key.A);
+            run.Ticks(1);
+            run.Input.Release(Key.A);
+        }
+
+        run.Ticks(1);
+    }
+
+    [Theory]
+    [InlineData(Interruption.RightButton)]
+    [InlineData(Interruption.Key)]
+    [InlineData(Interruption.Wheel)]
+    public void A_drag_with_cancel_on_input_drops_nothing_after_another_input(Interruption interruption)
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        Interrupt(run, interruption);
+        Release(run);
+
+        Assert.Empty(run.Game.Log);
+    }
+
+    [Fact]
+    public void Escape_during_a_cancelling_drag_drops_nothing_and_the_game_does_not_see_it()
+    {
+        using var run = Run(Cancelling);
+        run.Game.Watch = input => input.Pressed(Key.Escape);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+        Assert.Contains(run.ShownText, shown => shown.Text == "preview");
+
+        PointerGame.Press(run, Key.Escape);
+        Release(run);
+
+        Assert.Empty(run.Game.Log);
+        Assert.Equal(0, run.Game.Reads);
+    }
+
+    [Fact]
+    public void A_new_drag_after_a_cancelled_one_drops_again()
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+        Interrupt(run, Interruption.RightButton);
+        Release(run);
+        Assert.Empty(run.Game.Log);
+
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+        Release(run);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
+    [Fact]
+    public void A_key_pressed_after_the_drop_in_the_same_tick_does_not_undo_it()
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        run.Input.Release(MouseButton.Left);
+        run.Input.Press(Key.A);
+        run.Ticks(2);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
+    [Fact]
+    public void Escape_in_the_tick_a_drag_starts_moving_cancels_it()
+    {
+        using var run = Run(Cancelling);
+        run.Game.Watch = input => input.Pressed(Key.Escape);
+        MoveTo(run, new Vector2(50f, 50f));
+
+        run.Input.Hold(MouseButton.Left);
+        run.Input.MoveMouse(new Vector2(150f, 50f));
+        run.Input.Press(Key.Escape);
+        run.Ticks(2);
+        Release(run);
+
+        Assert.Empty(run.Game.Log);
+        Assert.Equal(0, run.Game.Reads);
+    }
+
+    [Fact]
+    public void A_sideways_scroll_does_not_cancel_a_drag()
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        run.Input.Scroll(0f);
+        run.Ticks(1);
+        Release(run);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
+    [Theory]
+    [InlineData(Interruption.RightButton)]
+    [InlineData(Interruption.Key)]
+    [InlineData(Interruption.Wheel)]
+    public void Another_input_before_the_drag_moves_leaves_the_click(Interruption interruption)
+    {
+        using var run = Run(game => Corner(new Pressable(_ => new Text("source").Frame(100f, 100f).Background(Solid), () => game.Log.Add("clicked"))
+            .Draggable(start => start.Button == MouseButton.Left ? new Item("gem") : null, item => new Text("preview"), cancelOnInput: true)));
+        MoveTo(run, new Vector2(50f, 50f));
+        Hold(run);
+
+        Interrupt(run, interruption);
+        Release(run);
+
+        Assert.Equal(["clicked"], run.Game.Log);
+    }
+
+    [Fact]
+    public void Without_cancel_on_input_a_key_press_during_a_drag_still_drops()
+    {
+        using var run = Run(game => Slots(game));
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        Interrupt(run, Interruption.Key);
+        Release(run);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
     private static UiView Tipped(float x, float y) => new Text("thing").Frame(100f, 100f).Background(Solid).Tooltip(new Text("tip").Frame(120f, 40f))
         .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: x > 0f ? Alignment.BottomTrailing : Alignment.TopLeading);
 
