@@ -502,6 +502,9 @@ It fades towards the clouds' average at the map's edge, so distant hills don't s
 
 The environment's captures can't afford the march.
 Instead `environment.comp`'s `overClouds()` draws the cirrus and a single flat layer from the weather map's puffs, lit with the same `cloud_light.glsl`, on reflection mip 0 and the `Sky` cube (`Clouds = 1`).
+The puffs are cells about 1300 m wide, near the shape noise's heaps, so a mirror shows about as many clouds as the sky above it.
+A puff's light is dimmed by the cloud it meets on the same six steps towards the light that the march takes, each reading the puffs where it lies and thinning them with height by `cloudProfile`.
+Taking the puff as solid all the way to the layer's top made the clouds in reflections nearly black at a low sun.
 The `Sky` cube feeds the soft light, so an overcast sky greys and dims what it lights.
 The background leaves them out, since the lighting pass draws the real ones over it.
 The source cube leaves them out too, so the rough reflections have no clouds.

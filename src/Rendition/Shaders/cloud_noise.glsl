@@ -149,8 +149,8 @@ float cellularOctaves2(vec2 uv, int frequency, uint seed) {
 
 // The weather at uv, a fraction of the weather tile: r how much more or less cloud than the
 // coverage, 0.5 for neither, so the clouds gather in some places and thin out in others; g what
-// kind, from flat heaps at 0 to tall towers at 1; b the cirrus's streaks; a small puffs, which
-// the flat clouds of the lower settings and the sky captures break up with.
+// kind, from flat heaps at 0 to tall towers at 1; b the cirrus's streaks; a puffs about as wide as the
+// shape noise's heaps, which the sky captures draw in place of the heaps they can't afford.
 vec4 cloudWeatherField(vec2 uv) {
     float broad = gradientOctaves2(uv, ivec2(3), 4, 11u);
     float clumps = cellularOctaves2(uv, 12, 23u);
@@ -164,11 +164,19 @@ vec4 cloudWeatherField(vec2 uv) {
     float patches = gradientOctaves2(uv, ivec2(5), 3, 61u);
     float cirrus = smoothstep(0.45, 0.8, streaks) * smoothstep(0.3, 0.65, patches);
 
-    float puffs = cellularOctaves2(uv, 64, 71u);
+    float puffs = cellularOctaves2(uv, 32, 71u);
     return vec4(gather, kind, cirrus, puffs);
 }
 
 // How much of the sky the clouds cover under this weather: the settings' coverage moved up or down by its r.
 float cloudCoverage(float coverage, vec4 weather) {
     return clamp(coverage + (weather.r - 0.5) * 0.7, 0.0, 1.0);
+}
+
+// How the clouds fill out with height, from 0 at the base to 1 at the top: flat heaps hug the base, towers
+// climb, and both round off at the bottom and taper towards the top. kind is the weather's g.
+float cloudProfile(float fraction, float kind) {
+    float low = smoothstep(0.0, 0.06, fraction) * (1.0 - smoothstep(0.18, 0.4, fraction));
+    float tall = smoothstep(0.0, 0.1, fraction) * (1.0 - smoothstep(0.45, 1.0, fraction));
+    return mix(low, tall, kind);
 }
