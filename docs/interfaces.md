@@ -641,6 +641,7 @@ The field edits with them as before and `input.Pressed` still sees them, and Up 
 Tab reaches the game from it only while Tab doesn't [move focus](#focus-the-keyboard-and-the-gamepad).
 When the game passes a field text it didn't type, such as a completed command, the caret goes to the end of it.
 Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.
+Set `ClearsOnEscape` on a search box: Escape then empties it and keeps focus, and leaves it only once it's empty.
 Inside the field:
 
 | Keys | What they do |

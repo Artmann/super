@@ -111,7 +111,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
                 return Typed(key.Character);
             case KeyEventKind.Repeat:
                 // A held hold button fills, and doesn't press again with each repeat.
-                if (_taken.Contains(key.Key) && !_taken.Holds(key.Key, Current))
+                if (_taken.Repeats(key.Key) && !_taken.Holds(key.Key, Current))
                 {
                     Press(key.Key);
                 }
@@ -135,6 +135,12 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         var field = Current is { View: FocusModifier { Keys.Text: not null } };
         if (Current is { View: FocusModifier { Keys.Text: { } text } } node && !UiTextKeys.LeavesField(key, text))
         {
+            // Escape cleared the field, which leaves it empty: a repeat would let go of it.
+            if (key == Key.Escape)
+            {
+                _taken.Spend(key);
+            }
+
             return UiTextKeys.Press(key, node, text, input.Keys, callbacks);
         }
 

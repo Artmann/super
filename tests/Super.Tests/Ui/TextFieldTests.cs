@@ -14,6 +14,7 @@ public sealed class TextFieldTests
         public readonly List<string> Changes = [];
         public readonly List<string> Submitted = [];
         public bool Off;
+        public bool ClearsOnEscape;
     }
 
     private static HeadlessRun<PointerGame> Run(Form form, bool secure = false)
@@ -26,6 +27,7 @@ public sealed class TextFieldTests
                 : new TextField("Name", form.Name, text => { form.Name = text; form.Changes.Add(text); }, form.Off)
                 {
                     OnSubmit = text => form.Submitted.Add(text),
+                    ClearsOnEscape = form.ClearsOnEscape,
                 }.Id("name"),
             new Button("Next", () => { }).Id("next"),
         }.Frame(width: 300f).Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
@@ -487,6 +489,70 @@ public sealed class TextFieldTests
 
         Assert.False(run.Element("name").Focused);
         Assert.Equal(1, run.Game.Reads);
+    }
+
+    [Fact]
+    public void Escape_empties_a_field_that_clears_on_it_and_lets_go_once_its_empty()
+    {
+        var form = new Form { ClearsOnEscape = true };
+        using var run = Run(form);
+        Press(run, Key.Tab);
+        Type(run, "Ada");
+        run.Game.Watch = input => input.Pressed(Key.Escape);
+
+        Press(run, Key.Escape);
+
+        Assert.Equal("", form.Name);
+        Assert.True(run.Element("name").Focused);
+        Assert.Equal(0, run.Game.Reads);
+
+        Press(run, Key.Escape);
+
+        Assert.False(run.Element("name").Focused);
+        Assert.Equal(0, run.Game.Reads);
+    }
+
+    [Fact]
+    public void Holding_Escape_empties_the_field_and_does_nothing_more_until_its_let_go()
+    {
+        var form = new Form { ClearsOnEscape = true };
+        using var run = Run(form);
+        Press(run, Key.Tab);
+        Type(run, "Ada");
+        run.Game.Watch = input => input.Down(Key.Escape);
+
+        run.Input.Hold(Key.Escape);
+        run.Ticks(2);
+        run.Input.Repeat(Key.Escape);
+        run.Input.Repeat(Key.Escape);
+        run.Ticks(2);
+
+        Assert.Equal("", form.Name);
+        Assert.True(run.Element("name").Focused);
+        Assert.Equal(0, run.Game.Reads);
+
+        run.Input.Release(Key.Escape);
+        run.Ticks(1);
+        Press(run, Key.Escape);
+
+        Assert.False(run.Element("name").Focused);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_prompt_starts_after_the_caret(int lines)
+    {
+        var tree = new UiTree();
+        var theme = Theme.Dark with { Caret = new ThemeCaret { Width = 4f } };
+        UiView Field(string text) => new TextField("Search", text) { Lines = lines }.Frame(width: 200f).Theme(theme);
+
+        tree.Update(Field("Search"), 800, 600);
+        float text = tree.ShownText.Single().Frame.X;
+        tree.Update(Field(""), 800, 600);
+        float prompt = tree.ShownText.Single().Frame.X;
+
+        Assert.Equal(text + 6f, prompt);
     }
 
     [Fact]

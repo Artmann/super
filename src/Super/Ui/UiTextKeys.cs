@@ -8,10 +8,11 @@ internal static class UiTextKeys
 {
     /// <summary>
     /// The keys that do the same in a text field as anywhere: Tab, up and down move on, Enter submits, Escape lets go.
+    /// Escape stays in a field it clears.
     /// A field that shares its keys keeps up and down, which the game is reading.
     /// </summary>
     public static bool LeavesField(Key key, UiTextInput text) =>
-        key is Key.Tab or Key.Escape
+        key == Key.Tab || key == Key.Escape && !text.EscapeClears
         || !text.Multiline && (key is Key.Enter or Key.KeyPadEnter || !text.SharesKeys && key is Key.Up or Key.Down);
 
     /// <summary>
@@ -23,6 +24,12 @@ internal static class UiTextKeys
         if (key is >= Key.LeftShift and <= Key.RightSuper or >= Key.F1 and <= Key.F25)
         {
             return false;
+        }
+
+        if (key == Key.Escape)
+        {
+            text.Apply(new UiTextEdit("", 0, 0), callbacks);
+            return true;
         }
 
         var edit = text.Edit;

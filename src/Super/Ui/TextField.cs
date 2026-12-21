@@ -23,6 +23,12 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// </summary>
     public bool SharesKeys { get; init; }
 
+    /// <summary>
+    /// Whether Escape empties the field and keeps focus while it has text, for a search box. Escape in an empty field
+    /// still lets go.
+    /// </summary>
+    public bool ClearsOnEscape { get; init; }
+
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
@@ -86,6 +92,9 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
     public bool Secure => settings.Secure;
     public bool Multiline => !Secure && settings.Lines > 1;
     public bool SharesKeys => settings.SharesKeys;
+
+    /// <summary>Whether Escape empties the field now, instead of letting go of it.</summary>
+    public bool EscapeClears => settings.ClearsOnEscape && Edit.Text.Length > 0;
 
     /// <summary>
     /// The text as the player last left it: an edit still on its way to the game, or one the game was handed after
@@ -156,7 +165,9 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
     internal override UiSize Measure(UiNode node, Proposal proposal)
     {
         float line = node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height;
-        return new UiSize(proposal.Width ?? Width(node, Shown.Length > 0 ? Shown : Prompt) + node.Environment.Theme.Caret.Room, line);
+        var caret = node.Environment.Theme.Caret;
+        float width = Shown.Length > 0 ? Width(node, Shown) + caret.Room : Width(node, Prompt) + caret.PromptInset;
+        return new UiSize(proposal.Width ?? width, line);
     }
 
     internal override void Place(UiNode node, UiRect frame)
@@ -180,7 +191,10 @@ internal sealed record TextInputView(string Shown, string Prompt, int Caret, int
 
         string content = Shown.Length > 0 ? Shown : Prompt;
         var look = Shown.Length > 0 ? style : style with { Color = colors.MutedForeground };
-        var at = new UiRect(frame.X - offset, frame.Y, Width(node, content) + caret.Room, frame.Height);
+
+        // The caret stands before the prompt, not over its first letter.
+        float start = Shown.Length > 0 ? frame.X - offset : frame.X + caret.PromptInset;
+        var at = new UiRect(start, frame.Y, Width(node, content) + caret.Room, frame.Height);
         draw.AddText(content, at, look);
         node.Tree.Atlas.Draw(draw, content, look, at);
         if (Focused)
