@@ -368,7 +368,7 @@ Adopting the same descriptor set again gives the same id, so a pass can adopt a 
 ### Fullscreen passes
 
 Every fullscreen pass draws through the layer with `FullscreenPass`.
-`TonemapPass`, for one, has its own group, the picture, bloom and the flare, as a bind group made by name, and the frame's, the meter's and the grade's groups beside it.
+`TonemapPass`, for one, has its own group, the picture, bloom and the flare, as a bind group made by name on a layout it makes itself, so the group binds to the pipeline of every mix of its parts, and the frame's, the meter's and the grade's groups beside it.
 It makes that group again whenever `PostStage.WriteSets` runs, which only happens while the GPU is idle, and draws to Ldr's own id.
 Recording and playing it allocates nothing, and the `GpuLayerGpuTests` check that.
 

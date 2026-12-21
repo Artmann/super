@@ -3,6 +3,7 @@
 #include "common.glsl"
 #include "grade_lut.glsl"
 #include "sampling.glsl"
+#include "tonemap_cuts.glsl"
 #define EXPOSURE_SET 2
 #define EXPOSURE_ACCESS readonly
 #include "exposure.glsl"
@@ -57,7 +58,7 @@ vec3 glowing(vec2 uv) {
     }
 
     float soften = frame.screenRetro.w;
-    if (soften > 0.0) {
+    if (SOFTEN && soften > 0.0) {
         color = mix(color, softened(uv), soften);
     }
 
@@ -66,13 +67,13 @@ vec3 glowing(vec2 uv) {
 
 // The light at uv through a lens that bends red outwards and blue inwards more the further from the middle it is.
 vec3 fringed(vec2 uv, float aberration) {
-    if (aberration <= 0.0) {
-        return glowing(uv);
+    if (ABERRATION && aberration > 0.0) {
+        vec2 fromCenter = uv - 0.5;
+        vec2 shift = fromCenter * dot(fromCenter, fromCenter) * (aberration * ABERRATION_REACH);
+        return vec3(glowing(uv - shift).r, glowing(uv).g, glowing(uv + shift).b);
     }
 
-    vec2 fromCenter = uv - 0.5;
-    vec2 shift = fromCenter * dot(fromCenter, fromCenter) * (aberration * ABERRATION_REACH);
-    return vec3(glowing(uv - shift).r, glowing(uv).g, glowing(uv + shift).b);
+    return glowing(uv);
 }
 
 // The light, streaked towards the speed blur's centre, with the colour fringes on each point it reads. The points
@@ -80,18 +81,18 @@ vec3 fringed(vec2 uv, float aberration) {
 vec3 scene(vec2 uv) {
     float aberration = frame.screenLens.x;
     float blur = frame.screenLens.y;
-    if (blur <= 0.0) {
-        return fringed(uv, aberration);
+    if (SPEED_BLUR && blur > 0.0) {
+        vec2 streak = (frame.screenLens.zw - uv) * (blur * SPEED_BLUR_REACH);
+        float start = frameNoise(gl_FragCoord.xy, frame.frameNumber) / float(SPEED_BLUR_TAPS);
+        vec3 sum = vec3(0.0);
+        for (int tap = 0; tap < SPEED_BLUR_TAPS; tap++) {
+            sum += fringed(uv + streak * (start + float(tap) / float(SPEED_BLUR_TAPS)), aberration);
+        }
+
+        return sum / float(SPEED_BLUR_TAPS);
     }
 
-    vec2 streak = (frame.screenLens.zw - uv) * (blur * SPEED_BLUR_REACH);
-    float start = frameNoise(gl_FragCoord.xy, frame.frameNumber) / float(SPEED_BLUR_TAPS);
-    vec3 sum = vec3(0.0);
-    for (int tap = 0; tap < SPEED_BLUR_TAPS; tap++) {
-        sum += fringed(uv + streak * (start + float(tap) / float(SPEED_BLUR_TAPS)), aberration);
-    }
-
-    return sum / float(SPEED_BLUR_TAPS);
+    return fringed(uv, aberration);
 }
 
 void main() {

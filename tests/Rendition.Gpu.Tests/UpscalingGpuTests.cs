@@ -18,23 +18,27 @@ public sealed class UpscalingGpuTests(GpuFixture gpu)
     private static readonly DirectionalLight[] Sun = [new() { Direction = Vector3.UnitZ, Radiance = new Vector3(4f) }];
 
     [Fact]
-    public void Below_a_render_scale_of_one_taa_blends_at_the_windows_size()
+    public void Below_a_render_scale_of_one_taa_blends_at_the_windows_size_and_the_finish_does_not_resize()
     {
-        var (scene, display, history) = Draw(Upscaler.Taa, out _);
+        var (scene, display, history, finish) = Draw(Upscaler.Taa, out _);
 
         Assert.True(scene.Width < Size, $"The scene should be drawn smaller than the {Size} pixel window, but is {scene.Width}.");
         Assert.Equal(Size, (int)display.Width);
         Assert.Equal(display, history);
+        // The picture is already the window's size, so the finish copies it without resizing.
+        Assert.False(finish.HasFlag(FinishParts.Resize), $"The finish kept {finish}.");
     }
 
     [Fact]
-    public void Stretch_blends_at_the_scenes_size()
+    public void Stretch_blends_at_the_scenes_size_and_the_finish_resizes_it()
     {
-        var (scene, display, history) = Draw(Upscaler.Stretch, out _);
+        var (scene, display, history, finish) = Draw(Upscaler.Stretch, out _);
 
         Assert.True(scene.Width < Size);
         Assert.Equal(scene, display);
         Assert.Equal(scene, history);
+        // The picture is the scene's size, so the finish must resize it to the window.
+        Assert.True(finish.HasFlag(FinishParts.Resize), $"The finish kept {finish}.");
     }
 
     [Fact]
@@ -52,7 +56,7 @@ public sealed class UpscalingGpuTests(GpuFixture gpu)
     }
 
     // Draws the square for enough frames to settle at half the window's size and reads the last one back.
-    private (GpuExtent Scene, GpuExtent Display, GpuExtent History) Draw(Upscaler upscaler, out byte[] pixels)
+    private (GpuExtent Scene, GpuExtent Display, GpuExtent History, FinishParts Finish) Draw(Upscaler upscaler, out byte[] pixels)
     {
         var settings = gpu.Renderer.Settings;
         var (scale, was) = (settings.RenderScale, settings.Upscaler);
@@ -75,7 +79,8 @@ public sealed class UpscalingGpuTests(GpuFixture gpu)
 
             pixels = gpu.Renderer.Capture(view, square, out _, out _);
             var gBuffer = gpu.Renderer.FrameParts.FrameTargets.Main.GBuffer;
-            return (gBuffer.Extent, gBuffer.Picture.Display, gBuffer.Picture.History.Extent);
+            var finish = gpu.Renderer.FrameParts.FrameStages.FinishStage.LastParts;
+            return (gBuffer.Extent, gBuffer.Picture.Display, gBuffer.Picture.History.Extent, finish);
         }
         finally
         {

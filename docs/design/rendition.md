@@ -204,6 +204,7 @@ Plain glass and particles reuse them for the parts of the lighting they have.
 `SurfacePipelines` builds every surface shader's three pipelines for each mix, and a shader added later into every mix made so far; `FrameRecorder` picks the frame's mix with `GBufferPass.Use` before anything draws surfaces.
 Measured on Crypt and Hamlet, cutting them didn't change G-buffer time beyond noise, so they matter only on GPUs that keep more pixels in flight with fewer registers.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
+`TonemapParts` and `tonemap_cuts.glsl` leave the fringes, the speed blur and the soft blur out of the tonemap when their amounts are 0, and `FinishParts` and `finish_cuts.glsl` leave the split screen, the dissolve, wipe and iris, and the resize out of the finish when the frame has none (see [Cutting the unused effects](post-processing.md#cutting-the-unused-effects)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
 `PartPipelines` makes a pipeline for each mix of parts the first time a frame asks for it and keeps them all until the renderer goes.
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and dropping a part never changes the picture.
