@@ -25,6 +25,12 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
 
     private static readonly TimeSpan ShotTimeout = TimeSpan.FromMinutes(5);
 
+    // How many times Chrome is opened when its network service keeps crashing.
+    private const int ChromeTries = 3;
+
+    // How long Chrome's processes may hold its profile after it was stopped. They take well under a second.
+    private static readonly TimeSpan ProfileTimeout = TimeSpan.FromSeconds(30);
+
     // Chrome gives WebGPU through SwiftShader with this, in software. A runner with no GPU has no other adapter, so the
     // smoke test always uses it and fails the same on a desktop as in CI.
     private static readonly string[] SoftwareWebGpu = ["--use-webgpu-adapter=swiftshader"];
@@ -366,10 +372,28 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     /// <summary>
     /// Serves the published folder and <paramref name="pages"/>, opens <paramref name="start"/> in a headless Chrome, and
     /// returns what the page posts to <paramref name="path"/>, with its content type. A page that fails posts its error as
-    /// text instead.
+    /// text instead. When Chrome's network service crashes, the page loses what it was loading and can't post its error
+    /// either, so Chrome is opened again.
     /// </summary>
     private async Task<(string Type, byte[] Body)> BrowserPost(
         string folder, string profile, string start, string path, string[] flags, IReadOnlyDictionary<string, string>? pages = null)
+    {
+        for (int attempt = 1; attempt <= ChromeTries; attempt++)
+        {
+            if (await TryBrowserPost(folder, profile, start, path, flags, pages) is { } posted)
+            {
+                return posted;
+            }
+
+            output.WriteLine($"Chrome's network service crashed on try {attempt} of {ChromeTries}.");
+        }
+
+        throw new InvalidOperationException($"Chrome's network service crashed all {ChromeTries} times the page was opened.");
+    }
+
+    // What the page posts, or null when Chrome's network service crashed before it did.
+    private async Task<(string Type, byte[] Body)?> TryBrowserPost(
+        string folder, string profile, string start, string path, string[] flags, IReadOnlyDictionary<string, string>? pages)
     {
         int port = FreePort();
         using var listener = new HttpListener();
@@ -383,13 +407,22 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
             $"--window-size={Width + 200},{Height + 300}", "--force-device-scale-factor=1", "--enable-unsafe-webgpu", .. flags, page,
         ]) { RedirectStandardError = true, RedirectStandardOutput = true })!;
         var log = new StringBuilder();
-        chrome.ErrorDataReceived += (_, line) => log.AppendLine(line.Data);
+        using var crashed = new CancellationTokenSource();
+        chrome.ErrorDataReceived += (_, line) =>
+        {
+            log.AppendLine(line.Data);
+            if (line.Data?.Contains("Network service crashed", StringComparison.Ordinal) == true)
+            {
+                crashed.Cancel();
+            }
+        };
         chrome.BeginErrorReadLine();
         chrome.BeginOutputReadLine();
 
         try
         {
-            using var timeout = new CancellationTokenSource(ShotTimeout);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(crashed.Token);
+            timeout.CancelAfter(ShotTimeout);
             while (true)
             {
                 var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
@@ -409,8 +442,20 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
                     continue;
                 }
 
-                await Serve(context, folder);
+                try
+                {
+                    await Serve(context, folder);
+                }
+                catch (HttpListenerException error)
+                {
+                    // Chrome dropped the request. If its network service crashed, its log says so next.
+                    output.WriteLine($"Chrome stopped reading {context.Request.Url}: {error.Message}");
+                }
             }
+        }
+        catch (OperationCanceledException) when (crashed.IsCancellationRequested)
+        {
+            return null;
         }
         catch (OperationCanceledException)
         {
@@ -421,6 +466,32 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
         {
             chrome.Kill(entireProcessTree: true);
             await chrome.WaitForExitAsync();
+            await DeleteProfile(profile);
+        }
+    }
+
+    // Chrome's other processes end a moment after the one that was waited for, and until then Windows refuses to delete
+    // the files they hold. The next test starts by deleting the folder the profile is in.
+    private async Task DeleteProfile(string profile)
+    {
+        var waited = Stopwatch.StartNew();
+        while (Directory.Exists(profile))
+        {
+            try
+            {
+                Directory.Delete(profile, recursive: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (waited.Elapsed > ProfileTimeout)
+                {
+                    // Not thrown, which would hide why the test itself failed.
+                    output.WriteLine($"Chrome's profile is still in use after {ProfileTimeout.TotalSeconds} seconds: {error.Message}");
+                    return;
+                }
+
+                await Task.Delay(50);
+            }
         }
     }
 
