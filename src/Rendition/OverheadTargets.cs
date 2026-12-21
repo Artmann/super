@@ -21,6 +21,7 @@ internal sealed class OverheadTargets : IDisposable
     private RenderTarget[] _colors = [];
     private RenderTarget? _depth;
     private RenderTarget? _picture;
+    private RenderTarget? _outgrown;
     private GpuExtent _extent;
 
     public OverheadTargets(GpuDevice gpu)
@@ -29,8 +30,25 @@ internal sealed class OverheadTargets : IDisposable
         Make(new GpuExtent(1, 1));
     }
 
-    /// <summary>The picture, as the game's compute shaders read it. Made again when a larger one is asked for.</summary>
-    public ViewId Picture => _picture!.Id;
+    /// <summary>
+    /// The picture, as the game's compute shaders read it: the one the last capture was drawn into. In the frame the
+    /// targets grow that is still the smaller one, which holds the capture that frame's shaders read.
+    /// </summary>
+    public ViewId Picture => (_outgrown ?? _picture)!.Id;
+
+    /// <summary>Lets go of the picture the targets outgrew last frame, which waits for the GPU. Call it once a frame, before <see cref="Grow"/>.</summary>
+    public void DropOutgrown()
+    {
+        if (_outgrown is null)
+        {
+            return;
+        }
+
+        // The frame in flight read it.
+        _gpu.Queue.WaitIdle();
+        _outgrown.Dispose();
+        _outgrown = null;
+    }
 
     /// <summary>
     /// Makes the targets again where they are too small for a picture this size, which waits for the GPU, and returns
@@ -43,9 +61,13 @@ internal sealed class OverheadTargets : IDisposable
             return false;
         }
 
-        // Frames in flight still read the old targets.
+        // Frames in flight still read the old targets. The picture is kept for this frame: it holds the last capture,
+        // which this frame's compute shaders read before the new one is drawn.
         _gpu.Queue.WaitIdle();
-        Dispose();
+        _outgrown?.Dispose();
+        _outgrown = _picture;
+        _picture = null;
+        Release();
         Make(new GpuExtent(Math.Max((uint)width, _extent.Width), Math.Max((uint)height, _extent.Height)));
         return true;
     }
@@ -83,6 +105,13 @@ internal sealed class OverheadTargets : IDisposable
     }
 
     public void Dispose()
+    {
+        Release();
+        _outgrown?.Dispose();
+        _outgrown = null;
+    }
+
+    private void Release()
     {
         foreach (var color in _colors)
         {

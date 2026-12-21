@@ -3681,6 +3681,7 @@ layout(set = 0, binding = 1) uniform sampler2D overheadCapture;
 Each pixel's colour is the light its surface sends up, and its alpha how high the surface stands over `bottom`, in metres, 0 where nothing was drawn.
 x runs along the picture's width and z down its height, from `min` at the first pixel.
 Only the first `width` by `height` pixels are the picture: the texture is as large as the largest picture asked for so far, so read it with `texelFetch`, or scale UVs by `textureSize`.
+In a frame that asks for a larger picture than any before, the shader still reads the last picture, in the texture it was drawn into.
 
 In a surface shader, `surfaceSeenFromAbove()` is true while the pixel is drawn for the picture, so it can leave out what the picture shouldn't hold.
 
