@@ -83,6 +83,7 @@ internal sealed class FrameSwitches
             {
                 Off = Off.HasFlag(RenderEffects.VisibilityRanges),
                 MergedOff = Off.HasFlag(RenderEffects.MergedModels),
+                LevelsOff = Off.HasFlag(RenderEffects.SimplerModels),
             },
         };
     }

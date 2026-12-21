@@ -232,6 +232,7 @@ internal static class WorldFrame
                 Fade = model.Fade,
                 Opacity = model.Opacity,
                 Range = model.Range,
+                Levels = model.Levels,
                 Grass = Grasses?[i],
                 Layers = Layers?[i] ?? default,
                 AlwaysDrawn = (Marks & DrawMarks.AlwaysDrawn) != 0,

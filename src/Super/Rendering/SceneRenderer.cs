@@ -104,14 +104,22 @@ internal sealed class SceneRenderer : IDisposable
 
     /// <summary>
     /// Adds up what the view drew, model by model. Copies with different mesh masks are
-    /// counted apart, since each one costs only the triangles it shows.
+    /// counted apart, since each one costs only the triangles it shows. A model with levels of its own counts as the
+    /// level that holds most of it at its distance from the camera.
     /// </summary>
     internal List<ModelCost> CountModels(View view, Content content)
     {
         var copies = new Dictionary<(int Model, MeshMask? Meshes), int>();
+        bool levelsOff = Off.HasFlag(RenderEffects.SimplerModels);
         foreach (ref readonly var draw in view.Drawn)
         {
             var key = (draw.Model.Index, draw.Meshes);
+            if (draw.Levels is { } levels && !levelsOff
+                && ModelLevels.Nearest(levels, Vector3.Distance(view.Shot.Eye, ModelLevels.SwapFrom(draw))) is > 0 and var level)
+            {
+                key = (levels[level - 1].Model.Index, null);
+            }
+
             copies[key] = copies.GetValueOrDefault(key) + 1;
         }
 
@@ -154,7 +162,7 @@ internal sealed class SceneRenderer : IDisposable
         _uploads.Inner.Draw(content, _items, request.Time);
         _frames.KeepEnvironment(view, Off);
         _overlay.Update(view, content);
-        _draws.Fill(view, content);
+        _draws.Fill(view, content, Off);
         _decals.Fill(view, content, Off);
         return _frames.Create(view, content, request, Off, (DebugView, PictureCameras));
     }

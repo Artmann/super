@@ -135,15 +135,13 @@ public sealed class View
     public void Model(int key, ModelRef model, Matrix4x4 transform, AnimationPose? pose, in ModelOptions options = default)
     {
         options.Check(key, pose is not null, nameof(options));
-
-        if (model.Index < -Shapes.BuiltInNames.Length)
+        CheckDrawable(model, nameof(model));
+        if (options.Levels is { } levels)
         {
-            throw new ArgumentException($"Model {model.Index} is not a built-in shape. Use ModelRef.Sphere and the others, or a model from Content.", nameof(model));
-        }
-
-        if (Sources.Content is { } content && content.Store.Slots.IsGone(model.Index, model.Generation))
-        {
-            throw new InvalidOperationException($"Model {model.Index} was unloaded, so it can't be drawn.");
+            for (int i = 0; i < levels.Count; i++)
+            {
+                CheckDrawable(levels[i].Model, nameof(options));
+            }
         }
 
         ModelOptions.CheckMeshes(options.Meshes, model, nameof(options));
@@ -152,7 +150,21 @@ public sealed class View
         pose?.Drawn = transform;
         _models.Add(new ModelDraw(
             key, model, transform, options.Color, options.Swim, pose, pose is null ? 0f : Clock.PoseAhead, null, options.Meshes, options.Static, options.Fade, options.Grass, options.Opacity,
-            options.Layers, options.Marks, options.Texture, options.Range));
+            options.Layers, options.Marks, options.Texture, options.Range, options.Levels is { Count: > 0 } ? options.Levels : null));
+    }
+
+    /// <summary>Throws for a model that is neither a built-in shape nor one from the content, or one that was unloaded.</summary>
+    private void CheckDrawable(ModelRef model, string name)
+    {
+        if (model.Index < -Shapes.BuiltInNames.Length)
+        {
+            throw new ArgumentException($"Model {model.Index} is not a built-in shape. Use ModelRef.Sphere and the others, or a model from Content.", name);
+        }
+
+        if (Sources.Content is { } content && content.Store.Slots.IsGone(model.Index, model.Generation))
+        {
+            throw new InvalidOperationException($"Model {model.Index} was unloaded, so it can't be drawn.");
+        }
     }
 
     /// <summary>

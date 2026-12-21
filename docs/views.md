@@ -65,7 +65,7 @@ See [Audio](audio.md).
 | `view.Model(key, model, transform, new Ghost(color, opacity))` | A model in one colour that glows a little, as a [preview of where something will go](rendering.md#ghosts) |
 | `view.TransformOf(entity)` | Where an entity is drawn this frame, so something drawn by hand can sit on it |
 
-`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Texture`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, `Opacity`, `Range`, `Layers`, `AlwaysDrawn`, `StudioSubject`, and `Grass`, which grows [grass](rendering.md#grass) over it.
+`ModelOptions` holds everything a model draw can take beyond a colour: `Color`, `Texture`, `Swim` for a `SwimMotion` that bends a fish as it swims, `Meshes`, `Static`, `Fade`, `Opacity`, `Range`, `Levels` for a model's [own simpler models](rendering.md#your-own-simpler-models), `Layers`, `AlwaysDrawn`, `StudioSubject`, and `Grass`, which grows [grass](rendering.md#grass) over it.
 Leave out what you don't need.
 
 Lights, the sky, water, wind, fog volumes, decals and the rest of the scene are usually components in the [world](ecs.md#drawing-entities), such as `world.Spawn(new Wind(direction, 0.35f))`.

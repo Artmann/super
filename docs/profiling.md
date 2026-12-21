@@ -77,6 +77,7 @@ Left out: 3,920 too far away, 46,210 too small, 212 hidden behind other things, 
 ```
 
 Too far away is past a fade's end or on the hidden side of a swap with a merged model.
+A model with [its own simpler levels](rendering.md#your-own-simpler-models) counts once, as the level it is nearest to, and in the model list each level is its own line, so you see how many copies each level drew.
 Too small is under the model's own smallest size or the frame's.
 Hidden behind other things is what [occlusion culling](rendering.md#occlusion-culling) left out of the camera's view in the last frame.
 The last number is models still drawn whose shadow is past their shadow range.

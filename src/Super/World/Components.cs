@@ -12,10 +12,11 @@ namespace Super;
 /// from 0 to 1, such as for something fading out as it goes. A texture takes the place of the model's textured
 /// materials' colour textures, as <see cref="ModelOptions.Texture"/> does. A range says how small it may get on screen,
 /// how far it casts a shadow, and how it swaps with a merged stand-in, as <see cref="ModelOptions.Range"/> does.
+/// Levels are simpler versions drawn in its place further away, as <see cref="ModelOptions.Levels"/> are.
 /// </summary>
 public record struct Model(
     ModelRef Value, Vector3? Color = null, MeshMask? Meshes = null, DistanceFade? Fade = null, float? Opacity = null, TextureRef? Texture = null,
-    VisibilityRange? Range = null);
+    VisibilityRange? Range = null, IReadOnlyList<ModelLevel>? Levels = null);
 
 /// <summary>
 /// Where an entity was at the last tick, which drawing blends from so it moves smoothly. Every entity with a

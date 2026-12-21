@@ -61,6 +61,14 @@ public readonly record struct ModelOptions
     public VisibilityRange? Range { get; init; }
 
     /// <summary>
+    /// Simpler versions of the model the game made itself, from nearest to furthest, each drawn in the one before's
+    /// place beyond its swap, which cross-fades the two. See "Your own simpler models" in docs/rendering.md. The
+    /// simpler ones are drawn whole, whatever <see cref="Meshes"/> shows of the model. Null, or none, draws the model at
+    /// any distance.
+    /// </summary>
+    public IReadOnlyList<ModelLevel>? Levels { get; init; }
+
+    /// <summary>
     /// Grows grass over the model's top surface, as the <see cref="Super.Grass"/> component does. Null grows none.
     /// </summary>
     public Grass? Grass { get; init; }
@@ -104,11 +112,40 @@ public readonly record struct ModelOptions
 
         Grass?.Check(key, name);
 
+        if (Levels is { Count: > 0 } levels)
+        {
+            CheckLevels(key, levels, posed, name);
+        }
+
         if (Static)
         {
             CheckStatic(key, posed, name);
         }
     }
+
+    // A model's own levels swap by their range, so it can't also swap with a merged stand-in, and they aren't yet made
+    // to pose, bake or grow grass.
+    private void CheckLevels(int key, IReadOnlyList<ModelLevel> levels, bool posed, string name)
+    {
+        if (ModelLevels.Problem(levels) is { } problem)
+        {
+            throw new ArgumentException($"Model {key}'s {problem}", name);
+        }
+
+        if (LevelClash(posed) is { } clash)
+        {
+            throw new ArgumentException($"Model {key} has levels, so it can't also have {clash}. Draw it without one of them.", name);
+        }
+    }
+
+    // What else the draw has that its levels can't go with, or null.
+    private string? LevelClash(bool posed) =>
+        Range is { GivesWay: not null } or { StandsIn: not null } ? "a swap with a merged stand-in"
+        : Range is { LevelIn: not null } or { LevelOut: not null } ? "level swaps in its range"
+        : posed ? "a pose"
+        : Static ? "Static"
+        : Grass is not null ? "grass"
+        : null;
 
     // A static model is baked where it stands, so it can't swim or move in a pose.
     private void CheckStatic(int key, bool posed, string name)

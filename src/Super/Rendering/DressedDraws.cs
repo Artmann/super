@@ -33,39 +33,65 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
     /// <summary>The grass <see cref="Fill"/> grew, one field over each shown part of a model drawn with grass.</summary>
     public ReadOnlySpan<GrassDraw> Grass => _grass.AsSpan(0, _grassCount);
 
-    /// <summary>Makes the frame's draws from the view's, skinning each posed draw once however many of its parts are shown.</summary>
-    public void Fill(View view, Content content)
+    /// <summary>
+    /// Makes the frame's draws from the view's, skinning each posed draw once however many of its parts are shown. A
+    /// model with levels of its own adds only the one or two levels that show at its distance from the camera, unless
+    /// <paramref name="off"/> has <see cref="RenderEffects.SimplerModels"/>, which keeps the model itself at any distance.
+    /// </summary>
+    public void Fill(View view, Content content, RenderEffects off)
     {
         _count = 0;
         _grassCount = 0;
         _skinning.Clear();
         Retextured.BeginFrame();
         var context = new DressContext(content, new BakeIdAreas(view.Indirect.BakedSpace, view.Indirect.PlacedBakedChunks, _scratch));
+        bool levelsOff = off.HasFlag(RenderEffects.SimplerModels);
+        var eye = view.Shot.Eye;
         foreach (ref readonly var draw in view.Drawn)
         {
-            var model = items.ModelFor(draw.Model.Index, content);
-            int first = _count;
-            _count = MeshMaskParts.AddShown(model.Parts, draw.Meshes, ref _draws, _count);
-            if (_count == first)
+            if (draw.Levels is not { } levels || levelsOff)
             {
+                Add(in draw, content, in context);
                 continue;
             }
 
-            var bones = draw.Pose is { } pose ? _skinning.Skin(pose, draw.PoseAhead, model, draw.Model.Index, content) : default;
-            var partBounds = draw.Static ? BoundsOf(model.Parts) : default;
-            Dress(_draws.AsSpan(first, _count - first), in draw, bones, partBounds, in context);
-            if (items.TextureFor(draw.Texture, content) is { } texture)
+            float distance = Vector3.Distance(eye, ModelLevels.SwapFrom(draw));
+            for (int level = 0; level <= levels.Count; level++)
             {
-                Retextured.Swap(_draws.AsSpan(first, _count - first), texture);
-            }
-
-            if (draw.Grass is { } grass)
-            {
-                GrowOver(_draws.AsSpan(first, _count - first), grass, content);
+                if (ModelLevels.Shows(levels, level, distance))
+                {
+                    var leveled = ModelLevels.Level(in draw, levels, level);
+                    Add(in leveled, content, in context);
+                }
             }
         }
 
         Retextured.ForgetUnused();
+    }
+
+    /// <summary>Adds the parts one draw shows, dressed in what it says about them.</summary>
+    private void Add(in ModelDraw draw, Content content, in DressContext context)
+    {
+        var model = items.ModelFor(draw.Model.Index, content);
+        int first = _count;
+        _count = MeshMaskParts.AddShown(model.Parts, draw.Meshes, ref _draws, _count);
+        if (_count == first)
+        {
+            return;
+        }
+
+        var bones = draw.Pose is { } pose ? _skinning.Skin(pose, draw.PoseAhead, model, draw.Model.Index, content) : default;
+        var partBounds = draw.Static ? BoundsOf(model.Parts) : default;
+        Dress(_draws.AsSpan(first, _count - first), in draw, bones, partBounds, in context);
+        if (items.TextureFor(draw.Texture, content) is { } texture)
+        {
+            Retextured.Swap(_draws.AsSpan(first, _count - first), texture);
+        }
+
+        if (draw.Grass is { } grass)
+        {
+            GrowOver(_draws.AsSpan(first, _count - first), grass, content);
+        }
     }
 
     /// <summary>Grows <paramref name="grass"/> over each of a draw's shown parts, with its density map on the GPU.</summary>
