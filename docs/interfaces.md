@@ -399,6 +399,10 @@ var theme = Theme.Dark with
 The content gives up `Thickness` for the bar, and the bar takes presses across all of it.
 The bar takes at most half the view's width, so the content can still be reached.
 A part without a picture is a box with round ends in `Track`, `Thumb` or `ThumbHover`.
+The default is slim and see-through, like the bars on a Mac: a pale thumb with no track, which lets the panel behind it show.
+`ThemeScrollbar.Light` is the same with a dark thumb, and `Theme.Light` uses it.
+A thumb without a picture keeps `ThumbInset` in from each side of the bar, so it's thinner than the lane it sits in, and `ThumbHoverInset` while the pointer is over the bar, so it widens there.
+A clear `Track` isn't drawn; give it a colour to show the lane.
 A `Tinted` picture takes those colours, so its thumb lights under the pointer.
 `ThumbHoverArt` is the thumb's picture while the pointer is over the bar; without it, an untinted thumb doesn't change.
 
