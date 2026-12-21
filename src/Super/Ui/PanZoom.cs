@@ -48,19 +48,29 @@ public sealed class PanZoomState
     /// </summary>
     public void LimitPan(Vector2 minimum, Vector2 maximum)
     {
-        if (float.IsNaN(minimum.X) || float.IsNaN(minimum.Y) || float.IsNaN(maximum.X) || float.IsNaN(maximum.Y))
+        CheckLimits(minimum.X, maximum.X);
+        CheckLimits(minimum.Y, maximum.Y);
+        _minimumPan = minimum;
+        _maximumPan = maximum;
+        Move(Pan, Zoom);
+    }
+
+    private static void CheckLimits(float minimum, float maximum)
+    {
+        if (float.IsNaN(minimum) || float.IsNaN(maximum))
         {
             throw new ArgumentException("The pan limits can't be NaN.");
         }
 
-        if (minimum.X > maximum.X || minimum.Y > maximum.Y)
+        if (minimum > maximum)
         {
             throw new ArgumentException("A minimum pan can't exceed its maximum.");
         }
 
-        _minimumPan = minimum;
-        _maximumPan = maximum;
-        Move(Pan, Zoom);
+        if (float.IsPositiveInfinity(minimum) || float.IsNegativeInfinity(maximum))
+        {
+            throw new ArgumentException("The pan limits must leave a finite pan between them.");
+        }
     }
 
     /// <summary>Sets pan and zoom together. Zoom stays within the configured bounds, and the pan within its limits.</summary>

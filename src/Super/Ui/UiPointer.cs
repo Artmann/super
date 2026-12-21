@@ -16,7 +16,6 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
     private readonly UiHover _hover = new(tree, ticksPerSecond);
     private readonly UiGestures _gestures = new(tree, input);
     private readonly UiTouch _touch = new(tree, ticksPerSecond);
-    private UiFocus? _focus;
 
     private Vector2 _position;
     private bool _inWindow;
@@ -24,7 +23,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
     private int _gameHeld;
 
     /// <summary>The keyboard and the gamepad, which share the callbacks so everything lands in the order it happened.</summary>
-    private UiFocus Focus => _focus ??= new UiFocus(tree, input, _callbacks, ticksPerSecond);
+    private UiFocus Focus => field ??= new UiFocus(tree, input, _callbacks, ticksPerSecond);
 
     /// <summary>Runs before the tick rolls, so the tick sees everything up to now.</summary>
     public void BeforeRoll()
@@ -42,44 +41,57 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         input.Mouse.Feed.PendingMouseOverUi = _uiHeld != 0 || (_gameHeld == 0 && !input.Mouse.Locked && Hit() is not null);
     }
 
-    /// <summary>Handles what the mouse did since the last time this ran.</summary>
+    /// <summary>Handles what the keyboard and the mouse did since the last time this ran, in the order it happened.</summary>
     public void Pump()
     {
-        _gestures.CancelDragOnKeys();
-        Focus.PumpKeys();
         // Read before the tick rolls, so prompts switch in the frame the player does. The environment compares by
         // value, so setting the same device again redraws nothing.
         tree.Layers.Root = UiEnvironment.Default with { Device = input.PendingDevice, Gamepad = input.Gamepad.PendingFamily };
-        foreach (var mouse in input.Mouse.Feed.MouseEvents)
+        var events = new InputEventReader(input.Keys.Events, input.Mouse.Feed.MouseEvents);
+        while (events.Next(out var key, out var mouse))
         {
-            switch (mouse.Kind)
+            if (key is { } typed)
             {
-                case MouseEventKind.Moved:
-                    // The mouse is in pixels and the interface in its own units.
-                    Moved(mouse.Position / tree.Scale);
-                    break;
-                case MouseEventKind.Down:
-                    Down(mouse.Button);
-                    break;
-                case MouseEventKind.Up:
-                    Up(mouse.Button);
-                    break;
-                case MouseEventKind.Left:
-                    _inWindow = false;
-                    break;
-                default:
-                    Wheel(mouse.Notches);
-                    break;
+                if (!_gestures.CancelDrag(typed))
+                {
+                    Focus.Pump(typed);
+                }
+
+                continue;
             }
+
+            Handle(mouse);
         }
 
-        input.Mouse.Feed.MouseEvents.Clear();
         foreach (var touch in input.Touches.Feed.Events)
         {
             _touch.Route(touch, input.Touches.Feed, Focus, _hover, _callbacks);
         }
 
         input.Touches.Feed.Events.Clear();
+    }
+
+    private void Handle(in MouseEvent mouse)
+    {
+        switch (mouse.Kind)
+        {
+            case MouseEventKind.Moved:
+                // The mouse is in pixels and the interface in its own units.
+                Moved(mouse.Position / tree.Scale);
+                break;
+            case MouseEventKind.Down:
+                Down(mouse.Button);
+                break;
+            case MouseEventKind.Up:
+                Up(mouse.Button);
+                break;
+            case MouseEventKind.Left:
+                _inWindow = false;
+                break;
+            default:
+                Wheel(mouse.Notches);
+                break;
+        }
     }
 
     /// <summary>Runs the callbacks owed, in the order they happened. Update comes right after.</summary>
@@ -195,6 +207,12 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
 
     private void Wheel(float notches)
     {
+        // A sideways scroll arrives as no turn at all.
+        if (notches == 0f)
+        {
+            return;
+        }
+
         _gestures.CancelDrag();
         var hit = input.Mouse.Locked ? null : Hit();
         if (hit is null)

@@ -100,7 +100,7 @@ internal sealed class MouseFeed(InputTick tick)
         tick.PendingDevice = InputDevice.KeyboardAndMouse;
         if (RoutesMouse)
         {
-            MouseEvents.Add(new MouseEvent(MouseEventKind.Down, button, default, 0f));
+            MouseEvents.Add(new MouseEvent(MouseEventKind.Down, button, default, 0f, tick.NextOrder()));
         }
         else
         {
@@ -112,7 +112,7 @@ internal sealed class MouseFeed(InputTick tick)
     {
         if (RoutesMouse)
         {
-            MouseEvents.Add(new MouseEvent(MouseEventKind.Up, button, default, 0f));
+            MouseEvents.Add(new MouseEvent(MouseEventKind.Up, button, default, 0f, tick.NextOrder()));
         }
         else
         {
@@ -155,7 +155,7 @@ internal sealed class MouseFeed(InputTick tick)
         _hasPosition = true;
         if (RoutesMouse)
         {
-            MouseEvents.Add(new MouseEvent(MouseEventKind.Moved, default, position, 0f));
+            MouseEvents.Add(new MouseEvent(MouseEventKind.Moved, default, position, 0f, tick.NextOrder()));
         }
     }
 
@@ -164,7 +164,7 @@ internal sealed class MouseFeed(InputTick tick)
     {
         if (RoutesMouse)
         {
-            MouseEvents.Add(new MouseEvent(MouseEventKind.Left, default, default, 0f));
+            MouseEvents.Add(new MouseEvent(MouseEventKind.Left, default, default, 0f, tick.NextOrder()));
         }
     }
 
@@ -173,7 +173,7 @@ internal sealed class MouseFeed(InputTick tick)
         tick.PendingDevice = InputDevice.KeyboardAndMouse;
         if (RoutesMouse)
         {
-            MouseEvents.Add(new MouseEvent(MouseEventKind.Wheel, default, default, notches));
+            MouseEvents.Add(new MouseEvent(MouseEventKind.Wheel, default, default, notches, tick.NextOrder()));
         }
         else
         {
@@ -200,5 +200,5 @@ internal enum MouseEventKind
     Left,
 }
 
-/// <summary>One thing the mouse did, kept in order for the interface to look at first.</summary>
-internal readonly record struct MouseEvent(MouseEventKind Kind, MouseButton Button, Vector2 Position, float Notches);
+/// <summary>One thing the mouse did, kept in order for the interface to look at first, and its place among the keyboard's events.</summary>
+internal readonly record struct MouseEvent(MouseEventKind Kind, MouseButton Button, Vector2 Position, float Notches, long Order);

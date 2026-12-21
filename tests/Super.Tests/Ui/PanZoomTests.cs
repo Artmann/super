@@ -101,13 +101,16 @@ public sealed class PanZoomTests
         Assert.Throws<ArgumentException>(() => state.LimitPan(Vector2.Zero, new Vector2(0f, float.NaN)));
         Assert.Throws<ArgumentException>(() => state.LimitPan(new Vector2(1f, 0f), new Vector2(0f, 0f)));
         Assert.Throws<ArgumentException>(() => state.LimitPan(new Vector2(0f, 1f), new Vector2(0f, 0f)));
+        Assert.Throws<ArgumentException>(() => state.LimitPan(new Vector2(float.PositiveInfinity, 0f), new Vector2(float.PositiveInfinity, 0f)));
+        Assert.Throws<ArgumentException>(() => state.LimitPan(new Vector2(0f, float.NegativeInfinity), new Vector2(0f, float.NegativeInfinity)));
     }
 
     [Fact]
-    public void A_middle_click_calls_back_once()
+    public void A_middle_click_calls_back_once_and_moves_nothing()
     {
         var clicks = new List<string>();
-        using var run = ShowLimited(new PanZoomState(), clicks);
+        var state = new PanZoomState();
+        using var run = ShowLimited(state, clicks);
 
         run.Input.MoveMouse(new Vector2(200f, 160f));
         run.Input.Hold(MouseButton.Middle);
@@ -116,6 +119,7 @@ public sealed class PanZoomTests
         run.Ticks(3);
 
         Assert.Equal(["middle"], clicks);
+        Assert.Equal(Vector2.Zero, state.Pan);
     }
 
     [Fact]
@@ -132,6 +136,46 @@ public sealed class PanZoomTests
         run.Ticks(3);
 
         Assert.Empty(clicks);
+    }
+
+    [Fact]
+    public void A_middle_drag_catches_up_with_the_cursor_once_it_pans()
+    {
+        var state = new PanZoomState();
+        using var run = ShowLimited(state, []);
+
+        run.Input.MoveMouse(new Vector2(200f, 160f));
+        run.Input.Hold(MouseButton.Middle);
+        run.Input.MoveMouse(new Vector2(202f, 160f));
+        run.Input.MoveMouse(new Vector2(210f, 160f));
+        run.Ticks(1);
+
+        Assert.Equal(new Vector2(10f, 0f), state.Pan);
+    }
+
+    [Theory]
+    [InlineData(false, 1f, new[] { "middle", "wheel" })]
+    [InlineData(true, 1f, new string[0])]
+    [InlineData(false, 0f, new[] { "middle" })]
+    public void The_callbacks_stay_quiet_when_disabled_and_for_a_sideways_scroll(bool disabled, float notches, string[] expected)
+    {
+        var log = new List<string>();
+        using var run = PointerGame.Show(game => new PanZoom(new Text("node").Frame(80f, 40f), new PanZoomState())
+        {
+            OnMiddleClick = () => log.Add("middle"),
+            OnWheel = _ => log.Add("wheel"),
+        }
+            .Frame(400f, 300f)
+            .Disabled(disabled)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading));
+
+        run.Input.MoveMouse(new Vector2(120f, 70f));
+        run.Input.Hold(MouseButton.Middle);
+        run.Input.Release(MouseButton.Middle);
+        run.Input.Scroll(notches);
+        run.Ticks(2);
+
+        Assert.Equal(expected, log);
     }
 
     [Fact]

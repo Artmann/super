@@ -690,6 +690,66 @@ public sealed class ScrollAndDragTests
     }
 
     [Fact]
+    public void A_key_pressed_after_the_drop_in_the_same_tick_does_not_undo_it()
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        run.Input.Release(MouseButton.Left);
+        run.Input.Press(Key.A);
+        run.Ticks(2);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
+    [Fact]
+    public void Escape_in_the_tick_a_drag_starts_moving_cancels_it()
+    {
+        using var run = Run(Cancelling);
+        run.Game.Watch = input => input.Pressed(Key.Escape);
+        MoveTo(run, new Vector2(50f, 50f));
+
+        run.Input.Hold(MouseButton.Left);
+        run.Input.MoveMouse(new Vector2(150f, 50f));
+        run.Input.Press(Key.Escape);
+        run.Ticks(2);
+        Release(run);
+
+        Assert.Empty(run.Game.Log);
+        Assert.Equal(0, run.Game.Reads);
+    }
+
+    [Fact]
+    public void A_sideways_scroll_does_not_cancel_a_drag()
+    {
+        using var run = Run(Cancelling);
+        DragTo(run, new Vector2(50f, 50f), new Vector2(150f, 50f));
+
+        run.Input.Scroll(0f);
+        run.Ticks(1);
+        Release(run);
+
+        Assert.Equal(["gem"], run.Game.Log);
+    }
+
+    [Theory]
+    [InlineData(Interruption.RightButton)]
+    [InlineData(Interruption.Key)]
+    [InlineData(Interruption.Wheel)]
+    public void Another_input_before_the_drag_moves_leaves_the_click(Interruption interruption)
+    {
+        using var run = Run(game => Corner(new Pressable(_ => new Text("source").Frame(100f, 100f).Background(Solid), () => game.Log.Add("clicked"))
+            .Draggable(start => start.Button == MouseButton.Left ? new Item("gem") : null, item => new Text("preview"), cancelOnInput: true)));
+        MoveTo(run, new Vector2(50f, 50f));
+        Hold(run);
+
+        Interrupt(run, interruption);
+        Release(run);
+
+        Assert.Equal(["clicked"], run.Game.Log);
+    }
+
+    [Fact]
     public void Without_cancel_on_input_a_key_press_during_a_drag_still_drops()
     {
         using var run = Run(game => Slots(game));

@@ -33,6 +33,12 @@ internal sealed class UiPanZoom
         }
 
         _moved |= Vector2.Distance(position, _down) >= UiGestures.DragThreshold;
+        // A press that may still be a click moves nothing. Once it's a pan, it catches up with the cursor.
+        if (!_moved && viewport.OnMiddleClick is not null)
+        {
+            return true;
+        }
+
         viewport.State.Pan += node.ToLayout(position) - node.ToLayout(_last);
         _last = position;
         return true;
@@ -47,7 +53,7 @@ internal sealed class UiPanZoom
             return false;
         }
 
-        click = _held is { Mounted: true, View: PanZoomViewport { OnMiddleClick: { } onClick } } && !_moved ? onClick : null;
+        click = _held is { Mounted: true, Environment.Disabled: false, View: PanZoomViewport { OnMiddleClick: { } onClick } } && !_moved ? onClick : null;
         bool held = _held is not null;
         _held = null;
         return held;
@@ -64,7 +70,7 @@ internal sealed class UiPanZoom
 
         if (viewport.OnWheel is { } onWheel)
         {
-            callback = () => onWheel(notches);
+            callback = node.Environment.Disabled ? null : () => onWheel(notches);
             return true;
         }
 

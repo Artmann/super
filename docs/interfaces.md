@@ -1258,7 +1258,7 @@ new Pressable(look => Cell(stack))
     .DropTarget<Carry>(carry => bag.Move(carry, cell));
 ```
 
-With `cancelOnInput: true`, another mouse button pressed, a key pressed or the wheel turned during the drag cancels it, so releasing the button later drops nothing. Escape cancels it too, and the game doesn't see that press.
+With `cancelOnInput: true`, another mouse button, a key or the wheel cancels the drag once it's moving, so releasing the button later drops nothing. Escape cancels it too, and the game doesn't see that press.
 
 In a tick, the order is: clicks, then `Update`, then the next `Draw`.
 So `Update` already sees what a click changed, and the press the button took never reaches `Input`, so `Pressed(MouseButton.Left)` stays false.

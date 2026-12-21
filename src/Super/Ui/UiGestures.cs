@@ -133,37 +133,22 @@ internal sealed class UiGestures(UiTree tree, Input input)
     }
 
     /// <summary>
-    /// Lets go of a drag whose source takes cancelling by another input, without dropping it. A left drag
-    /// also lets go of its hold, so its release clicks nothing. Returns whether a drag was cancelled.
+    /// Lets go of a moving drag whose source takes cancelling by another input, without dropping it. A press that
+    /// hasn't moved far enough to drag may still be a click, so it's left alone. Returns whether a drag was cancelled.
     /// </summary>
     public bool CancelDrag()
     {
-        if (_drag is not { Source.View: DragModifier { CancelOnInput: true } } drag)
+        if (_drag is not MovingDrag { Source.View: DragModifier { CancelOnInput: true } })
         {
             return false;
         }
 
         _drag = null;
-        if (drag.DraggedWith == MouseButton.Left)
-        {
-            _hold = null;
-        }
-
         return true;
     }
 
-    /// <summary>A fresh key press cancels a drag that takes cancelling. Its Escape is taken here, so it closes nothing else.</summary>
-    public void CancelDragOnKeys()
-    {
-        var keys = input.Keys.Events;
-        for (int i = 0; i < keys.Count; i++)
-        {
-            if (keys[i].Kind == KeyEventKind.Down && CancelDrag() && keys[i].Key == Key.Escape)
-            {
-                keys.RemoveAt(i--);
-            }
-        }
-    }
+    /// <summary>A fresh key press cancels a drag too. Returns whether that used the key up: an Escape that cancels closes nothing else.</summary>
+    public bool CancelDrag(in KeyEvent key) => key.Kind == KeyEventKind.Down && CancelDrag() && key.Key == Key.Escape;
 
     /// <summary>Lets go of what left the tree. What a drag carried may be gone too, so a drag doesn't outlive where it came from.</summary>
     public void ForgetUnmounted()
