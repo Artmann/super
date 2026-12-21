@@ -61,7 +61,7 @@ internal sealed class UiGestures(UiTree tree, Input input)
         // What's under the cursor now is what counts, whatever the tree turns into while it's held.
         if (button == MouseButton.Left)
         {
-            _hold = UiPointerSearch.Find<ClickModifier>(hit) is { View: ClickModifier clickable } node ? new ClickHold(node, clickable.Click) : null;
+            _hold = UiPointerSearch.Find<ClickModifier>(hit) is { View: ClickModifier clickable } node ? new ClickHold(node, clickable.With(ClickKeys.Of(input.Keys))) : null;
         }
 
         ArmDrag(hit, button, position);

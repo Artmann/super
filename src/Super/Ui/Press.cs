@@ -16,6 +16,9 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
     /// </summary>
     public bool Focusable { get; init; } = true;
 
+    /// <summary>The click instead of <see cref="OnClick"/>, told which modifier keys were held, for a list that picks a range on Shift.</summary>
+    internal Action<ClickKeys>? Keyed { get; init; }
+
     // The only two a press makes, kept so a run of Body doesn't make one.
     private static readonly FocusKeys KeysOn = new();
     private static readonly FocusKeys KeysOff = new() { Disabled = true };
@@ -29,7 +32,7 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
             bool down = look.Value.Pressed && !off;
             // Squashes quickly while it's held and springs back when it's let go.
             float squash = UseAnimation(down ? Environment.Theme.Motion.PressScale : 1f, down ? 0.06f : 0.3f, down ? Easing.Out : Easing.Spring);
-            var click = new ClickModifier(new ScaleModifier(Content(off ? default : look.Value), squash), OnClick, look, off);
+            var click = new ClickModifier(new ScaleModifier(Content(off ? default : look.Value), squash), OnClick, look, off) { Keyed = Keyed };
             return Focusable ? new FocusModifier(click, off ? KeysOff : KeysOn) : click;
         }
     }
@@ -173,8 +176,23 @@ internal abstract record PointerModifier(UiView Child) : Modifier(Child)
     internal override UiRect HitArea(UiNode node) => ShownArea(Inner(node));
 }
 
-/// <summary>A view that can be clicked, and the sound a click makes.</summary>
-internal sealed record ClickModifier(UiView Child, Action? Click, State<PressState>? Look = null, bool Disabled = false, UiCue Cue = UiCue.Press) : PointerModifier(Child);
+/// <summary>
+/// A view that can be clicked, and the sound a click makes. <see cref="Keyed"/>, when there is one, is the click instead,
+/// told which modifier keys were held.
+/// </summary>
+internal sealed record ClickModifier(UiView Child, Action? Click, State<PressState>? Look = null, bool Disabled = false, UiCue Cue = UiCue.Press) : PointerModifier(Child)
+{
+    public Action<ClickKeys>? Keyed { get; init; }
+
+    /// <summary>What a click with these keys held does.</summary>
+    public Action? With(ClickKeys keys) => Keyed is { } keyed ? () => keyed(keys) : Click;
+}
+
+/// <summary>Which modifier keys were held when a click went down, or when Enter or the gamepad pressed it. A finger holds none.</summary>
+internal readonly record struct ClickKeys(bool Shift = false)
+{
+    public static ClickKeys Of(KeyFeed keys) => new(keys.Shift);
+}
 
 /// <summary>Lets the mouse through this view and everything inside it.</summary>
 internal sealed record IgnoresPointerModifier(UiView Child) : Modifier(Child)

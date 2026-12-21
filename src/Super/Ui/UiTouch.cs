@@ -144,7 +144,7 @@ internal sealed class UiTouch(UiTree tree, int ticksPerSecond)
             case Press press when press.Id == id && !cancelled:
                 var hit = Hit(press.At);
                 // Like a mouse click, it only counts if the finger lifts on what it pressed, and that is still on.
-                var click = press.Click is { } node && UiPointerSearch.Inside(hit, node) ? UiPointerSearch.Clicked(node, (node.View as ClickModifier)?.Click) : null;
+                var click = press.Click is { } node && UiPointerSearch.Inside(hit, node) ? UiPointerSearch.Clicked(node, (node.View as ClickModifier)?.With(default)) : null;
                 tap = new Tap(hit, press.At, click);
                 break;
             case Panning panning when panning.Id == id && !cancelled:

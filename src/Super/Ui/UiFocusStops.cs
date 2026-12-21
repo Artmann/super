@@ -57,8 +57,8 @@ internal static class UiFocusStops
     }
 
     /// <summary>What the click inside a stop does, as Enter presses it, unless the click is off.</summary>
-    public static Action? ClickInside(UiNode node) =>
-        Below<ClickModifier>(node) is { View: ClickModifier { Disabled: false, Click: { } click }, Environment.Disabled: false } ? click : null;
+    public static Action? ClickInside(UiNode node, ClickKeys keys) =>
+        Below<ClickModifier>(node) is { View: ClickModifier { Disabled: false } clickable, Environment.Disabled: false } ? clickable.With(keys) : null;
 
     /// <summary>The first view marked to take focus by default.</summary>
     public static UiNode? DefaultMark(UiNode? root) => root is null ? null : Below<DefaultFocusModifier>(root);

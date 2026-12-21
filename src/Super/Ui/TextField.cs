@@ -26,6 +26,9 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
+    /// <summary>Whether it's a <see cref="SearchField"/>, with a magnifying glass and a button that empties it.</summary>
+    internal bool Searches { get; init; }
+
     public override UiView Body
     {
         get
@@ -42,7 +45,13 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             PrimitiveView inner = input.Multiline
                 ? new MultilineInputView(shown, Prompt, Lines, edit, active)
                 : new TextInputView(shown, Prompt, edit.Caret, edit.Anchor, active);
-            var box = inner.FontSize(metrics.FontSize)
+            UiView content = inner.FontSize(metrics.FontSize);
+            if (Searches)
+            {
+                content = SearchRow(content, edit.Text.Length > 0 && !off, theme, metrics);
+            }
+
+            var box = content
                 .Padding(MathF.Round(metrics.Padding * 0.75f), 0f)
                 .Frame(maxWidth: UiExtensions.Infinity, minHeight: metrics.Height, alignment: Alignment.Leading)
                 .Background(theme.Colors.Background)
@@ -53,6 +62,43 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             return new FocusModifier(meaning, new FocusKeys { Text = input, Focused = focused, Disabled = off });
         }
     }
+
+    /// <summary>A search field's text between a magnifying glass and, once there's text, a button that empties it.</summary>
+    private UiView SearchRow(UiView text, bool clears, Theme theme, ControlMetrics metrics)
+    {
+        var colors = theme.Colors;
+        var change = OnChange;
+        var clear = clears
+            ? new SemanticsModifier(
+                new Pressable(look => new Icon(IconName.Close).FontSize(metrics.FontSize).Foreground(look.Hovered ? colors.Foreground : colors.MutedForeground), () => change?.Invoke(""))
+                {
+                    Focusable = false,
+                },
+                new UiSemantics(UiRole.Button, "Clear"))
+            : null;
+        return new HStack(Spacing: MathF.Round(metrics.Gap * 0.75f))
+        {
+            new Icon(IconName.Search).FontSize(metrics.FontSize).Foreground(colors.MutedForeground),
+            text,
+            clear,
+        };
+    }
+}
+
+/// <summary>
+/// A <see cref="TextField"/> for searching or filtering a list: a magnifying glass before the text, and a button after it
+/// that empties it, which shows once there's text. It calls <paramref name="OnChange"/> as the text changes, and with an
+/// empty text when the button is clicked. Filter the list with the text and hand the list the result.
+/// </summary>
+public sealed record SearchField(string Text, Action<string>? OnChange = null, bool Disabled = false) : UiView
+{
+    /// <summary>What it shows while it's empty, and what tests find it by.</summary>
+    public string Prompt { get; init; } = "Search";
+
+    /// <summary>What Enter does, with the text as it is.</summary>
+    public Action<string>? OnSubmit { get; init; }
+
+    public override UiView Body => new TextField(Prompt, Text, OnChange, Disabled) { OnSubmit = OnSubmit, Searches = true };
 }
 
 /// <summary>
