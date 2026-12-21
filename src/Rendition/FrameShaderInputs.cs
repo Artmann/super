@@ -9,7 +9,7 @@ public readonly ref struct FrameShaderInputs(
     ReadOnlySpan<PlacedDraw> placed = default, ReadOnlySpan<FrameShaderImage> images = default)
 {
     public const int MaxValues = 8;
-    public const int MaxTextures = 4;
+    public const int MaxTextures = 8;
 
     /// <summary>The most bytes of <see cref="Data"/> the surface shaders can read.</summary>
     public const int MaxDataBytes = 1 << 20;
@@ -17,7 +17,7 @@ public readonly ref struct FrameShaderInputs(
     /// <summary>Up to eight values. Remaining slots read zero.</summary>
     public ReadOnlySpan<Vector4> Values { get; } = values;
 
-    /// <summary>Up to four textures. Unset slots read white.</summary>
+    /// <summary>Up to eight textures. Unset slots read white.</summary>
     public ReadOnlySpan<TextureHandle?> Textures { get; } = textures;
 
     /// <summary>Ordered game compute passes. Headless runs and browsers skip these.</summary>
