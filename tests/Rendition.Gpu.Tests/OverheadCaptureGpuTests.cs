@@ -150,6 +150,25 @@ public sealed class OverheadCaptureGpuTests : IDisposable
     }
 
     [Fact]
+    public void A_capture_is_still_read_in_the_frame_a_larger_one_is_asked_for()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var painted = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(Paint, 1f), Roughness = 0.8f, Flags = MaterialFlags.OverheadSource,
+        });
+        var draws = Scene(gpu, painted, roof: null);
+        DirectionalLight[] suns = [new DirectionalLight { Direction = Vector3.UnitY, Radiance = new Vector3(MathF.PI) }];
+
+        // The frame that reads the capture asks for one four times the size, so the targets are made again in it.
+        var seen = Capture(gpu, draws, suns, [], nextSize: Size * 4);
+
+        AssertNear(new Vector4(Paint, 1f), seen[4 * Size + 4], "the floor");
+        AssertNear(new Vector4(Paint, 2f), seen[13 * Size + 13], "the block's top");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_surface_that_is_not_marked_is_left_out_and_nothing_drawn_reads_zero()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -208,7 +227,8 @@ public sealed class OverheadCaptureGpuTests : IDisposable
     }
 
     // Captures the square from -2 to 2 from 5 metres up down to -1, then reads the picture back, row by row.
-    private static Vector4[] Capture(GpuFixture gpu, DrawItem[] draws, DirectionalLight[] suns, LocalLight[] lamps, LightResponse response = default)
+    private static Vector4[] Capture(GpuFixture gpu, DrawItem[] draws, DirectionalLight[] suns, LocalLight[] lamps, LightResponse response = default,
+        int nextSize = 0)
     {
         var storage = gpu.Renderer.StorageBuffers();
         var buffer = storage.Create(Size * Size * 4 * sizeof(float), readable: true);
@@ -223,10 +243,11 @@ public sealed class OverheadCaptureGpuTests : IDisposable
         FrameComputeDispatch[] commands = [new(ReadKernel, null, new ComputeGroups(2, 2), default)];
         FrameShaderBuffer[] buffers = [new("seen", buffer)];
         StorageBufferHandle[] readBacks = [buffer];
-        view.Extras.OverheadCapture = null;
+        view.Extras.OverheadCapture = nextSize > 0 ? new OverheadCapture(new Vector2(-2f), new Vector2(2f), 5f, -1f, nextSize, nextSize) : null;
         view.Extras.ShaderInputs = new FrameShaderInputs([], [], commands, buffers, readBacks);
         gpu.Renderer.Render(view, draws);
 
+        view.Extras.OverheadCapture = null;
         view.Extras.ShaderInputs = default;
         var seen = new Vector4[Size * Size];
         bool arrived = false;

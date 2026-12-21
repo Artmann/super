@@ -52,6 +52,7 @@ internal sealed unsafe class OverheadStage : IDisposable
     {
         _capture = null;
         _drawn = 0;
+        _targets.DropOutgrown();
         if (view.Extras.OverheadCapture is not { } capture)
         {
             return;
