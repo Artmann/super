@@ -94,10 +94,28 @@ internal sealed unsafe class OsWindow : IDisposable
         }
         else if (!maximized)
         {
-            CentreOnScreen();
+            CentreOnScreen(GlfwApi, NativeWindow);
         }
 
         GlfwApi.ShowWindow(NativeWindow);
+
+        // Left to itself Windows cascades new windows down the screen. This centres the window, title bar
+        // and all, in the primary monitor's work area, and keeps the title bar on screen if it doesn't fit.
+        static void CentreOnScreen(Glfw glfw, WindowHandle* window)
+        {
+            var monitor = glfw.GetPrimaryMonitor();
+            if (monitor is null)
+            {
+                return;
+            }
+
+            glfw.GetMonitorWorkarea(monitor, out int areaX, out int areaY, out int areaWidth, out int areaHeight);
+            glfw.GetWindowFrameSize(window, out int left, out int top, out int right, out int bottom);
+            glfw.GetWindowSize(window, out int width, out int height);
+            int x = areaX + (areaWidth - (left + width + right)) / 2 + left;
+            int y = areaY + Math.Max(0, (areaHeight - (top + height + bottom)) / 2) + top;
+            glfw.SetWindowPos(window, x, y);
+        }
     }
 
     public Glfw GlfwApi { get; }
@@ -218,24 +236,6 @@ internal sealed unsafe class OsWindow : IDisposable
             const int cocoaRetinaFramebuffer = 0x00023001;
             glfw.WindowHint((WindowHintBool)cocoaRetinaFramebuffer, false);
         }
-    }
-
-    // Left to itself Windows cascades new windows down the screen. This centres the window, title bar
-    // and all, in the primary monitor's work area, and keeps the title bar on screen if it doesn't fit.
-    private void CentreOnScreen()
-    {
-        var monitor = GlfwApi.GetPrimaryMonitor();
-        if (monitor is null)
-        {
-            return;
-        }
-
-        GlfwApi.GetMonitorWorkarea(monitor, out int areaX, out int areaY, out int areaWidth, out int areaHeight);
-        GlfwApi.GetWindowFrameSize(NativeWindow, out int left, out int top, out int right, out int bottom);
-        GlfwApi.GetWindowSize(NativeWindow, out int width, out int height);
-        int x = areaX + (areaWidth - (left + width + right)) / 2 + left;
-        int y = areaY + Math.Max(0, (areaHeight - (top + height + bottom)) / 2) + top;
-        GlfwApi.SetWindowPos(NativeWindow, x, y);
     }
 
     /// <summary>Takes the window off the screen. It stays open, so the renderer can still be torn down against it.</summary>
