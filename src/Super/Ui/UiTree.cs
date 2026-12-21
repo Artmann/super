@@ -179,11 +179,16 @@ public sealed class UiTree
     private void Draw(bool layout)
     {
         _draw.Clear();
-        World.Anchored = 0;
-        World.Blur = 0f;
         World.Redraws = false;
-        Layers.Clear();
         Focus.StartDraw();
+        if (layout)
+        {
+            // Placing signs these up again, so a draw without a layout keeps them.
+            World.Anchored = 0;
+            World.Blur = 0f;
+            Layers.Clear();
+        }
+
         if (Root is null)
         {
             return;
@@ -205,7 +210,7 @@ public sealed class UiTree
         }
 
         Root.Emit(_draw);
-        Layers.Show(_draw, screen);
+        Layers.Show(_draw, screen, layout);
         _draw.EndTree();
     }
 }

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Super.Ui;
 
 namespace Super.Tests.Ui;
@@ -99,5 +100,46 @@ public sealed class CanvasRedrawTests
         Assert.Equal(first.Frame, second.Frame);
         Assert.Equal(measured, counts.Measures);
         Assert.Equal(placed, counts.Places);
+    }
+
+    [Fact]
+    public void An_open_popup_stays_while_a_canvas_redraws()
+    {
+        var counts = new Counts();
+        UiView view = new VStack
+        {
+            new Text("trigger").Popover(true, () => { }, new Text("choice")),
+            new Canvas(Drawer(counts)) { Redraws = true }.Frame(100f, 50f),
+        };
+        var tree = new UiTree();
+        // Long enough for the popup's entrance to end, after which nothing but the canvas asks for a draw.
+        for (int i = 0; i < 60; i++)
+        {
+            tree.Update(view, 800, 600);
+            Assert.Contains(tree.ShownText, text => text.Text == "choice");
+            Assert.NotNull(tree.Layers.Trapping);
+        }
+
+        Assert.Equal(60, counts.Draws);
+    }
+
+    [Fact]
+    public void A_view_over_the_world_and_a_blur_still_count_after_a_canvas_redraws()
+    {
+        var counts = new Counts();
+        UiView view = new VStack
+        {
+            new Text("name").AtWorld(Vector3.Zero),
+            new BlurModifier(new Text("cover"), 0.5f),
+            new Canvas(Drawer(counts)) { Redraws = true }.Frame(100f, 50f),
+        };
+        var tree = new UiTree();
+
+        tree.Update(view, 800, 600);
+        tree.Update(view, 800, 600);
+
+        Assert.Equal(2, counts.Draws);
+        Assert.Equal(1, tree.World.Anchored);
+        Assert.Equal(0.5f, tree.World.Blur);
     }
 }
