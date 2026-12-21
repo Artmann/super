@@ -1,3 +1,5 @@
+using Rendition;
+
 namespace Super;
 
 /// <summary>
@@ -11,10 +13,8 @@ public sealed class GameCapture : IDisposable
     private const string VideoExtension = ".mp4";
 
     private readonly List<(string Path, bool NeutralLut)> _screenshots = [];
-    private string? _videoPath;
     private readonly Audio? _audio;
-    private VideoFile? _video;
-    private string? _soundPath;
+    private VideoRecording? _recording;
 
     public GameCapture()
     {
@@ -30,13 +30,14 @@ public sealed class GameCapture : IDisposable
     /// While this is true each frame moves the game on by exactly one video frame. A
     /// slow capture slows the game down rather than making the video stutter.
     /// </summary>
-    public bool IsRecording => _videoPath is not null;
+    public bool IsRecording => _recording is not null;
 
-    internal int FramesPerSecond { get; private set; }
+    internal int FramesPerSecond => _recording?.FramesPerSecond ?? 0;
 
-    private int? _videoHeight;
+    internal bool WantsFrame => IsRecording || WantsScreenshot;
 
-    internal bool WantsFrame => IsRecording || _screenshots.Count > 0;
+    /// <summary>Whether a screenshot waits for the next frame, which is then read back at once.</summary>
+    internal bool WantsScreenshot => _screenshots.Count > 0;
 
     /// <summary>
     /// Saves the next frame as a PNG. With <paramref name="neutralLut"/>, a strip of every colour a colour table holds,
@@ -79,41 +80,48 @@ public sealed class GameCapture : IDisposable
             throw new ArgumentException($"Videos are saved as {VideoExtension}, so '{path}' won't work.", nameof(path));
         }
 
-        if (IsRecording)
+        if (_recording is not null)
         {
-            throw new InvalidOperationException($"Already recording {_videoPath}.");
+            throw new InvalidOperationException($"Already recording {_recording.Path}.");
         }
 
-        _videoPath = path;
-        _videoHeight = height;
-        FramesPerSecond = framesPerSecond;
+        _recording = new VideoRecording(_audio, path, framesPerSecond, height);
     }
 
     /// <summary>
-    /// Finishes the video, and waits for the file to be complete. It includes the game's sound; if ffmpeg can't add
+    /// Finishes the video, and waits for the file to be complete. In live play the last couple of frames, which the GPU
+    /// is still working on, are left out. It includes the game's sound; if ffmpeg can't add
     /// it, the video is kept without sound and the sound is left beside it as a .wav.
     /// </summary>
     public void StopRecording()
     {
-        var video = _video;
-        string? soundPath = _soundPath;
-        _video = null;
-        _videoPath = null;
-        _soundPath = null;
-        try
-        {
-            _audio?.Device.StopRecording();
-        }
-        finally
-        {
-            video?.Finish(soundPath);
-        }
+        var recording = _recording;
+        _recording = null;
+        recording?.Finish();
     }
 
     public void Dispose() => StopRecording();
 
-    /// <summary>Takes a finished frame of RGBA pixels.</summary>
-    internal void Accept(byte[] pixels, int width, int height)
+    /// <summary>
+    /// Records the frame about to be drawn from <paramref name="picture"/>, which is read back while later frames are
+    /// drawn. <see cref="AcceptRead"/> puts it in the video then.
+    /// </summary>
+    internal void Follow(FrameCapture picture) => Record(recording => recording.Follow(picture));
+
+    /// <summary>Puts the pictures that have been read back since the last frame in the video, in the order they were drawn.</summary>
+    internal void AcceptRead()
+    {
+        while (_recording?.TakeReady() is { } picture)
+        {
+            AddToVideo(picture.Pixels, picture.Width, picture.Height);
+        }
+    }
+
+    /// <summary>
+    /// Takes a finished frame of RGBA pixels, which must not be changed afterwards, for the screenshots waiting for one
+    /// and, unless the video follows the frame already, for the video.
+    /// </summary>
+    internal void Accept(byte[] pixels, int width, int height, bool toVideo = true)
     {
         foreach (var (path, neutralLut) in _screenshots)
         {
@@ -122,66 +130,44 @@ public sealed class GameCapture : IDisposable
         }
 
         _screenshots.Clear();
-
-        if (_videoPath is null)
+        if (toVideo)
         {
-            return;
+            AddToVideo(pixels, width, height);
         }
-
-        if (_video is null)
-        {
-            CreateFolderFor(_videoPath);
-            _video = Begin(width, height);
-        }
-        else if (_video.Width != width || _video.Height != height)
-        {
-            Console.Error.WriteLine($"The window changed size, so {_videoPath} stops here.");
-            StopRecording();
-            return;
-        }
-
-        _video.Write(pixels);
     }
 
-    /// <summary>
-    /// Starts the sound, then the video. If either won't start, the recording stops with nothing left running: no
-    /// ffmpeg, no open .wav and no half-made files.
-    /// </summary>
-    private VideoFile Begin(int width, int height)
+    private void AddToVideo(byte[] pixels, int width, int height) => Record(recording =>
     {
-        string videoPath = _videoPath!;
-        string? soundPath = null;
+        if (!recording.Add(pixels, width, height))
+        {
+            Console.Error.WriteLine($"The window changed size, so {recording.Path} stops here.");
+            StopRecording();
+        }
+    });
+
+    /// <summary>
+    /// Hands the recording a frame, if there is one. If its sound or video won't start, it stops with nothing left
+    /// running: no ffmpeg, no open .wav and no half-made files.
+    /// </summary>
+    private void Record(Action<VideoRecording> add)
+    {
+        if (_recording is not { } recording)
+        {
+            return;
+        }
+
         try
         {
-            if (_audio is not null)
-            {
-                // The sound starts with the first picture, so the two line up. It waits beside the video until
-                // the video is done, then goes into it.
-                string wav = Path.ChangeExtension(videoPath, ".wav");
-                _audio.Device.StartRecording(wav);
-                soundPath = wav;
-            }
-
-            var video = new VideoFile(videoPath, width, height, FramesPerSecond, _videoHeight);
-            _soundPath = soundPath;
-            return video;
+            add(recording);
         }
         catch
         {
-            _videoPath = null;
-
-            // Only a sound this capture started is stopped; one that failed to start may belong to someone else.
-            if (soundPath is not null)
-            {
-                _audio!.Device.StopRecording();
-                File.Delete(soundPath);
-            }
-
+            StopRecording();
             throw;
         }
     }
 
-    private static void CreateFolderFor(string path)
+    internal static void CreateFolderFor(string path)
     {
         string? folder = Path.GetDirectoryName(Path.GetFullPath(path));
         if (folder is not null)

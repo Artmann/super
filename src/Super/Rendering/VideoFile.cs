@@ -15,7 +15,7 @@ internal sealed class VideoFile
 
     private readonly string _path;
     private readonly Process _ffmpeg;
-    private readonly Stream _frames;
+    private readonly FrameWriter _frames;
     private readonly List<string> _errors = [];
 
     /// <param name="outputHeight">The video's height; see <see cref="Filter"/>. Null keeps the frames' size.</param>
@@ -48,25 +48,15 @@ internal sealed class VideoFile
             }
         };
         _ffmpeg.BeginErrorReadLine();
-        _frames = _ffmpeg.StandardInput.BaseStream;
+        _frames = new FrameWriter(_ffmpeg.StandardInput.BaseStream);
     }
 
     public int Width { get; }
 
     public int Height { get; }
 
-    /// <summary>Adds a frame of RGBA pixels.</summary>
-    public void Write(ReadOnlySpan<byte> pixels)
-    {
-        try
-        {
-            _frames.Write(pixels);
-        }
-        catch (IOException)
-        {
-            // ffmpeg stopped reading, and Finish reports why.
-        }
-    }
+    /// <summary>Adds a frame of RGBA pixels, which must not be changed afterwards: ffmpeg gets it on another thread.</summary>
+    public void Write(byte[] pixels) => _frames.Write(pixels);
 
     /// <summary>
     /// Waits for ffmpeg to finish the file. With a WAV of the game's sound, adds it to the video afterwards: see
@@ -153,15 +143,7 @@ internal sealed class VideoFile
 
     private void FinishVideo()
     {
-        try
-        {
-            _frames.Dispose();
-        }
-        catch (IOException)
-        {
-            // ffmpeg has already gone, and its exit code below reports why.
-        }
-
+        _frames.Finish();
         _ffmpeg.WaitForExit();
         int exitCode = _ffmpeg.ExitCode;
         _ffmpeg.Dispose();

@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Rendition.Gpu;
 
 /// <summary>
@@ -34,16 +37,27 @@ internal static class GpuFormats
     /// </summary>
     public static byte[] ToRgba(ReadOnlySpan<byte> image, GpuFormat format)
     {
-        var pixels = image.ToArray();
+        byte[] pixels = GC.AllocateUninitializedArray<byte>(image.Length);
         bool bgra = format is GpuFormat.Bgra8UnormSrgb or GpuFormat.Bgra8Unorm;
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            if (bgra)
-            {
-                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-            }
+        var from = MemoryMarshal.Cast<byte, uint>(image);
+        var to = MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
 
-            pixels[i + 3] = 255;
+        // Several pixels at a time, since a recording does this to every frame.
+        int done = 0;
+        for (; done <= from.Length - Vector<uint>.Count; done += Vector<uint>.Count)
+        {
+            var texels = new Vector<uint>(from[done..]);
+            var opaque = new Vector<uint>(0xFF000000);
+            var rgba = bgra
+                ? (texels & new Vector<uint>(0x0000FF00)) | ((texels >> 16) & new Vector<uint>(0xFF)) | ((texels & new Vector<uint>(0xFF)) << 16) | opaque
+                : texels | opaque;
+            rgba.CopyTo(to[done..]);
+        }
+
+        for (; done < from.Length; done++)
+        {
+            uint texel = from[done];
+            to[done] = 0xFF000000 | (bgra ? (texel & 0x0000FF00) | ((texel >> 16) & 0xFF) | ((texel & 0xFF) << 16) : texel);
         }
 
         return pixels;
