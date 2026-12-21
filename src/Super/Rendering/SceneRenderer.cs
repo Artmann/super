@@ -89,18 +89,17 @@ internal sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>
-    /// Bakes the view's baked space from the same frame <see cref="Render"/> would draw, and returns the
-    /// <c>.lightbake</c> file's bytes. See <see cref="RendererBaking.Bake"/>.
+    /// Bakes the view's baked space, or only its chunk <paramref name="chunk"/> when given one, from the same frame
+    /// <see cref="Render"/> would draw, and returns the <c>.lightbake</c> file's bytes. See
+    /// <see cref="RendererBaking.Bake"/> and <see cref="RendererBaking.BakeChunk"/>.
     /// </summary>
-    public byte[] Bake(View view, Content content, FrameRequest request, BakeSettings settings) =>
-        Renderer.Baking.Bake(Ready(view, content, request), _draws.Shown, settings);
-
-    /// <summary>
-    /// Bakes chunk <paramref name="chunk"/> of the view from the same frame <see cref="Render"/> would draw, and returns
-    /// the <c>.lightbake</c> file's bytes. See <see cref="RendererBaking.BakeChunk"/>.
-    /// </summary>
-    public byte[] BakeChunk(View view, Content content, FrameRequest request, int chunk, BakeSettings settings) =>
-        Renderer.Baking.BakeChunk(Ready(view, content, request), _draws.Shown, chunk, settings);
+    public byte[] Bake(View view, Content content, FrameRequest request, BakeSettings settings, int? chunk = null)
+    {
+        var frame = Ready(view, content, request);
+        return chunk is { } one
+            ? Renderer.Baking.BakeChunk(frame, _draws.Shown, one, settings)
+            : Renderer.Baking.Bake(frame, _draws.Shown, settings);
+    }
 
     /// <summary>
     /// Adds up what the view drew, model by model. Copies with different mesh masks are
@@ -143,11 +142,20 @@ internal sealed class SceneRenderer : IDisposable
         Baking.WaitForSaver();
     }
 
-    /// <summary>Brings the content up to date on the GPU, then makes the frame the view asks for.</summary>
-    private FrameView Ready(View view, Content content, FrameRequest request)
+    /// <summary>
+    /// Brings the content up to date on the GPU without drawing, as the next frame would. In a browser that starts
+    /// fetching whatever hasn't arrived, so a shot can wait for it before it renders.
+    /// </summary>
+    public void Load(Content content)
     {
         Baking.Follow(content);
         _items.Update(content);
+    }
+
+    /// <summary>Brings the content up to date on the GPU, then makes the frame the view asks for.</summary>
+    private FrameView Ready(View view, Content content, FrameRequest request)
+    {
+        Load(content);
 
         // Decal materials and retextured copies point at the textures and materials being freed, so they go too, and
         // are made again when next used.

@@ -46,27 +46,20 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     public int Screenshot(GameLoop host, long ticks, string path, bool neutralLut = false, int? probeFrames = null)
     {
         _probeFrames = probeFrames ?? ScreenshotProbeFrames;
-        float time = PlayForShot(host, ticks);
+        foreach (long _ in Playing(host, ticks, shot: true))
+        {
+        }
+
+        float time = SettleForShot(host);
         host.Capture.Screenshot(path, neutralLut);
         Show(host, time);
         return scene.Renderer.ValidationErrors;
     }
 
     /// <summary>
-    /// Plays the given number of ticks and renders on until the picture has settled, so the last frame rendered is the
-    /// shot. Returns the frame's time. A browser reads the shot from its canvas; <see cref="Screenshot"/> saves it.
-    /// </summary>
-    public float PlayForShot(GameLoop host, long ticks)
-    {
-        // Nobody sees any frame of this run, and the count of frames, not the time, decides what the shot shows.
-        _takingShot = true;
-        PlayTo(host, ticks);
-        return SettleForShot(host);
-    }
-
-    /// <summary>
-    /// Renders on until the picture has settled, without playing, as <see cref="PlayForShot"/> does after its ticks.
-    /// A browser does it again once content it was waiting for has arrived. Returns the frame's time.
+    /// Renders on until the picture has settled, without playing, as a shot does after its ticks, so the last frame
+    /// rendered is the shot. Returns the frame's time. A browser reads the shot from its canvas;
+    /// <see cref="Screenshot"/> saves it.
     /// </summary>
     public float SettleForShot(GameLoop host)
     {
@@ -124,10 +117,20 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
 
     public void PlayTo(GameLoop host, long ticks)
     {
-        var (width, height) = framebufferSize();
+        foreach (long _ in Playing(host, ticks))
+        {
+        }
+    }
 
-        // The last stretch is rendered as it plays, so changes during play, such as a
-        // recolored material, go through the GPU under validation rather than being skipped.
+    /// <summary>
+    /// Plays the given number of ticks as it's walked, stopping before each frame it renders, so a browser can wait for
+    /// content to arrive first. The last stretch is rendered as it plays, so changes during play, such as a recolored
+    /// material, go through the GPU under validation rather than being skipped. For a <paramref name="shot"/> nobody
+    /// sees any frame of this run, and the count of frames, not the time, decides what the shot shows.
+    /// </summary>
+    public IEnumerable<long> Playing(GameLoop host, long ticks, bool shot = false)
+    {
+        _takingShot |= shot;
         for (long i = 0; i < ticks; i++)
         {
             host.Tick();
@@ -136,14 +139,15 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
             // the frame's own draw lays it out: a second draw would queue the tick's compute dispatches in a frame that
             // is never rendered, and they would be lost.
             bool rendered = i >= ticks - ScreenshotPlayedTicks;
-            if (host.Script is not null && !rendered)
+            if (host.Script is not null || rendered)
             {
                 Draw(host, 1f);
             }
 
             if (rendered)
             {
-                Draw(host, 1f);
+                yield return i;
+                var (width, height) = framebufferSize();
                 Render(host, width, height, (float)host.Time.TotalSeconds);
             }
         }

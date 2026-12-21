@@ -32,11 +32,10 @@ internal sealed class WindowBakes(OsWindow window, SceneRenderer scene, WindowFr
             target =>
             {
                 // Each is baked at its area's own texel density, which is what a frame checks its bake against.
-                byte[] bake = target.Chunk == BakeTarget.Space
-                    ? scene.Bake(host.View, host.Content, new FrameRequest(width, height, time),
-                        new BakeSettings(host.View.Indirect.BakedSpace!.Value.TexelsPerMetre, quality))
-                    : scene.BakeChunk(host.View, host.Content, new FrameRequest(width, height, time), target.Chunk,
-                        new BakeSettings(chunks[target.Chunk].TexelsPerMetre, quality));
+                bool space = target.Chunk == BakeTarget.Space;
+                int texelsPerMetre = space ? host.View.Indirect.BakedSpace!.Value.TexelsPerMetre : chunks[target.Chunk].TexelsPerMetre;
+                byte[] bake = scene.Bake(host.View, host.Content, new FrameRequest(width, height, time),
+                    new BakeSettings(texelsPerMetre, quality), space ? null : target.Chunk);
 
                 string path = Path.GetFullPath(Path.Combine(folder, target.File));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);

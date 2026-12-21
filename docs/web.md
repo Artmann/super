@@ -370,6 +370,7 @@ The page keeps a few names for itself, which never reach the game:
 
 `index.html?seed=7&size=640x360&ticks=60&shot=/shot` takes the same shot as `--screenshot shot.png --seed 7 --size 640x360 --ticks 60` on the desktop.
 The repository's `BrowserShotTests` use this to check that examples look the same in Chrome as on the desktop.
+Before rendering each frame of a shot, the browser waits for all the content the game has asked for, so the shot shows the same frames as the desktop, auto exposure included.
 Run the quick one, which needs no GPU, with `--filter "Web=Smoke"`.
 
 ![Courtyard with its baked light, on the desktop through Vulkan and in Chrome through WebGPU](media/browser-courtyard.webp)
