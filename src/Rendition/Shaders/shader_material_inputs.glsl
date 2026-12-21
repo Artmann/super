@@ -50,15 +50,15 @@ vec4 shaderFrameData(int index) {
 #endif
 }
 
-// A game-defined texture shared by every material in this frame, 0 to 3.
+// A game-defined texture shared by every material in this frame, 0 to 7.
 vec4 shaderFrameTexture(int slot, vec2 uv) {
 #ifdef SUPER_WEB
     return vec4(1.0);
 #else
-    if (slot < 0 || slot >= 4) {
+    if (slot < 0 || slot >= 8) {
         return vec4(1.0);
     }
-    return SHADER_SAMPLE(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot])), uv);
+    return SHADER_SAMPLE(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot >> 2][slot & 3])), uv);
 #endif
 }
 
@@ -68,9 +68,9 @@ vec4 shaderFrameTexel(int slot, ivec2 texel) {
 #ifdef SUPER_WEB
     return vec4(1.0);
 #else
-    if (slot < 0 || slot >= 4) {
+    if (slot < 0 || slot >= 8) {
         return vec4(1.0);
     }
-    return texelFetch(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot])), texel, 0);
+    return texelFetch(TABLE_TEXTURE(nonuniformEXT(frame.shaderFrameTextures[slot >> 2][slot & 3])), texel, 0);
 #endif
 }

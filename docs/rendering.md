@@ -3564,7 +3564,7 @@ What it can't do yet:
 
 Every surface shader can read values and textures set for the whole frame.
 Set them in `Draw` with `view.Effects.ShaderInputs.Value(slot, value)` or `.Texture(slot, texture)`.
-Shaders read them with `shaderFrameValue(slot)`, slots 0 to 7, and `shaderFrameTexture(slot, uv)`, slots 0 to 3.
+Shaders read them with `shaderFrameValue(slot)`, slots 0 to 7, and `shaderFrameTexture(slot, uv)`, slots 0 to 7.
 They reset every frame; unset values read as zero and unset textures as white.
 In the browser the values work, but the texture slots read white.
 

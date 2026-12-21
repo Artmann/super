@@ -33,7 +33,7 @@ public sealed class ViewShaderInputs
         _values[slot] = value;
     }
 
-    /// <summary>Sets a texture read by shaderFrameTexture, from slot 0 to 3. Null reads as white.</summary>
+    /// <summary>Sets a texture read by shaderFrameTexture, from slot 0 to 7. Null reads as white.</summary>
     public void Texture(int slot, TextureRef? texture)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
@@ -41,7 +41,7 @@ public sealed class ViewShaderInputs
         _textures[slot] = (texture, null);
     }
 
-    /// <summary>Sets a writable texture in a shared slot, from 0 to 3.</summary>
+    /// <summary>Sets a writable texture in a shared slot, from 0 to 7.</summary>
     public void WritableTexture(int slot, ShaderFrameTexture texture)
     {
         ArgumentNullException.ThrowIfNull(texture);

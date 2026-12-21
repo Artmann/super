@@ -25,20 +25,52 @@ public sealed class FrameTexelGpuTests(GpuFixture gpu) : IDisposable
     [Fact]
     public void A_surface_shader_reads_each_texel_of_a_frame_texture_as_it_was_written()
     {
-        int errors = gpu.ValidationErrors;
         (int R, int G, int B)[] texels =
         [
             (0, 255, 17), (255, 0, 200), (3, 254, 0), (128, 1, 255),
             (255, 255, 0), (0, 2, 254), (201, 0, 99), (0, 255, 255),
         ];
-        var assets = gpu.Renderer.Assets;
-        var texture = assets.CreateTexture(TextureData.FromPixels(
+        var texture = gpu.Renderer.Assets.CreateTexture(TextureData.FromPixels(
             Across, Down, TextureKind.Linear, [.. texels.SelectMany(t => new[] { (byte)t.R, (byte)t.G, (byte)t.B, (byte)255 })]));
+
+        // In slot 2, so a shader that read the first slot would show white.
+        var shown = Show("shaderFrameTexel(2, ivec2(gl_FragCoord.xy) & ivec2(3, 1))", [null, null, texture]);
+
+        Assert.Equal(texels, shown);
+    }
+
+    [Theory]
+    [InlineData("shaderFrameTexel(slot, ivec2(0))")]
+    [InlineData("shaderFrameTexture(slot, vec2(0.5))")]
+    public void A_surface_shader_reads_all_eight_frame_textures_each_from_its_own_slot(string read)
+    {
+        (int R, int G, int B)[] colours =
+        [
+            (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0),
+            (0, 255, 255), (255, 0, 255), (128, 0, 0), (0, 128, 0),
+        ];
+        TextureHandle?[] slots =
+        [
+            .. colours.Select(c => gpu.Renderer.Assets.CreateTexture(TextureData.FromPixels(
+                1, 1, TextureKind.Linear, [(byte)c.R, (byte)c.G, (byte)c.B, 255]))),
+        ];
+
+        // Each pixel of the block shows the slot of its own number.
+        var shown = Show(read.Replace("slot", "(int(gl_FragCoord.x) & 3) + 4 * (int(gl_FragCoord.y) & 1)"), slots);
+
+        Assert.Equal(colours, shown);
+    }
+
+    // The block of pixels at the middle of a quad that shows what the shader expression reads, row by row.
+    private (int R, int G, int B)[] Show(string read, TextureHandle?[] slots)
+    {
+        int errors = gpu.ValidationErrors;
+        var assets = gpu.Renderer.Assets;
         var material = assets.CreateMaterial(new Material
         {
             BaseColor = new Vector4(0f, 0f, 0f, 1f),
             Roughness = 1f,
-            Custom = new CustomSurface { Shader = assets.CreateSurfaceShader(File.ReadAllBytes(CompileShader()), "frame_texel.frag") },
+            Custom = new CustomSurface { Shader = assets.CreateSurfaceShader(File.ReadAllBytes(CompileShader(read)), "frame_texel.frag") },
         });
         var (vertices, indices) = TestMeshes.Quad();
         var quad = assets.CreateDrawItem(vertices, indices, material) with { Transform = Matrix4x4.CreateScale(2f) };
@@ -46,33 +78,29 @@ public sealed class FrameTexelGpuTests(GpuFixture gpu) : IDisposable
         view.Lights = [];
         view.Off = RenderEffects.All & ~(RenderEffects.Emissive | RenderEffects.Materials);
         view.Picture = new PictureSettings { Post = new PostSettings { Tonemapper = Tonemapper.None } };
-        // In slot 2, so a shader that read the first slot would show white.
-        TextureHandle?[] slots = [null, null, texture];
         view.Extras.ShaderInputs = new FrameShaderInputs([], slots);
 
         var pixels = gpu.Renderer.Capture(view, [quad], out int width, out int height);
 
         int left = width / 2 / Across * Across;
         int top = height / 2 / Down * Down;
-        var shown = Enumerable.Range(0, texels.Length).Select(i =>
+        Assert.Equal(errors, gpu.ValidationErrors);
+        return [.. Enumerable.Range(0, Across * Down).Select(i =>
         {
             int at = ((top + i / Across) * width + left + i % Across) * 4;
             return ((int)pixels[at], (int)pixels[at + 1], (int)pixels[at + 2]);
-        });
-        Assert.Equal(texels, shown);
-        Assert.Equal(errors, gpu.ValidationErrors);
+        })];
     }
 
-    // Shows the texel under each pixel, as light that comes out of the capture as the bytes the texel holds.
-    private string CompileShader() => TestShaders.Compile(_root, "frame_texel.frag", """
+    // Shows what the expression reads at each pixel, as light that comes out of the capture as the bytes it read.
+    private string CompileShader(string read) => TestShaders.Compile(_root, "frame_texel.frag", $$"""
         #version 460
         #extension GL_GOOGLE_include_directive : require
         #include "surface.glsl"
 
         void main() {
             Surface surface = materialSurface();
-            ivec2 texel = ivec2(gl_FragCoord.xy) & ivec2(3, 1);
-            vec3 srgb = shaderFrameTexel(2, texel).rgb;
+            vec3 srgb = {{read}}.rgb;
             surface.emissive = mix(srgb / 12.92, pow((srgb + 0.055) / 1.055, vec3(2.4)), greaterThan(srgb, vec3(0.04045)));
             writeSurface(surface);
         }
