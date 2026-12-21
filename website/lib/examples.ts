@@ -93,6 +93,18 @@ export const examples: Example[] = [
     shows: "Many shadowed lights, flicker, fog and baked bounce light.",
   },
   {
+    slug: "alley",
+    name: "Alley",
+    folder: "Alley",
+    image: "alley",
+    summary: "Paper lanterns and neon reflected in a rain-soaked Japanese alley.",
+    about:
+      "Cherry petals drift past a bicycle outside an izakaya. Rain ripples across the paving and the shop curtain stirs in the breeze. Press P for a slow camera move down the street.",
+    tags: ["Rendering", "Lighting", "Physics"],
+    shows: "Planar reflections, material graphs, GPU particles and cloth simulation.",
+    controls: [["P", "Move the camera in or back out"]],
+  },
+  {
     slug: "courtyard",
     name: "Courtyard",
     folder: "Courtyard",

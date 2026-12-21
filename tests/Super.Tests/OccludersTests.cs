@@ -342,7 +342,7 @@ public sealed class OccludersTests
     }
 
     // A slab 6 wide and tall and 0.4 deep, with the ball round it.
-    private static List<PartDetail> SlabModel(Vector3 half) => [default, new PartDetail(Vector3.Zero, Slab.Length(), []) { Half = half }];
+    private static List<PartDetail> SlabModel(Vector3 half) => [default, new PartDetail(Vector3.Zero, Slab.Length(), []) { HalfSize = half }];
 
     private static (int Kept, int Hidden) SelectBehindWall(DrawItem draw, Vector3 half)
     {

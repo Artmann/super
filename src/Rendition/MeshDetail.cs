@@ -9,19 +9,26 @@ internal readonly record struct DetailLevel(uint FirstIndex, uint IndexCount, fl
 /// The sphere around a part, in the model's units, and its simpler versions, finest first. <see cref="MinY"/> is
 /// its lowest height, where the wind sways nothing.
 /// </summary>
-internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f)
+internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f, Vector3 HalfSize = default)
 {
-    /// <summary>
-    /// Half the size of the box around the part, which is centred on <see cref="Center"/>, in the model's units. All
-    /// zero when the part has no box.
-    /// </summary>
-    public Vector3 Half { get; init; }
-
     /// <summary>
     /// The part with its ball <paramref name="scale"/> times as large, for a model whose bones can move it out of the
     /// ball it was made with. Nothing says where they move it, so a part grown this way has no box.
     /// </summary>
-    public PartDetail Grown(float scale) => scale == 1f ? this : this with { Radius = Radius * scale, Half = default };
+    public PartDetail Grown(float scale) => scale == 1f ? this : this with { Radius = Radius * scale, HalfSize = default };
+
+    public Vector3 WorldHalfSize(in DrawItem draw, float scale, float sway)
+    {
+        // Project the local box onto each world axis once, shared by every light face.
+        // Skinned parts use an expanded sphere because their bind-pose box can be too small.
+        var m = draw.Transform;
+        return HalfSize == default || draw.Bones != default
+            ? default
+            : Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * HalfSize.X
+            + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * HalfSize.Y
+            + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * HalfSize.Z
+            + new Vector3(MathF.Abs(draw.Swim.Amplitude) * scale + sway + 0.0001f);
+    }
 }
 
 /// <summary>
@@ -58,14 +65,14 @@ internal static class MeshDetail
             previous = simpler.Length;
         }
 
-        return new PartDetail(center, radius, levels.ToArray(), min.Y) { Half = (max - min) / 2f };
+        return new PartDetail(center, radius, levels.ToArray(), min.Y, (max - min) * .5f);
     }
 
     /// <summary>The part as it is, with nothing simpler to fall back to.</summary>
     public static PartDetail Full(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> part)
     {
         var (min, max, center, radius) = Bounds(vertices, part);
-        return new PartDetail(center, radius, [], min.Y) { Half = (max - min) / 2f };
+        return new PartDetail(center, radius, [], min.Y, (max - min) * .5f);
     }
 
     private static (Vector3 Min, Vector3 Max, Vector3 Center, float Radius) Bounds(

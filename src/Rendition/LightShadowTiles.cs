@@ -56,6 +56,7 @@ internal sealed class LightShadowTiles(
                 view.Matrix, view.Eye, view.PixelsAtOneUnit, 0f, switches.DetailError(ShadowDetailError, meshDetailScale), far: true, cull: switches.Culls)
             {
                 SmallestPixels = switches.SmallestPixels,
+                TestBoxes = true,
                 Shadow = true,
             };
             int count = ShadowCasters.Keep(

@@ -20,7 +20,8 @@ internal readonly ref struct SeenLights(ReadOnlySpan<int> kept, ReadOnlySpan<flo
 
 /// <summary>
 /// Gives the shadowed point and spot lights tiles of the shadow atlas, sized by how big they look, the nearest and
-/// biggest first: when the atlas is full the rest get smaller tiles, and then none.
+/// biggest first: when they don't all fit every light's tiles get smaller, and when the smallest don't fit either the
+/// rest get none.
 /// </summary>
 internal sealed class ShadowTileAtlas
 {
@@ -54,10 +55,7 @@ internal sealed class ShadowTileAtlas
     private readonly int[] _sizeKeys = new int[LocalLight.MaxPerFrame];
     private readonly ShadowView[] _tiles = new ShadowView[MaxTiles];
 
-    // Each light's tile size last frame, by key, so a light near the line between two sizes
-    // doesn't flip between them.
-    private Dictionary<int, int> _lastSizes = [];
-    private Dictionary<int, int> _nextSizes = [];
+    private readonly ShadowTileSizes _chosen = new();
 
     public int Count { get; private set; }
 
@@ -75,7 +73,7 @@ internal sealed class ShadowTileAtlas
     /// <summary>Gives the seen lights that cast a shadow their tiles, and writes the tiles for the shaders.</summary>
     public void Place(ReadOnlySpan<LocalLight> lights, in SeenLights seen, Span<GpuShadowTile> gpuTiles)
     {
-        ChooseSizes(lights, seen);
+        GrowTo(_chosen.Choose(lights, seen, _sizes));
         PlaceTiles(lights, seen, gpuTiles);
     }
 
@@ -94,50 +92,6 @@ internal sealed class ShadowTileAtlas
             0f, 0f, n / (f - n), -1f,
             0f, 0f, n * f / (f - n), 0f);
         return view * projection;
-    }
-
-    /// <summary>
-    /// Gives each shadowed light the tile size its look on screen asks for, biggest first,
-    /// halving what's left over until it fits in the atlas. Those that don't fit get none.
-    /// </summary>
-    private void ChooseSizes(ReadOnlySpan<LocalLight> lights, in SeenLights seen)
-    {
-        _sizes.AsSpan(0, seen.Kept.Length).Clear();
-        seen.Priority.Sort(seen.Shadowed);
-        (_lastSizes, _nextSizes) = (_nextSizes, _lastSizes);
-        _nextSizes.Clear();
-
-        long free = (long)AtlasSize * AtlasSize;
-        foreach (int k in seen.Shadowed)
-        {
-            ref readonly var light = ref lights[seen.Kept[k]];
-            float pixels = seen.Pixels[k];
-            int size = Math.Clamp(
-                (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(pixels, 1f)), MinTile, MaxTile);
-
-            // Keeping last frame's size while the light is near the line saves a visible jump.
-            if (_lastSizes.TryGetValue(light.Key, out int last) && pixels >= last * 0.4f && pixels <= last * 1.2f)
-            {
-                size = last;
-            }
-
-            int faces = light.IsSpot ? 1 : 6;
-            while (size >= MinTile && (long)faces * size * size > free)
-            {
-                size /= 2;
-            }
-
-            if (size < MinTile)
-            {
-                continue;
-            }
-
-            free -= (long)faces * size * size;
-            _sizes[k] = size;
-            _nextSizes[light.Key] = size;
-        }
-
-        GrowTo((long)AtlasSize * AtlasSize - free);
     }
 
     // The sizes are chosen for the largest atlas, so a smaller one never makes a shadow coarser.

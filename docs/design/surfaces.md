@@ -219,6 +219,10 @@ The CPU side stays the same chain of nodes.
 A program is made once per emitter and cached.
 A count range has no op yet and throws when compiled.
 `FrameView.Extras` carries a `SimulatedParticleDraw` per drawn simulated emitter: its key, program, transform, age and seed.
+The compiled program names its sprite's texture by its place in the content, as a CPU particle does.
+Before the frame goes to the renderer, `SimulatedSprites` swaps in a copy of the program, and of each program its hits and deaths start, with the texture's slot on the GPU instead.
+It keeps the copy for as long as the slots stay the same, because `ParticlePools` knows a pool by its program, and a new copy each frame would empty the pool.
+It also knows the copies it made, so a frame drawn twice from the same list, as a screenshot settling does, isn't swapped a second time.
 
 `ParticlePools` keeps one pool for each key drawn, a run of slots in one buffer of `Particle.MaxSimulated` (262,144) states of 64 bytes.
 The pools' buffers take about 50 MB, so `SimulatedParticles` makes them on the first frame that draws a simulated emitter.

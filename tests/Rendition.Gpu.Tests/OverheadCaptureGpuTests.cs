@@ -117,6 +117,39 @@ public sealed class OverheadCaptureGpuTests : IDisposable
     }
 
     [Fact]
+    public void Lights_stop_adding_up_in_the_picture_where_one_already_fills_the_limit()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var white = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = Vector4.One, Roughness = 0.8f, Flags = MaterialFlags.OverheadSource,
+        });
+        var draws = Scene(gpu, white, roof: null);
+
+        // A white light a metre over the floor brings it about 3.8 times its colour, far past where a limit of 0.5 stops
+        // the lights. Eight green lights in the same place then add nothing under it: it stays white, bent to about
+        // 0.44. Were they added, it would bend green, to about 0.05, 0.49, 0.05.
+        var limit = new LightResponse(new LightLimit(0.5f, Knee: 0f), default);
+        var spot = new Vector3(-0.875f, 1f, -0.875f);
+        LocalLight[] lights =
+        [
+            new() { Key = 51, Position = spot, Radiance = new Vector3(12f), Range = 6f },
+            .. Enumerable.Range(0, 8).Select(i => new LocalLight { Key = 52 + i, Position = spot, Radiance = new Vector3(0f, 12f, 0f), Range = 6f }),
+        ];
+        var one = Capture(gpu, draws, [], lights[..1], limit);
+        var all = Capture(gpu, draws, [], lights, limit);
+
+        var under = one[4 * Size + 4];
+        Assert.True(under.X > 0.3f && MathF.Abs(under.X - under.Y) < 0.01f, $"One white light should light the floor white: {under}.");
+        AssertNear(under, all[4 * Size + 4], "the floor under one light that fills the limit and under nine");
+
+        // Two metres aside one light is well short of the stop, so the green ones still add up there.
+        Assert.True(all[4 * Size + 12].Y - one[4 * Size + 12].Y > 0.1f,
+            $"Aside the green lights should still add up: {all[4 * Size + 12]} against {one[4 * Size + 12]} for one.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_surface_that_is_not_marked_is_left_out_and_nothing_drawn_reads_zero()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);

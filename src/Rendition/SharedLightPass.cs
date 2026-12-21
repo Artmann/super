@@ -23,7 +23,7 @@ internal sealed class SharedLightPass : IDisposable
     public SharedLightPass(GpuDevice gpu, DescriptorKit kit, SamplerId nearest)
     {
         _gpu = gpu;
-        _layout = gpu.CreateGroupLayout(KitEntries.Textures(["depthTexture", "normalRoughnessAoTexture", "bakedTexture"]));
+        _layout = gpu.CreateGroupLayout(KitEntries.Textures(["depthTexture", "normalRoughnessAoTexture", "bakedTexture", "emissiveClearcoatTexture"]));
         _images = new ImageGroup(gpu, nearest);
         _passes = new(
             kept => new FullscreenPass(gpu, "shared_light.frag", [LightingTargets.SharedLightFormat], layouts: [kit.FrameGroup, _layout],
@@ -54,6 +54,7 @@ internal sealed class SharedLightPass : IDisposable
             ("depthTexture", targets.Depth.Id),
             ("normalRoughnessAoTexture", targets.Normal.Id),
             ("bakedTexture", targets.Baked.Id),
+            ("emissiveClearcoatTexture", targets.Emissive.Id),
         ]);
 
     public void Dispose()

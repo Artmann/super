@@ -11,6 +11,9 @@ namespace Rendition;
 /// </summary>
 internal sealed class DrawBalls
 {
+    private Vector3[] _halfSizes = [];
+    public ReadOnlySpan<Vector3> HalfSizes => _halfSizes.AsSpan(0, _count);
+
     private Vector4[] _balls = [];
     private Vector4[] _casters = [];
     private float[] _radii = [];
@@ -42,28 +45,8 @@ internal sealed class DrawBalls
     /// <summary>Whether a draw near swapping to a finer version is drawn as both, cross-fading.</summary>
     public bool Smooth { get; private set; }
 
-    /// <summary>The simpler versions of the draw's part.</summary>
-    public DetailLevel[] LevelsOf(in DrawItem draw) => _details[draw.Detail.Index].Levels;
-
-    /// <summary>
-    /// The box round a draw's part, before the draw's transform: its middle and half its size, grown each way by as far
-    /// as the draw swims and sways, as its ball is. False for a draw that has no box, or is always drawn.
-    /// </summary>
-    public bool Box(int index, in DrawItem draw, out Vector3 center, out Vector3 half)
-    {
-        var part = _details[draw.Detail.Index];
-        float radius = _balls[index].W;
-        center = part.Center;
-        half = part.Half;
-        if (half == default || float.IsPositiveInfinity(radius))
-        {
-            return false;
-        }
-
-        // What the ball was grown by, in the model's units.
-        half += new Vector3(MathF.Max(radius / _scales[index] - part.Radius, 0f));
-        return true;
-    }
+    /// <summary>The draw's part: its ball, its box and its simpler versions.</summary>
+    public PartDetail PartOf(in DrawItem draw) => _details[draw.Detail.Index];
 
     /// <summary>
     /// Measures a frame's draws. A draw's ball holds all its sway in <paramref name="wind"/>, and with
@@ -95,7 +78,8 @@ internal sealed class DrawBalls
 
             // The sway is in world metres, so it's added after the scale. Only the test for being seen counts it, so
             // the wind doesn't change which simpler version is picked.
-            var ball = new Vector4(center, radius + wind.Pad(draw.Material));
+            float sway = wind.Pad(draw.Material);
+            var ball = new Vector4(center, radius + sway);
 
             // A draw that's always drawn gets an endless ball, so every view sees it and none leaves it for being
             // small, but the sun's shadows are still fitted to where it really is.
@@ -106,6 +90,7 @@ internal sealed class DrawBalls
                 _casters[casters++] = ball;
             }
 
+            _halfSizes[i] = float.IsFinite(_balls[i].W) ? part.WorldHalfSize(draw, scale, sway) : default;
             _radii[i] = radius;
             _scales[i] = scale;
         }
@@ -118,6 +103,7 @@ internal sealed class DrawBalls
     {
         var origin = draw.Transform.Translation;
         _balls[i] = new Vector4(origin, float.PositiveInfinity);
+        _halfSizes[i] = default;
         _radii[i] = float.PositiveInfinity;
         _scales[i] = 0f;
         Keeps.Set(i, draw, fades, origin, float.PositiveInfinity);
@@ -135,6 +121,7 @@ internal sealed class DrawBalls
         }
 
         int room = Math.Max(count, _balls.Length * 2);
+        _halfSizes = new Vector3[room];
         _balls = new Vector4[room];
         _casters = new Vector4[room];
         _radii = new float[room];

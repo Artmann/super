@@ -438,7 +438,7 @@ A cell nothing landed in hides nothing, and so does the sky.
 
 `FrameDrawPicker` puts the `Occluders` on the camera's `DetailView`, and `DrawSelection.Select` asks `Occluders.Hides` for each draw's ball after the view and size tests: the ball's rectangle of cells, and whether its nearest point is further than every one of them by `Bias` (2%).
 A ball that crosses the camera's near plane or covers a gap is drawn.
-A draw whose ball isn't hidden is tried again by its box, which `DrawBalls.Box` gives: the `PartDetail.Half` of the part round its centre, in the model's units, grown by what the ball was grown by for wind and swimming.
+A draw whose ball isn't hidden is tried again by its box, which `DrawBoxes.Box` gives: the `PartDetail.HalfSize` of the part round its centre, in the model's units, grown by what the ball was grown by for wind and swimming.
 `Occluders.Hides` puts the box's eight corners on screen through the draw's transform and tests their rectangle of cells against the nearest corner, and draws a box with a corner behind the camera.
 A part whose ball was grown for what bones do (`PartDetail.Grown`) has no box, and neither has a draw that is always drawn.
 The hidden draws are counted in `RangeCounts.Hidden` for the profile.
@@ -706,10 +706,13 @@ The traced scene doesn't read the flag, so traced probes, lightmap bakes and the
 
 Shadows share one depth atlas in tiles of 64 to 512 pixels. Each shadowed
 light asks for a tile as wide as its reach looks on screen, rounded up to a power of
-two, and the lights biggest on screen choose first. A light keeps last frame's size,
+two. A light keeps last frame's size,
 under its key, until it wants under 0.4 or over 1.2 times it, so a light near the line
-doesn't flicker between sizes. Sizes that don't fit are halved, and a light that won't
-fit at 64 gets no shadow. A point light takes six tiles, one per cube face, and a spot
+doesn't flicker between sizes. When those sizes don't all fit, `ShadowTileSizes` caps
+every light at the largest size at which they do, and raises the cap again only once
+they fit at the next size in three quarters of the atlas, so a light at the edge of
+fitting doesn't have every tile drawn again. Only when they don't fit at 64 either do
+the lights smallest on screen get no shadow. A point light takes six tiles, one per cube face, and a spot
 one. The tiles are laid out biggest first along a Z-order curve, which packs powers of
 two with no gaps, and tiles of one size go in the order of their lights' keys, so a light
 keeps its place from frame to frame.
