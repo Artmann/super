@@ -426,30 +426,33 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
             while (true)
             {
                 var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
-                if (context.Request.HttpMethod == "POST" && context.Request.Url!.AbsolutePath == path)
-                {
-                    using var body = new MemoryStream();
-                    await context.Request.InputStream.CopyToAsync(body);
-                    context.Response.Close();
-                    return (context.Request.ContentType ?? "", body.ToArray());
-                }
-
-                if (pages is not null && pages.TryGetValue(context.Request.Url!.AbsolutePath, out string? html))
-                {
-                    using var response = context.Response;
-                    response.ContentType = "text/html";
-                    await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(html));
-                    continue;
-                }
-
                 try
                 {
+                    if (context.Request.HttpMethod == "POST" && context.Request.Url!.AbsolutePath == path)
+                    {
+                        using var body = new MemoryStream();
+                        await context.Request.InputStream.CopyToAsync(body);
+                        context.Response.Close();
+                        string type = context.Request.ContentType ?? "";
+                        // Text is why the page failed, which after a crash is only that its requests were lost.
+                        bool lost = crashed.IsCancellationRequested && type.StartsWith("text/plain", StringComparison.Ordinal);
+                        return lost ? null : (type, body.ToArray());
+                    }
+
+                    if (pages is not null && pages.TryGetValue(context.Request.Url!.AbsolutePath, out string? html))
+                    {
+                        using var response = context.Response;
+                        response.ContentType = "text/html";
+                        await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(html));
+                        continue;
+                    }
+
                     await Serve(context, folder);
                 }
                 catch (HttpListenerException error)
                 {
                     // Chrome dropped the request. If its network service crashed, its log says so next.
-                    output.WriteLine($"Chrome stopped reading {context.Request.Url}: {error.Message}");
+                    output.WriteLine($"Chrome dropped {context.Request.Url}: {error.Message}");
                 }
             }
         }
