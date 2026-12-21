@@ -7,11 +7,21 @@ internal sealed class UiPanZoom
 {
     private UiNode? _held;
     private Vector2 _last;
+    private Vector2 _down;
+    private bool _moved;
 
-    public bool Grab(UiNode? hit, Vector2 position)
+    /// <summary>Takes a middle press over a viewport. Returns whether it did.</summary>
+    public bool Grab(MouseButton button, UiNode hit, Vector2 position)
     {
+        if (button != MouseButton.Middle)
+        {
+            return false;
+        }
+
         _held = UiPointerSearch.Find<PanZoomViewport>(hit);
         _last = position;
+        _down = position;
+        _moved = false;
         return _held is not null;
     }
 
@@ -22,23 +32,40 @@ internal sealed class UiPanZoom
             return false;
         }
 
+        _moved |= Vector2.Distance(position, _down) >= UiGestures.DragThreshold;
         viewport.State.Pan += node.ToLayout(position) - node.ToLayout(_last);
         _last = position;
         return true;
     }
 
-    public bool Release()
+    /// <summary>Lets go. A press that never moved far is a click, which waits for the tick.</summary>
+    public bool Release(MouseButton button, out Action? click)
     {
+        click = null;
+        if (button != MouseButton.Middle)
+        {
+            return false;
+        }
+
+        click = _held is { Mounted: true, View: PanZoomViewport { OnMiddleClick: { } onClick } } && !_moved ? onClick : null;
         bool held = _held is not null;
         _held = null;
         return held;
     }
 
-    public static bool Wheel(UiNode hit, Vector2 position, float notches)
+    /// <summary>Zooms the viewport under the wheel, or with <see cref="PanZoom.OnWheel"/> set, hands the notches to it on the tick.</summary>
+    public static bool Wheel(UiNode hit, Vector2 position, float notches, out Action? callback)
     {
+        callback = null;
         if (UiPointerSearch.Find<PanZoomViewport>(hit) is not { View: PanZoomViewport viewport } node)
         {
             return false;
+        }
+
+        if (viewport.OnWheel is { } onWheel)
+        {
+            callback = () => onWheel(notches);
+            return true;
         }
 
         viewport.State.ZoomAt(node.ToLayout(position) - PanZoomViewport.Origin(node.Frame), notches);

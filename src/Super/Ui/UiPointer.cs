@@ -45,6 +45,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
     /// <summary>Handles what the mouse did since the last time this ran.</summary>
     public void Pump()
     {
+        _gestures.CancelDragOnKeys();
         Focus.PumpKeys();
         // Read before the tick rolls, so prompts switch in the frame the player does. The environment compares by
         // value, so setting the same device again redraws nothing.
@@ -131,6 +132,8 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
 
     private void Down(MouseButton button)
     {
+        // Another button cancels a drag that takes cancelling, then the press carries on as normal.
+        _gestures.CancelDrag();
         int bit = 1 << (int)button;
         var hit = input.Mouse.Locked ? null : Hit();
         // A key binder listening takes the button, wherever it's pressed, and the game sees none of it.
@@ -156,7 +159,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
             _callbacks.Add(() => menu.Open(at));
         }
 
-        if (!_gestures.GrabPanZoom(button, hit, _position))
+        if (!_gestures.PanZoom.Grab(button, hit, _position))
         {
             _gestures.Press(hit, button, _position);
         }
@@ -173,8 +176,13 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
         }
 
         _uiHeld &= ~bit;
-        if (_gestures.ReleasePanZoom(button))
+        if (_gestures.PanZoom.Release(button, out var click))
         {
+            if (click is not null)
+            {
+                _callbacks.Add(click);
+            }
+
             return;
         }
 
@@ -187,6 +195,7 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
 
     private void Wheel(float notches)
     {
+        _gestures.CancelDrag();
         var hit = input.Mouse.Locked ? null : Hit();
         if (hit is null)
         {
@@ -194,8 +203,13 @@ internal sealed class UiPointer(UiTree tree, Input input, int ticksPerSecond)
             return;
         }
 
-        if (UiPanZoom.Wheel(hit, _position, notches) || UiScrolling.Wheel(tree, hit, notches))
+        if (UiPanZoom.Wheel(hit, _position, notches, out var callback) || UiScrolling.Wheel(tree, hit, notches))
         {
+            if (callback is not null)
+            {
+                _callbacks.Add(callback);
+            }
+
             _hover.HideTip();
         }
     }
