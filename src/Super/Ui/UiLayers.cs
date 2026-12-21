@@ -63,12 +63,18 @@ internal sealed class UiLayers(UiTree tree)
     /// <summary>A tab view was placed. The last one placed, the innermost, wins.</summary>
     public void SwitchesTabs(UiNode node, Action<int> by) => _tabs = (node, by);
 
-    /// <summary>Forgets the popups, the way back and the tabs, before a layout signs them up again.</summary>
-    public void Clear()
+    /// <summary>
+    /// How many popups are open, the way back and the tabs. Setting it to what it was forgets what signed up
+    /// since, and to the default forgets them all, before a layout signs them up again.
+    /// </summary>
+    public (int Open, (UiNode Node, Action Run)? Back, (UiNode Node, Action<int> Run)? Tabs) SignedUp
     {
-        _open.Clear();
-        _back = null;
-        _tabs = null;
+        get => (_open.Count, _back, _tabs);
+        set
+        {
+            _open.RemoveRange(value.Open, _open.Count - value.Open);
+            (_back, _tabs) = (value.Back, value.Tabs);
+        }
     }
 
     /// <summary>Whether focus may reach this node: it's in the tree and no popup is open, or it's inside the one on top.</summary>
@@ -93,12 +99,13 @@ internal sealed class UiLayers(UiTree tree)
 
     /// <summary>
     /// Lays out each popup on the whole screen, along with the popups opened inside them, and draws them above
-    /// the tree: those that trap in the order they opened, then the toasts.
+    /// the tree: those that trap in the order they opened, then the toasts. Without <paramref name="layout"/> it only
+    /// draws them, where the last layout put them.
     /// </summary>
-    public void Show(UiDrawList draw, UiRect screen)
+    public void Show(UiDrawList draw, UiRect screen, bool layout)
     {
         // Placing a popup can open the ones inside it, which join the end of the list.
-        for (int i = 0; i < _open.Count; i++)
+        for (int i = 0; layout && i < _open.Count; i++)
         {
             _open[i].Place(screen);
         }
