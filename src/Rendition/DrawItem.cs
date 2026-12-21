@@ -49,14 +49,19 @@ public readonly record struct DistanceFade(float Start, float End)
     /// <summary>Says why a fade can't be used, or returns null when it can.</summary>
     public static string? Problem(DistanceFade fade)
     {
-        var start = fade.Start.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var end = fade.End.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // Models are checked every frame, so the distances are only turned into text when there is a problem to tell.
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
         if (!float.IsFinite(fade.Start) || !float.IsFinite(fade.End) || fade.Start < 0f)
         {
-            return $"fade distances {start} to {end} must be 0 or more.";
+            return string.Create(culture, $"fade distances {fade.Start} to {fade.End} must be 0 or more.");
         }
 
-        return fade.End < fade.Start ? $"fade distance end {end} must not be before its start {start}." : null;
+        if (fade.End < fade.Start)
+        {
+            return string.Create(culture, $"fade distance end {fade.End} must not be before its start {fade.Start}.");
+        }
+
+        return null;
     }
 }
 
