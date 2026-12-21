@@ -612,4 +612,62 @@ public sealed class TextFieldTests
         Assert.Equal("before", Clipboard(run).Text);
         Assert.Equal("hunter2", form.Password);
     }
+
+    /// <summary>The quads of a field 200 wide, drawn without focus and then with it.</summary>
+    private static (Rendition.OverlayQuad[] Resting, Rendition.OverlayQuad[] Focused) FieldQuads(Theme theme)
+    {
+        var tree = new UiTree();
+        var view = new TextField("Name", "", _ => { }).Frame(width: 200f).Offset(20f, 20f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+            .Animations(false).Theme(theme);
+        tree.Update(view, 800, 600);
+        var resting = tree.Quads.ToArray();
+
+        tree.Focus.Node = FocusStop(tree.Root!);
+        tree.RequestLayout();
+        tree.Update(view, 800, 600);
+        return (resting, tree.Quads.ToArray());
+    }
+
+    private static UiNode FocusStop(UiNode node)
+    {
+        if (node.View is FocusModifier)
+        {
+            return node;
+        }
+
+        return node.Children.OfType<UiNode>().Select(FocusStop).First();
+    }
+
+    [Theory]
+    [InlineData(FocusLook.Highlight)]
+    [InlineData(FocusLook.Ring)]
+    public void A_focused_field_shows_a_thin_edge_and_a_soft_band_in_the_ring_colour_with_no_glow(FocusLook look)
+    {
+        var theme = Theme.Dark with { Focus = look };
+        var ring = theme.Colors.Ring;
+
+        var (resting, focused) = FieldQuads(theme);
+
+        Assert.DoesNotContain(focused, quad => quad.Kind == Rendition.OverlayKind.Shadow);
+        Assert.Equal(resting.Length + 2, focused.Length);
+        var band = focused[^2];
+        var edge = focused[^1];
+        Assert.Equal(3f, band.BorderWidth);
+        Assert.Equal(Drawn(ring with { A = ring.A * 0.35f }).W, band.BorderColor.W, 3);
+        Assert.Equal(1f, edge.BorderWidth);
+        Assert.Equal(Drawn(ring), edge.BorderColor);
+        Assert.Equal(edge.Position - new Vector2(3f), band.Position);
+    }
+
+    [Fact]
+    public void A_resting_field_is_filled_with_a_light_tint_of_the_input_colour()
+    {
+        var input = Theme.Dark.Colors.Input;
+
+        var box = FieldQuads(Theme.Dark).Resting[0];
+
+        Assert.Equal(Drawn(input with { A = input.A * 0.2f }), box.Color);
+        Assert.Equal(Drawn(input), box.BorderColor);
+    }
 }

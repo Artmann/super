@@ -264,7 +264,7 @@ The colours are in `theme.Colors`, and the shadows in `theme.Shadows`:
 | `Hover` | A row or quiet button under the pointer |
 | `Primary`, `Secondary`, `Destructive`, each with a `...Foreground` | Buttons and badges, and the text on them. `Primary` also fills a switch that's on, the filled part of a slider, and progress |
 | `Success`, `Warning` | Statuses |
-| `Border`, `Input`, `Ring` | Lines between things, the edge of a field, and the focus highlight's edge and glow |
+| `Border`, `Input`, `Ring` | Lines between things, the edge and tint of a field, and the focus highlight's edge and glow |
 | `Scrim` | Laid over the game behind a dialog |
 
 Your own views can use the same colours through a `Tone`, so they change with the theme: `.Foreground(Tone.Muted)` is the theme's `Colors.MutedForeground`.
@@ -515,6 +515,7 @@ new Knob(level)
 Every built-in control can take focus, so a menu works without a mouse.
 The focused control is highlighted with a soft glow, and the highlight slides from one control to the next as focus moves.
 A theme with `Focus = FocusLook.Ring` shows a thin ring round the control instead, as a web page does.
+A text field shows focus the same way in either look: its edge turns the theme's `Ring` colour, with a soft band of it just outside and no glow over the box you type in.
 Here's what moves focus:
 
 | Input | What it does |
@@ -625,6 +626,7 @@ Views of your own can read `Environment.Device` and `Environment.Gamepad` to cha
 `TextField` is a line of editable text.
 It's a control like the others: give it the text and store what `OnChange` hands back.
 The prompt shows in a muted colour while it's empty.
+The box is a light tint of the theme's `Input` colour, edged in `Input`, so it stands out a little from the panel it sits on.
 `SecureField` shows a dot for each character and won't copy or cut:
 
 ```csharp
