@@ -160,7 +160,7 @@ A value out of range is refused with an exception.
 | `Drawing.SmallestPixels` | How many pixels across a model must cover to be drawn, from 0 to 16. 1, the default, leaves out only what is smaller than a pixel, which nobody sees go. 2 or 3 saves more in a crowded scene, at the cost of small things popping in. A model with [`AlwaysDrawn`](cameras.md#what-each-camera-draws) is never left out |
 | `Drawing.VisibilityRanges` | Models' own [visibility ranges](#visibility-ranges) are ignored: every model goes by `Drawing.SmallestPixels` alone and casts a shadow wherever it's drawn. Only for seeing what the ranges save |
 | `Drawing.MergedModels` | The parts of a far-off place are drawn at any distance and the [merged model](#merged-models) that stands in for them never. Only for seeing what the merging saves |
-| `Drawing.SimplerModels` | Every model is drawn at full detail at any distance. Only for seeing what the simpler versions change |
+| `Drawing.SimplerModels` | Every model is drawn at full detail at any distance, and a model's [own simpler levels](#your-own-simpler-models) are never drawn. Only for seeing what the simpler versions change |
 | `Drawing.DepthFirst` | Large surfaces are no longer drawn depth first, so hidden surfaces get shaded for nothing. Only for measuring what it saves |
 | `Drawing.Fades` | Nothing [fades with distance](#fading-with-distance): fades become hard cuts, and model swaps can pop |
 | `Drawing.PictureCameras` | The most [cameras that draw into pictures](cameras.md#picture-cameras) in one frame, from 0 to 64. 4 is the default and Low sets 2. Past it, the ones that have waited longest draw first. 0 turns them off, and every picture keeps what it showed last |
@@ -2268,6 +2268,7 @@ view.Model(key, pebble, transform, new ModelOptions { Range = range });  // the 
 | `SmallestPixels` | The fewest pixels across the model must cover to be drawn, in place of the frame's [`Drawing.SmallestPixels`](#graphics-settings). It dithers away over the last quarter above that size, so it doesn't pop, and its shadow goes with it |
 | `Shadows` | Fades the model's shadow out between two distances from the camera, while the model itself stays. A small prop's shadow is lost in the grass long before the prop is |
 | `GivesWay`, `StandsIn`, `SwapFrom` | Swap the parts of a far-off place for one [merged model](#merged-models) |
+| `LevelIn`, `LevelOut` | Set by Super on each of a model's [own simpler levels](#your-own-simpler-models), to cross-fade one into the next. Leave them out of your own ranges |
 
 Every part may be left out, and a model without a range is drawn as before.
 A size in pixels follows the picture, so the same prop is drawn from further away in a larger window or through a longer lens, and you don't work out a distance for each size of prop.
@@ -2346,6 +2347,43 @@ Not yet:
 - A merged model can't be drawn [static](views.md#static-draws), so it takes no baked lighting.
 - Nothing picks the places to merge for you. The game chooses the parts and the swap distance.
 - Merging happens when the game loads, not in the cook, so it's paid on every start.
+
+## Your own simpler models
+
+Super makes [simpler versions](#graphics-settings) of every model by thinning its triangles, and for most props that's all you need.
+A character, a tree or a building can look better far away as a model an artist made for that distance: a tree with card leaves, a house with its windows painted on.
+`Levels` gives a model those, each with the distances it swaps in over:
+
+```csharp
+var levels = new ModelLevel[]
+{
+    new(content.Model("models/oak-medium.glb"), new DistanceFade(40f, 50f)),
+    new(content.Model("models/oak-far.glb"), new DistanceFade(120f, 140f)),
+};
+world.Add(entity, new Model(oak, Levels: levels));
+view.Model(key, oak, transform, new ModelOptions { Levels = levels });  // the same drawn by hand
+```
+
+Up close the oak is drawn as itself.
+Between 40 and 50 metres it cross-fades into the medium model, and between 120 and 140 into the far one, which it stays as from there on.
+The two models keep opposite pixels of the same dither, like a [merged model's swap](#merged-models), so the tree never thins out or doubles up on the way.
+Each level is still thinned into simpler versions of its own as it gets further away, and it's culled, lit and casts shadows like any model.
+The distance is measured from where the model stands, or from the range's `SwapFrom` when it has one, so a level isn't picked by its size on screen.
+
+Every level after the first must swap in after the one before has finished, and a problem with the levels is refused with a message saying which.
+The levels go in order from the nearest, and the model you draw is the nearest of all.
+`Color`, `Texture`, `Fade` and the rest of the draw's options apply to every level.
+`Meshes` applies only to the model you draw: the simpler levels are drawn whole.
+
+[`Graphics.Drawing.SimplerModels`](#graphics-settings) turns the levels off too, so the model is drawn as itself at any distance.
+[`--profile`](profiling.md#reading-it) lists each level as its own model, with how many copies of it were drawn.
+
+Not yet:
+
+- A cooked model can't name its levels in its sidecar, so the game gives them on each draw.
+- A model with levels can't also be [static](views.md#static-draws), posed, grow [grass](#grass), or swap with a [merged model](#merged-models).
+- The [GPU's placed models](#placed-models) don't take levels.
+- The levels swap by distance alone, not by size on screen, so a longer lens doesn't hold the near model for longer.
 
 ## Motion vectors
 

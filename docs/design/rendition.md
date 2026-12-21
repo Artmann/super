@@ -415,6 +415,14 @@ A share below 0 keeps the other end of the dither's thresholds, as the finer lev
 Both measure from `VisibilityRange.SwapFrom` when it is set, in place of the draw's own middle, so the parts of a wide place and its stand-in get the same `k` on the same frame.
 A stand-in partway in is written at one detail level, without the cross-fade between levels (`LevelChoice` takes `keep > 0`), since its share already uses the dither's other end.
 
+A model's own levels (`ModelOptions.Levels`, a list of `ModelLevel`) ride on the same swap, with `LevelIn` and `LevelOut` in place of `StandsIn` and `GivesWay`.
+`DressedDraws.Fill` measures each such draw from the eye to `ModelLevels.SwapFrom`, and dresses only the levels whose swaps reach that distance (`ModelLevels.Shows`): one, or two while it is inside a swap.
+`ModelLevels.Level` gives each a copy of the draw with its own model, no mesh mask past the first, and a range whose `LevelIn` is the swap before it and `LevelOut` the swap after, both measured from the same `SwapFrom`.
+`Swapped` keeps `-(1 - k)` for a level partway in and `k` for one partway out, as for a stand-in and its parts, so the GPU dither does the cross-fade and the levels the CPU left out never reach `DrawBalls`.
+A middle level partway in keeps its in share and ignores its out fade, which `ModelOptions.Check` makes sure can't overlap.
+`RenderEffects.SimplerModels` (bit 28) sets `RangeRules.LevelsOff` and makes `Fill` dress the model alone, so the first level keeps 1 and the rest 0 even for a draw made by hand with Rendition.
+`SceneRenderer.CountModels` counts a draw as its `ModelLevels.Nearest` level, for `--profile`'s model list.
+
 `RenderEffects.VisibilityRanges` (bit 61) sets `RangeRules.Off`, which makes `Sized` and `Shadowed` return 1.
 `RenderEffects.MergedModels` (bit 62) sets `MergedOff`: a part keeps 1 and a stand-in 0.
 With `Fades` off, a size is a cut at the smallest size and a swap a cut at the fade's midpoint, the same for both sides.

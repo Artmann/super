@@ -5,8 +5,8 @@ namespace Rendition;
 
 /// <summary>
 /// How far away one draw is still worth drawing, beyond its <see cref="DrawItem.Fade"/>: how small it may get on screen,
-/// how far it casts a shadow, and the swap between the parts of a far-off place and the one merged mesh that stands
-/// in for them. Every part may be left out. Distances are in metres from the camera to the middle of the draw's
+/// how far it casts a shadow, the swap between the parts of a far-off place and the one merged mesh that stands
+/// in for them, and the swap between a model's own simpler levels. Every part may be left out. Distances are in metres from the camera to the middle of the draw's
 /// bounds, and each change is dithered, like a fade.
 /// </summary>
 public readonly record struct VisibilityRange
@@ -39,9 +39,24 @@ public readonly record struct VisibilityRange
     public DistanceFade? StandsIn { get; init; }
 
     /// <summary>
+    /// For one level of a model that has simpler versions of its own: gone up to the fade's start and whole from its
+    /// end, keeping the pixels the level before it leaves with the same distances in <see cref="LevelOut"/>. With
+    /// <see cref="RenderEffects.SimplerModels"/> off it's never drawn.
+    /// </summary>
+    public DistanceFade? LevelIn { get; init; }
+
+    /// <summary>
+    /// For one level of a model that has simpler versions of its own: fades it out over these distances, as the next
+    /// level fades in with the same distances in <see cref="LevelIn"/>. It must start no nearer than
+    /// <see cref="LevelIn"/> ends. With <see cref="RenderEffects.SimplerModels"/> off it stays at any distance.
+    /// </summary>
+    public DistanceFade? LevelOut { get; init; }
+
+    /// <summary>
     /// Where the swap is measured from, in the world, in place of the draw's own middle: the middle of the place, given
     /// to every part and to the stand-in alike, so a whole town swaps as one however wide it is. Null measures from the
-    /// draw. Only <see cref="GivesWay"/> and <see cref="StandsIn"/> use it.
+    /// draw. Only <see cref="GivesWay"/>, <see cref="StandsIn"/>, <see cref="LevelIn"/> and <see cref="LevelOut"/> use it,
+    /// and the levels of one model need the same point, since their middles differ.
     /// </summary>
     public Vector3? SwapFrom { get; init; }
 
@@ -53,17 +68,35 @@ public readonly record struct VisibilityRange
             return $"smallest size {pixels.ToString(CultureInfo.InvariantCulture)} must be 0 or more pixels.";
         }
 
-        if (range is { GivesWay: not null, StandsIn: not null })
-        {
-            return "range can't both give way to a stand-in and stand in for others.";
-        }
-
         if (range.SwapFrom is { } place && !(float.IsFinite(place.X) && float.IsFinite(place.Y) && float.IsFinite(place.Z)))
         {
             return "swap point must be a real place, not infinite or NaN.";
         }
 
-        return Problem(range.Shadows, "shadow") ?? Problem(range.GivesWay, "swap") ?? Problem(range.StandsIn, "stand-in");
+        return SwapProblem(range) ?? Problem(range.Shadows, "shadow") ?? Problem(range.GivesWay, "swap")
+            ?? Problem(range.StandsIn, "stand-in") ?? Problem(range.LevelIn, "level in") ?? Problem(range.LevelOut, "level out");
+    }
+
+    // A range takes one kind of swap, and a level must have faded in before it fades out.
+    private static string? SwapProblem(VisibilityRange range)
+    {
+        if (range is { GivesWay: not null, StandsIn: not null })
+        {
+            return "range can't both give way to a stand-in and stand in for others.";
+        }
+
+        if ((range.GivesWay is not null || range.StandsIn is not null) && (range.LevelIn is not null || range.LevelOut is not null))
+        {
+            return "range can't both swap with a stand-in and swap levels.";
+        }
+
+        if (range is { LevelIn: { } levelIn, LevelOut: { } levelOut } && levelOut.Start < levelIn.End)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"level fades out from {levelOut.Start}, before it has faded in at {levelIn.End}.");
+        }
+
+        return null;
     }
 
     private static string? Problem(DistanceFade? fade, string name) =>
@@ -90,6 +123,9 @@ internal readonly record struct RangeRules(float PixelsAtOneUnit, float PixelsPe
     /// <summary>Whether parts stay and stand-ins are left out, for <see cref="RenderEffects.MergedModels"/> off.</summary>
     public bool MergedOff { get; init; }
 
+    /// <summary>Whether the first level stays and the simpler ones are left out, for <see cref="RenderEffects.SimplerModels"/> off.</summary>
+    public bool LevelsOff { get; init; }
+
     /// <summary>
     /// How much of a draw the swap with its stand-in keeps <paramref name="distance"/> from the camera, from 0 to 1. A
     /// stand-in partway in gives its share below 0, so it keeps the other end of the noise from its parts.
@@ -98,12 +134,38 @@ internal readonly record struct RangeRules(float PixelsAtOneUnit, float PixelsPe
     {
         if (range.StandsIn is { } standsIn)
         {
-            float shown = MergedOff ? 0f : 1f - Faded(standsIn, distance, smooth);
-            return shown is > 0f and < 1f ? -shown : shown;
+            return FadedIn(MergedOff ? 0f : 1f - Faded(standsIn, distance, smooth));
         }
 
-        return range.GivesWay is { } givesWay && !MergedOff ? Faded(givesWay, distance, smooth) : 1f;
+        if (range.GivesWay is { } givesWay)
+        {
+            return MergedOff ? 1f : Faded(givesWay, distance, smooth);
+        }
+
+        return Leveled(range, distance, smooth);
     }
+
+    /// <summary>
+    /// How much of one level of a model its swaps with the levels either side keep <paramref name="distance"/> from the
+    /// camera, from 0 to 1, with a level partway in below 0 like a stand-in. The two swaps never overlap, so at most one
+    /// is partway.
+    /// </summary>
+    private float Leveled(in VisibilityRange range, float distance, bool smooth)
+    {
+        if (range.LevelIn is { } levelIn)
+        {
+            float shown = LevelsOff ? 0f : 1f - Faded(levelIn, distance, smooth);
+            if (shown < 1f)
+            {
+                return FadedIn(shown);
+            }
+        }
+
+        return range.LevelOut is { } levelOut && !LevelsOff ? Faded(levelOut, distance, smooth) : 1f;
+    }
+
+    /// <summary>A draw partway in keeps its share from the other end of the noise, so it fills what the one going out leaves.</summary>
+    private static float FadedIn(float shown) => shown is > 0f and < 1f ? -shown : shown;
 
     /// <summary>
     /// How much of a draw its own smallest size keeps, from 0 to 1, with its ball's <paramref name="radius"/> and the

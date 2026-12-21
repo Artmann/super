@@ -12,7 +12,8 @@ namespace Super;
 /// Opacity, when set, shows that much of it, from 0 to 1.
 /// Layers decide which cameras draw it, and Marks keep it drawn always or only in pictures. Texture, when set, takes
 /// the place of its textured materials' colour textures. Range, when set, says how small it may get, how far it casts a
-/// shadow, and how it swaps with a merged stand-in.
+/// shadow, and how it swaps with a merged stand-in. Levels, when set, are the simpler versions drawn in its place
+/// further away.
 /// </summary>
 public readonly record struct ModelDraw(
     int Key,
@@ -31,4 +32,5 @@ public readonly record struct ModelDraw(
     Layers Layers = default,
     DrawMarks Marks = DrawMarks.None,
     TextureRef? Texture = null,
-    VisibilityRange? Range = null);
+    VisibilityRange? Range = null,
+    IReadOnlyList<ModelLevel>? Levels = null);
