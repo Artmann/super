@@ -10,6 +10,7 @@ internal sealed class BrowserPlay
     private readonly GameLoop _host;
     private readonly FixedStepClock _clock;
     private readonly WindowFrames? _frames;
+    private readonly SceneRenderer? _scene;
     private double _last = double.NaN;
     private double _played;
     private bool _hidden;
@@ -19,6 +20,7 @@ internal sealed class BrowserPlay
     {
         _host = host;
         _clock = new FixedStepClock(host.Time.TicksPerSecond);
+        _scene = scene;
 
         // The canvas's size is the one the page last gave, which the interface lays out in.
         _frames = scene is null ? null : new WindowFrames(() => (host.ScreenWidth, host.ScreenHeight), scene, hidden: false);
@@ -63,9 +65,10 @@ internal sealed class BrowserPlay
 
     /// <summary>
     /// Plays <paramref name="ticks"/> ticks at once and renders until the picture settles, as <c>--screenshot</c> does on
-    /// the desktop, so the canvas holds the same shot. Content loads whole first, as it does for a desktop shot: what
-    /// has to be fetched is waited for, and the picture settled again once it has arrived. Content that can't arrive
-    /// fails the shot with what went wrong.
+    /// the desktop, so the canvas holds the same shot. Content loads whole before each frame is rendered, as it does for
+    /// a desktop shot: what has to be fetched is waited for first, so no frame is drawn without it. Auto exposure
+    /// adapts over the frames played, and the settling frames don't move it, so a frame without the scene in it would
+    /// leave the shot too dark or too bright. Content that can't arrive fails the shot with what went wrong.
     /// </summary>
     public async Task Shot(long ticks)
     {
@@ -78,17 +81,31 @@ internal sealed class BrowserPlay
 
         // The ticks mix their own sound and drop it, as a desktop shot does, which opens no speakers.
         _host.Audio.Device.Pause();
-        _frames.PlayForShot(_host, ticks);
-        var arrivals = (_host.Content.Store.Files as CookedFolder)?.Objects.Arrivals;
-        while (arrivals?.Pending() is { } pending)
+        foreach (long _ in _frames.Playing(_host, ticks, shot: true))
         {
-            await pending;
-            _frames.SettleForShot(_host);
+            await LoadWhole(_scene!);
         }
 
+        await LoadWhole(_scene!);
+        _frames.SettleForShot(_host);
         if (_host.Content.Failed is { Count: > 0 } failed)
         {
             throw new ContentException(failed);
+        }
+    }
+
+    /// <summary>
+    /// Loads everything the game has named, waiting for each fetch it starts, until nothing more is on its way. An
+    /// item's content can name more, such as a model's textures, so it loads again after each wait.
+    /// </summary>
+    private async Task LoadWhole(SceneRenderer scene)
+    {
+        var arrivals = (_host.Content.Store.Files as CookedFolder)?.Objects.Arrivals;
+        scene.Load(_host.Content);
+        while (arrivals?.Pending() is { } pending)
+        {
+            await pending;
+            scene.Load(_host.Content);
         }
     }
 
