@@ -447,11 +447,18 @@ Nothing is hidden in these cases:
 
 - `RenderEffects.OcclusionCulling` (bit 63) or `Culling` is off (`FrameSwitches.HidesBehind`).
 - The frame is a picture read back while waiting (`FrameCapture.Waited`, set by `Renderer.Capture`), so screenshots, recordings and the picture tests don't depend on earlier frames.
+  The hidden debug view lifts this.
 - No copy is back yet, or the newest is more than 8 frames old.
 - The camera has no perspective, since `Take` then clears the map.
 
 A cut (`view.Picture.Transition.Cut`) or a frame that hides nothing forgets every copy, those on their way included, so a new shot never goes by the old one's depth.
 Only the window's `ViewState` aims its capture; a picture camera's is made but never asked, so it records nothing.
+
+`DebugView.Hidden` (`FrameSwitches.HiddenView`) outlines what was left out.
+`ViewStages.Hidden` is the view's `HiddenMarks`, which `FrameDrawer` starts each frame and puts on the camera's `DetailView` only while the view is on and something can be hidden.
+`DrawSelection` hands it each hidden draw, and it adds the twelve edges of the draw's box, or of a box round its ball, as `LineDraw`s with `Hidden` 1, so they show through what hides them.
+`LinePass.Upload` copies them after the game's own debug lines, into one array only when a frame has both.
+A picture read back while waiting hides things too while the view is on, so `--debug-view hidden --screenshot` shows the outlines.
 
 The whole test costs about 0.1 ms of CPU a frame: about 0.07 ms for `Take` and the rest for the read and the balls.
 In the Gallery example it hides 94 of 181 models from the overview (79 by the ball alone) and the camera's triangles fall from 34,720 to 6,994, with no change in frame time, as the scene is limited by its lighting.
@@ -465,7 +472,6 @@ Not yet:
 
 - It tests on the CPU against a copy that is frames old. GPU-driven drawing (issue #28) would test against this frame's depth in two passes and cull shadow casters too.
 - A thing that stops hiding while the camera holds still isn't noticed until the next copy is back.
-- No debug view draws the hidden draws.
 
 ### Merged meshes
 

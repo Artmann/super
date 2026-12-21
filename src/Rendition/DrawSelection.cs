@@ -90,6 +90,9 @@ internal readonly struct DetailView
     /// </summary>
     public Occluders? Occluders { get; init; }
 
+    /// <summary>Where the view outlines what it leaves out for being hidden, for <see cref="DebugView.Hidden"/>, or null to outline nothing.</summary>
+    public HiddenMarks? Marks { get; init; }
+
     /// <summary>Whether this view keeps a draw on <paramref name="layers"/>.</summary>
     public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
 
@@ -258,7 +261,7 @@ internal static class DrawSelection
             }
 
             float perUnit = PixelsPerUnit(view, ball, radii[index]);
-            if (perUnit < 0f || Hides(view.Occluders, measured, index, draw))
+            if (perUnit < 0f || Hides(view, measured, index, draw))
             {
                 left = left.With(tooSmall: perUnit < 0f);
                 continue;
@@ -272,10 +275,24 @@ internal static class DrawSelection
         return writer.Count;
     }
 
-    // A ball is quick to test and a box fits closer, so the box is tried only when the ball isn't hidden.
-    private static bool Hides(Occluders? occluders, DrawBalls measured, int index, in DrawItem draw) =>
-        occluders is not null && (occluders.Hides(measured.Balls[index])
-        || (measured.Box(index, draw, out var center, out var half) && occluders.Hides(center, half, draw.Transform)));
+    // A ball is quick to test and a box fits closer, so the box is tried only when the ball isn't hidden. The view's
+    // marks then outline a hidden draw.
+    private static bool Hides(in DetailView view, DrawBalls measured, int index, in DrawItem draw)
+    {
+        if (view.Occluders is not { } occluders)
+        {
+            return false;
+        }
+
+        bool hidden = occluders.Hides(measured.Balls[index])
+            || (measured.Box(index, draw, out var center, out var half) && occluders.Hides(center, half, draw.Transform));
+        if (hidden)
+        {
+            view.Marks?.Add(measured, index, draw);
+        }
+
+        return hidden;
+    }
 
     /// <summary>
     /// The pixels a unit covers at the near side of a draw's ball, or -1 when the ball is fewer than

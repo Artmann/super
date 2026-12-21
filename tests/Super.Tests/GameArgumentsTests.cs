@@ -122,10 +122,16 @@ public class GameArgumentsTests
     }
 
     [Fact]
-    public void An_unknown_debug_view_names_both_choices()
+    public void Debug_view_hidden_is_accepted()
+    {
+        Assert.Equal(Rendition.DebugView.Hidden, GameArguments.Parse(["--debug-view", "hidden"]).DebugView);
+    }
+
+    [Fact]
+    public void An_unknown_debug_view_names_every_choice()
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--debug-view", "nope"]));
-        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes.", error.Message);
+        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes, hidden.", error.Message);
     }
 
     [Fact]

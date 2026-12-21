@@ -23,6 +23,9 @@ internal sealed class FrameSwitches
     /// <summary>Whether this frame shows the probe debug view: the lit scene with a sphere at every light probe.</summary>
     public bool ProbeView { get; private set; }
 
+    /// <summary>Whether this frame shows the hidden debug view: the lit scene with an outline round what is left out for being hidden.</summary>
+    public bool HiddenView { get; private set; }
+
     /// <summary>How far the frame's wind can move each material's vertices, which culling adds to the bounds.</summary>
     public WindReach WindReach { get; private set; }
 
@@ -57,6 +60,7 @@ internal sealed class FrameSwitches
 
         TraceView = traceView;
         ProbeView = view.Picture.DebugView == DebugView.Probes;
+        HiddenView = view.Picture.DebugView == DebugView.Hidden;
         return TraceView ? view.Off | TraceViewOff : view.Off;
     }
 

@@ -357,7 +357,7 @@ Not yet:
 
 ### The debug view from a game
 
-`Graphics.DebugView` sets what the frame shows from game code, so a key can toggle `DebugView.Probes`.
+`Graphics.DebugView` sets what the frame shows from game code, so a key can toggle `DebugView.Probes` or [`DebugView.Hidden`](#seeing-what-is-hidden).
 The [Hamlet](../examples/Hamlet/README.md) does this with P.
 It's `DebugView.None` by default and costs nothing then.
 `--debug-view` on the command line wins over it while it names a view.
@@ -2218,17 +2218,27 @@ The [profile](profiling.md) counts what it left out as "hidden behind other thin
 It saves the most where many detailed models sit behind walls.
 A scene of a few hundred simple models gains little, since drawing them was cheap already.
 
+### Seeing what is hidden
+
+`--debug-view hidden` draws an orange outline round every model occlusion culling left out, through the walls that hide it.
+The outline is the box the model was tested by, or a box round its ball when it has none, so it also shows how loosely a model is fitted.
+From code, set [`Graphics.DebugView`](#the-debug-view-from-a-game) to `DebugView.Hidden`, which a game can put on a key.
+It shows nothing while occlusion culling is off.
+A screenshot or a recording taken with the view does leave the hidden models out, so the picture shows what the outlines say.
+
+![The Gallery from above with orange outlines on its roof round the benches, plinths and lamps that the roof and walls hide](media/occlusion-hidden-view.webp)
+
 Not yet:
 
 - Only the window's camera is occlusion-culled. Shadow maps, mirrors, picture cameras, a split screen's second camera and the overhead capture draw what their own view holds.
 - A camera with no perspective hides nothing.
 - A screenshot, a recording and `Renderer.Capture` hide nothing, so they never depend on the frames before them.
+  They do hide things while [`--debug-view hidden`](#seeing-what-is-hidden) is on.
 - Something that stops hiding without the camera moving, such as a door swinging open, can leave what is behind it undrawn for the two or three frames the depth takes to come back. A [cut](transitions.md) starts over at once.
 - The test is by the box round each part of a model, so a model is never partly drawn, and a long model that turns a corner is drawn while any of its box shows. A model with a skeleton, and one that swims or sways in the wind, is tested by its ball alone, which is looser.
 - A gap thinner than a pixel, such as a doorway seen edge-on, can show a sliver of something that was left out, for a frame.
 - Placed copies, grass and particles aren't tested.
 - A model drawn `AlwaysDrawn` is never left out.
-- Nothing shows the hidden models as outlines, so use the profile's count to see what it does.
 - The test runs on the CPU, one model at a time. It moves to the GPU with GPU-driven drawing.
 
 ## Visibility ranges

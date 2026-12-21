@@ -20,6 +20,13 @@ public enum DebugView
     /// and a probe inside a wall isn't drawn. Needs no ray tracing, and shows nothing while the probes are off.
     /// </summary>
     Probes,
+
+    /// <summary>
+    /// The lit scene with an outline round everything occlusion culling left out this frame for being hidden behind
+    /// other things: the box each was tested by, drawn through whatever hides it. Shows nothing while
+    /// <see cref="RenderEffects.OcclusionCulling"/> is off. Works on any GPU.
+    /// </summary>
+    Hidden,
 }
 
 /// <summary>

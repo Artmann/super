@@ -67,6 +67,41 @@ public sealed class OccluderCaptureGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void The_hidden_view_outlines_what_is_left_out_over_the_wall_that_hides_it()
+    {
+        Scene((wall, behind, front) =>
+        {
+            DrawItem[] scene = [wall, behind, front];
+            Assert.True(DrawUntil(scene, RenderEffects.None, hidden: 1), "The thing behind the wall was never left out.");
+
+            byte[] outlined = gpu.Renderer.Capture(gpu.View(DebugView.Hidden), scene, out _, out _);
+            int hidden = gpu.Renderer.Stats.LeftOut.Hidden;
+            byte[] plain = gpu.Renderer.Capture(gpu.View(DebugView.None), scene, out _, out _);
+
+            // The view shows what the frames before left out, so its picture leaves it out too.
+            Assert.Equal(1, hidden);
+            Assert.Equal(0, Orange(plain));
+            Assert.True(Orange(outlined) > 20, $"Only {Orange(outlined)} pixels of the outline show.");
+        });
+    }
+
+    // How many pixels are the orange of the hidden view's outlines, as it is or as the screen's curve leaves it. The grey
+    // scene has none.
+    private static int Orange(byte[] pixels)
+    {
+        int count = 0;
+        for (int at = 0; at < pixels.Length; at += 4)
+        {
+            if (pixels[at] > 230 && pixels[at + 1] is > 90 and < 210 && pixels[at + 2] is > 10 and < 130)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    [Fact]
     public void A_wall_over_the_top_of_the_picture_hides_what_is_behind_the_top_and_not_the_bottom()
     {
         Scene((wall, behind, _) =>

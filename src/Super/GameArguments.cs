@@ -257,7 +257,8 @@ internal sealed record GameArguments(
     {
         "trace" => Rendition.DebugView.Trace,
         "probes" => Rendition.DebugView.Probes,
-        _ => throw new ArgumentException($"--debug-view doesn't know '{text}'. It knows: trace, probes."),
+        "hidden" => Rendition.DebugView.Hidden,
+        _ => throw new ArgumentException($"--debug-view doesn't know '{text}'. It knows: trace, probes, hidden."),
     };
 
     private static float PositiveScale(string text) =>

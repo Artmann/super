@@ -30,6 +30,9 @@ internal sealed class ViewStages
     /// <summary>What the camera saw, read back so later frames leave out what lies behind it.</summary>
     public OccluderCapture OccluderCapture { get; }
 
+    /// <summary>The outlines round what the camera left out for being hidden, for <see cref="DebugView.Hidden"/>.</summary>
+    public HiddenMarks Hidden { get; } = new();
+
     /// <summary>The screen-space reflections and the lighting pass.</summary>
     public LightingStage LightingStage { get; }
 

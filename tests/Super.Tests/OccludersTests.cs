@@ -353,6 +353,58 @@ public sealed class OccludersTests
         return (kept, left.Hidden);
     }
 
+    private static (int Kept, LineDraw[] Lines) MarkBehindWall(DrawItem draw, Vector3 half)
+    {
+        DrawItem[] draws = [draw];
+        var measured = new DrawBalls();
+        measured.Measure(draws, SlabModel(half));
+        var marks = new HiddenMarks();
+        var view = View(Seen(_ => 5f)) with { Marks = marks };
+        int kept = DrawSelection.Select(view, draws, measured, new DrawItem[2], out _);
+        return (kept, marks.Lines.ToArray());
+    }
+
+    // The lowest and highest corner the lines reach, to the millimetre.
+    private static Vector3 Low(LineDraw[] lines) =>
+        Rounded(lines.Aggregate(new Vector3(float.MaxValue), (low, line) => Vector3.Min(low, Vector3.Min(line.From, line.To))));
+
+    private static Vector3 High(LineDraw[] lines) =>
+        Rounded(lines.Aggregate(new Vector3(float.MinValue), (high, line) => Vector3.Max(high, Vector3.Max(line.From, line.To))));
+
+    private static Vector3 Rounded(Vector3 point) => new(MathF.Round(point.X, 3), MathF.Round(point.Y, 3), MathF.Round(point.Z, 3));
+
+    [Fact]
+    public void A_view_with_marks_outlines_the_box_of_a_draw_it_leaves_out_as_hidden()
+    {
+        var (kept, lines) = MarkBehindWall(At(0f, -6f), Slab);
+
+        Assert.Equal(0, kept);
+        Assert.Equal(12, lines.Length);
+        // The slab is 6 wide and tall and 0.4 deep, 6 ahead.
+        Assert.Equal(new Vector3(-3f, -3f, -6.2f), Low(lines));
+        Assert.Equal(new Vector3(3f, 3f, -5.8f), High(lines));
+    }
+
+    [Fact]
+    public void A_view_with_marks_outlines_the_ball_of_a_hidden_draw_that_has_no_box()
+    {
+        var (kept, lines) = MarkBehindWall(At(0f, -20f), default);
+
+        Assert.Equal(0, kept);
+        Assert.Equal(12, lines.Length);
+        // The ball round the slab is 4.247 across: the root of 3² + 3² + 0.2².
+        Assert.Equal(new Vector3(-4.247f, -4.247f, -24.247f), Low(lines));
+    }
+
+    [Fact]
+    public void A_view_with_marks_outlines_nothing_it_draws()
+    {
+        var (kept, lines) = MarkBehindWall(At(0f, -3f), Slab);
+
+        Assert.Equal(1, kept);
+        Assert.Empty(lines);
+    }
+
     [Fact]
     public void A_view_leaves_out_a_draw_whose_box_is_behind_the_wall_though_its_ball_is_not()
     {

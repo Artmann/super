@@ -33,7 +33,7 @@ internal sealed unsafe class FrameRecorder(
         }
 
         int overlayQuads = stages.FinishStage.UploadOverlay(view.Extras.Overlay);
-        stages.FinishStage.UploadMarks(view);
+        stages.FinishStage.UploadMarks(view, into.View.Stages.Hidden.Lines);
         stages.BlendStage.Upload(view);
 
         stages.OpaqueStage.UploadDecals();
