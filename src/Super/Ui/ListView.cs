@@ -34,7 +34,8 @@ public sealed record ListView<T>(IReadOnlyList<T> Items, Func<T, UiView> Row, T?
             var scroll = new ScrollView();
             foreach (var item in Items)
             {
-                scroll.Add(new Pressable(look => Describe(picks, environment, item, look)) { Keyed = keys => picks.Click(Items, item, keys) }.Id(item));
+                var row = new Pressable(look => Describe(picks, environment, item, look)) { Keyed = keys => picks.Click(Items, item, keys) };
+                scroll.Add(picks.Described(row, item).Id(item));
             }
 
             return scroll;

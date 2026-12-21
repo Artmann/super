@@ -18,6 +18,10 @@ internal sealed record UiPicks<T>(
 
     public bool IsPicked(T item) => Many ? SelectedItems?.Contains(item) == true : Equals(item, Selected);
 
+    /// <summary>A row as a box that's on when it's picked, so screen readers and tests can tell, when it picks several.</summary>
+    public UiView Described(UiView row, T item) =>
+        Many ? new SemanticsModifier(row, new UiSemantics(UiRole.Checkbox, item.ToString() ?? "", Checked: IsPicked(item))) : row;
+
     /// <summary>Whether every one of these rows is picked, and there's at least one.</summary>
     public bool AllPicked(IReadOnlyList<T> items)
     {
@@ -46,7 +50,7 @@ internal sealed record UiPicks<T>(
             return;
         }
 
-        var next = new HashSet<T>(SelectedItems ?? new HashSet<T>());
+        var next = Copy();
         int from = keys.Shift && Anchor.Value is { } anchor ? IndexOf(items, anchor) : -1;
         int to = IndexOf(items, item);
         if (from >= 0 && to >= 0)
@@ -81,7 +85,7 @@ internal sealed record UiPicks<T>(
             return;
         }
 
-        var next = new HashSet<T>(SelectedItems ?? new HashSet<T>());
+        var next = Copy();
         if (AllPicked(items))
         {
             next.ExceptWith(items);
@@ -93,6 +97,14 @@ internal sealed record UiPicks<T>(
 
         many(next);
     }
+
+    /// <summary>The picks as a set to change, comparing items the way the game's own set does.</summary>
+    private HashSet<T> Copy() => SelectedItems switch
+    {
+        HashSet<T> set => new HashSet<T>(set, set.Comparer),
+        { } other => new HashSet<T>(other),
+        null => [],
+    };
 
     private static int IndexOf(IReadOnlyList<T> items, T item)
     {

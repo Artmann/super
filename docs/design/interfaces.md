@@ -133,6 +133,7 @@ With no scroll view round it, the window grows to every row.
 Every title row and row is a `UiTableRow`, a container that puts each child in the next column of a shared `UiTableColumns`: the fixed widths, with the rest sharing the room left.
 The columns compare by value, so a table built again keeps its rows.
 `UiTableOrder` sorts the items with a stable `OrderBy` and keeps a copy of the items it sorted, so a list filtered again into a new array with the same items costs a look down it, and a list changed in place still sorts again.
+It keeps each item's sort key too and sorts again when one changes, since items such as units are often changed rather than replaced.
 
 ### Showing and hiding
 
@@ -191,11 +192,12 @@ The controls (`Toggle`, `Slider`, `Stepper`, `Picker`, `ProgressView`, `Gauge`) 
 `MeterBar` draws a track with a filled part and an optional thumb, and `MeterRing` a ring with something inside it.
 Each control wraps itself in a `SemanticsModifier`, and `UiElements.Collect` turns those into the `UiElement`s that `UiTree.Elements` lists, folding in the `Disabled` around them.
 An element's id is the first `.Id` on it or on the views around it that hold only it.
+`UiIdSearch` is the walk `FrameOf` uses to find a view by id.
 
 A `ClickModifier` can have a `Keyed` click instead of a plain one, which is told the modifier keys held as `ClickKeys`.
 The mouse and the focus keys read them from the `KeyFeed` when they take the click, and a tap has none.
 `ListView` and `Table` use it through `UiPicks`, which turns a click into one pick or into a set of picks, and keeps in state the row a Shift click stretches from.
-`UiIdSearch` is the walk `FrameOf` uses to find a view by id.
+The new set keeps the comparer of the game's set when that is a `HashSet`, so picks made by id stay picked.
 
 ### Focus
 
