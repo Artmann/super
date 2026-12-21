@@ -196,7 +196,11 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
 /// How many draws in a view were left out of it: for being smaller on screen than the view's smallest size, and for
 /// being hidden behind what the view saw.
 /// </summary>
-internal readonly record struct ViewLeftOut(int TooSmall, int Hidden);
+internal readonly record struct ViewLeftOut(int TooSmall, int Hidden)
+{
+    /// <summary>The counts with one more draw left out, for being too small or else for being hidden.</summary>
+    public ViewLeftOut With(bool tooSmall) => tooSmall ? this with { TooSmall = TooSmall + 1 } : this with { Hidden = Hidden + 1 };
+}
 
 /// <summary>Picks what a view needs from a list of draws, keeping their order.</summary>
 internal static class DrawSelection
@@ -229,8 +233,7 @@ internal static class DrawSelection
         in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out ViewLeftOut left,
         Span<int> sources = default)
     {
-        int tooSmall = 0;
-        int hidden = 0;
+        left = default;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
         var keeps = measured.Keeps.For(view);
@@ -255,8 +258,9 @@ internal static class DrawSelection
             }
 
             float perUnit = PixelsPerUnit(view, ball, radii[index]);
-            if (LeavesOut(view, ball, perUnit, ref tooSmall, ref hidden))
+            if (perUnit < 0f || Hides(view.Occluders, measured, index, draw))
             {
+                left = left.With(tooSmall: perUnit < 0f);
                 continue;
             }
 
@@ -265,27 +269,13 @@ internal static class DrawSelection
             WriteLevels(ref writer, choice, index, draw, keep);
         }
 
-        left = new ViewLeftOut(tooSmall, hidden);
         return writer.Count;
     }
 
-    // Whether a draw in view is left out, for being too small or for being behind what the camera saw, counting which.
-    private static bool LeavesOut(in DetailView view, Vector4 ball, float perUnit, ref int tooSmall, ref int hidden)
-    {
-        if (perUnit < 0f)
-        {
-            tooSmall++;
-            return true;
-        }
-
-        if (view.Occluders is { } occluders && occluders.Hides(ball))
-        {
-            hidden++;
-            return true;
-        }
-
-        return false;
-    }
+    // A ball is quick to test and a box fits closer, so the box is tried only when the ball isn't hidden.
+    private static bool Hides(Occluders? occluders, DrawBalls measured, int index, in DrawItem draw) =>
+        occluders is not null && (occluders.Hides(measured.Balls[index])
+        || (measured.Box(index, draw, out var center, out var half) && occluders.Hides(center, half, draw.Transform)));
 
     /// <summary>
     /// The pixels a unit covers at the near side of a draw's ball, or -1 when the ball is fewer than

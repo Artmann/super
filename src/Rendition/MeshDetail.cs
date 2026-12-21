@@ -9,7 +9,20 @@ internal readonly record struct DetailLevel(uint FirstIndex, uint IndexCount, fl
 /// The sphere around a part, in the model's units, and its simpler versions, finest first. <see cref="MinY"/> is
 /// its lowest height, where the wind sways nothing.
 /// </summary>
-internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f);
+internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f)
+{
+    /// <summary>
+    /// Half the size of the box around the part, which is centred on <see cref="Center"/>, in the model's units. All
+    /// zero when the part has no box.
+    /// </summary>
+    public Vector3 Half { get; init; }
+
+    /// <summary>
+    /// The part with its ball <paramref name="scale"/> times as large, for a model whose bones can move it out of the
+    /// ball it was made with. Nothing says where they move it, so a part grown this way has no box.
+    /// </summary>
+    public PartDetail Grown(float scale) => scale == 1f ? this : this with { Radius = Radius * scale, Half = default };
+}
 
 /// <summary>
 /// Makes simpler versions of a mesh that use the same vertices, so each is only another
@@ -45,14 +58,14 @@ internal static class MeshDetail
             previous = simpler.Length;
         }
 
-        return new PartDetail(center, radius, levels.ToArray(), min.Y);
+        return new PartDetail(center, radius, levels.ToArray(), min.Y) { Half = (max - min) / 2f };
     }
 
     /// <summary>The part as it is, with nothing simpler to fall back to.</summary>
     public static PartDetail Full(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> part)
     {
-        var (min, _, center, radius) = Bounds(vertices, part);
-        return new PartDetail(center, radius, [], min.Y);
+        var (min, max, center, radius) = Bounds(vertices, part);
+        return new PartDetail(center, radius, [], min.Y) { Half = (max - min) / 2f };
     }
 
     private static (Vector3 Min, Vector3 Max, Vector3 Center, float Radius) Bounds(

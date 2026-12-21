@@ -2208,7 +2208,8 @@ Occlusion culling leaves out the models that are wholly hidden behind what the c
 It is on by default and needs nothing from the game: no occluder meshes to mark and nothing to bake.
 
 Every frame the renderer keeps a small copy of the depth the camera drew, 128 by 72 cells with the farthest depth in each.
-It comes back from the GPU two or three frames later, is moved to where the camera is now, and a model whose bounding ball lies behind it in every cell it covers is skipped.
+It comes back from the GPU two or three frames later, is moved to where the camera is now, and a model that lies behind it in every cell it covers is skipped.
+The test goes by the ball round each part of a model first and then by the box round it, which fits a wall, a floor or a beam far closer.
 Wherever the moved copy leaves doubt, such as the part of the screen a turn just brought into view, nothing is hidden, so a fast turn shows no models popping in.
 
 [`Graphics.Drawing.OcclusionCulling`](#graphics-settings) turns it off, and `Drawing.Culling` off turns it off too.
@@ -2223,7 +2224,8 @@ Not yet:
 - A camera with no perspective hides nothing.
 - A screenshot, a recording and `Renderer.Capture` hide nothing, so they never depend on the frames before them.
 - Something that stops hiding without the camera moving, such as a door swinging open, can leave what is behind it undrawn for the two or three frames the depth takes to come back. A [cut](transitions.md) starts over at once.
-- The test is by a model's bounding ball, so a large model behind a large one is rarely left out, and a model is never partly drawn.
+- The test is by the box round each part of a model, so a model is never partly drawn, and a long model that turns a corner is drawn while any of its box shows. A model with a skeleton, and one that swims or sways in the wind, is tested by its ball alone, which is looser.
+- A gap thinner than a pixel, such as a doorway seen edge-on, can show a sliver of something that was left out, for a frame.
 - Placed copies, grass and particles aren't tested.
 - A model drawn `AlwaysDrawn` is never left out.
 - Nothing shows the hidden models as outlines, so use the profile's count to see what it does.

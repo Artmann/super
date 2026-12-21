@@ -62,6 +62,27 @@ public sealed class MeshDetailTests
     }
 
     [Fact]
+    public void A_part_knows_half_the_size_of_the_box_round_it()
+    {
+        // The grid runs from 0 to 1 across and up and is flat; its upper half is 1 wide and 0.5 tall.
+        var (vertices, indices) = Grid(4);
+        uint[] upperHalf = indices[(indices.Length / 2)..];
+        var half = new Vector3(0.5f, 0.25f, 0f);
+
+        Assert.Equal(half, MeshDetail.Build(vertices, upperHalf, []).Half);
+        Assert.Equal(half, MeshDetail.Full(vertices, upperHalf).Half);
+    }
+
+    [Fact]
+    public void A_part_whose_ball_is_grown_for_what_bones_do_has_no_box()
+    {
+        var part = new PartDetail(Vector3.Zero, 2f, []) { Half = Vector3.One };
+
+        Assert.Equal((4f, Vector3.Zero), (part.Grown(2f).Radius, part.Grown(2f).Half));
+        Assert.Equal((2f, Vector3.One), (part.Grown(1f).Radius, part.Grown(1f).Half));
+    }
+
+    [Fact]
     public void Simplifying_uses_fewer_triangles_of_the_same_vertices()
     {
         var (vertices, indices) = Grid(32);

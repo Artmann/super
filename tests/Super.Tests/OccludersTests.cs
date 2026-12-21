@@ -282,4 +282,106 @@ public sealed class OccludersTests
 
         Assert.Equal((2, 0), (kept, left.Hidden));
     }
+
+    private static readonly Vector3 Slab = new(3f, 3f, 0.2f);
+
+    [Fact]
+    public void No_box_is_hidden_before_the_camera_has_seen_anything()
+    {
+        Assert.False(new Occluders().Hides(new Vector3(0f, 0f, -10f), Vector3.One, Matrix4x4.Identity));
+    }
+
+    [Fact]
+    public void A_flat_box_close_behind_the_wall_is_hidden_though_the_ball_round_it_is_not()
+    {
+        // The wall is 5 away and the slab's near face 5.8, but the ball round the slab reaches to 1.75.
+        var occluders = Seen(_ => 5f);
+
+        Assert.True(occluders.Hides(new Vector3(0f, 0f, -6f), Slab, Matrix4x4.Identity));
+        Assert.False(occluders.Hides(Ball(0f, 0f, -6f, Slab.Length())));
+    }
+
+    [Fact]
+    public void A_box_in_front_of_the_wall_is_not_hidden()
+    {
+        Assert.False(Seen(_ => 5f).Hides(new Vector3(0f, 0f, -3f), Slab, Matrix4x4.Identity));
+    }
+
+    [Fact]
+    public void A_box_is_hidden_only_where_the_wall_is()
+    {
+        // The wall fills the left half of the screen.
+        var occluders = Seen(column => column < 64 ? 5f : Sky);
+
+        Assert.True(occluders.Hides(new Vector3(-5f, 0f, -10f), Vector3.One, Matrix4x4.Identity));
+        Assert.False(occluders.Hides(new Vector3(0f, 0f, -10f), Vector3.One, Matrix4x4.Identity));
+        Assert.False(occluders.Hides(new Vector3(5f, 0f, -10f), Vector3.One, Matrix4x4.Identity));
+    }
+
+
+    [Fact]
+    public void A_box_is_hidden_by_the_top_rows_when_it_is_up_in_the_world()
+    {
+        var occluders = new Occluders();
+        occluders.Take(Grid((_, row) => row < 36 ? 5f : Sky), AtOrigin, AtOrigin);
+
+        Assert.True(occluders.Hides(new Vector3(0f, 5f, -10f), Vector3.One, Matrix4x4.Identity));
+        Assert.False(occluders.Hides(new Vector3(0f, -5f, -10f), Vector3.One, Matrix4x4.Identity));
+    }
+    [Fact]
+    public void A_box_is_where_its_transform_puts_it()
+    {
+        // A beam 8 long, 8 behind the camera and 3 behind the wall. Turned to point at the camera, its end is 4 away,
+        // in front of the wall.
+        var occluders = Seen(_ => 5f);
+        var beam = new Vector3(4f, 0.5f, 0.5f);
+        var away = Matrix4x4.CreateTranslation(0f, 0f, -8f);
+
+        Assert.True(occluders.Hides(Vector3.Zero, beam, away));
+        Assert.False(occluders.Hides(Vector3.Zero, beam, Matrix4x4.CreateRotationY(MathF.PI / 2f) * away));
+    }
+
+    // A slab 6 wide and tall and 0.4 deep, with the ball round it.
+    private static List<PartDetail> SlabModel(Vector3 half) => [default, new PartDetail(Vector3.Zero, Slab.Length(), []) { Half = half }];
+
+    private static (int Kept, int Hidden) SelectBehindWall(DrawItem draw, Vector3 half)
+    {
+        DrawItem[] draws = [draw];
+        var measured = new DrawBalls();
+        measured.Measure(draws, SlabModel(half));
+        int kept = DrawSelection.Select(View(Seen(_ => 5f)), draws, measured, new DrawItem[2], out var left);
+        return (kept, left.Hidden);
+    }
+
+    [Fact]
+    public void A_view_leaves_out_a_draw_whose_box_is_behind_the_wall_though_its_ball_is_not()
+    {
+        Assert.Equal((0, 1), SelectBehindWall(At(0f, -6f), Slab));
+    }
+
+    [Fact]
+    public void A_view_keeps_a_draw_with_no_box_whose_ball_reaches_through_the_wall()
+    {
+        Assert.Equal((1, 0), SelectBehindWall(At(0f, -6f), default));
+    }
+
+    [Fact]
+    public void A_view_keeps_a_draw_that_can_swim_through_the_wall()
+    {
+        // Its near face is 0.8 behind the wall, and it swims 1 each way.
+        var fish = At(0f, -6f) with { Swim = new SwimMotion(1f, 1f, 0f) };
+
+        Assert.Equal((1, 0), SelectBehindWall(fish, Slab));
+    }
+
+    [Fact]
+    public void A_view_leaves_out_a_scaled_draw_by_its_box_as_scaled()
+    {
+        // Twice the size and 12 away, the slab's near face is 11.6 away; at 5.4 away it would reach to 5, which is
+        // not clear of the wall.
+        var scale = Matrix4x4.CreateScale(2f);
+
+        Assert.Equal((0, 1), SelectBehindWall(At(0f, 0f) with { Transform = scale * Matrix4x4.CreateTranslation(0f, 0f, -12f) }, Slab));
+        Assert.Equal((1, 0), SelectBehindWall(At(0f, 0f) with { Transform = scale * Matrix4x4.CreateTranslation(0f, 0f, -5.4f) }, Slab));
+    }
 }

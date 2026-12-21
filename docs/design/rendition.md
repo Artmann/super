@@ -438,6 +438,9 @@ A cell nothing landed in hides nothing, and so does the sky.
 
 `FrameDrawPicker` puts the `Occluders` on the camera's `DetailView`, and `DrawSelection.Select` asks `Occluders.Hides` for each draw's ball after the view and size tests: the ball's rectangle of cells, and whether its nearest point is further than every one of them by `Bias` (2%).
 A ball that crosses the camera's near plane or covers a gap is drawn.
+A draw whose ball isn't hidden is tried again by its box, which `DrawBalls.Box` gives: the `PartDetail.Half` of the part round its centre, in the model's units, grown by what the ball was grown by for wind and swimming.
+`Occluders.Hides` puts the box's eight corners on screen through the draw's transform and tests their rectangle of cells against the nearest corner, and draws a box with a corner behind the camera.
+A part whose ball was grown for what bones do (`PartDetail.Grown`) has no box, and neither has a draw that is always drawn.
 The hidden draws are counted in `RangeCounts.Hidden` for the profile.
 
 Nothing is hidden in these cases:
@@ -451,9 +454,12 @@ A cut (`view.Picture.Transition.Cut`) or a frame that hides nothing forgets ever
 Only the window's `ViewState` aims its capture; a picture camera's is made but never asked, so it records nothing.
 
 The whole test costs about 0.1 ms of CPU a frame: about 0.07 ms for `Take` and the rest for the read and the balls.
-In the Gallery example it hides 79 of 181 models from the overview and the camera's triangles fall from 34,720 to 7,174, with no change in frame time, as the scene is limited by its lighting.
+In the Gallery example it hides 94 of 181 models from the overview (79 by the ball alone) and the camera's triangles fall from 34,720 to 6,994, with no change in frame time, as the scene is limited by its lighting.
+The box test costs nothing that shows: Vista's 54,000 models take the same CPU time with it as without.
 With 300 marble busts (4.3 million triangles) put in a room behind a wall, the G-buffer pass falls from 0.90 ms to 0.21 ms.
-A recording of a fast turn through the Gallery with the waiting rule lifted, up to 81 draws hidden a frame, is the same in every pixel as one with the switch off.
+A lossless recording of a fast turn through the Gallery with the waiting rule lifted, up to 72 draws hidden a frame, is the same in every pixel as one with the switch off in 359 of 360 frames.
+The one frame differs by a single level in a strip where a doorway seen edge-on leaves a gap a tenth of a pixel wide: the depth the map was made from missed the gap and that frame's anti-aliasing shift caught it.
+Compare such recordings losslessly (`-qp 0` in `VideoFile`), as the usual encoding spreads one changed frame over the ones round it.
 
 Not yet:
 

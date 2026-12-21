@@ -102,6 +102,48 @@ internal sealed class Occluders
         float far = centre.W + ball.W;
         (int left, int right) = Span(centre.X, _across * ball.W, near, far, Width);
         (int top, int bottom) = Span(centre.Y, _down * ball.W, near, far, Height);
+        return Behind(left, right, top, bottom, near);
+    }
+
+    /// <summary>
+    /// Whether everything in a box is behind what the camera saw: the box is centred on <paramref name="center"/> and
+    /// reaches <paramref name="half"/> each way, both before <paramref name="transform"/> puts it in the world. A box
+    /// fits most things closer than a ball does, so it is hidden more often.
+    /// </summary>
+    public bool Hides(Vector3 center, Vector3 half, in Matrix4x4 transform)
+    {
+        if (!_any)
+        {
+            return false;
+        }
+
+        var toClip = transform * _viewProjection;
+        float near = float.PositiveInfinity;
+        var low = new Vector2(float.PositiveInfinity);
+        var high = new Vector2(float.NegativeInfinity);
+        for (int corner = 0; corner < 8; corner++)
+        {
+            var at = center + half * new Vector3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
+            Vector4 clip = Vector4.Transform(new Vector4(at, 1f), toClip);
+            if (!(clip.W > Nearest))
+            {
+                return false;
+            }
+
+            var on = new Vector2(clip.X, clip.Y) / clip.W;
+            low = Vector2.Min(low, on);
+            high = Vector2.Max(high, on);
+            near = MathF.Min(near, clip.W);
+        }
+
+        return Behind(Cell(low.X, Width), Cell(high.X, Width), Cell(low.Y, Height), Cell(high.Y, Height), near);
+    }
+
+    private static int Cell(float on, int cells) => (int)Math.Clamp((on * 0.5f + 0.5f) * cells, 0f, cells - 1f);
+
+    // Whether something whose nearest point is this far away is further than every cell of a rectangle of them.
+    private bool Behind(int left, int right, int top, int bottom, float near)
+    {
         for (int y = top; y <= bottom; y++)
         {
             int row = y * Width;

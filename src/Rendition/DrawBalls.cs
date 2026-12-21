@@ -46,6 +46,26 @@ internal sealed class DrawBalls
     public DetailLevel[] LevelsOf(in DrawItem draw) => _details[draw.Detail.Index].Levels;
 
     /// <summary>
+    /// The box round a draw's part, before the draw's transform: its middle and half its size, grown each way by as far
+    /// as the draw swims and sways, as its ball is. False for a draw that has no box, or is always drawn.
+    /// </summary>
+    public bool Box(int index, in DrawItem draw, out Vector3 center, out Vector3 half)
+    {
+        var part = _details[draw.Detail.Index];
+        float radius = _balls[index].W;
+        center = part.Center;
+        half = part.Half;
+        if (half == default || float.IsPositiveInfinity(radius))
+        {
+            return false;
+        }
+
+        // What the ball was grown by, in the model's units.
+        half += new Vector3(MathF.Max(radius / _scales[index] - part.Radius, 0f));
+        return true;
+    }
+
+    /// <summary>
     /// Measures a frame's draws. A draw's ball holds all its sway in <paramref name="wind"/>, and with
     /// <paramref name="fades"/> a draw fades out with its distance from the camera. A draw whose material
     /// <paramref name="castsNoShadow"/> names, or that's only for pictures, is left out of <see cref="Casters"/>, and a
