@@ -107,6 +107,7 @@ public sealed record Theme
             Small: new Shadow(Color.Hex("#000000", 0.08f), Blur: 3f, Y: 1f),
             Medium: new Shadow(Color.Hex("#000000", 0.12f), Blur: 12f, Y: 4f),
             Large: new Shadow(Color.Hex("#000000", 0.18f), Blur: 32f, Y: 12f)),
+        Scrollbar = ThemeScrollbar.Light,
     };
 
     /// <summary>The sizes for controls of this size.</summary>

@@ -135,8 +135,8 @@ public class DrawingTests
         var tree = new UiTree();
         tree.Update(new ScrollView { content }.Frame(100f, 60f), 800, 600);
 
-        // Two rows, and the scrollbar's track and thumb.
-        Assert.Equal(4, tree.Quads.Length);
+        // Two rows, and the scrollbar's thumb. Its clear track isn't drawn.
+        Assert.Equal(3, tree.Quads.Length);
     }
 
     [Fact]
@@ -148,15 +148,77 @@ public class DrawingTests
             content.Add(Block(70f, 40f).Background(Red));
         }
 
-        var theme = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 24f, MinThumb = 8f } };
+        var theme = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { Thickness = 24f, MinThumb = 8f, Track = Blue } };
         var tree = new UiTree();
         tree.Update(new ScrollView { content }.Frame(100f, 100f).Theme(theme), 800, 600);
 
         // 100 of 2000 makes a 5 long thumb, held to 8: its ends round by 4, not by half of the 24 thick track.
+        // It keeps 3 in from each side of the bar, so it's 18 wide.
         var thumb = tree.Quads[^1];
-        Assert.Equal(new Vector2(24f, 8f), thumb.Size);
+        Assert.Equal(new Vector2(18f, 8f), thumb.Size);
         Assert.Equal(new Vector4(4f), thumb.Radii);
         Assert.Equal(new Vector4(12f), tree.Quads[^2].Radii);
+    }
+
+    /// <summary>The thumb of a 100 by 100 scroll view over 400 of content, with its bar lit or not.</summary>
+    private static OverlayQuad Thumb(Theme theme, bool lit)
+    {
+        var content = new VStack(Spacing: 0f);
+        for (int i = 0; i < 10; i++)
+        {
+            content.Add(Block(70f, 40f));
+        }
+
+        var view = new ScrollView { content }.Frame(100f, 100f).Theme(theme);
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+        if (lit)
+        {
+            ScrollNode(tree.Root!).Scroll.BarLit = true;
+            tree.RequestLayout();
+            tree.Update(view, 800, 600);
+        }
+
+        return tree.Quads[^1];
+    }
+
+    private static UiNode ScrollNode(UiNode node) =>
+        node.View is ScrollView ? node : node.Children.OfType<UiNode>().Select(ScrollNode).First(found => found is not null);
+
+    [Fact]
+    public void A_thumb_is_slimmer_than_its_bar_and_widens_under_the_pointer()
+    {
+        var resting = Thumb(Theme.Dark, lit: false);
+        var lit = Thumb(Theme.Dark, lit: true);
+
+        // The 70 wide content and the 10 wide bar make an 80 wide view in the middle of the 100, from 360 to 440,
+        // so the bar runs from 430 to 440. The thumb keeps 3 in from each side of it, and 1.5 while lit.
+        Assert.Equal(new Vector2(433f, 250f), resting.Position);
+        // 100 of 400 is 25 long, held to the shortest thumb, 28.
+        Assert.Equal(new Vector2(4f, 28f), resting.Size);
+        Assert.Equal(new Vector2(431.5f, 250f), lit.Position);
+        Assert.Equal(7f, lit.Size.X);
+        Assert.True(lit.Color.W > resting.Color.W, $"The lit thumb should be stronger than {resting.Color.W}, but is {lit.Color.W}.");
+    }
+
+    [Fact]
+    public void An_inset_wider_than_the_bar_leaves_a_thumb_one_unit_thick()
+    {
+        var theme = Theme.Dark with { Scrollbar = ThemeScrollbar.Default with { ThumbInset = 50f } };
+
+        Assert.Equal(1f, Thumb(theme, lit: false).Size.X);
+    }
+
+    [Fact]
+    public void The_light_theme_draws_a_see_through_dark_thumb_the_dark_theme_a_see_through_pale_one()
+    {
+        var light = Thumb(Theme.Light, lit: false);
+        var dark = Thumb(Theme.Dark, lit: false);
+
+        Assert.Equal(Vector3.Zero, new Vector3(light.Color.X, light.Color.Y, light.Color.Z));
+        Assert.Equal(Vector3.One, new Vector3(dark.Color.X, dark.Color.Y, dark.Color.Z));
+        Assert.InRange(light.Color.W, 0.05f, 0.95f);
+        Assert.InRange(dark.Color.W, 0.05f, 0.95f);
     }
 
     [Fact]
