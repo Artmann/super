@@ -54,7 +54,8 @@ public sealed class GameCapture : IDisposable
     /// <summary>Saves every frame to an mp4 until <see cref="StopRecording"/>. This needs ffmpeg.</summary>
     /// <param name="height">
     /// The video's height in pixels: each frame is scaled to it and keeps its shape. Null keeps the window's size.
-    /// The game still draws at the window's size, so a larger height adds no detail.
+    /// The game still draws at the window's size, so a larger height adds no detail. At most 8192, and the first frame
+    /// throws if the video would be wider than 16384 pixels.
     /// </param>
     /// <exception cref="PlatformNotSupportedException">In a browser, which can't run ffmpeg.</exception>
     public void StartRecording(string path, int framesPerSecond = 60, int? height = null)
@@ -70,6 +71,7 @@ public sealed class GameCapture : IDisposable
         if (height is { } given)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(given, nameof(height));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(given, VideoFile.MaxOutputHeight, nameof(height));
         }
 
         if (!path.EndsWith(VideoExtension, StringComparison.OrdinalIgnoreCase))

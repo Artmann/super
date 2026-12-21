@@ -215,6 +215,7 @@ internal sealed class MyColony(GameCapture capture) : IGame
 - Resizing the window ends the recording.
 - `StartRecording(path, height: 720)` scales the video to 720 pixels high and keeps its shape.
   The game still draws at the window's size, so a height above the window's adds no detail.
+  The most is 8192 pixels, or less for a wide window: a video can't be wider than 16384.
 - With no window there are no pictures, so in a headless test `Screenshot` and `StartRecording` never make a file.
 
 ## Changing the window in play

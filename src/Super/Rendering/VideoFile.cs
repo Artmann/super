@@ -7,6 +7,12 @@ namespace Super;
 /// <summary>Streams finished frames to ffmpeg, which turns them into an mp4.</summary>
 internal sealed class VideoFile
 {
+    /// <summary>The tallest a video can be scaled to.</summary>
+    internal const int MaxOutputHeight = 8192;
+
+    // libx264 encodes no wider picture.
+    private const int MaxOutputWidth = 16384;
+
     private readonly string _path;
     private readonly Process _ffmpeg;
     private readonly Stream _frames;
@@ -18,6 +24,7 @@ internal sealed class VideoFile
         Width = width;
         Height = height;
         _path = path;
+        CheckOutputWidth(width, height, outputHeight);
 
         try
         {
@@ -174,6 +181,25 @@ internal sealed class VideoFile
         return outputHeight is { } scaled && scaled != height
             ? $"scale=-2:{scaled.ToString(CultureInfo.InvariantCulture)}:flags=lanczos,{even}"
             : even;
+    }
+
+    /// <summary>
+    /// Throws when a video scaled to this height would be too wide to encode. ffmpeg would only say so once the
+    /// recording stops, with nothing saved.
+    /// </summary>
+    internal static void CheckOutputWidth(int width, int height, int? outputHeight)
+    {
+        if (outputHeight is not { } scaled)
+        {
+            return;
+        }
+
+        long outputWidth = (long)width * scaled / height;
+        if (outputWidth > MaxOutputWidth)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"A {width}x{height} window recorded {scaled} pixels high makes a video {outputWidth} pixels wide, and the most is {MaxOutputWidth}. Record with a smaller height."));
+        }
     }
 
     private static ProcessStartInfo CreateStartInfo(string path, int width, int height, int framesPerSecond, int? outputHeight)
