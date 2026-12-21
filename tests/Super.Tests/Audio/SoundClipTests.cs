@@ -315,6 +315,39 @@ public class SoundClipTests
         Assert.Equal(before + 132300, ((IDecodeCount)reader).FramesDecoded);
     }
 
+    // noise.ogg is 4 s of brown noise at 24 kHz from ffmpeg's own Vorbis encoder (-c:a vorbis -q:a 0), with its audio in
+    // pages ending at 23552, 48128, 72704 and 96000. NVorbis's own seek to 500 throws, to 4000 or 20000 hangs the next
+    // read, and to 73482 or 95500 reads the wrong length. Each start point must read on to the end, within a few dozen
+    // frames, and the loop after it must read the whole clip again. Run on another thread, so a hang fails the test
+    // rather than stopping the run.
+    [Fact]
+    public async Task OggSeekNearReadsToTheEndFromAnyStartPoint()
+    {
+        byte[] bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Audio", "Fixtures", "noise.ogg"));
+        var failures = new List<string>();
+
+        var sweep = Task.Run(() =>
+        {
+            foreach (long start in new long[] { 500, 4000, 20000, 30000, 50000, 72704, 73482, 80000, 95500 })
+            {
+                using ISampleReader reader = Decoders.Ogg(bytes);
+                reader.SeekNear(start);
+                long left = ReadToEnd(reader).Length / 2;
+                reader.Seek(0);
+                long again = ReadToEnd(reader).Length / 2;
+                if (Math.Abs(left - (96000 - start)) > 64 || again != 96000)
+                {
+                    failures.Add($"from {start} read {left} frames, then {again} after the loop");
+                }
+            }
+        });
+
+        bool finished = await Task.WhenAny(sweep, Task.Delay(TimeSpan.FromSeconds(20))) == sweep;
+        Assert.True(finished, "A read after a seek never came back.");
+        await sweep;
+        Assert.Empty(failures);
+    }
+
     [Fact]
     public void OggWithMoreThanTwoChannelsNamesThePath()
     {

@@ -31,6 +31,7 @@ The decoders themselves allocate a little as they decode, so a streamed compress
 A looping clip goes back to its start with `Seek(0)`; nothing else seeks while mixing.
 `Seek(0)` rewinds the decoder the voice already has rather than opening a new one, which for an ogg would cost hundreds of kilobytes of codebooks.
 NVorbis rewinds exactly unless all the audio is in one Ogg page (a second or so, never a streamed clip), where it starts a packet late, so the ogg reader reopens only then.
+NVorbis throws when asked to seek a reader that hasn't read yet, so a rewind there does nothing, since the reader is already at the start.
 An exact seek anywhere else decodes forward from the start, because both decoders' own seeks land off.
 
 A voice that isn't looping is removed when its clip runs out.
@@ -135,6 +136,10 @@ The mixer is built with a `RandomStream` (the game gives it `new GameRandom(seed
   A decoded clip just starts its cursor there.
   A streamed clip uses its decoder's own seek (`ISampleReader.SeekNear`) once, as the ambience starts.
   That is quick but lands a little off (a few dozen frames for an ogg, up to 1152 early for an mp3), which a random start doesn't mind.
+  NVorbis's own seek hangs or reads past the end when it lands in an ogg's first or last audio page, so the ogg reader steers around those.
+  The reader lists where each page ends when it opens.
+  In the first page it decodes on from the start, which is at most a page.
+  In the last page it seeks to the middle of the page before and decodes on from there.
   Decoding up to the frame, as an exact seek does, could take longer than the speakers' buffer.
 - Each scattered entry waits a random `MinSeconds..MaxSeconds` of the sample clock, then plays a random one of its clips once, and waits again.
   It plays at a random volume within its range times the ambience volume at that moment, so a scattered sound during the fade-in is quiet too.

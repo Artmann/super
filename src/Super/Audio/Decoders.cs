@@ -56,31 +56,37 @@ internal static class Decoders
     private sealed class OggReader : ISampleReader, IClipFormat, IDecodeCount
     {
         private readonly byte[] _bytes;
-        private readonly bool _rewindsExactly;
+        private readonly long[] _pageEnds;
         private VorbisReader _reader;
 
         public OggReader(byte[] bytes)
         {
             _bytes = bytes;
             _reader = Open();
-            _rewindsExactly = HasSeveralAudioPages(bytes);
+            _pageEnds = AudioPageEnds(bytes);
         }
 
         /// <summary>
-        /// True unless all the audio is in one Ogg page. NVorbis rewinds to frame 0 exactly, except in that case, where
-        /// it starts a packet late. Only a clip of a second or so fits in one page, and a streamed clip is over 10 s.
+        /// NVorbis rewinds to frame 0 exactly, except when all the audio is in one Ogg page, where it starts a packet
+        /// late. Only a clip of a second or so fits in one page, and a streamed clip is over 10 s.
         /// </summary>
-        private static bool HasSeveralAudioPages(byte[] bytes)
+        private bool RewindsExactly => _pageEnds.Length > 1;
+
+        /// <summary>
+        /// The frame each page of audio ends at, in order. The header pages have granule 0, and a page in which no
+        /// packet ends has -1, so neither is listed. Stops at the first page that is cut short.
+        /// </summary>
+        private static long[] AudioPageEnds(byte[] bytes)
         {
+            var ends = new List<long>();
             int at = 0;
             while (at + 27 <= bytes.Length && bytes[at] == 'O' && bytes[at + 1] == 'g' && bytes[at + 2] == 'g' && bytes[at + 3] == 'S')
             {
-                byte flags = bytes[at + 5];
                 long granule = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(at + 6));
                 int segments = bytes[at + 26];
                 if (at + 27 + segments > bytes.Length)
                 {
-                    return false;
+                    break;
                 }
 
                 int length = 0;
@@ -89,17 +95,15 @@ internal static class Decoders
                     length += bytes[at + 27 + i];
                 }
 
-                // The header pages have granule 0, and a page in which no packet ends has -1. The first page past those
-                // holds the first audio; it must not be the last page.
                 if (granule > 0)
                 {
-                    return (flags & 4) == 0;
+                    ends.Add(granule);
                 }
 
                 at += 27 + segments + length;
             }
 
-            return false;
+            return [.. ends];
         }
 
         private VorbisReader Open()
@@ -133,11 +137,15 @@ internal static class Decoders
         public void Seek(long frame)
         {
             frame = Math.Clamp(frame, 0, Frames);
-            if (_rewindsExactly)
+            if (RewindsExactly)
             {
                 // Rewinding the decoder it has is far cheaper than opening a new one, which builds its codebooks again
-                // (about 800 KB), so a loop can go round while mixing.
-                _reader.SeekTo(0);
+                // (about 800 KB), so a loop can go round while mixing. A decoder that hasn't read yet is already at
+                // the start, and NVorbis throws when asked to seek one of those.
+                if (_reader.SamplePosition != 0)
+                {
+                    _reader.SeekTo(0);
+                }
             }
             else
             {
@@ -155,8 +163,40 @@ internal static class Decoders
 
         public void SeekNear(long frame)
         {
-            // NVorbis's own seek: quick, and a few dozen frames out at most.
-            _reader.SeekTo(Math.Clamp(frame, 0, Frames));
+            frame = Math.Clamp(frame, 0, Frames);
+            int page = PageOf(frame);
+            if (page <= 0 || (page == _pageEnds.Length - 1 && page == 1))
+            {
+                // NVorbis's seek into the first page of audio can hang its next read, so decode on from the start,
+                // which reads that one page at most.
+                Seek(frame);
+            }
+            else if (page == _pageEnds.Length - 1)
+            {
+                // Its seek into the last page can too. Seek into the middle of the page before, which it does
+                // right, and decode on from there.
+                _reader.SeekTo((_pageEnds[page - 2] + _pageEnds[page - 1]) / 2);
+                SkipFrames(this, frame - _reader.SamplePosition);
+            }
+            else
+            {
+                // NVorbis's own seek: quick, and a few dozen frames out at most.
+                _reader.SeekTo(frame);
+            }
+        }
+
+        /// <summary>The page of audio the frame is in, the last for a frame past its end, or -1 when there's none.</summary>
+        private int PageOf(long frame)
+        {
+            for (int page = 0; page < _pageEnds.Length; page++)
+            {
+                if (_pageEnds[page] > frame)
+                {
+                    return page;
+                }
+            }
+
+            return _pageEnds.Length - 1;
         }
 
         public void Dispose()
