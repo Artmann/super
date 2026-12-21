@@ -291,7 +291,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
 
     // Finishes the tonemapped picture into its held target, which the window's transitions use but a picture never
     // does, or for a split into the window's, then copies it into the picture's texture, which the frame's own sets read and so can't be drawn into.
-    private unsafe void RecordFinish(CommandList list, PictureCameraState picture, BindGroupId group)
+    private void RecordFinish(CommandList list, PictureCameraState picture, BindGroupId group)
     {
         var (gBuffer, output) = (picture.View.GBuffer, picture.Output);
         var none = default(TransitionConstants);
@@ -299,11 +299,11 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         {
             // A split's picture is finished straight into the window's held picture, which the window's finish reads. The
             // draw scales it when FSR has made that bigger than the scene.
-            _finish!.RecordFrom(list, SplitHeld!.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
+            _finish!.RecordFrom(list, SplitHeld!.Id, group, picture.FinishSources, none);
             return;
         }
 
-        _finish!.RecordFrom(list, gBuffer.Picture.Held.Id, group, picture.FinishSources, new ReadOnlySpan<byte>(&none, (int)TransitionConstants.Size));
+        _finish!.RecordFrom(list, gBuffer.Picture.Held.Id, group, picture.FinishSources, none);
 
         list.Copy(HistoryCopier.Whole(gBuffer.Picture.Held, gBuffer.Extent),
             new TextureCopy(output.Id, Mip: 0, X: 0, Y: 0, output.Width, output.Height, FirstLayer: 0, Layers: 1));

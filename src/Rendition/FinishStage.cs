@@ -10,7 +10,7 @@ namespace Rendition;
 /// Draws the picture into the window's image at the window's size, with the transition and the overlay over it. The
 /// surface readies the image and copies it out for a capture.
 /// </summary>
-internal sealed unsafe class FinishStage
+internal sealed class FinishStage
 {
     private readonly FrameRing _ring;
     private readonly GpuTimer _timer;
@@ -77,7 +77,7 @@ internal sealed unsafe class FinishStage
         // The split line's width in pixels, as half its width across the picture.
         transition.Split.Y = transition.Split.Y / 2f / Math.Max(size.Width, 1u);
         // The resources' textures are there for the screen effects' paper.
-        _finishPass.Record(list, image, frameSet, new ReadOnlySpan<byte>(&transition, (int)TransitionConstants.Size));
+        _finishPass.Record(list, image, frameSet, transition);
         picture.Targets.Picture.LdrReady = true;
         _timer.Mark(list);
 
@@ -91,6 +91,9 @@ internal sealed unsafe class FinishStage
         _timer.Mark(list);
         surface.End(list);
     }
+
+    /// <summary>The parts the window's last picture was finished with.</summary>
+    internal FinishParts LastParts => _finishPass.LastParts;
 
     public void Dispose()
     {

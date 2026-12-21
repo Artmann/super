@@ -342,6 +342,17 @@ The finish pass binds `ResourceTable.GroupFor` as group 2 and reads `textures[sl
 `screenCanvas.w` is the slot or -1, and `FrameUniformWriter` sends -1 when the texture is gone, so a destroyed paper never reads a freed slot.
 Super names the paper by its content index (`TextureRef` turns into a `TextureHandle`), and `UploadedItems` swaps in the renderer's handle, as it does for the colour table.
 
+#### Cutting the unused effects
+
+Most frames have no fringes, speed blur, soft blur, split screen or dissolve, but a branch the frame never takes still costs its shader registers.
+On an integrated GPU such as an M1, where the tonemap and the finish run at the window's size, that cost showed in their time.
+So both passes keep a pipeline for each mix of their parts (see [Shader parts](rendition.md#shader-parts)).
+`TonemapCuts.Kept` drops the fringes, the speed blur and the soft blur when their amount isn't above 0, after `PostGrade.Without` has cleared them for a switched-off `ScreenEffects`.
+`PostStage.TakeLens` picks the mix once a frame, and the bloom it records for the soft blur follows the same mix.
+`FinishCuts.Kept` drops the split screen when there's none, the held picture's blend below a dissolve (cuts and fades read only the new picture), and the Catmull-Rom resize when the picture is already the window's size.
+Compiled with every part cut, the tonemap goes from 35 texture reads to 5 and the finish from 33 to 7.
+On a discrete GPU both passes took about the same time before and after.
+
 ### Lens flare
 
 The lens flare (`Passes/LensFlarePass.cs`) is split in three: finding the lights on the CPU, measuring how much of each is seen on the GPU, and drawing.

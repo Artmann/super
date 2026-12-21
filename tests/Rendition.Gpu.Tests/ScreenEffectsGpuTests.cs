@@ -156,6 +156,44 @@ public sealed class ScreenEffectsGpuTests(GpuFixture gpu, ITestOutputHelper outp
     }
 
     [Fact]
+    public void The_soft_blur_smears_the_walls_edge_with_bloom_off()
+    {
+        int errors = gpu.ValidationErrors;
+
+        // Bloom is off here, as every effect but the screen effects is, so the blur reads a chain that runs for it alone.
+        using var wall = Wall();
+        var plain = Render(default, draws: wall.Draws);
+        var softened = Render(new ScreenEffects { Blur = 1f }, draws: wall.Draws);
+
+        float most = MostBlockDifference(plain, softened);
+        output.WriteLine($"The soft blur moved a square by at most {most:F2} steps.");
+        Assert.True(most > 8f, $"The soft blur moved a square by only {most:F2} steps.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void A_dissolve_that_has_not_started_shows_the_held_picture_and_one_that_has_ended_the_new_one()
+    {
+        int errors = gpu.ValidationErrors;
+
+        // The wall is the old picture, which a new hold keeps; the sky alone is the new one.
+        using var wall = Wall();
+        var old = Render(default, draws: wall.Draws);
+        var plain = Render(default);
+        Render(default, draws: wall.Draws);
+        var started = Render(default, transition: new ScreenTransition { Style = TransitionStyle.Dissolve, Amount = 0f, Hold = 7041 });
+        var ended = Render(default, transition: new ScreenTransition { Style = TransitionStyle.Dissolve, Amount = 1f, Hold = 7041 });
+
+        float fromOld = MostBlockDifference(old, started);
+        float fromNew = MostBlockDifference(plain, ended);
+        output.WriteLine($"At the start a square was at most {fromOld:F2} steps from the old picture, at the end {fromNew:F2} from the new one.");
+        Assert.True(MostBlockDifference(old, plain) > 8f, "The wall should change the picture for this test to see anything.");
+        Assert.True(fromOld <= 3f, $"At the start of the dissolve a square was {fromOld:F2} steps from the held picture.");
+        Assert.True(fromNew <= 3f, $"At the end of the dissolve a square was {fromNew:F2} steps from the new picture.");
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_canvas_darkens_where_it_is_dark_by_its_strength_and_tiles_by_its_size()
     {
         int errors = gpu.ValidationErrors;
@@ -252,11 +290,12 @@ public sealed class ScreenEffectsGpuTests(GpuFixture gpu, ITestOutputHelper outp
     private static float Encoded(float c) => c <= 0.0031308f ? c * 12.92f : (1.055f * MathF.Pow(c, 1f / 2.4f)) - 0.055f;
 
     // A couple of frames first, then the one read back, with every effect but the screen effects off.
-    private byte[] Render(in ScreenEffects screen, RenderEffects off = RenderEffects.None, DrawItem[]? draws = null)
+    private byte[] Render(
+        in ScreenEffects screen, RenderEffects off = RenderEffects.None, DrawItem[]? draws = null, ScreenTransition transition = default)
     {
         var view = TestSky.View(Size, new Vector3(0f, 0.3f, -1f), Sun) with
         {
-            Picture = new PictureSettings { Post = new PostSettings { Screen = screen } },
+            Picture = new PictureSettings { Post = new PostSettings { Screen = screen }, Transition = transition },
             Off = off | (RenderEffects.All & ~ScreenSwitches),
         };
         return TestSky.Capture(gpu, view, draws ?? [], 2, out _wide);

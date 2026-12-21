@@ -3,6 +3,7 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #include "common.glsl"
 #include "sampling.glsl"
+#include "finish_cuts.glsl"
 
 layout(location = 0) in vec2 inUv;
 
@@ -51,7 +52,7 @@ const int STYLE_IRIS = 4;
 // which keeps it sharper than blending the nearest four pixels, and the neighbours are then
 // the scene's pixels round it.
 vec3 sharpened(sampler2D image, vec2 uv, vec2 texel) {
-    vec3 center = transition.style.z > 0.5 ? catmullRom(image, uv) : texture(image, uv).rgb;
+    vec3 center = RESIZE && transition.style.z > 0.5 ? catmullRom(image, uv) : texture(image, uv).rgb;
     float strength = frame.finish.x;
     if (strength <= 0.0) {
         return center;
@@ -175,7 +176,7 @@ void main() {
 
     // A split shows the frame's own picture on the left as it is, since its camera is already shifted to put its middle
     // in the left part, and the held one, the second camera's, on the right, which shows the middle of its picture there.
-    bool split = transition.split.z > 0.5;
+    bool split = SPLIT && transition.split.z > 0.5;
     vec2 rightUv = vec2(uv.x - 0.5 * transition.split.x, uv.y);
     vec3 color = debugView ? texture(sourceTexture, uv).rgb : sharpened(sourceTexture, uv, texel);
     if (split) {
@@ -193,7 +194,7 @@ void main() {
     int kind = int(transition.style.x + 0.5);
     if (kind == STYLE_FADE) {
         color = mix(color, transition.colorAmount.rgb, transition.colorAmount.a);
-    } else if (kind >= STYLE_DISSOLVE && !split) {
+    } else if (HELD_BLEND && kind >= STYLE_DISSOLVE && !split) {
         // The scene keeps the window's shape whatever its size, so either measures the same.
         vec2 aspect = vec2(size.x / size.y, 1.0);
         color = mix(sharpened(heldTexture, inUv, texel), color, shown(aspect));

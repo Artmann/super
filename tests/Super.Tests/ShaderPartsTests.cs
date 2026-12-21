@@ -10,8 +10,10 @@ public class ShaderPartsTests
     private static readonly Dictionary<string, Type> Cuts = new()
     {
         ["ao_cuts.glsl"] = typeof(OcclusionParts),
+        ["finish_cuts.glsl"] = typeof(FinishParts),
         ["lighting_cuts.glsl"] = typeof(LightingParts),
         ["surface_cuts.glsl"] = typeof(SurfaceParts),
+        ["tonemap_cuts.glsl"] = typeof(TonemapParts),
     };
 
     public static TheoryData<string> CutsFiles() => [.. Cuts.Keys];
