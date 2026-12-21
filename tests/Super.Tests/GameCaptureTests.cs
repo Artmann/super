@@ -48,7 +48,6 @@ public class GameCaptureTests
 
         Assert.True(capture.IsRecording);
         Assert.True(capture.WantsFrame);
-        Assert.Equal(30, capture.FramesPerSecond);
 
         capture.StopRecording();
 

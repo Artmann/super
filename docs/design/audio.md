@@ -372,6 +372,8 @@ The fractional frames carried between ticks mean the file holds exactly the fram
 `VideoRecording`, one video of `GameCapture`'s, starts it with the video's first frame, and stops it first in `Finish`, with the video finished in a `finally`.
 In live play the first frame's picture is read back a couple of frames later (`PendingPictures`), and the sound still starts with the frame itself.
 A frame that couldn't be drawn shows the next frame's picture, so the video stays as long as the sound.
+While nothing can be drawn, as in a minimized window, the video holds its last picture for the same reason.
+The pictures are timed by the ticks played (`VideoPace`), which is also what the sound is mixed for.
 Then `VideoFile.AddSound` runs `ffmpeg -nostdin -y -i video -i wav -c:v copy -c:a aac -shortest` into a temp file beside the video, moves it over the video and deletes the WAV.
 On any failure it deletes the temp file, keeps both and writes the one-line message.
 Tests give it a stand-in for the ffmpeg run.

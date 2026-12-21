@@ -14,15 +14,37 @@ internal sealed class FrameWriter
 
     private readonly BlockingCollection<byte[]> _frames = new(MostWaiting);
     private readonly Task _writing;
+    private readonly TimeProvider _time;
     private Exception? _failure;
+    private TimeSpan _waited;
 
-    public FrameWriter(Stream stream)
+    /// <param name="time">Times the waits; the system's clock by default.</param>
+    public FrameWriter(Stream stream, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _writing = Task.Factory.StartNew(() => WriteAll(stream), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>Adds a frame, which must not be changed afterwards.</summary>
-    public void Write(byte[] frame) => _frames.Add(frame);
+    public void Write(byte[] frame)
+    {
+        if (_frames.TryAdd(frame))
+        {
+            return;
+        }
+
+        long start = _time.GetTimestamp();
+        _frames.Add(frame);
+        _waited += _time.GetElapsedTime(start);
+    }
+
+    /// <summary>How long <see cref="Write"/> has waited for room since this was last called.</summary>
+    public TimeSpan TakeWaited()
+    {
+        var waited = _waited;
+        _waited = TimeSpan.Zero;
+        return waited;
+    }
 
     /// <summary>
     /// Waits until every frame is written, and closes the stream. Throws what stopped the writing, unless it was ffmpeg

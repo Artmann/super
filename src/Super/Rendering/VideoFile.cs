@@ -58,6 +58,9 @@ internal sealed class VideoFile
     /// <summary>Adds a frame of RGBA pixels, which must not be changed afterwards: ffmpeg gets it on another thread.</summary>
     public void Write(byte[] pixels) => _frames.Write(pixels);
 
+    /// <summary>How long <see cref="Write"/> has waited for ffmpeg since this was last called.</summary>
+    public TimeSpan TakeWaited() => _frames.TakeWaited();
+
     /// <summary>
     /// Waits for ffmpeg to finish the file. With a WAV of the game's sound, adds it to the video afterwards: see
     /// <see cref="AddSound"/>.
