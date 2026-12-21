@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.3.0](https://github.com/Artmann/super/compare/v4.2.0...v4.3.0) (2026-12-21)
+
+
+### Features
+
+* add per-draw visibility ranges ([869aea5](https://github.com/Artmann/super/commit/869aea5b426fdc408d1bfda0fed5babe8c9d89d6))
+* add the Vista example ([5862514](https://github.com/Artmann/super/commit/5862514b328904159a245913a603aceffc58c27f))
+* give the Archer pond a round shore, depth colour, wind ripples and a mud bank ([d898013](https://github.com/Artmann/super/commit/d898013b1c3793aa4cb9739a6b50aab9f3cf1543))
+* inner games, a second game running inside the first and drawn into a picture ([#499](https://github.com/Artmann/super/issues/499)) ([f71b0e5](https://github.com/Artmann/super/commit/f71b0e572b767113a1d085c90d1110fe652d730b))
+* measure a swap from a shared place ([8b08c95](https://github.com/Artmann/super/commit/8b08c951f68300d0a84c71c726d7f5770b695502))
+* merge models into one far-away mesh ([411c3d4](https://github.com/Artmann/super/commit/411c3d4f9c0c7dce9421e34d117088f0caa6cd7c))
+* occlusion culling for the window's camera ([#507](https://github.com/Artmann/super/issues/507)) ([b626439](https://github.com/Artmann/super/commit/b62643907d45c6e56388d77ac27d53fdd9fde88e))
+* **rendering:** read a frame texture's texels exactly, and an image's pixels without uploading it ([#491](https://github.com/Artmann/super/issues/491)) ([eb1d0a5](https://github.com/Artmann/super/commit/eb1d0a5306a8c2ee9afc838c53a9e0cf4e45674f))
+* **rendering:** sum point and spot lights at half resolution on flat matte surfaces ([#497](https://github.com/Artmann/super/issues/497)) ([814369c](https://github.com/Artmann/super/commit/814369ce2553df5d823955a78a8bbb9f3c76860c))
+* shadow parts for surface shaders, a breeze and a pond in Archer ([e294531](https://github.com/Artmann/super/commit/e294531c96df8495e73909a2caac60d4094bdf30)), refs [#25](https://github.com/Artmann/super/issues/25)
+
+
+### Bug Fixes
+
+* **rendering:** run a game's transparent, mirror and compute shaders on Direct3D 12 ([#495](https://github.com/Artmann/super/issues/495)) ([1c7a3e6](https://github.com/Artmann/super/commit/1c7a3e60048ad95b7af2df413accd38f684e1b79))
+
+
+### Performance Improvements
+
+* **rendering:** shadows for every light when many overlap, and cheaper lighting under them ([#501](https://github.com/Artmann/super/issues/501)) ([ff749f0](https://github.com/Artmann/super/commit/ff749f0695376bd32553ca98f4e41966b368dff8))
+* **rendering:** use less video memory ([#490](https://github.com/Artmann/super/issues/490)) ([ebc6087](https://github.com/Artmann/super/commit/ebc608724a8405fe688ab8e0c7ef20dfc1b8a4df))
+* trace mask rays eight at a time and work graph nodes several values at once ([f09c05f](https://github.com/Artmann/super/commit/f09c05f2be47ace30b0275b43ecc0a1342361a35))
+
 ## [4.2.0](https://github.com/Artmann/super/compare/v4.1.1...v4.2.0) (2026-12-19)
 
 
