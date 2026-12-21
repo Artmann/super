@@ -9,11 +9,18 @@ internal sealed unsafe class OsWindow : IDisposable
     /// <summary>The window's handle on Windows, and zero elsewhere.</summary>
     private readonly nint _win32Handle;
 
+    /// <summary>
+    /// Whether the window is drawn at one pixel per point: a hidden window on a Mac, which asks for no Retina pixels.
+    /// GLFW still reports the Retina size for it, but its Metal layer draws at the size asked for.
+    /// </summary>
+    private readonly bool _onePixelPerPoint;
+
     public OsWindow(WindowSetup setup)
     {
         bool hidden = setup.Hidden;
         GlfwApi = Glfw.GetApi();
         StartGlfw(GlfwApi, hidden, setup.Backends);
+        _onePixelPerPoint = hidden && OperatingSystem.IsMacOS();
 
         // Windows shrinks a window whose title bar would push it past the screen's height,
         // and a hidden window should come out at exactly the size that was asked for.
@@ -142,7 +149,19 @@ internal sealed unsafe class OsWindow : IDisposable
     /// <summary>The window's size in pixels, which is what the renderer draws.</summary>
     public (int Width, int Height) FramebufferSize()
     {
-        GlfwApi.GetFramebufferSize(NativeWindow, out int width, out int height);
+        // GLFW measures a Mac window's pixels from the screen, Retina or not, while the swapchain is made for its Metal
+        // layer. Were they to differ, every frame would rebuild the swapchain to match.
+        int width;
+        int height;
+        if (_onePixelPerPoint)
+        {
+            GlfwApi.GetWindowSize(NativeWindow, out width, out height);
+        }
+        else
+        {
+            GlfwApi.GetFramebufferSize(NativeWindow, out width, out height);
+        }
+
         return (width, height);
     }
 
@@ -155,7 +174,7 @@ internal sealed unsafe class OsWindow : IDisposable
         get
         {
             GlfwApi.GetWindowSize(NativeWindow, out int windowWidth, out _);
-            GlfwApi.GetFramebufferSize(NativeWindow, out int framebufferWidth, out _);
+            var (framebufferWidth, _) = FramebufferSize();
             return windowWidth > 0 && framebufferWidth > 0 ? (float)framebufferWidth / windowWidth : 1f;
         }
     }
