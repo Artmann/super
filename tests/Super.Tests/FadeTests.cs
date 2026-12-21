@@ -65,6 +65,21 @@ public sealed class FadeTests
         Assert.Null(DistanceFade.Problem(new DistanceFade(start, end)));
     }
 
+    [Fact]
+    public void Checking_a_fade_with_no_problem_allocates_nothing()
+    {
+        var fade = new DistanceFade(50f, 60f);
+        DistanceFade.Problem(fade);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            DistanceFade.Problem(fade);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     [Theory]
     [InlineData(-0.5f, "soft edge -0.5 must be 0 or more.")]
     [InlineData(float.NaN, "soft edge NaN must be 0 or more.")]
