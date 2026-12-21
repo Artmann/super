@@ -149,6 +149,8 @@ public sealed class UiTree
     internal void ShowOverlays(UiView? dragged, UiView? tooltip, Vector2 cursor)
     {
         _draw.TrimToTree();
+        // These are placed again every frame and leave without a layout, so what they sign up for isn't kept.
+        var (signedUp, anchored, blur) = (Layers.SignedUp, World.Anchored, World.Blur);
         if (Layers.Overlay(0, dragged) is { } preview)
         {
             preview.Place(UiOverlaySpots.Centered(preview.Measure(default), cursor));
@@ -161,6 +163,9 @@ public sealed class UiTree
             tip.Place(UiOverlaySpots.Beside(tip.Measure(default), cursor, screen));
             tip.Emit(_draw);
         }
+
+        Layers.SignedUp = signedUp;
+        (World.Anchored, World.Blur) = (anchored, blur);
     }
 
     /// <summary>The camera that places views over the world, and draws the debug labels.</summary>
@@ -186,7 +191,7 @@ public sealed class UiTree
             // Placing signs these up again, so a draw without a layout keeps them.
             World.Anchored = 0;
             World.Blur = 0f;
-            Layers.Clear();
+            Layers.SignedUp = default;
         }
 
         if (Root is null)

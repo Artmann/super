@@ -142,4 +142,28 @@ public sealed class CanvasRedrawTests
         Assert.Equal(1, tree.World.Anchored);
         Assert.Equal(0.5f, tree.World.Blur);
     }
+
+    [Fact]
+    public void A_tooltip_leaves_no_popup_blur_or_world_view_behind()
+    {
+        var counts = new Counts();
+        var view = Screen(counts, Drawer(counts), redraws: true);
+        UiView tooltip = new VStack
+        {
+            new Text("tip").Popover(true, () => { }, new Text("choice")),
+            new Text("name").AtWorld(Vector3.Zero),
+            new BlurModifier(new Text("cover"), 0.5f),
+        };
+        var tree = new UiTree();
+        tree.Update(view, 800, 600);
+
+        tree.ShowOverlays(null, tooltip, Vector2.Zero);
+        Assert.Contains(tree.ShownText, text => text.Text == "tip");
+        tree.Update(view, 800, 600);
+        tree.ShowOverlays(null, null, Vector2.Zero);
+
+        Assert.Null(tree.Layers.Trapping);
+        Assert.Equal(0, tree.World.Anchored);
+        Assert.Equal(0f, tree.World.Blur);
+    }
 }
