@@ -21,6 +21,7 @@ internal sealed class FrameDrawer
     private DirectionalLight[] _tintedLights = [];
     private bool _drawingWithoutBakedLights;
 
+
     public FrameDrawer(FrameParts parts, RendererBaking baking, RendererStats stats)
     {
         _parts = parts;
@@ -73,6 +74,7 @@ internal sealed class FrameDrawer
         var capture = surface.RequestCapture();
         try
         {
+            capture.Waited = true;
             Render(view, draws);
         }
         finally
@@ -243,7 +245,12 @@ internal sealed class FrameDrawer
         FrameSlots.WriteBones(frame, view.Bones);
         target.Cameras.Advance(frame, view, draws, camera);
         target.Stages.HeldPicture.Take(view.Picture.Transition, _parts.FrameTargets.Pictures.SplitHeld is null ? null : view.Picture.Split);
-        var (cameraCount, shadowCount) = _picker.Select(view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height), draws, castsShadow);
+        // A picture read back while waiting owes nothing to the frames before it, so nothing is hidden from it, unless
+        // it is there to show what is hidden.
+        bool hides = stores.Switches.HidesBehind && (stores.Switches.HiddenView || _parts.FrameTargets.Surface.Requested is not { Waited: true });
+        var hidden = target.Stages.OccluderCapture.Hiding(hides, view.Picture.Transition.Cut, new OccluderCamera(camera.ViewProjection, view.CameraPosition));
+        var (cameraCount, shadowCount) = _picker.Select(
+            view, (camera.ViewProjection, (int)target.GBuffer.Extent.Height, hidden, target.Stages.Hidden.Start(hides && stores.Switches.HiddenView)), draws, castsShadow);
         int tileDrawCount = _picker.SelectTiles(draws, view.Extras.ShaderInputs.Still);
         var placed = _parts.FrameStages.Placed;
         var placedDraws = placed is null ? [] : _parts.FrameStages.Placings.With(view.Extras.ShaderInputs.Placed, _parts.FrameStages.BlendStage.Pools);

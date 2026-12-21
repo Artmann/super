@@ -27,6 +27,9 @@ public sealed class FrameCapture
     /// <summary>The frame slot whose frame copied the picture, or -1 until a frame has.</summary>
     internal int Frame { get; set; } = -1;
 
+    /// <summary>Whether <see cref="Renderer.Capture"/> draws the frame and waits for the picture.</summary>
+    internal bool Waited { get; set; }
+
     internal void Complete(byte[] pixels, int width, int height)
     {
         (Width, Height) = (width, height);

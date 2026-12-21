@@ -173,7 +173,7 @@ internal sealed class MeshAssets(
             var detail = simplify
                 ? MeshDetail.Build(vertices, partIndices, allIndices)
                 : MeshDetail.Full(vertices, partIndices);
-            details[i] = stores.Meshes.AddDetail(detail with { Radius = detail.Radius * radiusScale });
+            details[i] = stores.Meshes.AddDetail(detail.Grown(radiusScale));
             draws[i] = new DrawItem
             {
                 FirstIndex = part.FirstIndex,

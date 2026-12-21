@@ -11,6 +11,12 @@ internal readonly record struct DetailLevel(uint FirstIndex, uint IndexCount, fl
 /// </summary>
 internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailLevel[] Levels, float MinY = 0f, Vector3 HalfSize = default)
 {
+    /// <summary>
+    /// The part with its ball <paramref name="scale"/> times as large, for a model whose bones can move it out of the
+    /// ball it was made with. Nothing says where they move it, so a part grown this way has no box.
+    /// </summary>
+    public PartDetail Grown(float scale) => scale == 1f ? this : this with { Radius = Radius * scale, HalfSize = default };
+
     public Vector3 WorldHalfSize(in DrawItem draw, float scale, float sway)
     {
         // Project the local box onto each world axis once, shared by every light face.

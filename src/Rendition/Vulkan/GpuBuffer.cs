@@ -57,8 +57,14 @@ internal sealed unsafe class GpuBuffer : IDisposable
         }
     }
 
-    public static GpuBuffer CreateHostVisible(VulkanContext context, ulong size, BufferUsageFlags usage) =>
-        new(context, size, usage, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit);
+    /// <summary>
+    /// A buffer the CPU reads or writes through <see cref="Mapped"/>. With <paramref name="cached"/> it asks for memory
+    /// the CPU reads quickly, for a buffer it reads back; without, the memory may be the kind that is quick to write and
+    /// many times slower to read.
+    /// </summary>
+    public static GpuBuffer CreateHostVisible(VulkanContext context, ulong size, BufferUsageFlags usage, bool cached = false) =>
+        new(context, size, usage,
+            MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit | (cached ? MemoryPropertyFlags.HostCachedBit : 0));
 
     public void Dispose()
     {

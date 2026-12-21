@@ -35,7 +35,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
         bool cpuWrites = description.Usage.HasFlag(BufferUsage.CpuWrites);
         bool cpuReads = description.Usage.HasFlag(BufferUsage.CpuReads);
         var buffer = cpuWrites || cpuReads
-            ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra)
+            ? GpuBuffer.CreateHostVisible(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra, cached: cpuReads && !cpuWrites)
             : new GpuBuffer(context, (ulong)description.Size, VulkanFormats.UsageOf(description.Usage) | extra, MemoryPropertyFlags.DeviceLocalBit);
         int id = table.Add(new AdoptedBuffer(buffer.Handle, description.Size));
         _made[id] = new Made(buffer, description.Usage);

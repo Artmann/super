@@ -28,11 +28,11 @@ internal sealed class SceneMarks : IDisposable
     /// </summary>
     public void SetDepthShift(Vector2 shift) => _grids.DepthShift = shift;
 
-    /// <summary>Copies the frame's grid overlays and debug lines to the frame in flight's buffers.</summary>
-    public void Upload(int frameIndex, in FrameView view)
+    /// <summary>Copies the frame's grid overlays and debug lines, and after them <paramref name="outlines"/>, to the frame in flight's buffers.</summary>
+    public void Upload(int frameIndex, in FrameView view, ReadOnlySpan<LineDraw> outlines)
     {
         _grids.Upload(frameIndex, view);
-        _lines.Upload(frameIndex, view);
+        _lines.Upload(frameIndex, view, outlines);
     }
 
     /// <summary>Points both at the scene's depth, which they read to find what they lie on and what hides them.</summary>

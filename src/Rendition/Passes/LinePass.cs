@@ -23,6 +23,7 @@ internal sealed unsafe class LinePass : IDisposable
     private readonly ImageGroup _depth;
     private (int Frame, int Lines) _drawn;
     private Matrix4x4 _viewProjection;
+    private LineDraw[] _joined = [];
 
     public LinePass(GpuDevice device, GpuFormat targetFormat, int framesInFlight)
     {
@@ -55,13 +56,13 @@ internal sealed unsafe class LinePass : IDisposable
     public void SetDepth(ViewId depth) => _depth.Make(_pipeline, 0, [new GroupImage("sceneDepth", depth)]);
 
     /// <summary>
-    /// Copies this frame's lines to the GPU, growing the frame's buffer first when they don't fit, and keeps the camera
-    /// they're seen through, without the anti-aliasing shift, so they hold still. The frame slot's last use has
-    /// finished by now, so its buffer can be replaced.
+    /// Copies this frame's lines to the GPU, and after them <paramref name="outlines"/>, growing the frame's buffer
+    /// first when they don't fit, and keeps the camera they're seen through, without the anti-aliasing shift, so they
+    /// hold still. The frame slot's last use has finished by now, so its buffer can be replaced.
     /// </summary>
-    public void Upload(int frameIndex, in FrameView view)
+    public void Upload(int frameIndex, in FrameView view, ReadOnlySpan<LineDraw> outlines)
     {
-        var lines = view.Extras.Lines;
+        var lines = Joined(view.Extras.Lines, outlines);
         _drawn = (frameIndex, lines.Length);
         _viewProjection = view.View * view.Projection;
         int capacity = (int)(_buffers.Size(frameIndex) / sizeof(LineDraw));
@@ -75,7 +76,26 @@ internal sealed unsafe class LinePass : IDisposable
             _buffers.Grow(frameIndex, (long)capacity * sizeof(LineDraw));
         }
 
-        _buffers.Write<LineDraw>(frameIndex, lines);
+        _buffers.Write(frameIndex, lines);
+    }
+
+    // The game's lines with the outlines after them. Only a frame that has both copies them, into an array kept for it.
+    private ReadOnlySpan<LineDraw> Joined(ReadOnlySpan<LineDraw> lines, ReadOnlySpan<LineDraw> outlines)
+    {
+        if (lines.IsEmpty || outlines.IsEmpty)
+        {
+            return lines.IsEmpty ? outlines : lines;
+        }
+
+        int count = lines.Length + outlines.Length;
+        if (_joined.Length < count)
+        {
+            _joined = new LineDraw[Math.Max(count, _joined.Length * 2)];
+        }
+
+        lines.CopyTo(_joined);
+        outlines.CopyTo(_joined.AsSpan(lines.Length));
+        return _joined.AsSpan(0, count);
     }
 
     /// <summary>Draws the lines uploaded last over <paramref name="target"/>, keeping what it holds, or does nothing when there are none.</summary>

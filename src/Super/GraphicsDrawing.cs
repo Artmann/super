@@ -80,6 +80,13 @@ public sealed class GraphicsDrawing
     public bool MergedModels { get; set; } = true;
 
     /// <summary>
+    /// Leaving out what the camera can't see for the things in front of it, such as the rooms behind a wall or the
+    /// houses round a corner. Off, everything inside the camera's view is drawn, hidden or not, which only costs time:
+    /// it's there to see what it saves. Every preset leaves it on.
+    /// </summary>
+    public bool OcclusionCulling { get; set; } = true;
+
+    /// <summary>
     /// Models switching to their simpler versions as they move away, as <see cref="MeshDetail"/> tunes. Off, every model
     /// is drawn at full detail at any distance, which only costs time: it's there to check what the simpler versions
     /// change. Every preset leaves it on.
@@ -132,6 +139,7 @@ public sealed class GraphicsDrawing
         SmallestPixels = other.SmallestPixels;
         VisibilityRanges = other.VisibilityRanges;
         MergedModels = other.MergedModels;
+        OcclusionCulling = other.OcclusionCulling;
         SimplerModels = other.SimplerModels;
         DepthFirst = other.DepthFirst;
         Fades = other.Fades;

@@ -33,8 +33,11 @@ internal sealed unsafe class FinishStage
     /// <summary>Uploads the frame's overlay quads, and returns how many it draws: none before an atlas is set.</summary>
     public int UploadOverlay(ReadOnlySpan<OverlayQuad> quads) => _overlayPass.Upload(_ring.Index, quads);
 
-    /// <summary>Uploads the frame's grid overlays and debug lines, with the camera they're seen through.</summary>
-    public void UploadMarks(in FrameView view) => _marks.Upload(_ring.Index, view);
+    /// <summary>
+    /// Uploads the frame's grid overlays and debug lines, with the camera they're seen through, and after them the
+    /// <paramref name="outlines"/> of what the view left out for being hidden.
+    /// </summary>
+    public void UploadMarks(in FrameView view, ReadOnlySpan<LineDraw> outlines) => _marks.Upload(_ring.Index, view, outlines);
 
     /// <summary>The anti-aliasing shift the frame's scene is drawn with, which the grid overlays take out of its depth.</summary>
     public void SetDepthShift(Vector2 shift) => _marks.SetDepthShift(shift);

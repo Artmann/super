@@ -118,14 +118,14 @@ public sealed class ProfilingTests
     }
 
     [Fact]
-    public void The_report_counts_draws_left_out_for_distance_and_size_only_when_there_are_any()
+    public void The_report_counts_draws_left_out_for_distance_size_and_being_hidden_only_when_there_are_any()
     {
         ModelCost[] models = [new("small", 100, 10)];
 
-        string withCounts = ProfileReport.Write(Run([]) with { Models = models, LeftOut = new RangeCounts(1200, 34, 5) });
+        string withCounts = ProfileReport.Write(Run([]) with { Models = models, LeftOut = new RangeCounts(1200, 34, 5) { Hidden = 6789 } });
         string without = ProfileReport.Write(Run([]) with { Models = models });
 
-        Assert.Contains("Left out: 1,200 too far away, 34 too small, and 5 more cast no shadow", withCounts);
+        Assert.Contains("Left out: 1,200 too far away, 34 too small, 6,789 hidden behind other things, and 5 more cast no shadow", withCounts);
         Assert.DoesNotContain("Left out", without);
     }
 

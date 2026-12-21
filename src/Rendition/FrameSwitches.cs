@@ -23,6 +23,9 @@ internal sealed class FrameSwitches
     /// <summary>Whether this frame shows the probe debug view: the lit scene with a sphere at every light probe.</summary>
     public bool ProbeView { get; private set; }
 
+    /// <summary>Whether this frame shows the hidden debug view: the lit scene with an outline round what is left out for being hidden.</summary>
+    public bool HiddenView { get; private set; }
+
     /// <summary>How far the frame's wind can move each material's vertices, which culling adds to the bounds.</summary>
     public WindReach WindReach { get; private set; }
 
@@ -31,6 +34,9 @@ internal sealed class FrameSwitches
 
     /// <summary>Whether views leave out what they can't see, which <see cref="RenderEffects.Culling"/> off stops.</summary>
     public bool Culls => !Off.HasFlag(RenderEffects.Culling);
+
+    /// <summary>Whether the camera leaves out what is behind what it saw, which <see cref="RenderEffects.OcclusionCulling"/> off stops.</summary>
+    public bool HidesBehind => Culls && !Off.HasFlag(RenderEffects.OcclusionCulling);
 
     /// <summary>
     /// The fewest pixels across a draw must cover in a view to be drawn this frame, or 0, leaving nothing out for being
@@ -54,6 +60,7 @@ internal sealed class FrameSwitches
 
         TraceView = traceView;
         ProbeView = view.Picture.DebugView == DebugView.Probes;
+        HiddenView = view.Picture.DebugView == DebugView.Hidden;
         return TraceView ? view.Off | TraceViewOff : view.Off;
     }
 

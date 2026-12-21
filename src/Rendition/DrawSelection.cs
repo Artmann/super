@@ -85,6 +85,14 @@ internal readonly struct DetailView
     /// </summary>
     public bool Shadow { get; init; }
 
+    /// <summary>
+    /// What this view saw a moment ago, which hides the draws wholly behind it. Null, the default, hides nothing.
+    /// </summary>
+    public Occluders? Occluders { get; init; }
+
+    /// <summary>Where the view outlines what it leaves out for being hidden, for <see cref="DebugView.Hidden"/>, or null to outline nothing.</summary>
+    public HiddenMarks? Marks { get; init; }
+
     /// <summary>Whether this view keeps a draw on <paramref name="layers"/>.</summary>
     public bool Draws(uint layers) => Layers == 0 || layers == 0 || (Layers & layers) != 0;
 
@@ -204,6 +212,16 @@ internal readonly struct FadeRules(Vector3 from, bool smooth, Func<MaterialHandl
     }
 }
 
+/// <summary>
+/// How many draws in a view were left out of it: for being smaller on screen than the view's smallest size, and for
+/// being hidden behind what the view saw.
+/// </summary>
+internal readonly record struct ViewLeftOut(int TooSmall, int Hidden)
+{
+    /// <summary>The counts with one more draw left out, for being too small or else for being hidden.</summary>
+    public ViewLeftOut With(bool tooSmall) => tooSmall ? this with { TooSmall = TooSmall + 1 } : this with { Hidden = Hidden + 1 };
+}
+
 /// <summary>Picks what a view needs from a list of draws, keeping their order.</summary>
 internal static class DrawSelection
 {
@@ -228,18 +246,19 @@ internal static class DrawSelection
         Select(view, draws, measured, selected, out _, sources);
 
     /// <summary>
-    /// As the other <c>Select</c>, also giving how many draws in view were left out for covering fewer pixels than the
-    /// view's <see cref="DetailView.SmallestPixels"/>.
+    /// As the other <c>Select</c>, also giving how many draws in view were left out: for covering fewer pixels than the
+    /// view's <see cref="DetailView.SmallestPixels"/>, and for being behind its <see cref="DetailView.Occluders"/>.
     /// </summary>
     public static int Select(
-        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out int tooSmall,
+        in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out ViewLeftOut left,
         Span<int> sources = default)
     {
-        tooSmall = 0;
+        left = default;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
         var halfSizes = measured.HalfSizes;
         var keeps = measured.Keeps.For(view);
+        var radii = measured.Radii;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
         for (int index = 0; index < draws.Length; index++)
@@ -259,19 +278,38 @@ internal static class DrawSelection
                 continue;
             }
 
-            float perUnit = PixelsPerUnit(view, ball, measured.Radii[index]);
-            if (perUnit < 0f)
+            float perUnit = PixelsPerUnit(view, ball, radii[index]);
+            if (perUnit < 0f || Hides(view, measured, index, draw))
             {
-                tooSmall++;
+                left = left.With(tooSmall: perUnit < 0f);
                 continue;
             }
 
             float pixels = measured.Scales[index] * perUnit;
-            var choice = new LevelChoice(measured.LevelsOf(draw), pixels, view.MaxError, measured.Smooth && keep > 0f);
+            var choice = new LevelChoice(measured.PartOf(draw).Levels, pixels, view.MaxError, measured.Smooth && keep > 0f);
             WriteLevels(ref writer, choice, index, draw, keep);
         }
 
         return writer.Count;
+    }
+
+    // A ball is quick to test and a box fits closer, so the box is tried only when the ball isn't hidden. The view's
+    // marks then outline a hidden draw.
+    private static bool Hides(in DetailView view, DrawBalls measured, int index, in DrawItem draw)
+    {
+        if (view.Occluders is not { } occluders)
+        {
+            return false;
+        }
+
+        bool hidden = occluders.Hides(measured.Balls[index])
+            || (measured.Box(index, draw, out var center, out var half) && occluders.Hides(center, half, draw.Transform));
+        if (hidden)
+        {
+            view.Marks?.Add(measured, index, draw);
+        }
+
+        return hidden;
     }
 
     /// <summary>

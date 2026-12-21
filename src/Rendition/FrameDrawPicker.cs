@@ -50,7 +50,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     /// <see cref="Casters"/>, with the same draws.
     /// </summary>
     public (int Camera, int Shadows) Select(
-        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
+        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight, Occluders? Occluders, HiddenMarks? Marks) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
     {
         var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
         var sunShadows = parts.SceneLighting.SunShadows;
@@ -59,6 +59,8 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
             switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
         {
             Layers = view.Extras.CameraLayers,
+            Marks = seen.Marks,
+            Occluders = seen.Occluders,
             SmallestPixels = switches.SmallestPixels,
         };
         _cameraView = camera;
@@ -68,7 +70,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
         {
             stats.DrawnTriangles = (DrawSelection.Triangles(_camera.Items), sunShadows.Triangles());
             var left = _balls.Keeps.Counts;
-            stats.LeftOut = left with { TooSmall = left.TooSmall + _camera.TooSmall };
+            stats.LeftOut = left with { TooSmall = left.TooSmall + _camera.LeftOut.TooSmall, Hidden = _camera.LeftOut.Hidden };
         }
 
         return (cameraCount, shadowCount);

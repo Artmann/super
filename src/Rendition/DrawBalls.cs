@@ -45,8 +45,8 @@ internal sealed class DrawBalls
     /// <summary>Whether a draw near swapping to a finer version is drawn as both, cross-fading.</summary>
     public bool Smooth { get; private set; }
 
-    /// <summary>The simpler versions of the draw's part.</summary>
-    public DetailLevel[] LevelsOf(in DrawItem draw) => _details[draw.Detail.Index].Levels;
+    /// <summary>The draw's part: its ball, its box and its simpler versions.</summary>
+    public PartDetail PartOf(in DrawItem draw) => _details[draw.Detail.Index];
 
     /// <summary>
     /// Measures a frame's draws. A draw's ball holds all its sway in <paramref name="wind"/>, and with
