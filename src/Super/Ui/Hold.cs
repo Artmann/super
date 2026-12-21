@@ -122,6 +122,7 @@ internal sealed class UiTakenKeys(GamepadInput pad)
     private UiNode? _activated;
     private UiNode? _keyed;
     private Key? _keyedBy;
+    private Key? _spent;
 
     public void Add(Key key) => _keys.Add(key);
 
@@ -134,10 +135,19 @@ internal sealed class UiTakenKeys(GamepadInput pad)
             _keyedBy = null;
         }
 
+        if (key == _spent)
+        {
+            _spent = null;
+        }
+
         return _keys.Remove(key);
     }
 
-    public bool Contains(Key key) => _keys.Contains(key);
+    /// <summary>Whether a repeat of <paramref name="key"/> presses it again: it's taken, and its press wasn't spent.</summary>
+    public bool Repeats(Key key) => key != _spent && _keys.Contains(key);
+
+    /// <summary>Notes that this press of <paramref name="key"/> has done all it does, so its repeats do nothing until it's let go.</summary>
+    public void Spend(Key key) => _spent = key;
 
     /// <summary>Notes the view a key or South just activated.</summary>
     public void Activated(UiNode node) => _activated = node;

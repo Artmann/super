@@ -512,6 +512,32 @@ public sealed class TextFieldTests
         Assert.Equal(0, run.Game.Reads);
     }
 
+    [Fact]
+    public void Holding_Escape_empties_the_field_and_does_nothing_more_until_its_let_go()
+    {
+        var form = new Form { ClearsOnEscape = true };
+        using var run = Run(form);
+        Press(run, Key.Tab);
+        Type(run, "Ada");
+        run.Game.Watch = input => input.Down(Key.Escape);
+
+        run.Input.Hold(Key.Escape);
+        run.Ticks(2);
+        run.Input.Repeat(Key.Escape);
+        run.Input.Repeat(Key.Escape);
+        run.Ticks(2);
+
+        Assert.Equal("", form.Name);
+        Assert.True(run.Element("name").Focused);
+        Assert.Equal(0, run.Game.Reads);
+
+        run.Input.Release(Key.Escape);
+        run.Ticks(1);
+        Press(run, Key.Escape);
+
+        Assert.False(run.Element("name").Focused);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
