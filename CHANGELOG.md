@@ -1,5 +1,34 @@
 # Changelog
 
+## [4.4.0](https://github.com/Artmann/super/compare/v4.3.0...v4.4.0) (2026-12-21)
+
+
+### Features
+
+* add tables, a search field and picking several rows in a list ([9a8c1a4](https://github.com/Artmann/super/commit/9a8c1a4deed53b67baee0b13d5e5826ca99665f4))
+* give text fields a cleaner focus edge and a tinted fill ([#517](https://github.com/Artmann/super/issues/517)) ([e15fbea](https://github.com/Artmann/super/commit/e15fbea2cc506501fe0106e11726bcf29c313447))
+* let a model have simpler levels of its own, cross-faded by distance ([c504c44](https://github.com/Artmann/super/commit/c504c44056172ad7f2bd6793a3f420d78b7eecf7)), refs [#503](https://github.com/Artmann/super/issues/503)
+* pan limits, middle clicks and a wheel hook for PanZoom, and drags another input cancels ([#511](https://github.com/Artmann/super/issues/511)) ([f083c1d](https://github.com/Artmann/super/commit/f083c1da04bef1881f4e4261ddc28b07ac71bf0a))
+* **ui:** a text field can clear on Escape, and its prompt starts after the caret ([#515](https://github.com/Artmann/super/issues/515)) ([cc11575](https://github.com/Artmann/super/commit/cc115756df5199eb289e2ae8935cc15fe24887a3))
+* **ui:** slim, see-through scrollbars like a Mac's ([#518](https://github.com/Artmann/super/issues/518)) ([3ce3383](https://github.com/Artmann/super/commit/3ce338389f285db9cf30ebbc4845d4d8a76b683f))
+
+
+### Bug Fixes
+
+* keep one swapchain for a hidden window on a Retina Mac ([3f2de78](https://github.com/Artmann/super/commit/3f2de7875837cb81f023668e887759017c893247))
+* light the clouds in reflections as the sky's, and as few of them ([88af8bd](https://github.com/Artmann/super/commit/88af8bd388bff3b60a8c5f6eb259a97170ecd44d)), refs [#498](https://github.com/Artmann/super/issues/498)
+* sort a table again when a sort key changes, keep the picks' comparer and describe picked rows ([5e3f6bb](https://github.com/Artmann/super/commit/5e3f6bbab2b729d97691354edf636e97db9962c1))
+* start a streamed ogg ambience anywhere without hanging the mixer ([981dcbd](https://github.com/Artmann/super/commit/981dcbd71b1745e0c6be96e9af99b8f1b11c3338)), refs [#484](https://github.com/Artmann/super/issues/484)
+* **tests:** stop the browser smoke tests failing on Chrome's locked profile and network crashes ([#512](https://github.com/Artmann/super/issues/512)) ([9124bd1](https://github.com/Artmann/super/commit/9124bd101e884316b41d28e65f478d3a4e3c4f17))
+* **ui:** keep popups open when only a canvas redraws ([#514](https://github.com/Artmann/super/issues/514)) ([e015ea1](https://github.com/Artmann/super/commit/e015ea1f0a0ccce222e98cc77a3ea466eb6debe3))
+* wait for content before each frame of a browser shot ([1d1b148](https://github.com/Artmann/super/commit/1d1b148aac9931eb915a84b0f0532fc67f3987a2)), refs [#488](https://github.com/Artmann/super/issues/488)
+
+
+### Performance Improvements
+
+* check a fade's distances without formatting them ([f08951a](https://github.com/Artmann/super/commit/f08951a3a3468a30f662f6496f0a0e82de0a2466))
+* leave unused screen effects and transitions out of the tonemap and finish ([b83c83a](https://github.com/Artmann/super/commit/b83c83ac5d583af934b371eec4970e60cddd5729)), refs [#504](https://github.com/Artmann/super/issues/504)
+
 ## [4.3.0](https://github.com/Artmann/super/compare/v4.2.0...v4.3.0) (2026-12-21)
 
 
