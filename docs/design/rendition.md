@@ -913,6 +913,8 @@ the far higher update-after-bind limits, so the device needs
 
 A hidden window asks GLFW for no Retina framebuffer, so a picture has the pixels asked for, and in
 a shown one `Game` multiplies the interface scale by `GameWindow.PixelsPerPoint`.
+GLFW still reports the hidden window's framebuffer at the screen's Retina size, while its Metal layer draws at one pixel a point.
+`OsWindow.FramebufferSize` gives the window's size for it instead, so the swapchain isn't rebuilt every frame to match, and `PixelsPerPoint` is 1.
 
 ## Known simplifications to revisit
 

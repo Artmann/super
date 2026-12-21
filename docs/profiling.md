@@ -5,6 +5,8 @@ A profile tells you why a game is slow: whether the CPU or the GPU is the limit,
 `--profile` plays to `--ticks`, then measures `--frames` frames (60 by default) and writes a short text report.
 The game needs no setup, and game and engine code appear in the same call stacks.
 Use a Release build, because Debug timings mean very little.
+The profile draws exactly `--size` pixels, which its first line shows.
+On a Mac's Retina screen a player's window has twice the pixels each way, so measure what they get with twice the size, such as `--size 3200x1800` for a 1600×900 window.
 
 ```
 dotnet run -c Release --project examples/Reef -- --seed 7 --ticks 360 --profile reef.txt

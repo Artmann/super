@@ -124,8 +124,7 @@ internal sealed unsafe class WindowInputFeed
     {
         var glfw = _window.GlfwApi;
         glfw.GetWindowSize(_window.NativeWindow, out int windowWidth, out int windowHeight);
-        glfw.GetFramebufferSize(_window.NativeWindow, out int framebufferWidth, out int framebufferHeight);
-        _input.Mouse.Feed.MouseMoved(GlfwInput.ToFramebuffer(x, y, (windowWidth, windowHeight), (framebufferWidth, framebufferHeight)));
+        _input.Mouse.Feed.MouseMoved(GlfwInput.ToFramebuffer(x, y, (windowWidth, windowHeight), _window.FramebufferSize()));
     }
 
     private void OnCursorEnter(WindowHandle* window, bool entered)
