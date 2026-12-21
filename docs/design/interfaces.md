@@ -128,6 +128,12 @@ When some aren't made, it sets the window to them plus a screen either side.
 Setting state during layout re-runs the Body next update, so rows scrolled into view far past the window appear a frame late.
 With no scroll view round it, the window grows to every row.
 
+`Table` is a `UiTableFrame` holding its title row, a line, and a scroll view round a `LazyVStack` of rows.
+`UiTableFrame` narrows the title row by the scroll bar's lane when the rows overflow, since `ScrollView` gives its bar a lane of its own and the rows would otherwise end short of their titles.
+Every title row and row is a `UiTableRow`, a container that puts each child in the next column of a shared `UiTableColumns`: the fixed widths, with the rest sharing the room left.
+The columns compare by value, so a table built again keeps its rows.
+`UiTableOrder` sorts the items with a stable `OrderBy` and keeps a copy of the items it sorted, so a list filtered again into a new array with the same items costs a look down it, and a list changed in place still sorts again.
+
 ### Showing and hiding
 
 `UiView.Shows(node, child)` says whether a child node takes part this frame.
@@ -185,6 +191,10 @@ The controls (`Toggle`, `Slider`, `Stepper`, `Picker`, `ProgressView`, `Gauge`) 
 `MeterBar` draws a track with a filled part and an optional thumb, and `MeterRing` a ring with something inside it.
 Each control wraps itself in a `SemanticsModifier`, and `UiElements.Collect` turns those into the `UiElement`s that `UiTree.Elements` lists, folding in the `Disabled` around them.
 An element's id is the first `.Id` on it or on the views around it that hold only it.
+
+A `ClickModifier` can have a `Keyed` click instead of a plain one, which is told the modifier keys held as `ClickKeys`.
+The mouse and the focus keys read them from the `KeyFeed` when they take the click, and a tap has none.
+`ListView` and `Table` use it through `UiPicks`, which turns a click into one pick or into a set of picks, and keeps in state the row a Shift click stretches from.
 `UiIdSearch` is the walk `FrameOf` uses to find a view by id.
 
 ### Focus
@@ -297,6 +307,8 @@ The memory also keeps the text the caret was last placed in (`Held`): when the g
 An Escape that clears a field is spent (`UiTakenKeys.Spend`): its repeats do nothing until it's let go, or holding it would also let go of the field and close the popup round it.
 The caret is drawn by the theme's `ThemeCaret`, which the input views read from their node's environment, and which also sets the room they leave after the text and how far in the prompt starts.
 Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run, so tests never touch the system's clipboard.
+`SearchField` is a `TextField` with `Searches` set, which puts the magnifier and the clear button inside the field's box beside the text.
+The clear button can't take focus, so Tab goes from the field to the next control.
 
 ### Motion
 

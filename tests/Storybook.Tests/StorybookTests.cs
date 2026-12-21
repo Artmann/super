@@ -128,9 +128,9 @@ public sealed class StorybookTests
     [Fact]
     public void An_unknown_story_is_refused_with_the_ones_there_are()
     {
-        var error = Assert.Throws<ArgumentException>(() => Stories.Find("tables"));
+        var error = Assert.Throws<ArgumentException>(() => Stories.Find("spreadsheets"));
 
-        Assert.StartsWith("There's no story \"tables\". The stories are typography, colours,", error.Message);
-        Assert.EndsWith("key-hints, buttons, toggles, sliders, steppers, pickers, game-controls, progress, gauges, text-fields, focus, prompts, touch, menus, dialogs, sheets, toasts, layers, grids, flows, lazy-lists, cards, forms, tabs, navigation, art-panels, animation, game-feel, dialogue, title-cards, subtitles, compass-and-map, title-screen, loading-screen, settings, inventory, main-menu, hud, character-creator.", error.Message);
+        Assert.StartsWith("There's no story \"spreadsheets\". The stories are typography, colours,", error.Message);
+        Assert.EndsWith("key-hints, buttons, toggles, sliders, steppers, pickers, game-controls, progress, gauges, text-fields, focus, prompts, touch, menus, dialogs, sheets, toasts, layers, grids, flows, lazy-lists, lists, tables, cards, forms, tabs, navigation, art-panels, animation, game-feel, dialogue, title-cards, subtitles, compass-and-map, title-screen, loading-screen, settings, inventory, main-menu, hud, character-creator.", error.Message);
     }
 }

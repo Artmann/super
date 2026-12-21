@@ -130,6 +130,8 @@ public static class Stories
         new("Layout", "Grids", "Rows whose columns line up, and equal columns.", Arranging.Grids),
         new("Layout", "Flows", "Rows that wrap, views that fit, and which view gets its room first.", Arranging.Flows),
         new("Layout", "Lazy lists", "Long lists that only make the rows near the screen.", Arranging.LazyLists),
+        new("Layout", "Lists", "Lists that pick one row or several.", Listing.Lists),
+        new("Layout", "Tables", "Rows in columns that sort and filter, such as a server browser.", Listing.Tables),
     ];
 
     private static Story[] ContainerPages() =>

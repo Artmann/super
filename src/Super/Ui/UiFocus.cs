@@ -268,7 +268,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         {
             text.Submit(callbacks);
         }
-        else if ((keys.Activate ?? UiFocusStops.ClickInside(node)) is { } activate)
+        else if ((keys.Activate ?? UiFocusStops.ClickInside(node, ClickKeys.Of(input.Keys))) is { } activate)
         {
             callbacks.Add(activate);
             tree.Cues.Raise(node, UiCue.Press);

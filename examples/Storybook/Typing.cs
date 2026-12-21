@@ -36,6 +36,10 @@ internal static class Typing
                     new Text($"{password.Length} characters").TextStyle(TextStyle.Footnote).Foreground(Tone.Muted),
                 }.Frame(width: 320f))),
         new Specimen(
+            "Search",
+            "A search field has a magnifier before the text, and a button that clears it once there's text.",
+            new Live<string>("iron", (search, set) => new SearchField(search, set) { Prompt = "Search items" }.Frame(width: 320f).Id("search"))),
+        new Specimen(
             "Turned off",
             "Faded, and a click doesn't focus it.",
             new TextField("Server address", "eu-west.example.net", Disabled: true).Frame(width: 320f)),

@@ -45,7 +45,7 @@ public sealed record Toggle(string Label, bool IsOn, Action<bool>? OnChange = nu
 
     private UiView Row(Theme theme, ControlMetrics metrics, float on)
     {
-        var mark = Style == ToggleStyle.Checkbox ? Box(theme, metrics) : Switch(theme, metrics, on);
+        var mark = Style == ToggleStyle.Checkbox ? Box(theme, metrics, IsOn) : Switch(theme, metrics, on);
         if (Label.Length == 0)
         {
             return mark;
@@ -75,11 +75,12 @@ public sealed record Toggle(string Label, bool IsOn, Action<bool>? OnChange = nu
         }.Frame(width, height);
     }
 
-    private UiView Box(Theme theme, ControlMetrics metrics)
+    /// <summary>A checkbox's box, ticked when it's on. Lists that pick several rows show one too.</summary>
+    internal static UiView Box(Theme theme, ControlMetrics metrics, bool on)
     {
         float side = MathF.Round(metrics.FontSize * 8f / 7f);
         var shape = new RoundedRectangle(theme.RadiusSmall);
-        if (!IsOn)
+        if (!on)
         {
             return shape.Stroke(theme.Colors.Input).Frame(side, side);
         }

@@ -130,7 +130,8 @@ A selector saves building those records in the first place.
 | `Spacer()` | Pushes its neighbours apart along the stack |
 | `Image(content.UiImages.Image("icon.png"), ImageFit.Contain)` | An image, stretched, fitted (`Contain`) or filling (`Cover`), with an optional tint. With `Slices` it's a 9-slice; see [Art panels](#art-panels) |
 | `ScrollView()` | Scrolls what's inside it with the wheel or a draggable bar. Give it a height, or it grows to fit. `ScrollView(Offset: 120f)` starts that far along, and goes there again when the number changes. `ScrollView(Pans: true)` is dragged like a map too: the middle button from anywhere inside it, the left button from where there's nothing to click, slide, carry or type in. One inside another moves both |
-| `ListView<T>(items, row, selected, onSelect)` | A scrolling list of rows you can hover and pick |
+| `ListView<T>(items, row, selected, onSelect)` | A scrolling list of rows you can hover and pick, one or several. See [Lists and tables](#lists-and-tables) |
+| `Table<T>(items, columns)` | Rows in columns under titles that sort them. See [Lists and tables](#lists-and-tables) |
 | `Grid { new GridRow { ... } }`, `Grid(Columns: 6)` | A table whose columns line up, or equal columns filled left to right. See [Grids](#grids) |
 | `FlowStack(spacing, lineSpacing)` | Children in a row that wraps onto new lines, like words |
 | `ViewThatFits { ... }` | Shows the first child that fits the room |
@@ -660,6 +661,15 @@ Text wraps to the field's width, Enter starts a new line, and Up and Down move b
 new TextField("Notes", notes, value => notes = value) { Lines = 4 }
 ```
 
+`SearchField` is a text field with a magnifier before the text, and a button after it that clears the text once there is some.
+The clear button calls `OnChange` with `""`.
+Its `Prompt` is "Search" unless you give another.
+It filters nothing itself: filter your items with the text, as in [Lists and tables](#lists-and-tables).
+
+```csharp
+new SearchField(search, text => search = text) { Prompt = "Search servers" }
+```
+
 ## Popups
 
 Menus, popovers, sheets, alerts and confirmation dialogs open over everything else.
@@ -809,6 +819,66 @@ Every row is `RowHeight` tall, so the stack knows its length without making them
 Items name their rows, so they should differ from each other.
 Hand it a new list when the items change, since a list changed in place looks the same as the last.
 Outside a scroll view it makes every row.
+
+### Lists and tables
+
+A `ListView` picks one row with `OnSelect`.
+Give it `OnSelectItems` instead and it picks several, with a box at the start of each row.
+A click turns a row on or off, and Shift with a click picks every row from the last one clicked.
+Enter, Space or the gamepad's South button picks the row that has focus.
+The game keeps the picked rows and passes them back as `SelectedItems`:
+
+```csharp
+new ListView<Hero>(heroes, hero => new Text(hero.Name))
+{
+    SelectedItems = party,
+    OnSelectItems = picked => party = picked,
+}
+```
+
+A `Table` shows its items in rows, under titles that stay put while the rows scroll, such as a server browser or a unit roster.
+Each `TableColumn` has a title and the cell it shows for an item.
+Give it `SortBy` and a click on its title sorts the table by it, and another click turns the order round.
+A column with a `Width` keeps it, and the columns without one share the room left.
+Set `Alignment` to `Trailing` for numbers, so they line up at the end of the column.
+
+![A server browser in the storybook: a search field over a table sorted by ping](media/ui-tables.webp)
+
+```csharp
+TableColumn<Server>[] columns =
+[
+    new("Server", server => new Text(server.Name)) { SortBy = server => server.Name },
+    new("Ping", server => new Text($"{server.Ping} ms"))
+    {
+        SortBy = server => server.Ping,
+        Width = 70f,
+        Alignment = HorizontalAlignment.Trailing,
+    },
+];
+
+var shown = servers.Where(server => server.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+new VStack
+{
+    new SearchField(search, text => search = text),
+    new Table<Server>(shown, columns)
+    {
+        Sort = new TableSort("Ping"),
+        Selected = joining,
+        OnSelect = server => joining = server,
+    }.Frame(height: 300f),
+}
+```
+
+`Sort` is where the table starts, and it keeps the sort the player clicks.
+Give it `OnSort` too when the game keeps the sort, such as to save it: then the table shows `Sort` and calls `OnSort` with a click.
+A table picks rows as a `ListView` does, with `OnSelect` or `OnSelectItems`.
+With `OnSelectItems` the box over the boxes picks every row shown, or lets them all go.
+Picked rows the table doesn't show, such as ones a search hides, stay picked.
+
+Like a lazy list, a table only makes the rows near the screen, and every row is `RowHeight` tall.
+It fills the room it's offered, so give it a height.
+It sorts again only when the items or the sort change, comparing the items one by one, so filtering into a new array each frame doesn't sort again.
 
 ### Pan and zoom
 
@@ -1487,6 +1557,10 @@ If they reach `Update`, a seed stops repeating.
 - Animations ease numbers and come in fixed entrances; there are no keyframes.
 - `Easing.Spring` is a fixed curve, not a spring that keeps its speed when its target changes.
 - A lazy stack's rows all have one height, and there's no lazy row or lazy grid.
+- A table's columns can't be resized or moved by the player.
+- A table sorts by one column at a time.
+- A list or table that picks several has no Ctrl+A, and Shift with the arrows doesn't pick.
+- Escape leaves a search field without clearing it.
 - When a lazy list scrolls far in one frame, the new rows show a frame later.
 - Going back in a navigation stack forgets the state of the page that was under it.
 - A tab view or a navigation stack under `.Hidden()` still takes the bumpers and Escape.
