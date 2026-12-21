@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Rendition;
 using Super.Testing;
 using AudioService = Super.Audio;
 
@@ -214,6 +215,40 @@ public sealed class AudioRecordingTests : IDisposable
 
         Assert.False(File.Exists(Path.Combine(_folder, "clip.wav")));
         Assert.False(File.Exists(video));
+    }
+
+    [Fact]
+    public void ALiveRecordingStoppedBeforeItsFirstPictureIsReadyKeepsNoWav()
+    {
+        using var run = Start();
+        using var capture = new GameCapture(run.Game.Audio);
+        capture.StartRecording(Path.Combine(_folder, "clip.mp4"), TicksPerSecond);
+        capture.Follow(new FrameCapture());
+        run.Ticks(1);
+        Assert.True(File.Exists(Path.Combine(_folder, "clip.wav")), "the sound starts with the first frame");
+
+        capture.StopRecording();
+
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void ALiveRecordingWhoseVideoWontStartKeepsNoWav()
+    {
+        using var run = Start();
+        using var capture = new GameCapture(run.Game.Audio);
+        capture.StartRecording(Path.Combine(_folder, "clip.mp4"), TicksPerSecond, height: 8192);
+        var picture = new FrameCapture();
+        capture.Follow(picture);
+        Assert.True(File.Exists(Path.Combine(_folder, "clip.wav")), "the sound starts with the first frame");
+
+        // Four times as wide as it is high, so 32768 pixels wide at that height.
+        picture.Complete(new byte[8 * 2 * 4], 8, 2);
+        var thrown = Assert.Throws<InvalidOperationException>(capture.AcceptRead);
+
+        Assert.Contains("32768 pixels wide", thrown.Message);
+        Assert.False(capture.IsRecording);
+        Assert.Empty(Directory.GetFiles(_folder));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ internal sealed class FrameWriter
 
     private readonly BlockingCollection<byte[]> _frames = new(MostWaiting);
     private readonly Task _writing;
+    private Exception? _failure;
 
     public FrameWriter(Stream stream)
     {
@@ -23,12 +24,19 @@ internal sealed class FrameWriter
     /// <summary>Adds a frame, which must not be changed afterwards.</summary>
     public void Write(byte[] frame) => _frames.Add(frame);
 
-    /// <summary>Waits until every frame is written, and closes the stream.</summary>
+    /// <summary>
+    /// Waits until every frame is written, and closes the stream. Throws what stopped the writing, unless it was ffmpeg
+    /// that stopped reading: its exit code says why.
+    /// </summary>
     public void Finish()
     {
         _frames.CompleteAdding();
         _writing.GetAwaiter().GetResult();
         _frames.Dispose();
+        if (_failure is not null)
+        {
+            throw new InvalidOperationException($"Couldn't write the video's frames: {_failure.Message}", _failure);
+        }
     }
 
     private void WriteAll(Stream stream)
@@ -36,23 +44,28 @@ internal sealed class FrameWriter
         bool open = true;
         foreach (byte[] frame in _frames.GetConsumingEnumerable())
         {
-            // Once ffmpeg has stopped reading, the frames are still taken, so the game never waits for room.
+            // Once a write has failed, the frames are still taken, so the game never waits for room.
             open = open && Try(() => stream.Write(frame));
         }
 
         Try(stream.Dispose);
     }
 
-    /// <summary>False when ffmpeg has stopped reading; its exit code says why.</summary>
-    private static bool Try(Action write)
+    /// <summary>False when it failed. Nothing is thrown here: it would end the thread, and the game would wait for room forever.</summary>
+    private bool Try(Action write)
     {
         try
         {
             write();
             return true;
         }
-        catch (IOException)
+        catch (Exception exception)
         {
+            if (exception is not IOException)
+            {
+                _failure ??= exception;
+            }
+
             return false;
         }
     }

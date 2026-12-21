@@ -143,10 +143,18 @@ internal sealed class VideoFile
 
     private void FinishVideo()
     {
-        _frames.Finish();
-        _ffmpeg.WaitForExit();
-        int exitCode = _ffmpeg.ExitCode;
-        _ffmpeg.Dispose();
+        int exitCode;
+        try
+        {
+            _frames.Finish();
+        }
+        finally
+        {
+            _ffmpeg.WaitForExit();
+            exitCode = _ffmpeg.ExitCode;
+            _ffmpeg.Dispose();
+        }
+
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"ffmpeg failed with exit code {exitCode}: {string.Join(' ', _errors)}");

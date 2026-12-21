@@ -9,22 +9,12 @@ namespace Super;
 internal sealed class PendingPictures
 {
     private readonly Queue<FrameCapture> _pictures = [];
-    private FrameCapture? _newest;
 
     /// <summary>
     /// Adds the picture the next frame drawn copies. A frame that wasn't drawn leaves its picture to the next one, so the
-    /// same picture can come again, and is kept once.
+    /// same picture can come again. It then counts for both frames, as the sound has moved on by both.
     /// </summary>
-    public void Add(FrameCapture picture)
-    {
-        if (ReferenceEquals(picture, _newest))
-        {
-            return;
-        }
-
-        _newest = picture;
-        _pictures.Enqueue(picture);
-    }
+    public void Add(FrameCapture picture) => _pictures.Enqueue(picture);
 
     /// <summary>Takes the oldest picture if it has been read back, or null: a newer one never overtakes it.</summary>
     public FrameCapture? TakeReady() =>

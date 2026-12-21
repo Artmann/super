@@ -12,6 +12,7 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
     private readonly PendingPictures _pending = new();
     private VideoFile? _video;
     private string? _soundPath;
+    private bool _awaitsFirst;
 
     public string Path => path;
 
@@ -24,6 +25,7 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
     {
         StartSound();
         _pending.Add(picture);
+        _awaitsFirst = _video is null;
     }
 
     /// <summary>The oldest picture followed, once it has been read back, for <see cref="Add"/>.</summary>
@@ -35,6 +37,7 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
     /// </summary>
     public bool Add(byte[] pixels, int frameWidth, int frameHeight)
     {
+        _awaitsFirst = false;
         StartSound();
         if (_video is null)
         {
@@ -53,10 +56,16 @@ internal sealed class VideoRecording(Audio? audio, string path, int framesPerSec
 
     /// <summary>
     /// Ends the sound and finishes the file. Without a video, as when ffmpeg didn't start or no picture was read back in
-    /// time, no sound is left either.
+    /// time, no sound is left either. One line says so when it was the picture that didn't come.
     /// </summary>
-    public void Finish()
+    /// <param name="log">Where that line goes; the console error by default.</param>
+    public void Finish(TextWriter? log = null)
     {
+        if (_awaitsFirst)
+        {
+            (log ?? Console.Error).WriteLine($"The recording stopped before its first picture was ready, so {path} wasn't saved.");
+        }
+
         try
         {
             // Only a sound this recording started; another may belong to someone else.
