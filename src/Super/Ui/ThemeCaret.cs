@@ -24,6 +24,9 @@ public sealed record ThemeCaret
     /// <summary>The room a field leaves for the caret after its text: <see cref="Width"/>, never less than 0.</summary>
     internal float Room => Width >= 0f ? Width : 0f;
 
+    /// <summary>How far in a field's prompt starts: past the caret, with a gap of half its width so they don't touch.</summary>
+    internal float PromptInset => Room * 1.5f;
+
     /// <summary>Draws the caret with its leading edge at <paramref name="x"/>, down a line that starts at <paramref name="y"/>, in a field whose text is <paramref name="text"/>.</summary>
     internal void Draw(UiDrawList draw, float x, float y, float height, Color text)
     {

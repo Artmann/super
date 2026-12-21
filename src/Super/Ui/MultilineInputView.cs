@@ -37,8 +37,10 @@ internal sealed record MultilineInputView(string Text, string Prompt, int Rows, 
             style = style with { Color = colors.MutedForeground };
         }
 
-        draw.AddText(text, content, style);
-        node.Tree.Atlas.Draw(draw, text, style, content);
+        // The caret stands before the prompt, not over its first letter.
+        var at = Text.Length > 0 ? content : frame with { X = frame.X + caret.PromptInset, Width = Math.Max(0f, frame.Width - caret.PromptInset) };
+        draw.AddText(text, at, style);
+        node.Tree.Atlas.Draw(draw, text, style, at);
         if (Focused)
         {
             caret.Draw(draw, content.X + layout.X(row, Edit.Caret), content.Y + row * layout.LineHeight, layout.LineHeight,
