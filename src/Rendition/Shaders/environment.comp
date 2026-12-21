@@ -71,6 +71,35 @@ vec3 hazed(vec3 color, vec3 lit, float cover, float distance) {
     return mix(color, lit * kept + color * (1.0 - kept), cover);
 }
 
+// The cumulus at a point of the captures' layer this far from the camera across the ground: x the weather map's puffs
+// cut down to the coverage, as the march cuts its heaps; y the weather's kind, flat heaps to towers.
+vec2 capturePuff(vec2 across) {
+    vec4 weather = textureLod(cloudWeather, vec3((across + environment.cloudWeather.xy) / CLOUD_WEATHER_PERIOD, 0.5), 0.0);
+    float coverage = cloudCoverage(environment.cloudShape.x, weather);
+    float puffs = clamp((weather.a - 0.45) / 0.4, 0.0, 1.0);
+    return vec2(clamp((puffs - (1.0 - coverage)) / max(coverage, 1e-3), 0.0, 1.0), weather.g);
+}
+
+// How much of the light the cloud stops on its way to a puff, in optical depth: the steps towards the light that
+// cloudDepthTowardsLight in clouds.glsl takes, each reading the puffs where it lies, thinned with the height as the
+// heaps are, so a puff is lit as brightly as the clouds on screen. A low sun's long path leaves the puff and the heap's
+// top behind, where taking the puff as solid all the way would have left it dark.
+float captureDepthTowardsLight(vec2 across, vec3 l) {
+    float depth = 0.0;
+    float step = environment.cloudShape.w * 0.02;
+    float travelled = 0.0;
+    for (int i = 0; i < 6; i++) {
+        travelled += step * 0.5;
+        vec2 puff = capturePuff(across + l.xz * travelled);
+        float fraction = CAPTURE_FRACTION + l.y * travelled / environment.cloudShape.w;
+        depth += puff.x * cloudProfile(fraction, puff.y) * step;
+        travelled += step * 0.5;
+        step *= 1.8;
+    }
+
+    return depth * environment.cloudShape.y * CLOUD_EXTINCTION;
+}
+
 // The clouds over the sky as seen from the ground: the cirrus, then a single layer of cumulus in front of it, its heaps
 // the weather map's puffs rather than the marched noise, which no capture could afford. Lit as the clouds on screen
 // are, so the light they give the scene matches them, and an overcast sky greys it.
@@ -100,10 +129,8 @@ vec3 overClouds(vec3 color, vec3 direction, vec3 sun) {
         return color;
     }
 
-    vec4 weather = textureLod(cloudWeather, vec3((direction.xz * t + environment.cloudWeather.xy) / CLOUD_WEATHER_PERIOD, 0.5), 0.0);
-    float coverage = cloudCoverage(environment.cloudShape.x, weather);
-    float puffs = clamp((weather.a - 0.45) / 0.4, 0.0, 1.0);
-    float cloud = clamp((puffs - (1.0 - coverage)) / max(coverage, 1e-3), 0.0, 1.0);
+    vec2 across = direction.xz * t;
+    float cloud = capturePuff(across).x;
     if (cloud <= 0.0) {
         return color;
     }
@@ -111,7 +138,7 @@ vec3 overClouds(vec3 color, vec3 direction, vec3 sun) {
     // Optical depth through the whole layer, a quarter of it in view as the lower settings' layer has.
     float depth = cloud * environment.cloudShape.y * CLOUD_EXTINCTION * environment.cloudShape.w;
     float cover = 1.0 - exp(-depth * 0.25 / max(direction.y, 0.2));
-    float towardsLight = depth * (1.0 - CAPTURE_FRACTION) * 0.35 / max(l.y, 0.15);
+    float towardsLight = captureDepthTowardsLight(across, l);
     vec3 lit = radiance * cloudScattering(towardsLight, cosine) + cloudSkyAround(CAPTURE_FRACTION, zenith, horizon);
     return hazed(color, lit, cover, t);
 }

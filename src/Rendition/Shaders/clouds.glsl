@@ -24,14 +24,6 @@ float cloudCoverageAt(vec4 weather) {
     return cloudCoverage(frame.cloudShape.x, weather);
 }
 
-// How the clouds fill out with height, from 0 at the base to 1 at the top: flat heaps hug the base, towers
-// climb, and both round off at the bottom and taper towards the top.
-float cloudProfile(float fraction, float kind) {
-    float low = smoothstep(0.0, 0.06, fraction) * (1.0 - smoothstep(0.18, 0.4, fraction));
-    float tall = smoothstep(0.0, 0.1, fraction) * (1.0 - smoothstep(0.45, 1.0, fraction));
-    return mix(low, tall, kind);
-}
-
 // The cloud's density at a point this far from the camera, 0 to about 1, before frame.cloudShape.y scales it. The
 // shape noise makes round heaps, which the coverage cuts down to what the sky holds; the detail noise then frays
 // their edges, wispy near the base and billowing above, unless cheap or detail is 0, as far off, where it would only
