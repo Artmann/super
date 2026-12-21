@@ -34,6 +34,8 @@ public sealed class GameCapture : IDisposable
 
     internal int FramesPerSecond { get; private set; }
 
+    private int? _videoHeight;
+
     internal bool WantsFrame => IsRecording || _screenshots.Count > 0;
 
     /// <summary>
@@ -50,8 +52,13 @@ public sealed class GameCapture : IDisposable
     }
 
     /// <summary>Saves every frame to an mp4 until <see cref="StopRecording"/>. This needs ffmpeg.</summary>
+    /// <param name="height">
+    /// The video's height in pixels: each frame is scaled to it and keeps its shape. Null keeps the window's size.
+    /// The game still draws at the window's size, so a larger height adds no detail. At most 8192, and the first frame
+    /// throws if the video would be wider than 16384 pixels.
+    /// </param>
     /// <exception cref="PlatformNotSupportedException">In a browser, which can't run ffmpeg.</exception>
-    public void StartRecording(string path, int framesPerSecond = 60)
+    public void StartRecording(string path, int framesPerSecond = 60, int? height = null)
     {
         if (OperatingSystem.IsBrowser())
         {
@@ -61,6 +68,12 @@ public sealed class GameCapture : IDisposable
 
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(framesPerSecond);
+        if (height is { } given)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(given, nameof(height));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(given, VideoFile.MaxOutputHeight, nameof(height));
+        }
+
         if (!path.EndsWith(VideoExtension, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException($"Videos are saved as {VideoExtension}, so '{path}' won't work.", nameof(path));
@@ -72,6 +85,7 @@ public sealed class GameCapture : IDisposable
         }
 
         _videoPath = path;
+        _videoHeight = height;
         FramesPerSecond = framesPerSecond;
     }
 
@@ -148,7 +162,7 @@ public sealed class GameCapture : IDisposable
                 soundPath = wav;
             }
 
-            var video = new VideoFile(videoPath, width, height, FramesPerSecond);
+            var video = new VideoFile(videoPath, width, height, FramesPerSecond, _videoHeight);
             _soundPath = soundPath;
             return video;
         }

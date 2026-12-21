@@ -7,20 +7,28 @@ namespace Super;
 /// <summary>Streams finished frames to ffmpeg, which turns them into an mp4.</summary>
 internal sealed class VideoFile
 {
+    /// <summary>The tallest a video can be scaled to.</summary>
+    internal const int MaxOutputHeight = 8192;
+
+    // libx264 encodes no wider picture.
+    private const int MaxOutputWidth = 16384;
+
     private readonly string _path;
     private readonly Process _ffmpeg;
     private readonly Stream _frames;
     private readonly List<string> _errors = [];
 
-    public VideoFile(string path, int width, int height, int framesPerSecond)
+    /// <param name="outputHeight">The video's height; see <see cref="Filter"/>. Null keeps the frames' size.</param>
+    public VideoFile(string path, int width, int height, int framesPerSecond, int? outputHeight = null)
     {
         Width = width;
         Height = height;
         _path = path;
+        CheckOutputWidth(width, height, outputHeight);
 
         try
         {
-            _ffmpeg = Process.Start(CreateStartInfo(path, width, height, framesPerSecond))
+            _ffmpeg = Process.Start(CreateStartInfo(path, width, height, framesPerSecond, outputHeight))
                 ?? throw new InvalidOperationException("Could not start ffmpeg.");
         }
         catch (Win32Exception exception)
@@ -163,7 +171,38 @@ internal sealed class VideoFile
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(string path, int width, int height, int framesPerSecond)
+    /// <summary>
+    /// What ffmpeg does to each frame. With an output height other than the frames', it scales them to that height and
+    /// keeps their shape. Most players need even dimensions, so an odd one is padded by a pixel.
+    /// </summary>
+    internal static string Filter(int height, int? outputHeight)
+    {
+        const string even = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+        return outputHeight is { } scaled && scaled != height
+            ? $"scale=-2:{scaled.ToString(CultureInfo.InvariantCulture)}:flags=lanczos,{even}"
+            : even;
+    }
+
+    /// <summary>
+    /// Throws when a video scaled to this height would be too wide to encode. ffmpeg would only say so once the
+    /// recording stops, with nothing saved.
+    /// </summary>
+    internal static void CheckOutputWidth(int width, int height, int? outputHeight)
+    {
+        if (outputHeight is not { } scaled)
+        {
+            return;
+        }
+
+        long outputWidth = (long)width * scaled / height;
+        if (outputWidth > MaxOutputWidth)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"A {width}x{height} window recorded {scaled} pixels high makes a video {outputWidth} pixels wide, and the most is {MaxOutputWidth}. Record with a smaller height."));
+        }
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string path, int width, int height, int framesPerSecond, int? outputHeight)
     {
         var info = new ProcessStartInfo("ffmpeg")
         {
@@ -181,8 +220,7 @@ internal sealed class VideoFile
             "-framerate", framesPerSecond.ToString(CultureInfo.InvariantCulture),
             "-i", "-",
 
-            // Most players need even dimensions.
-            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-vf", Filter(height, outputHeight),
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
             path,
