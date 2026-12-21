@@ -213,6 +213,8 @@ internal sealed class MyColony(GameCapture capture) : IGame
 - `StopRecording` waits for the file to be finished.
   Closing the game finishes it too.
 - Resizing the window ends the recording.
+- `StartRecording(path, height: 720)` scales the video to 720 pixels high and keeps its shape.
+  The game still draws at the window's size, so a height above the window's adds no detail.
 - With no window there are no pictures, so in a headless test `Screenshot` and `StartRecording` never make a file.
 
 ## Changing the window in play

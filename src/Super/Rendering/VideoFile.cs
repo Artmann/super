@@ -12,7 +12,8 @@ internal sealed class VideoFile
     private readonly Stream _frames;
     private readonly List<string> _errors = [];
 
-    public VideoFile(string path, int width, int height, int framesPerSecond)
+    /// <param name="outputHeight">The video's height; see <see cref="Filter"/>. Null keeps the frames' size.</param>
+    public VideoFile(string path, int width, int height, int framesPerSecond, int? outputHeight = null)
     {
         Width = width;
         Height = height;
@@ -20,7 +21,7 @@ internal sealed class VideoFile
 
         try
         {
-            _ffmpeg = Process.Start(CreateStartInfo(path, width, height, framesPerSecond))
+            _ffmpeg = Process.Start(CreateStartInfo(path, width, height, framesPerSecond, outputHeight))
                 ?? throw new InvalidOperationException("Could not start ffmpeg.");
         }
         catch (Win32Exception exception)
@@ -163,7 +164,19 @@ internal sealed class VideoFile
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(string path, int width, int height, int framesPerSecond)
+    /// <summary>
+    /// What ffmpeg does to each frame. With an output height other than the frames', it scales them to that height and
+    /// keeps their shape. Most players need even dimensions, so an odd one is padded by a pixel.
+    /// </summary>
+    internal static string Filter(int height, int? outputHeight)
+    {
+        const string even = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+        return outputHeight is { } scaled && scaled != height
+            ? $"scale=-2:{scaled.ToString(CultureInfo.InvariantCulture)}:flags=lanczos,{even}"
+            : even;
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string path, int width, int height, int framesPerSecond, int? outputHeight)
     {
         var info = new ProcessStartInfo("ffmpeg")
         {
@@ -181,8 +194,7 @@ internal sealed class VideoFile
             "-framerate", framesPerSecond.ToString(CultureInfo.InvariantCulture),
             "-i", "-",
 
-            // Most players need even dimensions.
-            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-vf", Filter(height, outputHeight),
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
             path,

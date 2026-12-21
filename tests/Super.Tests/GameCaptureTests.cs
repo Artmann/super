@@ -94,6 +94,23 @@ public class GameCaptureTests
     }
 
     [Fact]
+    public void Refuses_a_video_height_of_zero()
+    {
+        using var capture = new GameCapture();
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => capture.StartRecording("clip.mp4", 60, height: 0));
+        Assert.Equal("height", thrown.ParamName);
+    }
+
+    [Fact]
+    public void A_video_is_scaled_only_to_a_height_other_than_its_frames()
+    {
+        Assert.Equal("pad=ceil(iw/2)*2:ceil(ih/2)*2", VideoFile.Filter(1080, null));
+        Assert.Equal("pad=ceil(iw/2)*2:ceil(ih/2)*2", VideoFile.Filter(1080, 1080));
+        Assert.Equal("scale=-2:720:flags=lanczos,pad=ceil(iw/2)*2:ceil(ih/2)*2", VideoFile.Filter(1080, 720));
+    }
+
+    [Fact]
     public void Refuses_an_empty_path()
     {
         using var capture = new GameCapture();
