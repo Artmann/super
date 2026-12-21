@@ -221,6 +221,7 @@ So a stack in a sheet goes back first, but a menu over a stack closes first.
 `UiFocusMark` holds the focused node and whether its marker shows: always for a text field, and otherwise once a key has moved focus.
 `UiTree.Layout` calls `StartDraw`, which keeps the last layout's marker as where a slide starts.
 `FocusModifier` asks `Place` for the marker while drawing: the highlight's glow and fill in `Emit`, behind the control, and the edge or ring in `EmitAfter`.
+A text field still places the marker in `Emit`, so its edge slides in from the last control, but draws no glow or fill there; `FieldEdge` draws a 1-unit edge in `Ring` and a 3-unit band of it at 35% just outside, in either look.
 A new node starts a 0.14-second ease-out from the old marker only when the old node is still mounted and in the same layer (the same root above it, which stops at a popup's `LayerView`), and the environment isn't still.
 Until it lands, `Landed` is false and `UiTree.Update` lays out every tick, as it does while the clock moves.
 

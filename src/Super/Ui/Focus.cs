@@ -35,11 +35,13 @@ internal sealed record FocusModifier(UiView Child, FocusKeys Keys) : Modifier(Ch
     private const float RingGap = 2f;
     private const float RingWidth = 2f;
     private const float EdgeWidth = 1.5f;
+    private const float FieldBand = 3f;
 
     /// <summary>The highlight's glow and fill, behind the control, so a control with no fill of its own, such as a menu row, shows it.</summary>
     internal override void Emit(UiNode node, UiDrawList draw)
     {
-        if (Marker(node) is not { } marker || node.Environment.Theme is not { Focus: FocusLook.Highlight } theme)
+        // A text field places the marker too, so its edge slides in from the last control, but draws no glow.
+        if (Marker(node) is not { } marker || Keys.Text is not null || node.Environment.Theme is not { Focus: FocusLook.Highlight } theme)
         {
             return;
         }
@@ -58,6 +60,12 @@ internal sealed record FocusModifier(UiView Child, FocusKeys Keys) : Modifier(Ch
         }
 
         var theme = node.Environment.Theme;
+        if (Keys.Text is not null)
+        {
+            FieldEdge(draw, marker, theme);
+            return;
+        }
+
         if (theme.Focus == FocusLook.Highlight)
         {
             draw.AddBox(marker, null, theme.Radius, new UiStroke(EdgeWidth, theme.Colors.Ring));
@@ -67,6 +75,17 @@ internal sealed record FocusModifier(UiView Child, FocusKeys Keys) : Modifier(Ch
         const float Out = RingGap + RingWidth;
         var ring = new UiRect(marker.X - Out, marker.Y - Out, marker.Width + 2f * Out, marker.Height + 2f * Out);
         draw.AddBox(ring, null, theme.Radius + Out, new UiStroke(RingWidth, theme.Colors.Ring));
+    }
+
+    /// <summary>
+    /// A text field's focus, in either look: its edge in the ring colour and a soft band of it just outside, with no glow,
+    /// which would smudge the box the text is typed in.
+    /// </summary>
+    private static void FieldEdge(UiDrawList draw, UiRect marker, Theme theme)
+    {
+        var band = new UiRect(marker.X - FieldBand, marker.Y - FieldBand, marker.Width + 2f * FieldBand, marker.Height + 2f * FieldBand);
+        draw.AddBox(band, null, theme.Radius + FieldBand, new UiStroke(FieldBand, theme.Colors.Ring with { A = theme.Colors.Ring.A * 0.35f }));
+        draw.AddBox(marker, null, theme.Radius, new UiStroke(1f, theme.Colors.Ring));
     }
 
     /// <summary>Where the focus shows on this node this frame, on its way from the last control, or null when it doesn't show here.</summary>

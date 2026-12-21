@@ -54,7 +54,7 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             var box = content
                 .Padding(MathF.Round(metrics.Padding * 0.75f), 0f)
                 .Frame(maxWidth: UiExtensions.Infinity, minHeight: metrics.Height, alignment: Alignment.Leading)
-                .Background(theme.Colors.Background)
+                .Background(theme.Colors.Input with { A = theme.Colors.Input.A * 0.2f })
                 .Border(1f, theme.Colors.Input)
                 .CornerRadius(theme.Radius)
                 .Opacity(off ? 0.5f : 1f);
