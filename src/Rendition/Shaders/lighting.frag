@@ -255,7 +255,7 @@ void main() {
 
     // Subsurface materials keep the diffuse light of every light apart, for the blur.
     Surface surface = Surface(n, v, nDotV, alpha, f0, multiscatter, baseColor, metallic, clearcoat, translucency, transmissionTint,
-        foliage ? translucency : 0.0);
+        foliage ? translucency : 0.0, v);
     // A pixel that takes none of the suns' light works none of them out, shadows and all.
     int sunCount = daylightTaken.z > 0.0 ? frame.lightCount : 0;
     for (int i = 0; i < sunCount; i++) {
@@ -340,14 +340,18 @@ void main() {
     // f0, which is each pixel's own. So a pixel that works its lights out here is lit as if seen from straight on,
     // where that term is nothing, or it would come out brighter than the pixels beside it that took a sum.
     bool sharing = SHARED_LOCAL_LIGHTS && textureSize(sharedLightTexture, 0).x > 1;
-    if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water && translucency == 0.0) {
+    // Foliage shares too: its sum holds the light through it from behind apart from the light on its face, which
+    // alone counts for the limit.
+    if (sharing && localCount > 0u && !specular && !toon && !subsurface && !lightmapped && !water) {
         vec3 shadowedLight;
         vec3 openLight;
-        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, shadowedLight, openLight)) {
+        float onFace;
+        if (sharedLocalLight(ivec2(gl_FragCoord.xy), position, litPosition, n, emissiveClearcoat.a, shadowedLight, openLight, onFace)) {
             // As below: the lights without a shadow take all of the occlusion, and those with one the direct share.
+            // Of foliage's light the limit counts what is on its face, not what shines through it.
             vec3 arriving = (shadowedLight * directAo + openLight * screenAo) * (localFade / PI);
             if (limited) {
-                arrived += arriving;
+                arrived += arriving * onFace;
             }
             color += baseColor * arriving;
             localCount = 0u;
@@ -356,7 +360,17 @@ void main() {
             surface.nDotV = 1.0;
         }
     }
+    // Far past the light limit the lights stop adding up (lightLimitStop), on a pixel that takes nothing of a light but
+    // its diffuse light. The lights' own light is counted, before occlusion, as where their sums are shared.
+    bool stopping = limited && !specular && !toon && !subsurface && !foliage && !lightmapped;
+    vec2 stop = stopping ? lightLimitStop() : vec2(1e30, 2e30);
+    vec3 fromLocals = vec3(0.0);
     for (uint i = 0; i < localCount; i++) {
+        float takes = lightLimitTakes(fromLocals, stop);
+        if (takes <= 0.0) {
+            break;
+        }
+
         LocalLight light = localLights[clusterLight(cluster, i)];
         vec3 l;
         float reaching = localLightReaching(light, litPosition, l);
@@ -374,12 +388,17 @@ void main() {
         vec3 lightSide = dot(n, l) >= 0.0 ? n : -n;
         bool shadowed = LIGHT_SHADOWS && light.radianceShadow.w >= 0.0;
         // As for a sun: all of the occlusion without a shadow map, and the direct share with one or under the baked mask.
+        float unblocked = shadowed ? localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS) : 1.0;
         float visibility = shadowed
-            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, localShadow(light, litPosition, lightSide, l, noiseAt, SOFT_SHADOWS)) * directAo
+            ? maskedVisibility(bakedWeight, shadowMask, localMaskChannel(light), true, unblocked) * directAo
             : maskedVisibility(bakedWeight, shadowMask * directAo, localMaskChannel(light), false, screenAo);
-        vec3 radiance = light.radianceShadow.rgb * (reaching * localFade);
+        vec3 whole = light.radianceShadow.rgb * (reaching * localFade);
+        vec3 radiance = whole * takes;
         if (limited) {
-            arrived += radiance * (visibility * wrappedAngle(dot(n, l), wrap) / PI);
+            float onFace = wrappedAngle(dot(n, l), wrap) / PI;
+            arrived += radiance * (onFace * visibility);
+            // Of the light whole, not of what was taken of it: see lightLimitTakes.
+            fromLocals += whole * (onFace * unblocked);
         }
         if (toon) {
             toonLight(surface, l, visibility, materials[materialIndex], diffuseLit, specularLit);

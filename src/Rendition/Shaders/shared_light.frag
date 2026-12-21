@@ -14,11 +14,13 @@ layout(location = 0) in vec2 fullscreenUv;
 // The point and spot lights' diffuse light at half resolution, summed before the lighting, which shares each sum
 // between the pixels lit at the same place (LocalLightResolution.Half). Each pixel here stands for a block of four on
 // screen and sums the lights for one of them. rgb is the light and a the share of it from lights without a shadow map,
-// or -1 where the pixel has no sum to share. See shared_light.glsl.
+// or for foliage 2 and the share of it on the surface's face, or -1 where the pixel has no sum to share. See
+// shared_light.glsl.
 
 layout(set = 1, binding = 0) uniform sampler2D depthTexture;
 layout(set = 1, binding = 1) uniform sampler2D normalRoughnessAoTexture;
 layout(set = 1, binding = 2) uniform sampler2D bakedTexture;
+layout(set = 1, binding = 3) uniform sampler2D emissiveClearcoatTexture;
 
 #define SHARED_LIGHT_WRITER
 #include "shared_light.glsl"
@@ -45,8 +47,12 @@ void main() {
     // which no anti-aliasing averages, so noise that moved would make each block flicker.
     vec3 noiseAt = sharedShadowNoise(litPosition);
 
+    // Foliage is marked by a negative clearcoat, which is its translucency.
+    float through = max(-texelFetch(emissiveClearcoatTexture, pixel, 0).a, 0.0);
     vec3 shadowed;
     vec3 open;
-    localDiffuseLight(clusterAt(vec2(pixel) + 0.5, position), litPosition, n, noiseAt, shadowed, open);
-    outShared = packSharedLight(shadowed, open);
+    vec3 onFace;
+    localDiffuseLight(clusterAt(vec2(pixel) + 0.5, position), litPosition, n, noiseAt, through,
+        normalize(frame.cameraPosition.xyz - position), shadowed, open, onFace);
+    outShared = through > 0.0 ? packSharedFoliageLight(shadowed, open, onFace) : packSharedLight(shadowed, open);
 }

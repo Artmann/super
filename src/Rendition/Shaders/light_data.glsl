@@ -142,6 +142,45 @@ float lightLimitKept(float brightest) {
     return (knee + room * over / (over + room)) / brightest;
 }
 
+// How tightly the glow of foliage seen against the light gathers round the light, and how bright it is at most.
+const float FOLIAGE_SCATTER_POWER = 6.0;
+const float FOLIAGE_SCATTER = 0.6;
+
+// The glow of foliage seen from toEye against a light along l, for each unit of its translucency: light through a
+// thin blade mostly keeps going the way it was.
+float foliageScatter(vec3 toEye, vec3 l) {
+    return FOLIAGE_SCATTER * pow(max(dot(-toEye, l), 0.0), FOLIAGE_SCATTER_POWER);
+}
+
+// Where many lights overlap far past the light limit, the limit bends nearly all of a further light away, so the
+// lights stop adding up there. Those two are how far the limit has bent from its knee to its most where a further
+// light starts to count for less, and where it counts for nothing: between them it fades out, so a surface shows no
+// edge where the lights stop.
+const float LIGHT_LIMIT_FADE = 0.7;
+const float LIGHT_LIMIT_FULL = 0.85;
+
+// The light, in its brightest channel, at those two: x where a further light starts to fade and y where it is gone.
+// It counts the point and spot lights' own light on a surface, shadows and all, before occlusion. Endless while the
+// frame has no limit, and while it fades the lights in daylight, which the shared sums can't count. The fade is never
+// narrower than the most, so a limit with no room above its knee shows no edge either.
+vec2 lightLimitStop() {
+    float most = abs(frame.lightResponse.x);
+    if (most <= 0.0 || frame.lightResponse.w > 0.0) {
+        return vec2(1e30, 2e30);
+    }
+
+    float knee = most * frame.lightResponse.y;
+    vec2 stop = knee + (most - knee) * vec2(LIGHT_LIMIT_FADE / (1.0 - LIGHT_LIMIT_FADE), LIGHT_LIMIT_FULL / (1.0 - LIGHT_LIMIT_FULL));
+    return vec2(stop.x, max(stop.y, stop.x + most));
+}
+
+// How much of the next light a surface takes when the lights so far sum to soFar: all of it up to the stop's start,
+// and none from its end. soFar is of the lights whole, not of what was taken of each, or the sum would creep
+// towards the end and never reach it.
+float lightLimitTakes(vec3 soFar, vec2 stop) {
+    return clamp((stop.y - max(soFar.r, max(soFar.g, soFar.b))) / max(stop.y - stop.x, 1e-6), 0.0, 1.0);
+}
+
 // The share of a pixel's glow that is the surface's own light, from the G-buffer's baked alpha, where it is kept
 // under 0. See lightSurfaceBy in surface_light.glsl.
 float ownLightShareOf(float bakedAlpha) {
