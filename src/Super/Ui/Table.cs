@@ -1,6 +1,7 @@
 namespace Super.Ui;
 
 /// <summary>One column of a <see cref="Table{T}"/>: the title over it, and the cell it shows for each item.</summary>
+/// <remarks>The title also names the column in a <see cref="TableSort"/>, so give each column its own.</remarks>
 public sealed record TableColumn<T>(string Title, Func<T, UiView> Cell)
 {
     /// <summary>
@@ -28,7 +29,7 @@ public readonly record struct TableSort(string Column, bool Descending = false);
 /// <remarks>
 /// It picks rows as a <see cref="ListView{T}"/> does: one with <see cref="OnSelect"/>, or several with
 /// <see cref="OnSelectItems"/>, which adds a column of boxes and a box over it that picks every row. Items name their
-/// rows, so they should differ from each other. It sorts again only when the items or the sort change, so a list
+/// rows, so they should differ from each other. It sorts again only when the items, the sort or a sort key change, so a list
 /// filtered again each frame, such as by a <see cref="SearchField"/>, costs a look down it and not a sort.
 /// </remarks>
 public sealed record Table<T>(IReadOnlyList<T> Items, IReadOnlyList<TableColumn<T>> Columns) : UiView
@@ -111,7 +112,7 @@ internal sealed record UiTableLook<T>(IReadOnlyList<TableColumn<T>> Columns, UiT
     public UiView Row(IReadOnlyList<T> rows, T item)
     {
         var picks = Picks;
-        return new Pressable(look => Cells(item, look)) { Keyed = keys => picks.Click(rows, item, keys) };
+        return picks.Described(new Pressable(look => Cells(item, look)) { Keyed = keys => picks.Click(rows, item, keys) }, item);
     }
 
     private UiView Cells(T item, PressState look)
@@ -297,18 +298,64 @@ internal sealed class UiTableOrder<T>
     private T[] _items = [];
     private TableSort? _sort;
     private IReadOnlyList<T>? _sorted;
+    private IComparable?[] _keys = [];
 
     public IReadOnlyList<T> Sorted(IReadOnlyList<T> items, IReadOnlyList<TableColumn<T>> columns, TableSort? sort)
     {
-        if (_sorted is not null && sort == _sort && Same(items))
+        var key = KeyOf(columns, sort);
+        if (_sorted is not null && sort == _sort && Same(items) && SameKeys(key))
         {
             return _sorted;
         }
 
         _items = [.. items];
         _sort = sort;
-        _sorted = Order(_items, columns, sort);
+        _sorted = Order(_items, key, sort);
+        _keys = key is null ? [] : [.. _items.Select(key)];
         return _sorted;
+    }
+
+    /// <summary>Whether every item still sorts by the key it was sorted by, so a roster's health going down moves its row.</summary>
+    private bool SameKeys(Func<T, IComparable?>? key)
+    {
+        if (key is null)
+        {
+            return _keys.Length == 0;
+        }
+
+        if (_keys.Length != _items.Length)
+        {
+            return false;
+        }
+
+        var comparer = Comparer<IComparable?>.Default;
+        for (int i = 0; i < _items.Length; i++)
+        {
+            if (comparer.Compare(key(_items[i]), _keys[i]) != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static Func<T, IComparable?>? KeyOf(IReadOnlyList<TableColumn<T>> columns, TableSort? sort)
+    {
+        if (sort is not { } by)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < columns.Count; i++)
+        {
+            if (columns[i].Title == by.Column)
+            {
+                return columns[i].SortBy;
+            }
+        }
+
+        return null;
     }
 
     private bool Same(IReadOnlyList<T> items)
@@ -329,9 +376,9 @@ internal sealed class UiTableOrder<T>
         return true;
     }
 
-    private static IReadOnlyList<T> Order(IReadOnlyList<T> items, IReadOnlyList<TableColumn<T>> columns, TableSort? sort)
+    private static IReadOnlyList<T> Order(IReadOnlyList<T> items, Func<T, IComparable?>? key, TableSort? sort)
     {
-        if (sort is not { } by || columns.FirstOrDefault(column => column.Title == by.Column)?.SortBy is not { } key)
+        if (sort is not { } by || key is null)
         {
             return items;
         }

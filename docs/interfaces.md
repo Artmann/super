@@ -877,7 +877,8 @@ Picked rows the table doesn't show, such as ones a search hides, stay picked.
 
 Like a lazy list, a table only makes the rows near the screen, and every row is `RowHeight` tall.
 It fills the room it's offered, so give it a height.
-It sorts again only when the items or the sort change, comparing the items one by one, so filtering into a new array each frame doesn't sort again.
+It sorts again only when the items, the sort or an item's sort key change, so filtering into a new array each frame, or a unit losing health, costs a look down the list and not a sort.
+Titles name the columns for sorting, so give each column its own.
 
 ### Pan and zoom
 

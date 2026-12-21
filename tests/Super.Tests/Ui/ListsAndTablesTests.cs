@@ -135,10 +135,10 @@ public sealed class ListsAndTablesTests
         Assert.Contains(run.ShownText, shown => shown.Text == "Find a unit");
     }
 
-    private static TableColumn<Unit>[] Columns(Func<Unit, IComparable?>? countHealth = null) =>
+    private static TableColumn<Unit>[] Columns() =>
     [
         new("Name", unit => new Text(unit.Name)) { SortBy = unit => unit.Name },
-        new("Health", unit => new Text($"{unit.Health}")) { SortBy = countHealth ?? (unit => unit.Health), Width = 80f, Alignment = HorizontalAlignment.Trailing },
+        new("Health", unit => new Text($"{unit.Health}")) { SortBy = unit => unit.Health, Width = 80f, Alignment = HorizontalAlignment.Trailing },
     ];
 
     [Fact]
@@ -191,16 +191,13 @@ public sealed class ListsAndTablesTests
     [Fact]
     public void A_table_filtered_into_a_new_list_with_the_same_items_does_not_sort_again()
     {
-        int calls = 0;
-        var columns = Columns(unit => { calls++; return unit.Health; });
-        using var run = PointerGame.Show(game => Corner(new Table<Unit>(Units.ToArray(), columns) { Sort = new TableSort("Health"), RowHeight = 30f + game.Reads }));
-        int first = calls;
-        Assert.True(first > 0);
+        // A new sort makes a new array, so getting the same one back means it wasn't sorted again.
+        var order = new UiTableOrder<Unit>();
+        var sort = new TableSort("Health");
+        var first = order.Sorted(Units.ToArray(), Columns(), sort);
+        Assert.Equal(["mage", "archer", "scout", "knight"], first.Select(unit => unit.Name));
 
-        run.Game.Reads++;
-        run.Ticks(3);
-
-        Assert.Equal(first, calls);
+        Assert.Same(first, order.Sorted(Units.ToArray(), Columns(), sort));
     }
 
     [Fact]
@@ -215,6 +212,48 @@ public sealed class ListsAndTablesTests
 
         // The giant has the least health, so it goes above the mage, the first row before.
         Assert.True(Shown(run, "giant").Y < Shown(run, "mage").Y);
+    }
+
+    [Fact]
+    public void A_table_sorts_again_when_the_sort_key_of_an_item_it_holds_changes()
+    {
+        // The same items, in the same list, but the knight's health drops, as a unit's does in a fight.
+        var health = Units.ToDictionary(unit => unit, unit => unit.Health);
+        TableColumn<Unit>[] columns = [new("Name", unit => new Text(unit.Name)) { SortBy = unit => health[unit] }];
+        using var run = PointerGame.Show(game => Corner(new Table<Unit>(Units, columns) { Sort = new TableSort("Name"), RowHeight = 30f + game.Reads }));
+        Assert.Equal(["mage", "archer", "scout", "knight"], Order(run));
+
+        health[Knight] = 5;
+        run.Game.Reads++;
+        run.Ticks(2);
+
+        Assert.Equal(["knight", "mage", "archer", "scout"], Order(run));
+    }
+
+    [Fact]
+    public void Picking_keeps_the_comparer_of_the_games_set()
+    {
+        // The game picks by name, so a unit rebuilt with new health is still the one it picked.
+        var byName = EqualityComparer<Unit>.Create((a, b) => a?.Name == b?.Name, unit => unit.Name.GetHashCode());
+        IReadOnlySet<Unit> picked = new HashSet<Unit>(byName);
+        using var run = PointerGame.Show(_ => List(picked, next => picked = next));
+
+        Click(run, Knight);
+
+        Assert.True(picked.Contains(Knight with { Health = 1 }));
+    }
+
+    [Fact]
+    public void Rows_of_a_list_that_picks_several_say_whether_they_are_picked()
+    {
+        IReadOnlySet<Unit> picked = new HashSet<Unit>();
+        using var run = PointerGame.Show(_ => List(picked, next => picked = next));
+
+        Click(run, Knight);
+
+        var rows = run.Elements.Where(element => element.Role == UiRole.Checkbox).ToArray();
+        Assert.Equal(Units.Length, rows.Length);
+        Assert.Equal([false, true, false, false], rows.OrderBy(row => row.Frame.Y).Select(row => row.Checked == true));
     }
 
     [Fact]
