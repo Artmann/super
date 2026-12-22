@@ -81,14 +81,15 @@ public sealed class Renderer : IDisposable
     /// <summary>
     /// Whether every probe near the camera, in the two finest cascades and the fixed grid, has been
     /// updated since its light last changed. Screenshots wait for it. False while the probes are switched off and
-    /// before their first frame, but true on a GPU that can't run them, as there is nothing to wait for there.
+    /// before their first frame, but true on a GPU that can't run them, and before there are any while the last
+    /// frame had nothing for them to light, as there is nothing to wait for there.
     /// </summary>
     public bool ProbesSettled
     {
         get
         {
             var probes = FrameParts.SceneLighting.LightProbes;
-            return probes.Batch.Scheduler?.Settled ?? !probes.Volume.Supported;
+            return probes.Batch.Scheduler?.Settled ?? (!probes.Volume.Supported || FrameParts.SceneStores.Switches.Empty);
         }
     }
 
