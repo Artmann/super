@@ -449,6 +449,9 @@ With [`--user-data`](command-line.md) it's in that folder instead.
 A cache another GPU or driver wrote is ignored, and the game starts with an empty one.
 Deleting the file is safe: the next start builds every pipeline again.
 
+Pipelines are built side by side on half of the CPU's threads, 7 at most, while the rest of the game starts.
+The first frame waits only for the ones it draws with, so a game that starts in a menu doesn't wait for every pipeline a 3D scene needs.
+
 Screenshots, recordings, profiles and bakes keep no cache unless `--user-data` gives them a folder.
 
 ## Lights

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -47,6 +48,9 @@ internal sealed unsafe class PipelineStore : IDisposable
     /// <summary>The cache every pipeline is built through.</summary>
     public PipelineCache Handle { get; }
 
+    /// <summary>The threads pipelines are built on.</summary>
+    public BackgroundBuilds Builds { get; } = new(BackgroundBuilds.PipelineThreads);
+
     /// <summary>
     /// Every pipeline there is, with <see cref="RendererOptions.LiveShaders"/>, so a changed shader can find the
     /// ones to build again. Null otherwise, and then pipelines keep nothing.
@@ -71,6 +75,8 @@ internal sealed unsafe class PipelineStore : IDisposable
 
     public void Dispose()
     {
+        // Builds go through the cache and the device, so none may still run when those go.
+        Builds.Dispose();
         if (_file is not null)
         {
             Save(_file);

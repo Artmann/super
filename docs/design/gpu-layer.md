@@ -251,7 +251,11 @@ A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebu
 A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert`, `name.mirror.frag` and `name.shadow.frag`, get a layout each too.
 Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
 SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
-Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
+Direct3D 12 checks a shader only when a pipeline is built of it, so until then the code is only kept.
+
+A pipeline's state object is built by `BackgroundBuilds`, as on Vulkan, while its root signature is made at once, since a bad layout is the caller's mistake and should throw there.
+`D3D12Pipeline.State` waits for the build or runs it, and throws what the driver refused, so a bad shader is reported when it is first drawn with.
+Destroying a pipeline drops or waits for its build before the root signature goes, which the build reads.
 
 ## GPU priority
 
@@ -537,6 +541,13 @@ made by the layer too: `RenderPipelineDescription.Views` says how many layers ea
 to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, so without it, as
 in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
 fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
+
+`PipelineFactory` reads a pipeline's shaders, hands the build to `PipelineStore.Builds` and returns a `LivePipeline` that may not be built yet.
+`BackgroundBuild` is that build: `Result` gives the pipeline, making it on the calling thread if no other has started and waiting if one has, so `SetPipeline` never binds an unfinished one.
+A build that fails keeps its error, and `Result` throws it with the shaders' names, so a pipeline the driver refuses is reported when it is first drawn with and not when it is made.
+A lost device throws `GpuLostException` itself, which the window looks for.
+`LivePipeline.Destroy` drops a build that hasn't started and waits for one that is running, so it comes before the pipeline's layout is destroyed.
+`PipelineStore.Dispose` ends the threads before it saves the cache, since builds write to it.
 
 The shadows begin and end their passes through the layer, depth alone. The cascades' maps, the
 atlas and the light probes' sun map are made by the layer, so it moves each pass's target to

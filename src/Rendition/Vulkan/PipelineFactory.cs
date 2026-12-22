@@ -80,63 +80,81 @@ internal ref struct PipelineDescription
 internal readonly record struct GivenStates(uint[] Constants, (CompareOp Compare, bool Write)? Depth);
 
 /// <summary>
-/// A pipeline, used wherever its handle is. With <see cref="RendererOptions.LiveShaders"/> it also remembers how it
+/// A pipeline, used wherever its handle is, which another thread may still be building: see
+/// <see cref="Gpu.BackgroundBuild{T}"/>. With <see cref="RendererOptions.LiveShaders"/> it also remembers how it
 /// was made, so <see cref="PipelineFactory.Reload"/> can build it again from changed shaders and swap the handle.
-/// So keep this object, never a copy of <see cref="Handle"/>, and end it with <see cref="Destroy"/>. Its owner is the
-/// device it was made on and the set of live pipelines it leaves when destroyed, null without live shaders.
+/// So keep this object, never a copy of <see cref="Handle"/>, and end it with <see cref="Destroy"/> before its layout.
+/// Its owner is the device it was made on and the set of live pipelines it leaves when destroyed, null without live shaders.
 /// </summary>
 internal sealed class LivePipeline(
     (Vk Api, Device Device, HashSet<LivePipeline>? Live) owner,
-    Pipeline handle,
+    Gpu.BackgroundBuild<Pipeline> build,
     Func<Pipeline>? rebuild,
     string[] shaders)
 {
-    public Pipeline Handle { get; private set; } = handle;
+    private Gpu.BackgroundBuild<Pipeline> _build = build;
+
+    /// <summary>The pipeline, once it is built. Throws, naming its shaders, when it couldn't be.</summary>
+    public Pipeline Handle => _build.Result;
 
     public static implicit operator Pipeline(LivePipeline pipeline) => pipeline.Handle;
 
     public bool Uses(IReadOnlySet<string> changed) => shaders.Any(changed.Contains);
 
-    /// <summary>Builds the pipeline again and returns the old handle, which the caller destroys once the GPU is idle.</summary>
+    /// <summary>
+    /// Builds the pipeline again and returns the old handle, which the caller destroys once the GPU is idle. It is null
+    /// when the first build failed or hadn't started.
+    /// </summary>
     public Pipeline Rebuild()
     {
-        var old = Handle;
-        Handle = rebuild!();
+        var built = Gpu.BackgroundBuild<Pipeline>.Done(rebuild!());
+        var old = _build.Drop();
+        _build = built;
         return old;
     }
 
     public unsafe void Destroy()
     {
         owner.Live?.Remove(this);
-        owner.Api.DestroyPipeline(owner.Device, Handle, null);
-        Handle = default;
+        owner.Api.DestroyPipeline(owner.Device, _build.Drop(), null);
     }
 }
 
 internal static unsafe class PipelineFactory
 {
+    /// <summary>
+    /// Starts building a pipeline on another thread and returns at once. The layout must outlive the pipeline. The
+    /// shaders are read here, so a missing one throws here, and saving one doesn't disturb a build that waits.
+    /// </summary>
     public static LivePipeline Create(VulkanContext context, in PipelineDescription description)
     {
-        var handle = Build(context, description);
-        if (context.Pipelines.Live is not { } live)
+        if (description.Conservative && !context.Abilities.ConservativeRasterization)
         {
-            return new LivePipeline(OwnerOf(context), handle, null, []);
+            throw new InvalidOperationException("Conservative rasterization needs VK_EXT_conservative_rasterization, which this device lacks.");
         }
 
         var kept = Keep(description);
         string? fragment = description.FragmentCode is { } code ? code.Name : description.FragmentShader;
         string[] shaders = fragment is null ? [description.VertexShader] : [description.VertexShader, fragment];
-        var pipeline = new LivePipeline(OwnerOf(context), handle, () => Build(context, kept.Restore()), shaders);
-        live.Add(pipeline);
+        return Start(context, shaders, () => Build(context, kept.Restore(reread: false)), () => Build(context, kept.Restore(reread: true)));
+    }
+
+    // Hands the build to the threads that build pipelines, and lists the pipeline when shaders are live.
+    private static LivePipeline Start(VulkanContext context, string[] shaders, Func<Pipeline> build, Func<Pipeline> rebuild)
+    {
+        var started = new Gpu.BackgroundBuild<Pipeline>($"the pipeline of {string.Join(" and ", shaders)}", build);
+        context.Pipelines.Builds.Add(started.Run);
+        var live = context.Pipelines.Live;
+        var pipeline = new LivePipeline((context.Api, context.Device, live), started, live is null ? null : rebuild, shaders);
+        live?.Add(pipeline);
         return pipeline;
     }
 
-    // The description's spans don't outlive the call, so what they hold is copied for the next build.
+    // The description's spans don't outlive the call, so what they hold is copied for the build.
     private static KeptDescription Keep(in PipelineDescription description) => new()
     {
-        VertexShader = description.VertexShader,
-        FragmentShader = description.FragmentShader,
-        Code = (description.FragmentCode, description.VertexCode),
+        Code = (description.FragmentCode ?? (description.FragmentShader is { } fragment ? (ReadShader(fragment), fragment) : null),
+            description.VertexCode ?? (ReadShader(description.VertexShader), description.VertexShader), description.VertexCode is not null),
         Layout = description.Layout,
         ColorFormats = description.ColorFormats.ToArray(),
         DepthFormat = description.DepthFormat,
@@ -155,12 +173,11 @@ internal static unsafe class PipelineFactory
         Given = description.Given,
     };
 
-    /// <summary>A <see cref="PipelineDescription"/> that can be kept, to build its pipeline again.</summary>
+    /// <summary>A <see cref="PipelineDescription"/> that can be kept, with its shaders' code, to build its pipeline later.</summary>
     private sealed class KeptDescription
     {
-        public required string VertexShader;
-        public string? FragmentShader;
-        public ((byte[] Bytes, string? Name)? Fragment, (byte[] Bytes, string? Name)? Vertex) Code;
+        /// <summary>Both shaders' code, and whether the vertex shader's came with the description rather than from its file.</summary>
+        public ((byte[] Bytes, string? Name)? Fragment, (byte[] Bytes, string? Name) Vertex, bool VertexGiven) Code;
         public PipelineLayout Layout;
         public required Format[] ColorFormats;
         public Format DepthFormat;
@@ -178,30 +195,36 @@ internal static unsafe class PipelineFactory
         public bool DepthDrawn;
         public GivenStates? Given;
 
-        /// <summary>The description again. Code that has a file is read from it as it is now.</summary>
-        public PipelineDescription Restore() => new()
+        /// <summary>
+        /// The description again, with its shaders as code. With <paramref name="reread"/>, code that has a file is read
+        /// from it as it is now.
+        /// </summary>
+        public PipelineDescription Restore(bool reread)
         {
-            VertexShader = VertexShader,
-            FragmentShader = FragmentShader,
-            FragmentCode = Reread(Code.Fragment),
-            VertexCode = Reread(Code.Vertex),
-            Layout = Layout,
-            ColorFormats = ColorFormats,
-            DepthFormat = DepthFormat,
-            VertexBindings = VertexBindings,
-            VertexAttributes = VertexAttributes,
-            Blends = Blends,
-            TwoSided = TwoSided,
-            Transparent = Transparent,
-            IgnoreDepth = IgnoreDepth,
-            CullMode = CullMode,
-            ViewMask = ViewMask,
-            Samples = Samples,
-            Conservative = Conservative,
-            Solid = Solid,
-            DepthDrawn = DepthDrawn,
-            Given = Given,
-        };
+            var (fragment, vertex) = reread ? (Code.Fragment is { } code ? Reread(code) : null, Reread(Code.Vertex)) : (Code.Fragment, Code.Vertex);
+            return new PipelineDescription
+            {
+                FragmentCode = fragment,
+                VertexCode = vertex,
+                // Only a shader given as code may leave attributes unread.
+                VertexAttributes = Gpu.Vulkan.VulkanStates.Consumed(VertexAttributes, Code.VertexGiven ? vertex.Bytes : null),
+                Layout = Layout,
+                ColorFormats = ColorFormats,
+                DepthFormat = DepthFormat,
+                VertexBindings = VertexBindings,
+                Blends = Blends,
+                TwoSided = TwoSided,
+                Transparent = Transparent,
+                IgnoreDepth = IgnoreDepth,
+                CullMode = CullMode,
+                ViewMask = ViewMask,
+                Samples = Samples,
+                Conservative = Conservative,
+                Solid = Solid,
+                DepthDrawn = DepthDrawn,
+                Given = Given,
+            };
+        }
     }
 
     /// <summary>
@@ -297,22 +320,15 @@ internal static unsafe class PipelineFactory
     }
 
     // Code that has a file, read from it again.
-    private static (byte[] Bytes, string? Name)? Reread((byte[] Bytes, string? Name)? code) =>
-        code is (_, { } name) ? (ReadShader(name), name) : code;
+    private static (byte[] Bytes, string? Name) Reread((byte[] Bytes, string? Name) code) =>
+        code.Name is { } name ? (ReadShader(name), name) : code;
 
-    // The two stages' modules, each from its code when it has any. No fragment module (a null handle) for a pass that
+    // The two stages' modules, from the code KeptDescription read. No fragment module (a null handle) for a pass that
     // only writes depth.
     private static (ShaderModule Vertex, ShaderModule Fragment) LoadModules(VulkanContext context, in PipelineDescription description)
     {
-        var vertex = description.VertexCode is { } moved
-            ? CreateModule(context, moved.Bytes)
-            : LoadShader(context, description.VertexShader);
-        if (description.FragmentCode is { } code)
-        {
-            return (vertex, CreateModule(context, code.Bytes));
-        }
-
-        return (vertex, description.FragmentShader is { } fragment ? LoadShader(context, fragment) : default);
+        var vertex = CreateModule(context, description.VertexCode!.Value.Bytes);
+        return (vertex, description.FragmentCode is { } code ? CreateModule(context, code.Bytes) : default);
     }
 
     // Made through the constructor, whose stage argument doesn't read as the name of a type to Roe.
@@ -378,11 +394,6 @@ internal static unsafe class PipelineFactory
         };
         if (description.Conservative)
         {
-            if (!context.Abilities.ConservativeRasterization)
-            {
-                throw new InvalidOperationException("Conservative rasterization needs VK_EXT_conservative_rasterization, which this device lacks.");
-            }
-
             rasterizer.PNext = conservative;
         }
 
@@ -393,13 +404,12 @@ internal static unsafe class PipelineFactory
     private static PipelineVertexInputStateCreateInfo VertexInput(
         in PipelineDescription description,
         VertexInputBindingDescription* bindings,
-        VertexInputAttributeDescription* attributes,
-        int attributeCount) => new()
+        VertexInputAttributeDescription* attributes) => new()
     {
         SType = StructureType.PipelineVertexInputStateCreateInfo,
         VertexBindingDescriptionCount = (uint)description.VertexBindings.Length,
         PVertexBindingDescriptions = bindings,
-        VertexAttributeDescriptionCount = (uint)attributeCount,
+        VertexAttributeDescriptionCount = (uint)description.VertexAttributes.Length,
         PVertexAttributeDescriptions = attributes,
     };
 
@@ -461,12 +471,11 @@ internal static unsafe class PipelineFactory
         createInfo.PDynamicState = &dynamicState;
 
         Pipeline pipeline;
-        var consumed = Gpu.Vulkan.VulkanStates.Consumed(description.VertexAttributes, description.VertexCode?.Bytes);
         fixed (Format* colorFormats = description.ColorFormats)
         fixed (VertexInputBindingDescription* bindings = description.VertexBindings)
-        fixed (VertexInputAttributeDescription* attributes = consumed)
+        fixed (VertexInputAttributeDescription* attributes = description.VertexAttributes)
         {
-            var vertexInput = VertexInput(description, bindings, attributes, consumed.Length);
+            var vertexInput = VertexInput(description, bindings, attributes);
             var rendering = new PipelineRenderingCreateInfo
             {
                 SType = StructureType.PipelineRenderingCreateInfo,
@@ -483,26 +492,17 @@ internal static unsafe class PipelineFactory
         return pipeline;
     }
 
+    /// <summary>Starts building a compute pipeline, as <see cref="Create"/> does.</summary>
     public static LivePipeline CreateCompute(VulkanContext context, string shader, PipelineLayout layout)
     {
-        var handle = BuildCompute(context, shader, layout);
-        if (context.Pipelines.Live is not { } live)
-        {
-            return new LivePipeline(OwnerOf(context), handle, null, []);
-        }
-
-        var pipeline = new LivePipeline(OwnerOf(context), handle, () => BuildCompute(context, shader, layout), [shader]);
-        live.Add(pipeline);
-        return pipeline;
+        byte[] code = ReadShader(shader);
+        return Start(context, [shader], () => BuildCompute(context, code, layout), () => BuildCompute(context, ReadShader(shader), layout));
     }
 
-    private static (Vk Api, Device Device, HashSet<LivePipeline>? Live) OwnerOf(VulkanContext context) =>
-        (context.Api, context.Device, context.Pipelines.Live);
-
-    private static Pipeline BuildCompute(VulkanContext context, string shader, PipelineLayout layout)
+    private static Pipeline BuildCompute(VulkanContext context, byte[] code, PipelineLayout layout)
     {
         var api = context.Api;
-        var module = LoadShader(context, shader);
+        var module = CreateModule(context, code);
         nint entryPoint = SilkMarshal.StringToPtr("main");
         // Made through the constructor, whose stage argument doesn't read as the name of a type to Roe.
         var createInfo = new ComputePipelineCreateInfo(
@@ -515,8 +515,6 @@ internal static unsafe class PipelineFactory
         api.DestroyShaderModule(context.Device, module, null);
         return pipeline;
     }
-
-    private static ShaderModule LoadShader(VulkanContext context, string name) => CreateModule(context, ReadShader(name));
 
     private static byte[] ReadShader(string name) =>
         File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "shaders", name + ".spv"));
