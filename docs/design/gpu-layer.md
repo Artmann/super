@@ -251,7 +251,11 @@ A missing file throws a `GpuStartException`, `tonemap.frag.dxil is missing; rebu
 A surface shader's other builds, `name.surface.channels.vert`, `name.surface.shadow.vert`, `name.mirror.frag` and `name.shadow.frag`, get a layout each too.
 Given SPIR-V, it loads the DXIL the build wrote beside it, `name.dxil`, so the renderer's loaders, which read the `.spv`, work on both backends unchanged.
 SPIR-V without a `name.dxil` throws `NotSupportedException`, `'terrain.frag' is SPIR-V, which Direct3D 12 can't run, and the shaders folder has no DXIL built from it; give it the shader's DXIL.`, and so does code without a name or a layout.
-Direct3D 12 checks a shader only when a pipeline is made of it, so until then the code is only kept.
+Direct3D 12 checks a shader only when a pipeline is built of it, so until then the code is only kept.
+
+A pipeline's state object is built by `BackgroundBuilds`, as on Vulkan, while its root signature is made at once, since a bad layout is the caller's mistake and should throw there.
+`D3D12Pipeline.State` waits for the build or runs it, and throws what the driver refused, so a bad shader is reported when it is first drawn with.
+Destroying a pipeline drops or waits for its build before the root signature goes, which the build reads.
 
 ## GPU priority
 

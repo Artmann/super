@@ -9,6 +9,12 @@ namespace Rendition.Gpu;
 /// <param name="linger">How long a thread without work waits for more before it ends, a second unless given.</param>
 internal sealed class BackgroundBuilds(int mostThreads, TimeSpan? linger = null) : IDisposable
 {
+    /// <summary>
+    /// How many threads build a renderer's pipelines: half the CPU's, 7 at most. The thread that starts the game has the
+    /// rest of the renderer to make, and on a CPU with 16 threads, 15 of them building made the first frame later than 7 did.
+    /// </summary>
+    public static int PipelineThreads => Math.Clamp(Environment.ProcessorCount / 2, 1, 7);
+
     private readonly TimeSpan _linger = linger ?? TimeSpan.FromSeconds(1);
 
     // As much as a main thread has on Linux. Drivers compile shaders on the thread that asks, and recurse deeply.

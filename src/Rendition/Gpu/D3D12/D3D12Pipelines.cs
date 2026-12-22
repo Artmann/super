@@ -11,7 +11,11 @@ namespace Rendition.Gpu.D3D12;
 /// </summary>
 internal sealed class D3D12Pipeline
 {
-    public required ComPtr<ID3D12PipelineState> State { get; init; }
+    /// <summary>The state object, still being built on another thread when the pipeline is made.</summary>
+    public required BackgroundBuild<ComPtr<ID3D12PipelineState>> Build { get; init; }
+
+    /// <summary>The state object, once it is built. Throws, naming the shaders, when it couldn't be.</summary>
+    public ComPtr<ID3D12PipelineState> State => Build.Result;
 
     public required ComPtr<ID3D12RootSignature> Root { get; init; }
 
@@ -80,7 +84,8 @@ internal sealed class D3D12Pipeline
             signature.Dispose();
         }
 
-        State.Dispose();
+        // First, as a build that is running reads the root signature.
+        Build.Drop().Dispose();
         Root.Dispose();
     }
 }
@@ -99,6 +104,9 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
 
     // PSVResourceType of a sampler.
     private const int SamplerKind = 1;
+
+    /// <summary>Builds the state objects on other threads, on as many as Vulkan's pipelines get.</summary>
+    private readonly BackgroundBuilds _builds = new(BackgroundBuilds.PipelineThreads);
 
     public IdTable<D3D12Pipeline> Table { get; } = new();
 
@@ -122,26 +130,45 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
             strides[slot] = description.Vertices[slot].Stride;
         }
 
-        var inputs = stackalloc InputElementDesc[Math.Max(attributes, 1)];
+        // The build runs once the caller's spans are gone, so it takes what it reads with it.
         var desc = Describe(description, root);
+        var vertices = description.Vertices.ToArray();
+        return Start(() => Build(desc, used, vertices, attributes), build => pipeline(build, strides), used);
+    }
+
+    // The state object of desc with the shaders used and the vertex inputs of vertices, attributes of them in all.
+    private ComPtr<ID3D12PipelineState> Build(GraphicsPipelineStateDesc desc, D3D12Shader[] used, VertexLayout[] vertices, int attributes)
+    {
+        var inputs = stackalloc InputElementDesc[Math.Max(attributes, 1)];
 
         // Every vertex input is TEXCOORD and its location, as spirv-cross names them.
         ReadOnlySpan<byte> semantic = "TEXCOORD\0"u8;
         fixed (byte* name = semantic)
-        fixed (byte* vs = vertex.Code)
+        fixed (byte* vs = used[0].Code)
         fixed (byte* ps = used[^1].Code)
         {
-            Inputs(description.Vertices, inputs, name);
+            Inputs(vertices, inputs, name);
             desc.InputLayout = new InputLayoutDesc { PInputElementDescs = inputs, NumElements = (uint)attributes };
-            desc.VS = new ShaderBytecode(vs, (nuint)vertex.Code.Length);
+            desc.VS = new ShaderBytecode(vs, (nuint)used[0].Code.Length);
             if (used.Length > 1)
             {
                 desc.PS = new ShaderBytecode(ps, (nuint)used[1].Code.Length);
             }
 
-            var state = Make(desc, root, vertex.Name);
-            return new PipelineId(Table.Add(pipeline(state, strides)));
+            Check(device.CreateGraphicsPipelineState(&desc, out ComPtr<ID3D12PipelineState> state), used[0].Name);
+            return state;
         }
+    }
+
+    // Hands the build to the threads that build pipelines, and adds the pipeline it is for.
+    private PipelineId Start(
+        Func<ComPtr<ID3D12PipelineState>> make, Func<BackgroundBuild<ComPtr<ID3D12PipelineState>>, D3D12Pipeline> pipeline, D3D12Shader[] used)
+    {
+        var build = new BackgroundBuild<ComPtr<ID3D12PipelineState>>(
+            $"the pipeline of {string.Join(" and ", used.Select(shader => shader.Name))}", make);
+        var id = new PipelineId(Table.Add(pipeline(build)));
+        _builds.Add(build.Run);
+        return id;
     }
 
     // Everything of a draw pipeline's state but its shaders and vertex inputs.
@@ -216,7 +243,13 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
             throw new ArgumentException($"'{shader.Name}' is not a compute shader.", nameof(description));
         }
 
-        var (pipeline, root) = Lay([shader], description.Groups, 0, graphics: false);
+        D3D12Shader[] used = [shader];
+        var (pipeline, root) = Lay(used, description.Groups, 0, graphics: false);
+        return Start(() => Build(root, shader), build => pipeline(build, []), used);
+    }
+
+    private ComPtr<ID3D12PipelineState> Build(ComPtr<ID3D12RootSignature> root, D3D12Shader shader)
+    {
         fixed (byte* code = shader.Code)
         {
             var desc = new ComputePipelineStateDesc
@@ -224,9 +257,8 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
                 PRootSignature = root.Handle,
                 CS = new ShaderBytecode(code, (nuint)shader.Code.Length),
             };
-            var made = device.CreateComputePipelineState(&desc, out ComPtr<ID3D12PipelineState> state);
-            Check(made, root, shader.Name);
-            return new PipelineId(Table.Add(pipeline(state, [])));
+            Check(device.CreateComputePipelineState(&desc, out ComPtr<ID3D12PipelineState> state), shader.Name);
+            return state;
         }
     }
 
@@ -240,33 +272,20 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
 
     public void Dispose()
     {
+        _builds.Dispose();
         foreach (var pipeline in Table.Items)
         {
             pipeline.Dispose();
         }
     }
 
-    private ComPtr<ID3D12PipelineState> Make(GraphicsPipelineStateDesc desc, ComPtr<ID3D12RootSignature> root, string name)
-    {
-        int made = device.CreateGraphicsPipelineState(&desc, out ComPtr<ID3D12PipelineState> state);
-        Check(made, root, name);
-        return state;
-    }
-
-    private static void Check(int made, ComPtr<ID3D12RootSignature> root, string name)
-    {
-        if (made < 0)
-        {
-            root.Dispose();
-            D3D12Errors.Check(made, $"make a pipeline of '{name}'");
-        }
-    }
+    private static void Check(int made, string name) => D3D12Errors.Check(made, $"make a pipeline of '{name}'");
 
     /// <summary>
     /// The groups of <paramref name="used"/> laid out, lent ones checked, and the root signature made from them; and how
     /// to make the pipeline once its state object is.
     /// </summary>
-    private (Func<ComPtr<ID3D12PipelineState>, int[], D3D12Pipeline> Pipeline, ComPtr<ID3D12RootSignature> Root) Lay(
+    private (Func<BackgroundBuild<ComPtr<ID3D12PipelineState>>, int[], D3D12Pipeline> Pipeline, ComPtr<ID3D12RootSignature> Root) Lay(
         D3D12Shader[] used, ReadOnlySpan<GroupLayoutId> lent, int constantsSize, bool graphics)
     {
         var (groups, owned) = LayGroups(used, lent);
@@ -286,9 +305,9 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
         }
 
         var root = signature.Make(api, device, graphics, used[^1].Name);
-        return ((state, strides) => new D3D12Pipeline
+        return ((build, strides) => new D3D12Pipeline
         {
-            State = state,
+            Build = build,
             Root = root,
             Shaders = used,
             Groups = groups,
