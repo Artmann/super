@@ -423,7 +423,7 @@
       its own bin. A running program keeps its files open, so a cook run from bin, such as the watch cook a game run
       from source starts, stops every other build that would write a new tool there, as builds of several games or
       checkouts at once do. Each copy is named by the tool's files and the times they were written, so a new tool gets
-      its own and a cook still running keeps the one it started from. A copy unused for a week is deleted, but only
+      its own and a cook still running keeps the one it started from. A copy unused for a day is deleted, but only
       once its tool can be deleted: a watch cook can outlive any age, and while it runs it holds its tool open. The
       prebuilt tool from the package never changes, so it runs where it is.
     -->
@@ -448,7 +448,7 @@
       <_SuperCookOldCopy>
         <Days>$([System.Math]::Floor($([System.DateTime]::Now.Subtract($([System.DateTime]::Parse('%(ModifiedTime)'))).TotalDays)))</Days>
       </_SuperCookOldCopy>
-      <_SuperCookOldCopy Remove="@(_SuperCookOldCopy)" Condition="'%(_SuperCookOldCopy.Days)' != '' and '%(_SuperCookOldCopy.Days)' &lt; '7'" />
+      <_SuperCookOldCopy Remove="@(_SuperCookOldCopy)" Condition="'%(_SuperCookOldCopy.Days)' != '' and '%(_SuperCookOldCopy.Days)' &lt; '1'" />
     </ItemGroup>
     <!-- The tool goes first. Where it can't, a cook still runs from that copy, so the rest of it stays. -->
     <Delete Condition="'@(_SuperCookOldCopy)' != ''" Files="@(_SuperCookOldCopy->'%(RootDir)%(Directory)$(_SuperCookToolName)')" ContinueOnError="true" />

@@ -463,7 +463,7 @@ A game in this repository builds the tool itself, always in Release, so a fresh 
 
 A game run from source keeps `super-cook --watch` running from the tool's `bin` for as long as it runs, so another build that writes a new tool there fails until the game is closed.
 When several builds or games run at once, set `<SuperCookFromCopy>true</SuperCookFromCopy>` in the game's project: the tool then runs from a copy in `obj/super-cook`, one for each version of the tool, so nothing holds its `bin`.
-A copy unused for a week is deleted, unless a cook is still running from it.
+A copy unused for a day is deleted, unless a cook is still running from it.
 
 `dotnet publish` with a runtime, such as `-r win-x64`, compiles the game ahead of time (ReadyToRun), so the shipped game starts sooner.
 `-r win-arm64` does the same for [Windows on ARM](getting-started.md#on-windows-on-arm), and leaves out the native libraries built for x64 alone.
