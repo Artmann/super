@@ -48,11 +48,8 @@ internal sealed unsafe class PipelineStore : IDisposable
     /// <summary>The cache every pipeline is built through.</summary>
     public PipelineCache Handle { get; }
 
-    /// <summary>
-    /// The threads pipelines are built on: half the CPU's, and 7 at most. The thread that starts the game has the rest
-    /// of the renderer to make, and on a CPU with 16 threads, 15 of them building made the first frame later than 7 did.
-    /// </summary>
-    public BackgroundBuilds Builds { get; } = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 7));
+    /// <summary>The threads pipelines are built on.</summary>
+    public BackgroundBuilds Builds { get; } = new(BackgroundBuilds.PipelineThreads);
 
     /// <summary>
     /// Every pipeline there is, with <see cref="RendererOptions.LiveShaders"/>, so a changed shader can find the

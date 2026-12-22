@@ -44,7 +44,7 @@ public sealed class D3D12PipelineGpuTests
         var failures = new List<(string Name, string Message)>();
         foreach (var (name, _) in computes.Where(compute => !NotYet.Contains(compute.Name)))
         {
-            Make(failures, name, () => device.CreateComputePipeline(new ComputePipelineDescription { Shader = device.CreateShader(name) }));
+            Make(failures, device, name, () => device.CreateComputePipeline(new ComputePipelineDescription { Shader = device.CreateShader(name) }));
         }
 
         var unpaired = new List<string>();
@@ -61,13 +61,13 @@ public sealed class D3D12PipelineGpuTests
 
             fed.Add(vertex.Name);
             var targets = Signature.Of(code, "OSG1").Targets();
-            Make(failures, $"{vertex.Name} + {name}", () => Render(device, vertex, name, targets));
+            Make(failures, device, $"{vertex.Name} + {name}", () => Render(device, vertex, name, targets));
         }
 
         // Vertex shaders no fragment shader took, such as the ones shadows draw depth with, make depth-only pipelines.
         foreach (var vertex in vertices.Where(vertex => !fed.Contains(vertex.Name)))
         {
-            Make(failures, vertex.Name, () => Render(device, vertex, null, []));
+            Make(failures, device, vertex.Name, () => Render(device, vertex, null, []));
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Select(failure => $"{failure.Name}: {failure.Message}")));
@@ -77,17 +77,18 @@ public sealed class D3D12PipelineGpuTests
         var later = new List<(string Name, string Message)>();
         foreach (string name in NotYet)
         {
-            Make(later, name, () => device.CreateComputePipeline(new ComputePipelineDescription { Shader = device.CreateShader(name) }));
+            Make(later, device, name, () => device.CreateComputePipeline(new ComputePipelineDescription { Shader = device.CreateShader(name) }));
         }
 
         Assert.Equal(NotYet, later.Select(failure => failure.Name));
     }
 
-    private static void Make(List<(string Name, string Message)> failures, string name, Func<PipelineId> make)
+    // Pipelines are built on other threads, so asking for the state object is what finds a refused one.
+    private static void Make(List<(string Name, string Message)> failures, GpuDevice device, string name, Func<PipelineId> make)
     {
         try
         {
-            make();
+            _ = ((D3D12Gpu)device).Native.Resources.Pipelines.Table[make().Value].State;
         }
         catch (Exception error) when (error is InvalidOperationException or NotSupportedException or ArgumentException)
         {
