@@ -172,6 +172,9 @@ A switch that is off also leaves its part out of the lighting pass, which then r
 Subsurface, toon shading and outlines are left out the same way while no material has them.
 The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, or when the first material with one of those looks is made or the last one goes.
 
+A frame with nothing in its world, such as a menu over a plain background, skips the effects that would change nothing in it by itself.
+The light probes and their memory wait for the first frame with something to light.
+
 Tone mapping and glass have no switch.
 Without tone mapping bright light clips to flat white, and without glass windows would vanish, so neither would show anything useful.
 

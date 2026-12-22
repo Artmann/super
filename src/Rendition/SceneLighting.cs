@@ -75,7 +75,8 @@ internal sealed class SceneLighting
     /// Makes the light probes' atlases on the first frame with the probes on, again after a change of
     /// <see cref="ProbeQuality"/>, and frees them when the probes are switched off. Each of those waits
     /// for the GPU, so this runs before the frame's fence, and an ordinary frame changes nothing. Returns whether the
-    /// atlases changed, so the sets that read them must be written again.
+    /// atlases changed, so the sets that read them must be written again. A frame with an empty scene
+    /// doesn't make them, as nothing would read them, but keeps those there are.
     /// </summary>
     public bool KeepProbeStorage()
     {
@@ -86,7 +87,8 @@ internal sealed class SceneLighting
             return released;
         }
 
-        return LightProbes.Ensure();
+        bool needless = _stores.Switches.Empty && !LightProbes.Volume.Allocated;
+        return !needless && LightProbes.Ensure();
     }
 
     /// <summary>

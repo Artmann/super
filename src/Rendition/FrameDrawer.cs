@@ -107,6 +107,7 @@ internal sealed class FrameDrawer
 
         var (stores, targets) = (_parts.SceneStores, _parts.FrameTargets);
         var viewOff = stores.Switches.TakeDebugView(view, stores.Tracing is not null, stores.Gpu.Abilities.NoTraceReason);
+        viewOff |= stores.Switches.TakeEmpty(view, list, viewOff, stores.Settings);
         targets.Keep(view, viewOff);
         TakeEffects(view, viewOff);
         bool antiAliased = !stores.Switches.Off.HasFlag(RenderEffects.AntiAliasing);

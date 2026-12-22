@@ -155,6 +155,11 @@ frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the pass
 them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
 leaves them until the next rebuild. The other cameras' pictures always make them all.
 
+`EmptyScene` finds frames that draw nothing in the world, such as a menu's or a loading screen's.
+They leave out ambient occlusion, the screen bounce and reflections, and over a background of one colour with no lights also anti-aliasing and motion blur, since none of them would change a pixel.
+The light probes aren't made until a frame has something for them to light, and stay once they are made.
+`FrameSwitches.Needless` holds what was left out this way, and the lighting pass ignores it: with those parts cut it would be another pipeline, built for the menu and again for the scene after it.
+
 Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
 `OcclusionTargets`), and a new one starts with none of them. A probe's

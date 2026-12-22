@@ -17,6 +17,15 @@ internal sealed class FrameSwitches
     /// <summary>The effects this frame leaves out.</summary>
     public RenderEffects Off { get; private set; }
 
+    /// <summary>Whether this frame draws nothing in the world; see <see cref="EmptyScene"/>.</summary>
+    public bool Empty { get; private set; }
+
+    /// <summary>
+    /// The effects this frame leaves out only because its scene is <see cref="Empty"/>, which the view didn't ask for.
+    /// The lighting pass keeps their parts, so a menu doesn't build a pipeline of its own.
+    /// </summary>
+    public RenderEffects Needless { get; private set; }
+
     /// <summary>Whether this frame shows the trace debug view, which leaves out what would change its colours.</summary>
     public bool TraceView { get; private set; }
 
@@ -62,6 +71,18 @@ internal sealed class FrameSwitches
         ProbeView = view.Picture.DebugView == DebugView.Probes;
         HiddenView = view.Picture.DebugView == DebugView.Hidden;
         return TraceView ? view.Off | TraceViewOff : view.Off;
+    }
+
+    /// <summary>
+    /// Takes whether the frame's scene is empty, and returns the effects it leaves out for that besides
+    /// <paramref name="viewOff"/>, the view's own.
+    /// </summary>
+    public RenderEffects TakeEmpty(in FrameView view, FrameDrawList draws, RenderEffects viewOff, RenderSettings settings)
+    {
+        Empty = EmptyScene.Is(view, draws);
+        bool upscales = settings.UpscalerUsed == Upscaler.Fsr || settings.RenderScale < 1f;
+        Needless = Empty ? EmptyScene.Off(view, upscales) & ~viewOff : RenderEffects.None;
+        return Needless;
     }
 
     /// <summary>
