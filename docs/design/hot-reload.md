@@ -82,10 +82,11 @@ A pass on the GPU layer made once at start keeps the bindings it was made with u
 
 `RendererOptions.LiveShaders` makes the renderer able to rebuild pipelines.
 Every pipeline is a `LivePipeline`, which holds the handle and converts to it, so passes bind it like a plain handle.
-With the option on, `PipelineFactory.Create` also copies the description and keeps a function that builds the pipeline again, and the context lists every live pipeline.
+With the option on, it also keeps a function that builds the pipeline again from its shader files, and the context lists every live pipeline.
 `Renderer.Assets.ReloadShaders` rebuilds the ones that use a named shader, waits for the device to be idle, and destroys the old handles.
 A surface shader is made from bytes, so `CreateSurfaceShader` takes the name of its compiled file as well, and a rebuild reads the file again.
-Without the option nothing is copied or listed, which is how screenshots, tests and published games run.
+A pipeline whose first build is still waiting or running has that one dropped or waited for, so nothing is left behind.
+Without the option nothing is kept once it is built, or listed, which is how screenshots, tests and published games run.
 `GameWindow` turns it on for a shown window whose shader folder has sources, on Vulkan.
 Direct3D 12 runs the DXIL the build made with `dxc`, which the running game can't make, so it turns nothing on and logs one line saying so.
 

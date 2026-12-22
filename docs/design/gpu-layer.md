@@ -538,6 +538,13 @@ to, which becomes the pipeline's view mask on Vulkan. WebGPU has no multiview, s
 in the browser, the captures make a face-a-pass pipeline with `Views` of 1. Particles' pipeline is made by the layer too, testing depth with `Always` since a puff
 fades near surfaces itself. `PipelineFactory` is otherwise left to baking and tracing.
 
+`PipelineFactory` reads a pipeline's shaders, hands the build to `PipelineStore.Builds` and returns a `LivePipeline` that may not be built yet.
+`BackgroundBuild` is that build: `Result` gives the pipeline, making it on the calling thread if no other has started and waiting if one has, so `SetPipeline` never binds an unfinished one.
+A build that fails keeps its error, and `Result` throws it with the shaders' names, so a pipeline the driver refuses is reported when it is first drawn with and not when it is made.
+A lost device throws `GpuLostException` itself, which the window looks for.
+`LivePipeline.Destroy` drops a build that hasn't started and waits for one that is running, so it comes before the pipeline's layout is destroyed.
+`PipelineStore.Dispose` ends the threads before it saves the cache, since builds write to it.
+
 The shadows begin and end their passes through the layer, depth alone. The cascades' maps, the
 atlas and the light probes' sun map are made by the layer, so it moves each pass's target to
 drawing and leaves it ready to sample: each cascade draws into its layer's view, cleared, and the

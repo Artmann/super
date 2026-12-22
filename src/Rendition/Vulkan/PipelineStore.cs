@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Rendition.Gpu;
 using Silk.NET.Vulkan;
 
 namespace Rendition.Vulkan;
@@ -48,6 +49,12 @@ internal sealed unsafe class PipelineStore : IDisposable
     public PipelineCache Handle { get; }
 
     /// <summary>
+    /// The threads pipelines are built on: half the CPU's, and 7 at most. The thread that starts the game has the rest
+    /// of the renderer to make, and on a CPU with 16 threads, 15 of them building made the first frame later than 7 did.
+    /// </summary>
+    public BackgroundBuilds Builds { get; } = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 7));
+
+    /// <summary>
     /// Every pipeline there is, with <see cref="RendererOptions.LiveShaders"/>, so a changed shader can find the
     /// ones to build again. Null otherwise, and then pipelines keep nothing.
     /// </summary>
@@ -71,6 +78,8 @@ internal sealed unsafe class PipelineStore : IDisposable
 
     public void Dispose()
     {
+        // Builds go through the cache and the device, so none may still run when those go.
+        Builds.Dispose();
         if (_file is not null)
         {
             Save(_file);
