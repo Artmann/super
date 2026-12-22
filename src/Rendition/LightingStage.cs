@@ -14,8 +14,6 @@ internal sealed unsafe class LightingStage : IDisposable
     private readonly DescriptorKit _kit;
     private readonly Sources _sources;
     private readonly FullscreenPass _reflectionPass;
-    // One lighting pipeline for each mix of parts the frames have kept, made the first time a frame needs it.
-    private readonly PartPipelines<LightingParts, FullscreenPass> _lightingPasses;
     private readonly FullscreenPass _scatterAcrossPass;
     private readonly FullscreenPass _scatterDownPass;
     private readonly SharedLightPass _sharedLight;
@@ -35,7 +33,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _gpu = gpu;
         _kit = kit;
         _sources = sources;
-        _lightingPasses = new(MakeLightingPass, pass => pass.Dispose());
+        LightingPasses = new(MakeLightingPass, pass => pass.Dispose());
         var nearest = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
         _sharedLight = new SharedLightPass(gpu, kit, nearest);
         _lighting = new ImageGroup(gpu, kit.Nearest);
@@ -48,6 +46,9 @@ internal sealed unsafe class LightingStage : IDisposable
         _scatterAcrossPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], layouts: [kit.FrameGroup, default, materials]);
         _scatterDownPass = new FullscreenPass(gpu, "sss_blur.frag", [hdr], blend: true, layouts: [kit.FrameGroup, default, materials]);
     }
+
+    /// <summary>The lighting pass, made for each mix of parts the first time a frame needs it. Tests count the mixes.</summary>
+    public PartPipelines<LightingParts, FullscreenPass> LightingPasses { get; }
 
     /// <summary>The lighting pass's group, which the probe debug view's spheres read too. 0 before the first <see cref="WriteSets"/>.</summary>
     public BindGroupId LightingGroup => _lighting.Id;
@@ -92,7 +93,7 @@ internal sealed unsafe class LightingStage : IDisposable
             kept &= ~LightingParts.SharedLocalLights;
         }
 
-        var lighting = _lightingPasses.For(kept);
+        var lighting = LightingPasses.For(kept);
         lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter, LoadOp.DontCare, default)],
             [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
@@ -191,7 +192,7 @@ internal sealed unsafe class LightingStage : IDisposable
         _inputs.Reflection.Dispose();
         _inputs.Across.Dispose();
         _inputs.Down.Dispose();
-        _lightingPasses.Dispose();
+        LightingPasses.Dispose();
         _reflectionPass.Dispose();
         _scatterAcrossPass.Dispose();
         _scatterDownPass.Dispose();

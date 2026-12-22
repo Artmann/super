@@ -154,12 +154,15 @@ public sealed class LiveProbeTests(GpuFixture shared)
     [InlineData(true)]
     public void With_no_sky_a_probe_in_the_open_reads_the_light_it_would_get_with_no_probe(bool traced)
     {
-        // Nothing drawn, a sky of (0.4, 0.6, 1) all the way round at 0.8, and a dim grey background like Super's. Where
+        // Only a cube too far off to see, as an empty scene makes no probes, a sky of (0.4, 0.6, 1) all the way round at
+        // 0.8, and a dim grey background like Super's. Where
         // no probe can tell, a surface is lit by the sky times its intensity, (0.32, 0.48, 0.8), so a probe that sees
         // only sky must read that too, and not the background.
         using var probes = Open(traced);
-        var scene = probes.Scene(_ => new ProbeScene(
-            [], [], new Vector3(0.4f, 0.6f, 1f), SkyIntensity: 0.8f, Background: new Vector3(0.15f, 0.16f, 0.18f)));
+        var (vertices, indices) = TestMeshes.Cube();
+        var scene = probes.Scene(gpu => new ProbeScene(
+            [gpu.Renderer.Assets.CreateDrawItem(vertices, indices, gpu.Matte) with { Transform = Matrix4x4.CreateTranslation(0f, 0f, 10_000f) }],
+            [], new Vector3(0.4f, 0.6f, 1f), SkyIntensity: 0.8f, Background: new Vector3(0.15f, 0.16f, 0.18f)));
         Settle(probes.Gpu, scene);
 
         var expected = new Vector3(0.32f, 0.48f, 0.8f);

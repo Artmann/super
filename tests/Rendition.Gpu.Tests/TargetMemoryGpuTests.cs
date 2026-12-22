@@ -21,7 +21,12 @@ public sealed class TargetMemoryGpuTests
         Assert.Equal(1u, targets.Main.GBuffer.Picture.History.Extent.Width);
         Assert.Equal(1u, targets.Main.GBuffer.Lighting.Traced.Extent.Width);
 
+        // A frame with nothing in its scene leaves the effects out by itself.
         gpu.RenderOneFrame();
+        Assert.Equal(1u, targets.Main.GBuffer.Picture.Resolved.Extent.Width);
+
+        var (vertices, indices) = TestMeshes.Cube();
+        gpu.RenderOneFrame([gpu.Renderer.Assets.CreateDrawItem(vertices, indices, gpu.Matte)]);
         var made = targets.Main.GBuffer;
         Assert.Equal(made.Extent.Width, made.Picture.Resolved.Extent.Width);
         Assert.Equal(made.Extent.Width, made.Picture.History.Extent.Width);

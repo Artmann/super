@@ -269,7 +269,7 @@ The public `ProbesSettled` is the scheduler's `Settled`; it is false while the p
 Super's `WindowFrames.Screenshot` renders on after its 48 settle frames until `ProbesSettled`, at most `ScreenshotProbeFrames` (2,048) more, through `ExtraSettleFrames`.
 `--probe-frames` gives another cap for the run, which `Screenshot` takes as `probeFrames`.
 It prints how many frames it took or that it hit the cap.
-With `Graphics.Lighting.LightProbes` off it doesn't wait.
+With `Graphics.Lighting.LightProbes` off it doesn't wait, nor while no frame has had anything in its scene, as there are no probes yet.
 Recordings don't wait.
 
 A whole screenshot run renders without vsync, through `RendererSettings(…, takingShot: true)`, because nobody sees its frames and the count of frames, not the time, decides what the shot shows.
