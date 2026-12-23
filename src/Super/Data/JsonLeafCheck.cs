@@ -104,7 +104,8 @@ internal static class JsonLeafCheck
         return IsNumber(type) ? "a number" : "filled in";
     }
 
-    public static bool IsNumber(Type type) => IsWhole(type) || IsFraction(type);
+    /// <summary>Whether a type is written as a number. An enum has a number's type code, but it's written as text.</summary>
+    public static bool IsNumber(Type type) => !type.IsEnum && (IsWhole(type) || IsFraction(type));
 
     private static void OneOf(ref Utf8JsonReader reader, Type type, string field, JsonProblemLog log, JsonNamingPolicy naming)
     {

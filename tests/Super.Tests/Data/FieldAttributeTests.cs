@@ -27,7 +27,36 @@ public class FieldAttributeTests
         Ref<Item>? Spare = null,
         Rig? Mount = null);
 
-    public record Misused(string Id, [Range(0, 10)] string Name);
+    public enum Rarity
+    {
+        Common,
+        Rare,
+    }
+
+    public record Tool(string Id, [Range(0, 10), Unit("hp")] int Power);
+
+    public record Axe(string Id, int Power) : Tool(Id, Power);
+
+    public record SteelAxe(string Id, int Power) : Axe(Id, Power);
+
+    public record Floats(
+        string Id,
+        [Range(0.1f, 1f)] float Low = 1f,
+        [Range(0.0, 1.0, MinimumIsExclusive = true, MaximumIsExclusive = true)] float Inside = 0.5f);
+
+    public record Lists(
+        string Id,
+        Ref<Tool>[] Needs,
+        IReadOnlyList<ModelRef> Models,
+        Dictionary<string, Vector3> Places,
+        Vector3[][] Paths,
+        Vector3?[]? Gaps = null);
+
+    public record Misused(string Id, [Range(0, 10)] string? Name = null);
+
+    public record MisusedChoice(string Id, [Range(0, 1)] Rarity Rarity = Rarity.Common);
+
+    public record Nested(string Id, Dictionary<string, Misused[]>? Inner = null);
 
     private static JsonNode Fields(Type type, Content? content = null) =>
         JsonNode.Parse((content ?? new Content(new MemoryContent())).Data.SchemaText(type))!["properties"]!;
@@ -144,10 +173,69 @@ public class FieldAttributeTests
     }
 
     [Fact]
-    public void A_range_on_something_else_than_a_number_is_a_mistake_in_the_code()
+    public void A_range_on_something_else_than_a_number_stops_the_load_even_when_no_file_sets_it()
     {
-        var content = new Content(new MemoryContent { ["misused/a.json"] = """{ "id": "a", "name": "b" }""" });
-        var mistake = Assert.Throws<InvalidOperationException>(() => content.LoadAll<Misused>("misused"));
-        Assert.Equal("Misused.name has a Range, but it isn't a number.", mistake.Message);
+        Assert.Equal("Misused.name has a Range, but it isn't a number.", Mistake<Misused>());
+        Assert.Equal("MisusedChoice.rarity has a Range, but it isn't a number.", Mistake<MisusedChoice>());
+        Assert.Equal("Misused.name has a Range, but it isn't a number.", Mistake<Nested>());
+    }
+
+    private static string Mistake<T>()
+        where T : notnull
+    {
+        var content = new Content(new MemoryContent { ["misused/a.json"] = """{ "id": "a" }""" });
+        return Assert.Throws<InvalidOperationException>(() => content.LoadAll<T>("misused")).Message;
+    }
+
+    [Fact]
+    public void An_inherited_field_keeps_its_attributes()
+    {
+        const string Limited = """{ "type": "integer", "minimum": 0, "maximum": 10, "x-super": { "unit": "hp" } }""";
+        Same(Limited, Fields(typeof(Axe))["power"]);
+        Same(Limited, Fields(typeof(SteelAxe))["power"]);
+
+        var content = new Content(new MemoryContent { ["axes/a.json"] = """{ "id": "a", "power": 500 }""" });
+        var mistake = Assert.Throws<ContentException>(() => content.LoadAll<Axe>("axes"));
+        Assert.Equal(["axes/a.json:1: power must be from 0 to 10"], mistake.Problems);
+    }
+
+    [Theory]
+    [InlineData("low", "0.1", null)]
+    [InlineData("low", "0.09", "low must be from 0.1 to 1")]
+    [InlineData("inside", "0.999", null)]
+    [InlineData("inside", "0.99999999999", "inside must be more than 0 and less than 1")]
+    [InlineData("inside", "1e-60", "inside must be more than 0 and less than 1")]
+    public void A_float_is_checked_as_it_will_be_stored(string field, string value, string? problem)
+    {
+        var content = new Content(new MemoryContent { ["floats/a.json"] = $"{{ \"id\": \"a\", \"{field}\": {value} }}" });
+        if (problem is null)
+        {
+            Assert.True(content.LoadAll<Floats>("floats").Contains("a"));
+            return;
+        }
+
+        var mistake = Assert.Throws<ContentException>(() => content.LoadAll<Floats>("floats"));
+        Assert.Equal([$"floats/a.json:1: {problem}"], mistake.Problems);
+    }
+
+    [Fact]
+    public void A_float_limit_is_written_as_it_is_in_the_code()
+    {
+        Same("""{ "type": "number", "default": 1, "minimum": 0.1, "maximum": 1 }""", Fields(typeof(Floats))["low"]);
+    }
+
+    [Fact]
+    public void Lists_and_dictionaries_say_what_they_hold()
+    {
+        const string Place = """{ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "x-super": { "kind": "vector" } }""";
+        var content = new Content(new MemoryContent { ["tools/axe.json"] = """{ "id": "axe", "power": 1 }""" });
+        content.LoadAll<Tool>("tools");
+        var fields = Fields(typeof(Lists), content);
+
+        Same("""{ "type": "string", "x-super": { "kind": "ref", "to": ["tools"] } }""", fields["needs"]!["items"]);
+        Same("""{ "type": "string", "x-super": { "kind": "modelRef" } }""", fields["models"]!["items"]);
+        Same(Place, fields["places"]!["additionalProperties"]);
+        Same(Place, fields["paths"]!["items"]!["items"]);
+        Same("""["array", "null"]""", fields["gaps"]!["items"]!["type"]);
     }
 }

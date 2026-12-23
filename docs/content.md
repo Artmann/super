@@ -166,6 +166,7 @@ items/axe.json:4: chopPower must be from 0 to 10
 
 `x-super` holds what JSON Schema has no word for, and VS Code skips it.
 Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `ref`, `vector`, `curve` or `spline`.
+A list says the same about what it holds.
 A `ref` also lists the folders it can point into, as in `"to": ["items"]`.
 
 Not yet:

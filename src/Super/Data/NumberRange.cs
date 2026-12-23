@@ -4,19 +4,25 @@ using System.Text.Json.Nodes;
 
 namespace Super;
 
-/// <summary>The limits a <see cref="RangeAttribute"/> puts on a number. An infinite end is no limit.</summary>
-internal sealed class NumberRange(RangeAttribute range)
+/// <summary>
+/// The limits a <see cref="RangeAttribute"/> puts on a number of a type. An infinite end is no limit. The attribute
+/// holds doubles, so a limit on a float is rounded as the field itself is, and so is the value it's compared with.
+/// </summary>
+internal sealed class NumberRange(RangeAttribute range, Type type)
 {
-    private readonly double _least = Number(range.Minimum);
-    private readonly double _most = Number(range.Maximum);
+    private readonly double _least = Stored(Number(range.Minimum), type);
+    private readonly double _most = Stored(Number(range.Maximum), type);
 
     private bool HasLeast => !double.IsInfinity(_least);
 
     private bool HasMost => !double.IsInfinity(_most);
 
-    public bool Allows(double value) =>
-        (range.MinimumIsExclusive ? value > _least : value >= _least)
-        && (range.MaximumIsExclusive ? value < _most : value <= _most);
+    public bool Allows(double value)
+    {
+        double stored = Stored(value, type);
+        return (range.MinimumIsExclusive ? stored > _least : stored >= _least)
+            && (range.MaximumIsExclusive ? stored < _most : stored <= _most);
+    }
 
     /// <summary>What a number must be, to go after "must be": <c>from 0 to 10</c>, or <c>more than 0</c>.</summary>
     public string Words()
@@ -53,6 +59,14 @@ internal sealed class NumberRange(RangeAttribute range)
             schema[range.MaximumIsExclusive ? "exclusiveMaximum" : "maximum"] = _most;
         }
     }
+
+    /// <summary>
+    /// The number a field of this type ends up with. For a float that's the shortest number that reads back as the same
+    /// float, so 0.1f is 0.1 and not 0.10000000149011612.
+    /// </summary>
+    private static double Stored(double value, Type type) => type == typeof(float)
+        ? double.Parse(((float)value).ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+        : value;
 
     private static double Number(object end) => Convert.ToDouble(end, CultureInfo.InvariantCulture);
 }

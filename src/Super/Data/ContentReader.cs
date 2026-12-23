@@ -70,6 +70,7 @@ internal sealed class ContentReader
         }
 
         RequireId(typeof(T));
+        FieldHints.RequireValid(typeof(T), Options);
         var catalog = new Catalog<T>(folder);
         LoadCatalogs([catalog], [.. _catalogs.Values, catalog]);
         _catalogs.Add((typeof(T), folder), catalog);

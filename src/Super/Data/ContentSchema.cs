@@ -53,9 +53,18 @@ internal static class ContentSchema
     private static JsonNode Describe(JsonSchemaExporterContext context, JsonNode node, IReadOnlyCollection<ICatalog> catalogs)
     {
         node = DescribeValue(node, context.TypeInfo.Type, nullable: false, catalogs);
-        if (node is JsonObject described && context.TypeInfo.Kind == JsonTypeInfoKind.Object)
+        if (node is not JsonObject described)
+        {
+            return node;
+        }
+
+        if (context.TypeInfo.Kind == JsonTypeInfoKind.Object)
         {
             DescribeObject(described, context.TypeInfo, top: context.Path.IsEmpty, catalogs);
+        }
+        else if (context.TypeInfo.ElementType is { } element)
+        {
+            DescribeElements(described, element, context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items", catalogs);
         }
 
         return node;
@@ -87,6 +96,15 @@ internal static class ContentSchema
         }
 
         return node;
+    }
+
+    /// <summary>Says what a list or a dictionary holds, which .NET leaves out when the type has a converter of its own.</summary>
+    private static void DescribeElements(JsonObject described, Type element, string key, IReadOnlyCollection<ICatalog> catalogs)
+    {
+        if (!described.ContainsKey(key) && DescribeValue(new JsonObject(), element, nullable: false, catalogs) is JsonObject { Count: > 0 } held)
+        {
+            described[key] = held;
+        }
     }
 
     /// <summary>The folders that hold a type of record, in the same order every time.</summary>
