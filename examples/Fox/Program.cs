@@ -1,4 +1,16 @@
 using Fox;
 using Super;
 
-Game.Run<FoxGame>(new GameOptions { Title = "Fox", Width = 1600, Height = 900 });
+var options = new GameOptions { Title = "Fox", Width = 1600, Height = 900 };
+switch (Environment.GetEnvironmentVariable("FOX_IK"))
+{
+    case "tentacle":
+        Game.Run<Tentacle>(options);
+        break;
+    case "steps" or "steps-off" or "slope" or "slope-off":
+        Game.Run<Footing>(options);
+        break;
+    default:
+        Game.Run<FoxGame>(options);
+        break;
+}

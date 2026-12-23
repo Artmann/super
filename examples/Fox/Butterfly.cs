@@ -13,14 +13,14 @@ public sealed class Butterfly
 
     private readonly World _world;
     private readonly Entity _entity;
-    private readonly Gaze _gaze;
+    private readonly GazeTracker _gaze;
     private float _seconds;
 
     public Butterfly(World world, Rig rig)
     {
         _world = world;
         _entity = world.Spawn(Transform.At(Vector3.Zero, 0.06f), new Model(ModelRef.Cube, new Vector3(0.95f, 0.75f, 0.15f)));
-        _gaze = new Gaze(rig, ["b_Neck_04", "b_Head_05"]);
+        _gaze = new GazeTracker(new Gaze(rig, ["b_Neck_04", "b_Head_05"], weights: [0.4f, 0.6f]));
     }
 
     /// <summary>Flies on for <paramref name="seconds"/> ahead of the fox, which stands at <paramref name="fox"/>, and turns its head to watch.</summary>
@@ -32,6 +32,6 @@ public sealed class Butterfly
             0.65f + (0.12f * MathF.Sin(_seconds * 4f)),
             1.1f + (0.25f * MathF.Cos(_seconds * 0.6f)));
         _world.Get<Transform>(_entity).Position = Vector3.Transform(inFox, fox);
-        animator.Pose.Look(_gaze, inFox, maxAngle: MaxLook);
+        _gaze.Track(animator.Pose, fox, _world.Get<Transform>(_entity).Position, seconds, maxAngle: MaxLook);
     }
 }

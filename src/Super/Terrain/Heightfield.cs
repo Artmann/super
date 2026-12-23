@@ -9,8 +9,15 @@ namespace Super.Terrain;
 /// exactly, and normals come from the function rather than the mesh, so a chunk's edge
 /// already knows about the ground beyond it.
 /// </summary>
-public sealed class Heightfield(Func<float, float, float> height, float spacing)
+public sealed class Heightfield(Func<float, float, float> height, float spacing) : IGroundQuery
 {
+    /// <summary>Sample the surface in world coordinates for foot placement.</summary>
+    public bool Probe(Vector3 at, out GroundContact contact)
+    {
+        contact = new GroundContact(Height(at.X, at.Z), Normal(at.X, at.Z));
+        return true;
+    }
+
     /// <summary>How far apart the grid's vertices are, in metres.</summary>
     public float Spacing { get; } = spacing > 0f
         ? spacing
