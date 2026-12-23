@@ -71,6 +71,18 @@ internal static class JsonLeafCheck
         }
     }
 
+    /// <summary>Checks a number against its field's range, if it has one. Anything but a number is left to the check of its type.</summary>
+    public static bool InRange(ref Utf8JsonReader reader, NumberRange? range, string field, JsonProblemLog log)
+    {
+        if (range is null || reader.TokenType != JsonTokenType.Number || range.Allows(reader.GetDouble()))
+        {
+            return true;
+        }
+
+        log.Wrong(ref reader, field, range.Words());
+        return false;
+    }
+
     /// <summary>What a value of a plain type must be, for the message when it's missing.</summary>
     public static string Word(Type type)
     {
@@ -89,8 +101,11 @@ internal static class JsonLeafCheck
             return VectorWord;
         }
 
-        return IsWhole(type) || IsFraction(type) ? "a number" : "filled in";
+        return IsNumber(type) ? "a number" : "filled in";
     }
+
+    /// <summary>Whether a type is written as a number. An enum has a number's type code, but it's written as text.</summary>
+    public static bool IsNumber(Type type) => !type.IsEnum && (IsWhole(type) || IsFraction(type));
 
     private static void OneOf(ref Utf8JsonReader reader, Type type, string field, JsonProblemLog log, JsonNamingPolicy naming)
     {

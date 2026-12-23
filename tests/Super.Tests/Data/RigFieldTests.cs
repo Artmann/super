@@ -65,7 +65,7 @@ public class RigFieldTests
     {
         var content = new Content(new MemoryContent());
 
-        Assert.Contains("\"rig\":{\"type\":\"string\"}", content.Data.SchemaText(typeof(Hero)).Replace(" ", "").Replace("\n", "").Replace("\r", ""));
+        Assert.Contains("\"rig\":{\"type\":\"string\",\"x-super\":{\"kind\":\"rig\"}}", content.Data.SchemaText(typeof(Hero)).Replace(" ", "").Replace("\n", "").Replace("\r", ""));
     }
 
     private static byte[] Model(bool TestRigSkeleton) => new ModelData

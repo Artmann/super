@@ -70,6 +70,7 @@ internal sealed class ContentReader
         }
 
         RequireId(typeof(T));
+        FieldHints.RequireValid(typeof(T), Options);
         var catalog = new Catalog<T>(folder);
         LoadCatalogs([catalog], [.. _catalogs.Values, catalog]);
         _catalogs.Add((typeof(T), folder), catalog);
@@ -94,14 +95,14 @@ internal sealed class ContentReader
     }
 
     /// <summary>The schema for a type of record, as text.</summary>
-    public string SchemaText(Type type) => ContentSchema.Text(type, Options);
+    public string SchemaText(Type type) => ContentSchema.Text(type, Options, _catalogs.Values);
 
     /// <summary>Writes a schema for every catalog into a content folder.</summary>
     public void WriteSchemas(string root)
     {
         foreach (var catalog in _catalogs.Values)
         {
-            ContentSchema.Write(root, catalog.Folder, catalog.RecordType, Options);
+            ContentSchema.Write(root, catalog.Folder, catalog.RecordType, Options, _catalogs.Values);
         }
     }
 

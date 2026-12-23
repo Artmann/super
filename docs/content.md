@@ -136,6 +136,43 @@ Or map a whole folder once, in your VS Code settings:
 ]
 ```
 
+### Say more about a field
+
+Attributes on a record's fields go into its schema, so an editor can show them:
+
+```csharp
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+
+public record Item(
+    string Id,
+    [Range(0, 10), Unit("hp"), Description("Health taken by one swing.")] int ChopPower = 1,
+    [Range(0, double.PositiveInfinity), Unit("kg")] float Weight = 1f);
+```
+
+| Attribute | What it does | In the schema |
+| --- | --- | --- |
+| `Range` | Limits a number. Loading checks it too. An infinite end is no limit | `minimum`, `maximum` |
+| `Description` | Explains the field | `description` |
+| `Label` | Names the field, when its name in the code isn't clear enough | `title` |
+| `Unit` | Says what a number is measured in | `unit` in `x-super` |
+
+`Range` and `Description` are .NET's own, and `Label` and `Unit` are Super's.
+A number out of its range is a mistake like any other:
+
+```
+items/axe.json:4: chopPower must be from 0 to 10
+```
+
+`x-super` holds what JSON Schema has no word for, and VS Code skips it.
+Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `ref`, `vector`, `curve` or `spline`.
+A list says the same about what it holds.
+A `ref` also lists the folders it can point into, as in `"to": ["items"]`.
+
+Not yet:
+
+- `Range` on a list or a vector. It takes a single number.
+
 ## Change it while the game runs
 
 Run the game from source, save a content file, and the game picks up the change at the start of the next tick.
