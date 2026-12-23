@@ -50,7 +50,9 @@ public sealed class ProfilingTests
     [Fact]
     public void The_report_gives_the_frame_the_passes_and_the_stacks()
     {
-        string report = ProfileReport.Write(Run([["Main", "Slow"]]));
+        string report = ProfileReport.Write(Run([["Main", "Slow"]]) with { DrawCalls = 800 });
+
+        Assert.Contains("800 calls in the last frame", report);
 
         Assert.Contains("seed 7", report);
         Assert.Contains("10.0 ms on average", report);
@@ -197,8 +199,8 @@ public sealed class ProfilingTests
             string csv = ProfileReport.WriteFrames(frames);
 
             Assert.Equal(
-                "frame,ticks,frame_ms,update_ms,draw_ms,render_ms,waiting_ms,gpu_ms,idle_waits,reflection_captures\n"
-                + "0,2,7.750,1.500,0.250,6.000,4.000,3.125,1,1\n",
+                "frame,ticks,frame_ms,update_ms,draw_ms,render_ms,waiting_ms,gpu_ms,idle_waits,reflection_captures,allocated_bytes\n"
+                + "0,2,7.750,1.500,0.250,6.000,4.000,3.125,1,1,64\n",
                 csv);
         }
         finally

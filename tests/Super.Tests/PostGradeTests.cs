@@ -9,6 +9,18 @@ namespace Super.Tests;
 public class PostGradeTests
 {
     [Fact]
+    public void Changing_white_balance_does_not_allocate()
+    {
+        _ = PostGrade.WhiteBalance(0, 0);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var result = PostGrade.WhiteBalance(0.35f, -0.2f);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.NotEqual(Matrix4x4.Identity, result);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void Default_post_settings_keep_the_soft_glow_and_add_no_tint()
     {
         var (lift, gain) = PostGrade.Tint(new PostSettings());

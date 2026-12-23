@@ -55,6 +55,7 @@ internal sealed class WindowProfiler(OsWindow window, SceneRenderer scene, Windo
             scene.Renderer.Stats.GpuMemoryBudget)
         {
             LeftOut = scene.Renderer.Stats.LeftOut,
+            DrawCalls = scene.Renderer.Stats.DrawCalls,
         };
         File.WriteAllText(path, ProfileReport.Write(run));
         File.WriteAllText(Path.ChangeExtension(path, ".csv"), ProfileReport.WriteFrames(measured));

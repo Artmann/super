@@ -604,7 +604,11 @@ The game's buffers live in `RendererStorageBuffers`: each is a storage buffer th
 A buffer isn't copied again while its read is on the way, since WebGPU can't copy into a buffer it is mapping.
 The opening barrier costs little at one dispatch a pass.
 
-Placed copies, in `PlacedCopies`, are drawn where the game's dispatches put them, culled and simplified copy by copy on the GPU.
+The game can supply up to 256 placed parts per frame, sharing one storage buffer or using several.
+A CPU-written `Placing` uses the same 80 bytes as the shader (a matrix and four swim values).
+`ShaderBuffer.Prepare` uploads only dirty ranges and clears them after submission.
+`PlacedCopies` culls and simplifies copies on the GPU after any game dispatches, so the same path works for CPU and shader writers.
+The planner stores each buffer's run by value in a reused list.
 `PlacedPlan` makes a job of each placed part seen from each view that can see its ball: the camera and each sun cascade, with the same planes, eye and allowed error as `DetailView` gives the CPU's draws.
 A job has a run of its own at the start of the frame's `InstanceBuffer`, as many copies long as the part has, with no lightmap, and a bin for the full mesh and for each of its simpler versions, up to four, and, when the part fades with distance, as many again for its fading copies.
 The jobs and each bin's starting arguments, as `VkDrawIndexedIndirectCommand`, are written into buffers of the frame's slot.
