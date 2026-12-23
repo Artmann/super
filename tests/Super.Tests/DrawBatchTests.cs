@@ -155,24 +155,30 @@ public sealed class DrawBatchTests
         (int, uint, uint, int) LookOf(int i) => (draws[i].Mesh.Index, draws[i].FirstIndex, draws[i].IndexCount, draws[i].Material.Index);
     }
 
-    [Fact]
-    public void A_crowd_of_one_skinned_model_is_as_many_draws_as_it_has_members()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_character_keeps_its_pose_in_one_batch(bool keepOrder)
     {
-        var skinned = Part(0) with { Bones = new BoneRange(0, 20) };
-        DrawItem[] crowd = [.. Enumerable.Repeat(skinned, 500)];
+        DrawItem[] crowd = [.. Enumerable.Range(0, 500).Select(i => Part(0) with { Bones = new BoneRange(i * 20, 20) })];
 
-        var batches = Batch(crowd, keepOrder: false, out int[] order);
+        var batches = Batch(crowd, keepOrder, out int[] order);
 
-        Assert.Equal(500, batches.Count);
-        Assert.Equal(Enumerable.Range(0, 500), order.Order());
+        Assert.Equal(new DrawBatch(0, 500), Assert.Single(batches));
+        Assert.Equal(Enumerable.Range(0, 500), order);
+        Assert.Equal(-2, SceneDraws.Constants(crowd[1], 0).FirstBone);
     }
 
     [Fact]
-    public void Skinned_draws_are_drawn_one_at_a_time()
+    public void Rigid_and_swimming_characters_keep_their_own_skin_modes()
     {
-        var skinned = Part(0) with { Bones = new BoneRange(0, 20) };
+        var posed = Part(0) with { Bones = new BoneRange(20, 20) };
+        var swimmer = posed with { Swim = new SwimMotion(1, 2, 3) };
+        var other = swimmer with { Bones = new BoneRange(40, 20) };
 
-        Assert.Equal(2, Batch([skinned, skinned], keepOrder: false, out _).Count);
+        Assert.Equal(4, Batch([posed, swimmer, other, Part(0)], keepOrder: false, out _).Count);
+        Assert.Equal(20, SceneDraws.Constants(swimmer, 0).FirstBone);
+        Assert.Equal(-1, SceneDraws.Constants(Part(0), 0).FirstBone);
     }
 
     [Fact]

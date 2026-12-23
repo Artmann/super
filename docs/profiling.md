@@ -130,7 +130,7 @@ Only the props change submission paths.
 The camera is fixed and the sun casts three cascades.
 These small meshes stress submission and culling, and the simple rigs exercise draw batching more than skinning.
 
-One Windows Vulkan run on an i7-11700K and RTX 4060 Ti, at 1280×720 with 120 warm-up frames and 60 measured frames, gave the following results.
+Before animated batching, a Windows Vulkan run on an i7-11700K and RTX 4060 Ti, at 1280×720 with 120 warm-up frames and 60 measured frames, gave the following results.
 Times are milliseconds per frame, CPU is game-thread time, and the three pass columns are part of the GPU total.
 Draws are the last frame's recorded model calls and bytes are the average managed allocations per frame on the game thread.
 
@@ -148,8 +148,31 @@ A repeat of that case with `--check` recorded zero bytes in all 60 frames, 2.87 
 All six cases passed a separate `--check` run, with zero allocated bytes across 360 measured frames.
 Use these numbers to locate costs and repeat on an idle target machine before choosing a path.
 GPU placement reduced CPU work in every scene but added compute work and does not participate in every view.
-In the colony the walkers still account for most draw calls.
+In this baseline the walkers accounted for most draw calls.
 Before reusing draw-order storage and removing per-frame allocations from white balance, probe setup and placement planning, the cached and GPU colony runs allocated 33,944 and 33,664 bytes per frame respectively.
+
+### Jumping jacks
+
+Set `SUPER_SCENE` to `jacks` for 2,000 people exercising on individual mats in 40 rows.
+Each has seven joints and a separate pose, with different starting times and speeds.
+The renderer batches matching mesh parts automatically, so `SUPER_PATH` has no effect on this scene.
+
+```powershell
+$env:SUPER_SCENE = 'jacks'
+dotnet run -c Release --project tools/ManyObjects -- --seed 28 --ticks 120 --frames 60 --profile captures/jacks.txt --check
+```
+
+On the same machine at 1280×720, comparing the same exercise with the old and new renderers gave these results.
+The control used the renderer from `dde77b29` with the new scene.
+
+| Renderer | Last frame's model calls | CPU ms | GPU ms | Shadows ms | G-buffer ms | Bytes/frame |
+|---|---:|---:|---:|---:|---:|---:|
+| Before batching | 33,413 | 14.06 | 44.78 | 8.14 | 7.89 | 0 |
+| Batched | 51 | 13.54 | 44.03 | 6.31 | 7.29 | 0 |
+
+The draw count includes the floor, mats and sun shadows.
+Each person still needs a pose and the same vertices shaded.
+Display waits dominated both runs, so the timings do not establish a frame-rate improvement.
 
 ## What an effect costs
 

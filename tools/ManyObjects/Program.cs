@@ -44,16 +44,23 @@ internal sealed class ManyObjects(Content content, World world) : IGame, IDispos
     private Placing[] _copies = [];
     private ShaderBuffer? _buffer;
     private Crowd? _crowd;
+    private JumpingJacks? _class;
     private int CopiesPerModel => _copies.Length / _models.Length;
 
     public void Load()
     {
+        if (_scene == "jacks")
+        {
+            _class = new JumpingJacks(content, world);
+            return;
+        }
+
         var (kinds, count) = _scene switch
         {
             "city" => (200, 50_000),
             "forest" => (10, 200_000),
             "colony" => (20, 10_000),
-            _ => throw new ArgumentException("SUPER_SCENE must be city, forest or colony."),
+            _ => throw new ArgumentException("SUPER_SCENE must be city, forest, colony or jacks."),
         };
         _models = new ModelRef[kinds];
         _copies = new Placing[count];
@@ -95,10 +102,20 @@ internal sealed class ManyObjects(Content content, World world) : IGame, IDispos
         }
     }
 
-    public void Update(GameTime time) => _crowd?.Advance((float)time.TotalSeconds);
+    public void Update(GameTime time)
+    {
+        _crowd?.Advance((float)time.TotalSeconds);
+        _class?.Advance((float)time.TotalSeconds);
+    }
 
     public void Draw(View view)
     {
+        if (_class is not null)
+        {
+            _class.Draw(view);
+            return;
+        }
+
         if (_buffer is { } buffer)
         {
             for (int kind = 0; kind < _models.Length; kind++)

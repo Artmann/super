@@ -2792,7 +2792,10 @@ A colour passed when drawing a model tints it and keeps its textures, so one tre
 Draw a model as many times as you like.
 Copies of one part that look the same are drawn together in one go, so a forest of one tree or a grid of tiles costs a few draws, not thousands.
 Copies can stand and sway differently and still share a draw, but a different tint splits them.
-Skinned models are drawn one at a time.
+Characters with the same mesh part, material and tint can share a draw even at different points in different animations.
+Each still needs its own bone matrices in the frame's 16,384-matrix budget.
+A skinned model that also uses `SwimMotion` can only batch with copies that use the same bone offset.
+See [jumping jacks](profiling.md#jumping-jacks) for a 2,000-person example.
 
 The Archer, Fox and Reef examples share their models through the `assets` folder at the top of the repository.
 Most of the models are in git, but the Mixamo characters and a few others aren't, because their licences don't let us share them.

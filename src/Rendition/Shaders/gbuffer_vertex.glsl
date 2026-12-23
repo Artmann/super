@@ -93,7 +93,7 @@ vec4 placedBefore(vec4 now) {
 }
 
 void main() {
-    mat4 skinned = skinMatrix(draw.firstBone, inJoints, inWeights);
+    mat4 skinned = skinMatrix(instanceFirstBone(draw.firstBone), inJoints, inWeights);
     mat4 placed = instanceModel();
     mat3 model = mat3(placed) * mat3(skinned);
     // The cofactor matrix is the inverse transpose times the determinant. The size doesn't
@@ -116,7 +116,7 @@ void main() {
     int chunk = lightmap.chunk.x;
     outLightmap = ivec4(lightmap.textures.xyz, chunk);
     vec3 posed = (skinned * vec4(inPosition, 1.0)).xyz;
-    vec3 swimming = instanceSwim();
+    vec3 swimming = instanceSwim(draw.firstBone);
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     vec4 position = vec4(windSwayPlaced((placed * vec4(swum, 1.0)).xyz, placed, posed, draw.windBase, draw.windSway), 1.0);
 #ifdef SURFACE_VERTEX

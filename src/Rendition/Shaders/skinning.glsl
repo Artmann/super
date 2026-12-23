@@ -1,5 +1,5 @@
-// Skin matrices for every skinned draw this frame, one after another. A draw says where
-// its own start with firstBone in its push constants, or -1 when it has no skin.
+// Skin matrices for every skinned draw this frame, one after another. Each copy gets
+// its first bone from the instance or push constants, or -1 when it has no skin.
 // Filled from FrameView.Bones in Renderer.cs.
 layout(std430, set = 0, binding = 1) readonly buffer Bones {
     mat4 bones[];
