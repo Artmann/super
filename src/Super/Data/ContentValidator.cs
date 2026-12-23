@@ -173,7 +173,11 @@ internal sealed class ContentValidator
             IdLine = line;
         }
 
-        Value(ref reader, property.PropertyType, JsonProblemLog.FieldPath(field, name), property.IsSetNullable);
+        string path = JsonProblemLog.FieldPath(field, name);
+        if (JsonLeafCheck.InRange(ref reader, FieldHints.Of(property).Range, path, _log))
+        {
+            Value(ref reader, property.PropertyType, path, property.IsSetNullable);
+        }
     }
 
     /// <summary>Reports every field an object must have but didn't, on the line the object opened.</summary>

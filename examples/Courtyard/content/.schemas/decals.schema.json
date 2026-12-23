@@ -21,7 +21,10 @@
               "type": "number"
             },
             "minItems": 3,
-            "maxItems": 3
+            "maxItems": 3,
+            "x-super": {
+              "kind": "vector"
+            }
           },
           "size": {
             "type": "array",
@@ -29,10 +32,25 @@
               "type": "number"
             },
             "minItems": 3,
-            "maxItems": 3
+            "maxItems": 3,
+            "x-super": {
+              "kind": "vector"
+            }
           },
           "facing": {
-            "default": null
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "default": null,
+            "x-super": {
+              "kind": "vector"
+            }
           },
           "turn": {
             "type": "number",
