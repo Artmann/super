@@ -113,12 +113,14 @@ internal sealed record HoldModifier(UiView Child, Action? Done, float Seconds, S
 }
 
 /// <summary>
-/// The keys focus has taken, which the game sees no part of until they're let go, and the view the last one
-/// activated, so a hold button knows it's still being held.
+/// The keys focus uses while they're held: the ones it has taken, which the game sees no part of until they're let go,
+/// and the ones a text field shares with the game. Also the view the last one activated, so a hold button knows it's
+/// still being held.
 /// </summary>
 internal sealed class UiTakenKeys(GamepadInput pad)
 {
     private readonly HashSet<Key> _keys = [];
+    private readonly Dictionary<Key, UiNode> _shared = [];
     private UiNode? _activated;
     private UiNode? _keyed;
     private Key? _keyedBy;
@@ -126,7 +128,10 @@ internal sealed class UiTakenKeys(GamepadInput pad)
 
     public void Add(Key key) => _keys.Add(key);
 
-    /// <summary>Lets go of a key, and of the hold it held.</summary>
+    /// <summary>Notes that <paramref name="field"/> used this press of <paramref name="key"/>, which the game sees too.</summary>
+    public void Share(Key key, UiNode field) => _shared[key] = field;
+
+    /// <summary>Lets go of a key, and of the hold it held. Returns whether it was taken, so the game doesn't see it come up.</summary>
     public bool Remove(Key key)
     {
         if (key == _keyedBy)
@@ -140,11 +145,20 @@ internal sealed class UiTakenKeys(GamepadInput pad)
             _spent = null;
         }
 
+        _shared.Remove(key);
         return _keys.Remove(key);
     }
 
-    /// <summary>Whether a repeat of <paramref name="key"/> presses it again: it's taken, and its press wasn't spent.</summary>
-    public bool Repeats(Key key) => key != _spent && _keys.Contains(key);
+    /// <summary>
+    /// Whether a repeat of <paramref name="key"/> presses it again: it's taken, or the field that shared it is still the
+    /// <paramref name="focused"/> one and still edits with it, and its press wasn't spent.
+    /// </summary>
+    public bool Repeats(Key key, UiNode? focused) =>
+        key != _spent && (_keys.Contains(key) || _shared.TryGetValue(key, out var field) && field == focused && EditsWith(key, field));
+
+    /// <summary>Whether <paramref name="key"/> still edits this field, which may have changed since the key went down.</summary>
+    private static bool EditsWith(Key key, UiNode field) =>
+        field is { View: FocusModifier { Keys.Text: { } text } } && !UiTextKeys.LeavesField(key, text);
 
     /// <summary>Notes that this press of <paramref name="key"/> has done all it does, so its repeats do nothing until it's let go.</summary>
     public void Spend(Key key) => _spent = key;

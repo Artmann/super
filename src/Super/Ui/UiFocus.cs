@@ -111,7 +111,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
                 return Typed(key.Character);
             case KeyEventKind.Repeat:
                 // A held hold button fills, and doesn't press again with each repeat.
-                if (_taken.Repeats(key.Key) && !_taken.Holds(key.Key, Current))
+                if (_taken.Repeats(key.Key, Current) && !_taken.Holds(key.Key, Current))
                 {
                     Press(key.Key);
                 }
@@ -139,6 +139,12 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
             if (key == Key.Escape)
             {
                 _taken.Spend(key);
+            }
+
+            // The game has the key too, but held it goes on editing here. One that leaves the field, such as Enter, doesn't.
+            if (text.SharesKeys)
+            {
+                _taken.Share(key, node);
             }
 
             return UiTextKeys.Press(key, node, text, input.Keys, callbacks);

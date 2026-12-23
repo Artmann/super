@@ -645,6 +645,7 @@ A click focuses a field, and so does Tab once it [moves focus](#focus-the-keyboa
 A focused field takes every key except the modifiers and the function keys, so typing a W doesn't walk the player.
 Set `SharesKeys` on a field whose keys the game reads too, such as a console that completes on Tab and steps through its history with the arrows.
 The field edits with them as before and `input.Pressed` still sees them, and Up and Down stay in the field instead of moving focus.
+Holding a key such as Backspace goes on editing, and the game sees that as one long press.
 Tab reaches the game from it only while Tab doesn't [move focus](#focus-the-keyboard-and-the-gamepad).
 When the game passes a field text it didn't type, such as a completed command, the caret goes to the end of it.
 Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.

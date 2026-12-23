@@ -238,7 +238,7 @@ Keys reach the game through `KeyFeed`.
 `GameLoop` turns `Routes` on, so the window's key downs, ups, repeats and typed characters wait in `Events` in order.
 Once a tick, before the clicks, `UiFocus.PumpKeys` reads them.
 A key it uses is taken, and the key's up is taken with it, so the game sees no part of a press; everything else is applied to the `ButtonSet` as it would have been without routing.
-Repeats only ever re-press a taken key.
+Repeats only ever re-press a taken key, or one that a field with `SharesKeys` used.
 
 The gamepad can't be queued that way, as it's polled.
 So `UiFocus` reads its buttons before the tick rolls and calls `ButtonSet.Take` on the ones it uses, which hides the press until the button is let go.
@@ -308,6 +308,8 @@ A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes
 `UiTextKeys` turns a key into a new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
 The memory also keeps the text the caret was last placed in (`Held`): when the game describes the field with another text, the edit has its caret at the end until the player moves it.
 `UiFocus` takes a key the field used away from the game, unless the field has `SharesKeys`: then the press is used and still not added to the taken keys.
+Instead `UiTakenKeys.Share` notes it with the field, so its repeats go on editing while that field has focus, except for a key that leaves the field, such as Enter, which does it once.
+Each repeat checks that again, as a field that has changed since the press, to one line for example, may no longer edit with the key.
 An Escape that clears a field is spent (`UiTakenKeys.Spend`): its repeats do nothing until it's let go, or holding it would also let go of the field and close the popup round it.
 The caret is drawn by the theme's `ThemeCaret`, which the input views read from their node's environment, and which also sets the room they leave after the text and how far in the prompt starts.
 Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run, so tests never touch the system's clipboard.

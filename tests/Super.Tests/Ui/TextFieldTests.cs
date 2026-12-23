@@ -215,6 +215,159 @@ public sealed class TextFieldTests
     }
 
     [Fact]
+    public void Holding_a_key_in_a_field_that_shares_its_keys_goes_on_editing_and_is_one_press_to_the_game()
+    {
+        var form = new Form();
+        using var run = Shared(form);
+        Type(run, "season");
+        int pressed = 0;
+        int released = 0;
+        run.Game.Watch = input =>
+        {
+            pressed += input.Pressed(Key.Backspace) ? 1 : 0;
+            released += input.Released(Key.Backspace) ? 1 : 0;
+            return input.Down(Key.Backspace);
+        };
+
+        run.Input.Hold(Key.Backspace);
+        run.Ticks(1);
+        run.Input.Repeat(Key.Backspace);
+        run.Input.Repeat(Key.Backspace);
+        run.Ticks(2);
+
+        Assert.Equal("sea", form.Name);
+        Assert.Equal(3, run.Game.Reads);
+
+        run.Input.Release(Key.Backspace);
+        run.Ticks(1);
+        run.Input.Repeat(Key.Backspace);
+        run.Ticks(2);
+
+        Assert.Equal("sea", form.Name);
+        Assert.Equal((1, 1), (pressed, released));
+    }
+
+    [Fact]
+    public void Holding_Enter_in_a_field_that_shares_its_keys_submits_once()
+    {
+        int submits = 0;
+        using var run = PointerGame.Show(_ => new TextField("Command", "") { SharesKeys = true, OnSubmit = _ => submits++ }.Id("command"));
+        Focus(run, "command");
+
+        run.Input.Hold(Key.Enter);
+        run.Ticks(1);
+        run.Input.Repeat(Key.Enter);
+        run.Input.Repeat(Key.Enter);
+        run.Ticks(2);
+
+        Assert.Equal(1, submits);
+    }
+
+    [Fact]
+    public void A_key_held_in_a_field_that_shares_its_keys_edits_no_other_field()
+    {
+        var form = new Form { Name = "sea" };
+        string other = "Ada";
+        using var run = PointerGame.Show(_ => new VStack
+        {
+            new TextField("Command", form.Name, text => form.Name = text) { SharesKeys = true }.Id("command"),
+            new TextField("Other", other, text => other = text).Id("other"),
+        }.Frame(width: 300f));
+        Focus(run, "command");
+        run.Input.Hold(Key.Backspace);
+        run.Ticks(1);
+
+        Focus(run, "other");
+        run.Input.Repeat(Key.Backspace);
+        run.Ticks(2);
+
+        Assert.Equal(("se", "Ada"), (form.Name, other));
+    }
+
+    [Fact]
+    public void Holding_Enter_in_a_multiline_field_that_shares_its_keys_adds_lines_until_its_let_go()
+    {
+        var form = new Form();
+        using var run = PointerGame.Show(_ => new TextField("Notes", form.Name, text => form.Name = text) { SharesKeys = true, Lines = 4 }.Id("notes").Frame(width: 300f));
+        Focus(run, "notes");
+
+        run.Input.Hold(Key.Enter);
+        run.Ticks(1);
+        run.Input.Repeat(Key.Enter);
+        run.Input.Repeat(Key.Enter);
+        run.Input.Release(Key.Enter);
+        run.Input.Repeat(Key.Enter);
+        run.Ticks(2);
+
+        Assert.Equal("\n\n\n", form.Name);
+    }
+
+    [Fact]
+    public void Holding_Escape_in_a_field_that_shares_its_keys_and_clears_keeps_focus()
+    {
+        var form = new Form { Name = "sea" };
+        using var run = PointerGame.Show(_ => new TextField("Find", form.Name, text => form.Name = text) { SharesKeys = true, ClearsOnEscape = true }.Id("find").Frame(width: 300f));
+        Focus(run, "find");
+
+        run.Input.Hold(Key.Escape);
+        run.Ticks(1);
+        run.Input.Repeat(Key.Escape);
+        run.Ticks(2);
+        run.Input.Release(Key.Escape);
+        Type(run, "a");
+
+        Assert.Equal("a", form.Name);
+    }
+
+    [Fact]
+    public void A_key_held_as_a_field_stops_sharing_its_keys_does_not_move_focus()
+    {
+        var form = new Form { Name = "sea" };
+        bool shares = true;
+        using var run = PointerGame.Show(_ => new VStack
+        {
+            new TextField("Find", form.Name, text => form.Name = text) { SharesKeys = shares }.Id("find"),
+            new TextField("Other", "").Id("other"),
+        }.Frame(width: 300f));
+        Focus(run, "find");
+        run.Input.Hold(Key.Down);
+        run.Ticks(1);
+
+        shares = false;
+        run.Ticks(2);
+        run.Input.Repeat(Key.Down);
+        run.Ticks(2);
+        Type(run, "s");
+
+        Assert.Equal("seas", form.Name);
+    }
+
+    [Fact]
+    public void Enter_held_as_a_field_that_shares_its_keys_shrinks_to_one_line_does_not_submit()
+    {
+        var form = new Form { Name = "sea" };
+        int lines = 3;
+        int submits = 0;
+        using var run = PointerGame.Show(_ => new TextField("Chat", form.Name, text => form.Name = text)
+        {
+            SharesKeys = true,
+            Lines = lines,
+            OnSubmit = _ => submits++,
+        }.Id("chat").Frame(width: 300f));
+        Focus(run, "chat");
+        run.Input.Hold(Key.Enter);
+        run.Ticks(1);
+
+        lines = 1;
+        run.Ticks(2);
+        run.Input.Repeat(Key.Enter);
+        run.Input.Repeat(Key.Enter);
+        run.Ticks(2);
+
+        Assert.Equal(0, submits);
+    }
+
+    [Fact]
     public void A_field_that_shares_its_keys_hands_Tab_to_the_game_and_keeps_focus()
     {
         var form = new Form();
