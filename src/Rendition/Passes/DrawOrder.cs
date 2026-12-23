@@ -76,16 +76,10 @@ internal static class DrawOrder
         int lookCount = Count(draws, order, new LookTable(table.AsSpan(0, slots), looks), lookOf);
 
         // Sorting the looks moves them, so each draw finds where its look's run starts by the look's old number.
-        int[] starts = table;
-        var sorted = looks.AsSpan(0, lookCount);
-        for (int look = 0; look < lookCount; look++)
-        {
-            // Until the runs are laid out, the look's old number rides in the slot its start will take.
-            starts[look] = look;
-        }
-
-        sorted.Sort(starts.AsSpan(0, lookCount));
-        LayOut(sorted, starts.AsSpan(0, lookCount), batches);
+        // Counting is done. The table has at least two slots per look, enough to keep both
+        // the permutation and the run starts until every draw has found its destination.
+        var starts = table.AsSpan(lookCount, lookCount);
+        SortAndLayOut(looks.AsSpan(0, lookCount), table.AsSpan(0, lookCount), starts, batches);
         for (int place = 0; place < count; place++)
         {
             placed[starts[lookOf[place]]++] = order[place];
@@ -112,20 +106,22 @@ internal static class DrawOrder
         && a.Ghost == b.Ghost
         && (a.Dither != 0f) == (b.Dither != 0f);
 
-    // Gives each sorted look its run, one after another, as a batch, and turns `oldNumbers`, which holds each
-    // sorted look's number from before the sort, into where the run of the look with that old number starts.
-    private static void LayOut(ReadOnlySpan<Look> sorted, Span<int> oldNumbers, List<DrawBatch> batches)
+    // Give each sorted look a run and record its start under its original number.
+    private static void SortAndLayOut(Span<Look> sorted, Span<int> oldNumbers, Span<int> starts, List<DrawBatch> batches)
     {
-        Span<int> firsts = sorted.Length <= 256 ? stackalloc int[sorted.Length] : new int[sorted.Length];
+        for (int look = 0; look < sorted.Length; look++)
+        {
+            oldNumbers[look] = look;
+        }
+
+        sorted.Sort(oldNumbers);
         int next = 0;
         for (int i = 0; i < sorted.Length; i++)
         {
             batches.Add(new DrawBatch(next, sorted[i].Count));
-            firsts[oldNumbers[i]] = next;
+            starts[oldNumbers[i]] = next;
             next += sorted[i].Count;
         }
-
-        firsts.CopyTo(oldNumbers);
     }
 
     // Finds each draw's look, counting the draws of each, writes the look of the draw at each place into `lookOf`,

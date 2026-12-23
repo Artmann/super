@@ -97,17 +97,31 @@ public sealed class PlacedModelTests
     }
 
     [Fact]
-    public void At_most_64_placed_models_fit_in_a_frame()
+    public void Placings_match_the_shader_and_only_changed_copies_need_writing()
+    {
+        var copy = new Placing(Matrix4x4.CreateTranslation(1, 2, 3), new Vector4(4, 5, 6, 7));
+        ReadOnlySpan<Placing> copies = [copy];
+        var words = System.Runtime.InteropServices.MemoryMarshal.Cast<Placing, float>(copies);
+        Assert.Equal(Placing.Size, words.Length * sizeof(float));
+        Assert.Equal(new float[] { 1, 2, 3, 1, 4, 5, 6, 7 }, words[12..].ToArray());
+
+        using var buffer = new ShaderBuffer(200 * Placing.Size);
+        buffer.Write(199 * Placing.Size, copies);
+        Assert.Equal((199 * Placing.Size, 200 * Placing.Size), Assert.Single(buffer.Unsent));
+    }
+
+    [Fact]
+    public void At_most_256_placed_models_fit_in_a_frame()
     {
         var inputs = new View().Effects.ShaderInputs;
         var placings = new ShaderBuffer(80);
-        for (int i = 0; i < 64; i++)
+        for (int i = 0; i < 256; i++)
         {
             inputs.Placed(ModelRef.Cube, placings, 1, Vector3.Zero, 1f);
         }
 
         var error = Assert.Throws<InvalidOperationException>(() => inputs.Placed(ModelRef.Cube, placings, 1, Vector3.Zero, 1f));
 
-        Assert.Equal("At most 64 placed models fit in a frame.", error.Message);
+        Assert.Equal("At most 256 placed models fit in a frame.", error.Message);
     }
 }

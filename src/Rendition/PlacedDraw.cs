@@ -21,5 +21,5 @@ public readonly record struct PlacedDraw(DrawItem Part, StorageBufferHandle Plac
     public int First { get; init; }
 
     /// <summary>How many placed draws fit in a frame.</summary>
-    public const int MaxPerFrame = 64;
+    public const int MaxPerFrame = 256;
 }

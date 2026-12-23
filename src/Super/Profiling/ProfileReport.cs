@@ -36,7 +36,8 @@ internal sealed record ProfileRun(
     (long Camera, long Shadows) DrawnTriangles = default,
     (int Drawn, int Kept) ShadowTiles = default,
     GpuMemoryBudget GpuMemoryBudget = default,
-    RangeCounts LeftOut = default);
+    RangeCounts LeftOut = default,
+    int DrawCalls = 0);
 
 /// <summary>Writes a profile as plain text, short enough to read in one go, by a person or an agent.</summary>
 internal static class ProfileReport
@@ -67,12 +68,12 @@ internal static class ProfileReport
     public static string WriteFrames(IReadOnlyList<ProfiledFrame> frames)
     {
         var text = new StringBuilder();
-        Line(text, "frame,ticks,frame_ms,update_ms,draw_ms,render_ms,waiting_ms,gpu_ms,idle_waits,reflection_captures");
+        Line(text, "frame,ticks,frame_ms,update_ms,draw_ms,render_ms,waiting_ms,gpu_ms,idle_waits,reflection_captures,allocated_bytes");
         for (int i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
             Formatted(text,
-                $"{i},{frame.Ticks},{frame.Total:0.000},{frame.Update:0.000},{frame.Draw:0.000},{frame.Render:0.000},{frame.Waiting:0.000},{frame.Gpu:0.000},{frame.IdleWaits},{frame.ReflectionCaptures}");
+                $"{i},{frame.Ticks},{frame.Total:0.000},{frame.Update:0.000},{frame.Draw:0.000},{frame.Render:0.000},{frame.Waiting:0.000},{frame.Gpu:0.000},{frame.IdleWaits},{frame.ReflectionCaptures},{frame.AllocatedBytes}");
         }
 
         return text.ToString();
@@ -124,6 +125,7 @@ internal static class ProfileReport
         }
 
         Formatted(text, $"  Allocated   {frames.Average(frame => frame.AllocatedBytes),7:N0} bytes per frame");
+        Formatted(text, $"  Model draws {run.DrawCalls,7:N0} calls in the last frame (all views)");
         Line(text);
         WriteLimit(text, busy, run.GpuMilliseconds.Values.Sum());
         Line(text);

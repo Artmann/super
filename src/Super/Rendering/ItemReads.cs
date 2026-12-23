@@ -20,6 +20,7 @@ internal static class ItemReads
             Shadow = LoadShadowPart(shader.Name),
         },
         GameImage image => LoadImage(image),
+        ModelData model => model,
         GeneratedMesh mesh => PrepareMesh(mesh),
         MergedItem merged => PrepareMesh(MeshMerge.Merge(merged, files)),
         DynamicMesh mesh => mesh, // Nothing to read: its triangles come with its writes.

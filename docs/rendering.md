@@ -3700,6 +3700,21 @@ Limits:
 
 #### Placed models
 
+You can place rigid copies from C# without a compute shader.
+Allocate a buffer once in `Load` and keep it until the scene unloads:
+
+```csharp
+Placing[] copies = [new(Matrix4x4.Identity), new(Matrix4x4.CreateTranslation(3, 0, 0))];
+trees = new ShaderBuffer(copies.Length * Placing.Size);
+trees.Write<Placing>(0, copies);
+```
+
+In `Draw`, call `view.Effects.ShaderInputs.Placed(tree, trees, 2, Vector3.Zero, 6f)` each frame.
+The buffer keeps its contents, so moving just the second tree takes `trees.Write<Placing>(Placing.Size, [new(matrix)])`.
+The offset for a write is in bytes, while `first` for a draw counts copies.
+Keep the bounding ball large enough for the new positions and dispose of the buffer when done.
+Use [the many-object benchmarks](profiling.md#many-object-benchmarks) to compare with `View.Cached` on your hardware.
+
 A compute shader can also decide where copies of a model stand, such as a shoal or a crowd simulated on the GPU, and the renderer draws them there without the CPU reading anything back.
 Write one `Placing` from `placings.glsl` per copy, a model matrix and a swim, into a `ShaderBuffer` of 80 bytes a copy:
 
@@ -3743,7 +3758,7 @@ Limits:
 - Opaque materials only.
 - Placed copies aren't in reflections, light probes, mirrors, bakes, ray tracing or local lights' shadows.
 - A rigged model is drawn in its rest pose.
-- Up to 64 placed parts a frame, a model's parts each counting one.
+- Up to 256 placed parts a frame, a model's parts each counting one.
   [Simulated particles drawn as models](views.md#models) take what placed models leave of them.
 - Headless runs and browsers draw nothing.
 

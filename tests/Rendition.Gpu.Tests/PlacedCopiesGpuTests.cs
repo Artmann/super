@@ -47,6 +47,44 @@ public sealed class PlacedCopiesGpuTests : IDisposable
     public void Dispose() => _shaders.Dispose();
 
     [Fact]
+    public void The_last_of_two_hundred_cpu_written_ranges_survives_a_frame_and_a_partial_write()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var (red, cube) = RedCube(gpu);
+        var storage = gpu.Renderer.StorageBuffers();
+        var handle = storage.Create(200 * PlacedDraw.PlacingSize);
+        var draws = new PlacedDraw[200];
+        for (int i = 0; i < draws.Length; i++)
+        {
+            draws[i] = new PlacedDraw(cube, handle, 1, new Vector4(0, 0, 0, 2)) { First = i };
+        }
+
+        var view = gpu.View(DebugView.None);
+        view.Off = Steady;
+        view.Environment.Intensity = 1f;
+        view.Extras.ShaderInputs = new FrameShaderInputs([], [], [], [], placed: draws);
+        WriteCube(199, 0.7f);
+        gpu.Renderer.Capture(view, [], out _, out _);
+        WriteCube(0, -0.7f);
+        byte[] pixels = gpu.Renderer.Capture(view, [], out _, out _);
+        var left = Pixel(gpu, pixels, 0.22f, 0.5f);
+        var right = Pixel(gpu, pixels, 0.78f, 0.5f);
+        Assert.True(left.R > left.G + 40);
+        Assert.True(right.R > right.G + 40);
+        Assert.Equal(0, gpu.ValidationErrors);
+        gpu.Renderer.Assets.DestroyMaterial(red);
+
+        void WriteCube(int index, float x)
+        {
+            Span<byte> bytes = stackalloc byte[PlacedDraw.PlacingSize];
+            bytes.Clear();
+            var transform = Matrix4x4.CreateScale(0.4f) * Matrix4x4.CreateTranslation(x, 0, 0);
+            System.Runtime.InteropServices.MemoryMarshal.Write(bytes, in transform);
+            storage.Write(handle, index * PlacedDraw.PlacingSize, bytes);
+        }
+    }
+
+    [Fact]
     public void Copies_a_compute_shader_placed_are_drawn_where_it_put_them()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);

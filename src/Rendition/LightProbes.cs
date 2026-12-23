@@ -83,8 +83,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
 
         Batch.Restart(Quality);
         SettledOnce = false;
-        var materials = sources.Resources.Materials;
-        _sun ??= new ProbeSunShadow(device, material => materials[material].Flags);
+        _sun ??= new ProbeSunShadow(device, material => sources.Resources.Materials[material].Flags);
         _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
         _tracePass?.WriteSet(Volume, kit, environment);
         return true;

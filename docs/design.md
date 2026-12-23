@@ -26,6 +26,6 @@ Each area has its own file, so changes to different areas don't touch the same p
 - [Lightmaps](design/lightmaps.md): lightmap UVs and layout, the path tracer, filtering and baking jobs.
 - [Surfaces](design/surfaces.md): glass, subsurface scattering, decals, particles, grass, custom shaders, masks, toon shading and textures.
 - [Post-processing](design/post-processing.md): the finish, grades, screen effects and upscaling.
-- [GPU layer](design/gpu-layer.md): the layer over Vulkan, Direct3D 12 and WebGPU, choosing between them, and resource lifetime.
+- [GPU layer](design/gpu-layer.md): the layer over Vulkan, Direct3D 12 and WebGPU, choosing between them, resource lifetime and GPU culling of [placed models](rendering.md#placed-models).
 - [Bakes](design/bakes.md): bake ids, freshness, the bake store and cache, and chunk bakes.
 - [Ray tracing](design/ray-tracing.md): tracing from shaders and its debug view.

@@ -228,7 +228,7 @@ internal sealed class PlacedPlan(MeshStore meshes, Func<MaterialHandle, Distance
 }
 
 /// <summary>The jobs of one storage buffer of placings, which share its dispatches.</summary>
-internal sealed class PlacedRun(StorageBufferHandle handle, int firstJob)
+internal struct PlacedRun(StorageBufferHandle handle, int firstJob)
 {
     public StorageBufferHandle Handle { get; } = handle;
 

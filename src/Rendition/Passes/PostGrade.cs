@@ -234,32 +234,35 @@ internal static class PostGrade
         double endMired = 1e6 / (t >= 0.0 ? BluestKelvin : CoolestKelvin);
         double kelvin = 1e6 / (neutralMired + (Math.Abs(t) * (endMired - neutralMired)));
 
-        var source = WhitePoint(kelvin, Settle(tint) * MaxDuv);
-        var target = WhitePoint(NeutralKelvin, 0.0);
+        var source = Multiply(Bradford, WhitePoint(kelvin, Settle(tint) * MaxDuv));
+        var target = Multiply(Bradford, WhitePoint(NeutralKelvin, 0.0));
 
-        // Into cone responses, scale each so the source white lands on the target, and back.
-        var sourceCones = Multiply(Bradford, source);
-        var targetCones = Multiply(Bradford, target);
-        var scale = new double[3, 3];
-        for (int i = 0; i < 3; i++)
+        // Scale the rows in cone space, keeping the intermediate matrices on the stack.
+        Span<double> scaled = stackalloc double[9];
+        Span<double> xyz = stackalloc double[9];
+        Span<double> adapt = stackalloc double[9];
+        for (int j = 0; j < 3; j++)
         {
-            scale[i, i] = targetCones[i] / sourceCones[i];
+            scaled[j] = (target.X / source.X) * ToCones[j];
+            scaled[3 + j] = (target.Y / source.Y) * ToCones[3 + j];
+            scaled[6 + j] = (target.Z / source.Z) * ToCones[6 + j];
         }
 
-        var adapt = Multiply(XyzToRec709, Multiply(BradfordInverse, Multiply(scale, Multiply(Bradford, Rec709ToXyz))));
+        Multiply(BradfordInverse, scaled, xyz);
+        Multiply(XyzToRec709, xyz, adapt);
 
         // System.Numerics multiplies a row vector on the left, so the matrix goes in transposed.
         return new Matrix4x4(
-            (float)adapt[0, 0], (float)adapt[1, 0], (float)adapt[2, 0], 0f,
-            (float)adapt[0, 1], (float)adapt[1, 1], (float)adapt[2, 1], 0f,
-            (float)adapt[0, 2], (float)adapt[1, 2], (float)adapt[2, 2], 0f,
+            (float)adapt[0], (float)adapt[3], (float)adapt[6], 0f,
+            (float)adapt[1], (float)adapt[4], (float)adapt[7], 0f,
+            (float)adapt[2], (float)adapt[5], (float)adapt[8], 0f,
             0f, 0f, 0f, 1f);
     }
 
     private static double Settle(float value) => float.IsFinite(value) ? Math.Clamp(value, -1f, 1f) : 0.0;
 
     /// <summary>The XYZ, with Y of 1, of a black body at <paramref name="kelvin"/> moved <paramref name="duv"/> off its line, green side up.</summary>
-    private static double[] WhitePoint(double kelvin, double duv)
+    private static (double X, double Y, double Z) WhitePoint(double kelvin, double duv)
     {
         var (u, v) = Planck(kelvin);
         var (u2, v2) = Planck(kelvin + 1.0);
@@ -274,7 +277,7 @@ internal static class PostGrade
         double d = (2.0 * u) - (8.0 * v) + 4.0;
         double x = 3.0 * u / d;
         double y = 2.0 * v / d;
-        return [x / y, 1.0, (1.0 - x - y) / y];
+        return (x / y, 1.0, (1.0 - x - y) / y);
     }
 
     /// <summary>Krystek's fit of the black-body colours in the CIE 1960 uv plane, good from 1000 K to 15000 K.</summary>
@@ -314,24 +317,31 @@ internal static class PostGrade
         { 0.0556434, -0.2040259, 1.0572252 },
     };
 
-    private static double[,] Multiply(double[,] a, double[,] b)
+    private static readonly double[] ToCones = ConeMatrix();
+
+    private static double[] ConeMatrix()
     {
-        var result = new double[3, 3];
-        for (int i = 0; i < 3; i++)
+        var result = new double[9];
+        for (int j = 0; j < 3; j++)
         {
-            for (int j = 0; j < 3; j++)
-            {
-                result[i, j] = (a[i, 0] * b[0, j]) + (a[i, 1] * b[1, j]) + (a[i, 2] * b[2, j]);
-            }
+            var column = Multiply(Bradford, (Rec709ToXyz[0, j], Rec709ToXyz[1, j], Rec709ToXyz[2, j]));
+            (result[j], result[3 + j], result[6 + j]) = column;
         }
 
         return result;
     }
 
-    private static double[] Multiply(double[,] a, double[] v) =>
-    [
-        (a[0, 0] * v[0]) + (a[0, 1] * v[1]) + (a[0, 2] * v[2]),
-        (a[1, 0] * v[0]) + (a[1, 1] * v[1]) + (a[1, 2] * v[2]),
-        (a[2, 0] * v[0]) + (a[2, 1] * v[1]) + (a[2, 2] * v[2]),
-    ];
+    private static void Multiply(double[,] a, ReadOnlySpan<double> b, Span<double> result)
+    {
+        for (int j = 0; j < 3; j++)
+        {
+            var column = Multiply(a, (b[j], b[3 + j], b[6 + j]));
+            (result[j], result[3 + j], result[6 + j]) = column;
+        }
+    }
+
+    private static (double X, double Y, double Z) Multiply(double[,] a, (double X, double Y, double Z) v) =>
+        ((a[0, 0] * v.X) + (a[0, 1] * v.Y) + (a[0, 2] * v.Z),
+         (a[1, 0] * v.X) + (a[1, 1] * v.Y) + (a[1, 2] * v.Z),
+         (a[2, 0] * v.X) + (a[2, 1] * v.Y) + (a[2, 2] * v.Z));
 }

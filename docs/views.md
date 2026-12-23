@@ -676,7 +676,7 @@ Not yet:
 - Particles drawn as models show where they were a frame ago, since the copies are drawn from what the last frame's particles wrote.
 - Their `Color`, `Fade` and `Glow` don't change the model; shrink them away with `Size` instead.
 - They're drawn on Vulkan only; on Direct3D 12, in browsers and headless they draw nothing.
-- They share the 64 placed parts a frame with placed models, and parts past those, or with a see-through material, are left out.
+- They share the 256 placed parts a frame with placed models, and parts past those, or with a see-through material, are left out.
 - They aren't in reflections, probes or picture cameras, as placed models aren't.
 - The first emitter drawn as models makes a 21 MB buffer of placings that stays for the renderer's life.
 - `WithCount(from, to)` on a simulated emitter, which throws.

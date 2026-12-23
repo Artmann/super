@@ -48,6 +48,10 @@ The report is plain text, so a coding agent can read it and act on it directly.
 
 ## Reading it
 
+- **Model draws** counts direct and indirect model draw commands recorded in the last frame across all views.
+  An indirect command can end up drawing zero instances.
+  The CPU model inventory and triangle totals exclude GPU placements, so use the draw count and GPU pass times when comparing paths.
+
 - Trust the busy times.
   The frame time is CPU busy plus waiting, and waiting for the GPU and the display can keep it near the screen's refresh rate however light the game is.
 - CPU time is how long the game's thread really ran on the CPU, as the system counts it.
@@ -99,6 +103,54 @@ Open it in [PerfView](https://github.com/microsoft/perfview) to dig further.
 For live figures while playing, press F3 for the engine's [stats panel](interfaces.md#showing-how-the-game-runs): frame rate, CPU and GPU time with the slowest passes, draw calls, triangles and GPU memory.
 Vsync is off unless the game or `--vsync` turns it on, so the figure is the frame rate the machine can reach.
 
+## Many-object benchmarks
+
+`tools/ManyObjects` compares the same deterministic prop transforms submitted through `View.Cached` or kept in a [placement buffer](rendering.md#placed-models).
+Run on Vulkan with indirect first-instance support.
+From the repository root in PowerShell, this runs each case separately and keeps the reports, CSV files and traces:
+
+```powershell
+dotnet build tools/ManyObjects -c Release
+foreach ($scene in 'city', 'colony', 'forest') {
+    foreach ($mode in 'cached', 'gpu') {
+        $env:SUPER_SCENE = $scene
+        $env:SUPER_PATH = $mode
+        dotnet run --no-build -c Release --project tools/ManyObjects -- --seed 28 --ticks 120 --size 1280x720 --frames 60 --profile "captures/$scene-$mode.txt" --check
+        if ($LASTEXITCODE) { throw "$scene $mode failed" }
+    }
+}
+```
+
+The tool defaults to `city` and `gpu`.
+Its `--check` fails if any measured frame allocates managed memory on the game thread, including renderer work.
+Leave it off to collect a baseline while investigating an allocation.
+The city has 50,000 boxes across 200 models, and the forest has 200,000 tree and grass cones across ten models.
+The colony adds 2,000 individually posed three-joint walkers to 10,000 props across 20 models.
+Only the props change submission paths.
+The camera is fixed and the sun casts three cascades.
+These small meshes stress submission and culling, and the simple rigs exercise draw batching more than skinning.
+
+One Windows Vulkan run on an i7-11700K and RTX 4060 Ti, at 1280×720 with 120 warm-up frames and 60 measured frames, gave the following results.
+Times are milliseconds per frame, CPU is game-thread time, and the three pass columns are part of the GPU total.
+Draws are the last frame's recorded model calls and bytes are the average managed allocations per frame on the game thread.
+
+| Scene | Props | CPU | GPU | Game compute | Shadows | G-buffer | Draws | Bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| City | Cached | 60.42 | 29.11 | 0.05 | 8.96 | 5.45 | 856 | 0 |
+| City | GPU | 2.08 | 60.13 | 19.07 | 11.02 | 6.26 | 800 | 16 |
+| Colony | Cached | 25.78 | 30.24 | 0.01 | 4.88 | 4.19 | 9,832 | 0 |
+| Colony | GPU | 6.25 | 34.69 | 4.95 | 5.06 | 3.74 | 9,828 | 0 |
+| Forest | Cached | 194.01 | 37.72 | 0.01 | 17.46 | 10.97 | 40 | 0 |
+| Forest | GPU | 2.41 | 87.01 | 41.78 | 22.88 | 11.50 | 40 | 0 |
+
+Other work ran on the machine during some measurements, including a solution build during the city GPU run.
+A repeat of that case with `--check` recorded zero bytes in all 60 frames, 2.87 ms CPU and 75.93 ms GPU.
+All six cases passed a separate `--check` run, with zero allocated bytes across 360 measured frames.
+Use these numbers to locate costs and repeat on an idle target machine before choosing a path.
+GPU placement reduced CPU work in every scene but added compute work and does not participate in every view.
+In the colony the walkers still account for most draw calls.
+Before reusing draw-order storage and removing per-frame allocations from white balance, probe setup and placement planning, the cached and GPU colony runs allocated 33,944 and 33,664 bytes per frame respectively.
+
 ## What an effect costs
 
 To see what an effect costs, turn it off in [`Graphics`](rendering.md#graphics-settings) and profile again: its pass drops to nothing in the GPU list.
@@ -136,7 +188,7 @@ An idle wait is the renderer stopping until the GPU has finished everything, as 
 A frame with one is a hitch the player feels.
 The GPU times arrive a frame or two late, as the GPU finishes after the CPU.
 
-Every measured frame also goes to a `.csv` file next to the report, one line each, with the frame's time and its parts, the GPU time, its idle waits and its reflection probe captures, ready for a spreadsheet or a graph.
+Every measured frame also goes to a `.csv` file next to the report, one line each, with the frame's time and its parts, GPU time, idle waits, reflection probe captures and game-thread allocations in `allocated_bytes`.
 A [script](command-line.md#scripted-input) can press a key during the measured frames, so a profile can catch what a change costs as it happens:
 
 ```
