@@ -113,8 +113,9 @@ internal sealed record HoldModifier(UiView Child, Action? Done, float Seconds, S
 }
 
 /// <summary>
-/// The keys focus has taken, which the game sees no part of until they're let go, and the view the last one
-/// activated, so a hold button knows it's still being held.
+/// The keys focus uses while they're held: the ones it has taken, which the game sees no part of until they're let go,
+/// and the ones a text field shares with the game. Also the view the last one activated, so a hold button knows it's
+/// still being held.
 /// </summary>
 internal sealed class UiTakenKeys(GamepadInput pad)
 {
@@ -150,10 +151,14 @@ internal sealed class UiTakenKeys(GamepadInput pad)
 
     /// <summary>
     /// Whether a repeat of <paramref name="key"/> presses it again: it's taken, or the field that shared it is still the
-    /// <paramref name="focused"/> one, and its press wasn't spent.
+    /// <paramref name="focused"/> one and still edits with it, and its press wasn't spent.
     /// </summary>
     public bool Repeats(Key key, UiNode? focused) =>
-        key != _spent && (_keys.Contains(key) || _shared.TryGetValue(key, out var field) && field == focused);
+        key != _spent && (_keys.Contains(key) || _shared.TryGetValue(key, out var field) && field == focused && EditsWith(key, field));
+
+    /// <summary>Whether <paramref name="key"/> still edits this field, which may have changed since the key went down.</summary>
+    private static bool EditsWith(Key key, UiNode field) =>
+        field is { View: FocusModifier { Keys.Text: { } text } } && !UiTextKeys.LeavesField(key, text);
 
     /// <summary>Notes that this press of <paramref name="key"/> has done all it does, so its repeats do nothing until it's let go.</summary>
     public void Spend(Key key) => _spent = key;
