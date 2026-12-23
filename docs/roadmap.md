@@ -15,7 +15,7 @@ This page lists what it can't do yet, so you can plan around it.
 ## Rendering
 
 - [GPU culling](rendering.md#placed-models) needs explicit placement buffers on Vulkan.
-  Ordinary cached models still use CPU selection, and skinned crowds still issue individual draws.
+  Ordinary cached models still use CPU selection, and animated crowds still evaluate each pose on the CPU.
   See the [many-object benchmarks](profiling.md#many-object-benchmarks).
 
 - [Motion blur](rendering.md#motion-blur) can't be turned off for one model, and glass and particles take the streaks of what's behind them.

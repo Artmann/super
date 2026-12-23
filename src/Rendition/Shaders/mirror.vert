@@ -33,7 +33,7 @@ layout(location = 1) out vec2 outUv;
 layout(location = 2) out vec3 outPosition;
 
 void main() {
-    mat4 skinned = skinMatrix(draw.firstBone, inJoints, inWeights);
+    mat4 skinned = skinMatrix(instanceFirstBone(draw.firstBone), inJoints, inWeights);
     mat4 placed = instanceModel();
     mat3 model = mat3(placed) * mat3(skinned);
     // The cofactor turns normals as the inverse transpose would, its sign keeping mirrored models right.
@@ -41,7 +41,7 @@ void main() {
     outNormal = cofactor * inNormal * sign(dot(model[0], cofactor[0]));
     outUv = inUv;
     vec3 posed = (skinned * vec4(inPosition, 1.0)).xyz;
-    vec3 swimming = instanceSwim();
+    vec3 swimming = instanceSwim(draw.firstBone);
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     vec3 world = windSwayPlaced((placed * vec4(swum, 1.0)).xyz, placed, posed, draw.windBase, draw.windSway);
     outPosition = world;

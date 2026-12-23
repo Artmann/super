@@ -49,7 +49,7 @@ internal struct GpuInstance
 
     /// <summary>
     /// The swim's amplitude, body length and phase, as <see cref="SwimMotion"/> has them, and in w how much of the copy is
-    /// drawn: see <see cref="DrawItem.Dither"/>.
+    /// drawn: see <see cref="DrawItem.Dither"/>. For a non-swimming skin, z holds the first bone instead.
     /// </summary>
     public Vector4 Swim;
 }
@@ -191,7 +191,10 @@ internal sealed unsafe class InstanceBuffer : IDisposable
             models[i] = new GpuInstance
             {
                 Model = draw.Transform,
-                Swim = new Vector4(draw.Swim.Amplitude, draw.Swim.BodyLength, draw.Swim.Phase, draw.Dither),
+                // Every bone index fits exactly in a float. Keep the 80-byte stride for rigid scenes.
+                Swim = DrawOrder.SkinKey(draw) == DrawOrder.PerInstanceSkin
+                    ? new Vector4(0, 0, draw.Bones.First, draw.Dither)
+                    : new Vector4(draw.Swim.Amplitude, draw.Swim.BodyLength, draw.Swim.Phase, draw.Dither),
             };
         }
 

@@ -94,10 +94,10 @@ internal static class DrawOrder
 
     /// <summary>
     /// Whether two draws differ only in what each copy has of its own, where it stands and how it swims, so they can
-    /// share an instanced draw. A skinned draw shares with nothing, since its skin is its own.
+    /// share an instanced draw. A posed copy can share when its bone offset travels with the instance.
     /// </summary>
     public static bool SameLook(in DrawItem a, in DrawItem b) =>
-        a.Bones.Count == 0 && b.Bones.Count == 0
+        SkinKey(a) == SkinKey(b)
         && a.Mesh == b.Mesh
         && a.FirstIndex == b.FirstIndex
         && a.IndexCount == b.IndexCount
@@ -132,9 +132,7 @@ internal static class DrawOrder
         for (int place = 0; place < order.Length; place++)
         {
             ref readonly var draw = ref draws[order[place]];
-            // A skinned draw shares with nothing, so its place is mixed in, or a crowd of one skinned model would
-            // all land on one slot and each search the whole crowd.
-            ulong mixed = draw.Bones.Count == 0 ? Mixed(draw) : Mix(Mixed(draw), (uint)place);
+            ulong mixed = Mixed(draw);
             int look = table.Find(draws, order, mixed, draw);
             if (look == NoGroup)
             {
@@ -187,11 +185,23 @@ internal static class DrawOrder
         }
     }
 
+    // A non-swimming character carries its bone offset in the unused swim phase slot.
+    // A swimming character still needs that slot, so only copies with the same palette can share.
+    internal const int PerInstanceSkin = -2;
+
+    internal static int SkinKey(in DrawItem draw) =>
+        draw.Bones.Count == 0 ? -1 : draw.Swim == default ? PerInstanceSkin : draw.Bones.First;
+
     // Everything SameLook compares, mixed into one number.
     private static ulong Mixed(in DrawItem draw)
     {
         ulong look = Mix(Mix((uint)draw.Mesh.Index, draw.FirstIndex), draw.IndexCount);
         look = Mix(look, (uint)draw.Material.Index);
+        if (draw.Bones.Count != 0)
+        {
+            look = Mix(look, unchecked((uint)SkinKey(draw)));
+        }
+
         if (draw.Dither != 0f)
         {
             look = Mix(look, 1);

@@ -6,7 +6,7 @@ namespace Super.Tests;
 public sealed class DrawOrderTests
 {
     [Fact]
-    public void Grouping_a_crowd_reuses_scratch_space_and_keeps_every_skin_separate()
+    public void Grouping_many_distinct_parts_reuses_scratch_space()
     {
         const int count = 2000;
         var draws = new DrawItem[count];
@@ -14,7 +14,7 @@ public sealed class DrawOrderTests
         var batches = new List<DrawBatch>(count);
         for (int i = 0; i < count; i++)
         {
-            draws[i] = default(DrawItem) with { Bones = new BoneRange(i * 3, 3) };
+            draws[i] = default(DrawItem) with { FirstIndex = (uint)i * 3 };
         }
 
         DrawOrder.Group(draws, order, batches);

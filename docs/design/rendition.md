@@ -31,7 +31,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | Math | System.Numerics | SIMD-accelerated value types |
 | Model import | Cooked by `Super.Cook.Models` through the asset pipeline, using Assimp, writing our own `.rmodel` | The game loads a fast flat file and never ships an FBX or glTF parser; see [Asset pipeline](content.md#asset-pipeline) |
 | Textures and materials | One global descriptor set indexed by material | Adding materials adds no binding work per draw |
-| Skinning | Four joints and weights per vertex, packed as bytes. Each frame's bone matrices go in one storage buffer (set 0, binding 1, up to `Renderer.MaxBones` = 16,384, with room for as many again after them for last frame's, which motion vectors use), and a draw's push constants hold its first bone, or -1 when it has none | Unskinned models use the same shaders and vertex format, and many characters cost one upload |
+| Skinning | Four joints and weights per vertex, packed as bytes. Each frame's bone matrices go in one storage buffer (set 0, binding 1, up to `Renderer.MaxBones` = 16,384, with room for as many again after them for last frame's, which motion vectors use), and a draw's push constants hold -2 for a per-instance bone offset, -1 for no skin or the first bone for a swimming character | Unskinned models use the same shaders and vertex format, and many characters cost one upload |
 
 ## Frame structure
 
@@ -525,7 +525,7 @@ translucency.
 
 Copies are drawn instanced. `SceneDraws.Batch` groups a pass's opaque and shadow draws
 by mesh, part, material, tint and ghost, and each run of draws that match is one
-`vkCmdDrawIndexed`. Skinned draws never match. The order is safe because the depth test
+`vkCmdDrawIndexed`. The order is safe because the depth test
 decides what shows. Glass is sorted by `TransparentPlan` and drawn one at a time. Each copy's model
 matrix and swim go into the frame's `InstanceBuffer` (set 0, binding 2, `GpuInstance`, 80 bytes,
 `instances.glsl`), and the vertex shaders read them by `gl_InstanceIndex`. The swim is the
@@ -542,7 +542,10 @@ came, and there are few of them: thousands of draws are often a few dozen looks.
 Each draw then goes straight to its place in its look's run, in the order it came.
 So a mesh is bound once and its parts are drawn in the order the mesh holds them.
 The part's order matters: in mixed-up order the parts overdraw each other, and the G-buffer gets noticeably slower.
-A skinned draw mixes its place in, so a crowd of one skinned model doesn't pile up on one slot.
+For a skinned character with no swim, `GpuInstance.Swim.Z` holds the first bone as an exact integer in a float.
+The camera, mirror and shadow shaders read that offset when `firstBone` is -2 and supply a zero swim.
+The instance stays 80 bytes and motion history still carries the previous offset separately.
+A character that also swims needs all three swim values, so its first bone stays in the push constants and the grouping key.
 Grouping this way is much cheaper than sorting every draw.
 Coplanar surfaces can trade places in a depth tie, which changes a tiny share of pixels very slightly.
 

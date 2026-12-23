@@ -18,8 +18,13 @@ mat4 instanceModel() {
 
 // The copy's swim, as amplitude, body length and phase: see swim in common.glsl. Each fish of a shoal
 // is at its own point in the stroke, so this is the copy's and not the draw's.
-vec3 instanceSwim() {
-    return instances.copies[gl_InstanceIndex].swim.xyz;
+vec3 instanceSwim(int firstBone) {
+    return firstBone == -2 ? vec3(0.0) : instances.copies[gl_InstanceIndex].swim.xyz;
+}
+
+// DrawOrder.PerInstanceSkin: the phase of a non-swimming copy holds its first bone.
+int instanceFirstBone(int firstBone) {
+    return firstBone == -2 ? int(instances.copies[gl_InstanceIndex].swim.z) : firstBone;
 }
 
 // How much of the copy is drawn, as DrawSelection set it: 0 draws it whole, a share above 0 keeps

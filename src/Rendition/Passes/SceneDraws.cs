@@ -109,7 +109,7 @@ internal static unsafe class SceneDraws
         /// <summary>Which sun cascade the shadow pass is drawing, or from <see cref="ShadowPass.MaxCascades"/> on, which tile of the atlas. Other passes ignore it.</summary>
         public int Cascade;
 
-        /// <summary>Where this draw's skin matrices start in the frame's bone buffer, or -1 for no skin.</summary>
+        /// <summary>First bone, -1 for rigid, or -2 to read the offset from each instance.</summary>
         public int FirstBone;
 
         /// <summary>The lowest height of the draw's part, in its own space, where the wind sways nothing. See wind.glsl.</summary>
@@ -207,7 +207,7 @@ internal static unsafe class SceneDraws
     /// group is one instanced draw. <paramref name="order"/> holds the indices of the draws to make, and unless
     /// <paramref name="keepOrder"/> it's sorted so that copies far apart in the list meet,
     /// as copies of a model with several parts are. Kept order, for glass, groups only
-    /// neighbours. A skinned draw is always alone, since its skin is its own.
+    /// neighbours. Posed copies carry their own bone offsets unless they also swim.
     /// </summary>
     public static void Batch(ReadOnlySpan<DrawItem> draws, Span<int> order, bool keepOrder, List<DrawBatch> batches)
     {
@@ -239,7 +239,7 @@ internal static unsafe class SceneDraws
         Ghost = draw.Ghost is { } ghost ? new Vector4(ghost.Color, ghost.Opacity) : Vector4.Zero,
         Material = draw.Material.Index,
         Cascade = cascade,
-        FirstBone = draw.Bones.Count > 0 ? draw.Bones.First : -1,
+        FirstBone = DrawOrder.SkinKey(draw),
         WindBase = windSway > 0f ? windBase : 0f,
         WindSway = windSway,
     };

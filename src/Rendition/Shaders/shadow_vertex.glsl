@@ -38,9 +38,9 @@ layout(location = 1) flat out float outFade; // how much of the copy is drawn; s
 void main() {
     outUv = inUv;
     outFade = instanceFade();
-    mat4 skinned = skinMatrix(draw.firstBone, inJoints, inWeights);
+    mat4 skinned = skinMatrix(instanceFirstBone(draw.firstBone), inJoints, inWeights);
     vec3 posed = (skinned * vec4(inPosition, 1.0)).xyz;
-    vec3 swimming = instanceSwim();
+    vec3 swimming = instanceSwim(draw.firstBone);
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     mat4 light = draw.cascade < 0 ? frame.probeSunMatrix
         : draw.cascade < 4 ? frame.shadowMatrices[draw.cascade] : shadowTiles[draw.cascade - 4].matrix;
