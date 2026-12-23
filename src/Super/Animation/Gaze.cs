@@ -15,10 +15,25 @@ public sealed class Gaze
     /// each under the one before. <paramref name="forward"/> is the way that last joint looks, in its own space;
     /// without it, it looks the way the model faces, +z, when the skeleton is at rest.
     /// </summary>
-    public Gaze(Rig rig, string[] joints, Vector3? forward = null)
+    public Gaze(Rig rig, string[] joints, Vector3? forward = null, float[]? weights = null)
     {
         Rig = rig;
         Joints = Find(rig.Skeleton, joints, forward);
+        if (weights is not null)
+        {
+            if (weights.Length != joints.Length || weights.Any(w => !float.IsFinite(w) || w < 0) ||
+                !(weights.Sum() > 0) || !float.IsFinite(weights.Sum()))
+            {
+                throw new ArgumentException("Give each joint a nonnegative share and at least one a positive share.", nameof(weights));
+            }
+
+            float left = 0;
+            for (int i = weights.Length - 1; i >= 0; i--)
+            {
+                left += weights[i];
+                Joints.Shares[i] = left == 0 ? 0 : weights[i] / left;
+            }
+        }
     }
 
     public Rig Rig { get; }
@@ -82,6 +97,8 @@ public sealed class Gaze
 internal sealed class GazeJoints(int[] chain, Vector3 forward)
 {
     public int[] Chain => chain;
+
+    public float[] Shares { get; } = [.. Enumerable.Range(0, chain.Length).Select(i => 1f / (chain.Length - i))];
 
     public Vector3 Forward => forward;
 }

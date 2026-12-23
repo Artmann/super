@@ -74,24 +74,28 @@ public sealed class AnimationPose
     /// the joints are cleared, and like a set joint isn't moved ahead between ticks, but the
     /// layers under it are, so set it in Draw for a limb that follows the clip smoothly.
     /// </summary>
-    public void Reach(Limb limb, Vector3 goal, float weight = 1f, Vector3 point = default)
+    public void Reach(Limb limb, Vector3 goal, float weight = 1f, Vector3 point = default) =>
+        Reach(limb, goal, default(ReachOptions), weight, point);
+
+    /// <summary>Reaches with a model-space pole, optional end orientation and bounded extra length.</summary>
+    public void Reach(Limb limb, Vector3 goal, ReachOptions options, float weight = 1f, Vector3 point = default)
     {
+        options.Check();
         if (limb.Rig != Rig)
         {
             throw new ArgumentException("The limb is for another rig.", nameof(limb));
         }
 
-        if (!float.IsFinite(goal.X + goal.Y + goal.Z) || !float.IsFinite(point.X + point.Y + point.Z))
+        if (!float.IsFinite(goal.LengthSquared() + point.LengthSquared()))
         {
             throw new ArgumentException($"A reach needs a goal and point that are numbers, not {goal} and {point}.", nameof(goal));
         }
 
-        if (!(weight >= 0f && weight <= 1f))
+        if (!(weight >= 0 && weight <= 1))
         {
-            throw new ArgumentOutOfRangeException(nameof(weight), weight, "A reach's weight runs from 0 to 1.");
+            throw new ArgumentOutOfRangeException(nameof(weight));
         }
-
-        Joints.Reach(limb.Joints, goal, weight, point);
+        Joints.Ik.Reach(limb.Joints, goal, weight, point, options);
     }
 
     /// <summary>
@@ -125,7 +129,7 @@ public sealed class AnimationPose
             throw new ArgumentOutOfRangeException(nameof(maxAngle), maxAngle, "A look's largest turn runs from 0 to pi radians.");
         }
 
-        Joints.Look(gaze.Joints, target, weight, maxAngle);
+        Joints.Ik.Look(gaze.Joints, target, weight, maxAngle);
     }
 
     /// <summary>Adds a layer. Layers with no amount are left out, since they'd change nothing.</summary>

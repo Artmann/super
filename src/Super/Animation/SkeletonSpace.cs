@@ -48,17 +48,26 @@ internal readonly ref struct SkeletonSpace
     /// Bends a limb so <paramref name="point"/>, in its tip's space, reaches <paramref name="goal"/> in the skeleton's
     /// space, mixed in by <paramref name="weight"/>. The bend keeps to the side it's on, and the end keeps its turn.
     /// </summary>
-    public void Reach(LimbJoints limb, Vector3 point, float weight, Vector3 goal)
+    public void Reach(LimbJoints limb, Vector3 point, float weight, Vector3 goal, ReachOptions options = default)
     {
         var upper = Globals[limb.Upper].Translation;
         var lower = Globals[limb.Lower].Translation;
         var end = Globals[limb.End].Translation;
-        var endTurn = Turned[limb.End];
+        var current = Turned[limb.End];
+        var endTurn = Quaternion.Slerp(current, options.EndRotation ?? current, weight);
 
         // What the tip holds stays where it is relative to the end, which keeps its turn, so
         // the end's goal is the goal less that.
         var held = Vector3.Transform(point, Globals[limb.Tip]) - end;
-        if (Bend(upper, lower, end, goal - held) is not { } bend)
+        held = Vector3.Transform(held, endTurn * Quaternion.Inverse(current));
+        if (options.Stretch > 0)
+        {
+            Stretch(limb, goal - held, options.Stretch * weight);
+            lower = Globals[limb.Lower].Translation;
+            end = Globals[limb.End].Translation;
+        }
+
+        if (Bend(upper, lower, end, goal - held, options.Pole) is not { } bend)
         {
             return;
         }
@@ -73,7 +82,6 @@ internal readonly ref struct SkeletonSpace
         Turn(limb.Lower, second);
         Refresh(limb.Lower);
 
-        // The end turns back to how the layers had it.
         Turn(limb.End, endTurn * Quaternion.Inverse(Turned[limb.End]));
         Refresh(limb.End);
     }
@@ -81,7 +89,7 @@ internal readonly ref struct SkeletonSpace
     /// <summary>
     /// Turns a chain so its last joint looks towards <paramref name="target"/> in the skeleton's space. The whole turn
     /// is worked out from where the last joint is now, held to <paramref name="maxAngle"/> and mixed in by
-    /// <paramref name="weight"/>, then each joint, from the top, takes an even share of what's left.
+    /// <paramref name="weight"/>, then each joint, from the top, takes its share of what's left.
     /// </summary>
     public void Look(GazeJoints look, Vector3 target, float weight, float maxAngle)
     {
@@ -103,8 +111,22 @@ internal readonly ref struct SkeletonSpace
         for (int i = 0; i < chain.Length; i++)
         {
             var left = Between(Facing(look), goal);
-            Turn(chain[i], Quaternion.Slerp(Quaternion.Identity, left, 1f / (chain.Length - i)));
+            Turn(chain[i], Quaternion.Slerp(Quaternion.Identity, left, look.Shares[i]));
             Refresh(chain[i]);
+        }
+    }
+
+    private void Stretch(LimbJoints limb, Vector3 goal, float extra)
+    {
+        var upper = Globals[limb.Upper].Translation;
+        var lower = Globals[limb.Lower].Translation;
+        float length = Vector3.Distance(upper, lower) + Vector3.Distance(lower, Globals[limb.End].Translation);
+        if (length > 1e-6f)
+        {
+            float factor = Math.Clamp(Vector3.Distance(upper, goal) / length, 1, 1 + extra);
+            Pose[limb.Lower].Position *= factor;
+            Pose[limb.End].Position *= factor;
+            Refresh(limb.Lower);
         }
     }
 
@@ -116,7 +138,7 @@ internal readonly ref struct SkeletonSpace
     /// <paramref name="wrist"/>: as near as the bones' lengths let it, bent to the side it's on now.
     /// Null for a limb with no length, or a goal on the upper joint.
     /// </summary>
-    private static (Vector3 Elbow, Vector3 Wrist)? Bend(Vector3 upper, Vector3 lower, Vector3 end, Vector3 wrist)
+    private static (Vector3 Elbow, Vector3 Wrist)? Bend(Vector3 upper, Vector3 lower, Vector3 end, Vector3 wrist, Vector3? pole)
     {
         float upperLength = Vector3.Distance(upper, lower);
         float lowerLength = Vector3.Distance(lower, end);
@@ -128,11 +150,12 @@ internal readonly ref struct SkeletonSpace
         }
 
         var along = toGoal / span;
-        span = Math.Clamp(span, MathF.Abs(upperLength - lowerLength) * 1.001f, (upperLength + lowerLength) * 0.999f);
+        span = Math.Clamp(span, MathF.Abs(upperLength - lowerLength), upperLength + lowerLength);
 
         // The bend keeps to the side the layers bend it: the lower joint's way out from the line
         // between the upper joint and the goal.
-        var bend = lower - upper - (Vector3.Dot(lower - upper, along) * along);
+        var hint = (pole ?? lower) - upper;
+        var bend = hint - (Vector3.Dot(hint, along) * along);
         if (bend.LengthSquared() < 1e-10f)
         {
             bend = Vector3.Cross(along, MathF.Abs(along.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
@@ -148,9 +171,10 @@ internal readonly ref struct SkeletonSpace
     public static Quaternion Within(Quaternion turn, Quaternion frame) => Quaternion.Inverse(frame) * turn * frame;
 
     /// <summary>Works out a joint and everything under it again, after it's turned.</summary>
-    private void Refresh(int joint)
+    internal void Refresh(int joint)
     {
         Span<bool> under = Parents.Length <= 256 ? stackalloc bool[Parents.Length] : new bool[Parents.Length];
+        under.Clear();
         under[joint] = true;
         Place(joint);
         for (int i = joint + 1; i < Parents.Length; i++)
@@ -164,22 +188,23 @@ internal readonly ref struct SkeletonSpace
     }
 
     /// <summary>The shortest rotation that takes one direction to another.</summary>
-    private static Quaternion Between(Vector3 from, Vector3 to)
+    internal static Quaternion Between(Vector3 from, Vector3 to)
     {
         from = Vector3.Normalize(from);
         to = Vector3.Normalize(to);
         float dot = Vector3.Dot(from, to);
-        if (dot > 0.99999f)
+        var axis = Vector3.Cross(from, to);
+        float sine = axis.Length();
+        if (sine < 1e-7f && dot > 0)
         {
             return Quaternion.Identity;
         }
 
-        var axis = Vector3.Cross(from, to);
-        if (axis.LengthSquared() < 1e-10f)
+        if (sine < 1e-7f)
         {
             axis = Vector3.Cross(from, MathF.Abs(from.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
         }
 
-        return Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(Math.Clamp(dot, -1f, 1f)));
+        return Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Atan2(sine, dot));
     }
 }

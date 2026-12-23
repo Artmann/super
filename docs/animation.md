@@ -418,7 +418,12 @@ var gaze = new Gaze(rig, ["b_Neck_04", "b_Head_05"]);
 animator.Pose.Look(gaze, butterflyInModel, maxAngle: 1.1f);
 ```
 
-The turn is shared evenly along the chain, so here the neck and the head each take half.
+By default the neck and head each take half the turn.
+Use `new Gaze(rig, ["neck", "head"], weights: [1, 3])` to give the head three quarters.
+For a moving world point, keep one `GazeTracker` per character and call `tracker.Track(pose, model, targetInWorld, dt, smoothing: 0.1f, maxAngle: 1.1f)` once per tick.
+The model matrix takes the character into world space.
+Smoothing is an exponential time constant in seconds.
+Use zero to snap or call `tracker.Reset()` after a teleport.
 Leave out joints that carry limbs, such as a four-legged animal's chest, or the legs swing with the look.
 `maxAngle`, in radians, is how far the head can turn from where the clip has it looking; past that it stops at the edge.
 The head looks along the way the model faces, +z, as it is in the skeleton's rest pose.
@@ -441,10 +446,56 @@ var arm = rig.Limb("R_shoulder", "R_elbow", "R_wrist", tip: "R_sword");
 animator.Pose.Reach(arm, goalInModel, weight, point: new Vector3(80f, 0f, 0f));
 ```
 
-The hand keeps the turn the clip gives it, and the elbow stays bent the way the clip bends it.
+By default the hand keeps the turn the clip gives it, and the elbow stays bent the way the clip bends it.
 A goal out of reach straightens the limb towards it.
 `weight` mixes from the clip at 0 to the goal at 1; ease it in and out around a moment read from `animator.Moves.TimeOf(action)` to land a swing on its mark.
 A reach on the same limb replaces the last, weight 0 takes it away, and `Joints.Clear()` takes away turns, looks and reaches too.
+
+Give a pole **point** on the side where the elbow should bend.
+The pole, goal and desired wrist rotation all use model space.
+Stretch is the extra fraction of bone length allowed for a distant goal and defaults to zero.
+
+```csharp
+pose.Reach(arm, handle, new ReachOptions(Pole: elbowHint, EndRotation: wrist, Stretch: 0.05f));
+
+// The main hand carries the item. Match the other hand to its grip socket.
+pose.Grip(offHand, socketInItem * itemInModel, pole: otherElbowHint);
+```
+
+### Longer chains
+
+Build an `IkChain` once with consecutive joints from root to tip.
+Each optional limit caps the local turn from the incoming pose in radians, one per joint excluding the tip.
+
+```csharp
+var tail = new IkChain(rig, ["base", "middle", "end", "tip"], limits: [0.4f, 0.8f, 1f]);
+tail.Reach(pose, targetInModel);
+```
+
+FABRIK works backward from the target and forward from the root.
+Pass `ChainSolver.Ccd` to turn each joint toward the goal starting at the tip's parent.
+Both solvers stop after at most 32 passes, so tight limits or a distant goal can leave a gap.
+Set `weight: 0` to release the chain.
+
+### Foot placement
+
+Create a `FootPlacement` per character and supply the height of each tip above its sole in model units.
+Update it once per tick after advancing the animation.
+
+```csharp
+var feet = new FootPlacement(pose, "hips", new Foot(leftLeg, 0.08f), new Foot(rightLeg, 0.08f));
+feet.Update(heightfield, model, dt, smoothing: 0.08f);
+```
+
+`Super.Terrain.Heightfield` implements `IGroundQuery`.
+For stairs or custom ground, implement `Probe` to return the world height and upward normal under the supplied point, or false over a gap.
+The lowest contact drops the pelvis, then each leg reaches its surface and the sole tilts to the normal.
+Fade the weight to zero during a jump.
+This handles individual contacts and leaves full-body balance to the game.
+
+Run `$env:FOX_IK = "slope"; dotnet run --project examples/Fox` in PowerShell.
+Use `steps` for stairs, `slope-off` or `steps-off` for the original stance, and `tentacle` for a procedural chain following a moving ball.
+Run `Remove-Item Env:FOX_IK` to return to the normal Fox scene.
 
 ## Ragdolls
 

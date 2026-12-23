@@ -13,8 +13,7 @@ namespace Super;
 public sealed class PoseJoints
 {
     private readonly Skeleton _skeleton;
-    private readonly List<PoseReach> _reaches = [];
-    private readonly List<PoseLook> _looks = [];
+    internal PoseIk Ik { get; } = new();
     private JointPose[]? _set;
     private bool[]? _isSet;
     private Quaternion[]? _turns;
@@ -30,7 +29,8 @@ public sealed class PoseJoints
     public bool AnySet { get; private set; }
 
     /// <summary>Changes whenever a joint is set, turned, looked with or reached, so whoever works the joints out knows to again.</summary>
-    internal int Version { get; private set; }
+    private int _version;
+    internal int Version => _version + Ik.Version;
 
     /// <summary>
     /// Sets a joint's local pose, relative to its parent, over whatever the layers give.
@@ -49,7 +49,7 @@ public sealed class PoseJoints
         _set[joint] = local;
         _isSet[joint] = true;
         AnySet = true;
-        Version++;
+        _version++;
     }
 
     /// <summary>Sets a joint by name. An unknown name throws, listing the joints the rig has.</summary>
@@ -79,7 +79,7 @@ public sealed class PoseJoints
         _turns[joint] = Quaternion.Normalize(turn);
         _isTurned[joint] = !turn.IsIdentity;
         _hasTurns = Array.IndexOf(_isTurned, true) >= 0;
-        Version++;
+        _version++;
     }
 
     /// <summary>Turns a joint by name. An unknown name throws, listing the joints the rig has.</summary>
@@ -112,47 +112,8 @@ public sealed class PoseJoints
 
         AnySet = false;
         _hasTurns = false;
-        _reaches.Clear();
-        _looks.Clear();
-        Version++;
-    }
-
-    /// <summary>
-    /// Turns a chain to look at a target in the model's space, taking away any look the chain had. A weight of 0
-    /// leaves it with none. The pose checks the chain and the numbers.
-    /// </summary>
-    internal void Look(GazeJoints look, Vector3 target, float weight, float maxAngle)
-    {
-        // A loop, not RemoveAll, since a look is set every frame and its lambda would allocate.
-        for (int i = _looks.Count - 1; i >= 0; i--)
-        {
-            if (_looks[i].Chain == look)
-            {
-                _looks.RemoveAt(i);
-            }
-        }
-
-        if (weight > 0f)
-        {
-            _looks.Add(new PoseLook(look, target, weight, maxAngle));
-        }
-
-        Version++;
-    }
-
-    /// <summary>
-    /// Bends a limb towards a goal in the model's space, taking away any reach the limb had.
-    /// A weight of 0 leaves it with none. The pose checks the limb and the numbers.
-    /// </summary>
-    internal void Reach(LimbJoints limb, Vector3 goal, float weight, Vector3 point)
-    {
-        _reaches.RemoveAll(reach => reach.Bones == limb);
-        if (weight > 0f)
-        {
-            _reaches.Add(new PoseReach(limb, goal, weight, point));
-        }
-
-        Version++;
+        Ik.Clear();
+        _version++;
     }
 
     /// <summary>Puts the set joints over the layers' pose, then the turns on, then the looks, then the limbs' reaches.</summary>
@@ -169,7 +130,7 @@ public sealed class PoseJoints
             }
         }
 
-        if (_hasTurns || _looks.Count > 0 || _reaches.Count > 0)
+        if (_hasTurns || Ik.Active)
         {
             Solve(pose);
         }
@@ -182,8 +143,8 @@ public sealed class PoseJoints
     private void Solve(Span<JointPose> pose)
     {
         int count = _skeleton.Count;
-        Span<Matrix4x4> globals = count <= 128 ? stackalloc Matrix4x4[count] : new Matrix4x4[count];
-        Span<Quaternion> turned = count <= 128 ? stackalloc Quaternion[count] : new Quaternion[count];
+        Span<Matrix4x4> globals = stackalloc Matrix4x4[count];
+        Span<Quaternion> turned = stackalloc Quaternion[count];
         var space = new SkeletonSpace(_skeleton.Parents, pose, globals, turned);
         Matrix4x4.Decompose(_skeleton.RootTransform, out _, out var rootTurn, out _);
         Matrix4x4.Invert(_skeleton.RootTransform, out var fromModel);
@@ -199,18 +160,6 @@ public sealed class PoseJoints
             space.Place(i);
         }
 
-        foreach (var look in _looks)
-        {
-            space.Look(look.Chain, Vector3.Transform(look.Target, fromModel), look.Weight, look.MaxAngle);
-        }
-
-        foreach (var reach in _reaches)
-        {
-            space.Reach(reach.Bones, reach.Point, reach.Weight, Vector3.Transform(reach.Target, fromModel));
-        }
+        Ik.Solve(space, fromModel, rootTurn);
     }
-
-    private readonly record struct PoseReach(LimbJoints Bones, Vector3 Target, float Weight, Vector3 Point);
-
-    private readonly record struct PoseLook(GazeJoints Chain, Vector3 Target, float Weight, float MaxAngle);
 }
