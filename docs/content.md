@@ -156,13 +156,32 @@ public record Item(
 | `Description` | Explains the field | `description` |
 | `Label` | Names the field, when its name in the code isn't clear enough | `title` |
 | `Unit` | Says what a number is measured in | `unit` in `x-super` |
+| `Group` | Puts fields together under a heading | `group` in `x-super` |
+| `ShowIf` | Says which values of another field it applies for | `showIf` in `x-super` |
 
-`Range` and `Description` are .NET's own, and `Label` and `Unit` are Super's.
+`Range` and `Description` are .NET's own, and the rest are Super's.
 A number out of its range is a mistake like any other:
 
 ```
 items/axe.json:4: chopPower must be from 0 to 10
 ```
+
+Some fields only mean something for some records:
+
+```csharp
+public enum ItemKind { Tool, Food }
+
+public record Item(
+    string Id,
+    ItemKind Kind,
+    [Group("Looks")] ModelRef Model,
+    [ShowIf(nameof(Kind), ItemKind.Tool)] int ChopPower = 1);
+```
+
+In the schema, `chopPower` has `"showIf": { "field": "kind", "is": ["tool"] }`.
+Loading reads and checks the field for every kind, so a value that doesn't apply is no mistake.
+The field needs a default, and the other field has to be an enum, a text, a number or a bool in the same record.
+A `ShowIf` that breaks one of these stops the load with an exception, as it's a mistake in the code.
 
 `x-super` holds what JSON Schema has no word for, and VS Code skips it.
 Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `ref`, `vector`, `curve` or `spline`.

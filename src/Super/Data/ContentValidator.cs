@@ -185,8 +185,7 @@ internal sealed class ContentValidator
     {
         foreach (var property in info.Properties)
         {
-            bool required = property.IsRequired || property.AssociatedParameter is { HasDefaultValue: false, IsMemberInitializer: false };
-            if (required && !seen.Contains(property.Name))
+            if (FieldHints.IsRequired(property) && !seen.Contains(property.Name))
             {
                 _log.Report(opened, $"{JsonProblemLog.FieldPath(field, property.Name)} is missing");
             }

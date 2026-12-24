@@ -166,7 +166,7 @@ internal static class ContentSchema
             {
                 if (fields[property.Name] is { } field)
                 {
-                    fields[property.Name] = DescribeField(field, property, catalogs);
+                    fields[property.Name] = DescribeField(field, property, info, catalogs);
                 }
             }
         }
@@ -185,7 +185,7 @@ internal static class ContentSchema
     /// optional field of a type with a converter of its own. What its attributes say goes in JSON Schema's own words
     /// where it has them, and among the hints where it doesn't.
     /// </summary>
-    private static JsonNode DescribeField(JsonNode node, JsonPropertyInfo property, IReadOnlyCollection<ICatalog> catalogs)
+    private static JsonNode DescribeField(JsonNode node, JsonPropertyInfo property, JsonTypeInfo inside, IReadOnlyCollection<ICatalog> catalogs)
     {
         // A copy, since a node can't be put into its parent while it's still there.
         node = DescribeValue(node.DeepClone(), property.PropertyType, property.IsSetNullable, catalogs);
@@ -208,15 +208,31 @@ internal static class ContentSchema
         hints.Range?.Describe(described);
         if (hints.Unit is { } unit)
         {
-            if (described[HintsKey] is not JsonObject known)
-            {
-                known = [];
-                described[HintsKey] = known;
-            }
+            Hint(described, "unit", unit);
+        }
 
-            known["unit"] = unit;
+        if (hints.Group is { } group)
+        {
+            Hint(described, "group", group);
+        }
+
+        if (FieldCondition.Of(property, inside, property.Options) is { } condition)
+        {
+            Hint(described, "showIf", new JsonObject { ["field"] = condition.Field, ["is"] = new JsonArray([.. condition.Values]) });
         }
 
         return node;
+    }
+
+    /// <summary>Adds a hint to the ones a field already has.</summary>
+    private static void Hint(JsonObject described, string name, JsonNode value)
+    {
+        if (described[HintsKey] is not JsonObject known)
+        {
+            known = [];
+            described[HintsKey] = known;
+        }
+
+        known[name] = value;
     }
 }

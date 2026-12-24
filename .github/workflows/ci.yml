@@ -14,9 +14,15 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The test projects that take minutes, where the others take seconds. slow-tests runs these, and build-and-test runs all
+  # the others. Both read this one list, so no project can fall between them. Each name is a folder in tests/, and also
+  # the namespace of the tests in it, which build-and-test's filter goes by.
+  SLOW_TESTS: Super.Build.Tests Courtyard.Tests Banners.Tests
+
 jobs:
-  # A first answer for a pull request, while build-and-test is still going: the fast tests of the test projects
-  # closest to what changed, picked by select-tests.ps1. It adds to build-and-test and replaces none of it, so a
+  # A first answer for a pull request, while build-and-test and slow-tests are still going: the fast tests of the test
+  # projects closest to what changed, picked by select-tests.ps1. It adds to those two and replaces neither, so a
   # green quick job doesn't mean the pull request is good to merge. It runs on the Mac, which is ready soonest.
   quick:
     name: quick (selected fast tests)
@@ -44,7 +50,7 @@ jobs:
           $cooks = [bool]($projects | Where-Object { $_ -notmatch '^tests/(Super|Rendition)\.' })
           "cooks=$($cooks.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if ($projects.Count -eq 0) {
-            Write-Output "Nothing this pull request changed has tests to pick. build-and-test runs them all."
+            Write-Output "Nothing this pull request changed has tests to pick. build-and-test and slow-tests run them all."
           }
           else {
             Write-Output "Selected: $($projects -join ', ')"
@@ -199,7 +205,7 @@ jobs:
   # Windows on ARM, natively: the engine's fast tests, and the Direct3D 12 tests on WARP, Windows' software device, since
   # the runner has no GPU. The engine's tests only: the examples' tests would cook their content, which takes long and
   # tells nothing new about ARM. That a game publishes for win-arm64 with only ARM64 natives is Arm64PublishTests, which
-  # build-and-test runs on Windows. The Vulkan SDK action installs the SDK's ARM64 build here, which the shader build
+  # slow-tests runs on Windows. The Vulkan SDK action installs the SDK's ARM64 build here, which the shader build
   # needs for glslc, spirv-cross and dxc.
   windows-arm:
     name: Windows on ARM
@@ -280,6 +286,10 @@ jobs:
           & $cdb -g -G -o -xd av -xd ch -xd sov -c '.lastevent; kn 40; q' (Get-Command dotnet).Source test tests/Rendition.Gpu.Tests -c Release --no-build --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" 2>&1 |
             Select-String -NotMatch 'ModLoad|NatVis|perappusersettingsqueryimpl' | Select-Object -Last 80
 
+  # Builds the whole solution and runs every test project but the slow ones. Those and the package check have jobs of
+  # their own, slow-tests and package below, which run beside this one, so a pull request waits for the longest of the
+  # three rather than for all of them in turn. The branch rules name the checks a merge needs, such as
+  # "build-and-test (macos-15)", so a job renamed here has to be renamed there too.
   build-and-test:
     # Super runs on Windows and on Apple silicon Macs. The tests need no GPU, so the Mac runner's lack of one doesn't
     # matter.
@@ -292,6 +302,26 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub starts a Windows runner's work below normal priority. dotnet test then runs one test project at that
+      # priority and the others, in MSBuild's nodes, at normal, so that one waits for the rest: tests of 4 seconds took
+      # 2 minutes. Which project it hit varied from run to run. Every later step inherits this.
+      - name: Run at normal priority
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $worker = Get-Process -Name Runner.Worker
+          "Was $($worker.PriorityClass)"
+          $worker.PriorityClass = 'Normal'
+
+      # NuGet unpacks some 800 MB of packages into the user's folder on C:, which is the slow drive of a Windows runner.
+      # The work drive, where the checkout is, takes them faster. A cache of them would be faster still, but the cook
+      # caches leave no room for one in the repository's 10 GB.
+      - name: Keep NuGet packages on the work drive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP nuget-packages)" >> $env:GITHUB_ENV
 
       # The runner image usually has a .NET 10 SDK already. Installing one takes about 30 seconds, so only do it
       # when it's missing.
@@ -447,10 +477,15 @@ jobs:
           dotnet roe dupes | Select-Object -Last 1
           exit 0
 
-      # The whole step takes about 2 minutes, and the slowest test about 12 seconds. A test that hangs, as one in
-      # Super.Physics.Tests once did on the Mac for 17 minutes, is stopped after 5, and the run fails naming it.
+      # Every project but those in SLOW_TESTS, which slow-tests runs. They're left out by namespace rather than by naming
+      # all the others, since a run of the solution takes several projects at once and a list would go one by one.
+      # A test that hangs, as one in Super.Physics.Tests once did on the Mac for 17 minutes, is stopped after 5, and the
+      # run fails naming it.
       - name: Test
-        run: dotnet test Super.slnx -c Release --no-build --filter "Needs!=GPU&Needs!=Assets" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
+        shell: pwsh
+        run: |
+          $notSlow = ($env:SLOW_TESTS.Split(' ') | ForEach-Object { "FullyQualifiedName!~$_." }) -join '&'
+          dotnet test Super.slnx -c Release --no-build --filter "Needs!=GPU&Needs!=Assets&$notSlow" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
 
       # Direct3D 12's debug layer, which the pipeline tests turn on, comes with Windows' Graphics Tools feature.
       - name: Install Graphics Tools
@@ -467,17 +502,6 @@ jobs:
           SUPER_TEST_WARP: 1
         run: dotnet test tests/Rendition.Gpu.Tests -c Release --no-build --filter "(FullyQualifiedName~D3D12|DisplayName~Direct3D12)&Needs!=HardwareGpu&Needs!=Vulkan" --blame-hang-timeout 5m --blame-hang-dump-type none --logger trx --results-directory TestResults
 
-      # Packs Super as a release does, then builds a small game against the package and runs its tests, so a
-      # change that breaks the package fails here and not at the next release. On a Mac too, which checks that the
-      # package brings MoltenVK and the cook tool's Mac libraries.
-      - name: Check the package
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $version = (Get-Content version.txt -Raw).Trim()
-          dotnet pack packaging/nuget/Super.Package.csproj -c Release -o "$env:RUNNER_TEMP/packages"
-          ./.github/scripts/test-package.ps1 -Packages "$env:RUNNER_TEMP/packages" -Version $version
-
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -485,3 +509,198 @@ jobs:
           name: test-results-${{ runner.os }}
           path: TestResults/*.trx
           if-no-files-found: ignore
+
+  # The test projects in SLOW_TESTS, which took most of build-and-test's time when they ran there. This builds only them
+  # and what they reference, and installs less than build-and-test: no ffmpeg, which only Super.Tests runs, and no naga,
+  # since build-and-test already checks that the shaders convert for the browser.
+  slow-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      # There's no naga, so the web pass is skipped on purpose.
+      SuperWebShaders: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # As in build-and-test: a Windows runner starts below normal priority, which starves some of the tests.
+      - name: Run at normal priority
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: (Get-Process -Name Runner.Worker).PriorityClass = 'Normal'
+
+      # As in build-and-test, a .NET 10 SDK is only installed when the runner image lacks one.
+      - name: Find .NET 10 SDK
+        id: dotnet
+        shell: pwsh
+        run: |
+          $sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet --list-sdks) } else { @() }
+          $sdks
+          $found = [bool]($sdks -match '^10\.')
+          "found=$($found.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.dotnet.outputs.found != 'true'
+        with:
+          dotnet-version: 10.0.x
+
+      # The build compiles shaders with glslc, and so do the tests in Super.Build.Tests. On Windows those also run
+      # spirv-cross and dxc, which come with the Vulkan SDK too.
+      - name: Install glslc
+        if: runner.os == 'macOS'
+        run: brew install shaderc
+
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        if: runner.os == 'Windows'
+        with:
+          vulkan_version: latest
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      # Building the Courtyard and Banners cooks their content, so this starts from the cook cache as build-and-test does,
+      # where the key is explained. The hash in it takes in what a restore writes under src/ and tools/, and that job
+      # restores before it looks, so the whole key doesn't match here and this gets the newest cache instead. It never
+      # saves one, since build-and-test cooks all of this and more.
+      - name: Cook cache key
+        id: cook-key
+        shell: pwsh
+        run: |
+          "SUPER_CACHE=$(Join-Path $env:RUNNER_TEMP super-cache)" >> $env:GITHUB_ENV
+          "month=$(Get-Date -Format yyyy-MM)" >> $env:GITHUB_OUTPUT
+          "sdk=$(dotnet --version)" >> $env:GITHUB_OUTPUT
+
+      - name: Restore cook cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SUPER_CACHE }}
+          key: super-cook-${{ runner.os }}-${{ steps.cook-key.outputs.month }}-${{ steps.cook-key.outputs.sdk }}-${{ hashFiles('Directory.Build.props', 'src/**', 'tools/**', 'examples/*/content/**', 'assets/**') }}
+          restore-keys: |
+            super-cook-${{ runner.os }}-${{ steps.cook-key.outputs.month }}-${{ steps.cook-key.outputs.sdk }}-
+            super-cook-${{ runner.os }}-${{ steps.cook-key.outputs.month }}-
+
+      # As in build-and-test, the cook tool is built on its own first, so two build nodes don't compile it at once.
+      - name: Build the cook tool
+        run: dotnet build tools/Super.Cook.Tool -c Release
+
+      # One after another, since they share the engine and two builds at once would write the same files.
+      - name: Build
+        shell: pwsh
+        run: |
+          foreach ($project in $env:SLOW_TESTS.Split(' ')) {
+            dotnet build "tests/$project" -c Release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # Banners.Tests first and alone, then the others at once. Its cloth is stepped by all of Jolt's worker threads, which
+      # wait for each other, so beside other busy tests on the Mac's three cores a tick took ten times as long and the
+      # project 3.5 minutes. Every project runs even when another fails, and the step fails if any of them did. As in build-and-test, a test that hangs is stopped after 5 minutes.
+      # Start-Process rather than a pipe or ForEach-Object -Parallel: the tests in Super.Build.Tests leave processes
+      # running that hold a pipe open, and PowerShell would wait for those too.
+      - name: Test
+        shell: pwsh
+        run: |
+          $alone = 'Banners.Tests'
+          $projects = $env:SLOW_TESTS.Split(' ')
+          $failed = @()
+          $runs = foreach ($project in @($projects | Where-Object { $_ -eq $alone }) + @($projects | Where-Object { $_ -ne $alone })) {
+            $options = 'test', "tests/$project", '-c', 'Release', '--no-build', '--filter', 'Needs!=GPU&Needs!=Assets', '--blame-hang-timeout', '5m', '--blame-hang-dump-type', 'none', '--logger', "trx;LogFileName=$project.trx", '--results-directory', 'TestResults'
+            $process = Start-Process dotnet $options -NoNewWindow -PassThru
+            if ($project -eq $alone) {
+              $process.WaitForExit()
+              if ($process.ExitCode -ne 0) { $failed += $project }
+            }
+            else {
+              @{ Project = $project; Process = $process }
+            }
+          }
+          foreach ($run in $runs) {
+            $run.Process.WaitForExit()
+            if ($run.Process.ExitCode -ne 0) { $failed += $run.Project }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Output "::error::Failed: $($failed -join ', ')"
+            exit 1
+          }
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slow-test-results-${{ runner.os }}
+          path: TestResults/*.trx
+          if-no-files-found: ignore
+
+  # Packs Super as a release does, then builds a small game against the package and runs its tests, so a
+  # change that breaks the package fails here and not at the next release. On a Mac too, which checks that the
+  # package brings MoltenVK and the cook tool's Mac libraries. Packing builds what it packs and needs nothing else from
+  # the solution, so this is a job of its own, and a short one.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # As in build-and-test, a .NET 10 SDK is only installed when the runner image lacks one.
+      - name: Find .NET 10 SDK
+        id: dotnet
+        shell: pwsh
+        run: |
+          $sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet --list-sdks) } else { @() }
+          $sdks
+          $found = [bool]($sdks -match '^10\.')
+          "found=$($found.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.dotnet.outputs.found != 'true'
+        with:
+          dotnet-version: 10.0.x
+
+      # The package's shaders and the small game's are compiled with glslc.
+      - name: Install glslc
+        if: runner.os == 'macOS'
+        run: brew install shaderc
+
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        if: runner.os == 'Windows'
+        with:
+          vulkan_version: latest
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      # A package packed on Windows, as every release is, carries the shaders built for the browser, and the check looks for
+      # them there. The pass that builds them runs naga.
+      - name: Restore naga
+        id: naga
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga.exe
+          key: naga-30.0.2-${{ runner.os }}
+
+      - name: Install naga
+        if: runner.os == 'Windows' && steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.2 --locked
+
+      # Only packing turns the web pass on. The small game is built for the desktop, which has to work without it.
+      - name: Pack
+        shell: pwsh
+        env:
+          SuperWebShaders: ${{ runner.os == 'Windows' }}
+        run: dotnet pack packaging/nuget/Super.Package.csproj -c Release -o "$env:RUNNER_TEMP/packages"
+
+      - name: Check the package
+        shell: pwsh
+        run: |
+          $version = (Get-Content version.txt -Raw).Trim()
+          ./.github/scripts/test-package.ps1 -Packages "$env:RUNNER_TEMP/packages" -Version $version
