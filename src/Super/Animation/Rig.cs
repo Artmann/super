@@ -161,6 +161,23 @@ public sealed class Rig
     public Limb Limb(string upper, string lower, string end, string? tip = null) => Super.Limb.Find(this, upper, lower, end, tip);
 
     /// <summary>
+    /// A humanoid's arm or leg by its last bone, a hand or a foot, whatever its joints are called, from the skeleton's
+    /// <see cref="Skeleton.Humanoid"/>.
+    /// </summary>
+    public Limb Limb(HumanBone end, string? tip = null)
+    {
+        var (upper, lower) = end switch
+        {
+            HumanBone.LeftHand => (HumanBone.LeftUpperArm, HumanBone.LeftLowerArm),
+            HumanBone.RightHand => (HumanBone.RightUpperArm, HumanBone.RightLowerArm),
+            HumanBone.LeftFoot => (HumanBone.LeftUpperLeg, HumanBone.LeftLowerLeg),
+            HumanBone.RightFoot => (HumanBone.RightUpperLeg, HumanBone.RightLowerLeg),
+            _ => throw new ArgumentException($"A limb ends in a hand or a foot, not the {end}.", nameof(end)),
+        };
+        return Limb(Skeleton.NameOf(upper), Skeleton.NameOf(lower), Skeleton.NameOf(end), tip);
+    }
+
+    /// <summary>
     /// Where a joint is in the model at a moment of a clip, played alone: the hand at the
     /// height of a swing, say, for working out where a blow will land before it's played.
     /// It works the whole skeleton out, so it's for planning rather than every frame. A socket's name gives the socket,

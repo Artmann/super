@@ -86,6 +86,9 @@ A joint of `null` takes a bone away that was found wrongly:
 }
 ```
 
+The cooked model keeps the bones it found, and a [ragdoll](physics.md#ragdolls) and [reaching](#reaching) use the same ones.
+In code they are `rig.Skeleton.Humanoid`, which gives each `HumanBone`'s joint, and `rig.Skeleton.NameOf(HumanBone.Head)` gives the joint's name.
+
 The cook fails when a clip file is for another skeleton and either skeleton isn't a humanoid, and says which bones it lacks and which it found.
 If the clip moves joints the model has by name, it plays them joint by joint as before, and the build warns instead.
 
@@ -557,6 +560,12 @@ var arm = rig.Limb("R_shoulder", "R_elbow", "R_wrist", tip: "R_sword");
 
 // A point on the blade, in the sword joint's own units, brought to where the blow lands.
 animator.Pose.Reach(arm, goalInModel, weight, point: new Vector3(80f, 0f, 0f));
+```
+
+On a humanoid, name the hand or the foot instead, and the limb is found whatever its joints are called:
+
+```csharp
+var leg = rig.Limb(HumanBone.LeftFoot);
 ```
 
 By default the hand keeps the turn the clip gives it, and the elbow stays bent the way the clip bends it.

@@ -98,9 +98,10 @@ internal sealed unsafe class RigImporter
     /// <summary>
     /// The skeleton, with <paramref name="normalize"/> (the importer's scale, centring and
     /// turn, already applied to the vertices) folded in so skinning lands in the same
-    /// space as the vertices.
+    /// space as the vertices. A humanoid's bones go with it, and so do whatever bones were
+    /// found when the settings name some, which <paramref name="named"/> says.
     /// </summary>
-    public Skeleton ToSkeleton(in Matrix4x4 normalize)
+    public Skeleton ToSkeleton(in Matrix4x4 normalize, bool named)
     {
         if (!Matrix4x4.Invert(normalize, out var undo))
         {
@@ -113,7 +114,8 @@ internal sealed unsafe class RigImporter
             inverseBind[i] = undo * _inverseBind[i];
         }
 
-        return new Skeleton(_joints.Names, _parents, _rest, inverseBind, normalize);
+        var skeleton = new Skeleton(_joints.Names, _parents, _rest, inverseBind, normalize);
+        return named || _bones.Missing.Count == 0 ? skeleton.WithHumanoid(_bones) : skeleton;
     }
 
     /// <summary>

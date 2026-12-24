@@ -95,7 +95,7 @@ public sealed class CannonballGame(World world, Content content, Physics physics
     {
         var rig = content.Rig("cannonball/stuntman.fbx");
         // Bouncier than the usual 0.1 (his hips bounce about 15 cm rather than 5), so he bounces off the ground once or twice before he rolls to a stop.
-        _body = new RagdollBody(rig, RagdollBody.HumanoidParts()) { Bounciness = 0.6f };
+        _body = new RagdollBody(rig, RagdollBody.HumanoidParts(rig)) { Bounciness = 0.6f };
         _controller = new AnimationController<Stance, Move>(rig) { CrossFadeSeconds = 0.25f }
             .State(Stance.Idle, rig.Clip("Idle"))
             .State(Stance.Flail, rig.Clip("Flail"))

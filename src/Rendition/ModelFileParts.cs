@@ -16,6 +16,7 @@ internal static class ModelFileParts
     private const byte PlainSkeleton = 1;
     private const byte SkeletonWithSockets = 2;
     private const byte LimitedSkeleton = 3;
+    private const byte HumanoidSkeleton = 4;
 
     public static void WriteArray<T>(BinaryWriter writer, T[] items) where T : unmanaged
     {
@@ -52,9 +53,10 @@ internal static class ModelFileParts
 
     public static void WriteRig(BinaryWriter writer, Skeleton? skeleton, AnimationClip[] clips)
     {
-        // A skeleton with sockets is marked apart and writes them after its bounds, so one without writes the same bytes
-        // as before sockets existed.
-        writer.Write(skeleton is null ? NoSkeleton : skeleton.Limits.Length > 0 ? LimitedSkeleton : skeleton.Sockets.Length == 0 ? PlainSkeleton : SkeletonWithSockets);
+        // A skeleton with sockets, limits or human bones is marked apart and writes them after its bounds, so one without
+        // writes the same bytes as before they existed. Each kind writes what the ones before it do too.
+        byte kind = Kind(skeleton);
+        writer.Write(kind);
         if (skeleton is not null)
         {
             WriteNames(writer, skeleton.Names);
@@ -63,12 +65,17 @@ internal static class ModelFileParts
             WriteArray(writer, skeleton.InverseBind);
             WriteArray(writer, new[] { skeleton.RootTransform });
             WriteArray(writer, skeleton.Bounds ?? []);
-            if (skeleton.Limits.Length > 0)
+            if (kind == HumanoidSkeleton)
+            {
+                WriteArray(writer, skeleton.StoredHumanoid!.Joints.ToArray());
+            }
+
+            if (kind >= LimitedSkeleton)
             {
                 WriteArray(writer, skeleton.Limits);
             }
 
-            if (skeleton.Sockets.Length != 0 || skeleton.Limits.Length > 0)
+            if (kind >= SkeletonWithSockets)
             {
                 WriteSockets(writer, skeleton.Sockets);
             }
@@ -80,6 +87,15 @@ internal static class ModelFileParts
             clip.Write(writer);
         }
     }
+
+    private static byte Kind(Skeleton? skeleton) => skeleton switch
+    {
+        null => NoSkeleton,
+        { StoredHumanoid: not null } => HumanoidSkeleton,
+        { Limits.Length: > 0 } => LimitedSkeleton,
+        { Sockets.Length: > 0 } => SkeletonWithSockets,
+        _ => PlainSkeleton,
+    };
 
     public static (Skeleton? Skeleton, AnimationClip[] Clips) ReadRig(BinaryReader reader)
     {
@@ -94,12 +110,17 @@ internal static class ModelFileParts
             var root = ReadArray<Matrix4x4>(reader)[0];
             var bounds = ReadArray<JointBounds>(reader);
             skeleton = new Skeleton(names, parents, rest, inverseBind, root, bounds.Length == names.Length ? bounds : null);
-            if (kind == LimitedSkeleton)
+            if (kind == HumanoidSkeleton)
+            {
+                skeleton = skeleton.WithHumanoid(HumanoidBones.Of(ReadArray<int>(reader)));
+            }
+
+            if (kind >= LimitedSkeleton)
             {
                 skeleton = skeleton.WithLimits(ReadArray<JointLimit>(reader));
             }
 
-            if (kind is SkeletonWithSockets or LimitedSkeleton)
+            if (kind >= SkeletonWithSockets)
             {
                 skeleton = skeleton.WithSockets(ReadSockets(reader));
             }

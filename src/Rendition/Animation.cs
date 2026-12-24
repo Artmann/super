@@ -142,7 +142,7 @@ public sealed class Skeleton
     public JointBounds[]? Bounds { get; }
 
     /// <summary>Local rotation limits relative to the rest pose.</summary>
-    public JointLimit[] Limits { get; private init; } = [];
+    public JointLimit[] Limits { get; internal init; } = [];
 
     public Skeleton WithLimits(JointLimit[] limits)
     {
@@ -155,11 +155,21 @@ public sealed class Skeleton
             }
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = limits };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = limits, StoredHumanoid = StoredHumanoid };
     }
 
+    /// <summary>
+    /// Which joint is each bone of a human body: as the cook found them, with the sidecar's <c>humanoid</c> names, or
+    /// for a skeleton that wasn't cooked, by the joints' names. A skeleton that isn't a humanoid has
+    /// <see cref="HumanoidBones.Missing"/> bones.
+    /// </summary>
+    public HumanoidBones Humanoid => StoredHumanoid ?? (field ??= HumanoidBones.Find(Names, Parents));
+
+    /// <summary>The bones the skeleton was given, which a cooked file keeps, or null when they're only found by name.</summary>
+    internal HumanoidBones? StoredHumanoid { get; init; }
+
     /// <summary>The named places on joints to attach things to, set in the model's sidecar. Empty for most models.</summary>
-    public Socket[] Sockets { get; private init; } = [];
+    public Socket[] Sockets { get; internal init; } = [];
 
     /// <summary>
     /// The same skeleton with these sockets. Each must be on a joint the skeleton has, and have a name no joint and no
@@ -181,7 +191,7 @@ public sealed class Skeleton
             }
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets, Limits = Limits };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets, Limits = Limits, StoredHumanoid = StoredHumanoid };
     }
 
     /// <summary>The socket with this name, or null.</summary>
@@ -228,7 +238,7 @@ public sealed class Skeleton
             bounds[joint] = bounds[joint].Including(Vector3.Transform(vertex.Position, InverseBind[joint]));
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets, Limits = Limits };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets, Limits = Limits, StoredHumanoid = StoredHumanoid };
     }
 
     /// <summary>The joint with this name, or -1.</summary>

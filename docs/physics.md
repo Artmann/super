@@ -347,8 +347,9 @@ world.Add(stuntman, new Ragdoll(body));
 
 ![A stuntman fired from a cannon, crashing through a wall of crates, lying where the ragdoll fell, and rallying the crowd](media/cannonball-round.webp)
 
-`RagdollBody.Humanoid` suits a rig with the usual human joint names, such as Mixamo's, with or without a prefix like `mixamorig:`.
-It has 16 parts: the pelvis, two spine parts, the head, and the upper arm, forearm, hand, thigh, shin and foot on each side.
+`RagdollBody.Humanoid` suits any humanoid rig, whatever its joints are called.
+The cook works out which joint is which human bone, and the model's `humanoid` setting names the ones it can't; see [Clips from another skeleton](animation.md#clips-from-another-skeleton).
+It has 16 parts: the pelvis, two spine parts (one for a rig with a single spine joint), the head, and the upper arm, forearm, hand, thigh, shin and foot on each side.
 Each part is a box, ball or capsule fitted to the model, so the model must be cooked with its mesh.
 The joints bend as a body does: elbows and knees one way only, hips further forward than back.
 
@@ -359,7 +360,7 @@ For another rig, list the parts yourself as `RagdollPart`s, each naming its join
 To change a humanoid's settings, start from its parts:
 
 ```csharp
-var body = new RagdollBody(rig, RagdollBody.HumanoidParts()) { Bounciness = 0.6f };
+var body = new RagdollBody(rig, RagdollBody.HumanoidParts(rig)) { Bounciness = 0.6f };
 ```
 
 ### Turning it on and off
