@@ -15,6 +15,7 @@ public sealed class MemoryContent : IContentFiles
     private readonly object _gate = new();
     private readonly MemoryRoot _root = new();
     private readonly Dictionary<string, ManifestEntry> _models = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _collisions = new(StringComparer.Ordinal);
     private MemoryStore? _cooked;
 
     /// <summary>Adds a text source, or replaces it, by its name, such as <c>items/axe.json</c>.</summary>
@@ -44,13 +45,18 @@ public sealed class MemoryContent : IContentFiles
 
     /// <summary>
     /// Names a cooked model with no data, so content can name it. Models need files on disk to cook, so
-    /// tests add them this way. It can't be drawn.
+    /// tests add them this way. It can't be drawn. With a <paramref name="collision"/>,
+    /// <see cref="ContentModels.Collision"/> gives the model that one.
     /// </summary>
-    public void AddModel(string name)
+    public void AddModel(string name, ModelCollision? collision = null)
     {
         lock (_gate)
         {
             _models[name] = new ManifestEntry(ContentKind.Model, EmptyHash, 0);
+            if (collision is not null)
+            {
+                _collisions[CookedBytes.CollisionName(name)] = collision.ToBytes();
+            }
         }
     }
 
@@ -61,6 +67,7 @@ public sealed class MemoryContent : IContentFiles
         {
             _root.Remove(name);
             _models.Remove(name);
+            _collisions.Remove(CookedBytes.CollisionName(name));
             _cooked = null;
         }
     }
@@ -69,7 +76,7 @@ public sealed class MemoryContent : IContentFiles
     {
         lock (_gate)
         {
-            return Find(name)?.Kind;
+            return _collisions.ContainsKey(name) ? ContentKind.Data : Find(name)?.Kind;
         }
     }
 
@@ -93,6 +100,11 @@ public sealed class MemoryContent : IContentFiles
     {
         lock (_gate)
         {
+            if (_collisions.TryGetValue(name, out byte[]? collision))
+            {
+                return collision;
+            }
+
             if (Find(name) is not { } entry)
             {
                 throw new FileNotFoundException(ContentNames.Missing(this, name), name);

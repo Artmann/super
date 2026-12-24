@@ -7,6 +7,7 @@ In the middle a torn wine-red wool banner with a pointed tail hangs from three i
 It has more cloth across than between the rings, so its top scallops between them, and its holes and ragged hem are cut out where its painted colour is clear.
 On the right a canvas hammock is sewn on all round, to the spreader bars between two carved posts and to a rope down each side that moves with the canvas.
 It is gathered across, so the canvas falls between the side ropes in the middle.
+Wooden stairs climb the right wall to a landing.
 
 ![A drying rack with a towel and a sheet, a torn red and gold banner on three rings of a wooden post, and a blue hammock between two posts, in a light grey room, with tennis balls flying past the banner](../../docs/media/banners.webp)
 
@@ -19,14 +20,20 @@ You walk round the room in first person.
 Click in the room to take the mouse, move it to look round, and press Esc to give it back for the sliders.
 WASD walks, Space jumps, and a left click throws a tennis ball where you look, a little upwards so it flies in an arc.
 The balls bounce off the walls and push the cloth aside, though a fast one can slip through.
+You walk up the stairs, and slide along a wall you walk into at an angle.
+
+The stairs, rack, post and hammock are solid in their [models' own shapes](../../docs/physics.md#model-shapes), cooked beside them.
+A ray from your eyes finds the one you look at, and a label at the bottom says which it is and how far away, so you can check that you see between the posts of the stairs' rail.
+Throwing sweeps a ball from your eyes to your hand, so one thrown close to a wall doesn't start inside it.
+The cloth hangs on simpler shapes, boxes and capsules on a layer of their own.
 
 Two sliders in the top left corner set the wind's strength and direction, and C calms it and lets it blow again.
-For screenshots, `--script calm` calms it from the start, and `--script throw` throws four balls at the banner just before tick 300.
+For screenshots, `--script calm` calms it from the start, `--script throw` throws four balls at the banner just before tick 300, and `--script climb` walks up the stairs.
 
 | File | What's in it |
 | --- | --- |
-| `BannersGame.cs` | The room, the rack, the post, the hammock and their cloth |
-| `Player.cs` | Walking in first person and throwing tennis balls |
+| `BannersGame.cs` | The room, the rack, the post, the hammock, their cloth and the stairs |
+| `Player.cs` | Walking in first person, naming what you look at and throwing tennis balls |
 | `WindControls.cs` | The wind, its two sliders and the calm that C toggles |
 | `Program.cs` | Starts the game with physics |
 | `content/` | The models and textures the cooker cooks |

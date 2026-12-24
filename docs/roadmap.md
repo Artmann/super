@@ -80,7 +80,8 @@ This page lists what it can't do yet, so you can plan around it.
 
 ## Physics
 
-- [Physics](physics.md) has no mesh or convex colliders, only balls, boxes, capsules and height fields.
+- [Physics](physics.md) has no cylinders and no colliders made of several shapes, and a model's own triangles can't move.
+- Joints have no motors or springs.
 - There are no vehicles.
 - Ragdolls can't keep their balance.
 

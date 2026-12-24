@@ -2529,6 +2529,7 @@ These settings apply to the whole model:
 | `filter` | `"linear"`, the default, or `"nearest"`, which keeps the textures' original pixels in one mip, uncompressed, and samples them without smoothing, for pixel art on the desktop. Textures a material graph makes stay linear |
 | `materials` | Rules for materials, below |
 | `parts` | Named pieces of one file, each cooked as its own model, below |
+| `collision` | Cooks the model's shape for physics, as `{ "shape": "mesh" }` or `{ "shape": "hull" }`; see [Model shapes](physics.md#model-shapes) |
 | `animations`, `events`, `humanoid` | See [animation](animation.md) |
 
 ### Cut-outs and leaves

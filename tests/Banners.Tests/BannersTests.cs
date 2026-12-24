@@ -1,7 +1,10 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using BannersExample;
 using Microsoft.Extensions.DependencyInjection;
 using Super;
+using Super.Cook;
+using Super.Cook.Models;
 using Super.Physics;
 using Super.Testing;
 
@@ -13,7 +16,22 @@ public class BannersTests
     private static readonly byte[] Pixel = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    /// <summary>The scene with stand-ins for its models and textures, which only the cooker makes.</summary>
+    /// <summary>Out of everyone's way under the floor, for the models whose own shapes no test here looks at.</summary>
+    private static readonly ModelCollision Buried = ModelCollision.Mesh([new(0f, -9f, 0f), new(0f, -9f, 1f), new(1f, -9f, 0f)], [0, 1, 2]);
+
+    private static readonly Lazy<ModelCollision> Stairs = new(() => CookedStairs());
+
+    /// <summary>The collision of the example's own stairs, cooked with its own settings.</summary>
+    private static ModelCollision CookedStairs([CallerFilePath] string here = "")
+    {
+        string content = Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "examples", "Banners", "content");
+        var store = new MemoryStore();
+        var result = new CookPipeline(ModelCookers.All, new CookOptions()).Cook([new FolderRoot(content, ["models/stairs.glb"])], store);
+        Assert.True(result.Succeeded, string.Join("; ", result.Problems));
+        return ModelCollision.Read(store.Get(store.Manifest.Assets["models/stairs.glb#collision"].Hash));
+    }
+
+    /// <summary>The scene with stand-ins for its textures and all its models but the stairs' shape, which only the cooker makes.</summary>
     private static HeadlessRun<BannersGame> Start()
     {
         var files = new MemoryContent();
@@ -24,8 +42,10 @@ public class BannersTests
 
         foreach (string model in new[] { "rack", "banner-post", "hammock" })
         {
-            files.AddModel($"models/{model}.glb");
+            files.AddModel($"models/{model}.glb", Buried);
         }
+
+        files.AddModel("models/stairs.glb", Stairs.Value);
 
         var content = new Content(files);
         return HeadlessGame.Create<BannersGame>(1, services =>
@@ -493,5 +513,62 @@ public class BannersTests
         }
 
         Assert.True(pushed > 0.2f, $"The ball pushed the banner back only {pushed} m.");
+    }
+
+    [Fact]
+    public void The_player_slides_along_the_wall_and_up_the_stairs_to_the_landing()
+    {
+        using var run = Start();
+        run.Ticks(5);
+
+        // Right to the wall, which stops them in front of the stairs, then ahead as well, pressing into the wall all the
+        // way. Half their speed squared goes into the wall, so 2.5 m a second is left along it.
+        run.Input.Hold(Key.D);
+        run.Ticks(60);
+        var foot = run.World.Get<Transform>(Player(run)).Position;
+        run.Input.Hold(Key.W);
+        run.Ticks(58);
+        var top = run.World.Get<Transform>(Player(run)).Position;
+
+        // The wall is at 6.5 m and they are 0.3 m wide each way. The landing is 1.6 m up, from 0.3 to 1.8 m.
+        Assert.InRange(foot.X, 6.1f, 6.21f);
+        Assert.InRange(foot.Y, -0.01f, 0.05f);
+        Assert.InRange(top.X, 6.1f, 6.21f);
+        Assert.InRange(top.Y, 1.58f, 1.65f);
+        Assert.InRange(top.Z, 0.3f, 1.8f);
+    }
+
+    [Fact]
+    public void Looking_at_the_stairs_says_so_and_looking_past_them_says_nothing()
+    {
+        using var run = Start();
+        run.Ticks(3);
+        bool past = run.ShownText.Any(text => text.Text.StartsWith("Stairs", StringComparison.Ordinal));
+
+        run.World.Get<Transform>(Player(run)) = Transform.At(new Vector3(5.92f, 0f, 5.5f));
+        run.Ticks(3);
+
+        // From 5.5 m, eyes at 1.6 m, the look goes over the lower steps to the last one, whose front is at 1.8 m.
+        Assert.False(past, "The stairs are named without looking at them.");
+        Assert.Contains(run.ShownText, text => text.Text == "Stairs, 3.7 m");
+    }
+
+    [Fact]
+    public void A_ball_thrown_close_to_a_wall_starts_in_front_of_it()
+    {
+        using var run = Start();
+        run.World.Get<Transform>(Player(run)) = Transform.At(new Vector3(1.2f, 0f, -2.68f));
+        run.Ticks(5);
+        run.Input.Click(MouseButton.Left, MiddleOfScreen);
+        run.Ticks(2);
+        run.Input.Click(MouseButton.Left, MiddleOfScreen);
+        while (Balls(run).Count == 0 && run.Time.Tick < 60)
+        {
+            run.Ticks(1);
+        }
+
+        // The arm is 0.3 m long and the wall is 0.32 m away, so all but 2 cm of the ball would be inside it.
+        var ball = run.World.Get<Transform>(Assert.Single(Balls(run))).Position;
+        Assert.InRange(ball.Z, -3f + 0.033f, -2.68f);
     }
 }

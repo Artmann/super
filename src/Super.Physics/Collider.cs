@@ -11,6 +11,12 @@ public enum ColliderShape
 
     /// <summary>Ground sampled from a terrain chunk. Static only; see <see cref="Collider.Heightfield"/>.</summary>
     Heightfield,
+
+    /// <summary>The convex hull round a model; see <see cref="Collider.Model"/>.</summary>
+    Hull,
+
+    /// <summary>A model's own triangles. Static only; see <see cref="Collider.Model"/>.</summary>
+    Mesh,
 }
 
 /// <summary>
@@ -18,8 +24,9 @@ public enum ColliderShape
 /// <see cref="Transform"/>, and moves, turns and scales with it, following <see cref="Parent"/> too.
 /// Without a <see cref="Body"/> it's kinematic; add one to make it static or dynamic, or a <see cref="Trigger"/> to make
 /// it an area. Make one with
-/// <see cref="Ball"/>, <see cref="Box"/> or <see cref="Capsule"/>; the offset is in the entity's own space. Ground from
-/// a terrain chunk is a <see cref="Heightfield"/>, which needs <see cref="Body.Static"/>.
+/// <see cref="Ball"/>, <see cref="Box"/> or <see cref="Capsule"/>; the offset is in the entity's own space.
+/// <see cref="Model"/> takes a model's own shape. Ground from a terrain chunk is a <see cref="Heightfield"/>, which
+/// needs <see cref="Body.Static"/>.
 /// <see cref="Layers"/> says which of up to 16 layers it's on, as bits, so a query can pick some and skip the rest.
 /// </summary>
 public readonly record struct Collider
@@ -27,14 +34,13 @@ public readonly record struct Collider
     /// <summary>The layer a collider is on when none is given: bit 0.</summary>
     public const uint DefaultLayer = 1;
 
-    private Collider(ColliderShape shape, float radius, Vector3 size, Vector3 offset, uint layers, HeightSamples? heights = null)
+    private Collider(ColliderShape shape, float radius, Vector3 size, Vector3 offset, uint layers)
     {
         Shape = shape;
         Radius = radius;
         Size = size;
         Offset = offset;
         Layers = layers;
-        Heights = heights;
     }
 
     public ColliderShape Shape { get; }
@@ -49,10 +55,13 @@ public readonly record struct Collider
     public Vector3 Offset { get; }
 
     /// <summary>The layers the collider is on, one bit each, from bit 0 to bit 15.</summary>
-    public uint Layers { get; }
+    public uint Layers { get; private init; }
 
     /// <summary>A height field's ground heights, sampled when it was made. Null for every other shape.</summary>
-    public HeightSamples? Heights { get; }
+    public HeightSamples? Heights { get; private init; }
+
+    /// <summary>The model shape of a mesh or a hull. Null for every other shape.</summary>
+    public ModelCollision? Collision { get; private init; }
 
     /// <summary>A ball centred on the offset.</summary>
     public static Collider Ball(float radius, Vector3 offset = default, uint layers = DefaultLayer) =>
@@ -99,11 +108,22 @@ public readonly record struct Collider
 
         var origin = new Vector3(chunkX * quads * spacing, 0f, chunkZ * quads * spacing);
         var heights = new HeightSamples(side, spacing, origin, samples);
-        return new(ColliderShape.Heightfield, 0f, default, default, layers, heights);
+        return new(ColliderShape.Heightfield, 0f, default, default, layers) { Heights = heights };
+    }
+
+    /// <summary>
+    /// A model's real shape, from <see cref="ContentModels.Collision"/>, where the model is drawn for an entity with the same
+    /// <see cref="Transform"/>. Its sidecar says whether that's its own triangles, a mesh, or the convex hull round
+    /// them. A mesh can only be static: give the entity <see cref="Body.Static"/>. A hull can be any kind.
+    /// </summary>
+    public static Collider Model(ModelCollision collision, uint layers = DefaultLayer)
+    {
+        ArgumentNullException.ThrowIfNull(collision);
+        return new(collision.IsHull ? ColliderShape.Hull : ColliderShape.Mesh, 0f, default, default, layers) { Collision = collision };
     }
 
     /// <summary>The same shape on other layers.</summary>
-    public Collider OnLayers(uint layers) => new(Shape, Radius, Size, Offset, layers, Heights);
+    public Collider OnLayers(uint layers) => this with { Layers = layers };
 }
 
 /// <summary>

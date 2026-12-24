@@ -19,6 +19,32 @@ internal static class CookedBytes
         }
     }
 
+    /// <summary>The part of a model, or of one of its parts, that holds its collision.</summary>
+    public const string CollisionPart = "collision";
+
+    /// <summary>The name of the asset that holds a model's collision, or of the part that holds a part's.</summary>
+    public static string CollisionName(string model) => $"{model}#{CollisionPart}";
+
+    /// <summary>The collision cooked beside a model. A name that isn't a cooked model, or a model cooked without, throws.</summary>
+    public static ModelCollision Collision(IContentFiles files, string model)
+    {
+        string name = CollisionName(model);
+        if (files.KindOf(name) != ContentKind.Data)
+        {
+            ContentNames.Require(files, model, ContentKind.Model);
+            throw new ContentException([$"{model} was cooked without collision. Add \"collision\": {{ \"shape\": \"mesh\" }} to its sidecar, {model.Split('#')[0]}.cook.json."]);
+        }
+
+        try
+        {
+            return ModelCollision.Read(Read(files, name, "collision"));
+        }
+        catch (InvalidDataException problem)
+        {
+            throw new ContentException([$"{name} can't be read: {problem.Message}"]);
+        }
+    }
+
     /// <summary>
     /// The width in metres of a cooked material graph or variant, such as <c>materials/bricks.material.cs</c>, which
     /// shapes tile at. A name that isn't a cooked material, or a width that isn't a positive number, throws.

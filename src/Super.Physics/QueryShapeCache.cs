@@ -22,9 +22,9 @@ internal sealed class QueryShapeCache
 
         string what = owner is { } entity ? $"Entity {entity.Id}'s Collider" : $"The {query} shape";
         ColliderShapes.Check(what, collider);
-        if (collider.Shape == ColliderShape.Heightfield)
+        if (ColliderShapes.Surface(collider.Shape) is { } surface)
         {
-            throw new InvalidOperationException($"{what} is a height field; a {query} needs a ball, box or capsule.");
+            throw new InvalidOperationException($"{what} is a {surface}; a {query} needs a ball, box, capsule or hull.");
         }
 
         if (_shapes.Count >= Most)

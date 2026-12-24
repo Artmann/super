@@ -462,6 +462,13 @@ A rule's `"foliage": true` marks a tree's leaves, which let 0.6 of the sunlight 
 A rule's `"wind": true` sways the material in the breeze the game sets with a `Wind` entity, and `"wind": { "sway": 0.08 }` gives it a share of the lean.
 See [Models](rendering.md#models) and [Wind](rendering.md#wind).
 
+### Collision on models
+
+A model sidecar's `"collision": { "shape": "mesh" }` cooks the model's triangles for physics as a data part named `collision`, such as `props/stairs.glb#collision`, and `"hull"` cooks the convex hull round them.
+`content.Models.Collision("props/stairs.glb")` reads it, on the calling thread.
+It's read once, so a changed shape shows after the game starts again.
+See [Model shapes](physics.md#model-shapes).
+
 ### Mesh names
 
 A model can be made of several named meshes, such as a body, a head and a spear.
@@ -631,6 +638,7 @@ run.Ticks(1);
 ```
 
 A model added with `AddModel` can be named but not drawn, and has no rig.
+Pass it a `ModelCollision` as well when the game asks for the model's [collision](physics.md#model-shapes).
 To read a game's real content, give the test a `CookedFolder` over its cooked output.
 
 ## Planned

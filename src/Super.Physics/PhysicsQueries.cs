@@ -19,9 +19,8 @@ public sealed class PhysicsQueries
     private readonly QueryShapeCache _shapes;
     private readonly QueryFilters _filters;
     private readonly ShapeOverlaps _overlaps;
-    private readonly List<RayCastResult> _rayResults = [];
-    private readonly List<ShapeCastResult> _castResults = [];
-    private readonly List<RayHit> _rayScratch = [];
+    private readonly QueryCasts _casts;
+    private readonly HashSet<Entity> _met = [];
 
     internal PhysicsQueries(DisposalGuard guard, PhysicsSystem system, Dictionary<uint, Entity> owners, QueryParts parts)
     {
@@ -29,11 +28,13 @@ public sealed class PhysicsQueries
         _system = system;
         _owners = owners;
         (_shapes, _filters, _overlaps) = parts;
+        _casts = new QueryCasts(system, _filters);
     }
 
     /// <summary>
     /// The nearest collider on the given layers that the ray meets within <paramref name="reach"/> metres, or
-    /// nothing. A ray starting inside a collider hits it at distance 0. Triggers, and entities destroyed since the
+    /// nothing. A ray starting inside a collider hits it at distance 0, but a mesh or a height field is only a surface, hit
+    /// from either side. Triggers, and entities destroyed since the
     /// last sync, are skipped.
     /// </summary>
     public RayHit? Raycast(Super.Ray ray, float reach = DefaultReach, uint layers = LayerBits.All)
@@ -55,27 +56,14 @@ public sealed class PhysicsQueries
     public void RaycastAll(Super.Ray ray, List<RayHit> hits, float reach = DefaultReach, uint layers = LayerBits.All)
     {
         hits.Clear();
-        var cast = Cast(ray, reach, layers);
-        _rayResults.Clear();
-        _system.NarrowPhaseQuery.CastRay(in cast, new RayCastSettings(), CollisionCollectorType.AllHit, _rayResults, objectLayerFilter: _filters.Layers, bodyFilter: _filters.Alive);
-        foreach (var result in _rayResults)
+        _casts.Ray(Cast(ray, reach, layers));
+        foreach (var result in _casts.RayHits)
         {
             hits.Add(Hit(ray, reach, result));
         }
 
-        // A body can be hit more than once (in and out of a box the ray starts inside); keep its nearest.
         hits.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Entity.Id.CompareTo(b.Entity.Id));
-        _rayScratch.Clear();
-        foreach (var hit in hits)
-        {
-            if (!_rayScratch.Exists(kept => kept.Entity == hit.Entity))
-            {
-                _rayScratch.Add(hit);
-            }
-        }
-
-        hits.Clear();
-        hits.AddRange(_rayScratch);
+        KeepNearest(hits, static hit => hit.Entity);
     }
 
     /// <summary>
@@ -95,7 +83,7 @@ public sealed class PhysicsQueries
     {
         CastShape(new ShapeSweep(shape, from, direction, reach, rotation), layers);
         ShapeHit? nearest = null;
-        foreach (var result in _castResults)
+        foreach (var result in _casts.ShapeHits)
         {
             var hit = CastHit(direction, reach, result);
             if (nearest is not { } best || hit.Distance < best.Distance || (hit.Distance == best.Distance && hit.Entity.Id < best.Entity.Id))
@@ -122,13 +110,13 @@ public sealed class PhysicsQueries
     {
         hits.Clear();
         CastShape(new ShapeSweep(shape, from, direction, reach, rotation), layers);
-        foreach (var result in _castResults)
+        foreach (var result in _casts.ShapeHits)
         {
             hits.Add(CastHit(direction, reach, result));
         }
 
-        // Every collider shape is convex, so Jolt reports each body once.
         hits.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Entity.Id.CompareTo(b.Entity.Id));
+        KeepNearest(hits, static hit => hit.Entity);
     }
 
     /// <summary>
@@ -151,7 +139,27 @@ public sealed class PhysicsQueries
     {
         _shapes.Dispose();
         _overlaps.Dispose();
+        _casts.Dispose();
         _filters.Dispose();
+    }
+
+    /// <summary>
+    /// Keeps each entity's first hit. One entity can be hit several times: once for each triangle of a mesh, and each
+    /// part of a ragdoll.
+    /// </summary>
+    private void KeepNearest<T>(List<T> sorted, Func<T, Entity> owner)
+    {
+        _met.Clear();
+        int kept = 0;
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            if (_met.Add(owner(sorted[i])))
+            {
+                sorted[kept++] = sorted[i];
+            }
+        }
+
+        sorted.RemoveRange(kept, sorted.Count - kept);
     }
 
     private void CastShape(ShapeSweep sweep, uint layers)
@@ -168,12 +176,7 @@ public sealed class PhysicsQueries
         var turn = QueryMath.Turn(rotation);
         _filters.Only(layers);
         // Unlike CollideShape, Jolt's CastShape takes where the shape's origin is, and finds its centre itself.
-        var transform = QueryMath.Placed(from, turn);
-        var path = Vector3.Normalize(direction) * reach;
-        var origin = Vector3.Zero;
-        var settings = new ShapeCastSettings { ReturnDeepestPoint = true };
-        _castResults.Clear();
-        _system.NarrowPhaseQuery.CastShape(query, in transform, in path, settings, in origin, CollisionCollectorType.AllHit, _castResults, objectLayerFilter: _filters.Layers, bodyFilter: _filters.Alive);
+        _casts.Shape(query, QueryMath.Placed(from, turn), Vector3.Normalize(direction) * reach);
     }
 
     private ShapeHit CastHit(Vector3 direction, float reach, in ShapeCastResult result)

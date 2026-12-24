@@ -6,19 +6,28 @@ using Super.Ui;
 
 namespace BannersExample;
 
+/// <summary>What a solid model is called when you look at it.</summary>
+internal readonly record struct Named(string Name);
+
 /// <summary>
 /// Three things made of cloth in a closed, light grey room lit from the ceiling, each hung a different way, in a gusty breeze.
 /// On the left a galvanised drying rack holds a towel pegged along its top and a linen sheet pegged by its corners.
 /// In the middle a torn wine-red banner hangs from three rings on the arm of a carved wooden post.
 /// On the right a canvas hammock, sewn on at both ends to two spreader bars and roped down its sides, sags in the middle.
-/// You walk round in first person and throw tennis balls at them, two sliders set the wind's strength and direction,
-/// and C calms it and lets it blow again.
+/// Wooden stairs climb the right wall to a landing. You walk round in first person, up the stairs too, and throw tennis
+/// balls, two sliders set the wind's strength and direction, and C calms it and lets it blow again.
+/// Everything you walk into and look at is solid in its model's own shape, cooked beside the model.
 /// </summary>
 public sealed class BannersGame(World world, Content content, Physics physics, Input input) : IGame
 {
     private static readonly Vector3 RackFoot = new(-3.4f, 0f, 0f);
     private static readonly Vector3 PostFoot = new(-0.9f, 0f, 0f);
     private static readonly Vector3 HammockMiddle = new(3.4f, 0f, 0f);
+    private static readonly Vector3 StairsFoot = new(5.92f, 0f, 3.9f);
+
+    // The models' own shapes are on a layer of their own, which the cloth passes: it has simpler shapes to hang on.
+    internal const uint ModelLayer = 1u << 3;
+    private const uint ClothLayers = Physics.AllLayers & ~ModelLayer;
 
     // The room: wide enough for the three pieces with space round them, deep enough to hold the camera, and high
     // enough for the banner post. Its back wall starts behind the pieces, and its walls, floor and ceiling are 0.3 m thick.
@@ -63,10 +72,13 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
             .Hold(MouseButton.Left).Release(MouseButton.Left).Wait(8)
             .Hold(MouseButton.Left).Release(MouseButton.Left).Wait(8)
             .Hold(MouseButton.Left).Release(MouseButton.Left),
+
+        // Walks right and up the stairs to the landing: --script climb
+        ["climb"] = new InputScript().Hold(Key.D).Wait(47).Release(Key.D).Hold(Key.W).Wait(43).Release(Key.W),
     };
 
-    /// <summary>The wind's two sliders, in a small panel in the top left corner.</summary>
-    public UiView? Ui => _wind.Panel();
+    /// <summary>The wind's two sliders, in a small panel in the top left corner, and what you look at at the bottom.</summary>
+    public UiView? Ui => new ZStack { _wind.Panel(), _player.LookingAt() };
 
     public void Load()
     {
@@ -74,6 +86,7 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
         Rack();
         BannerPost();
         Hammock();
+        Solid("Stairs", "stairs", StairsFoot);
         _wind = new WindControls(world);
         _player = new Player(world, physics, input, content, new Vector3(0.3f, 0f, 5.8f));
     }
@@ -128,13 +141,25 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
             new Finish(new PostSettings { Contrast = 0.08f, Vignette = 0.15f }));
     }
 
+    /// <summary>Spawns a model that is solid in its own shape, and called <paramref name="name"/> when you look at it.</summary>
+    private void Solid(string name, string model, Vector3 at)
+    {
+        string file = $"models/{model}.glb";
+        world.Spawn(
+            Transform.At(at),
+            new Model(content.Model(file)),
+            Collider.Model(content.Models.Collision(file), ModelLayer),
+            Body.Static,
+            new Named(name));
+    }
+
     /// <summary>
     /// The drying rack, with a towel pegged along its top to the left half of its back rail and a sheet pegged by its
     /// corners to the front rail on the right. Each rail is a capsule lying along X, so the cloth rests against it.
     /// </summary>
     private void Rack()
     {
-        world.Spawn(Transform.At(RackFoot), new Model(content.Model("models/rack.glb")));
+        Solid("Drying rack", "rack", RackFoot);
         var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
         foreach (float side in new[] { -RailGap / 2f, RailGap / 2f })
         {
@@ -151,12 +176,12 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
         var towel = Fabric.Cotton with { MassPerSquareMetre = 2f, Bend = ClothBend.Angle, BendCompliance = 3f, Friction = 1f, Drag = 0.15f, Lift = 0.05f };
         world.Spawn(
             Transform.At(RackFoot + new Vector3(-0.45f, RailHeight, (-RailGap / 2f) - RailRadius - 0.008f)),
-            Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.Top),
+            Cloth.Sheet(0.6f, towelLength, towel, ClothEdge.Top).CollidingWith(ClothLayers),
             Woven("towel") with { Thickness = 0.008f });
 
         world.Spawn(
             Transform.At(RackFoot + new Vector3(0.45f, RailHeight - RailRadius - 0.008f, RailGap / 2f)),
-            Cloth.Sheet(0.8f, 1.2f, Fabric.Cotton with { MassPerSquareMetre = 0.3f }, ClothEdge.TopCorners),
+            Cloth.Sheet(0.8f, 1.2f, Fabric.Cotton with { MassPerSquareMetre = 0.3f }, ClothEdge.TopCorners).CollidingWith(ClothLayers),
             Woven("sheet"));
     }
 
@@ -169,11 +194,11 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
     /// </summary>
     private void BannerPost()
     {
-        world.Spawn(Transform.At(PostFoot), new Model(content.Model("models/banner-post.glb")));
+        Solid("Banner post", "banner-post", PostFoot);
         world.Spawn(Transform.At(PostFoot), Collider.Box(new Vector3(0.21f, 3.4f, 0.21f), new Vector3(0f, 1.7f, 0f)), Body.Static);
         world.Spawn(
             Transform.At(PostFoot + new Vector3(RingX, ArmHeight - 0.11f, 0f)),
-            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool with { Bend = ClothBend.Angle, BendCompliance = 3f }, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather),
+            Cloth.Sheet(BannerWidth, BannerSide, Fabric.Wool with { Bend = ClothBend.Angle, BendCompliance = 3f }, ClothEdge.TopCorners | ClothEdge.TopMiddle, 20f).Pointed(BannerPoint).Gathered(BannerGather).CollidingWith(ClothLayers),
             Painted("banner") with { Thickness = 0.016f });
     }
 
@@ -185,7 +210,7 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
     /// </summary>
     private void Hammock()
     {
-        world.Spawn(Transform.At(HammockMiddle), new Model(content.Model("models/hammock.glb")));
+        Solid("Hammock", "hammock", HammockMiddle);
         foreach (float postX in new[] { -1.65f, 1.65f })
         {
             world.Spawn(Transform.At(HammockMiddle + new Vector3(postX, 0f, 0f)), Collider.Capsule(2.05f, 0.11f), Body.Static);
@@ -196,7 +221,7 @@ public sealed class BannersGame(World world, Content content, Physics physics, I
         var canvas = Fabric.Canvas with { Tethers = ClothTethers.None, MassPerSquareMetre = 1f };
         world.Spawn(
             new Transform(HammockMiddle + new Vector3(0f, BarHeight, -0.475f), lying, Vector3.One),
-            Cloth.Sheet(2f * BarX, 0.95f, canvas, ClothEdge.Left | ClothEdge.Right).Gathered(0.05f),
+            Cloth.Sheet(2f * BarX, 0.95f, canvas, ClothEdge.Left | ClothEdge.Right).Gathered(0.05f).CollidingWith(ClothLayers),
             Painted("hammock") with { Thickness = 0.006f, Rope = new ClothRope(ClothEdge.Top | ClothEdge.Bottom, 0.016f, Rope) });
     }
 

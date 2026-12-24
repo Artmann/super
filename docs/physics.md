@@ -33,6 +33,7 @@ var knight = world.Spawn(
 | Ball | `Collider.Ball(radius, offset)` | Centred on the offset |
 | Box | `Collider.Box(size, offset)` | Its full size, centred on the offset, turned with the entity |
 | Capsule | `Collider.Capsule(height, radius, offset)` | Upright, standing on the offset and reaching `height` up. It suits a character whose origin is at their feet |
+| Model | `Collider.Model(content.Models.Collision("props/stairs.glb"))` | Where the model is drawn. Its own triangles are static only, and the convex hull round them is for any body; see [Model shapes](#model-shapes) |
 | Height field | `Collider.Heightfield(field, chunkX, chunkZ, quads)` | A terrain chunk's ground. Static only; see [Height fields](#height-fields) |
 
 The offset is in the entity's own space.
@@ -45,6 +46,43 @@ Each collider is on one or more of 16 layers, given as bits.
 It's on `Collider.DefaultLayer` (bit 0) unless you say otherwise.
 Queries name the layers they look at, so a click can look at enemies only, or skip the walls, and bodies name the layers they bump into.
 `collider.OnLayers(bits)` gives the same shape on other layers.
+
+## Model shapes
+
+A model can be solid in its own shape, cooked beside it when its [sidecar](rendering.md#models) asks:
+
+```json
+// props/stairs.glb.cook.json
+{ "collision": { "shape": "mesh" } }
+```
+
+`content.Models.Collision` gives it by the model's name, and `Collider.Model` makes a collider that sits where the model is drawn:
+
+```csharp
+world.Spawn(
+    Transform.At(foot),
+    new Model(content.Model("props/stairs.glb")),
+    Collider.Model(content.Models.Collision("props/stairs.glb")),
+    Body.Static);
+```
+
+| `shape` | What it is | Use it for |
+| --- | --- | --- |
+| `mesh` (the default) | The model's own triangles, holes and all. The entity needs `Body.Static`, and any other body throws on the next step | Buildings, stairs, fences, rocks: what characters walk on, balls bounce off and clicks land on |
+| `hull` | The convex hull round the model, as if a sheet were pulled tight round it, so hollows are filled in. Works with any body, as a trigger, as a character's shape and in shape casts and overlaps | Crates, barrels, bottles, loose rocks |
+
+A detailed mesh can be made lighter with `"simplify": 0.05`, which merges the corners within each 5 cm cell.
+The surface can move by up to a cell, so keep it well under the size of the steps and gaps that matter.
+A hull keeps at most 218 points, so a round one is a percent or two smaller than its model.
+A model's `parts` each take their own, named like the part: `content.Models.Collision("props/set.glb#stool")`.
+
+Both sides of a mesh are solid to rays and shape casts, but it has no inside: a ball that starts within a closed mesh isn't pushed out.
+Colliders of the same model share one shape, so a hundred of the same fence cost the memory of one.
+Code can make a shape too, with `ModelCollision.Mesh(points, indices)` or `ModelCollision.Hull(points)`.
+
+[Banners](../examples/Banners) uses one for each of its models: you walk up its stairs, slide along its walls, and look between the posts of its rail.
+
+![The wooden stairs in Banners seen from their foot, with a label saying Stairs, 3.4 m for where the look lands](media/model-collision.webp)
 
 ## Height fields
 
@@ -583,7 +621,10 @@ public void Update(GameTime time)
 A shape cast answers questions a ray can't: will a ball fit down this corridor, where will a falling crate land, how far can the [camera boom](cameras.md#third-person) reach.
 An overlap finds what an explosion reaches, or whether there's room to stand up.
 The shape's offset counts from `from` or `position`, and `rotation` turns it.
-A ray or shape that starts inside a collider hits it at distance 0.
+A ray or shape that starts inside a collider hits it at distance 0, but a [model's mesh](#model-shapes) has no inside, so a ray there hits its far side.
+A collider is in a list of hits once, at its nearest point, and colliders at the same distance come in the order of their entities.
+To pick exactly what the cursor is on, give the model its [own shape](#model-shapes): a ray then passes under an arch or between the posts of a rail.
+A shape cast or overlap takes a ball, box, capsule or hull.
 Queries pass through triggers.
 
 `Physics` splits its work into six parts: `physics.Bodies` pushes and reads bodies, `physics.Characters` walks characters, `physics.Queries` asks what is where, `physics.Triggers` says who is in each trigger, `physics.Ragdolls` reads and pushes ragdolls and `physics.Cloth` reads where cloth hangs.
@@ -609,7 +650,11 @@ Results repeat: the same calls give the same answers every run of a seed, on the
 
 ## Limits
 
-- No mesh or convex-hull colliders; build a shape from balls, boxes and capsules, or ground from a [height field](#height-fields).
+- A mesh can't move. A moving model with hollows, such as a cart, gets one hull round all of it.
+- No cylinders, and no collider made of several shapes.
+- A model's whole mesh is solid, its leaves too, and a rigged model's shape is that of its rest pose.
+- Collision doesn't change while the game runs; start it again to see a new shape.
+- Nothing draws the colliders, to check them against the models.
 - No vehicles.
 - No motors or springs on joints.
 - An entity has one `Joint` at most.

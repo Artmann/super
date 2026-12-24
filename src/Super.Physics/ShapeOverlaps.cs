@@ -35,9 +35,10 @@ internal sealed class ShapeOverlaps(PhysicsSystem system, Dictionary<uint, Entit
         }
 
         // Jolt's Mat4 has the same layout as a Matrix4x4, so the matrix goes as it is.
+        var settings = new Settings();
         delegate* unmanaged<IntPtr, CollideShapeResult*, float> collected = &Collected;
         CollideShape(
-            system.NarrowPhaseQuery.Handle, shape.Handle, &scale, &centreOfMass, IntPtr.Zero, &origin, (IntPtr)collected,
+            system.NarrowPhaseQuery.Handle, shape.Handle, &scale, &centreOfMass, &settings, &origin, (IntPtr)collected,
             GCHandle.ToIntPtr(_self), IntPtr.Zero, filters.Layers.Handle, filters.Alive.Handle, IntPtr.Zero);
         foreach (var body in _collided)
         {
@@ -64,9 +65,25 @@ internal sealed class ShapeOverlaps(PhysicsSystem system, Dictionary<uint, Entit
     /// </summary>
     [DllImport("joltc", EntryPoint = "JPH_NarrowPhaseQuery_CollideShape", CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe byte CollideShape(
-        IntPtr query, IntPtr shape, Vector3* scale, Matrix4x4* centerOfMassTransform, IntPtr settings, Vector3* baseOffset,
+        IntPtr query, IntPtr shape, Vector3* scale, Matrix4x4* centerOfMassTransform, Settings* settings, Vector3* baseOffset,
         IntPtr callback, IntPtr userData, IntPtr broadPhaseLayerFilter, IntPtr objectLayerFilter, IntPtr bodyFilter,
         IntPtr shapeFilter);
+
+    /// <summary>
+    /// joltc's JPH_CollideShapeSettings, with Jolt's own tolerances. A mesh or a height field is touched from either
+    /// side and on every edge.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct Settings()
+    {
+        public readonly ActiveEdgeMode ActiveEdges = ActiveEdgeMode.CollideWithAll;
+        public readonly CollectFacesMode Faces = CollectFacesMode.NoFaces;
+        public readonly float CollisionTolerance = 1e-4f;
+        public readonly float PenetrationTolerance = 1e-4f;
+        public readonly Vector3 Movement = Vector3.Zero;
+        public readonly float MaxSeparation = 0f;
+        public readonly BackFaceMode BackFaces = BackFaceMode.CollideWithBackFaces;
+    }
 
     [UnmanagedCallersOnly]
     private static unsafe float Collected(IntPtr context, CollideShapeResult* result)

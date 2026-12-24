@@ -169,7 +169,7 @@ The examples are the best place to see it running:
 | [Tiles](examples/Tiles) | Tile maps loaded from JSON levels: a dungeon whose walls join up as they're painted, and a hex island whose coast faces the sea |
 | [ComputeGrid](examples/ComputeGrid) | A compute shader lighting a grid from a light you place, with walls you click to cast shadows |
 | [Shapes](examples/Shapes) | Every built-in shape, and shapes made in code with `Shapes` |
-| [Banners](examples/Banners) | Cloth: a towel and a sheet on a drying rack, a pointed wool banner on a post and a roped hammock, in a gusty wind; W calms it |
+| [Banners](examples/Banners) | Cloth: a towel and a sheet on a drying rack, a pointed wool banner on a post and a roped hammock, in a gusty wind; C calms it. Stairs to walk up, solid in their model's own shape |
 | [Bricks](examples/Bricks) | A brick wall and a cobbled street whose mortar sinks in with height maps and darkens with occlusion maps, with fine grit from detail maps; P, D and O turn them off |
 | [Rooms](examples/Rooms) | Game states, a loading screen, JSON content, clicking the ground, huts that rise on a curve and a wall that muffles a music box |
 | [Alley](examples/Alley) | A rainy Japanese alley with planar reflections, GPU particles and cloth simulation. Press P to move the camera in or back out. |
