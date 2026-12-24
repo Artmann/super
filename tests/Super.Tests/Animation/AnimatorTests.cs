@@ -19,6 +19,35 @@ public class AnimatorTests
         Unset,
     }
 
+    [Fact]
+    public void Inertial_change_keeps_outgoing_velocity_then_settles_on_one_layer()
+    {
+        var controller = Controller(0.5f);
+        controller.InertialBlending = true;
+        var actor = controller.Start(Stance.Move);
+        var time = new GameTime(100);
+        for (int i = 0; i < 25; i++)
+        {
+            actor.Advance(time.DeltaSeconds, time: time);
+        }
+
+        float last = actor.Joint(TestRig.Root).Translation.X;
+        actor.Set(Stance.Idle);
+        time.Scale = 0;
+        actor.Advance(time.DeltaSeconds, time: time);
+        Assert.Equal(last, actor.Joint(TestRig.Root).Translation.X);
+        time.Scale = 1;
+        actor.Advance(time.DeltaSeconds, time: time);
+        Assert.Equal(1, actor.Pose.LayerCount);
+        Assert.InRange(actor.Joint(TestRig.Root).Translation.X - last, 0.017f, 0.021f);
+        for (int i = 0; i < 55; i++)
+        {
+            actor.Advance(time.DeltaSeconds, time: time);
+        }
+
+        Assert.Equal(0, actor.Joint(TestRig.Root).Translation.X, 5);
+    }
+
     private enum Other
     {
         Thing,

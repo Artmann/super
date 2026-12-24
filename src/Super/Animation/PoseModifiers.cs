@@ -161,16 +161,20 @@ public sealed class PoseModifiers
         }
     }
 
-    internal void Overlay(Span<JointPose> sample, float ahead)
+    internal bool CopyTick(Span<JointPose> sample)
+    {
+        if (_ready)
+        {
+            _locals.CopyTo(sample);
+        }
+
+        return _ready;
+    }
+
+    internal void Overlay(Span<JointPose> sample)
     {
         if (!_ready)
         {
-            return;
-        }
-
-        if (ahead == 0)
-        {
-            _locals.CopyTo(sample);
             return;
         }
 

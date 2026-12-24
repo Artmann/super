@@ -204,8 +204,12 @@ public sealed class AnimationPose
             throw new ArgumentException($"The rig has {skeleton.Count} joints, but got {pose.Length} and {scratch.Length}.");
         }
 
-        Sample(ahead, pose, scratch);
-        Joints.ModifierStack?.Overlay(pose, ahead);
+        if (ahead != 0 || Joints.ModifierStack?.CopyTick(pose) != true)
+        {
+            Sample(ahead, pose, scratch);
+            Joints.ModifierStack?.Overlay(pose);
+        }
+
         Joints.Apply(pose);
         foreach (var limit in skeleton.Limits)
         {
