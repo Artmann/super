@@ -21,11 +21,9 @@ internal sealed unsafe class SunShadows
     private readonly int[] _counts = new int[ShadowPass.MaxCascades];
     private readonly Matrix4x4[] _matrices = new Matrix4x4[ShadowPass.MaxCascades];
     private readonly DetailView[] _views = new DetailView[ShadowPass.MaxCascades];
-    private int _cascades;
-    private int _viewCount;
 
-    // Whether a sun casts its shadow this frame, so its maps are drawn.
-    private bool _drawn;
+    // How many cascades this frame draws, none while no sun casts a shadow.
+    private int _cascades;
 
     public SunShadows(ShadowPass pass, MeshStore meshes, FrameSwitches switches, MaterialTable materials)
     {
@@ -51,15 +49,14 @@ internal sealed unsafe class SunShadows
 
     /// <summary>
     /// The suns, and the shadow cascades of the first one that casts a shadow, at most
-    /// <paramref name="maxCascades"/> of them. Returns whether one does. The sun in light slot
+    /// <paramref name="maxCascades"/> of them. The sun in light slot
     /// <paramref name="bakedSun"/> is drawn by the bake instead.
     /// </summary>
-    public bool Write(FrameUniforms* uniforms, in FrameView view, ReadOnlySpan<Vector4> casters, int maxCascades, int bakedSun)
+    public void Write(FrameUniforms* uniforms, in FrameView view, ReadOnlySpan<Vector4> casters, int maxCascades, int bakedSun)
     {
         int count = Math.Min(view.Lights.Length, FrameUniforms.MaxLights);
         uniforms->CountBlock.LightCount = count;
         _cascades = Math.Min(ShadowCascades.CascadeCount(view.Shadows), maxCascades);
-        uniforms->CountBlock.ShadowCascades = _cascades;
         bool castsShadow = false;
         uniforms->ShadowBlock.ShadowDepthScales = Vector4.One;
         uniforms->ShadowBlock.ShadowSettings = Settings(view, _switches.Off);
@@ -88,50 +85,54 @@ internal sealed unsafe class SunShadows
         }
 
         // With no sun shadow there are no maps to look up, so nothing walks the cascades.
-        uniforms->CountBlock.ShadowCascades = castsShadow ? _cascades : 0;
-        _drawn = castsShadow;
-        return castsShadow;
+        _cascades = castsShadow ? _cascades : 0;
+        uniforms->CountBlock.ShadowCascades = _cascades;
     }
 
     /// <summary>
-    /// Picks each cascade's draws, going by what <paramref name="measured"/> holds of them, and returns how many there
-    /// are in all. Null, for no sun casting a shadow, picks none. A draw near swapping to a finer version is drawn
-    /// twice, cross-fading, so every cascade has room for two of each.
+    /// Works out each cascade's view for <see cref="Select"/>. After <see cref="Write"/>, which finds the sun.
     /// </summary>
-    public int Select(in FrameView view, ReadOnlySpan<DrawItem> draws, DrawBalls? measured, float meshDetailScale)
+    public void Aim(in FrameView view, float meshDetailScale)
     {
-        Array.Clear(_counts);
-        _viewCount = 0;
-        if (measured is null)
+        for (int cascade = 0; cascade < Views.Length; cascade++)
         {
-            return 0;
-        }
-
-        int shadowCount = 0;
-        for (int cascade = 0; cascade < _cascades; cascade++)
-        {
-            // Only the cascades in use grow, so a scene with fewer keeps no lists it doesn't fill.
-            ReusedArrays.Grow(ref _draws[cascade], draws.Length * 2);
             float texelsPerUnit = _pass.Resolution / (2f * ShadowCascades.CascadeRadius(view.Shadows, cascade));
-            var shadow = new DetailView(
+            _views[cascade] = new DetailView(
                 _matrices[cascade], view.CameraPosition, 0f, texelsPerUnit, _switches.DetailError(ShadowDetailError, meshDetailScale), cull: _switches.Culls)
             {
                 SmallestPixels = _switches.SmallestPixels,
                 Shadow = true,
             };
-            _views[cascade] = shadow;
+        }
+    }
+
+    /// <summary>
+    /// Picks the draws of each cascade, whose views <see cref="Aim"/> worked out, going by what
+    /// <paramref name="measured"/> holds of them, and keeps how many there are in all in <see cref="DrawCount"/>. Touches
+    /// nothing else the frame uses, so another core can do it. A draw near swapping to a finer version is drawn twice,
+    /// cross-fading, so every cascade has room for two of each.
+    /// </summary>
+    public void Select(ReadOnlySpan<DrawItem> draws, DrawBalls measured)
+    {
+        Array.Clear(_counts);
+        int shadowCount = 0;
+        for (int cascade = 0; cascade < Views.Length; cascade++)
+        {
+            // Only the cascades in use grow, so a scene with fewer keeps no lists it doesn't fill.
+            ReusedArrays.Grow(ref _draws[cascade], draws.Length * 2);
             _counts[cascade] = ShadowCasters.Keep(
-                _draws[cascade].AsSpan(0, DrawSelection.Select(shadow, draws, measured, _draws[cascade])), _materials, MaterialFlags.NoShadows);
+                _draws[cascade].AsSpan(0, DrawSelection.Select(_views[cascade], draws, measured, _draws[cascade])), _materials, MaterialFlags.NoShadows);
             shadowCount += _counts[cascade];
         }
 
-        _viewCount = _cascades;
-
-        return shadowCount;
+        DrawCount = shadowCount;
     }
 
+    /// <summary>How many draws <see cref="Select"/> picked for all the cascades.</summary>
+    public int DrawCount { get; private set; }
+
     /// <summary>Each cascade's view this frame, which placed copies are culled by; none while no sun casts a shadow.</summary>
-    public ReadOnlySpan<DetailView> Views => _views.AsSpan(0, _viewCount);
+    public ReadOnlySpan<DetailView> Views => _views.AsSpan(0, _cascades);
 
     /// <summary>The triangles the cascades draw this frame.</summary>
     public long Triangles()
@@ -152,11 +153,6 @@ internal sealed unsafe class SunShadows
     /// </summary>
     public void Record(CommandList list, BindGroupId frameSet, InstanceBuffer instances, PlacedCopies? placed = null)
     {
-        if (!_drawn)
-        {
-            return;
-        }
-
         for (int cascade = 0; cascade < _cascades; cascade++)
         {
             var casters = _draws[cascade].AsSpan(0, _counts[cascade]);
@@ -171,7 +167,7 @@ internal sealed unsafe class SunShadows
     /// </summary>
     public void Finish(CommandList list, BindGroupId frameSet, GrassStage grass)
     {
-        if (_drawn && grass.Active)
+        if (_cascades > 0 && grass.Active)
         {
             Span<ViewId> cascades = stackalloc ViewId[Math.Min(_cascades, GrassStage.ShadowCascades)];
             for (int cascade = 0; cascade < cascades.Length; cascade++)

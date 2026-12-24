@@ -7,8 +7,9 @@ namespace Rendition;
 /// Picks what each view of a frame draws: leaves out what it can't see, and swaps in simpler models where nobody will
 /// notice. Keeps the camera's picked draws, and the chunk each is relit as, for the frame's recording.
 /// </summary>
-internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, RendererStats stats)
+internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes, RendererStats stats)
 {
+
     // How far a simpler model may stray from the camera's view. Shadows, which are soft, afford more.
     private const float CameraDetailError = 1f;
 
@@ -18,6 +19,9 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     private readonly DrawBalls _balls = new();
     private readonly Func<MaterialHandle, bool> _castsNoShadow =
         material => (parts.SceneStores.Resources.Materials[material].Flags & MaterialFlags.NoShadows) != 0;
+
+    // Made on the first frame, as it needs the balls above.
+    private ShadowPicker? _shadows;
 
     // The camera's view as Select made it, which decides whose depth the G-buffer pass draws first.
     private DetailView _cameraView;
@@ -35,7 +39,7 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     public ReadOnlySpan<DrawItem> CameraDraws(int count) => _camera.Items[..count];
 
     /// <summary>
-    /// Measures the frame's draws, which <see cref="Select"/> and <see cref="SelectTiles"/> then go by, and returns the
+    /// Measures the frame's draws, which <see cref="Select"/> then goes by, and returns the
     /// world-space ball round each draw that casts a shadow, for fitting the sun's shadows to them.
     /// </summary>
     public ReadOnlySpan<Vector4> Casters(ReadOnlySpan<DrawItem> draws)
@@ -46,34 +50,56 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
     }
 
     /// <summary>
-    /// Leaves out what each pass can't see, and swaps in simpler models where nobody will notice. After
-    /// <see cref="Casters"/>, with the same draws.
+    /// Leaves out what the camera, the sun's cascades and the lights' shadow tiles can't see, and swaps in simpler models
+    /// where nobody will notice. After <see cref="Casters"/>, with the same draws. Returns how many draws the camera and
+    /// the shadows have. While the GPU is measured, the triangles and the tiles drawn and kept are counted.
     /// </summary>
     public (int Camera, int Shadows) Select(
-        in FrameView view, (Matrix4x4 ViewProjection, int SceneHeight, Occluders? Occluders, HiddenMarks? Marks) seen, ReadOnlySpan<DrawItem> draws, bool castsShadow)
+        in FrameView view, (ViewState Target, Matrix4x4 ViewProjection) seen, ReadOnlySpan<DrawItem> draws)
     {
-        var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
-        var sunShadows = parts.SceneLighting.SunShadows;
-        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, seen.SceneHeight);
-        var camera = new DetailView(seen.ViewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
-            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
+        var settings = parts.SceneStores.Settings;
+        var (sun, lights) = (parts.SceneLighting.SunShadows, parts.SceneLighting.LocalLightShadows);
+        _shadows ??= new ShadowPicker(parts, _balls);
+        int cameraCount;
+        fixed (DrawItem* pinned = draws)
         {
-            Layers = view.Extras.CameraLayers,
-            Marks = seen.Marks,
-            Occluders = seen.Occluders,
-            SmallestPixels = switches.SmallestPixels,
-        };
-        _cameraView = camera;
-        int cameraCount = _camera.Pick(camera, draws, _balls, bakes.Relight);
-        int shadowCount = sunShadows.Select(view, draws, castsShadow ? _balls : null, settings.MeshDetailScale);
+            using (_shadows.Start(view, pinned, draws.Length, settings.MeshDetailScale))
+            {
+                cameraCount = SelectCamera(view, seen, draws);
+            }
+        }
+
         if (settings.MeasureGpu)
         {
-            stats.DrawnTriangles = (DrawSelection.Triangles(_camera.Items), sunShadows.Triangles());
+            stats.DrawnTriangles = (DrawSelection.Triangles(_camera.Items), sun.Triangles() + DrawSelection.Triangles(lights.Tiles.Drawn));
             var left = _balls.Keeps.Counts;
             stats.LeftOut = left with { TooSmall = left.TooSmall + _camera.LeftOut.TooSmall, Hidden = _camera.LeftOut.Hidden };
         }
 
-        return (cameraCount, shadowCount);
+        stats.ShadowTiles = settings.MeasureGpu ? lights.Tiles.Counts : default;
+        return (cameraCount, sun.DrawCount + lights.Tiles.Drawn.Length);
+    }
+
+    // Picks the camera's draws and keeps its view, leaving out what is hidden behind what it saw a moment ago.
+    private int SelectCamera(in FrameView view, (ViewState Target, Matrix4x4 ViewProjection) seen, ReadOnlySpan<DrawItem> draws)
+    {
+        var (switches, settings) = (parts.SceneStores.Switches, parts.SceneStores.Settings);
+        var stages = seen.Target.Stages;
+
+        // A picture read back while waiting owes nothing to the frames before it, so nothing is hidden from it, unless
+        // it is there to show what is hidden.
+        bool hides = switches.HidesBehind && (switches.HiddenView || parts.FrameTargets.Surface.Requested is not { Waited: true });
+        var occluders = stages.OccluderCapture.Hiding(hides, view.Picture.Transition.Cut, new OccluderCamera(seen.ViewProjection, view.CameraPosition));
+        var (pixelsAtOneUnit, pixelsPerUnit) = Projection.PixelScale(view.Projection, (int)seen.Target.GBuffer.Extent.Height);
+        _cameraView = new DetailView(seen.ViewProjection, view.CameraPosition, pixelsAtOneUnit, pixelsPerUnit,
+            switches.DetailError(CameraDetailError, settings.MeshDetailScale), cull: switches.Culls)
+        {
+            Layers = view.Extras.CameraLayers,
+            Marks = stages.Hidden.Start(hides && switches.HiddenView),
+            Occluders = occluders,
+            SmallestPixels = switches.SmallestPixels,
+        };
+        return _camera.Pick(_cameraView, draws, _balls, bakes.Relight);
     }
 
     /// <summary>
@@ -120,24 +146,6 @@ internal sealed class FrameDrawPicker(FrameParts parts, FrameBakes bakes, Render
             }
         }
 
-        return count;
-    }
-
-    /// <summary>
-    /// Picks what each point and spot light's shadow tile draws, after <see cref="Select"/>, and returns how many draws
-    /// there are in all. While the GPU is measured, the tiles' triangles join the shadows' and the tiles drawn and kept
-    /// are counted. <paramref name="still"/> are the shaders whose vertex parts the frame holds still.
-    /// </summary>
-    public int SelectTiles(ReadOnlySpan<DrawItem> draws, ReadOnlySpan<SurfaceShaderHandle> still = default)
-    {
-        var (shadows, settings) = (parts.SceneLighting.LocalLightShadows, parts.SceneStores.Settings);
-        int count = shadows.Select(draws, _balls, settings.MeshDetailScale, still);
-        if (settings.MeasureGpu)
-        {
-            stats.DrawnTriangles = (stats.DrawnTriangles.Camera, stats.DrawnTriangles.Shadows + DrawSelection.Triangles(shadows.Tiles.Drawn));
-        }
-
-        stats.ShadowTiles = settings.MeasureGpu ? shadows.Tiles.Counts : default;
         return count;
     }
 
