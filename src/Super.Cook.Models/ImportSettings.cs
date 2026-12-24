@@ -156,6 +156,12 @@ public sealed class AnimationSource
     /// for a clip that walks or steps back while the game moves the character itself. It still rises and falls.
     /// </summary>
     public bool InPlace { get; set; }
+
+    /// <summary>
+    /// <c>planted</c> bends the legs of a clip retargeted from another skeleton, so the feet stand where the clip's do
+    /// while they're on or near the ground. <c>free</c>, the default, leaves them where the turned legs put them.
+    /// </summary>
+    public string Feet { get; set; } = "free";
 }
 
 /// <summary>

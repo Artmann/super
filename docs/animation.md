@@ -61,6 +61,19 @@ The hips travel as far as the clip's, scaled by how long the model's legs are ag
 Every other bone keeps the model's own length.
 Joints that aren't human bones, such as a tail, a cape or a ponytail, stay in their rest pose.
 
+A model whose thighs and shins are shaped unlike the clip's ends up with its feet beside where the clip's stand, so they slide or float.
+Plant them with `"feet": "planted"`:
+
+```json
+{ "file": "../ual/ual.glb", "name": "ual/", "feet": "planted" }
+```
+
+The cook then bends each leg so its foot goes as far from its rest as the clip's foot does, scaled like the hips.
+The foot keeps the clip's turn, and the knee keeps bending the way it did.
+A foot is planted while its ankle is within a tenth of the hips' height of where it rests, and free from three tenths up, so a kick keeps the clip's shape.
+On Troupe's knight, 1.2 m tall, this brings the grounded feet from 3.7 cm off on average to under 0.1 cm.
+It has no effect on clips made for the model's own skeleton, which aren't retargeted.
+
 When a joint's name doesn't say which bone it is, name it in `humanoid`, on the model or on the clip file, by [Unity's bone names](https://docs.unity3d.com/ScriptReference/HumanBodyBones.html).
 A joint of `null` takes a bone away that was found wrongly:
 
@@ -666,7 +679,7 @@ The Fox example carries a stick in its mouth this way.
 - A `MeshMask` saves triangles, not bones, so it doesn't make a model cheaper to animate.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
 - Only humanoids are retargeted. Clips for a quadruped or a creature play only on the skeleton they were made for, or one with the same joint names.
-- A retargeted clip's feet aren't planted. On a character whose legs are shaped unlike the clip's, feet can slide or dip into the ground.
+- Retargeted feet are only planted with `"feet": "planted"`, and only as far as the legs reach. They follow the clip's flat ground, not the game's: use [foot placement](#foot-placement) on slopes and steps.
 - Retargeting takes each bone's turn from the clip file's rest pose. A clip file whose rest is one of the animation's frames rather than a standing pose plays bent the other way.
 - A retargeted hand doesn't reach the same spot as the clip's, so two hands on one sword, or a hand on a wall, drift apart on a character with other arm lengths.
 - A clip is retargeted when it's cooked into a model. Two models can't share one cooked clip library; each cooks the clips it lists.

@@ -82,6 +82,18 @@ public sealed class ModelRetargetTests : TempFolders
         Assert.Contains(Messages(result, errors: true), message => message.Contains(expected, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Fails_a_cook_with_an_unknown_feet_setting()
+    {
+        string folder = Temp();
+        WriteWag(folder, hipsUp: 1f, sway: true);
+
+        var (result, _) = WalkingRig.Cook(folder, """{ "animations": [{ "file": "wag.gltf", "feet": "glued" }] }""");
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(Messages(result, errors: true), message => message.Contains("wag.gltf has an unknown feet setting 'glued'. Use free or planted.", StringComparison.Ordinal));
+    }
+
     [Theory]
     // One clip is named after its file, or the settings' name.
     [InlineData(null, new[] { "Take 001" }, new[] { "ual" })]
@@ -125,7 +137,9 @@ public sealed class ModelRetargetTests : TempFolders
         Directory.CreateDirectory(Path.Combine(folder, "ual"));
         File.Copy(Path.Combine(assets, "knight", "knight.glb"), Path.Combine(folder, "knight", "knight.glb"));
         File.Copy(Path.Combine(assets, "ual", "ual.glb"), Path.Combine(folder, "ual", "ual.glb"));
-        File.WriteAllText(Path.Combine(folder, "knight", "knight.glb.cook.json"), """{ "animations": [{ "file": "../ual/ual.glb", "name": "ual/" }] }""");
+        File.WriteAllText(Path.Combine(folder, "knight", "knight.glb.cook.json"), """
+            { "animations": [{ "file": "../ual/ual.glb", "name": "ual/" }, { "file": "../ual/ual.glb", "name": "planted/", "feet": "planted" }] }
+            """);
 
         var store = new MemoryStore();
         var result = new CookPipeline(ModelCookers.All, new CookOptions(CacheFolder: null) { CacheLimit = CacheSize.Default }).Cook([new FolderRoot(folder)], store);
@@ -160,6 +174,43 @@ public sealed class ModelRetargetTests : TempFolders
                 }
             }
         }
+
+        PlantsTheFeetOfAWalk(from, to, mannequin, knight);
+    }
+
+    /// <summary>
+    /// Checks that a planted walk's feet, while the mannequin's ankles are low, go as far from their rest as its do,
+    /// scaled by the hips' heights, and that an unplanted one's don't.
+    /// </summary>
+    private static void PlantsTheFeetOfAWalk(RetargetSkeleton from, RetargetSkeleton to, ModelData mannequin, ModelData knight)
+    {
+        var source = mannequin.Clips.Single(clip => clip.Name == "Walk_Loop");
+        var free = knight.Clips.Single(clip => clip.Name == "ual/Walk_Loop");
+        var planted = knight.Clips.Single(clip => clip.Name == "planted/Walk_Loop");
+        var turn = Quaternion.Concatenate(Quaternion.Inverse(from.Facing), to.Facing);
+        float worstFree = 0f;
+        int grounded = 0;
+        for (int frame = 0; frame < source.FrameCount; frame++)
+        {
+            var globals = Globals(mannequin.Skeleton!, source, frame);
+            foreach (var foot in new[] { HumanBone.LeftFoot, HumanBone.RightFoot })
+            {
+                var travel = globals[from.Bones[foot]].Translation - from.At(foot);
+                if (travel.Y > 0.05f)
+                {
+                    continue;
+                }
+
+                grounded++;
+                var expected = to.At(foot) + Vector3.Transform(travel, turn) * (to.HipHeight / from.HipHeight);
+                float off = Vector3.Distance(expected, Globals(knight.Skeleton!, planted, frame)[to.Bones[foot]].Translation) / to.HipHeight;
+                Assert.True(off < 0.005f, $"Frame {frame}: the {foot} is {off:P1} of the hips' height off where it stands.");
+                worstFree = MathF.Max(worstFree, Vector3.Distance(expected, Globals(knight.Skeleton!, free, frame)[to.Bones[foot]].Translation) / to.HipHeight);
+            }
+        }
+
+        Assert.True(grounded > 20, $"Only {grounded} feet were on the ground.");
+        Assert.True(worstFree > 0.1f, $"The unplanted feet are only {worstFree:P1} off, so planting them shows nothing.");
     }
 
     private static RetargetSkeleton Humanoid(Skeleton skeleton) =>

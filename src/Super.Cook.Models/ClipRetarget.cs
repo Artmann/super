@@ -25,7 +25,7 @@ internal sealed class RetargetSkeleton
             RestTurn[joint] = parent >= 0 ? Turn(rest[joint].Rotation, RestTurn[parent]) : Quaternion.Normalize(rest[joint].Rotation);
         }
 
-        Up = Vector3.Normalize(At(HumanBone.Head) - At(HumanBone.Hips));
+        Up = NearestAxis(At(HumanBone.Head) - At(HumanBone.Hips));
         var side = At(HumanBone.LeftUpperLeg) - At(HumanBone.RightUpperLeg);
         var left = Vector3.Normalize(side - Up * Vector3.Dot(side, Up));
         var forward = Vector3.Cross(left, Up);
@@ -50,7 +50,10 @@ internal sealed class RetargetSkeleton
     /// <summary>Each joint's rest rotation in the skeleton's whole space.</summary>
     public Quaternion[] RestTurn { get; }
 
-    /// <summary>From the hips to the head at rest.</summary>
+    /// <summary>
+    /// The way up: the axis nearest the way from the hips to the head at rest. A body that leans a little at rest still
+    /// stands on level ground, so what it walks along must not lean with it.
+    /// </summary>
     public Vector3 Up { get; }
 
     /// <summary>
@@ -65,6 +68,14 @@ internal sealed class RetargetSkeleton
     /// <summary>Where the bone is at rest.</summary>
     public Vector3 At(HumanBone bone) => RestGlobal[Bones[bone]].Translation;
 
+    private static Vector3 NearestAxis(Vector3 way)
+    {
+        var size = Vector3.Abs(way);
+        return size.Y >= size.X && size.Y >= size.Z ? new Vector3(0f, MathF.Sign(way.Y), 0f)
+            : size.Z >= size.X ? new Vector3(0f, 0f, MathF.Sign(way.Z))
+            : new Vector3(MathF.Sign(way.X), 0f, 0f);
+    }
+
     /// <summary>A rotation, then its parent's, as one rotation.</summary>
     public static Quaternion Turn(Quaternion local, Quaternion parent) => Quaternion.Normalize(Quaternion.Concatenate(local, parent));
 }
@@ -75,7 +86,8 @@ internal sealed class RetargetSkeleton
 /// in the whole skeleton, so a spine of another length or a joint between bones doesn't throw it off. A bone that rests
 /// another way, such as an arm in an A-pose against one in a T-pose, is first turned to lie as the source's does.
 /// Only the hips move, as far as the source's do times how much taller the target's hips are; every other joint
-/// keeps the target's own lengths. Joints that aren't human bones keep their rest pose.
+/// keeps the target's own lengths. Joints that aren't human bones keep their rest pose. With its feet planted, each leg
+/// then bends so a foot on the ground goes as far from its rest as the source's does, scaled as the hips' travel is.
 /// </summary>
 internal sealed class ClipRetarget
 {
@@ -87,9 +99,16 @@ internal sealed class ClipRetarget
     private readonly Quaternion[] _align;
     private readonly int _hips;
     private readonly Matrix4x4 _aboveHips;
+    private readonly bool _plantFeet;
 
-    public ClipRetarget(RetargetSkeleton from, RetargetSkeleton to)
+    // The heights of an ankle over its rest, as shares of the hips' height, that a foot is planted below, and is free
+    // above. A walk's ankle rises about a tenth before its toes leave the ground.
+    private const float Planted = 0.1f;
+    private const float Free = 0.3f;
+
+    public ClipRetarget(RetargetSkeleton from, RetargetSkeleton to, bool plantFeet = false)
     {
+        _plantFeet = plantFeet && from.HipHeight > 0f;
         _from = from;
         _to = to;
         _facing = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Inverse(from.Facing), to.Facing));
@@ -138,10 +157,37 @@ internal sealed class ClipRetarget
                 into[joint] = Pose(joint, sourceTurn, targetTurn);
             }
 
-            into[_hips].Position = HipsAt(global[_from.Bones[HumanBone.Hips]].Translation);
+            into[_hips].Position = Vector3.Transform(Follow(HumanBone.Hips, global), _aboveHips);
+            if (_plantFeet)
+            {
+                PlantFeet(into, global);
+            }
         }
 
         return frames;
+    }
+
+    /// <summary>Bends the legs of a retargeted frame so its feet stand where the source's do, as far as they're on the ground.</summary>
+    private void PlantFeet(Span<JointPose> pose, Matrix4x4[] source)
+    {
+        var space = new SkeletonSpace(_to.Parents, pose, new Matrix4x4[pose.Length], new Quaternion[pose.Length]);
+        for (int joint = 0; joint < pose.Length; joint++)
+        {
+            space.Place(joint);
+        }
+
+        PlantFoot(space, source, HumanBone.LeftUpperLeg, HumanBone.LeftLowerLeg, HumanBone.LeftFoot);
+        PlantFoot(space, source, HumanBone.RightUpperLeg, HumanBone.RightLowerLeg, HumanBone.RightFoot);
+    }
+
+    private void PlantFoot(in SkeletonSpace space, Matrix4x4[] source, HumanBone upper, HumanBone lower, HumanBone foot)
+    {
+        var ankle = source[_from.Bones[foot]].Translation;
+        float lifted = Vector3.Dot(ankle - _from.At(foot), _from.Up) / _from.HipHeight;
+        float free = Math.Clamp((lifted - Planted) / (Free - Planted), 0f, 1f);
+        int end = _to.Bones[foot];
+        var leg = new LimbJoints(_to.Bones[upper], _to.Bones[lower], end, end);
+        space.Reach(leg, Vector3.Zero, 1f - free * free * (3f - 2f * free), Follow(foot, source));
     }
 
     /// <summary>A target joint's local pose, given every source joint's turn and the target's turns of its parents.</summary>
@@ -165,12 +211,12 @@ internal sealed class ClipRetarget
         return new JointPose(rest.Position, Quaternion.Normalize(Quaternion.Concatenate(turn, Quaternion.Inverse(parentTurn))), rest.Scale);
     }
 
-    /// <summary>Where the target's hips go, in their parent's space, for where the source's are in its whole space.</summary>
-    private Vector3 HipsAt(Vector3 source)
-    {
-        var travel = Vector3.Transform(source - _from.At(HumanBone.Hips), _facing) * _scale;
-        return Vector3.Transform(_to.At(HumanBone.Hips) + travel, _aboveHips);
-    }
+    /// <summary>
+    /// Where a bone goes in the target's whole space to follow the source's: as far from its own rest, scaled by how
+    /// much taller the target's hips are.
+    /// </summary>
+    private Vector3 Follow(HumanBone bone, Matrix4x4[] source) =>
+        _to.At(bone) + Vector3.Transform(source[_from.Bones[bone]].Translation - _from.At(bone), _facing) * _scale;
 
     /// <summary>
     /// The turn that lays the target's bone at rest along the source's: from its own joint towards the next bone
