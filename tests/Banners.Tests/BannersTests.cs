@@ -54,6 +54,54 @@ public class BannersTests
     private static Entity Towel(HeadlessRun<BannersGame> run) =>
         Sheets(run).Single(sheet => run.World.Get<Cloth>(sheet).Pinned == ClothEdge.Top);
 
+    /// <summary>
+    /// Takes down every sheet but <paramref name="kept"/>, and gives it back. Sheets don't touch each other, so it hangs
+    /// and swings to the last bit as it does among them, and the test only waits for the one it looks at.
+    /// </summary>
+    private static Entity Only(HeadlessRun<BannersGame> run, Entity kept)
+    {
+        foreach (var sheet in Sheets(run))
+        {
+            if (sheet != kept)
+            {
+                run.World.Destroy(sheet);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Runs until <paramref name="holds"/> with the sheet hanging still, none of its points moving 5 mm in a second, or
+    /// for <paramref name="most"/> ticks. A sheet that is still and right stays so, which saves the rest of the wait.
+    /// </summary>
+    private static void RunUntilStill(HeadlessRun<BannersGame> run, Entity sheet, int most, Func<bool> holds)
+    {
+        const int second = 30;
+        var physics = run.Service<Physics>();
+        for (int ticks = 0; ticks < most; ticks += second)
+        {
+            var before = physics.Cloth.Points(sheet).ToArray();
+            run.Ticks(second);
+            if (Furthest(before, physics.Cloth.Points(sheet)) < 0.005f && holds())
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>How far the point that moved the most has moved.</summary>
+    private static float Furthest(ReadOnlySpan<Vector3> before, ReadOnlySpan<Vector3> after)
+    {
+        float furthest = 0f;
+        for (int point = 0; point < before.Length; point++)
+        {
+            furthest = MathF.Max(furthest, Vector3.Distance(before[point], after[point]));
+        }
+
+        return furthest;
+    }
+
     /// <summary>How far the banner's point is from straight under the middle of its top, along the ground.</summary>
     private static float Blown(HeadlessRun<BannersGame> run, Entity banner)
     {
@@ -97,13 +145,13 @@ public class BannersTests
     public void C_calms_the_wind_and_the_banner_hangs_down()
     {
         using var run = Start();
+        var banner = Only(run, Banner(run));
         run.Ticks(300);
-        var banner = Banner(run);
         float blown = Blown(run, banner);
 
         run.Input.Press(Key.C);
-        // The pointed banner rests with its tip about 0.13 m off straight down, and takes some 1000 ticks to stop swinging.
-        run.Ticks(1200);
+        // The pointed banner rests with its tip about 0.13 m off straight down, and takes some 700 ticks to stop swinging.
+        RunUntilStill(run, banner, 1200, () => Blown(run, banner) < 0.2f);
 
         Assert.True(blown > 0.3f, $"The banner was blown only {blown} m before the calm.");
         Assert.True(Blown(run, banner) < 0.2f, $"The banner still hangs {Blown(run, banner)} m from straight down in the calm.");
@@ -113,10 +161,10 @@ public class BannersTests
     public void Balls_at_the_banner_s_edges_in_still_air_never_leave_it_passing_through_itself()
     {
         using var run = Start();
+        var banner = Only(run, Banner(run));
         run.Input.Press(Key.C);
         run.Ticks(900);
         var physics = run.Service<Physics>();
-        var banner = Banner(run);
         var before = physics.Cloth.Points(banner).ToArray();
 
         // Thirty tennis balls at 11 m/s, at points near either side of the banner, from its top to a metre down. The
@@ -137,8 +185,6 @@ public class BannersTests
             run.Ticks(6);
         }
 
-        run.Ticks(1800);
-
         // The gathered cloth can settle with a fold bulging back instead of forward, and which way differs between
         // machines, so this counts where the cloth passes through itself rather than how far its points moved. A fold
         // turned inside out stays pushed through. The loose cloth gathered between the rings along the top can already
@@ -146,6 +192,7 @@ public class BannersTests
         // there are none.
         var cloth = run.World.Get<Cloth>(banner);
         int atRest = Crossings(before, cloth);
+        RunUntilStill(run, banner, 1800, () => Crossings(physics.Cloth.Points(banner), cloth) <= atRest);
         int after = Crossings(physics.Cloth.Points(banner), cloth);
 
         Assert.True(after <= atRest, $"The banner passes through itself in {after} places once the balls have settled, and in {atRest} before them.");
@@ -155,8 +202,8 @@ public class BannersTests
     public void The_sliders_set_the_wind_and_turning_it_round_blows_the_banner_back()
     {
         using var run = Start();
+        var banner = Only(run, Banner(run));
         run.Ticks(300);
-        var banner = Banner(run);
         float before = TipBehind(run, banner);
 
         // The middle of each track: half strength, about 10 metres a second, and 180 degrees, blowing away from the camera.
@@ -195,10 +242,10 @@ public class BannersTests
     public void Balls_thrown_at_the_towel_never_leave_it_passing_through_itself()
     {
         using var run = Start();
+        var towel = Only(run, Towel(run));
         run.Input.Press(Key.C);
         run.Ticks(600);
         var physics = run.Service<Physics>();
-        var towel = Towel(run);
         int before = Crossings(physics.Cloth.Points(towel), run.World.Get<Cloth>(towel));
 
         // Thirty tennis balls at 11 m/s from the room at the towel, which hangs from the back rail, 1.7 m up, to about
@@ -420,9 +467,9 @@ public class BannersTests
     public void A_ball_thrown_at_the_banner_pushes_it_back()
     {
         using var run = Start();
+        var banner = Only(run, Banner(run));
         run.Input.Press(Key.C);
         run.Ticks(600);
-        var banner = Banner(run);
 
         // Stand a little in front of the banner, so the ball, thrown from right of the eyes, hits its middle.
         run.World.Get<Transform>(Player(run)) = Transform.At(new Vector3(-0.07f, 0f, 2.2f));
