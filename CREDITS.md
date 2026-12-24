@@ -155,3 +155,7 @@ The low-poly coral pack is not used, because its author and license are unknown.
   [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The file-by-file list is in
   [examples/Forest/CREDITS.md](examples/Forest/CREDITS.md).
 - `examples/Forest/content/sounds/ambient/river.ogg` was made for this project with ffmpeg, from brown noise.
+
+## Rooms example
+
+- `examples/Rooms/content/sounds/music-box.ogg` was made for this project: 8 s of plucked notes built from sines, in a short script.

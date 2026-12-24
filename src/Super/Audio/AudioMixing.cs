@@ -71,8 +71,9 @@ internal sealed class AudioMixing
     /// <summary>Takes the commands handed over so far and throws them away, for when nothing mixes any more.</summary>
     public void Discard()
     {
-        while (_commands.TryPop(out _))
+        while (_commands.TryPop(out AudioCommand command))
         {
+            command.Start.Path?.Release();
         }
     }
 
@@ -174,6 +175,9 @@ internal sealed class MixCommandApplier
             case AudioCommandKind.DopplerScale:
                 _mixer.Listening.SetDopplerScale(command.Value);
                 break;
+            case AudioCommandKind.Blocked:
+                _mixer.Listening.Blocked = new BlockedSound(command.Value, command.Decibels);
+                break;
             case AudioCommandKind.DuckRule:
                 _mixer.Listening.Ducks.SetRule(command.Channel, command.By, command.Value, command.FadeSeconds, command.ReleaseSeconds);
                 break;
@@ -216,15 +220,22 @@ internal sealed class MixCommandApplier
 
     private int StartOnMixer(in VoiceStart start)
     {
+        int voice = Mixer.Dropped;
         try
         {
-            return _mixer.Start(start);
+            voice = _mixer.Start(start);
         }
         catch (Exception problem)
         {
             _mixer.Failures.Tally(problem);
-            return Mixer.Dropped;
         }
+
+        if (voice == Mixer.Dropped)
+        {
+            start.Path?.Release();
+        }
+
+        return voice;
     }
 
     private int StartAmbienceOnMixer(in AudioCommand command)

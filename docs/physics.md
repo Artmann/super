@@ -588,6 +588,8 @@ Queries pass through triggers.
 `Physics` splits its work into six parts: `physics.Bodies` pushes and reads bodies, `physics.Characters` walks characters, `physics.Queries` asks what is where, `physics.Triggers` says who is in each trigger, `physics.Ragdolls` reads and pushes ragdolls and `physics.Cloth` reads where cloth hangs.
 `Step`, `Sync`, `Gravity`, `Count` (how many colliders there are) and `Contacts` are on `Physics` itself.
 
+To muffle sounds behind walls, hand a `PhysicsOcclusion` with the walls' layers to `audio.Occlude`; see [Walls that muffle sound](audio.md#walls-that-muffle-sound).
+
 ### When things move
 
 Before each `Update` the game loop steps the physics world by `time.DeltaSeconds`.

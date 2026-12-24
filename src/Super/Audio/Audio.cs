@@ -18,7 +18,7 @@ public sealed class Audio
     private readonly Content _content;
     private readonly RandomStream _pitch;
     private readonly float[] _volumes = new float[Enum.GetValues<Channel>().Length];
-    private HeardMotion _listenerMotion;
+    private readonly AudioListener _listener;
 
     /// <param name="content">Where clips and ambiences are named.</param>
     /// <param name="seed">
@@ -34,7 +34,8 @@ public sealed class Audio
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
         Mixing = new AudioMixing(random.Stream("audio"), Commands, drops);
         Device = new AudioDevice(Mixing);
-        Loops = new AudioLoops(content, Commands, drops, random.Stream("audio loop pitch"));
+        _listener = new AudioListener(Commands);
+        Loops = new AudioLoops(content, Commands, new LoopReports(drops, _listener.Paths), random.Stream("audio loop pitch"));
         Ambiences = new AudioAmbiences(content, Commands);
         Array.Fill(_volumes, 1f);
     }
@@ -55,23 +56,6 @@ public sealed class Audio
     internal AudioCommands Commands { get; } = new();
 
     /// <summary>
-    /// What the mixer is playing, once it has taken the commands handed over so far. Manual mode only, since otherwise
-    /// the mixer belongs to another thread.
-    /// </summary>
-    internal IReadOnlyList<PlayingSound> Playing
-    {
-        get
-        {
-            if (!Device.Manual)
-            {
-                throw new InvalidOperationException("What's playing can only be read when the game drives the audio, as in tests.");
-            }
-
-            return Mixing.Playing();
-        }
-    }
-
-    /// <summary>
     /// Plays a clip once. Without <paramref name="at"/> it's flat, on <see cref="Channel.Interface"/>, and ignores the
     /// time scale. With it, it's placed in the world on <see cref="Channel.Effects"/>: full volume within
     /// <paramref name="near"/> metres of the camera, silent from <paramref name="far"/>, panned by where it is, and
@@ -84,6 +68,10 @@ public sealed class Audio
     /// The pitch to play at, above 0: 2 is an octave up and runs twice as fast, 0.5 an octave down. Any
     /// <paramref name="pitchVariation"/> varies around it.
     /// </param>
+    /// <param name="occlusion">
+    /// How much of what stands in the way counts for a placed sound, from 0 (it's never muffled) to 1. See
+    /// <see cref="Occlude"/>.
+    /// </param>
     public void Play(
         SoundRef clip,
         Vector3? at = null,
@@ -93,12 +81,14 @@ public sealed class Audio
         float near = 2,
         float far = 50,
         float doppler = 1,
-        float pitch = 1)
+        float pitch = 1,
+        float occlusion = 1)
     {
         AudioChecks.CheckVolume(volume, nameof(volume));
         AudioChecks.CheckPitch(pitch, nameof(pitch));
         AudioChecks.CheckDoppler(doppler, nameof(doppler));
         AudioChecks.CheckPitchVariation(pitchVariation, nameof(pitchVariation));
+        AudioChecks.CheckOcclusion(occlusion, nameof(occlusion));
 
         AudioChecks.CheckPlace(at, near, far);
         Channel on = channel ?? (at.HasValue ? Channel.Effects : Channel.Interface);
@@ -115,8 +105,12 @@ public sealed class Audio
             Far = far,
             FollowsScale = at.HasValue,
             Doppler = doppler,
+            Path = _listener.Paths.Track(AudioIdPool.NoId, at, far, occlusion),
         };
-        Commands.Push(new AudioCommand { Kind = AudioCommandKind.StartVoice, Id = AudioIdPool.NoId, Start = start });
+        if (!Commands.Push(new AudioCommand { Kind = AudioCommandKind.StartVoice, Id = AudioIdPool.NoId, Start = start }))
+        {
+            start.Path?.Release();
+        }
     }
 
     /// <summary>
@@ -221,20 +215,28 @@ public sealed class Audio
     }
 
     /// <summary>
+    /// Muffles placed sounds by what stands between them and the camera, as <paramref name="by"/> answers. A sound whose
+    /// way is fully blocked loses what's above <paramref name="cutoff"/> and gets <paramref name="decibels"/> quieter,
+    /// and one partly blocked gets part of both. Changes glide over 0.15 s. Null, as at the start, muffles nothing. Flat
+    /// sounds, music and ambiences are never muffled.
+    /// </summary>
+    /// <param name="cutoff">Where the low-pass filter cuts off a fully blocked sound, from 20 to 20,000 hertz. Lower is duller.</param>
+    /// <param name="decibels">How much quieter a fully blocked sound is, 0 or below.</param>
+    public void Occlude(IAudioOcclusion? by, float cutoff = BlockedSound.DefaultCutoff, float decibels = BlockedSound.DefaultDecibels)
+    {
+        AudioChecks.CheckCutoff(cutoff, nameof(cutoff));
+        AudioChecks.CheckCut(decibels, nameof(decibels));
+        _listener.Paths.By = by;
+        Commands.Push(new AudioCommand { Kind = AudioCommandKind.Blocked, Value = cutoff, Decibels = decibels });
+    }
+
+    /// <summary>
     /// Ends the frame: sends the camera as the listener, with how fast it moved up to <paramref name="now"/> (the
     /// time on screen, in seconds), and the time scale, then hands over everything queued since the last hand-over.
     /// </summary>
     internal void EndFrame(Camera listener, float scale, double now)
     {
-        Vector3 velocity = _listenerMotion.Update(listener.Position, now);
-        Commands.Push(new AudioCommand
-        {
-            Kind = AudioCommandKind.Listener,
-            Position = listener.Position,
-            Forward = listener.Target - listener.Position,
-            Velocity = velocity,
-        });
-        Commands.Push(new AudioCommand { Kind = AudioCommandKind.WorldRate, Value = scale });
+        _listener.EndFrame(listener, scale, now);
         Commands.Publish();
     }
 
@@ -250,6 +252,7 @@ public sealed class Audio
         }
 
         AudioChecks.CheckSeconds(seconds, nameof(seconds));
+        _listener.Paths.Update();
         Commands.Publish();
         Device.MixFor(seconds);
     }

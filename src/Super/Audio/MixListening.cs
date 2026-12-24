@@ -39,6 +39,9 @@ internal sealed class MixListening
         _dopplerScale = Math.Max(0, scale);
     }
 
+    /// <summary>What a blocked way does to placed voices.</summary>
+    public BlockedSound Blocked { get; set; } = new(BlockedSound.DefaultCutoff, BlockedSound.DefaultDecibels);
+
     /// <summary>
     /// How much the Doppler effect raises the voice's pitch: 1 for a flat voice or one with no Doppler amount,
     /// otherwise from both velocities scaled by the voice's amount and the global scale.

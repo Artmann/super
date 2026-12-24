@@ -55,7 +55,7 @@ public struct Rising(TweenValue<float> height)
 public record struct DoorLid(Vector3 Door, float Lift);
 
 /// <summary>A menu, a loading screen, and two rooms with one player walking between them.</summary>
-public class RoomsGame(World world, Content content, GameRandom random, States<Screen> screen, Actions<Control> actions, Input input, Scenes scenes) : IGame
+public class RoomsGame(World world, Content content, GameRandom random, States<Screen> screen, Actions<Control> actions, Input input, Scenes scenes, Audio audio) : IGame
 {
     public const int CoinsOutside = CoinHunt.Count;
     public const float HouseSize = RoomAreas.HouseSize;
@@ -90,7 +90,10 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
     /// <summary>Coins picked up. It's only a number on this class, so changing rooms can't touch it.</summary>
     public int Coins => _coins.Total;
 
-    /// <summary>Walks outside and builds three huts in a row, catching the last ones on their way up.</summary>
+    /// <summary>
+    /// <c>building</c> walks outside and builds three huts in a row, catching the last ones on their way up.
+    /// <c>music-box</c> walks along the wall in the house, past the doorway the music box is heard through, and back.
+    /// </summary>
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["building"] = new InputScript()
@@ -99,6 +102,11 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
             .Press(Control.Build).Hold(Control.Move, Vector2.UnitX).Wait(8).Release(Control.Move)
             .Press(Control.Build).Hold(Control.Move, Vector2.UnitX).Wait(8).Release(Control.Move)
             .Press(Control.Build).Wait(6),
+        ["music-box"] = new InputScript()
+            .Press(Control.Start).Wait(40)
+            .Hold(Control.Move, new Vector2(1f, -0.6f)).Wait(30).Release(Control.Move).Wait(75)
+            .Hold(Control.Move, new Vector2(0f, 0.5f)).Wait(45).Release(Control.Move).Wait(90)
+            .Hold(Control.Move, new Vector2(0f, -0.5f)).Wait(45).Release(Control.Move).Wait(75),
     };
 
     public UiView? Ui
@@ -127,6 +135,9 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
         actions.Bind(Control.Build, Key.E, GamepadButton.West);
 
         _areas = new RoomAreas(world, content, _player, _coins);
+
+        // The music box is the only placed sound, so the one wall it's behind answers for all of them.
+        audio.Occlude(new HouseWall(_player));
         screen.OnEnter(Screen.Loading, _areas.Load);
         screen.OnEnter(Screen.Playing, () => GoTo(Room.House));
     }

@@ -30,6 +30,9 @@ internal readonly struct SoundLoop
 
     /// <summary>How far the start pitch may move up or down, from 0 up to but not including 1. 0.05 is ±5%.</summary>
     public float PitchVariation { get; init; }
+
+    /// <summary>How much of what stands in a placed loop's way counts, from 0 (it's never muffled) to 1.</summary>
+    public float Occlusion { get; init; } = 1;
 }
 
 /// <summary>
@@ -49,16 +52,17 @@ internal sealed class AudioLoops
     private readonly Content _content;
     private readonly AudioCommands _commands;
     private readonly VoiceDropReport _drops;
+    private readonly SoundPaths _paths;
     private readonly RandomStream _pitch;
     private readonly AudioIdPool _ids = new(MaxIds);
     private SoundRef? _music;
     private int _musicVoice = NoId;
 
-    public AudioLoops(Content content, AudioCommands commands, VoiceDropReport drops, RandomStream pitch)
+    public AudioLoops(Content content, AudioCommands commands, LoopReports reports, RandomStream pitch)
     {
         _content = content;
         _commands = commands;
-        _drops = drops;
+        (_drops, _paths) = reports;
         _pitch = pitch;
     }
 
@@ -74,6 +78,7 @@ internal sealed class AudioLoops
         AudioChecks.CheckDoppler(loop.Doppler, "doppler");
         AudioChecks.CheckPitch(loop.Pitch, "pitch");
         AudioChecks.CheckPitchVariation(loop.PitchVariation, "pitchVariation");
+        AudioChecks.CheckOcclusion(loop.Occlusion, "occlusion");
         return StartVoice(new VoiceStart
         {
             Clip = _content.Sounds.ClipOf(loop.Clip),
@@ -87,7 +92,18 @@ internal sealed class AudioLoops
             FollowsScale = true,
             Doppler = loop.Doppler,
             Pitch = loop.PitchVariation > 0 ? loop.Pitch * (1 + _pitch.Between(-loop.PitchVariation, loop.PitchVariation)) : loop.Pitch,
-        });
+        }, loop.Occlusion);
+    }
+
+    /// <summary>Changes how much of what stands in a placed loop's way counts, from 0 to 1.</summary>
+    public void SetOcclusion(int voice, float occlusion)
+    {
+        AudioChecks.CheckOcclusion(occlusion, nameof(occlusion));
+        if (_ids.Holds(voice) && _paths.Of(voice) is { } path)
+        {
+            path.Strength = occlusion;
+            path.AskFrom = double.NegativeInfinity;
+        }
     }
 
     /// <summary>Moves a placed loop, giving how fast it moves and how much its pitch follows the Doppler effect.</summary>
@@ -101,6 +117,11 @@ internal sealed class AudioLoops
         AudioChecks.CheckDoppler(doppler, nameof(doppler));
         if (_ids.Holds(voice))
         {
+            if (_paths.Of(voice) is { } path)
+            {
+                path.At = at;
+            }
+
             _commands.Push(new AudioCommand { Kind = AudioCommandKind.MoveVoice, Id = voice, Position = at, Velocity = velocity, Value = doppler });
         }
     }
@@ -170,7 +191,7 @@ internal sealed class AudioLoops
     }
 
     /// <summary>A fresh id for the voice, or -1 when every id is taken or the queue is full.</summary>
-    private int StartVoice(in VoiceStart start)
+    private int StartVoice(VoiceStart start, float occlusion = 0)
     {
         int id = _ids.Take();
         if (id == NoId)
@@ -179,8 +200,10 @@ internal sealed class AudioLoops
         }
 
         _drops.Forget(id);
+        start.Path = _paths.Track(id, start.Position, start.Far, occlusion);
         if (!_commands.Push(new AudioCommand { Kind = AudioCommandKind.StartVoice, Id = id, Start = start }))
         {
+            start.Path?.Release();
             _ids.Release(id);
             return NoId;
         }
@@ -196,6 +219,9 @@ internal sealed class AudioLoops
         }
     }
 }
+
+/// <summary>What the mixer side and the game thread share about the loops: which were dropped, and how blocked their way is.</summary>
+internal readonly record struct LoopReports(VoiceDropReport Drops, SoundPaths Paths);
 
 /// <summary>
 /// What the mixer side tells the game thread about the voice limit: which loops it dropped, and how many voice slots

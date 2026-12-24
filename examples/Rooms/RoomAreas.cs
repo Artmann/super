@@ -7,7 +7,7 @@ namespace Rooms;
 /// <summary>The two areas the player walks between, the house and outside, each built as a scene as the player comes in.</summary>
 internal sealed class RoomAreas(World world, Content content, PlayerMover player, CoinHunt coins)
 {
-    public const float HouseSize = 5f;
+    public const float HouseSize = HouseWall.HouseSize;
     public const float OutsideSize = 12f;
 
     public static readonly Vector3 HouseDoor = new(0f, 0f, HouseSize);
@@ -24,6 +24,8 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
 
     private static readonly Vector3 FloorColor = new(0.45f, 0.33f, 0.22f);
 
+    private readonly SoundRef _tune = content.Sounds.Sound("sounds/music-box.ogg");
+
     private ModelRef? _grass;
 
     /// <summary>Builds the grass outside while the loading screen shows, as it takes a moment.</summary>
@@ -32,13 +34,14 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
         _grass ??= content.Mesh(Grass());
     }
 
-    /// <summary>The house: a wooden floor and a door out. Coming from outside means coming through the door.</summary>
+    /// <summary>The house: a wooden floor, a door out, and a music box behind a wall. Coming from outside means coming through the door.</summary>
     public void House(Scene scene, Room? from)
     {
         player.Camera.Offset = new Vector3(0f, 10f, 10f);
         Light(scene);
         scene.Spawn(Flat(HouseSize), new Model(ModelRef.Cube, FloorColor));
         Door(scene, HouseDoor);
+        HouseWall.Build(scene, _tune, FloorColor);
         player.Move(from == Room.Outside ? HouseDoor - new Vector3(0f, 0f, ArrivalGap) : Vector3.Zero);
     }
 

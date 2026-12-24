@@ -491,6 +491,41 @@ public class SoundTests
         Assert.Equal(0.1, Find(run, "creak.wav").Seconds - before, 0.0005);
     }
 
+    private sealed class Wall : IAudioOcclusion
+    {
+        public float Occlusion(Vector3 listener, Vector3 source) => 1;
+    }
+
+    [Fact]
+    public void An_entitys_occlusion_scales_how_much_a_wall_muffles_it_and_can_change()
+    {
+        using var run = Start();
+        run.Game.Audio.Occlude(new Wall());
+        Entity entity = run.Game.World.Spawn(Transform.At(new Vector3(0f, 0f, -3f)), new Sound(run.Game.Creak, Occlusion: 0.5f));
+        run.Ticks(1);
+        Assert.Equal(0.5f, Find(run, "creak.wav").Occlusion);
+
+        run.Game.World.Add(entity, new Sound(run.Game.Creak, Occlusion: 0f));
+        run.Ticks(10);
+
+        PlayingSound creak = Find(run, "creak.wav");
+        Assert.Equal(0f, creak.Occlusion);
+
+        // The loop carried on rather than starting again.
+        Assert.Equal(10 / 30.0, creak.Seconds, 0.001);
+    }
+
+    [Fact]
+    public void An_occlusion_above_one_throws_naming_the_entity()
+    {
+        using var run = Start();
+        Entity entity = run.Game.World.Spawn(new Sound(run.Game.Creak, Occlusion: 2f));
+
+        var problem = Assert.Throws<ArgumentOutOfRangeException>(() => run.Frame(1f));
+
+        Assert.StartsWith($"Entity {entity.Id}'s Sound has Occlusion 2; it must be from 0 to 1.", problem.Message);
+    }
+
     [Fact]
     public void A_negative_doppler_throws_naming_the_entity()
     {
