@@ -40,7 +40,8 @@ internal sealed record GameArguments(
     long ParentWindow = 0,
     Rendition.GpuBackend? Gpu = null,
     int? ProbeFrames = null,
-    bool CheckContent = false)
+    bool CheckContent = false,
+    Speakers? Speakers = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -66,6 +67,7 @@ internal sealed record GameArguments(
         ["--user-data"] = (parsed, reader) => parsed with { UserDataFolder = reader.Value() },
         ["--saves"] = (parsed, reader) => parsed with { SavesFolder = reader.Value() },
         ["--parent-window"] = (parsed, reader) => parsed with { ParentWindow = reader.Long() },
+        ["--speakers"] = (parsed, reader) => parsed with { Speakers = AudioSpeakers.Named(reader.Value()) },
         ["--ui-scale"] = (parsed, reader) => parsed with { UiScale = PositiveScale(reader.Value()) },
         ["--render-scale"] = (parsed, reader) => parsed with { RenderScale = SceneScale(reader.Value()) },
         ["--look"] = (parsed, reader) => parsed with { Look = LookName(reader.Value()) },

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Super;
 
@@ -122,7 +123,7 @@ internal struct Ramp
 }
 
 /// <summary>
-/// How a voice's sound ramps across blocks: its two side gains move in a straight line from where the last block
+/// How a voice's sound ramps across blocks: its gain for each speaker moves in a straight line from where the last block
 /// left them, and a hold at world rate 0 fades it out over 5 ms while it keeps playing, and back in when it resumes.
 /// </summary>
 internal struct VoiceRamps
@@ -131,11 +132,10 @@ internal struct VoiceRamps
     private const int HoldFrames = 240;
 
     // The gains the last block ended on, which this block ramps from. Not known until the first block.
-    private bool _started;
-    private float _lastLeft;
-    private float _lastRight;
-    private float _leftSlope;
-    private float _rightSlope;
+    // A voice whose number of speakers changes starts over on its new gains.
+    private int _speakers;
+    private Gains _last;
+    private Gains _slopes;
 
     // How far into the 5 ms ramp a hold or resume is, 0 (held) to HoldFrames (running), and the step to keep
     // playing at while it fades out.
@@ -148,36 +148,35 @@ internal struct VoiceRamps
     /// <summary>For a new sound: its first block starts at its gains, and a voice started held starts silent.</summary>
     public void ForNewSound()
     {
-        _started = false;
+        _speakers = 0;
         _running = 0;
         _lastStep = 0;
     }
 
     /// <summary>Sets the ramps for a block of this many frames that ends on these gains.</summary>
-    public void StartBlock(float leftGain, float rightGain, double step, int frames)
+    public void StartBlock(ReadOnlySpan<float> gains, double step, int frames)
     {
-        if (!_started)
+        if (gains.Length != _speakers)
         {
-            _started = true;
-            _lastLeft = leftGain;
-            _lastRight = rightGain;
-            _running = step > 0 ? HoldFrames : 0;
+            if (_speakers == 0)
+            {
+                _running = step > 0 ? HoldFrames : 0;
+            }
+
+            _speakers = gains.Length;
+            gains.CopyTo(_last);
         }
 
-        _leftSlope = (leftGain - _lastLeft) / frames;
-        _rightSlope = (rightGain - _lastRight) / frames;
+        for (int i = 0; i < gains.Length; i++)
+        {
+            _slopes[i] = (gains[i] - _last[i]) / frames;
+        }
     }
 
-    public void EndBlock(float leftGain, float rightGain)
-    {
-        _lastLeft = leftGain;
-        _lastRight = rightGain;
-    }
+    public void EndBlock(ReadOnlySpan<float> gains) => gains.CopyTo(_last);
 
-    /// <summary>The left gain the ramp has reached by this frame of the block.</summary>
-    public readonly float LeftAt(int frame) => _lastLeft + _leftSlope * (frame + 1);
-
-    public readonly float RightAt(int frame) => _lastRight + _rightSlope * (frame + 1);
+    /// <summary>The gain the speaker's ramp has reached by this frame of the block.</summary>
+    public readonly float GainAt(int speaker, int frame) => _last[speaker] + _slopes[speaker] * (frame + 1);
 
     /// <summary>The gain scaled by how far the hold's fade has got.</summary>
     public readonly float HoldGain(float gain)
@@ -210,6 +209,12 @@ internal struct VoiceRamps
         }
 
         return step;
+    }
+
+    [InlineArray(SpeakerLayout.MostChannels)]
+    private struct Gains
+    {
+        private float _first;
     }
 }
 
@@ -298,20 +303,22 @@ internal sealed class Voice
     }
 
     /// <summary>
-    /// Adds this voice into the stereo block, stepping through the source by <paramref name="step"/> frames per output
-    /// frame. A placed voice is folded to mono and scaled by the two gains; a flat one keeps its sides. The gains
+    /// Adds this voice into the block, which has a channel for each of the gains, stepping through the source by
+    /// <paramref name="step"/> frames per output frame. A placed voice is folded to mono and scaled by each gain; a flat
+    /// one keeps its sides, on the first two. The gains
     /// ramp in a straight line from where the last block left them to the values given, so they never jump; a
     /// voice's first block starts at the values given. A step of 0 holds the voice where it is: it keeps playing
     /// for 5 ms while it fades out, then sounds nothing, and fades back in when it resumes. Returns false once the
     /// voice has finished.
     /// </summary>
-    public bool Mix(Span<float> stereo, double step, float leftGain, float rightGain)
+    public bool Mix(Span<float> block, double step, ReadOnlySpan<float> gains)
     {
-        int frames = stereo.Length / 2;
-        _ramps.StartBlock(leftGain, rightGain, step, frames);
+        int speakers = gains.Length;
+        int frames = block.Length / speakers;
+        _ramps.StartBlock(gains, step, frames);
         for (int frame = 0; frame < frames; frame++)
         {
-            if (!MixFrame(stereo.Slice(frame * 2, 2), frame, step))
+            if (!MixFrame(block.Slice(frame * speakers, speakers), frame, step))
             {
                 return false;
             }
@@ -325,12 +332,12 @@ internal sealed class Voice
             }
         }
 
-        _ramps.EndBlock(leftGain, rightGain);
+        _ramps.EndBlock(gains);
         return true;
     }
 
     /// <summary>
-    /// Adds the sample at the cursor into one stereo frame, with the side gains the ramps have reached, and moves the
+    /// Adds the sample at the cursor into one frame, with the gains the ramps have reached, and moves the
     /// cursor on. Returns false once the clip has run out or failed.
     /// </summary>
     private bool MixFrame(Span<float> into, int frame, double step)
@@ -347,18 +354,18 @@ internal sealed class Voice
         }
 
         float gain = _ramps.HoldGain(Volume.Value * Envelope.Value);
-        float leftGain = _ramps.LeftAt(frame);
-        float rightGain = _ramps.RightAt(frame);
         if (Placed)
         {
             float mono = Muffling.Apply((left + right) * 0.5f) * gain;
-            into[0] += mono * leftGain;
-            into[1] += mono * rightGain;
+            for (int speaker = 0; speaker < into.Length; speaker++)
+            {
+                into[speaker] += mono * _ramps.GainAt(speaker, frame);
+            }
         }
         else
         {
-            into[0] += left * gain * leftGain;
-            into[1] += right * gain * rightGain;
+            into[0] += left * gain * _ramps.GainAt(0, frame);
+            into[1] += right * gain * _ramps.GainAt(1, frame);
         }
 
         _source.MoveOn(move);

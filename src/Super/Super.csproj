@@ -26,6 +26,7 @@
   <ItemGroup>
     <!-- What a trimmed browser build keeps of the engine for content; the trimmer finds it by this name. -->
     <EmbeddedResource Include="ILLink.Descriptors.xml" LogicalName="ILLink.Descriptors.xml" />
+    <EmbeddedResource Include="Audio\kemar.hrir" LogicalName="kemar.hrir" />
     <EmbeddedResource Include="Ui\Fonts\Inter-Regular.ttf" LogicalName="Inter-Regular.ttf" />
     <EmbeddedResource Include="Ui\Fonts\Inter-Bold.ttf" LogicalName="Inter-Bold.ttf" />
     <EmbeddedResource Include="Ui\Fonts\Inter-Medium.ttf" LogicalName="Inter-Medium.ttf" />

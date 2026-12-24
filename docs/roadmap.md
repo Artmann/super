@@ -65,7 +65,10 @@ This page lists what it can't do yet, so you can plan around it.
 
 ## Audio
 
-- [Audio](audio.md) is stereo, with no surround.
+- [Audio](audio.md#speakers) never sends anything to the subwoofer of its own; an amplifier that takes the bass out of the other speakers fills it.
+- [Headphones](audio.md#headphones-and-other-choices) use one measured dummy head for everybody, and the nearest of its 710 directions, so how well a sound is placed varies from person to person.
+- Flat sounds, music and ambiences stay on the two front speakers.
+- A browser never plays more than two channels.
 - [Reverbs](audio.md#reverb) are shared by whole channels and zones, so a sound in another room echoes as if it were in the camera's.
 - There's no echo effect that repeats a sound at a set beat.
 - The [compressor](audio.md#keeping-the-mix-from-clipping) and limiter work on the whole mix, not on one channel.

@@ -1,7 +1,7 @@
 namespace Super;
 
 /// <summary>
-/// A channel's <see cref="ChannelEffects"/> at work on a buffer of interleaved lanes: the same filters on each. Changes
+/// A channel's <see cref="ChannelEffects"/> at work on interleaved lanes of sound: the same filters on each. Changes
 /// glide, the cutoffs evenly in pitch and the rest in decibels, a frame at a time, so the block size makes no
 /// difference. What's off isn't run, so the sound passes it bit for bit.
 /// </summary>
@@ -23,7 +23,7 @@ internal sealed class EffectChain
     private static readonly float LowestPitch = MathF.Log2(Lowest);
     private static readonly float HighestPitch = MathF.Log2(Highest);
 
-    private readonly int _lanes;
+    private readonly int _mostLanes;
 
     // One of each per kind. A cutoff's value is its pitch in octaves, and a tone control's its decibels.
     private readonly Ramp[] _values = new Ramp[Kinds];
@@ -32,10 +32,10 @@ internal sealed class EffectChain
     private readonly bool[] _on = new bool[Kinds];
     private readonly StateFilter[] _filters;
 
-    public EffectChain(int lanes)
+    public EffectChain(int mostLanes)
     {
-        _lanes = lanes;
-        _filters = new StateFilter[lanes * Kinds];
+        _mostLanes = mostLanes;
+        _filters = new StateFilter[mostLanes * Kinds];
         for (int kind = 0; kind < Kinds; kind++)
         {
             _values[kind].Set(Off(kind));
@@ -68,12 +68,12 @@ internal sealed class EffectChain
         Set(Middle + 1, effects.Treble, frames);
     }
 
-    /// <summary>Runs the effects over whole frames of lanes.</summary>
-    public void Process(Span<float> samples)
+    /// <summary>Runs the effects over whole frames of this many lanes.</summary>
+    public void Process(Span<float> samples, int lanes)
     {
-        for (int i = 0; i < samples.Length; i += _lanes)
+        for (int i = 0; i < samples.Length; i += lanes)
         {
-            Span<float> frame = samples.Slice(i, _lanes);
+            Span<float> frame = samples.Slice(i, lanes);
             for (int kind = 0; kind < Kinds; kind++)
             {
                 if (_values[kind].Moving)
@@ -97,7 +97,7 @@ internal sealed class EffectChain
         for (int lane = 0; lane < frame.Length; lane++)
         {
             float sample = frame[lane];
-            frame[lane] = sample + (_filters[kind * _lanes + lane].Process(shape, sample) - sample) * share;
+            frame[lane] = sample + (_filters[kind * _mostLanes + lane].Process(shape, sample) - sample) * share;
         }
     }
 
@@ -127,7 +127,7 @@ internal sealed class EffectChain
         _on[kind] = past > 0;
         if (past == 0)
         {
-            _filters.AsSpan(kind * _lanes, _lanes).Clear();
+            _filters.AsSpan(kind * _mostLanes, _mostLanes).Clear();
             return;
         }
 

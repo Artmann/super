@@ -74,6 +74,27 @@ public sealed class ForestTests
     }
 
     [Fact]
+    public void Turning_on_the_spot_brings_the_hammering_behind_and_back()
+    {
+        using var run = Start();
+        run.Play(run.Game.Scripts["turn"]);
+        run.Ticks(6);
+
+        // How much of the way to the cabin is ahead: 1 straight ahead and -1 straight behind.
+        float Ahead()
+        {
+            Camera camera = run.Game.Camera.Current;
+            return Vector3.Dot(Vector3.Normalize(camera.Target - camera.Position), Vector3.Normalize(-camera.Position));
+        }
+
+        Assert.True(Ahead() > 0.9f, $"The camera starts {Ahead()} towards the cabin.");
+
+        // Half a turn takes π / 0.2 = 15.7 s.
+        run.Ticks((int)(15.7f * TicksPerSecond));
+        Assert.True(Ahead() < -0.9f, $"The camera has turned to {Ahead()}.");
+    }
+
+    [Fact]
     public void The_circling_camera_passes_through_the_cave_that_echoes()
     {
         using var run = Start();

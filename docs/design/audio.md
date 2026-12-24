@@ -8,7 +8,8 @@ These are decided.
 
 | Area | Choice | Why |
 | --- | --- | --- |
-| Audio mixing | Super's own `Mixer` writes 48 kHz stereo floats into a span, with a fixed 64 voice slots; OpenAL only plays the result. See [Audio mixer](#audio-mixer) | The same code runs with a device or without one, so headless runs and tests hear exactly what a player would, sample for sample |
+| Audio mixing | Super's own `Mixer` writes 48 kHz floats, for stereo or more speakers, into a span, with a fixed 64 voice slots; OpenAL only plays the result. See [Audio mixer](#audio-mixer) | The same code runs with a device or without one, so headless runs and tests hear exactly what a player would, sample for sample |
+| Headphones | Super filters each placed voice with measured head responses itself, instead of turning on OpenAL Soft's HRTF. See [Headphones](#headphones) | OpenAL only ever gets one finished stereo buffer, so its HRTF can only place two speakers in front, and can't tell a sound behind from one ahead. Doing it in the mixer also keeps it the same without a device, in a recording and in a browser, which has no OpenAL HRTF |
 
 ## Audio mixer
 
@@ -43,8 +44,8 @@ A voice that isn't looping is removed when its clip runs out.
 A voice's gain is its volume × its fade × distance falloff × its [muffling](#muffling) × its channel × what a [snapshot](#effects-reverbs-and-snapshots) scales its channel by × its channel's ducking × Master (a voice on `Master` is scaled once).
 Volume and fade move per frame along straight ramps, so a fade-in of 0.1 s is exactly 0.5 at 2400 frames.
 
-Channel volumes, the listener and voice positions are read once per `Mix` call, and each voice's left and right gain is worked out from them.
-A voice ramps those two gains in a straight line from where the last block left them to this block's values, frame by frame.
+Channel volumes, the listener and voice positions are read once per `Mix` call, and each voice's gain for each speaker is worked out from them.
+A voice ramps those gains in a straight line from where the last block left them to this block's values, frame by frame.
 So a camera turn, a moving source or a channel change never steps at a block edge, which would be heard as zipper noise.
 A voice's first block starts at its gains, so there is no fade from 0 beyond its own fade-in.
 Once the gains are steady the ramp is flat and the output is exact.
@@ -98,6 +99,48 @@ A voice without one keeps its own stereo and isn't panned.
   It's 0 at the listener and when looking straight up or down.
 - Panning is equal-power: left `cos((pan + 1)·π/4)`, right `sin((pan + 1)·π/4)`.
   So the centre is 0.707 on each side, and a sound keeps the same power as it moves across.
+
+### More than two speakers
+
+`Mixer.Mix` takes a `SpeakerLayout`, which says where the speakers stand and folds a mix to stereo.
+Stereo is the layout the panning above is for, and its samples are the same as before there were others.
+The rest pan with `SpeakerLayout.Pan`, from the way to the source in the listener's own frame (`Spatial.Towards`), so what's on screen is in front even with the camera looking down.
+
+| Layout | Channels, in order | Angles |
+| --- | --- | --- |
+| Quad | front L R, back L R | ±45°, ±135° |
+| 5.1 | front L R, centre, subwoofer, back L R | ±30°, 0°, none, ±110° |
+| 7.1 | front L R, centre, subwoofer, back L R, side L R | ±30°, 0°, none, ±150°, ±90° |
+
+- The two speakers a sound is between share it by vector-based amplitude panning: gains of `sin(gap − a)` and `sin(a)`, for a sound `a` past the first, scaled so their squares add to 1.
+  Straight behind on 5.1 is 0.707 on each back speaker.
+- No layout has speakers above, so a sound over 60° up or down spreads evenly over every speaker as it nears the top, at the same total power.
+- Nothing goes to the subwoofer.
+  An amplifier's own bass management fills it, and sending it bass as well would double it.
+- A flat voice plays on the two front speakers.
+- Folding puts the centre on both sides and the back and sides on their own, each 3 dB down.
+
+A `ChannelStrip` has a lane for each speaker, and its two reverb lanes get the fold.
+The reverbs stay stereo inside, and give each pair of speakers its own mix of their eight lines, so the pairs differ and the total power stays the same.
+The compressor and limiter go by the loudest speaker and turn them all down together.
+
+A voice whose number of speakers changes starts its gain ramps over.
+
+### Headphones
+
+`Speakers.Headphones` is a two-channel layout too, but a placed voice mixes to one channel, with its falloff and channel gain, and then goes through its slot's `HeadFilter`.
+That convolves it with two 96-sample responses, one for each ear, from `HeadModel`: 2 ms, which holds the delay round the head, the shade on the far side and what the outer ear does to the highs.
+The last 95 samples are kept between blocks, so a still voice sounds the same in any block size.
+When the nearest measured direction changes, the block fades from the old response to the new one in a straight line, which runs both for that block.
+A voice that ends loses the 2 ms that would still ring.
+Flat voices, reverbs and everything after them are as in stereo.
+
+The responses are the compact set of the MIT Media Lab's KEMAR measurements, whose licence lets anyone use them with credit; it's in [CREDITS.md](../../CREDITS.md).
+`kemar.hrir` is embedded in `Super.dll` (141 KB) and read the first time a voice needs it.
+It was converted from 44.1 to 48 kHz with a windowed sinc, cut to 96 samples and scaled so that a sound's power over both ears is 1 on average round the horizon, as a panned one's is.
+It holds 368 directions of the right side, and the left is their mirror image.
+
+On an M1, mixing 64 placed voices takes 0.9 ms per 10.7 ms block for headphones, and 1.2 ms while the listener turns, against 0.3 ms in stereo and 0.4 ms in 5.1 or 7.1.
 
 ### Muffling
 
@@ -375,8 +418,15 @@ Tests force this with `openOverride`, a `Func<string?>` whose non-null result fa
 ### The device
 
 `OpenAlSpeakers` opens the default device through OpenAL Soft (`Silk.NET.OpenAL` with the `Silk.NET.OpenAL.Soft.Native` binaries, so nothing has to be installed).
-It asks for a 48 kHz context, needs `AL_EXT_float32`, and queues `AL_FORMAT_STEREO_FLOAT32` buffers on one source: 4 buffers of 512 frames, about 43 ms.
-OpenAL only plays what Super mixed; none of its 3D features are used.
+It asks for a 48 kHz context, needs `AL_EXT_float32`, and queues float buffers on one source: 4 buffers of 512 frames, about 43 ms.
+OpenAL only plays what Super mixed; none of its 3D features are used, and its HRTF is off so it can't filter a mix that's already made for headphones.
+
+Before each pass `SinkFill` asks the sink which layout to mix (`IAudioSink.Use`), giving it the player's choice, which the game thread sets in `AudioMixing.Speakers`.
+`OpenAlSpeakers` answers with the choice, or for `Auto` with the device's own layout from `ALC_SOFT_output_mode` (6.1 counts as 5.1, and anything unknown as stereo).
+The formats are `AL_FORMAT_STEREO_FLOAT32`, `AL_FORMAT_QUAD32`, `AL_FORMAT_51CHN32` and `AL_FORMAT_71CHN32`; without `AL_EXT_MCFORMATS` everything is stereo.
+With more than two channels `AL_DIRECT_CHANNELS_SOFT` sends each straight to its own speaker, and folds in those the device hasn't got.
+A source plays one format at a time, so a change stops it and drops what was queued.
+Any other sink, such as the browser's, plays stereo and headphones only, through the interface's default `Use`.
 It sits behind `IAudioSink` (`Free`, `Queue`, `KeepPlaying`), so tests run the real audio thread into a stand-in with no sound card.
 
 ### The audio thread
@@ -443,7 +493,9 @@ A shot (`BrowserPlay.Shot`) pauses the device first, so its ticks mix by hand as
 
 ### Recording
 
-`Audio.Device.StartRecording(wavPath)` makes the audio manual and opens an `AudioRecording`, a 48 kHz stereo float WAV writer.
+`Audio.Device.StartRecording(wavPath)` makes the audio manual and opens an `AudioRecording`, a 48 kHz float WAV writer.
+It mixes for the speakers chosen as it starts, with stereo for `Auto`, and folds more than two to stereo as it writes.
+With `RecordsAllSpeakers` it writes a channel for each instead, in a `WAVE_FORMAT_EXTENSIBLE` header with the speaker mask, which ffmpeg carries into the video.
 It pauses a device if there is one, which `Audio.Device.StopRecording()` resumes.
 `Advance` writes each block it mixes to it from the scratch buffer it already uses, so nothing is allocated per tick.
 The fractional frames carried between ticks mean the file holds exactly the frames the clock mixed.

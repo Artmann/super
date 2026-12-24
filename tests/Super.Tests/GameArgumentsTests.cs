@@ -65,6 +65,25 @@ public class GameArgumentsTests
         Assert.Equal(1234L, GameArguments.Parse(["--parent-window", "1234"]).ParentWindow);
     }
 
+    [Theory]
+    [InlineData("stereo", Speakers.Stereo)]
+    [InlineData("headphones", Speakers.Headphones)]
+    [InlineData("quad", Speakers.Quad)]
+    [InlineData("5.1", Speakers.Surround51)]
+    [InlineData("7.1", Speakers.Surround71)]
+    public void Reads_the_speakers(string text, Speakers expected)
+    {
+        Assert.Equal(expected, GameArguments.Parse(["--speakers", text]).Speakers);
+    }
+
+    [Fact]
+    public void Unknown_speakers_explain()
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--speakers", "mono"]));
+
+        Assert.Equal("--speakers needs stereo, headphones, quad, 5.1 or 7.1, not 'mono'.", error.Message);
+    }
+
     [Fact]
     public void Reads_a_user_data_folder()
     {

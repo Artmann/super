@@ -3,16 +3,22 @@ using Silk.NET.OpenAL;
 namespace Super;
 
 /// <summary>
-/// Where the audio thread sends each finished block of 48 kHz stereo floats: the speakers, or a stand-in in tests.
+/// Where the audio thread sends each finished block of 48 kHz floats: the speakers, or a stand-in in tests.
 /// Only the audio thread calls it, apart from <see cref="IDisposable.Dispose"/> once that thread has stopped.
 /// </summary>
 internal interface IAudioSink : IDisposable
 {
+    /// <summary>
+    /// Gets ready for blocks mixed for the speakers the player chose, or the nearest it can play, and returns what those
+    /// are. Asked before every pass; on its own a sink plays stereo and headphones.
+    /// </summary>
+    SpeakerLayout Use(Speakers chosen) => chosen == Speakers.Headphones ? SpeakerLayout.Headphones : SpeakerLayout.Stereo;
+
     /// <summary>How many blocks can be queued now: those that have finished playing, and at first all of them.</summary>
     int Free();
 
     /// <summary>Queues one block behind those already playing.</summary>
-    void Queue(ReadOnlySpan<float> stereo);
+    void Queue(ReadOnlySpan<float> samples);
 
     /// <summary>Starts playing if it isn't: at the start, and again after it ran dry because the thread fell behind.</summary>
     void KeepPlaying();
@@ -37,7 +43,7 @@ internal sealed class SinkFill
     private readonly AudioMixing _mixing;
     private readonly IAudioSink _sink;
     private readonly AudioThreadLog _log;
-    private readonly float[] _block = new float[DeviceOutput.BlockFrames * 2];
+    private readonly float[] _block = new float[DeviceOutput.BlockFrames * SpeakerLayout.MostChannels];
 
     public SinkFill(AudioMixing mixing, IAudioSink sink, TextWriter log)
     {
@@ -64,11 +70,13 @@ internal sealed class SinkFill
 
         try
         {
+            SpeakerLayout layout = _sink.Use(_mixing.Speakers);
+            Span<float> block = _block.AsSpan(0, DeviceOutput.BlockFrames * layout.Channels);
             int free = _sink.Free();
             for (int i = 0; i < free; i++)
             {
-                _mixing.Render(_block);
-                _sink.Queue(_block);
+                _mixing.Render(block, layout);
+                _sink.Queue(block);
             }
 
             _sink.KeepPlaying();
@@ -86,7 +94,7 @@ internal sealed class SinkFill
 
 /// <summary>
 /// Plays the mix through a sound device. A background thread keeps <see cref="Blocks"/> blocks of
-/// <see cref="BlockFrames"/> frames queued: each pass it renders one block through <see cref="AudioMixing.Render"/> for
+/// <see cref="BlockFrames"/> frames queued: each pass it renders one block through <see cref="AudioMixing.Render(Span{float}, SpeakerLayout)"/> for
 /// every block that finished playing, which drains the game's commands and mixes.
 /// </summary>
 /// <remarks>
@@ -274,7 +282,7 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
     private AL? _al;
     private Device* _device;
     private Context* _context;
-    private BufferFormat _format;
+    private OpenAlFormat? _format;
     private uint? _source;
     private uint[]? _buffers;
     private int _freeCount;
@@ -286,7 +294,7 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
     }
 
     /// <summary>
-    /// Opens the default device for 48 kHz stereo float with this many buffers. Throws with a short reason when it
+    /// Opens the default device for 48 kHz float with this many buffers. Throws with a short reason when it
     /// can't, after deleting whatever it made, while its context is still current.
     /// </summary>
     public static OpenAlSpeakers Open(int blocks)
@@ -304,6 +312,8 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
             throw;
         }
     }
+
+    public SpeakerLayout Use(Speakers chosen) => _format!.Use(chosen, _source!.Value);
 
     public int Free()
     {
@@ -324,13 +334,13 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
         return _freeCount;
     }
 
-    public void Queue(ReadOnlySpan<float> stereo)
+    public void Queue(ReadOnlySpan<float> samples)
     {
         AL al = _al!;
         uint buffer = _free[--_freeCount];
-        fixed (float* samples = stereo)
+        fixed (float* first = samples)
         {
-            al.BufferData(buffer, _format, samples, stereo.Length * sizeof(float), MixRate.SampleRate);
+            al.BufferData(buffer, _format!.Samples, first, samples.Length * sizeof(float), MixRate.SampleRate);
         }
 
         al.SourceQueueBuffers(_source!.Value, 1, &buffer);
@@ -369,7 +379,9 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
             throw new InvalidOperationException("the default device didn't open");
         }
 
-        int* attributes = stackalloc int[] { (int)ContextAttributes.Frequency, MixRate.SampleRate, 0 };
+        // OpenAL's own headphone filter stays off: it would only hear a finished stereo mix, and spoil one that's
+        // already made for headphones.
+        int* attributes = stackalloc int[] { (int)ContextAttributes.Frequency, MixRate.SampleRate, OpenAlFormat.Hrtf, 0, 0 };
         _context = _alc.CreateContext(_device, attributes);
         if (_context == null || !_alc.MakeContextCurrent(_context))
         {
@@ -381,7 +393,19 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
             throw new InvalidOperationException("the device can't play float samples");
         }
 
-        _format = (BufferFormat)al.GetEnumValue("AL_FORMAT_STEREO_FLOAT32");
+        _format = new OpenAlFormat(al, OwnLayout());
+    }
+
+    /// <summary>How the device itself is set up, or stereo when it doesn't say.</summary>
+    private SpeakerLayout OwnLayout()
+    {
+        int mode = 0;
+        if (_alc.IsExtensionPresent(_device, "ALC_SOFT_output_mode"))
+        {
+            _alc.GetContextProperty(_device, (GetContextInteger)OpenAlFormat.OutputMode, 1, &mode);
+        }
+
+        return OpenAlFormat.LayoutOf(mode);
     }
 
     private void MakeSource()
@@ -389,22 +413,13 @@ internal sealed unsafe class OpenAlSpeakers : IAudioSink
         AL al = _al!;
         al.GetError();
         uint source = al.GenSource();
-        ThrowOnError(al);
+        OpenAlFormat.ThrowOnError(al);
         _source = source;
         uint[] buffers = al.GenBuffers(_free.Length);
-        ThrowOnError(al);
+        OpenAlFormat.ThrowOnError(al);
         _buffers = buffers;
         buffers.CopyTo(_free, 0);
         _freeCount = buffers.Length;
-    }
-
-    private static void ThrowOnError(AL al)
-    {
-        AudioError error = al.GetError();
-        if (error != AudioError.NoError)
-        {
-            throw new InvalidOperationException($"OpenAL error {error}");
-        }
     }
 
     /// <summary>Deletes the source and buffers, then closes the context, the device and both APIs, as far as each was made.</summary>

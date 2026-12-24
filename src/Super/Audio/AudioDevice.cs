@@ -100,7 +100,7 @@ internal sealed class AudioDevice
     /// <summary>
     /// Takes the mixer back from the audio thread, waiting for it to finish the block it's on. From then until
     /// <see cref="Resume"/> the audio is <see cref="Manual"/>: <see cref="Audio.Advance"/> and
-    /// <see cref="AudioMixing.Render"/> mix on the calling thread, and the game loop advances it each tick. Does
+    /// <see cref="AudioMixing.Render(Span{float})"/> mix on the calling thread, and the game loop advances it each tick. Does
     /// nothing without a device or when already paused.
     /// </summary>
     public void Pause() => PauseFor(DeviceState.Paused);
@@ -156,7 +156,7 @@ internal sealed class AudioDevice
             throw new InvalidOperationException("The audio is already being recorded.");
         }
 
-        StartRecording(new AudioRecording(wavPath));
+        StartRecording(new AudioRecording(wavPath, Mixing.ManualLayout, Mixing.RecordsAllSpeakers));
     }
 
     /// <summary>As above, into a recording that is already open.</summary>

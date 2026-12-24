@@ -500,10 +500,41 @@ Playing in the window sends the sound to the computer's default sound device thr
 Sound runs on its own thread, so a slow frame doesn't make it stutter.
 Screenshots, recordings, profiles and `HeadlessGame` runs never open the device.
 
+A computer set up for quad, 5.1 or 7.1 speakers gets sound for all of them: a sound in the world comes from the two speakers it's between, so one behind the camera is heard behind the player.
+Flat sounds, music and ambiences stay on the two in front, and [echoes](#reverb) come from all round.
+
+### Headphones and other choices
+
+Headphones can put a sound anywhere round the head, behind and above too, but a computer can't tell them from speakers, so let the player say so in your settings:
+
+```csharp
+audio.Mix.Speakers = Speakers.Headphones;
+```
+
+| Choice | What the player hears |
+| --- | --- |
+| `Auto` | However the sound device is set up: stereo, quad, 5.1 or 7.1. This is the default |
+| `Stereo` | Two speakers in front, whatever the device has |
+| `Headphones` | Each sound in the world as the two ears would hear it from where it is |
+| `Quad` | Two speakers in front and two behind |
+| `Surround51` | Left, right and centre in front, and two at the sides towards the back |
+| `Surround71` | As 5.1, with two at the sides and two behind |
+
+Super saves the choice with the player's [user data](user-data.md), in `AudioSpeakers.json`, so it's there the next time.
+It can change at any time, with a gap of about 40 ms when the number of speakers does.
+A choice with more speakers than the device has is folded into the ones there are.
+A [browser](web.md#sound) always gets two channels, so there every choice but `Headphones` is stereo.
+
+To try one without saving it, use `--speakers headphones`, or `stereo`, `quad`, `5.1` or `7.1`; see [command-line.md](command-line.md).
+
 ### Recording
 
 `--record` and `GameCapture.StartRecording` put the game's sound in the video; see [command-line.md](command-line.md#videos).
 In live play the speakers go quiet while a recording runs.
+
+A recording is in stereo, with the other speakers folded in: the centre on both sides and the back and sides on their own, each 3 dB down.
+Set `audio.Mix.RecordsAllSpeakers = true` before it starts for a channel for each speaker in `audio.Mix.Speakers`, as `--speakers 5.1` with `--record` does.
+With `Headphones` the recording is what the headphones play.
 
 ### No sound device
 
@@ -542,6 +573,7 @@ The [Forest example](../examples/Forest) puts it together.
 It has rain and wind as an ambience scoped to the forest state, music, and a builder whose `Sound` component is added while hammering and removed while walking.
 The circling camera passes through a cave with a `ReverbZone`, where the hammering echoes.
 Press `Space` for a flat click, `1` to `4` to cycle the channel volumes and `P` to pause with `Scale` 0.
+Press `B` to stand in the clearing and turn round on the spot, so the hammering goes behind you: try it with `--speakers headphones`.
 Its tests in [tests/Forest.Tests](../tests/Forest.Tests) check the layers, the hammering and its pan with `run.Sounds`.
 
 The [Rooms example](../examples/Rooms) has a music box behind a wall in the house, muffled until the player stands by the doorway.

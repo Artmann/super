@@ -13,9 +13,10 @@ internal sealed class AudioMixing
     private readonly AudioCommands _commands;
     private readonly VoiceDropReport _drops;
     private readonly MixCommandApplier _applier;
-    private readonly float[] _scratch = new float[ScratchFrames * 2];
+    private readonly float[] _scratch = new float[ScratchFrames * SpeakerLayout.MostChannels];
     private readonly PlayingSound[] _snapshot = new PlayingSound[Mixer.MaxVoices];
     private double _carriedFrames;
+    private volatile int _speakers;
 
     /// <param name="random">Seeds ambience timing in the mixer. See <see cref="Mixer"/>.</param>
     public AudioMixing(RandomStream random, AudioCommands commands, VoiceDropReport drops)
@@ -33,11 +34,27 @@ internal sealed class AudioMixing
     /// <summary>How many sounds failed as they started or played, and the latest message.</summary>
     public MixFailures Failures => _mixer.Failures;
 
+    /// <summary>What the player hears the game through. The game thread sets it, and whatever mixes goes by it from its next block.</summary>
+    public Speakers Speakers
+    {
+        get => (Speakers)_speakers;
+        set => _speakers = (int)value;
+    }
+
+    /// <summary>The speakers the game loop mixes for: those chosen, or stereo when that's up to a device.</summary>
+    public SpeakerLayout ManualLayout => SpeakerLayout.For(Speakers, SpeakerLayout.Stereo);
+
+    /// <summary>True for recordings with a channel for each of <see cref="ManualLayout"/>'s speakers, instead of folded to stereo.</summary>
+    public bool RecordsAllSpeakers { get; set; }
+
     /// <summary>Takes the commands handed over so far, then mixes <c>stereo.Length / 2</c> frames.</summary>
-    public void Render(Span<float> stereo)
+    public void Render(Span<float> stereo) => Render(stereo, SpeakerLayout.Stereo);
+
+    /// <summary>As above, for these speakers: a frame has a sample for each.</summary>
+    public void Render(Span<float> samples, SpeakerLayout layout)
     {
         Drain();
-        _mixer.Mix(stereo);
+        _mixer.Mix(samples, layout);
         _drops.Mixed(_mixer.FreeVoices);
     }
 
@@ -51,11 +68,12 @@ internal sealed class AudioMixing
         long frames = (long)Math.Round(exact);
         _carriedFrames = exact - frames;
         Drain();
+        SpeakerLayout layout = recording?.Speakers ?? ManualLayout;
         while (frames > 0)
         {
             int block = (int)Math.Min(frames, ScratchFrames);
-            Span<float> mixed = _scratch.AsSpan(0, block * 2);
-            Render(mixed);
+            Span<float> mixed = _scratch.AsSpan(0, block * layout.Channels);
+            Render(mixed, layout);
             recording?.Write(mixed);
             frames -= block;
         }

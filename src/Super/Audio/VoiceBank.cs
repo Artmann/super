@@ -6,25 +6,16 @@ namespace Super;
 /// The mixer's 64 voice slots: starting, finding and stopping voices, mixing them, and choosing which to drop when
 /// every slot is taken. Calls on unknown, ended or <see cref="Dropped"/> ids do nothing.
 /// </summary>
-internal sealed class VoiceBank
+internal sealed class VoiceBank(MixListening listening)
 {
     public const int SlotCount = 64;
 
     /// <summary>The id <see cref="Start"/> returns when the voice limit dropped the new sound.</summary>
     public const int Dropped = -1;
 
-    private readonly Voice[] _voices = new Voice[SlotCount];
+    private readonly Voice[] _voices = [.. Enumerable.Range(0, SlotCount).Select(_ => new Voice())];
     private readonly int[] _generations = new int[SlotCount];
-    private readonly MixListening _listening;
-
-    public VoiceBank(MixListening listening)
-    {
-        _listening = listening;
-        for (int i = 0; i < SlotCount; i++)
-        {
-            _voices[i] = new Voice();
-        }
-    }
+    private readonly VoicePlacer _placer = new();
 
     /// <summary>See <see cref="Mixer.OnDropped"/>.</summary>
     public Action<int>? OnDropped { get; set; }
@@ -130,7 +121,7 @@ internal sealed class VoiceBank
     /// such as on a corrupt frame far into a streamed file, loses its own sound and nothing else: it ends and is counted
     /// in <paramref name="failures"/>.
     /// </summary>
-    public void MixInto(Span<float> block, MixBuses buses, MixFailures failures)
+    public void MixInto(Span<float> block, SpeakerLayout layout, MixBuses buses, MixFailures failures)
     {
         for (int i = 0; i < SlotCount; i++)
         {
@@ -140,11 +131,9 @@ internal sealed class VoiceBank
                 continue;
             }
 
-            double step = _listening.SourceStep(voice);
-            (float left, float right) = _listening.SideGains(voice);
-            voice.Muffling.StartBlock(_listening.Blocked);
+            voice.Muffling.StartBlock(listening.Blocked);
             Span<float> into = buses.Into(voice.Setup.Channel, block);
-            bool playing = voice.Mix(into, step, left, right);
+            bool playing = _placer.Mix(voice, i, listening, layout, into);
             buses.Add(voice.Setup.Channel, voice.Setup.Reverb);
             if (playing)
             {
@@ -185,12 +174,12 @@ internal sealed class VoiceBank
             }
 
             ref readonly VoiceStart setup = ref voice.Setup;
-            float gain = voice.Volume.Value * voice.Envelope.Value * _listening.ChannelGain(setup.Channel);
+            float gain = voice.Volume.Value * voice.Envelope.Value * listening.ChannelGain(setup.Channel);
             float pan = setup.Pan;
             if (voice.Placed)
             {
-                gain *= _listening.Falloff(voice) * _listening.Blocked.Gain(voice.Muffling.Amount);
-                pan = _listening.Pan(voice.Position);
+                gain *= listening.Falloff(voice) * listening.Blocked.Gain(voice.Muffling.Amount);
+                pan = listening.Pan(voice.Position);
             }
 
             into[count++] = new PlayingSound(setup.Clip.Path, setup.Channel, setup.Loop, gain, pan, voice.Seconds, voice.Muffling.Amount);
@@ -276,10 +265,10 @@ internal sealed class VoiceBank
     /// <summary>How loud the voice is heading for. A fade-in counts as already up, and a stop as where it has got to.</summary>
     private float Loudness(Voice voice)
     {
-        float loudness = voice.Volume.Target * (voice.Stopping ? voice.Envelope.Value : 1) * _listening.ChannelGain(voice.Setup.Channel);
+        float loudness = voice.Volume.Target * (voice.Stopping ? voice.Envelope.Value : 1) * listening.ChannelGain(voice.Setup.Channel);
         if (voice.Placed)
         {
-            loudness *= _listening.Falloff(voice) * _listening.Blocked.Gain(voice.Setup.Path?.Blocked ?? 0);
+            loudness *= listening.Falloff(voice) * listening.Blocked.Gain(voice.Setup.Path?.Blocked ?? 0);
         }
 
         return loudness;
@@ -288,10 +277,10 @@ internal sealed class VoiceBank
     /// <summary>How loud a new voice would start.</summary>
     private float Loudness(in VoiceStart start)
     {
-        float loudness = start.Volume * _listening.ChannelGain(start.Channel);
+        float loudness = start.Volume * listening.ChannelGain(start.Channel);
         if (start.Position is Vector3 position)
         {
-            loudness *= _listening.Falloff(position, start.Near, start.Far) * _listening.Blocked.Gain(start.Path?.Blocked ?? 0);
+            loudness *= listening.Falloff(position, start.Near, start.Far) * listening.Blocked.Gain(start.Path?.Blocked ?? 0);
         }
 
         return loudness;

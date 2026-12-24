@@ -15,6 +15,11 @@ The rest aren't, because their licence doesn't let us share them or isn't known.
 - [NVorbis](https://github.com/NVorbis/NVorbis) reads `.ogg` files, and
   [NLayer](https://github.com/naudio/NLayer) reads `.mp3` files. Both are under the MIT
   license.
+- The [KEMAR head measurements](https://sound.media.mit.edu/resources/KEMAR.html) place sounds
+  round the head in headphones. They are Copyright 1994 by the MIT Media Laboratory, made by
+  Bill Gardner and Keith Martin, and "provided free with no restrictions on use, provided the
+  authors are cited". Super embeds the compact set, converted to 48 kHz, as
+  `src/Super/Audio/kemar.hrir`.
 - [StbImageSharp](https://github.com/StbSharp/StbImageSharp) decodes pictures read while a game
   runs, and in the cook. It is under the Unlicense or the MIT license.
 - [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) 1.1.4

@@ -1,5 +1,5 @@
 <!--
-  The engine's types that content files are read into by reflection, kept whole when a browser build trims the engine.
+  The engine's types that content files and user data are read into by reflection, kept whole when a browser build trims the engine.
   The trimmer reads this from Super.dll by its name. ContentTrimTests checks it names each one.
 -->
 <linker>
@@ -10,5 +10,6 @@
     <type fullname="Super.CurveKey" preserve="all" />
     <type fullname="Super.Spline" preserve="all" />
     <type fullname="Super.SplineKnot" preserve="all" />
+    <type fullname="Super.AudioSpeakers" preserve="all" />
   </assembly>
 </linker>

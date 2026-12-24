@@ -61,13 +61,19 @@ internal sealed class ReverbUnit
         _level = settings.Level * MathF.Sqrt((1 - kept) / kept);
     }
 
-    /// <summary>Adds the echoes of <paramref name="input"/> into <paramref name="output"/>, both interleaved stereo.</summary>
-    public void Process(ReadOnlySpan<float> input, Span<float> output)
+    /// <summary>
+    /// Adds the echoes of <paramref name="input"/>, interleaved stereo, into <paramref name="output"/>. Every pair of
+    /// speakers gets its own, unlike the others', at the same power in total however many there are.
+    /// </summary>
+    public void Process(ReadOnlySpan<float> input, Span<float> output, SpeakerLayout layout)
     {
-        for (int i = 0; i + 1 < input.Length; i += 2)
+        ReadOnlySpan<int> pairs = layout.Pairs;
+        float level = _level / MathF.Sqrt(pairs.Length);
+        Span<float> ends = stackalloc float[Lines];
+        for (int i = 0; i * 2 + 1 < input.Length; i++)
         {
-            float left = input[i];
-            float right = input[i + 1];
+            float left = input[i * 2];
+            float right = input[i * 2 + 1];
             if (MathF.Abs(left) > Silent || MathF.Abs(right) > Silent)
             {
                 _quiet = 0;
@@ -77,13 +83,27 @@ internal sealed class ReverbUnit
                 continue;
             }
 
-            (float outLeft, float outRight) = Step(left, right);
-            output[i] += outLeft * _level;
-            output[i + 1] += outRight * _level;
+            Step(left, right, ends);
+            for (int pair = 0; pair < pairs.Length; pair++)
+            {
+                int at = i * layout.Channels + pairs[pair];
+                output[at] += Sum(ends, 0, pair) * level;
+                output[at + 1] += Sum(ends, 1, pair) * level;
+            }
         }
+
+        // One side of a pair's echoes: the even lines or the odd ones, half of them turned over. Which half differs
+        // between pairs, so no two sound alike.
+        static float Sum(ReadOnlySpan<float> ends, int side, int pair) => pair switch
+        {
+            0 => ends[side] - ends[side + 2] + ends[side + 4] - ends[side + 6],
+            1 => ends[side] + ends[side + 2] - ends[side + 4] - ends[side + 6],
+            _ => ends[side] - ends[side + 2] - ends[side + 4] + ends[side + 6],
+        };
     }
 
-    private (float Left, float Right) Step(float left, float right)
+    /// <summary>Moves on one frame and leaves what came out of each line in <paramref name="ends"/>.</summary>
+    private void Step(float left, float right, Span<float> ends)
     {
         int pre = _at & (PreSize - 1);
         _pre[pre * 2] = left;
@@ -92,7 +112,7 @@ internal sealed class ReverbUnit
         left = Diffuse(1, Diffuse(0, _pre[preRead * 2]));
         right = Diffuse(3, Diffuse(2, _pre[preRead * 2 + 1]));
 
-        Span<float> ends = stackalloc float[Lines];
+        Span<float> mixed = stackalloc float[Lines];
         float loudest = 0;
         for (int i = 0; i < Lines; i++)
         {
@@ -102,12 +122,11 @@ internal sealed class ReverbUnit
             loudest = MathF.Max(loudest, MathF.Abs(end));
         }
 
-        float outLeft = ends[0] - ends[2] + ends[4] - ends[6];
-        float outRight = ends[1] - ends[3] + ends[5] - ends[7];
-        Mix(ends);
+        ends.CopyTo(mixed);
+        Mix(mixed);
         for (int i = 0; i < Lines; i++)
         {
-            _lines[i * LineSize + (_at & (LineSize - 1))] = ends[i] + 0.5f * (i % 2 == 0 ? left : right);
+            _lines[i * LineSize + (_at & (LineSize - 1))] = mixed[i] + 0.5f * (i % 2 == 0 ? left : right);
         }
 
         _at++;
@@ -117,8 +136,6 @@ internal sealed class ReverbUnit
             // Rung out: cleared, so what's left never slows it down as denormal numbers, and nothing is mixed.
             Clear();
         }
-
-        return (outLeft, outRight);
     }
 
     /// <summary>An all-pass filter: every pitch keeps its loudness and is spread out in time.</summary>

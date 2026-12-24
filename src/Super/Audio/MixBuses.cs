@@ -12,10 +12,11 @@ internal sealed class MixBuses
 
     private readonly ChannelStrip[] _strips = new ChannelStrip[Enum.GetValues<Channel>().Length];
     private readonly ReverbUnit?[] _reverbs = new ReverbUnit?[MaxReverbs];
-    private readonly EffectChain _whole = new(2);
-    private float[] _voice = new float[AudioMixing.ScratchFrames * 2];
+    private readonly EffectChain _whole = new(SpeakerLayout.MostChannels);
+    private float[] _voice = new float[AudioMixing.ScratchFrames * SpeakerLayout.MostChannels];
     private float[] _reverbInput = new float[AudioMixing.ScratchFrames * 2];
     private int _frames;
+    private SpeakerLayout _layout = SpeakerLayout.Stereo;
 
     public MixBuses()
     {
@@ -48,18 +49,23 @@ internal sealed class MixBuses
         reverb.Set(settings);
     }
 
-    public void StartBlock(int frames)
+    public void StartBlock(int frames, SpeakerLayout layout)
     {
         _frames = frames;
-        if (_voice.Length < frames * 2)
+        _layout = layout;
+        if (_voice.Length < frames * layout.Channels)
         {
-            _voice = new float[frames * 2];
+            _voice = new float[frames * layout.Channels];
+        }
+
+        if (_reverbInput.Length < frames * 2)
+        {
             _reverbInput = new float[frames * 2];
         }
 
         foreach (ChannelStrip strip in _strips)
         {
-            strip.StartBlock(frames);
+            strip.StartBlock(frames, layout);
         }
     }
 
@@ -71,7 +77,7 @@ internal sealed class MixBuses
             return block;
         }
 
-        Span<float> voice = _voice.AsSpan(0, _frames * 2);
+        Span<float> voice = _voice.AsSpan(0, _frames * _layout.Channels);
         voice.Clear();
         return voice;
     }
@@ -83,7 +89,7 @@ internal sealed class MixBuses
         ChannelStrip strip = _strips[(int)channel];
         if (strip.Routed)
         {
-            strip.Add(_voice.AsSpan(0, _frames * 2), reverb);
+            strip.Add(_voice.AsSpan(0, _frames * _layout.Channels), reverb);
         }
     }
 
@@ -109,32 +115,35 @@ internal sealed class MixBuses
                     strip.SendTo(i, input);
                 }
 
-                reverb.Process(input, block);
+                reverb.Process(input, block, _layout);
             }
         }
 
         if (_whole.Active)
         {
-            _whole.Process(block);
+            _whole.Process(block, _layout.Channels);
         }
 
-        Dynamics.Process(block);
+        Dynamics.Process(block, _layout.Channels);
     }
 }
 
 /// <summary>
-/// One channel's part of <see cref="MixBuses"/>. Its buffer has four lanes: the sound's left and right, and the part of
-/// them the reverbs hear, which a voice can keep out of. The effects run on all four, so a muffled channel's echoes are
+/// One channel's part of <see cref="MixBuses"/>. Its buffer has a lane for each speaker, and then two for the part of the
+/// sound the reverbs hear, folded to stereo, which a voice can keep out of. The effects run on them all, so a muffled channel's echoes are
 /// muffled too.
 /// </summary>
 internal sealed class ChannelStrip
 {
-    private const int Lanes = 4;
+    private const int ReverbLanes = 2;
+    private const int MostLanes = SpeakerLayout.MostChannels + ReverbLanes;
 
-    private float[] _buffer = new float[AudioMixing.ScratchFrames * Lanes];
+    private float[] _buffer = new float[AudioMixing.ScratchFrames * MostLanes];
     private int _frames;
+    private int _lanes;
+    private SpeakerLayout _layout = SpeakerLayout.Stereo;
 
-    public EffectChain Effects { get; } = new(Lanes);
+    public EffectChain Effects { get; } = new(MostLanes);
 
     /// <summary>How much goes to each reverb.</summary>
     public Ramp[] Sends { get; } = new Ramp[MixBuses.MaxReverbs];
@@ -142,47 +151,57 @@ internal sealed class ChannelStrip
     /// <summary>True when the channel has effects or sends this block, so its voices go through here.</summary>
     public bool Routed { get; private set; }
 
-    public void StartBlock(int frames)
+    public void StartBlock(int frames, SpeakerLayout layout)
     {
         _frames = frames;
+        _layout = layout;
+        _lanes = layout.Channels + ReverbLanes;
         Routed = Effects.Active || IsSending();
         if (!Routed)
         {
             return;
         }
 
-        if (_buffer.Length < frames * Lanes)
+        if (_buffer.Length < frames * _lanes)
         {
-            _buffer = new float[frames * Lanes];
+            _buffer = new float[frames * _lanes];
         }
 
-        _buffer.AsSpan(0, frames * Lanes).Clear();
+        _buffer.AsSpan(0, frames * _lanes).Clear();
     }
 
-    public void Add(ReadOnlySpan<float> stereo, float reverb)
+    public void Add(ReadOnlySpan<float> samples, float reverb)
     {
+        int channels = _layout.Channels;
         for (int frame = 0; frame < _frames; frame++)
         {
-            float left = stereo[frame * 2];
-            float right = stereo[frame * 2 + 1];
-            _buffer[frame * Lanes] += left;
-            _buffer[frame * Lanes + 1] += right;
-            _buffer[frame * Lanes + 2] += left * reverb;
-            _buffer[frame * Lanes + 3] += right * reverb;
+            ReadOnlySpan<float> from = samples.Slice(frame * channels, channels);
+            Span<float> into = _buffer.AsSpan(frame * _lanes, _lanes);
+            for (int channel = 0; channel < channels; channel++)
+            {
+                into[channel] += from[channel];
+            }
+
+            (float left, float right) = _layout.Fold(from);
+            into[channels] += left * reverb;
+            into[channels + 1] += right * reverb;
         }
     }
 
-    public void MixInto(Span<float> stereo)
+    public void MixInto(Span<float> samples)
     {
+        int channels = _layout.Channels;
         if (Effects.Active)
         {
-            Effects.Process(_buffer.AsSpan(0, _frames * Lanes));
+            Effects.Process(_buffer.AsSpan(0, _frames * _lanes), _lanes);
         }
 
         for (int frame = 0; frame < _frames; frame++)
         {
-            stereo[frame * 2] += _buffer[frame * Lanes];
-            stereo[frame * 2 + 1] += _buffer[frame * Lanes + 1];
+            for (int channel = 0; channel < channels; channel++)
+            {
+                samples[frame * channels + channel] += _buffer[frame * _lanes + channel];
+            }
         }
     }
 
@@ -198,8 +217,8 @@ internal sealed class ChannelStrip
         for (int frame = 0; frame < _frames; frame++)
         {
             send.Step();
-            stereo[frame * 2] += _buffer[frame * Lanes + 2] * send.Value;
-            stereo[frame * 2 + 1] += _buffer[frame * Lanes + 3] * send.Value;
+            stereo[frame * 2] += _buffer[frame * _lanes + _layout.Channels] * send.Value;
+            stereo[frame * 2 + 1] += _buffer[frame * _lanes + _layout.Channels + 1] * send.Value;
         }
     }
 

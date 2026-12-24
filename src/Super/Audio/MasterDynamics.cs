@@ -2,8 +2,8 @@ namespace Super;
 
 /// <summary>
 /// The end of the whole mix: a compressor that evens it out, then a limiter that keeps every sample under a ceiling. Both
-/// are off until asked for, and what's below the threshold or the ceiling passes bit for bit. Both sides always get the
-/// same gain, so nothing moves sideways. It works a frame at a time, so the block size makes no difference.
+/// are off until asked for, and what's below the threshold or the ceiling passes bit for bit. Every speaker always gets
+/// the same gain, so nothing moves sideways. It works a frame at a time, so the block size makes no difference.
 /// </summary>
 internal sealed class MasterDynamics
 {
@@ -35,25 +35,26 @@ internal sealed class MasterDynamics
     /// <summary>Sets the highest a sample may go, or infinity for no limit.</summary>
     public void SetCeiling(float ceiling) => _ceiling = ceiling;
 
-    public void Process(Span<float> stereo)
+    public void Process(Span<float> samples, int channels)
     {
         if (_compressor is not null || _decibels != 0)
         {
-            Compress(stereo);
+            Compress(samples, channels);
         }
 
         if (float.IsFinite(_ceiling) || _limit < 1)
         {
-            Limit(stereo);
+            Limit(samples, channels);
         }
     }
 
-    private void Compress(Span<float> stereo)
+    private void Compress(Span<float> samples, int channels)
     {
-        for (int i = 0; i + 1 < stereo.Length; i += 2)
+        for (int i = 0; i < samples.Length; i += channels)
         {
+            Span<float> frame = samples.Slice(i, channels);
             // The loudest sample of late, sinking at the release, so it holds steady through a wave's own swings.
-            _loudness = MathF.Max(Peak(stereo, i), _loudness - _loudness * _release);
+            _loudness = MathF.Max(Peak(frame), _loudness - _loudness * _release);
             float target = Target();
             _decibels += (target - _decibels) * (target < _decibels ? _attack : _release);
             if (MathF.Abs(target - _decibels) < Settled)
@@ -64,8 +65,10 @@ internal sealed class MasterDynamics
             if (_decibels != 0)
             {
                 float gain = MathF.Pow(10, _decibels / 20);
-                stereo[i] *= gain;
-                stereo[i + 1] *= gain;
+                foreach (ref float sample in frame)
+                {
+                    sample *= gain;
+                }
             }
         }
     }
@@ -85,23 +88,35 @@ internal sealed class MasterDynamics
     /// <summary>
     /// Turns down at once to what the frame needs, with no delay, and comes back in a straight line.
     /// </summary>
-    private void Limit(Span<float> stereo)
+    private void Limit(Span<float> samples, int channels)
     {
-        for (int i = 0; i + 1 < stereo.Length; i += 2)
+        for (int i = 0; i < samples.Length; i += channels)
         {
-            float peak = Peak(stereo, i);
+            Span<float> frame = samples.Slice(i, channels);
+            float peak = Peak(frame);
             float allowed = peak > _ceiling ? _ceiling / peak : 1;
             _limit = MathF.Min(allowed, MathF.Min(1, _limit + LimiterRelease));
             if (_limit < 1)
             {
                 // Clamped too, as rounding could put a peak a hair over.
-                stereo[i] = Math.Clamp(stereo[i] * _limit, -_ceiling, _ceiling);
-                stereo[i + 1] = Math.Clamp(stereo[i + 1] * _limit, -_ceiling, _ceiling);
+                foreach (ref float sample in frame)
+                {
+                    sample = Math.Clamp(sample * _limit, -_ceiling, _ceiling);
+                }
             }
         }
     }
 
-    private static float Peak(Span<float> stereo, int at) => MathF.Max(MathF.Abs(stereo[at]), MathF.Abs(stereo[at + 1]));
+    private static float Peak(ReadOnlySpan<float> frame)
+    {
+        float peak = 0;
+        foreach (float sample in frame)
+        {
+            peak = MathF.Max(peak, MathF.Abs(sample));
+        }
+
+        return peak;
+    }
 
     /// <summary>The share of the way to go each frame to get within 1/e over this many seconds.</summary>
     private static float Glide(float seconds) => seconds > 0 ? 1 - MathF.Exp(-1 / (seconds * MixRate.SampleRate)) : 1;

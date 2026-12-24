@@ -95,12 +95,34 @@ internal sealed class MixListening
     }
 
     /// <summary>
-    /// The voice's left and right gains this block: the channel, then for a placed voice the falloff and an
-    /// equal-power pan, or for a flat one its own balance.
+    /// The voice's gain for each speaker this block: the channel, then for a placed voice the falloff and the pan, which
+    /// is equal-power by how far to the side it is in stereo and between the two nearest speakers otherwise. A flat one
+    /// has its own balance over the two in front.
     /// </summary>
-    public (float Left, float Right) SideGains(Voice voice)
+    public void SpeakerGains(Voice voice, SpeakerLayout layout, Span<float> gains)
     {
+        gains.Clear();
         float channel = ChannelGain(voice.Setup.Channel);
+        if (voice.Placed && layout.Channels > 2)
+        {
+            float gain = Falloff(voice) * channel;
+            layout.Pan(Towards(voice.Position), gains);
+            foreach (ref float speaker in gains)
+            {
+                speaker *= gain;
+            }
+
+            return;
+        }
+
+        (gains[0], gains[1]) = SideGains(voice, channel);
+    }
+
+    /// <summary>The way to a position in the listener's own frame: x to the right, y up and z behind.</summary>
+    public Vector3 Towards(Vector3 position) => Spatial.Towards(_listener, _forward, position);
+
+    private (float Left, float Right) SideGains(Voice voice, float channel)
+    {
         if (voice.Placed)
         {
             float falloff = Falloff(voice);
