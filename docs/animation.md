@@ -406,6 +406,43 @@ A struck body bending back, or a head turned to look, is a turn shared along a f
 Turns go on in order down the skeleton, so turning the waist and the chest each by half bends the back by the whole.
 `Quaternion.Identity` takes the turn away.
 
+### Pose modifiers
+
+Implement `IPoseModifier.Apply(ref PoseContext pose, GameTime time)` to change the blended local pose once per tick.
+For example, lean around the hip in model space.
+
+```csharp
+sealed class Lean(int hip, float angle) : IPoseModifier
+{
+    public void Apply(ref PoseContext pose, GameTime time)
+    {
+        var hipModel = pose.Model(hip);
+        pose.SetModel(hip, hipModel * Matrix4x4.CreateRotationZ(angle, hipModel.Translation));
+    }
+}
+```
+
+Register with `var slot = animator.Pose.Modifiers.Add(new Lean(hip, 0.2f))`.
+Slots run in insertion order, each blending its result over its input with `slot.Weight` from zero to one.
+Zero weight and `slot.Enabled = false` skip the call and freeze its state.
+Set `pose.Modifiers.World` each tick to supply the character's model-to-world transform.
+Use `Local` and `SetLocal` for parent-relative edits, and `Rest`, `Length` and `Parent` for rig data.
+The model transform includes the imported root.
+A standalone `new AnimationPose(new Rig(skeleton, []))` starts at rest without clips.
+Call `pose.UpdateModifiers(time)` yourself on standalone poses.
+Content animators do this after game update, before clip events finish.
+Explicit joint edits and IK follow the modifiers, then joint limits and finally physical overrides.
+
+The model sidecar accepts `"jointLimits": { "elbow": { "axis": [1,0,0], "swing": 0, "min": 0, "max": 2.6 } }`.
+Angles are radians from the rest pose about a joint-local axis.
+Zero swing gives a hinge, positive swing opens a cone, and min and max bound twist.
+Mixamo forearms and lower legs default to a 2.8 radian cone and ±1.6 radians of twist about local Y.
+Explicit entries replace these defaults.
+Limits can leave a constrained tip short of its goal.
+
+Run Fox with `FOX_IK=lean` for a figure-eight run.
+Call `pose.DrawSkeleton(debug, model)` and pass `--debug skeleton` to see bones, axes, limits, gaze targets, reaches and poles.
+
 ### Looking
 
 `pose.Look(gaze, target)` turns a chain of joints so its last joint, such as the head, looks at a point in the model's space.

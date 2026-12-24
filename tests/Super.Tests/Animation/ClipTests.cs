@@ -218,12 +218,13 @@ public class ClipTests
                 Parts = [new ModelPart { FirstIndex = 0, IndexCount = 3, Material = 0 }],
                 Materials = [new ModelMaterial { BaseColor = Vector4.One }],
                 Textures = [],
-                Skeleton = TestRig.Skeleton().WithBounds([vertex]),
+                Skeleton = TestRig.Skeleton().WithLimits([new JointLimit(1, Vector3.UnitX, 0, -1, 1)]).WithBounds([vertex]),
             }.Write(path);
 
             var (skeleton, _) = ModelFile.ReadRig(path);
 
             Assert.NotNull(skeleton?.Bounds);
+            Assert.Equal(new JointLimit(1, Vector3.UnitX, 0, -1, 1), Assert.Single(skeleton.Limits));
             Assert.True(skeleton.Bounds[0].IsEmpty);
             Assert.Equal(new Vector3(0f, 0.5f, 0f), skeleton.Bounds[1].Min);
         }

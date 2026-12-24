@@ -10,6 +10,28 @@ internal sealed class PoseIk
     private readonly List<PoseLook> _looks = [];
     private FootPlacement? _feet;
 
+    internal void Draw(DebugDraw draw, Matrix4x4 world, float size)
+    {
+        foreach (var reach in _reaches)
+        {
+            draw.Sphere(Vector3.Transform(reach.Target, world), size, Color.Red, SkeletonDebug.Look);
+            if (reach.Options.Pole is { } pole)
+            {
+                draw.Sphere(Vector3.Transform(pole, world), size, Color.Blue, SkeletonDebug.Look);
+            }
+        }
+
+        foreach (var chain in _chains)
+        {
+            draw.Sphere(Vector3.Transform(chain.Target, world), size, Color.Red, SkeletonDebug.Look);
+        }
+
+        foreach (var look in _looks)
+        {
+            draw.Sphere(Vector3.Transform(look.Target, world), size, Color.Green, SkeletonDebug.Look);
+        }
+    }
+
     internal int Version { get; private set; }
     internal bool Active => _looks.Count > 0 || _reaches.Count > 0 || _chains.Count > 0 || _feet is not null;
 

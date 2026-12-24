@@ -15,7 +15,7 @@ Each area has its own file, so changes to different areas don't touch the same p
 - [Content](design/content.md): the asset pipeline, loading, JSON content, saves and user data.
 - [Hot reload](design/hot-reload.md): reloading code and shaders while a game runs.
 - [Physics](design/physics.md): bodies, characters, queries, joints and ragdolls.
-- [Animation](design/animation.md): animation, cutscenes, tweens and splines.
+- [Animation](design/animation.md): animation, pose modifiers, IK, cutscenes, tweens and splines.
 - [Web](design/web.md): running a game in the browser.
 
 ## Rendition

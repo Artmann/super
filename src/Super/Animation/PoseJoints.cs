@@ -13,6 +13,7 @@ namespace Super;
 public sealed class PoseJoints
 {
     private readonly Skeleton _skeleton;
+    internal PoseModifiers? ModifierStack { get; set; }
     internal PoseIk Ik { get; } = new();
     private JointPose[]? _set;
     private bool[]? _isSet;
@@ -30,7 +31,7 @@ public sealed class PoseJoints
 
     /// <summary>Changes whenever a joint is set, turned, looked with or reached, so whoever works the joints out knows to again.</summary>
     private int _version;
-    internal int Version => _version + Ik.Version;
+    internal int Version => _version + Ik.Version + (ModifierStack?.Version ?? 0);
 
     /// <summary>
     /// Sets a joint's local pose, relative to its parent, over whatever the layers give.

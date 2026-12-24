@@ -78,6 +78,8 @@ public class ImportSettings
 
     /// <summary>Named places on joints to attach things to, such as a sword's grip in a hand.</summary>
     public List<SocketSource> Sockets { get; set; } = [];
+
+    public Dictionary<string, LimitSource> JointLimits { get; set; } = [];
 }
 
 /// <summary>
