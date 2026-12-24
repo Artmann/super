@@ -85,12 +85,12 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
     {
         var broken = new HashSet<string>();
         var files = reader.Check(_folder, typeof(T), problems, references, broken);
-        _read = new PendingRead(files, broken);
+        _read = new PendingRead(files ?? [], broken) { Missing = files is null };
     }
 
     bool ICatalog.Has(string id) => _read is null
         ? _byId.ContainsKey(id)
-        : _read.Broken.Contains(id) || _read.Files.Any(file => file.Id == id);
+        : _read.Missing || _read.Broken.Contains(id) || _read.Files.Any(file => file.Id == id);
 
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Catalogs are the game's own record types, read by reflection. Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's types content holds.")]
@@ -116,6 +116,11 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
                 // A value that checks itself, such as a curve with keys out of order.
                 problems.Add($"{file.Path}: {error.Message}");
             }
+            catch (Exception error) when (reader.Mistakes.Noted)
+            {
+                // A mistake in the record's own code, which stops the game in play. A check says which file it was and goes on.
+                problems.Add($"{file.Path}: {error.GetType().Name}: {error.Message}");
+            }
         }
 
         read.Records = records;
@@ -126,7 +131,7 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
     {
         _records = _read!.Records!;
         _byId = _read.ById!;
-        if (_read.Files.Count == _records.Count && _read.Broken.Count == 0)
+        if (_read.Files.Count == _records.Count && _read.Broken.Count == 0 && !_read.Missing)
         {
             ((ICatalog)this).Drop();
         }
@@ -153,6 +158,9 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
         public IReadOnlyList<CheckedFile> Files { get; } = files;
 
         public HashSet<string> Broken { get; } = broken;
+
+        /// <summary>Whether the folder isn't there. That's the mistake then, and not each reference into it.</summary>
+        public bool Missing { get; init; }
 
         public List<T>? Records { get; set; }
 

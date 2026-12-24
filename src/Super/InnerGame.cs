@@ -36,6 +36,12 @@ public sealed class InnerGames : ITickHook, IDrawHook, IDisposable
             inner.AddSingleton(userData);
             inner.AddSingleton(saves);
             inner.AddSingleton(content.Store.Files);
+            inner.AddSingleton(provider =>
+            {
+                var own = new Content(provider.GetRequiredService<IContentFiles>());
+                own.Data.Mistakes = content.Data.Mistakes; // So --check-content finds the inner game's too.
+                return own;
+            });
         };
         // The window draws the pictures of the games in this list.
         content.Store.Inner = _games;

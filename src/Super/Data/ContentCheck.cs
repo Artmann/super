@@ -38,7 +38,8 @@ internal static class ContentCheck
         content.Mistakes.Noted = true;
         var problems = content.Mistakes.Found;
         string? stopped = Stopped(load, problems);
-        foreach (string problem in problems)
+        // Files two games read, or read again once content is mounted, give the same mistake twice.
+        foreach (string problem in problems.Distinct())
         {
             output.WriteLine(problem);
         }
@@ -49,7 +50,7 @@ internal static class ContentCheck
             return 1;
         }
 
-        content.Live.WriteSchemas();
+        WriteSchemas(content.Live, errors);
         if (problems.Count > 0)
         {
             return 1;
@@ -58,6 +59,19 @@ internal static class ContentCheck
         var folders = content.Mistakes.Folders;
         output.WriteLine(folders.Count > 0 ? $"No mistakes in {string.Join(", ", folders)}." : "The game loads no data, so there's nothing to check.");
         return 0;
+    }
+
+    /// <summary>Writes the schemas. A checkout that can only be read, as in CI, is no mistake in the content.</summary>
+    private static void WriteSchemas(ContentLive live, TextWriter errors)
+    {
+        try
+        {
+            live.WriteSchemas();
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            errors.WriteLine($"The schemas couldn't be written: {problem.Message}");
+        }
     }
 
     /// <summary>Loads the game and says what stopped it, or null when nothing did.</summary>

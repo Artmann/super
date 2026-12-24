@@ -57,8 +57,8 @@ internal sealed class ContentReader
     /// <summary>How many times the files have been read again by <see cref="Reload"/>, so what was read from them before can be forgotten.</summary>
     public int Reloads { get; private set; }
 
-    /// <summary>What happens to the mistakes found while loading.</summary>
-    public ContentMistakes Mistakes { get; } = new();
+    /// <summary>What happens to the mistakes found while loading. An inner game's content shares the outer game's.</summary>
+    public ContentMistakes Mistakes { get; set; } = new();
 
     /// <summary>
     /// Reads every JSON file under a folder of the content folder, one record per file. Anything wrong stops here with
@@ -92,10 +92,11 @@ internal sealed class ContentReader
             return;
         }
 
-        var problems = _waiting.ConvertAll(reference =>
-            $"{reference.Place}: {reference.Field} points at {reference.Id}, but no {reference.Target.Name} was loaded");
+        var problems = Mistakes.Begin();
+        problems.AddRange(_waiting.Select(reference =>
+            $"{reference.Place}: {reference.Field} points at {reference.Id}, but no {reference.Target.Name} was loaded"));
         _waiting.Clear();
-        Mistakes.Report(problems);
+        Mistakes.End(problems);
     }
 
     /// <summary>The schema for a type of record, as text.</summary>
@@ -173,7 +174,7 @@ internal sealed class ContentReader
     /// </summary>
     private void LoadCatalogs(ICatalog[] catalogs, ICatalog[] known)
     {
-        var problems = new List<string>();
+        var problems = Mistakes.Begin();
         var references = new List<ContentReference>();
         foreach (var catalog in catalogs)
         {
@@ -204,11 +205,7 @@ internal sealed class ContentReader
             }
         }
 
-        if (problems.Count > 0)
-        {
-            Mistakes.Report(problems);
-        }
-
+        Mistakes.End(problems);
         _waiting.Clear();
         _waiting.AddRange(stillWaiting);
     }
@@ -244,14 +241,15 @@ internal sealed class ContentReader
 
     /// <summary>
     /// Reads a folder and writes down what's wrong with it. Only files that passed come back. The ids of
-    /// files that failed go in <paramref name="broken"/>, so a reference to one isn't reported a second time.
+    /// files that failed go in <paramref name="broken"/>, so a reference to one isn't reported a second time. Null when
+    /// there's no such folder.
     /// </summary>
-    public IReadOnlyList<CheckedFile> Check(string folder, Type type, List<string> problems, List<ContentReference> references, HashSet<string> broken)
+    public IReadOnlyList<CheckedFile>? Check(string folder, Type type, List<string> problems, List<ContentReference> references, HashSet<string> broken)
     {
         if (_files.List(folder) is not { } paths)
         {
             problems.Add($"content/{folder}: there is no such folder");
-            return [];
+            return null;
         }
 
         var found = new List<CheckedFile>(paths.Count);

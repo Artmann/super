@@ -16,14 +16,18 @@ internal sealed class ContentMistakes
     /// <summary>The folders whose files were read, so a check can say what it looked at.</summary>
     public SortedSet<string> Folders { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Notes the problems, or stops with them in play.</summary>
-    public void Report(List<string> problems)
+    /// <summary>
+    /// The list for a load to write its problems to. In a check it's <see cref="Found"/> itself, so nothing written is
+    /// lost when an error ends the load early.
+    /// </summary>
+    public List<string> Begin() => Noted ? Found : [];
+
+    /// <summary>Ends a load that wrote to <paramref name="problems"/>: with any, it stops the game in play.</summary>
+    public void End(List<string> problems)
     {
-        if (!Noted)
+        if (!Noted && problems.Count > 0)
         {
             throw new ContentException(problems);
         }
-
-        Found.AddRange(problems);
     }
 }

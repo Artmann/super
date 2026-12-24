@@ -543,6 +543,10 @@ Then a load isn't all or nothing: the catalog keeps the records that are right, 
 Going on matters because a game loads its catalogs one after another, and stopping at the first would show one catalog's mistakes a run.
 A catalog that left records out keeps its `PendingRead`, which knows their ids, so a reference to one isn't a second mistake.
 
+A catalog whose folder is missing takes every id as its own for the same reason.
+An error a record's own code throws, which would stop play, is noted with its file.
+Inner games share the outer game's `ContentMistakes`, so theirs are noted too.
+
 A game may fail without a record that was left out.
 That error isn't in the content, so it goes to the error output, apart from the mistakes.
 The schemas aren't written then, because a `ref` lists the folders of the catalogs loaded, and some may be missing.
