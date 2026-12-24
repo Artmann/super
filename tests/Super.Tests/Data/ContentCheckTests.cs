@@ -299,6 +299,34 @@ public class ContentCheckTests
         }
     }
 
+    private sealed class Clumsy(Content content) : IGame, IDisposable
+    {
+        public void Load() => content.LoadAll<Item>("items");
+
+        public void Update(GameTime time)
+        {
+        }
+
+        public void Draw(View view)
+        {
+        }
+
+        public void Dispose() => throw new InvalidOperationException("Nothing was drawn.");
+    }
+
+    [Fact]
+    public void A_game_that_fails_to_close_has_no_mistake_in_its_content()
+    {
+        using var game = new LiveReloadTests.TempGame(dev: true);
+
+        var (code, output, errors) = Check<Clumsy>(game.Folder);
+
+        Assert.Equal(0, code);
+        Assert.Equal(["No mistakes in items."], output);
+        Assert.Equal(["The content was checked, but closing the game failed: InvalidOperationException: Nothing was drawn."], errors);
+        Assert.True(File.Exists(Path.Combine(game.Sources, ".schemas", "items.schema.json")));
+    }
+
     private static (int Code, string[] Output, string[] Errors) Check<TGame>(IContentFiles files)
         where TGame : class, IGame
     {

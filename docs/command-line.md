@@ -96,6 +96,7 @@ JSON that doesn't parse fails the build before the check starts, as in play.
 The game's constructor and `Load` run, but no tick and no `Draw`.
 When they stop with an error, often because a record they need has a mistake, the mistakes found so far are printed and the error output says why it stopped.
 What the game loads after that isn't checked, and the schemas are left as they were.
+An error while the game closes is printed there too, but the exit code still tells about the content.
 
 Not yet:
 

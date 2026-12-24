@@ -23,13 +23,26 @@ internal static class ContentCheck
         int seed = arguments.Seed ?? options.Seed ?? DefaultSeed;
         var services = HostServices.Build<TGame>(
             seed, options.TicksPerSecond, configure, arguments.UserDataFolder, graphics: options.Graphics, savesFolder: arguments.SavesFolder);
+        // Until the game is loaded there are only its services to close. The game closes them with itself.
+        IDisposable running = services;
+        int code = Run(services.Provider.GetRequiredService<Content>().Data, () => running = new GameHost<TGame>(seed, services), output, errors);
+        Close(running, errors);
+        return code;
+    }
+
+    /// <summary>
+    /// Closes the game once its content is checked. Its own clean-up may count on a tick or a frame that never came, and
+    /// that is no mistake in the content.
+    /// </summary>
+    private static void Close(IDisposable running, TextWriter errors)
+    {
         try
         {
-            return Run(services.Provider.GetRequiredService<Content>().Data, () => new GameHost<TGame>(seed, services).Dispose(), output, errors);
+            running.Dispose();
         }
-        finally
+        catch (Exception problem)
         {
-            services.Dispose();
+            errors.WriteLine($"The content was checked, but closing the game failed: {problem.GetType().Name}: {problem.Message}");
         }
     }
 
