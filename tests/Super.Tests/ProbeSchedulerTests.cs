@@ -429,59 +429,92 @@ public class ProbeSchedulerTests
         }
     }
 
-    [Fact]
-    public void Choosing_from_the_short_list_gives_the_batches_a_new_picker_chooses_from_every_probe()
+    [Theory, Seeds(15)]
+    [Trait("Speed", "Slow")]
+    public void Every_batch_is_the_one_that_numbering_every_probe_gives(int seed)
     {
-        var random = new Random(11);
-        var states = new ProbeStates();
-        for (int group = 0; group < 4; group++)
+        var random = new Random(seed);
+        var quality = (ProbeQuality)(seed % 3);
+        int budget = new[] { 5, 32, 256, 1024 }[seed % 4];
+        var cascades = new ProbeCascades(quality);
+        var scheduler = new ProbeScheduler(cascades, 0);
+        var gridMin = new Vector3(-3.1f, 0.2f, -2.7f);
+        scheduler.SetFixedGrid(gridMin, 7, 5, 13, 0.4f);
+        var updated = new Dictionary<ProbeId, long>();
+        var camera = Vector3.Zero;
+        for (int frame = 1; frame <= 80; frame++)
         {
-            int count = group == 0 ? 512 : 4096;
-            states.ReplaceGroup(group, count);
-            for (int slot = 0; slot < count; slot++)
+            camera = random.Next(25) == 0
+                ? new Vector3(random.NextSingle() * 100f - 50f, 2f, random.NextSingle() * 100f - 50f)
+                : camera + new Vector3(random.NextSingle() - 0.3f, random.NextSingle() * 0.2f - 0.1f, random.NextSingle() - 0.5f);
+            float turn = random.NextSingle() * MathF.Tau;
+            var forward = frame % 9 == 0 ? Vector3.Zero : new Vector3(MathF.Cos(turn), 0f, MathF.Sin(turn));
+            scheduler.Scrolled(cascades.Move(camera));
+            if (random.Next(40) == 0)
             {
-                var position = new Vector3(random.NextSingle() * 100f - 50f, random.NextSingle() * 10f, random.NextSingle() * 100f - 50f);
-                states.MakeNew(group, slot, position);
+                scheduler.EverythingChanged();
             }
+            else if (random.Next(3) == 0)
+            {
+                scheduler.LightChanged(camera + new Vector3(random.NextSingle() * 6f - 3f), random.NextSingle() * 12f);
+            }
+
+            var candidates = Candidates(camera, forward, frame);
+            var batch = scheduler.Next(budget, camera, forward).ToArray();
+
+            Assert.Equal(PlainBatch(candidates, budget), batch);
+            foreach (var id in batch)
+            {
+                updated[id] = frame;
+            }
+
+            scheduler.Updated(batch);
         }
 
-        var picker = new ProbeBatchPicker(states);
-        var camera = Vector3.Zero;
-        for (int frame = 0; frame < 400; frame++)
+        // Every probe there is, in no order, as the scheduler's order compares them.
+        List<ProbeCandidate> Candidates(Vector3 camera, Vector3 forward, long frame)
         {
-            camera = frame % 100 == 99
-                ? new Vector3(random.NextSingle() * 100f - 50f, 2f, random.NextSingle() * 100f - 50f)
-                : camera + new Vector3(0.3f, 0f, 0.1f);
-            var forward = Vector3.Normalize(new Vector3(MathF.Cos(frame * 0.05f), 0f, MathF.Sin(frame * 0.05f)));
-            if (frame % 70 == 69)
+            var all = new List<ProbeCandidate>();
+            for (int group = 0; group <= ProbeScheduler.FixedGrid; group++)
             {
-                states.DirtyAll();
-            }
-            else if (frame % 23 == 22)
-            {
-                for (int slot = 0; slot < 4096; slot++)
+                int count = group == ProbeScheduler.FixedGrid ? scheduler.FixedGridProbes : cascades.Layout(group).Total;
+                for (int slot = 0; slot < count; slot++)
                 {
-                    states.DirtyIfNear(2, slot, camera, 15f);
+                    var id = new ProbeId(group, slot);
+                    var position = group == ProbeScheduler.FixedGrid
+                        ? gridMin + new Vector3(slot % 7, slot / 7 % 5, slot / 35) * 0.4f
+                        : cascades.Position(group, slot);
+                    byte tier = !scheduler.Captured(id) ? ProbeStates.NeverCaptured
+                        : scheduler.IsDirty(id) ? ProbeStates.Dirty : ProbeStates.Clean;
+                    long age = tier == ProbeStates.Clean ? frame - updated[id] : 0;
+                    all.Add(new ProbeCandidate(tier, age, ProbeCandidate.Rank(position, group, camera, forward), group, slot));
                 }
             }
 
-            var batch = picker.Pick(frame, 32, camera, forward, 4).ToArray();
-            var fromEvery = new ProbeBatchPicker(states).Pick(frame, 32, camera, forward, 4);
-
-            Assert.True(fromEvery.SequenceEqual(batch), $"frame {frame} differs");
-            foreach (var id in batch)
-            {
-                states.MarkCaptured(id, frame);
-            }
+            return all;
         }
+
+        // The order of "The scheduler" in docs/design/probes.md, from every probe sorted.
+        static ProbeId[] PlainBatch(List<ProbeCandidate> all, int budget)
+        {
+            all.Sort();
+            var near = all.Where(IsNear).ToArray();
+            var rest = all.Where(probe => !IsNear(probe)).ToArray();
+            int kept = Math.Min(rest.Count(probe => probe.Tier == ProbeStates.NeverCaptured), budget / 4);
+            var first = near.Take(budget - kept).ToArray();
+            return first.Concat(rest.Take(budget - first.Length)).Select(probe => new ProbeId(probe.Group, probe.Slot)).ToArray();
+        }
+
+        static bool IsNear(ProbeCandidate probe) =>
+            probe.Tier == ProbeStates.Dirty && probe.Group is (0 or 1 or ProbeScheduler.FixedGrid);
     }
 
     [Fact]
     public void Never_captured_probes_of_a_fine_group_keep_a_quarter_of_the_budget_from_its_dirty_ones()
     {
         var states = new ProbeStates();
-        states.ReplaceGroup(0, 40);
-        states.ReplaceGroup(1, 40);
+        states.ReplaceGroup(0, new Int3(40, 1, 1));
+        states.ReplaceGroup(1, new Int3(40, 1, 1));
         for (int slot = 0; slot < 40; slot++)
         {
             states.MakeNew(0, slot, new Vector3(slot, 0f, 0f));

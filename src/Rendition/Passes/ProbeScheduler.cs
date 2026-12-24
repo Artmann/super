@@ -89,9 +89,9 @@ internal readonly struct ProbeGridPlacement(Vector3 min, Int3 count, float spaci
 /// two updates of any probe to about (probes / budget) frames, or (probes / refreshBudget) once settled and the
 /// bounce has had <see cref="BounceRefreshes"/> refreshes; distance only breaks ties.
 ///
-/// <see cref="Next"/> never looks at every probe. <see cref="ProbeStates"/> keeps the probes that aren't clean in a
-/// list as they change state, and <see cref="ProbeBatchPicker"/> gives each one number and brings the lowest
-/// <c>budget</c> of them forward. Clean probes are found through a queue of captures in the order they were made, so the oldest are at
+/// <see cref="Next"/> never looks at every probe. <see cref="ProbeStates"/> keeps the probes that aren't clean in
+/// blocks as they change state, and <see cref="ProbeBatchPicker"/> gives those of the nearest blocks a number each and
+/// brings the lowest <c>budget</c> of them forward. Clean probes are found through a queue of captures in the order they were made, so the oldest are at
 /// its front and only about a budget of them are read. A settled scene so costs O(budget log budget) a frame however
 /// many probes there are. Once its buffers have grown, nothing on the per-frame path allocates: <see cref="Next"/>
 /// hands back the same list each call, and <see cref="Settled"/> reads counts kept as probes change state rather than
@@ -137,7 +137,7 @@ internal sealed class ProbeScheduler
         _cascades = cascades;
         _states = new ProbeStates(bounce);
         _picker = new ProbeBatchPicker(_states);
-        _states.ReplaceGroup(FixedGrid, fixedGridProbes);
+        _states.ReplaceGroup(FixedGrid, new Int3(fixedGridProbes, 1, 1));
     }
 
     /// <summary>How many calls to <see cref="Next"/> there have been. The first call is frame 1.</summary>
@@ -172,7 +172,7 @@ internal sealed class ProbeScheduler
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(countY);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(countZ);
 
-        _states.ReplaceGroup(FixedGrid, checked(countX * countY * countZ));
+        _states.ReplaceGroup(FixedGrid, new Int3(countX, countY, countZ));
         _grid = new ProbeGridPlacement(min, new Int3(countX, countY, countZ), spacing);
         for (int z = 0; z < countZ; z++)
         {
@@ -189,7 +189,7 @@ internal sealed class ProbeScheduler
     /// <summary>Takes away the fixed grid, for a view that no longer has one.</summary>
     public void ClearFixedGrid()
     {
-        _states.ReplaceGroup(FixedGrid, 0);
+        _states.ReplaceGroup(FixedGrid, default);
         _grid = default;
     }
 
@@ -211,7 +211,8 @@ internal sealed class ProbeScheduler
                         $"Cascade {c} has not been scrolled before, so its scroll must be a whole new box (the first Move).");
                 }
 
-                _states.ReplaceGroup(c, slots.Count);
+                var layout = _cascades.Layout(c);
+                _states.ReplaceGroup(c, new Int3(layout.CountX, layout.CountY, layout.CountZ));
             }
 
             for (int i = 0; i < slots.Count; i++)

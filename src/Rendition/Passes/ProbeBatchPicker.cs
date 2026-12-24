@@ -5,27 +5,25 @@ namespace Rendition;
 /// <summary>
 /// Picks a frame's batch for <see cref="ProbeScheduler"/>: the best of the probes that aren't clean, each turned into
 /// one number and the lowest of them brought forward, then the clean probes updated longest ago from the capture
-/// queue. It never looks at every probe, only the ones that wait, and once its arrays have grown it allocates
-/// nothing: it hands back the same list each call.
+/// queue. It numbers only the probes of the blocks that may hold the best, see <see cref="Lowest"/>, and once its
+/// arrays have grown it allocates nothing: it hands back the same list each call.
 /// </summary>
 internal sealed class ProbeBatchPicker(ProbeStates states)
 {
-    // The cut lets about this many budgets of the rest through, and the short list has room for this many.
-    private const int CutBudgets = 16;
-    private const int ShortListBudgets = 64;
+    // How many blocks are numbered at first, for each probe of the budget and at the least.
+    private const int BudgetPerBlock = 8;
+    private const int FirstBlocks = 16;
+
+    // The blocks with waiting probes, by the lowest number their probes may have.
+    private ulong[] _blocks = [];
 
     // The dirty probes of the fine groups, and all the rest that wait, as the numbers of ProbeKeys, so choosing
-    // among them compares numbers.
-    private ulong[] _nearKeys = Array.Empty<ulong>();
-    private ulong[] _restKeys = Array.Empty<ulong>();
-
-    // The rest's numbers no higher than the cut, which earlier frames set, so most frames choose among a few hundred
-    // numbers instead of tens of thousands. Choosing from them gives the same batch, see LowestOfRest.
-    private ulong[] _shortList = Array.Empty<ulong>();
-    private ulong _cut;
+    // among them compares numbers. Only those of the blocks that were looked at.
+    private ulong[] _nearKeys = [];
+    private ulong[] _restKeys = [];
 
     // The best of the rest as candidates, with room after them for the clean probes that fill what they leave.
-    private ProbeCandidate[] _rest = Array.Empty<ProbeCandidate>();
+    private ProbeCandidate[] _rest = [];
     private readonly List<ProbeId> _batch = [];
 
     /// <summary>
@@ -41,15 +39,10 @@ internal sealed class ProbeBatchPicker(ProbeStates states)
             return _batch;
         }
 
-        if (_rest.Length < budget)
-        {
-            _rest = new ProbeCandidate[budget];
-            _shortList = new ulong[budget * ShortListBudgets];
-        }
-
-        var (nearCount, restCount, passed) = NumberUnsettled(camera, forward);
-        int nearSize = ProbeKeys.BringLowestForward(_nearKeys.AsSpan(0, nearCount), budget);
-        var lowest = LowestOfRest(restCount, passed, budget);
+        MakeRoom(budget);
+        states.Waiting.Measure(camera, forward);
+        var near = Lowest(near: true, _nearKeys, budget, camera, forward);
+        var lowest = Lowest(near: false, _restKeys, budget, camera, forward);
         int size = lowest.Length;
         for (int i = 0; i < size; i++)
         {
@@ -62,7 +55,6 @@ internal sealed class ProbeBatchPicker(ProbeStates states)
 
         // The numbers are made again every call, so they can be sorted in place. The order is total, so any sort
         // gives the same result.
-        var near = _nearKeys.AsSpan(0, nearSize);
         var rest = _rest.AsSpan(0, size);
         near.Sort();
         rest.Sort();
@@ -70,74 +62,55 @@ internal sealed class ProbeBatchPicker(ProbeStates states)
         return _batch;
     }
 
-    // Gives every probe that isn't clean its number for this frame: dirty probes of the fine groups among the near
-    // numbers, the rest among the others, and those of the rest no higher than the cut in the short list too while it
-    // has room. Returns how many of each, and how many of the rest were no higher than the cut.
-    private (int Near, int Others, int Passed) NumberUnsettled(Vector3 camera, Vector3 forward)
+    private void MakeRoom(int budget)
     {
+        if (_rest.Length < budget)
+        {
+            _rest = new ProbeCandidate[budget];
+        }
+
+        // A block can wait twice, for its never-captured probes and its dirty ones.
         var waiting = states.Waiting;
-        var ids = waiting.Ids;
-        var positions = waiting.Positions;
-        var tiers = waiting.Tiers;
-        if (_restKeys.Length < ids.Length)
+        if (_blocks.Length < waiting.Blocks * 2)
         {
-            _restKeys = new ulong[waiting.Room];
-            _nearKeys = new ulong[waiting.Room];
+            _blocks = new ulong[waiting.Blocks * 2];
         }
 
-        var shortList = _shortList;
-        ulong cut = _cut;
-        int near = 0;
-        int rest = 0;
-        int passed = 0;
-        for (int i = 0; i < ids.Length; i++)
+        if (_restKeys.Length < waiting.Probes)
         {
-            var id = ids[i];
-            float rank = ProbeCandidate.Rank(positions[i], id.Cascade, camera, forward);
-            ulong key = ProbeKeys.Of(tiers[i], rank, id.Cascade, id.Slot);
-            bool fine = ProbeFollowUps.IsFine(id.Cascade);
-            if (fine && tiers[i] == ProbeStates.Dirty)
-            {
-                _nearKeys[near++] = key;
-            }
-            else
-            {
-                _restKeys[rest++] = key;
-                if (key <= cut)
-                {
-                    // Once the list is full the last place takes the rest, and LowestOfRest leaves the list alone.
-                    shortList[Math.Min(passed, shortList.Length - 1)] = key;
-                    passed++;
-                }
-            }
+            _restKeys = new ulong[waiting.Probes];
+            _nearKeys = new ulong[waiting.Probes];
         }
-
-        return (near, rest, passed);
     }
 
-    // The rest's lowest `budget` numbers, in no order. When at least `budget` numbers were no higher than the cut and
-    // the short list held them all, the lowest are all among them, so it chooses from those alone and gives the same
-    // numbers as choosing from all would. Otherwise it chooses from all, and the cut is set again so about CutBudgets
-    // budgets of numbers pass it next frame. As probes are captured and the camera moves, fewer pass, until a frame
-    // chooses from all again.
-    private ReadOnlySpan<ulong> LowestOfRest(int count, int passed, int budget)
+    // The lowest `budget` numbers of the fine groups' dirty probes, or of all the others that wait, in no order and
+    // written into `keys`. It numbers the probes of the blocks that may hold the lowest first, and then twice as many
+    // more each time, until `budget` numbers are lower than any a block left out may hold. So it gives the same
+    // numbers as choosing from every waiting probe would.
+    private Span<ulong> Lowest(bool near, ulong[] keys, int budget, Vector3 camera, Vector3 forward)
     {
-        bool shortListHoldsThem = passed >= budget && passed <= _shortList.Length;
-        var from = shortListHoldsThem ? _shortList.AsSpan(0, passed) : _restKeys.AsSpan(0, count);
-        int wanted = budget * CutBudgets;
-        if (from.Length > wanted)
+        var blocks = _blocks.AsSpan(0, states.Waiting.Bounds(near, _blocks));
+        int count = 0;
+        int take = Math.Max(budget / BudgetPerBlock, FirstBlocks);
+        while (blocks.Length > 0)
         {
-            ProbeKeys.BringLowestForward(from, wanted);
-            from = from[..wanted];
-            _cut = ProbeKeys.Highest(from);
-        }
-        else if (!shortListHoldsThem)
-        {
-            // So few wait that all of them can pass.
-            _cut = ulong.MaxValue;
+            int taken = ProbeKeys.BringLowestForward(blocks, take);
+            foreach (ulong block in blocks[..taken])
+            {
+                count += states.Waiting.Number(block, camera, forward, keys.AsSpan(count));
+            }
+
+            ulong reach = ProbeKeys.LowestAt(ProbeKeys.Highest(blocks[..taken]));
+            if (ProbeKeys.Below(keys.AsSpan(0, count), reach) >= budget)
+            {
+                break;
+            }
+
+            blocks = blocks[taken..];
+            take *= 2;
         }
 
-        return from[..ProbeKeys.BringLowestForward(from, budget)];
+        return keys.AsSpan(0, ProbeKeys.BringLowestForward(keys.AsSpan(0, count), budget));
     }
 
     // Takes the best of the sorted probes into the batch: the near dirty probes, then the rest, within the budget and
