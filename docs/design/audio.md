@@ -274,6 +274,7 @@ Then `AudioMixing.MixFor` drains the ring and mixes `round(seconds × 48000)` fr
 It carries the fraction of a frame to the next call, so a long run doesn't drift.
 The mix itself is thrown away.
 A sound started in `Update` is handed over at that tick's `Draw` and first mixed by the next tick's `Advance`.
+A window that [rests](engine.md#drawing-on-demand) has no `Draw`, so `LoopDraw.Rest` syncs the entities' sounds and calls `Audio.EndFrame` once a tick instead.
 
 `AudioMixing.Render(span)` drains then mixes one span; it's the one call the audio thread makes.
 

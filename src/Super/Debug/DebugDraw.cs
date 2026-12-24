@@ -19,6 +19,9 @@ public sealed class DebugDraw : DebugCanvas, ITickHook
         _time = time;
     }
 
+    /// <summary>Whether shapes are kept for the next frame.</summary>
+    internal bool HasShapes => _lines.Count + _labels.Count > 0;
+
     /// <summary>Shows the shapes in a channel. Case doesn't matter.</summary>
     public void Show(string channel) => _shown.Add(channel);
 

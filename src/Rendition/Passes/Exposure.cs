@@ -24,6 +24,8 @@ internal static class Exposure
     public const float DefaultSpeed = 2f;
     /// <summary>The speed into the dark used when <see cref="MeteringSettings.DarkSpeed"/> is left at 0.</summary>
     public const float DefaultDarkSpeed = 1f;
+    /// <summary>How big a change of brightness, in stops, <see cref="ExposureAim.SettleSeconds"/> gives time for: from a dim room out into the sun.</summary>
+    public const float SettleStops = 4f;
     /// <summary>How many times a corner the very middle counts at a <see cref="MeteringSettings.Centre"/> of 1, less one.</summary>
     public const float CentreBoost = 15f;
 
@@ -167,6 +169,9 @@ internal static class Exposure
 /// </summary>
 internal readonly record struct ExposureAim(float Brighter, float Darker, float Centre, float Darkest, float Brightest)
 {
+    /// <summary>How long a change of <see cref="Exposure.SettleStops"/> stops takes at the slower of the two speeds.</summary>
+    public float SettleSeconds => Exposure.SettleStops / MathF.Min(Brighter, Darker);
+
     /// <summary>A target held within the limits. One that is not a number stays so, and holds the exposure still.</summary>
     public float Limit(float target) => float.IsNaN(target) ? target : Math.Clamp(target, Darkest, Brightest);
 }

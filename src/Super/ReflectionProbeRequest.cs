@@ -15,7 +15,10 @@ public enum ProbeUpdate
     /// <summary>Only when the game changes the version it places the probe with.</summary>
     OnRequest,
 
-    /// <summary>Again and again, taking turns with the other probes, for things that move or change all the time.</summary>
+    /// <summary>
+    /// Again and again, taking turns with the other probes, for things that move or change all the time. It brings no
+    /// frames of its own to a window that rests, see <see cref="GraphicsScreen.DrawOnDemand"/>.
+    /// </summary>
     Always,
 }
 

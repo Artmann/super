@@ -82,6 +82,7 @@ A value out of range is refused with an exception.
 | `Screen.Vsync` | Off by default, so frames come as fast as the machine draws them and fast movement may tear. On, each frame waits for the display. `--vsync` turns it on too |
 | `Screen.MaxFramesPerSecond` | The most frames drawn a second. 0, the default, is no limit. A limit saves power |
 | `Screen.UnfocusedMaxFramesPerSecond` | The frame limit while the player is in another window. -1, the default, keeps to `MaxFramesPerSecond`. 0 draws nothing until the window has focus again, and pauses streaming and bakes. The game still ticks; read [`input.Window.HasFocus`](input.md#pausing-in-the-background) to pause it |
+| `Screen.DrawOnDemand` | Off by default, so frames come one after another. On, the window draws only when something it shows has changed, and the GPU rests in between. See [drawing on demand](#drawing-on-demand) |
 | `Screen.RenderScale` | How large the scene is drawn against the window, from 0.5 to 2. 1 is the default. Above 1 the scene is drawn larger and shrunk, which smooths thin things such as grass and railings for about 4× the work at 2. Below 1 it's drawn smaller, which is faster, and TAA rebuilds the picture at the window's size from recent frames, so it stays close to full sharpness (see [upscaling](#upscaling)). The interface, screenshots and recordings stay at the window's size. `--render-scale` sets it too |
 | `Screen.Upscaler` | What smooths edges: `Upscaler.Taa`, the default, `Upscaler.Fsr` or `Upscaler.Stretch`. See [upscaling](#upscaling). `--upscaler` sets it too |
 | `Screen.AntiAliasing` | Off, edges show their pixels and moving things stay sharp. Changing it waits for the GPU once, so do it from a menu, not every frame |
@@ -212,6 +213,79 @@ internal sealed class MyGame(Graphics graphics, Input input) : IGame
 Recordings and profiles keep vsync and ignore the frame limit, so they come out the same on every machine.
 They, and screenshots, do follow the effect switches.
 
+### Drawing on demand
+
+An editor, a board game or a menu stands still most of the time, and drawing the same picture again only heats the GPU.
+With `Screen.DrawOnDemand` on, the window rests while nothing it shows changes: no frame is drawn or presented, and the last one stays up.
+The game asks for frames with `GameDisplay.Redraw()` when it changes something its `Draw` shows:
+
+```csharp
+internal sealed class Board(Graphics graphics, GameDisplay display) : IGame
+{
+    private float _angle;
+    private float _target;
+
+    public void Load() => graphics.Screen.DrawOnDemand = true;
+
+    public void Update(GameTime time)
+    {
+        if (_angle < _target)
+        {
+            _angle = MathF.Min(_angle + 2f * time.DeltaSeconds, _target);
+            display.Redraw();
+        }
+    }
+}
+```
+
+Call `Redraw()` on every tick while something moves, and once when something jumps.
+After the last call, frames go on for about 50 more, until the blend between ticks and the anti-aliasing have settled.
+Some things make that longer:
+
+- Auto exposure adds a few seconds, as it may still be adapting.
+- Each [reflection probe](#reflections) that updates `Always` adds a frame, so each is photographed at least once more after the scene stands still.
+  Such a probe doesn't keep the window awake by itself, however many there are: at rest its picture stays as it is.
+- Light probes add as many frames as they need to fill in after the camera moved far enough to need new ones, which can be as little as half a metre, or a light changed.
+  On a GPU that doesn't trace rays, the near probes are drawn three times after a light changed, so little of the old light is left at rest.
+  A lamp takes some hundreds of frames, and a new sun or sky about 3,000 at `ProbeQuality.High`.
+
+Calling `Redraw()` is harmless with the setting off, in a test, in a recording and in an inner game.
+
+These bring frames by themselves:
+
+- Input: a key, a mouse button, the mouse moving, the wheel, typed text, a touch or a gamepad in use, and the cursor entering or leaving the window.
+- The window: its size, its mode, its focus, being restored after it was minimized, and the system asking for its picture again.
+- The interface: any change to what it shows, such as a state it reads, a hover, an animation, a blinking caret or a toast.
+- What the engine moves: an open scene that changes, a [cutscene](cutscenes.md), a [transition](transitions.md), a [look](#looks) easing in, the split screen, a `view.Animate` on its way, debug shapes and an [inner game](inner-games.md) that isn't `Hidden`.
+- What the engine is still working on: models and textures streaming in, light and reflection probes filling in, bakes being made or read, and saved content, code and shaders swapped in.
+- The [stats panel](interfaces.md#showing-how-the-game-runs) while it's open, a screenshot, a recording and a scripted player.
+
+The game asks for everything else its picture shows:
+
+- Entities, the camera, lights and the sky, whether `Update` or a system changed them.
+- `Graphics` settings that code changed.
+- Particles, animated models, wind, water, clouds and anything else that moves with time.
+  A scene that always moves should call `Redraw()` on every tick, or leave the setting off.
+- A picture painted by code, or by a second camera.
+
+While the window rests the game still ticks at its own rate, sounds play and the interface is kept up to date, but the game's `Draw` isn't called.
+So keep what the game must do on every tick in `Update`.
+The frame limits and vsync hold for the frames that are drawn.
+Only play in a desktop window follows the setting.
+
+Not yet:
+
+- A game in a browser draws every frame.
+- On a GPU that traces rays, light probes that fill in also gather their bounces again, so after such a move of the camera about 400 more frames come at `ProbeQuality.Low` and 800 at `High`, not 50.
+- [Bounced light](#bounced-light) doesn't catch up with everything before the window rests.
+  Moving, adding or removing a model, or a light whose colour shifts by less than about a third, marks no light probes as out of date.
+  The frames after `Redraw()` refresh only some of them, so shade near a wall that was removed can keep the old light until something else brings frames.
+  The probes far from the camera can keep some of an old light too.
+- Auto exposure counts the real time since the last frame, so the first frame after a long rest may adapt at once instead of over seconds.
+- An interface sound that comes with no change to see waits for the next frame that is drawn.
+- A minimized window draws nothing, so what the renderer is still filling in never finishes, and without a `MaxFramesPerSecond` the loop meanwhile runs as fast as it can. A minimized window does that with the setting off too.
+- Resting still costs some CPU time, as the loop wakes on every tick and spins for the last 2 ms of each wait to keep its pace.
+
 ### Quality presets and profiles
 
 `Graphics.For` gives a ready-made set of settings for `GraphicsQuality.Low`, `Medium`, `High` or `Ultra`.
@@ -229,7 +303,7 @@ The others change:
 
 ![The Courtyard's barrel, window and puddle at High, Medium and Low, with the GPU time of each](media/graphics-quality.webp)
 
-Presets keep vsync off and no frame limit, since those are the player's choice rather than a quality.
+Presets keep vsync off, no frame limit and drawing on demand off, since those are the game's or the player's choice rather than a quality.
 For the same reason, `graphics.Apply` leaves `Screen.Backend` as it is, so a menu that applies a preset keeps the player's backend.
 `graphics.Apply(profile)` switches a running game to another set of settings.
 It copies every setting but `DebugView` and `Screen.Backend`, and the next frame follows.
@@ -280,7 +354,7 @@ This is `Low` with reflections back on and three cascades:
 An unknown name, a setting outside its group (such as `{ "Bloom": false }`), or a value a setting refuses stops the load with an `InvalidDataException` naming the file.
 
 `--graphics` picks a preset or profile from the [command line](command-line.md): `low`, `medium`, `high`, `ultra`, `fastest`, `auto` for the recommended quality, or a path ending in `.json`.
-It keeps the game's own `Vsync`, `MaxFramesPerSecond`, `UnfocusedMaxFramesPerSecond` and `Backend`, unless a profile file names them in `"Screen"`.
+It keeps the game's own `Vsync`, `MaxFramesPerSecond`, `UnfocusedMaxFramesPerSecond`, `DrawOnDemand` and `Backend`, unless a profile file names them in `"Screen"`.
 
 ### Choosing the GPU backend
 
@@ -1069,10 +1143,11 @@ A probe is photographed again when it moves or its box changes, and otherwise as
 | --- | --- |
 | `ProbeUpdate.OnChange`, the default | When the light on it changes: the sun, the sky, the bake, the lighting switches, or a point or spot light reaching its box appearing, going out, or changing its range, cone, cookie or shadow |
 | `ProbeUpdate.OnRequest` | Only when `Version` changes, so the game says when |
-| `ProbeUpdate.Always` | Over and over, taking turns with the others |
+| `ProbeUpdate.Always` | Over and over, taking turns with the others, while frames are drawn |
 
 Moving the camera or objects never counts, and nor does a light's colour or position, so a flickering candle doesn't keep a probe busy.
 For a probe that should follow something that moves, use `Always`.
+In a window that [draws on demand](#drawing-on-demand), such a probe brings no frames of its own: it's photographed while something else does, and at least once more after the scene stands still, and then keeps that picture.
 For one that should follow a lamp the game dims, use `OnRequest` and change `Version` with it:
 
 ```csharp

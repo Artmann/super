@@ -45,7 +45,8 @@ public class SoundTests
         public void Draw(View view) => view.Camera(Vector3.Zero, -Vector3.UnitZ);
     }
 
-    private static byte[] Wav(double seconds)
+    /// <summary>A sound file of a steady tone, this long.</summary>
+    internal static byte[] Wav(double seconds)
     {
         const int rate = 48_000;
         int frames = (int)(seconds * rate);

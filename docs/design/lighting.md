@@ -626,6 +626,7 @@ Super places probes with `view.Indirect.ReflectionProbe`.
 Before each frame's `Render`, `ReflectionProbeUpdater.Update` asks `ReflectionProbeSchedule.ShouldCapture` about each key.
 A new key, or a request that differs from the last one (moved, a new box, version or update mode), always asks for a capture.
 Otherwise `ProbeUpdate.OnChange` asks when the two hashes combined differ from the last, `OnRequest` never asks, and `Always` asks whenever the renderer isn't still waiting to draw its last capture, so every `Always` probe takes its turn in the line.
+Those asks are marked as repeats, so a window that [draws on demand](engine.md#drawing-on-demand) doesn't wait for a line that never empties.
 The updater adds new keys and updates the rest, and only then tells the schedule with `Asked`, so a call that throws leaves the two in step.
 A key missing from a frame is removed alone, and the rest keep their pictures.
 With the `Reflections` switch off, Super wants no probes, so it removes them and glass falls back to the environment.

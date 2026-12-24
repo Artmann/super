@@ -25,6 +25,7 @@ public class GraphicsTests
         Assert.Equal(RenderEffects.None, GraphicsSwitches.Off(graphics));
         Assert.False(graphics.Screen.Vsync);
         Assert.Equal(0, graphics.Screen.MaxFramesPerSecond);
+        Assert.False(graphics.Screen.DrawOnDemand);
         Assert.Equal(2048, graphics.Shadowing.ShadowResolution);
         Assert.Equal(1f, graphics.Screen.RenderScale);
         Assert.Equal(ProbeQuality.High, graphics.Lighting.ProbeQuality);

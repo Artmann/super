@@ -95,7 +95,7 @@ internal sealed class ProbeBatchPicker(ProbeStates states)
             var id = ids[i];
             float rank = ProbeCandidate.Rank(positions[i], id.Cascade, camera, forward);
             ulong key = ProbeKeys.Of(tiers[i], rank, id.Cascade, id.Slot);
-            bool fine = id.Cascade <= 1 || id.Cascade == ProbeStates.GridGroup;
+            bool fine = ProbeFollowUps.IsFine(id.Cascade);
             if (fine && tiers[i] == ProbeStates.Dirty)
             {
                 _nearKeys[near++] = key;

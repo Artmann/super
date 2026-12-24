@@ -15,6 +15,9 @@ internal sealed class WrittenBakes
     /// <summary>Notes that <paramref name="file"/> was written. Safe from any thread.</summary>
     public void Written(string file) => _files.Enqueue(file);
 
+    /// <summary>Whether a file was written that <see cref="ForgetIn"/> hasn't forgotten yet.</summary>
+    public bool Any => !_files.IsEmpty;
+
     /// <summary>Forgets in <paramref name="store"/> every file written since the last call. On the render thread.</summary>
     public void ForgetIn(LightBakeStore store)
     {

@@ -16,7 +16,7 @@ internal sealed class BackendWatch(TimeProvider time, BackendHistory history)
     private long? _first;
     private bool _done;
 
-    /// <summary>Called after each frame play presents.</summary>
+    /// <summary>Called after each frame play presents, and each time it has none to draw, since the last one is still up.</summary>
     public void Presented()
     {
         if (_done)

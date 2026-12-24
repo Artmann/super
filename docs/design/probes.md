@@ -142,7 +142,7 @@ A probe not yet captured takes the new tile whole.
 One that was moves towards it by alpha, so its light settles over a few updates instead of flickering.
 The inside mark in the depth tile's first texel is never blended: when the old or the new tile has it, the new texel is copied.
 
-`LightProbes.Record` blends rasterised updates with alpha 0.5, and `RecordTraced` blends traced updates with 0.25 and a `snap` of 0.05.
+`LightProbes.Record` blends rasterised updates with alpha 0.5, or 1 when the window [draws on demand](#frames-that-stop), and `RecordTraced` blends traced updates with 0.25 and a `snap` of 0.05.
 The snap is DDGI's lowered hysteresis for big changes.
 The blend compares the mean of the whole new tile with the mean of the old one.
 A probe whose light changed by a share s of the brighter of the two moves `clamp(s / snap, alpha, 1)` of the way.
@@ -263,6 +263,28 @@ Updates are counted in frames, never seconds.
 Then `Updated` tells the scheduler which probes are clean.
 `LightProbes.UpdatesLastFrame` says how many were updated.
 The public `ProbesSettled` is the scheduler's `Settled`; it is false while the probes are switched off and true on a GPU that can't run them.
+While they fill in, `RendererCatchUp.CatchingUp` keeps a window that [draws on demand](engine.md#drawing-on-demand) drawing.
+Where the GPU traces, that lasts until the scheduler is `FilledIn`: settled, and every probe has had its 12 bounce refreshes.
+Without rays it lasts until `Settled` only, since those refreshes would take tens of thousands of frames, so light that bounces more than once isn't fully built up at rest.
+
+### Frames that stop
+
+With the setting off, a rasterised update may go only halfway, because clean probes are refreshed for good and finish the change.
+A window that rests has no such frames, so `RendererCatchUp.DrawOnDemand`, which `WindowPlay` calls with the game's setting before each frame, changes two things where the GPU doesn't trace:
+
+- Each update is taken whole.
+- `ProbeScheduler.Updated` is asked for 3 updates per change, so each near probe that a light change made dirty is updated three times before `Settled`.
+  The first update still sees what its neighbours kept of the old light, and the next ones replace that.
+
+`ProbeFollowUps` keeps the probes that need more.
+They're made dirty again together, once every near probe is clean, so they take turns and each round gathers what the last one bounced.
+Another change to the light on a probe starts its count over.
+
+In a test room whose only lamp goes out, a probe beside a red wall kept 64% of its light at rest with one halfway update, 28% with one whole update, 26% with three halfway ones and 1% with three whole ones.
+Traced updates need neither, as the snap takes big changes whole and `FilledIn` waits for 12 refreshes.
+
+Moved, added and removed geometry marks no probe dirty, so at rest the probes near it may still hold the old light.
+Waiting for every probe to be refreshed after each `Redraw` would cost hundreds to thousands of frames for a change as small as a selection outline.
 
 ### Screenshots wait for the probes
 
@@ -344,7 +366,7 @@ Clean probes are found through a queue of captures in the order `Updated` made t
 A capture whose probe has been captured again since, or is no longer clean, is skipped, and the queue is packed down when it fills.
 So a settled frame looks at about a budget of probes, not all of them.
 
-`Settled` means cascades 0 and 1 and the fixed grid are all captured and clean.
+`Settled` means cascades 0 and 1 and the fixed grid are all captured and clean, with no [follow-up updates](#frames-that-stop) left.
 It reads a count of probes that aren't clean, kept per cascade as probes change state, so reading it every frame scans nothing.
 `LightChanged` doesn't scan every probe either.
 Per axis it works out the cells of each cascade's box, and of the fixed grid, that the light's sphere overlaps, and checks only those probes' distance.

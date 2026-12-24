@@ -63,7 +63,13 @@ public sealed class RendererReflections
     /// which can move it or change its box. Surfaces keep reflecting its last picture until the new one is drawn. A
     /// probe already in line keeps its place.
     /// </summary>
-    public void Update(ReflectionProbeHandle handle, in ReflectionProbe probe) => _probes.Update(handle, probe);
+    /// <param name="handle">The probe.</param>
+    /// <param name="probe">Where it is now.</param>
+    /// <param name="repeats">
+    /// Whether it's asked for each time its last picture is drawn. Such a probe is always in line or about to be, so it
+    /// isn't something <see cref="RendererCatchUp.CatchingUp"/> waits for, once it has its first picture.
+    /// </param>
+    public void Update(ReflectionProbeHandle handle, in ReflectionProbe probe, bool repeats = false) => _probes.Update(handle, probe, repeats);
 
     /// <summary>Whether a probe is in line for a capture that hasn't been drawn yet.</summary>
     public bool Waiting(ReflectionProbeHandle handle) => _probes.Waiting(handle);

@@ -50,6 +50,75 @@ The inner host's `LoopTick` plays its `InputScript` into its own `Input` and `Ui
 The picture is drawn by an inner renderer; see "Frame structure" in [rendition.md](rendition.md).
 The cost of the choice is that content is loaded and uploaded once for each game.
 
+## Drawing on demand
+
+`GraphicsScreen.DrawOnDemand` (docs/rendering.md) lets a live window rest while nothing it shows changes.
+It is off by default and the game's choice, so `KeepGameChoices` treats it as it does vsync and the frame limits.
+A picture that is out of date is worse than a frame too many, so whatever can't be told for certain draws.
+
+`WindowPlay.PlayFrame` asks `FramesOnDemand.WantsFrame` after the pass's ticks.
+Two small classes hold the decision, and neither needs a window:
+
+- `FramesOnDemand` finds the reasons, from the loop, the `GameDisplay` and what `WindowPlay` tells it.
+- `FrameDemand` counts the frames still due.
+
+A reason is good for more than one frame.
+The picture is blended between the last two ticks, so a change is whole only two ticks after it, and anti-aliasing then builds up over 48 frames, as many as a screenshot waits for.
+A reason that comes again starts the count over.
+The count starts full, so the first frames are always drawn.
+With the setting off every pass starts it over too, so turning it on settles the picture first.
+
+The interface has an exact signal, so it costs two frames instead.
+`UiChanges`, which `LoopInterface.LayOut` shows every finished layout, compares the quads, the pictures and the blur that reach the screen with the last ones.
+It looks only while the setting is on.
+Comparing what is drawn and not what is described matters because `Ui` is described anew on every read, often with new closures.
+The debug labels are drawn after the layout and aren't compared, as they belong to the frame; `DebugDraw.HasShapes` covers them.
+The second frame is there for one that finds the swapchain out of date and isn't shown.
+
+`EngineMotion` covers what the engine moves apart from the game's `Draw`: the open scene, the split screen, a cutscene, a transition, a look, a `view.Animate` on its way, debug shapes and inner games.
+What an inner game shows can't be told from outside, so one that isn't `Hidden` keeps the window drawing.
+
+The renderer has two signals of its own, in `Rendition.RendererCatchUp`, which extends `Renderer` from outside to keep it under Roe's member limit:
+
+- `CatchingUp` says work is left that is spread over frames: light probes filling in, reflection probes in line, and bakes.
+  Without rays, near probes also get [more updates after a light changed](probes.md#frames-that-stop), as resting ends the refreshes that would finish the change.
+- `SettleSeconds` says how long a still scene goes on changing by the clock.
+  Auto exposure adapts on the GPU and isn't read back, so it's given the time four stops take at the slower speed.
+  In a baked area, a light counts as moving until it has held still for a second.
+  The count of frames starts only after that time.
+
+A reflection probe that updates `Always` is asked for again as soon as its picture is drawn, so a line with two or more of them is never empty, while a line with one is empty after every frame.
+So those asks go in line as repeats (`RendererReflections.Update`), which `CatchingUp` leaves out, and only a probe's first picture is worth waiting for.
+Instead `FrameDemand` makes the tail one frame longer for each such probe in the frame just drawn.
+One is photographed a frame, from the front of the line, so each has its turn after the scene stands still, and the 48 frames of anti-aliasing then come after the last.
+An interface change brings its two frames without a round, since the interface isn't in the probes' pictures.
+
+The game's `Draw` doesn't run while the window rests.
+Running it would let the engine compare what it describes, but describing a big world on every tick costs CPU time for nothing, and a `Draw` may queue work for a frame, such as a compute dispatch, that would then be lost or done twice.
+So the game says when its picture changed, with `GameDisplay.Redraw`, as an editor's scene view does.
+The inner games' `Draw` and the draw hooks don't run either.
+
+`LoopDraw.Rest` does the rest of a frame's work once a tick:
+
+- The sounds of entities follow them (`SoundSync`), and the audio commands are handed over.
+- The interface is laid out, which is also how its change is found.
+
+An error in `Ui` then stops the game as one in a frame does.
+The loop waits by `FrameLimiter` at the tick rate while it rests, the way it does for a window without focus whose limit is 0.
+So input is seen at most a tick late, and `BackendWatch` counts the rest as time presented.
+
+Deciding on a frame and `Rest` itself make no garbage, apart from what the game's own `Ui` makes.
+So `ArtStyle` compares two looks once for each `Use`, not on every pass, and `LoopInterface` keeps the stack it shows the game's interface in while the game gives the same one.
+
+`FramesOnDemandTests` plays the passes itself, without a window, to check what brings a frame.
+`RestingWindowTests` plays the real loop in a hidden window, with a test for each thing `WindowPlay` hands over: the input, the damaged picture, the ticks not drawn without focus, and the renderer's two signals.
+
+Not yet:
+
+- The browser's loop doesn't follow the setting.
+- An inner game's `Redraw` doesn't reach the outer window.
+- A game stopped by an error may keep drawing, as its ticks, which the count goes by, don't advance.
+
 ## State and view
 
 The rule for dividing data: if gameplay cares, it's state; if only the eyes care, it's view.

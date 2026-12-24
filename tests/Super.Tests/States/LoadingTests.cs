@@ -127,6 +127,30 @@ public class LoadingTests
     }
 
     [Fact]
+    public void Items_are_loading_until_each_has_loaded_or_failed_and_only_while_streaming()
+    {
+        var loading = new ItemProgress();
+        loading.Added(1);
+        Assert.False(loading.IsLoading);
+
+        loading.Streaming = true;
+        loading.Added(2);
+        Assert.True(loading.IsLoading);
+        loading.ItemLoaded(1);
+        Assert.True(loading.IsLoading);
+
+        // A failed item leaves the loading screen up, yet nothing works on it until the game asks again.
+        loading.Failed(2, "missing");
+        Assert.False(loading.IsLoading);
+        Assert.False(loading.IsLoaded);
+
+        loading.Retry();
+        Assert.True(loading.IsLoading);
+        loading.ItemLoaded(2);
+        Assert.False(loading.IsLoading);
+    }
+
+    [Fact]
     public void Outside_the_window_everything_is_loaded_at_once()
     {
         using var run = HeadlessGame.Create<Named>(1, services => services.AddContentFiles(Models()));

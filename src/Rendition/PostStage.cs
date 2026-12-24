@@ -14,7 +14,6 @@ internal sealed class PostStage
     private readonly DepthOfFieldPass _depthOfField;
     private readonly MotionBlurPass _motionBlur;
     private readonly BloomPass _bloom;
-    private readonly ExposureClock _clock = new();
     private readonly TonemapPass _tonemap;
     private (DepthOfFieldConstants? Lens, TonemapParts Tonemap) _taken;
 
@@ -59,12 +58,15 @@ internal sealed class PostStage
         _motionBlur.Take(view.Picture.Post, off, scene);
     }
 
+    /// <summary>The exposure's clock, whose step says how the last frame was metered.</summary>
+    public ExposureClock Clock { get; } = new();
+
     /// <summary>
     /// Moves the exposure's clock on to the frame's time. Done just before the frame is recorded, so a frame that is
     /// never drawn doesn't move the clock.
     /// </summary>
     public void StepExposure(in FrameView view, RenderEffects off) =>
-        _clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
+        Clock.Next(!off.HasFlag(RenderEffects.AutoExposure), view.Time, Exposure.Aim(view.Picture.Post));
 
     /// <summary>
     /// Starts this stage's exposure from <paramref name="from"/>'s, so its next metered frame carries on from there and
@@ -73,12 +75,12 @@ internal sealed class PostStage
     /// </summary>
     public bool SeedExposure(PostStage from, in FrameView view, RenderEffects off)
     {
-        if (off.HasFlag(RenderEffects.AutoExposure) || !from._clock.Running)
+        if (off.HasFlag(RenderEffects.AutoExposure) || !from.Clock.Running)
         {
             return false;
         }
 
-        _clock.Seed(view.Time);
+        Clock.Seed(view.Time);
         return true;
     }
 
@@ -114,7 +116,7 @@ internal sealed class PostStage
         _timer.Mark(list);
 
         // Metered from the lit frame before bloom. Its time counts towards the tonemap's.
-        if (_clock.Step is { } exposureStep)
+        if (Clock.Step is { } exposureStep)
         {
             Meter.Record(list, exposureStep);
         }

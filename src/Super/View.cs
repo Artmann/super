@@ -191,7 +191,7 @@ public sealed class View
             motion = new ViewMotion(motion.At(now), target, now, seconds);
         }
 
-        return motion.At(now);
+        return _memory.At(motion, now);
     }
 
     /// <summary>
@@ -237,6 +237,9 @@ public sealed class View
         recording.Models.Clear();
         recording.Models.AddRange(CollectionsMarshal.AsSpan(_models)[start..]);
     }
+
+    /// <summary>Whether an <see cref="Animate"/> of this frame is still on its way.</summary>
+    internal bool Eases => _memory.Eases;
 
     /// <summary>Clears the last frame, keeping its memory so a running game allocates nothing here.</summary>
     internal void Begin(float blend, long tick = 0, float tickSeconds = 0f, float timeScale = 1f)

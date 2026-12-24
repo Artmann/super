@@ -15,7 +15,6 @@ public sealed class GamepadInput
     private readonly InputTick _tick;
     private readonly float[] _pendingAxes = RestingAxes();
     private readonly float[] _axes = RestingAxes();
-    private bool _pendingConnected;
     private string? _pendingName;
 
     internal GamepadInput(InputTick tick)
@@ -38,6 +37,9 @@ public sealed class GamepadInput
     public float DeadZone { get; set; } = 0.2f;
 
     internal ButtonSet Buttons { get; } = new(ButtonCount);
+
+    /// <summary>Whether the pad is there and in the player's hands, as polled so far.</summary>
+    internal GamepadUse Use { get; } = new();
 
     /// <summary>When set, the next tick sees the left stick centred, because the interface is steering with it.</summary>
     internal bool LeftStickTaken { get; set; }
@@ -75,7 +77,7 @@ public sealed class GamepadInput
     /// </summary>
     internal void Polled(bool connected, ReadOnlySpan<float> axes, ReadOnlySpan<bool> buttons, string? name = null)
     {
-        _pendingConnected = connected;
+        Use.Polled(connected, axes, buttons, DeadZone);
         if (_pendingName != name || !connected)
         {
             _pendingName = connected ? name : null;
@@ -130,7 +132,7 @@ public sealed class GamepadInput
             _axes[1] = 0f;
         }
 
-        Connected = _pendingConnected;
+        Connected = Use.Connected;
         Name = _pendingName;
         Family = PendingFamily;
     }

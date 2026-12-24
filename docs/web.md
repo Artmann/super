@@ -80,6 +80,7 @@ The page shows how much has arrived while it loads, and an error, if there is on
 
 The canvas fills the page and follows its size.
 The player's browser controls the page's size and full screen, so `GameDisplay` requests are ignored.
+[`Screen.DrawOnDemand`](rendering.md#drawing-on-demand) is ignored too: the page draws every frame it gets.
 
 Keys, the mouse, touch, the wheel and the first gamepad reach the game's [input](input.md).
 The page keeps the keys the browser needs for itself: F5, F11, F12, and any key pressed with Ctrl or Cmd held.

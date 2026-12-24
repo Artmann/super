@@ -62,7 +62,7 @@ An inner game plays one tick for each of yours, before your `Update`, and is dra
 | --- | --- |
 | `Script` | An [`InputScript`](testing.md) that is the inner game's player: keys, the mouse and clicks on its interface by id. Set it again to play it from the start |
 | `Paused` | Stops its ticks. Its picture is still drawn |
-| `Hidden` | Stops its `Draw` and its picture, which keeps what it last showed and costs nothing. Its ticks play on unless it is paused |
+| `Hidden` | Stops its `Draw` and its picture, which keeps what it last showed and costs nothing. Its ticks play on unless it is paused. While it isn't hidden, a window that [draws on demand](rendering.md#drawing-on-demand) keeps drawing |
 | `Time` | Its own clock |
 | `Entering`, `Left` | Raised before and after the inner game's code runs, for each tick and each frame. For pointing a static at the game that is running |
 | `Dispose()` | Ends it, and frees its picture with the next frame. Unload the models that show the picture first: while one does, it throws and the game plays on. The inner games still running end with your game |
@@ -94,6 +94,6 @@ Not yet:
 - The player can't use it: only a script feeds its input. Mapping the pointer over its picture to its screen is not done.
 - Its sound can't be heard.
 - An inner game inside an inner game is untested.
-- Its `GameDisplay` does nothing: it has no window to resize, and `Quit` isn't read.
+- Its `GameDisplay` does nothing: it has no window to resize, and neither `Quit` nor `Redraw` is read.
 - `--record`, `--screenshot` and `GameCapture` capture your game's window, picture included, but not the inner game's picture alone.
 - Hot reload doesn't call its `CodeReloaded`.

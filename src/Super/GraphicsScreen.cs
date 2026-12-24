@@ -50,6 +50,16 @@ public sealed class GraphicsScreen
     } = -1;
 
     /// <summary>
+    /// Draws a frame only when there is a reason to, for a tool or a game that mostly stands still, so the GPU rests
+    /// while the picture stays as it is. Off, the default, frames come one after another. On, input, a change to the
+    /// window, the interface changing or moving, content still loading and a capture bring frames by themselves, and
+    /// the game asks for the rest with <see cref="GameDisplay.Redraw"/>: whatever its own Draw shows differently.
+    /// The game still ticks at its own rate meanwhile, and its Draw isn't called. The frame limits hold on top. Only
+    /// play in a desktop window follows it. See "Drawing on demand" in docs/rendering.md.
+    /// </summary>
+    public bool DrawOnDemand { get; set; }
+
+    /// <summary>
     /// How large the scene is drawn against the window, from 0.5 to 2 each way; 1 draws it at the window's
     /// size. At 2 it's drawn with four times the pixels and shrunk to fit, which smooths thin things such as
     /// grass and railings, at about four times the cost of lighting and effects. At 0.5 it's drawn with a
@@ -124,8 +134,9 @@ public sealed class GraphicsScreen
     }
 
     /// <summary>
-    /// Takes back vsync and the frame limits from <paramref name="before"/>, except those <paramref name="named"/> holds,
-    /// and takes the backend from <paramref name="profile"/> only when <paramref name="named"/> holds it, as applying a
+    /// Takes back vsync, the frame limits and drawing on demand from <paramref name="before"/>, except those
+    /// <paramref name="named"/> holds, and takes the backend from <paramref name="profile"/> only when
+    /// <paramref name="named"/> holds it, as applying a
     /// profile leaves the backend alone.
     /// </summary>
     internal void KeepGameChoices(GraphicsScreen before, GraphicsScreen profile, IReadOnlySet<string> named)
@@ -149,6 +160,11 @@ public sealed class GraphicsScreen
         {
             UnfocusedMaxFramesPerSecond = before.UnfocusedMaxFramesPerSecond;
         }
+
+        if (!named.Contains(nameof(DrawOnDemand)))
+        {
+            DrawOnDemand = before.DrawOnDemand;
+        }
     }
 
     /// <summary>
@@ -160,6 +176,7 @@ public sealed class GraphicsScreen
         Vsync = other.Vsync;
         MaxFramesPerSecond = other.MaxFramesPerSecond;
         UnfocusedMaxFramesPerSecond = other.UnfocusedMaxFramesPerSecond;
+        DrawOnDemand = other.DrawOnDemand;
         RenderScale = other.RenderScale;
         Upscaler = other.Upscaler;
         UploadBudget = other.UploadBudget;

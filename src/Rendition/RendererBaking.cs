@@ -93,6 +93,9 @@ public sealed class RendererBaking
     /// </summary>
     public BakeProgress? Progress => Background?.Progress;
 
+    /// <summary>Whether a bake is being made, read, uploaded or faded in, or an area waits for one.</summary>
+    internal bool CatchingUp => Progress is not null || ChunkBakes.Pending > 0 || ChunkBakes.HasRead || Frame.Fading;
+
     /// <summary>
     /// Makes the jobs that bake a frame's space or chunks, on the baker it prepares. Tests prepare it and make jobs
     /// through this; <see cref="Bake"/> and <see cref="BakeChunk"/> run a job to the end. Throws on a device that

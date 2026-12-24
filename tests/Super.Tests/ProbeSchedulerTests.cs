@@ -697,14 +697,19 @@ public class ProbeSchedulerTests
         var cascades = new ProbeCascades(ProbeQuality.Low);
         var scheduler = new ProbeScheduler(cascades, 0);
         var camera = new Vector3(0.25f, 1.1f, 0.25f);
+        Assert.False(scheduler.FilledIn);
         scheduler.Scrolled(cascades.Move(camera));
         CaptureEverything(scheduler, camera);
 
-        Assert.Equal(Enumerable.Repeat(256, 384), RunFrames(scheduler, camera, 384));
+        Assert.Equal(Enumerable.Repeat(256, 383), RunFrames(scheduler, camera, 383));
+        Assert.False(scheduler.FilledIn);
+        Assert.Equal([256], RunFrames(scheduler, camera, 1));
+        Assert.True(scheduler.FilledIn);
         Assert.Equal([64, 64], RunFrames(scheduler, camera, 2));
 
         // A light dirties some probes: once they're done, the window starts again from nothing.
         scheduler.LightChanged(camera, 1.5f);
+        Assert.False(scheduler.FilledIn);
         while (!scheduler.Settled)
         {
             scheduler.Updated(scheduler.Next(256, camera, Forward, refreshBudget: 64));
@@ -712,6 +717,59 @@ public class ProbeSchedulerTests
 
         Assert.Equal(Enumerable.Repeat(256, 384), RunFrames(scheduler, camera, 384));
         Assert.Equal([64], RunFrames(scheduler, camera, 1));
+    }
+
+    [Fact]
+    public void A_changed_near_probe_is_updated_as_often_as_asked_in_rounds_before_the_probes_are_settled()
+    {
+        var cascades = new ProbeCascades(ProbeQuality.Low);
+        var scheduler = new ProbeScheduler(cascades, 0);
+        var camera = new Vector3(0.25f, 1.1f, 0.25f);
+        scheduler.Scrolled(cascades.Move(camera));
+        CaptureEverything(scheduler, camera);
+        Assert.True(scheduler.Settled, "A first capture needs no more.");
+
+        scheduler.LightChanged(camera, 1.5f);
+        var changed = AllProbes(0).Where(scheduler.IsDirty).Where(id => id.Cascade <= 1).ToHashSet();
+        Assert.NotEmpty(changed);
+
+        var updates = new List<ProbeId>();
+        for (int frame = 0; !scheduler.Settled && frame < 1000; frame++)
+        {
+            var batch = scheduler.Next(8, camera, Forward, refreshBudget: 0);
+            updates.AddRange(batch.Where(scheduler.IsDirty).Where(id => id.Cascade <= 1));
+            scheduler.Updated(batch, updatesPerChange: 3);
+        }
+
+        Assert.True(scheduler.Settled);
+        Assert.Equal(3 * changed.Count, updates.Count);
+        // Each round takes every changed probe once before any comes again.
+        Assert.All(updates.Chunk(changed.Count), round => Assert.True(changed.SetEquals(round)));
+    }
+
+    [Fact]
+    public void A_light_that_changes_again_between_rounds_starts_the_updates_over()
+    {
+        var cascades = new ProbeCascades(ProbeQuality.Low);
+        var scheduler = new ProbeScheduler(cascades, 0);
+        var camera = new Vector3(0.25f, 1.1f, 0.25f);
+        scheduler.Scrolled(cascades.Move(camera));
+        CaptureEverything(scheduler, camera);
+
+        scheduler.LightChanged(camera, 1.5f);
+        int near = AllProbes(0).Count(id => id.Cascade <= 1 && scheduler.IsDirty(id));
+        scheduler.Updated(scheduler.Next(near, camera, Forward, refreshBudget: 0), updatesPerChange: 3);
+        Assert.False(scheduler.Settled);
+        scheduler.LightChanged(camera, 1.5f);
+
+        int rounds = 0;
+        while (!scheduler.Settled && rounds < 100)
+        {
+            scheduler.Updated(scheduler.Next(near, camera, Forward, refreshBudget: 0), updatesPerChange: 3);
+            rounds++;
+        }
+
+        Assert.Equal(3, rounds);
     }
 
     // Runs frames with a budget of 256 and a refresh budget of 64, and returns each batch's size.

@@ -153,10 +153,6 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
     public void Record(
         CommandList list, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws, InstanceBuffer instances, TopLevelStructure? traced)
     {
-        // How far a probe already captured moves towards a new rasterized capture: halfway, so its light settles over
-        // a few updates instead of flickering. A first capture is taken whole.
-        const float rasterBlend = 0.5f;
-
         Batch.RecordInvalidations(list, Volume);
         var batch = Batch.Ids;
         UpdatesLastFrame = batch.Count;
@@ -186,10 +182,10 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
                 }
             }
 
-            Volume.RecordBlend(list, sources.Ring.Index, batch, rasterBlend);
+            Volume.RecordBlend(list, sources.Ring.Index, batch, Volume.RasterUpdate.Share);
         }
 
-        scheduler.Updated(batch);
+        scheduler.Updated(batch, _tracePass is null ? Volume.RasterUpdate.PerChange : 1);
         SettledOnce |= scheduler.Settled;
     }
 

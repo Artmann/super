@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Rendition;
+using Silk.NET.GLFW;
 
 namespace Super;
 
@@ -18,6 +19,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
     // Holds the window's callbacks, which GLFW only points at, for as long as the game plays.
     private WindowInputFeed? _feed;
+    private GlfwCallbacks.WindowRefreshCallback? _onDamaged;
     private double _last;
     private double _played;
     private long _ticks;
@@ -30,7 +32,8 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     {
         var clock = new FixedStepClock(host.Time.TicksPerSecond);
         var realTime = Stopwatch.StartNew();
-        Start(host);
+        var onDemand = new FramesOnDemand(host, display);
+        Start(host, onDemand);
         if (!hidden)
         {
             _modes.Update(display);
@@ -45,13 +48,8 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         {
             while (!window.ShouldClose && !display.QuitRequested)
             {
-                ReloadSavedShaders(shaders);
-
-                // The window's own focus, so a script playing still saves power in the background.
-                bool focused = window.HasFocus;
-                PlayFrame(host, clock, realTime, focused, display);
-
-                int limit = host.Graphics.Screen.FrameLimit(focused, host.Time.TicksPerSecond);
+                ReloadSavedShaders(shaders, onDemand);
+                int limit = PlayFrame(host, clock, realTime, display, onDemand);
                 if (limit > 0)
                 {
                     fineSleep ??= FrameLimiter.FineSleep();
@@ -68,9 +66,15 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         }
     }
 
-    /// <summary>Listens to the player, unless a script plays, and turns on what only play does.</summary>
-    private void Start(GameLoop host)
+    /// <summary>Listens to the window, and to the player unless a script plays, and turns on what only play does.</summary>
+    private void Start(GameLoop host, FramesOnDemand onDemand)
     {
+        unsafe
+        {
+            _onDamaged = _ => onDemand.Note();
+            window.GlfwApi.SetWindowRefreshCallback(window.NativeWindow, _onDamaged);
+        }
+
         if (host.Script is null)
         {
             _feed = new WindowInputFeed(window, host.Input, host.Stats);
@@ -84,12 +88,18 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         // Only here is missing lighting baked as it appears, and only here does a bake that arrives fade in.
         scene.Renderer.Baking.FadeSeconds = PlayBakeFadeSeconds;
         _autoBake.TurnOn();
-        host.DrawSteps.ShowsBakes = true;
+        host.DrawSteps.Interface.ShowsBakes = true;
         ApplyAutoBake(host);
     }
 
-    private void PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, bool focused, GameDisplay display)
+    /// <summary>
+    /// Takes in what happened, plays the ticks due and draws a frame, if one is due. Returns how many times a second to
+    /// come back here at most, or 0 for no limit.
+    /// </summary>
+    private unsafe int PlayFrame(GameLoop host, FixedStepClock clock, Stopwatch realTime, GameDisplay display, FramesOnDemand onDemand)
     {
+        // The window's own focus, so a script playing still saves power in the background.
+        bool focused = window.HasFocus;
         window.PollEvents();
         if (host.Script is null)
         {
@@ -97,6 +107,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         }
 
         _feed?.PollFocus();
+        onDemand.NoteInput();
         bool draws = host.Graphics.Screen.Draws(focused);
 
         double now = realTime.Elapsed.TotalSeconds;
@@ -109,23 +120,40 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         _ticks += host.Step(clock, step);
         UpdateDisplay(display);
 
-        unsafe
-        {
-            cursor.Apply(window.GlfwApi, window.NativeWindow, host.Input, host.Ui.Scale, focused);
-        }
+        cursor.Apply(window.GlfwApi, window.NativeWindow, host.Input, host.Ui.Scale, focused);
 
         // Nothing goes to the GPU, so streaming and bakes wait for the window to come back.
         if (!draws)
         {
             host.Capture.FollowLive(TickedSeconds(host, clock), null);
-            return;
+            onDemand.Note();
+        }
+        else if (!DrawFrame(host, clock, focused, onDemand))
+        {
+            // With no frame to draw, the loop wakes once a tick, so the game keeps its pace without spinning.
+            return host.Time.TicksPerSecond;
         }
 
-        host.DrawSteps.BakeProgress = scene.Renderer.Baking.Progress;
+        return host.Graphics.Screen.FrameLimit(focused, host.Time.TicksPerSecond);
+    }
+
+    /// <summary>Draws and shows a frame, unless the window rests. Returns whether it did.</summary>
+    private bool DrawFrame(GameLoop host, FixedStepClock clock, bool focused, FramesOnDemand onDemand)
+    {
+        host.DrawSteps.Interface.BakeProgress = scene.Renderer.Baking.Progress;
+        scene.Renderer.DrawOnDemand(host.Graphics.Screen.DrawOnDemand);
+        if (!onDemand.WantsFrame(window.FramebufferSize(), focused, scene.Renderer.CatchingUp() || scene.Baking.Written.Any, clock.Blend))
+        {
+            Watch?.Presented();
+            return false;
+        }
+
         frames.Draw(host, clock.Blend);
+        onDemand.Drew(scene.Renderer.SettleSeconds());
         ApplyAutoBake(host);
         frames.Show(host, (float)_played, TickedSeconds(host, clock));
         Watch?.Presented();
+        return true;
     }
 
     /// <summary>
@@ -152,13 +180,14 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     /// Swaps in the shaders that were saved and compiled since the last frame. A shader that needs something the
     /// running game didn't set up, such as a new texture, can fail here; the game then keeps the old one.
     /// </summary>
-    private void ReloadSavedShaders(ShaderWatch? shaders)
+    private void ReloadSavedShaders(ShaderWatch? shaders, FramesOnDemand onDemand)
     {
         if (shaders?.TakeChanged() is not { Count: > 0 } changed)
         {
             return;
         }
 
+        onDemand.Note();
         try
         {
             scene.Renderer.Assets.ReloadShaders(changed);

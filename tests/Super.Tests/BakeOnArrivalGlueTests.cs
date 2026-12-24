@@ -101,8 +101,10 @@ public sealed class BakeOnArrivalGlueTests : IDisposable
 
         // Until the render thread forgets it, the store keeps the header it read.
         Assert.Equal(BakeQuality.Preview, store.SavedQuality(file));
+        Assert.True(written.Any);
 
         written.ForgetIn(store);
+        Assert.False(written.Any);
 
         Assert.Equal(BakeQuality.Final, store.SavedQuality(file));
         // The renderer is told to let go of that one bake on the GPU, not every bake.

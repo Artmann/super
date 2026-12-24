@@ -78,12 +78,17 @@ internal sealed class ReflectionProbes : IDisposable
 
     /// <summary>
     /// Asks for a new capture of a probe, placed as <paramref name="probe"/> says. A probe already waiting keeps its
-    /// place in line and takes the new placement; any other goes to the back.
+    /// place in line and takes the new placement; any other goes to the back. <paramref name="repeats"/> is
+    /// <see cref="ReflectionCaptureLine.Ask"/>'s.
     /// </summary>
-    public void Update(ReflectionProbeHandle handle, in ReflectionProbe probe) => _line.Ask(Slot(handle, required: true), probe);
+    public void Update(ReflectionProbeHandle handle, in ReflectionProbe probe, bool repeats) =>
+        _line.Ask(Slot(handle, required: true), probe, repeats);
 
     /// <summary>Whether a probe is in line for a capture that hasn't been drawn yet.</summary>
     public bool Waiting(ReflectionProbeHandle handle) => _line.Holds(Slot(handle, required: true));
+
+    /// <summary>Whether any probe is in line for a capture that is needed. See <see cref="ReflectionCaptureLine.AnyNeeded"/>.</summary>
+    public bool AnyNeeded => _line.AnyNeeded;
 
     /// <summary>
     /// Takes the probe at the front of the line, for this frame's capture, or returns false when none waits. Call
