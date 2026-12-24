@@ -189,12 +189,14 @@ public class BannersTests
         // machines, so this counts where the cloth passes through itself rather than how far its points moved. A fold
         // turned inside out stays pushed through. The loose cloth gathered between the rings along the top can already
         // rest folded into itself on some machines, so this checks that the balls add no crossings rather than that
-        // there are none.
+        // there are none. It can only rest so in a few places, though: bending by distance, as the banner once did, it
+        // hung through itself in 47 before any ball, more than the balls left, and passed the check below.
         var cloth = run.World.Get<Cloth>(banner);
         int atRest = Crossings(before, cloth);
         RunUntilStill(run, banner, 1800, () => Crossings(physics.Cloth.Points(banner), cloth) <= atRest);
         int after = Crossings(physics.Cloth.Points(banner), cloth);
 
+        Assert.True(atRest <= 10, $"The banner passes through itself in {atRest} places before any ball is thrown.");
         Assert.True(after <= atRest, $"The banner passes through itself in {after} places once the balls have settled, and in {atRest} before them.");
     }
 
