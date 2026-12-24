@@ -599,6 +599,43 @@ public class GameArgumentsTests
         Assert.Equal(0, graphics.Screen.UnfocusedMaxFramesPerSecond);
     }
 
+    [Theory]
+    [InlineData("low")]
+    [InlineData("high")]
+    public void A_graphics_preset_keeps_whether_the_game_draws_on_demand(string preset)
+    {
+        var on = new Graphics { Screen = { DrawOnDemand = true } };
+        var off = new Graphics();
+
+        Game.ApplyGraphicsArguments(on, GameArguments.Parse(["--graphics", preset]), gpu: null);
+        Game.ApplyGraphicsArguments(off, GameArguments.Parse(["--graphics", preset]), gpu: null);
+
+        Assert.True(on.Screen.DrawOnDemand);
+        Assert.False(off.Screen.DrawOnDemand);
+    }
+
+    [Theory]
+    [InlineData("""{ "Screen": { "RenderScale": 1 } }""", true)]
+    [InlineData("""{ "Screen": { "DrawOnDemand": false } }""", false)]
+    public void A_graphics_profile_file_changes_drawing_on_demand_only_when_it_names_it(string profile, bool expected)
+    {
+        string folder = Directory.CreateTempSubdirectory("super-arguments-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "mine.json");
+            File.WriteAllText(path, profile);
+            var graphics = new Graphics { Screen = { DrawOnDemand = true } };
+
+            Game.ApplyGraphicsArguments(graphics, GameArguments.Parse(["--graphics", path]), gpu: null);
+
+            Assert.Equal(expected, graphics.Screen.DrawOnDemand);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void Auto_graphics_keeps_the_games_frame_limits_once_the_gpu_is_known()
     {

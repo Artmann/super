@@ -29,6 +29,9 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
     /// <summary>Whether a transition is on screen.</summary>
     public bool IsPlaying => _playing is not null;
 
+    /// <summary>Whether the next frame has something of this to show: a transition, or a cut no frame has shown yet.</summary>
+    internal bool WantsFrame => IsPlaying || _cut;
+
     /// <summary>The transition on screen, or none.</summary>
     public Transition? Playing => _playing;
 

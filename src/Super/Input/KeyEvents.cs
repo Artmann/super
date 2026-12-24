@@ -43,6 +43,9 @@ internal sealed class KeyFeed(InputTick tick)
     /// <summary>What the keyboard did that the interface hasn't seen yet, in order.</summary>
     public List<KeyEvent> Events { get; } = [];
 
+    /// <summary>Whether a key is held or the keyboard did something the interface hasn't seen yet.</summary>
+    public bool InUse => Events.Count > 0 || Buttons.AnyPhysical;
+
     /// <summary>What copy and paste in a text field use.</summary>
     public GameClipboard Clipboard { get; set; } = new();
 

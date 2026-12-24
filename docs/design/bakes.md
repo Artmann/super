@@ -671,8 +671,8 @@ The reload after a space's file calls `LightBakeStore.Forget()`, which lets go o
 So in a scene with both a space and chunks, the chunks are lit live for a moment and their headers are read again on the render thread; no example has both yet.
 Forgetting only the space's file would need the reload to say which files changed, which it doesn't.
 
-`WindowPlay.PlayFrame` hands `Renderer.Baking.Progress` to `LoopDraw.BakeProgress` (through `GameLoop.DrawSteps`) before `Draw`.
-In play (`LoopDraw.ShowsBakes`), `LoopDraw.Interface` puts the game's interface in a `ZStack` with `BakeOverlay`'s line.
+`WindowPlay.DrawFrame` hands `Renderer.Baking.Progress` to `LoopInterface.BakeProgress` (through `GameLoop.DrawSteps`) before `Draw`.
+In play (`LoopInterface.ShowsBakes`), `LoopInterface.LayOut` puts the game's interface in a `ZStack` with `BakeOverlay`'s line.
 The game's view is always the first child, and the line's place is null when nothing bakes, so the root's type never changes and the game's interface keeps its state as the line comes and goes.
 The stats panel (`StatsOverlay`, shown while `GameStats.Shown` is on) takes the third place in the same `ZStack`, null while hidden, for the same reason.
 

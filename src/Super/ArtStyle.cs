@@ -16,8 +16,15 @@ public sealed class ArtStyle(GameTime time) : IDrawHook
     private long _start;
     private float _seconds;
 
+    // Whether the look asked for last still has something to show, or null until someone asks: telling two looks apart
+    // is slow and makes garbage, so it's done once for each Use, and never while nothing asks.
+    private bool? _changing = false;
+
     /// <summary>The look being shown, or being blended to.</summary>
     public ArtLook Current => _to;
+
+    /// <summary>Whether the last frame showed another look than the one asked for, or one part way to it.</summary>
+    internal bool WantsFrame => _changing ??= _from != _to;
 
     /// <summary>
     /// Shows <paramref name="look"/> from the next frame on, or eases into it from the look on screen over
@@ -37,6 +44,7 @@ public sealed class ArtStyle(GameTime time) : IDrawHook
         _to = look;
         _start = time.Tick;
         _seconds = seconds;
+        _changing = null;
     }
 
     /// <summary>The look on screen this frame, eased from the last one.</summary>
@@ -45,6 +53,10 @@ public sealed class ArtStyle(GameTime time) : IDrawHook
         float t = _seconds > 0f ? Math.Clamp(view.SecondsSince(_start) / _seconds, 0f, 1f) : 1f;
         _shown = ArtLook.Lerp(_from, _to, t * t * (3f - (2f * t)));
         view.Effects.Look.Style = _shown;
+        if (t >= 1f)
+        {
+            _changing = false;
+        }
     }
 
     private static void Check(in ArtLook look)

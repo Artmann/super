@@ -9,6 +9,9 @@ internal sealed class ButtonSet(int count)
 
     public bool Physical(int index) => _states[index].Physical;
 
+    /// <summary>Whether any button is held down right now, between ticks.</summary>
+    public bool AnyPhysical => Array.Exists(_states, static state => state.Physical);
+
     public bool Pressed(int index) => _states[index].Pressed;
 
     public bool Released(int index) => _states[index].Released;

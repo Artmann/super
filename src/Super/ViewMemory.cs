@@ -87,6 +87,9 @@ internal sealed class ViewMemory
 
     public MemorySlots<ViewRecording> Recordings { get; }
 
+    /// <summary>Whether a <see cref="View.Animate"/> of this frame is still on its way, so the next frame looks different.</summary>
+    public bool Eases { get; private set; }
+
     public ViewMemory()
     {
         Motions = Kind<ViewMotion>();
@@ -106,8 +109,17 @@ internal sealed class ViewMemory
         return added;
     }
 
+    /// <summary>Where a motion is at <paramref name="now"/>, noting whether it has further to go.</summary>
+    public float At(in ViewMotion motion, double now)
+    {
+        Eases |= motion.From != motion.To && now - motion.Start < motion.Seconds;
+        return motion.At(now);
+    }
+
+    /// <summary>Drops what <paramref name="frame"/>, the last one, didn't touch, before the next frame starts.</summary>
     public void Forget(long frame)
     {
+        Eases = false;
         foreach (var kind in _kinds.Values)
         {
             kind.Forget(frame);

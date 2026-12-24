@@ -31,6 +31,7 @@ public sealed class GameDisplay
 {
     private (WindowMode Mode, WindowSize? Size, int? Monitor)? _requested;
     private float _uiScale = 1f;
+    private bool _redraw;
 
     /// <summary>The mode applied by the desktop window.</summary>
     public WindowMode Mode { get; internal set; }
@@ -118,6 +119,14 @@ public sealed class GameDisplay
     }
 
     /// <summary>
+    /// Asks for a frame while <see cref="GraphicsScreen.DrawOnDemand"/> is on: call it when something your Draw shows
+    /// has changed, and on every tick while something moves. Frames then go on until the picture has settled, about
+    /// 50 of them, or more while light probes fill in or the exposure adapts. Calling it again before then is fine, and
+    /// it does nothing with the setting off, without a window, in a browser, or in an inner game.
+    /// </summary>
+    public void Redraw() => _redraw = true;
+
+    /// <summary>
     /// Ends live desktop play after the frame in progress, as closing the window does: the game is disposed and
     /// <c>Game.Run</c> returns. Call this rather than ending the process, which skips the engine's shutdown. The
     /// browser and offline runs ignore it.
@@ -126,6 +135,14 @@ public sealed class GameDisplay
 
     /// <summary>Whether <see cref="Quit"/> was called.</summary>
     internal bool QuitRequested { get; private set; }
+
+    /// <summary>Whether <see cref="Redraw"/> was called since the last take.</summary>
+    internal bool TakeRedraw()
+    {
+        bool asked = _redraw;
+        _redraw = false;
+        return asked;
+    }
 
     internal (WindowMode Mode, WindowSize? Size, int? Monitor)? TakeRequest()
     {

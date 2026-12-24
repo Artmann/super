@@ -29,6 +29,12 @@ internal sealed class ItemProgress
     public bool IsLoaded => !Held && (!Streaming || _loaded >= _named);
 
     /// <summary>
+    /// Whether the window still has items to finish, which it does a few a frame. One that failed isn't being worked on,
+    /// so it leaves this false while <see cref="IsLoaded"/> is.
+    /// </summary>
+    public bool IsLoading => Streaming && _loaded + _failed.Count < _named;
+
+    /// <summary>
     /// How far loading has got, from 0 to 1. It counts what's been named since the last
     /// time everything was loaded, so a second loading screen starts again from 0.
     /// </summary>

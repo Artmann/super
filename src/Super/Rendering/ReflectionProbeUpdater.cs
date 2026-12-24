@@ -43,7 +43,7 @@ internal sealed class ReflectionProbeUpdater(Renderer renderer)
             // The schedule hears of the request only once the renderer took it, so a throw leaves the two in step.
             if (slot >= 0)
             {
-                renderer.Reflections.Update(new ReflectionProbeHandle(slot), request.ToProbe());
+                renderer.Reflections.Update(new ReflectionProbeHandle(slot), request.ToProbe(), repeats: request.Update == ProbeUpdate.Always);
             }
             else
             {

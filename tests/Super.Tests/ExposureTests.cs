@@ -85,6 +85,14 @@ public class ExposureTests
         Assert.Equal(0.5f, Exposure.Adapt(0f, 0.5f, 2f, 2f, 0.5f));
     }
 
+    [Theory]
+    [InlineData(2f, 1f, 4f)]   // 4 stops into the dark at 1 stop a second
+    [InlineData(0.5f, 8f, 8f)] // and into the light at half a stop a second
+    public void Settling_takes_four_stops_at_the_slower_speed(float brighter, float darker, float seconds)
+    {
+        Assert.Equal(seconds, new ExposureAim(brighter, darker, 0f, -8f, 16f).SettleSeconds, Tolerance);
+    }
+
     [Fact]
     public void Adaptation_snaps_when_told()
     {

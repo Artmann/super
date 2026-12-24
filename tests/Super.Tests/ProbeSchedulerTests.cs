@@ -697,14 +697,19 @@ public class ProbeSchedulerTests
         var cascades = new ProbeCascades(ProbeQuality.Low);
         var scheduler = new ProbeScheduler(cascades, 0);
         var camera = new Vector3(0.25f, 1.1f, 0.25f);
+        Assert.False(scheduler.FilledIn);
         scheduler.Scrolled(cascades.Move(camera));
         CaptureEverything(scheduler, camera);
 
-        Assert.Equal(Enumerable.Repeat(256, 384), RunFrames(scheduler, camera, 384));
+        Assert.Equal(Enumerable.Repeat(256, 383), RunFrames(scheduler, camera, 383));
+        Assert.False(scheduler.FilledIn);
+        Assert.Equal([256], RunFrames(scheduler, camera, 1));
+        Assert.True(scheduler.FilledIn);
         Assert.Equal([64, 64], RunFrames(scheduler, camera, 2));
 
         // A light dirties some probes: once they're done, the window starts again from nothing.
         scheduler.LightChanged(camera, 1.5f);
+        Assert.False(scheduler.FilledIn);
         while (!scheduler.Settled)
         {
             scheduler.Updated(scheduler.Next(256, camera, Forward, refreshBudget: 64));

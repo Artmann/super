@@ -92,6 +92,9 @@ internal sealed class MouseFeed(InputTick tick)
     /// <summary>What the mouse did that the interface hasn't seen yet, in order.</summary>
     public List<MouseEvent> MouseEvents { get; } = [];
 
+    /// <summary>Whether a button is held or the mouse did something the interface hasn't seen yet.</summary>
+    public bool InUse => MouseEvents.Count > 0 || Buttons.AnyPhysical;
+
     /// <summary>Whether the mouse belongs to the interface on the next tick.</summary>
     public bool PendingMouseOverUi { get; set; }
 

@@ -65,7 +65,11 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         SyncAmbiences(view.Shot.Position, view.Blend);
     }
 
-    private void SyncSounds(float blend, double now)
+    /// <summary>
+    /// Sends what changed of the entities' sounds, <paramref name="blend"/> of the way to the next tick and at the time
+    /// <paramref name="now"/>. A tick whose frame isn't drawn calls this and <see cref="SyncAmbiences"/> itself.
+    /// </summary>
+    public void SyncSounds(float blend, double now)
     {
         bool completed = false;
         try
@@ -240,7 +244,8 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         };
     }
 
-    private void SyncAmbiences(Vector3 listener, float blend)
+    /// <summary>Sends what changed of the ambiences, heard by a camera at <paramref name="listener"/>.</summary>
+    public void SyncAmbiences(Vector3 listener, float blend)
     {
         _heardAmbiences.Clear();
         foreach (var row in world.Query<Ambience>())

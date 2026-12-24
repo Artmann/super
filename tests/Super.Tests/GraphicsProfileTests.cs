@@ -11,7 +11,7 @@ public class GraphicsProfileTests
     // Every setting moved away from its default, so a copy or a round trip that drops one shows.
     private static Graphics Unusual() => new()
     {
-        Screen = { Vsync = true, MaxFramesPerSecond = 90, UnfocusedMaxFramesPerSecond = 15, RenderScale = 0.75f, Upscaler = Upscaler.Fsr, UploadBudget = 5f, AntiAliasing = false, Backend = GpuBackend.Direct3D12 },
+        Screen = { Vsync = true, MaxFramesPerSecond = 90, UnfocusedMaxFramesPerSecond = 15, DrawOnDemand = true, RenderScale = 0.75f, Upscaler = Upscaler.Fsr, UploadBudget = 5f, AntiAliasing = false, Backend = GpuBackend.Direct3D12 },
         Shadowing = { SunShadows = false, ShadowResolution = 4096, ShadowCascades = 2, ContactShadows = false, LightShadows = false, SoftShadows = false },
         Lighting =
         {
@@ -105,7 +105,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(85, Settings().Length);
+        Assert.Equal(86, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 

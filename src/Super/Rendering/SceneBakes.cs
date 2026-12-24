@@ -10,12 +10,13 @@ internal sealed class SceneBakes
 {
     private readonly Renderer _renderer;
 
-    // The chunk files written to the cache on the thread pool, for the render thread to forget the bakes it holds.
-    private readonly WrittenBakes _written = new();
     private readonly NotBakingNotice _notBaking = new(Console.Error);
     private BakeSaver? _saver;
     private IContentFiles? _files;
     private int _filesReloads;
+
+    /// <summary>The chunk files written to the cache on the thread pool, which the next frame forgets the bakes it holds of.</summary>
+    public WrittenBakes Written { get; } = new();
 
     /// <summary>Gives the renderer the bake store, which reads through this.</summary>
     public SceneBakes(Renderer renderer)
@@ -61,7 +62,7 @@ internal sealed class SceneBakes
         if (_saver is null || _saver.SpaceFolder != plan.SpaceFolder || _saver.Cache != BakeCache)
         {
             _saver?.Wait(TimeSpan.FromSeconds(10));
-            _saver = new BakeSaver(plan.SpaceFolder, BakeCache, _written.Written, Console.Out, Console.Error);
+            _saver = new BakeSaver(plan.SpaceFolder, BakeCache, Written.Written, Console.Out, Console.Error);
         }
 
         _renderer.Baking.AutoBake = new AutoBake(plan.Budget, plan.Spaces, plan.Qualities, _saver.Done);
@@ -78,7 +79,7 @@ internal sealed class SceneBakes
         }
 
         // A chunk baked in the background is in the cache now, so the bake held for its file is read again.
-        _written.ForgetIn(Bakes);
+        Written.ForgetIn(Bakes);
         _files = content.Store.Files;
     }
 

@@ -6,21 +6,28 @@ namespace Rendition.Vulkan;
 /// </summary>
 internal sealed class ReflectionCaptureLine
 {
-    private readonly List<(int Slot, ReflectionProbe Placement)> _waiting = [];
+    private readonly List<(int Slot, ReflectionProbe Placement, bool Repeats)> _waiting = [];
 
-    /// <summary>Puts a probe at the back of the line, or when it's already waiting gives it the new placement in its place.</summary>
-    public void Ask(int slot, in ReflectionProbe probe)
+    /// <summary>
+    /// Puts a probe at the back of the line, or when it's already waiting gives it the new placement in its place.
+    /// <paramref name="repeats"/> says that it's photographed over and over, so nothing needs this picture before the
+    /// next. One in line for a picture that is needed, such as its first, stays so.
+    /// </summary>
+    public void Ask(int slot, in ReflectionProbe probe, bool repeats = false)
     {
         int at = IndexOf(slot);
         if (at >= 0)
         {
-            _waiting[at] = (slot, probe);
+            _waiting[at] = (slot, probe, repeats && _waiting[at].Repeats);
         }
         else
         {
-            _waiting.Add((slot, probe));
+            _waiting.Add((slot, probe, repeats));
         }
     }
+
+    /// <summary>Whether any probe is in line for a picture that is needed, and not only for one of many.</summary>
+    public bool AnyNeeded => _waiting.Exists(static waiting => !waiting.Repeats);
 
     /// <summary>Whether the probe in a slot is in line.</summary>
     public bool Holds(int slot) => IndexOf(slot) >= 0;
@@ -35,7 +42,7 @@ internal sealed class ReflectionCaptureLine
             return false;
         }
 
-        (slot, probe) = _waiting[0];
+        (slot, probe, _) = _waiting[0];
         _waiting.RemoveAt(0);
         return true;
     }
@@ -45,7 +52,7 @@ internal sealed class ReflectionCaptureLine
     {
         if (IndexOf(slot) < 0)
         {
-            _waiting.Insert(0, (slot, probe));
+            _waiting.Insert(0, (slot, probe, Repeats: false));
         }
     }
 

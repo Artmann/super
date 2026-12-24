@@ -10,7 +10,7 @@ namespace Super;
 internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize, SceneRenderer scene, bool hidden)
 {
     /// <summary>Anti-aliasing builds up over several frames, so a screenshot waits for it to settle.</summary>
-    private const int ScreenshotSettleFrames = 48;
+    internal const int ScreenshotSettleFrames = 48;
 
     /// <summary>
     /// The most frames a screenshot waits, after <see cref="ScreenshotSettleFrames"/>, for the light probes near

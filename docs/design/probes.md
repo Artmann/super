@@ -263,6 +263,9 @@ Updates are counted in frames, never seconds.
 Then `Updated` tells the scheduler which probes are clean.
 `LightProbes.UpdatesLastFrame` says how many were updated.
 The public `ProbesSettled` is the scheduler's `Settled`; it is false while the probes are switched off and true on a GPU that can't run them.
+While they fill in, `RendererCatchUp.CatchingUp` keeps a window that [draws on demand](engine.md#drawing-on-demand) drawing.
+Where the GPU traces, that lasts until the scheduler is `FilledIn`: settled, and every probe has had its 12 bounce refreshes.
+Without rays it lasts until `Settled` only, since those refreshes would take tens of thousands of frames, so light that bounces more than once isn't fully built up at rest.
 
 ### Screenshots wait for the probes
 

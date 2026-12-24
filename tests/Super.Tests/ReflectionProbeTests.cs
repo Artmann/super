@@ -275,6 +275,40 @@ public class ReflectionProbeTests
     }
 
     [Fact]
+    public void The_line_for_captures_has_one_needed_until_the_last_is_taken_or_dropped()
+    {
+        var line = new Rendition.Vulkan.ReflectionCaptureLine();
+        Assert.False(line.AnyNeeded);
+
+        line.Ask(3, default);
+        line.Ask(5, default);
+        Assert.True(line.AnyNeeded);
+        Assert.True(line.TakeNext(out int slot, out _));
+        Assert.Equal(3, slot);
+        Assert.True(line.AnyNeeded);
+        line.Drop(5);
+        Assert.False(line.AnyNeeded);
+    }
+
+    [Fact]
+    public void A_capture_that_repeats_waits_in_line_without_being_needed_unless_the_one_before_it_was()
+    {
+        var line = new Rendition.Vulkan.ReflectionCaptureLine();
+
+        line.Ask(3, default, repeats: true);
+        Assert.True(line.Holds(3));
+        Assert.False(line.AnyNeeded);
+
+        // Asked for again for good, as when the probe stops updating always, it's needed after all.
+        line.Ask(3, default);
+        Assert.True(line.AnyNeeded);
+
+        // Its first picture is still to come, whatever is asked meanwhile.
+        line.Ask(3, default, repeats: true);
+        Assert.True(line.AnyNeeded);
+    }
+
+    [Fact]
     public void With_reflections_off_no_probe_is_wanted()
     {
         var view = new View();

@@ -277,6 +277,45 @@ public class LookTests
     }
 
     [Fact]
+    public void A_look_wants_frames_from_when_it_is_asked_for_until_one_has_shown_it_whole()
+    {
+        var time = new GameTime(30);
+        var style = new ArtStyle(time);
+        var view = new View();
+        Assert.False(style.WantsFrame);
+
+        style.Use(Looks.Noir, seconds: 1f);
+        Assert.True(style.WantsFrame);
+        Draw(style, view, time, tick: 16);
+        Assert.True(style.WantsFrame);
+        Draw(style, view, time, tick: 31);
+        Assert.False(style.WantsFrame);
+
+        // Without a blend one frame shows it.
+        style.Use(Looks.Psx);
+        Assert.True(style.WantsFrame);
+        Draw(style, view, time, tick: 32);
+        Assert.False(style.WantsFrame);
+    }
+
+    [Fact]
+    public void The_look_on_screen_asked_for_again_wants_no_frame()
+    {
+        var time = new GameTime(30);
+        var style = new ArtStyle(time);
+        var view = new View();
+        style.Use(Looks.Noir);
+        Draw(style, view, time, tick: 1);
+
+        // As a game does that picks its look on every tick.
+        style.Use(Looks.Noir);
+
+        Assert.False(style.WantsFrame);
+        style.Use(Looks.Noir with { Light = new LookLight { Sun = 1f } });
+        Assert.True(style.WantsFrame);
+    }
+
+    [Fact]
     public void A_look_out_of_range_is_refused_with_its_number_written_the_same_in_any_language()
     {
         var style = new ArtStyle(new GameTime(30));

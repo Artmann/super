@@ -137,6 +137,13 @@ internal sealed class ProbeScheduler
     public bool Settled => _scrolled && _states.FineSettled;
 
     /// <summary>
+    /// Whether more updates would only even out noise: <see cref="Settled"/>, and every probe has had its
+    /// <see cref="BounceRefreshes"/>. The refreshes are asked for first, as asking is what starts their count again
+    /// while a probe is dirty.
+    /// </summary>
+    public bool FilledIn => _states.BounceBuiltUp(BounceRefreshes) && Settled;
+
+    /// <summary>
     /// Sets where the fixed grid's probes are, so distance and <see cref="LightChanged"/> work for them:
     /// probe slot x + countX * (y + countY * z) is at min + (x, y, z) * spacing. Every probe of the grid
     /// becomes never captured, as the grid has changed. The scheduler has no other way to learn the
@@ -274,8 +281,7 @@ internal sealed class ProbeScheduler
 
         // Once the fine groups are settled and the bounce has had its refreshes, only refreshBudget clean probes are
         // taken.
-        bool bounced = _states.BounceBuiltUp(BounceRefreshes);
-        int refreshes = Settled && bounced ? refreshBudget : int.MaxValue;
+        int refreshes = FilledIn ? refreshBudget : int.MaxValue;
         return _picker.Pick(Frame, budget, camera, forward, refreshes);
     }
 

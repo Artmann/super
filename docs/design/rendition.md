@@ -876,6 +876,7 @@ gets a slot one period after the last, so a long frame is made up by a shorter w
 more than a period past its slot starts the count again instead of rushing to catch up. It
 sleeps in 1 ms steps, with the Windows timer set to 1 ms while a limit is on, and spins the
 last 2 ms.
+Super's window can also draw only when something changed; `CatchingUp` and `SettleSeconds` tell it what the renderer still has to show. See [Drawing on demand](engine.md#drawing-on-demand).
 
 ## Verification without a window
 

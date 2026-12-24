@@ -1,0 +1,44 @@
+namespace Rendition;
+
+/// <summary>
+/// What a renderer has yet to show of a scene that stands still, for a program that draws only when something changed.
+/// Anti-aliasing isn't in it: it builds up over about 48 frames after the last change.
+/// </summary>
+public static class RendererCatchUp
+{
+    /// <summary>
+    /// Whether the next frame of a scene that stands still would look different from the last, because the renderer
+    /// spreads work over frames and has some left: light probes still filling in or gathering their bounces, reflection
+    /// probes waiting for their picture, and bakes being made, read, uploaded or faded in. A reflection probe that is
+    /// photographed over and over counts only until its first picture, as the wait for the next never ends. See
+    /// <see cref="RendererReflections.Update"/>.
+    /// </summary>
+    public static bool CatchingUp(this Renderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        var parts = renderer.FrameParts;
+        return FillingIn(parts.SceneLighting.LightProbes, renderer.Gpu.CanTrace)
+            || (parts.SceneLighting.ReflectionProbes.AnyNeeded && !parts.SceneStores.Switches.Off.HasFlag(RenderEffects.Reflections))
+            || renderer.Baking.CatchingUp;
+    }
+
+    /// <summary>
+    /// How long after the last change a scene that stands still may go on changing by the clock, in seconds, as far as the
+    /// last frame tells. Auto exposure adapts on the GPU, which isn't read back, so it's given the time a change of four
+    /// stops takes. In a baked area a light counts as moving until it has held still for
+    /// <see cref="AnimatedLights.SettleSeconds"/>. 0 with neither.
+    /// </summary>
+    public static float SettleSeconds(this Renderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        float baked = renderer.Baking.LastFrame is null ? 0f : AnimatedLights.SettleSeconds;
+        float metered = renderer.FrameParts.FrameTargets.Main.Stages.PostStage.Clock.Step?.Aim.SettleSeconds ?? 0f;
+        return MathF.Max(baked, metered);
+    }
+
+    // Whether the probes near the camera are still being drawn, or, where the GPU traces them, still gathering their
+    // bounces. Without rays the bounces take tens of thousands of frames, so there they count as filled in when a
+    // screenshot would take them, once every near probe is drawn.
+    private static bool FillingIn(LightProbes probes, bool traced) =>
+        probes.InUse && probes.Batch.Scheduler is { } scheduler && !(traced ? scheduler.FilledIn : scheduler.Settled);
+}

@@ -59,6 +59,9 @@ internal sealed class TouchFeed(InputTick tick)
     /// <summary>What the fingers did that the interface hasn't seen yet, in order.</summary>
     public List<TouchEvent> Events { get; } = [];
 
+    /// <summary>Whether a finger is down or did something the interface hasn't seen yet.</summary>
+    public bool InUse => Events.Count > 0 || _fingers.Count > 0;
+
     public void Down(int id, Vector2 position)
     {
         tick.PendingDevice = InputDevice.Touch;

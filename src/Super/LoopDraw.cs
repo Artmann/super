@@ -17,11 +17,11 @@ internal sealed class LoopDraw
     private readonly Transitions _transitions;
     private readonly Audio _audio;
     private readonly GameStats _stats;
-    private readonly Gpu _gpu;
     private readonly IDrawHook[] _hooks;
     private readonly StateChanges _changes;
     private readonly World _world;
     private readonly DebugDraw _debug;
+    private readonly SoundSync? _sounds;
 
     public LoopDraw(IServiceProvider services, IGame looped, GameTime time, UiPointer pointer, LoopHalts halts)
     {
@@ -33,18 +33,20 @@ internal sealed class LoopDraw
         _transitions = services.GetRequiredService<Transitions>();
         _audio = services.GetRequiredService<Audio>();
         _stats = services.GetRequiredService<GameStats>();
-        _gpu = services.GetRequiredService<Gpu>();
         _hooks = services.GetServices<IDrawHook>().ToArray();
         _changes = services.GetRequiredService<StateChanges>();
         _world = services.GetRequiredService<World>();
         _debug = services.GetRequiredService<DebugDraw>();
+        _sounds = _hooks.OfType<SoundSync>().FirstOrDefault();
+        Interface = new LoopInterface(services, looped, pointer, halts);
+        Motion = new EngineMotion(services);
     }
 
-    /// <summary>Whether the interface shows what bakes in the background, over the game's own. Only play does.</summary>
-    public bool ShowsBakes { get; set; }
+    /// <summary>Whether the engine's own part of the picture moves, for a window that draws only for a reason.</summary>
+    public EngineMotion Motion { get; }
 
-    /// <summary>How the background bake is getting on, as the renderer last said, or null when nothing bakes.</summary>
-    public Rendition.BakeProgress? BakeProgress { get; set; }
+    /// <summary>What brings the interface up to date, with what the engine shows over the game's own.</summary>
+    public LoopInterface Interface { get; }
 
     /// <summary>
     /// Draws one frame into <paramref name="view"/>, with the interface laid out in <paramref name="ui"/>. When the game
@@ -74,6 +76,38 @@ internal sealed class LoopDraw
         RunStopped(view, ui, width, height, blend);
     }
 
+    /// <summary>
+    /// Takes the place of a frame while the picture stays as it is, once a tick: hands the sounds over and brings the
+    /// interface up to date, as the frame would have. The game's Draw isn't called, so nothing it would queue for a
+    /// frame, such as a compute dispatch, is lost. Returns whether an error stopped the game, so a frame is due to show it.
+    /// </summary>
+    public bool Rest(View view, UiTree ui, (int Width, int Height) screen, float blend)
+    {
+        double now = view.Clock.Next(blend, _time.Tick, _time.TickSeconds, _time.Scale).Now;
+        if (!_halts.MayDraw)
+        {
+            _audio.EndFrame(view.Shot, _time.Scale, now);
+            return false;
+        }
+
+        try
+        {
+            _changes.Open = false;
+            _sounds?.SyncSounds(blend, now);
+            _sounds?.SyncAmbiences(view.Shot.Position, blend);
+            _audio.EndFrame(view.Shot, _time.Scale, now);
+            Interface.LayOut(ui, screen.Width, screen.Height, now);
+            _changes.Open = true;
+        }
+        catch (Exception error) when (_halts.KeepsRunning)
+        {
+            _halts.StopDraw(error);
+            return true;
+        }
+
+        return false;
+    }
+
     private void RunOnce(View view, UiTree ui, int width, int height, float blend)
     {
         _changes.Open = false;
@@ -101,13 +135,7 @@ internal sealed class LoopDraw
         _stats.EndFrame();
         _pointer.Pump();
         ui.World.Look(SplitSums.Shown(view), view.Effects.Look.Split?.Edge ?? 1f);
-        ui.Update(Interface(), width, height, view.Clock.Now);
-        if (_pointer.Refresh())
-        {
-            ui.Update(Interface(), width, height, view.Clock.Now);
-        }
-
-        _pointer.ShowOverlays();
+        Interface.LayOut(ui, width, height, view.Clock.Now);
         ui.World.Present(view);
         view.Effects.Ui = ui;
         _stats.Resume();
@@ -122,21 +150,5 @@ internal sealed class LoopDraw
         ui.Update(StoppedPanel.For(_halts.Stopped!), width, height, view.Clock.Now);
         view.Effects.Ui = ui;
         _changes.Open = true;
-    }
-
-    /// <summary>
-    /// While stopped by Update, the world is still drawn, with the error in place of the game's interface. In play, the
-    /// line saying what bakes in the background goes over either, and so does the engine's stats panel while it shows.
-    /// </summary>
-    private UiView? Interface()
-    {
-        var ui = _halts.Stopped is { } error ? StoppedPanel.For(error) : _looped.Ui;
-        if (!ShowsBakes && !_stats.Shown)
-        {
-            return ui;
-        }
-
-        var stats = _stats.Shown ? StatsOverlay.Panel(_stats.Latest, _gpu.Info) : null;
-        return BakeOverlay.Over(ui, ShowsBakes ? BakeProgress : null, stats);
     }
 }

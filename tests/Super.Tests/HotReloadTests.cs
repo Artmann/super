@@ -353,6 +353,36 @@ public class HotReloadHandlerTests
 
         Assert.Equal(1, run.Game.Reloads);
     }
+
+    [Fact]
+    public void Changed_code_brings_a_frame_to_a_resting_window()
+    {
+        var graphics = new Graphics { Screen = { DrawOnDemand = true } };
+        using var host = new GameHost<Listener>(1, 30, null, graphics: graphics);
+        var frames = new FramesOnDemand(host, (GameDisplay)host.GetService(typeof(GameDisplay))!);
+        int passes = 0;
+        while (Pass() && passes < 1000)
+        {
+            passes++;
+        }
+
+        Assert.InRange(passes, 48, 60);
+        HotReload.UpdateApplication(null);
+        Assert.True(Pass());
+
+        bool Pass()
+        {
+            host.Tick();
+            if (!frames.WantsFrame((1280, 720), focused: true, catchingUp: false, blend: 0f))
+            {
+                return false;
+            }
+
+            host.Draw(0f);
+            frames.Drew(0f);
+            return true;
+        }
+    }
 }
 
 [CollectionDefinition(HotReloadHandlerTests.Name, DisableParallelization = true)]
