@@ -56,6 +56,9 @@ internal readonly struct ComponentMask : IEquatable<ComponentMask>
     public bool ContainsAll(in ComponentMask other) =>
         (_a & other._a) == other._a && (_b & other._b) == other._b && (_c & other._c) == other._c && (_d & other._d) == other._d;
 
+    /// <summary>Whether this mask has any type <paramref name="other"/> has.</summary>
+    public bool ContainsAny(in ComponentMask other) => !And(other).IsEmpty;
+
     public ComponentMask And(in ComponentMask other) => new(_a & other._a, _b & other._b, _c & other._c, _d & other._d);
 
     /// <summary>The lowest set type after <paramref name="after"/>, or -1. Pass -1 to start.</summary>

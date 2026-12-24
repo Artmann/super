@@ -80,6 +80,20 @@ internal sealed class ArchetypeTable
         return null;
     }
 
+    /// <summary>Like the other, passing over archetypes that have any type in <paramref name="without"/>.</summary>
+    public Archetype? NextMatching(ref int index, in ComponentMask mask, in ComponentMask without)
+    {
+        while (NextMatching(ref index, mask) is { } archetype)
+        {
+            if (!archetype.Mask.ContainsAny(without))
+            {
+                return archetype;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The archetype with <paramref name="source"/>'s types and <paramref name="type"/>, made the first time.</summary>
     public Archetype With(Archetype source, int type) => source.WithEdge(type) ?? source.RememberWith(type, Find(source.Mask.With(type)));
 

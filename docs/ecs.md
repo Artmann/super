@@ -59,6 +59,16 @@ Each row's `First`, `Second` and so on are references into the world, so changin
 A query allocates nothing.
 Queries take up to four components, and `row.Entity` is the entity itself.
 
+`Without` leaves out the entities that have a component, and you can chain it to leave out more.
+It passes over whole groups of entities at once, so it's cheaper than asking `world.Has` for each row:
+
+```csharp
+foreach (var row in world.Query<Enemy, Transform>().Without<Stunned>().Without<Hidden>())
+{
+    Walk(ref row.First, ref row.Second);
+}
+```
+
 You can change anything during a query.
 Values change at once, but spawning, destroying, and adding or removing a component wait until the loop ends, so the rows being walked never move:
 
@@ -86,6 +96,7 @@ The waiting changes are made in the order you asked for them, even if the loop t
 | `world.Remove<T>(entity)` | Removes a component |
 | `world.Has<T>(entity)` | Whether it has one |
 | `world.Get<T>(entity)` | A reference to a component, to read or change |
+| `world.TryGet<T>(entity, out found)` | Like `Get`, for an entity that may be gone or have no `T`. See below |
 | `world.Teleport(entity, transform)` | Sets its `Transform` so it's drawn there at once, not sliding there between ticks. See [Drawing entities](#drawing-entities) |
 | `world.Changed(entity)` | Says a `Static` entity was changed through `Get`, so it's drawn again. See [Static draws](#static-draws) |
 | `world.Destroy(entity)` | Removes the entity and its components, and destroys its children, and theirs |
@@ -117,6 +128,19 @@ var sheep = world.Spawn(new Position(Vector3.Zero), new Velocity(Vector3.UnitX))
 ref var position = ref world.Get<Position>(sheep);
 position.Value.Y = 1f;
 ```
+
+`Get` throws when the entity is dead or has no such component.
+When you hold on to an entity that may be gone, such as a shot's target, use `TryGet`:
+
+```csharp
+ref var enemy = ref world.TryGet<Enemy>(target, out bool found);
+if (found)
+{
+    enemy.Health -= damage;
+}
+```
+
+Check `found` before you touch the reference: when it's false there's nothing behind it, and using it throws `NullReferenceException`.
 
 A world holds up to 256 component types, counting Super's own.
 

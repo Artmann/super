@@ -1,8 +1,10 @@
+using System.Runtime.CompilerServices;
+
 namespace Super;
 
 /// <summary>
-/// Counts the entities that have a component, and finds the one entity that has it, such as the player or the
-/// camera. Neither allocates or starts a query, so they are safe anywhere, each tick.
+/// Counts the entities that have a component, finds the one entity that has it, such as the player or the camera, and
+/// reads a component that may be gone. None allocates or starts a query, so they are safe anywhere, each tick.
 /// </summary>
 public static class WorldFind
 {
@@ -78,5 +80,23 @@ public static class WorldFind
 
         entity = archetype.Entities[0];
         return true;
+    }
+
+    /// <summary>
+    /// The entity's component by reference, like <see cref="World.Get{T}"/>, for one that may be gone:
+    /// <paramref name="found"/> is false when the entity is dead or has no <typeparamref name="T"/>. Check it first,
+    /// since the reference then points at nothing and using it throws <see cref="NullReferenceException"/>.
+    /// </summary>
+    public static ref T TryGet<T>(this World world, Entity entity, out bool found)
+        where T : struct
+    {
+        int type = world.Archetypes.TypeIdOrMissing<T>();
+        found = type >= 0 && world.IsAlive(entity) && world.Has(entity, type);
+        if (!found)
+        {
+            return ref Unsafe.NullRef<T>();
+        }
+
+        return ref world.Get<T>(entity);
     }
 }

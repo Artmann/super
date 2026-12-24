@@ -54,18 +54,20 @@ public readonly ref struct Row<T1, T2, T3, T4>(Entity entity, ref T1 first, ref 
     public ref T4 Fourth => ref _fourth;
 }
 
-/// <summary>Walks the rows of each matching archetype in turn.</summary>
+/// <summary>Walks the rows of each archetype that has every type in one mask and none in the other, in turn.</summary>
 internal ref struct ArchetypeCursor
 {
     private readonly World world;
     private readonly ComponentMask mask;
+    private readonly ComponentMask without;
     private int _archetypeIndex = -1;
     private int _row = -1;
 
-    public ArchetypeCursor(World world, ComponentMask mask)
+    public ArchetypeCursor(World world, ComponentMask mask, ComponentMask without)
     {
         this.world = world;
         this.mask = mask;
+        this.without = without;
 
         // The rows hand out references, so a parent written through one is one the child index can't see.
         int parentType = world.Archetypes.Types.ParentType;
@@ -88,7 +90,8 @@ internal ref struct ArchetypeCursor
             return true;
         }
 
-        Archetype = world.Archetypes.NextMatching(ref _archetypeIndex, mask);
+        // The lookup checks both masks, since a loop here would keep the JIT from inlining this into every row's step.
+        Archetype = world.Archetypes.NextMatching(ref _archetypeIndex, mask, without);
         _row = 0;
         enteredArchetype = Archetype is not null;
         return enteredArchetype;
@@ -98,7 +101,17 @@ internal ref struct ArchetypeCursor
 public readonly ref struct Query<T1>(World world)
     where T1 : struct
 {
-    public Enumerator GetEnumerator() => new(world);
+    private readonly ComponentMask _without;
+
+    private Query(World world, ComponentMask without)
+        : this(world) => _without = without;
+
+    /// <summary>Leaves out every entity that has a <typeparamref name="TWithout"/>. Chain it to leave out more.</summary>
+    public Query<T1> Without<TWithout>()
+        where TWithout : struct =>
+        new(world, _without.With(world.TypeId<TWithout>()));
+
+    public Enumerator GetEnumerator() => new(world, _without);
 
     public ref struct Enumerator
     {
@@ -107,11 +120,11 @@ public readonly ref struct Query<T1>(World world)
         private ArchetypeCursor _cursor;
         private T1[] _values1;
 
-        internal Enumerator(World world)
+        internal Enumerator(World world, ComponentMask without)
         {
             _world = world;
             _type1 = world.TypeId<T1>();
-            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1));
+            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1), without);
             _values1 = [];
             world.BeginIteration();
         }
@@ -142,7 +155,17 @@ public readonly ref struct Query<T1, T2>(World world)
     where T1 : struct
     where T2 : struct
 {
-    public Enumerator GetEnumerator() => new(world);
+    private readonly ComponentMask _without;
+
+    private Query(World world, ComponentMask without)
+        : this(world) => _without = without;
+
+    /// <summary>Leaves out every entity that has a <typeparamref name="TWithout"/>. Chain it to leave out more.</summary>
+    public Query<T1, T2> Without<TWithout>()
+        where TWithout : struct =>
+        new(world, _without.With(world.TypeId<TWithout>()));
+
+    public Enumerator GetEnumerator() => new(world, _without);
 
     public ref struct Enumerator
     {
@@ -153,12 +176,12 @@ public readonly ref struct Query<T1, T2>(World world)
         private T1[] _values1;
         private T2[] _values2;
 
-        internal Enumerator(World world)
+        internal Enumerator(World world, ComponentMask without)
         {
             _world = world;
             _type1 = world.TypeId<T1>();
             _type2 = world.TypeId<T2>();
-            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2));
+            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2), without);
             _values1 = [];
             _values2 = [];
             world.BeginIteration();
@@ -199,7 +222,17 @@ public readonly ref struct Query<T1, T2, T3>(World world)
     where T2 : struct
     where T3 : struct
 {
-    public Enumerator GetEnumerator() => new(world);
+    private readonly ComponentMask _without;
+
+    private Query(World world, ComponentMask without)
+        : this(world) => _without = without;
+
+    /// <summary>Leaves out every entity that has a <typeparamref name="TWithout"/>. Chain it to leave out more.</summary>
+    public Query<T1, T2, T3> Without<TWithout>()
+        where TWithout : struct =>
+        new(world, _without.With(world.TypeId<TWithout>()));
+
+    public Enumerator GetEnumerator() => new(world, _without);
 
     public ref struct Enumerator
     {
@@ -212,13 +245,13 @@ public readonly ref struct Query<T1, T2, T3>(World world)
         private T2[] _values2;
         private T3[] _values3;
 
-        internal Enumerator(World world)
+        internal Enumerator(World world, ComponentMask without)
         {
             _world = world;
             _type1 = world.TypeId<T1>();
             _type2 = world.TypeId<T2>();
             _type3 = world.TypeId<T3>();
-            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2).With(_type3));
+            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2).With(_type3), without);
             _values1 = [];
             _values2 = [];
             _values3 = [];
@@ -262,7 +295,17 @@ public readonly ref struct Query<T1, T2, T3, T4>(World world)
     where T3 : struct
     where T4 : struct
 {
-    public Enumerator GetEnumerator() => new(world);
+    private readonly ComponentMask _without;
+
+    private Query(World world, ComponentMask without)
+        : this(world) => _without = without;
+
+    /// <summary>Leaves out every entity that has a <typeparamref name="TWithout"/>. Chain it to leave out more.</summary>
+    public Query<T1, T2, T3, T4> Without<TWithout>()
+        where TWithout : struct =>
+        new(world, _without.With(world.TypeId<TWithout>()));
+
+    public Enumerator GetEnumerator() => new(world, _without);
 
     public ref struct Enumerator
     {
@@ -277,14 +320,14 @@ public readonly ref struct Query<T1, T2, T3, T4>(World world)
         private T3[] _values3;
         private T4[] _values4;
 
-        internal Enumerator(World world)
+        internal Enumerator(World world, ComponentMask without)
         {
             _world = world;
             _type1 = world.TypeId<T1>();
             _type2 = world.TypeId<T2>();
             _type3 = world.TypeId<T3>();
             _type4 = world.TypeId<T4>();
-            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2).With(_type3).With(_type4));
+            _cursor = new ArchetypeCursor(world, default(ComponentMask).With(_type1).With(_type2).With(_type3).With(_type4), without);
             _values1 = [];
             _values2 = [];
             _values3 = [];
