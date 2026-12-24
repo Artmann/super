@@ -58,6 +58,33 @@ public class FieldAttributeTests
 
     public record Nested(string Id, Dictionary<string, Misused[]>? Inner = null);
 
+    public record Gear(
+        string Id,
+        Rarity Rarity,
+        [Group("Looks")] ModelRef Model,
+        [property: Group("Looks"), Unit("m")] float Size = 1f,
+        [ShowIf(nameof(Rarity), Rarity.Rare)] int Glow = 1,
+        [property: ShowIf(nameof(Gear.Size), 1, 2.5)] string? Note = null,
+        [ShowIf(nameof(Note), null)] bool Plain = true);
+
+    public record Shiny(string Id, Rarity Rarity, ModelRef Model, int Glow = 1) : Gear(Id, Rarity, Model, Glow: Glow);
+
+    public record NoDefault(string Id, bool On, [ShowIf(nameof(On), true)] int Power);
+
+    public record NoField(string Id, [ShowIf("Kind", 1)] int Power = 1);
+
+    public record OnItself(string Id, [ShowIf(nameof(Power), 1)] int Power = 1);
+
+    public record NoValue(string Id, bool On, [ShowIf(nameof(On))] int Power = 1);
+
+    public record OnList(string Id, int[] Sizes, [ShowIf(nameof(Sizes), 1)] int Power = 1);
+
+    public record WrongValue(string Id, Rarity Rarity, [ShowIf(nameof(Rarity), Rarity.Rare, 4)] int Power = 1);
+
+    public record WrongNull(string Id, Rarity Rarity, [ShowIf(nameof(Rarity), null)] int Power = 1);
+
+    public record NoSuchChoice(string Id, Rarity Rarity, [ShowIf(nameof(Rarity), (Rarity)9)] int Power = 1);
+
     private static JsonNode Fields(Type type, Content? content = null) =>
         JsonNode.Parse((content ?? new Content(new MemoryContent())).Data.SchemaText(type))!["properties"]!;
 
@@ -197,6 +224,54 @@ public class FieldAttributeTests
         var content = new Content(new MemoryContent { ["axes/a.json"] = """{ "id": "a", "power": 500 }""" });
         var mistake = Assert.Throws<ContentException>(() => content.LoadAll<Axe>("axes"));
         Assert.Equal(["axes/a.json:1: power must be from 0 to 10"], mistake.Problems);
+    }
+
+    [Fact]
+    public void A_group_goes_into_the_schema_beside_the_other_hints()
+    {
+        Same("""{ "type": "string", "x-super": { "kind": "modelRef", "group": "Looks" } }""", Fields(typeof(Gear))["model"]);
+        Same("""{ "type": "number", "default": 1, "x-super": { "unit": "m", "group": "Looks" } }""", Fields(typeof(Gear))["size"]);
+    }
+
+    [Theory]
+    [InlineData("glow", """{ "field": "rarity", "is": ["rare"] }""")]
+    [InlineData("note", """{ "field": "size", "is": [1, 2.5] }""")]
+    [InlineData("plain", """{ "field": "note", "is": [null] }""")]
+    public void A_condition_is_written_in_the_names_and_values_a_file_has(string field, string condition)
+    {
+        Same(condition, Fields(typeof(Gear))[field]!["x-super"]!["showIf"]);
+    }
+
+    [Fact]
+    public void An_inherited_field_keeps_its_condition()
+    {
+        Same("""{ "field": "rarity", "is": ["rare"] }""", Fields(typeof(Shiny))["glow"]!["x-super"]!["showIf"]);
+    }
+
+    [Fact]
+    public void A_field_that_does_not_show_is_still_read_and_checked()
+    {
+        var content = new Content(new MemoryContent { ["tools/a.json"] = """{ "id": "a", "kind": "hand", "power": 3 }""" });
+        Assert.Equal(3, content.LoadAll<Hidden>("tools")["a"].Power);
+
+        content = new Content(new MemoryContent { ["tools/a.json"] = """{ "id": "a", "kind": "hand", "power": 11 }""" });
+        var mistake = Assert.Throws<ContentException>(() => content.LoadAll<Hidden>("tools"));
+        Assert.Equal(["tools/a.json:1: power must be from 0 to 10"], mistake.Problems);
+    }
+
+    public record Hidden(string Id, string Kind, [Range(0, 10), ShowIf(nameof(Kind), "machine")] int Power = 1);
+
+    [Fact]
+    public void A_condition_that_can_never_work_stops_the_load()
+    {
+        Assert.Equal("NoDefault.power has a ShowIf but no default, so a file would need a field that doesn't show.", Mistake<NoDefault>());
+        Assert.Equal("NoField.power has a ShowIf on Kind, which isn't a field of NoField.", Mistake<NoField>());
+        Assert.Equal("OnItself.power has a ShowIf on itself.", Mistake<OnItself>());
+        Assert.Equal("NoValue.power has a ShowIf with no value to show it for.", Mistake<NoValue>());
+        Assert.Equal("OnList.power has a ShowIf on Sizes, which isn't an enum, a text, a number or a bool.", Mistake<OnList>());
+        Assert.Equal("WrongValue.power has a ShowIf for 4, which Rarity can't be.", Mistake<WrongValue>());
+        Assert.Equal("WrongNull.power has a ShowIf for null, which Rarity can't be.", Mistake<WrongNull>());
+        Assert.Equal("NoSuchChoice.power has a ShowIf for 9, which Rarity can't be.", Mistake<NoSuchChoice>());
     }
 
     [Theory]
