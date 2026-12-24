@@ -182,8 +182,9 @@ internal sealed unsafe class RigImporter
     /// to be humanoids. When one isn't, and the file's clips move joints of this rig by name, they're read by name,
     /// with a warning.
     /// </summary>
+    /// <param name="plantFeet">Whether retargeted feet stand where the file's do on the ground.</param>
     /// <exception cref="InvalidDataException">The file's clips are for another skeleton, and can't be retargeted.</exception>
-    public ClipRetarget? Fit(ClipFile file)
+    public ClipRetarget? Fit(ClipFile file, bool plantFeet)
     {
         if (file.SameRig(_joints, _rest, out bool shares))
         {
@@ -195,7 +196,7 @@ internal sealed unsafe class RigImporter
             : null;
         if (why is null)
         {
-            return new ClipRetarget(file.Humanoid()!, new RetargetSkeleton(_parents, _rest, _bones));
+            return new ClipRetarget(file.Humanoid()!, new RetargetSkeleton(_parents, _rest, _bones), plantFeet);
         }
 
         if (shares)

@@ -35,6 +35,10 @@ public class RetargetTests
     private const int LeftLowerArm = 6;
     private const int RightUpperArm = 8;
     private const int RightLowerArm = 9;
+    private const int LeftUpperLeg = 11;
+    private const int LeftLowerLeg = 12;
+    private const int LeftFoot = 13;
+    private const int RightFoot = 16;
 
     private static readonly int[] Parents = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
 
@@ -132,6 +136,19 @@ public class RetargetTests
     }
 
     [Fact]
+    public void Walks_level_from_a_skeleton_that_leans_at_rest()
+    {
+        var from = Body(Mixamo);
+        // The spine leans 0.1 forward for each 0.1 up, so the head is ahead of the hips.
+        from.Rest[Spine].Position = new Vector3(0f, 0.1f, 0.1f);
+        var source = Frames(from.Rest, pose => pose[Hips].Position += new Vector3(0f, 0f, 2f));
+
+        var frames = new ClipRetarget(Skeleton(from), Skeleton(Body(Unreal))).Frames(source);
+
+        Near(new Vector3(0f, 1f, 2f), frames[Hips].Position);
+    }
+
+    [Fact]
     public void Lays_an_arm_held_down_at_rest_along_one_held_out()
     {
         var from = Body(Unreal);
@@ -169,6 +186,71 @@ public class RetargetTests
         var moved = Globals(to.Parents, frames.AsSpan(to.Rest.Length, to.Rest.Length));
         Near(new Vector3(0.5f, 1f, 0f), moved[Hips].Translation);
         Near(Vector3.UnitY, Direction(moved, LeftUpperArm, LeftLowerArm));
+    }
+
+    /// <summary>A body as tall as <see cref="Body"/>'s, with thighs of 0.6 and shins of 0.3 where its are both 0.45.</summary>
+    private static TestBody LongThighs()
+    {
+        var body = Body(Unreal);
+        foreach (int hip in new[] { LeftUpperLeg, LeftUpperLeg + 3 })
+        {
+            body.Rest[hip + 1].Position = new Vector3(0f, -0.6f, 0f);
+            body.Rest[hip + 2].Position = new Vector3(0f, -0.3f, 0f);
+        }
+
+        return body;
+    }
+
+    /// <summary>
+    /// Squats with both feet where they rest: the thighs turned 60 degrees forward, the shins back under them and the
+    /// feet level, so each leg is half as long, 0.45, and the hips are 0.45 lower.
+    /// </summary>
+    private static void Squat(JointPose[] pose)
+    {
+        pose[Hips].Position -= new Vector3(0f, 0.45f, 0f);
+        foreach (int hip in new[] { LeftUpperLeg, LeftUpperLeg + 3 })
+        {
+            pose[hip].Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 3f);
+            pose[hip + 1].Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 2f * MathF.PI / 3f);
+            pose[hip + 2].Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 3f);
+        }
+    }
+
+    [Fact]
+    public void Plants_the_feet_where_the_sources_are_on_legs_of_other_proportions()
+    {
+        var from = Body(Mixamo);
+        var to = LongThighs();
+        var source = Frames(from.Rest, Squat);
+
+        var free = Globals(to.Parents, new ClipRetarget(Skeleton(from), Skeleton(to)).Frames(source));
+        var planted = Globals(to.Parents, new ClipRetarget(Skeleton(from), Skeleton(to), plantFeet: true).Frames(source));
+
+        // Unplanted, the thigh carries the foot 0.6 sin 60 forward and the shin only 0.3 sin 60 back.
+        Near(new Vector3(0.1f, 0.05f, 0.25981f), free[LeftFoot].Translation);
+        Near(new Vector3(0.1f, 0.05f, 0f), planted[LeftFoot].Translation);
+        Near(new Vector3(-0.1f, 0.05f, 0f), planted[RightFoot].Translation);
+        Near(Vector3.UnitZ, Vector3.TransformNormal(Vector3.UnitZ, planted[LeftFoot]));
+        Assert.True(planted[LeftLowerLeg].Translation.Z > 0.1f, $"The knee is at {planted[LeftLowerLeg].Translation}, not in front.");
+    }
+
+    [Fact]
+    public void Leaves_a_foot_lifted_off_the_ground_where_the_turned_leg_puts_it()
+    {
+        var from = Body(Mixamo);
+        var to = LongThighs();
+        // The same squat without lowering the hips: both feet are 0.45 up, almost half the hips' height.
+        var source = Frames(from.Rest, pose =>
+        {
+            Squat(pose);
+            pose[Hips].Position = from.Rest[Hips].Position;
+        });
+
+        var free = new ClipRetarget(Skeleton(from), Skeleton(to)).Frames(source);
+        var planted = new ClipRetarget(Skeleton(from), Skeleton(to), plantFeet: true).Frames(source);
+
+        Near(new Vector3(0.1f, 0.5f, 0.25981f), Globals(to.Parents, free)[LeftFoot].Translation);
+        Near(new Vector3(0.1f, 0.5f, 0.25981f), Globals(to.Parents, planted)[LeftFoot].Translation);
     }
 
     [Fact]

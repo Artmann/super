@@ -45,7 +45,8 @@ public sealed class ModelCooker : ICooker
     // as WebGPU needs of a compressed one. 32: the nearest filter. 33: clips from another
     // skeleton are retargeted, and a file of several clips keeps their names. 35: the vertices and indices are packed
     // and go out as an object of their own. 36: masks bake at a rule's maskSize, 512 unless it says.
-    public int Version => 36;
+    // 37: retargeted clips keep level ground when a skeleton leans at rest.
+    public int Version => 37;
 
     /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
     public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;

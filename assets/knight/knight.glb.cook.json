@@ -2,6 +2,6 @@
   "targetLength": 1.2,
   "materials": [],
   "animations": [
-    { "file": "../ual/ual.glb", "name": "ual/" }
+    { "file": "../ual/ual.glb", "name": "ual/", "feet": "planted" }
   ]
 }

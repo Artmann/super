@@ -229,6 +229,12 @@ internal static unsafe class ModelReader
 
     private static bool ReadClipFile(ModelCook cook, Assimp assimp, AnimationSource source, RigImporter rig, List<AnimationClip> clips)
     {
+        if (source.Feet is not ("free" or "planted"))
+        {
+            cook.Error($"{source.File} has an unknown feet setting '{source.Feet}'. Use free or planted.");
+            return false;
+        }
+
         string path = Path.Combine(Path.GetDirectoryName(cook.Input.FullPath!)!, source.File);
         var extra = Import(assimp, path);
         if (extra == null)
@@ -240,7 +246,7 @@ internal static unsafe class ModelReader
         try
         {
             var file = ClipFile.Read(extra, source.File, source.Humanoid);
-            var retarget = rig.Fit(file);
+            var retarget = rig.Fit(file, source.Feet == "planted");
             var own = new string[extra->MNumAnimations];
             for (uint a = 0; a < own.Length; a++)
             {
