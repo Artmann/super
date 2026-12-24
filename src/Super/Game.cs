@@ -70,6 +70,13 @@ public static class Game
             host.Ui.Scale = arguments.UiScale ?? options.UiScale;
         }
 
+        if (arguments.Speakers is { } speakers)
+        {
+            // Not saved, so a run with it doesn't change the player's own choice.
+            host.Audio.Mix.UseSpeakers(speakers);
+            host.Audio.Mix.RecordsAllSpeakers = true;
+        }
+
         host.Stats.Shown = arguments.Stats;
         ShowDebugChannels(host, arguments.DebugChannels);
         if (arguments.Look is { } look)

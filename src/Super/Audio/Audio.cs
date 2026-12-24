@@ -25,7 +25,8 @@ public sealed class Audio
     /// Seeds everything random in audio: pitch variation here, ambience timing in the mixer. It's never the game's
     /// own <see cref="GameRandom"/>, so audio can't change how a seed plays out.
     /// </param>
-    internal Audio(Content content, int seed)
+    /// <param name="userData">Where the player's choice of speakers is kept. Without it, it lasts until the game closes.</param>
+    internal Audio(Content content, int seed, UserData? userData = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         _content = content;
@@ -36,7 +37,7 @@ public sealed class Audio
         _listener = new AudioListener(Commands);
         Loops = new AudioLoops(content, Commands, new LoopReports(drops, _listener.Paths), random.Stream("audio loop pitch"));
         Ambiences = new AudioAmbiences(content, Commands);
-        Mix = new AudioMix(Commands);
+        Mix = new AudioMix(Commands, Device.Mixing, userData);
         Array.Fill(_volumes, 1f);
     }
 
@@ -48,7 +49,7 @@ public sealed class Audio
 
     /// <summary>
     /// What happens to the sound on its way to the speakers: effects on each channel, reverbs, snapshots that blend
-    /// between whole sets of them, and a compressor and limiter at the end.
+    /// between whole sets of them, a compressor and limiter at the end, and which speakers it's for.
     /// </summary>
     public AudioMix Mix { get; }
 

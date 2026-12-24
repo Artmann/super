@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Super;
 
 /// <summary>
-/// Mixes every playing voice into 48 kHz stereo floats, with channel volumes, fades, pitch, distance falloff and
+/// Mixes every playing voice into 48 kHz floats, for stereo or any other <see cref="SpeakerLayout"/>, with channel volumes, fades, pitch, distance falloff and
 /// panning from the listener. It allocates nothing while mixing.
 /// </summary>
 /// <remarks>
@@ -117,16 +117,19 @@ internal sealed class Mixer
     }
 
     /// <summary>Fills <c>stereo.Length / 2</c> interleaved frames and moves the sample clock on by that many.</summary>
-    public void Mix(Span<float> stereo)
+    public void Mix(Span<float> stereo) => Mix(stereo, SpeakerLayout.Stereo);
+
+    /// <summary>As above, for these speakers: a frame has a sample for each.</summary>
+    public void Mix(Span<float> samples, SpeakerLayout layout)
     {
-        int frames = stereo.Length / 2;
-        Span<float> block = stereo[..(frames * 2)];
-        stereo.Clear();
+        int frames = samples.Length / layout.Channels;
+        Span<float> block = samples[..(frames * layout.Channels)];
+        samples.Clear();
         _ambiences.Update(frames, _clock);
         Listening.Ducks.Update(_voices.ChannelsPlaying(), frames, _clock);
         Listening.Channels.Advance(frames);
-        Buses.StartBlock(frames);
-        _voices.MixInto(block, Buses, Failures);
+        Buses.StartBlock(frames, layout);
+        _voices.MixInto(block, layout, Buses, Failures);
         Buses.EndBlock(block);
         Volatile.Write(ref _clock, _clock + frames);
     }

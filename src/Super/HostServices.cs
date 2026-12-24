@@ -56,7 +56,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton(new GameRandom(seed));
         services.AddSingleton<IContentFiles>(provider => CookedFolder.BesideProgram([.. provider.GetServices<IContentSource>()]));
         services.AddSingleton<Content>();
-        services.AddSingleton(provider => new Audio(provider.GetRequiredService<Content>(), audioSeed ?? HeadlessAudioSeed));
+        services.AddSingleton(provider => new Audio(provider.GetRequiredService<Content>(), audioSeed ?? HeadlessAudioSeed, provider.GetRequiredService<UserData>()));
         services.AddSingleton(graphics ?? new Graphics());
         services.AddSingleton<GameDisplay>();
         services.AddSingleton<Gpu>();

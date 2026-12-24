@@ -2,15 +2,21 @@ namespace Super;
 
 /// <summary>
 /// What happens to the sound on its way to the speakers, as <see cref="Audio.Mix"/>: effects on each channel, reverbs,
-/// snapshots that blend between whole sets of them, and a compressor and limiter at the end. All of it is off at the start.
+/// snapshots that blend between whole sets of them, a compressor and limiter at the end, and which speakers it's for.
+/// The effects are all off at the start.
 /// </summary>
 public sealed class AudioMix
 {
     private readonly AudioCommands _commands;
     private readonly AudioBuses _buses;
+    private readonly AudioMixing _mixing;
+    private readonly UserData? _userData;
 
-    internal AudioMix(AudioCommands commands)
+    internal AudioMix(AudioCommands commands, AudioMixing mixing, UserData? userData)
     {
+        _mixing = mixing;
+        _userData = userData;
+        UseSpeakers(userData?.Get<AudioSpeakers>().Speakers ?? Speakers.Auto);
         var slots = new ReverbSlots(commands);
         _commands = commands;
         _buses = new AudioBuses(commands, slots);
@@ -19,6 +25,40 @@ public sealed class AudioMix
 
     /// <summary>The reverbs round places, from the <see cref="ReverbZone"/>s.</summary>
     internal ReverbPlaces Places { get; }
+
+    /// <summary>
+    /// What the player hears the game through. <see cref="Super.Speakers.Auto"/>, as at the start, follows how the sound
+    /// device is set up. It can't tell headphones from speakers, so offer <see cref="Super.Speakers.Headphones"/> in the
+    /// settings. Setting it saves it with the player's <see cref="UserData"/>, and it's there again the next time.
+    /// </summary>
+    public Speakers Speakers
+    {
+        get => _mixing.Speakers;
+        set
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(Speakers), value, "Speakers must be one of the named choices.");
+            }
+
+            UseSpeakers(value);
+            if (_userData?.Get<AudioSpeakers>() is { } kept && kept.Speakers != value)
+            {
+                kept.Speakers = value;
+                _userData.Save<AudioSpeakers>();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a recording gets a channel for each speaker in <see cref="Speakers"/>. It's off at the start, and a
+    /// recording is stereo, with the rest folded in.
+    /// </summary>
+    public bool RecordsAllSpeakers
+    {
+        get => _mixing.RecordsAllSpeakers;
+        set => _mixing.RecordsAllSpeakers = value;
+    }
 
     /// <summary>
     /// Runs everything on the channel through these effects, gliding to them over <paramref name="fade"/> seconds.
@@ -75,6 +115,9 @@ public sealed class AudioMix
         AudioChecks.CheckSeconds(fade, nameof(fade));
         _buses.BlendTo(name, fade);
     }
+
+    /// <summary>Plays for these speakers without keeping the choice, as for one on the command line.</summary>
+    internal void UseSpeakers(Speakers speakers) => _mixing.Speakers = Enum.IsDefined(speakers) ? speakers : Speakers.Auto;
 
     /// <summary>Evens out the whole mix, or stops doing so with null, as at the start.</summary>
     public void Compress(Compressor? compressor)

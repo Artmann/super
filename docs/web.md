@@ -261,6 +261,7 @@ Super keeps each game's [user data](#user-data) under its own `Id`, so games don
 
 The game's sound plays in the browser through the same mixer as on the desktop, so a game needs nothing extra for it.
 Browsers won't play sound until the player has clicked, tapped or pressed a key on the page, so the game is silent until then.
+It plays in stereo, or for [headphones](audio.md#headphones-and-other-choices) when the player chose them.
 Sounds started before that still keep time with the game, so an ambience that began while the page was silent is part way through when the sound comes on.
 
 The game mixes sound at the end of each frame and keeps a little ready.

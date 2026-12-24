@@ -41,6 +41,25 @@ internal static class Spatial
         return Math.Clamp(pan, -1, 1);
     }
 
+    /// <summary>
+    /// The way from the listener to the source as the listener faces: x to the right, y up and z behind. A listener who
+    /// looks straight up or down has no right side, so everything is straight ahead.
+    /// </summary>
+    public static Vector3 Towards(Vector3 listener, Vector3 forward, Vector3 source)
+    {
+        Vector3 toSource = source - listener;
+        Vector3 right = Vector3.Cross(forward, Vector3.UnitY);
+        float rightLength = right.Length();
+        if (rightLength < 1e-6f)
+        {
+            return new Vector3(0, 0, -toSource.Length());
+        }
+
+        right /= rightLength;
+        forward = Vector3.Normalize(forward);
+        return new Vector3(Vector3.Dot(toSource, right), Vector3.Dot(toSource, Vector3.Cross(right, forward)), -Vector3.Dot(toSource, forward));
+    }
+
     /// <summary>The speed of sound in air, in metres a second.</summary>
     public const float SpeedOfSound = 343f;
 

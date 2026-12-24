@@ -81,7 +81,8 @@ public sealed class Builder
 /// A builder hammering at a cabin in a rainy, misty forest at sunrise, with music. Space clicks, 1 to 4 cycle the channel
 /// volumes, P pauses the world's sounds, V switches the volumetric fog, and the camera circles the cabin so the
 /// hammering pans across the speakers. A river runs past on one side, and its water is heard as the camera comes near.
-/// On the other side the camera passes through a cave, where the hammering echoes.
+/// On the other side the camera passes through a cave, where the hammering echoes. B stands in the clearing and turns
+/// round on the spot instead, so the hammering goes behind the player, to hear surround speakers or headphones by.
 /// </summary>
 public sealed class ForestGame(
     World world,
@@ -96,6 +97,8 @@ public sealed class ForestGame(
 {
     private const int TreeCount = 45;
     private const float OrbitRadiansPerSecond = 0.2f;
+    private const float OrbitDistance = 16f;
+    private const float StandingDistance = 1f;
 
     /// <summary>The river runs along z at this x, beside the camera's circle, and is this wide.</summary>
     public const float RiverX = -12f;
@@ -118,19 +121,20 @@ public sealed class ForestGame(
     public Builder Builder { get; } = new();
 
     /// <summary>The camera circling the cabin. Tests turn it to hear the hammering pan.</summary>
-    public OrbitCamera Camera { get; } = new() { Distance = 16f, Pitch = 0.22f, MinDistance = 6f, MaxDistance = 40f, WideAs = 16f / 9f };
+    public OrbitCamera Camera { get; } = new() { Distance = OrbitDistance, Pitch = 0.22f, MinDistance = 6f, MaxDistance = 40f, WideAs = 16f / 9f };
 
     /// <summary>How fast the camera circles on its own, in radians a second. Dragging with the mouse turns it as well.</summary>
     public float OrbitSpeed { get; set; } = OrbitRadiansPerSecond;
 
     /// <summary>
     /// For shots and recordings: <c>paused</c> pauses, so the forest blurs behind the title, and <c>cave</c> turns the
-    /// music and the weather off, so the hammering's echoes in the cave stand out.
+    /// music and the weather off, so the hammering's echoes in the cave stand out. <c>turn</c> does so too, and turns round in the clearing.
     /// </summary>
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["paused"] = new InputScript().Press(Key.P).Wait(30),
         ["cave"] = new InputScript().Press(Key.D1).Press(Key.D1).Press(Key.D2).Press(Key.D2),
+        ["turn"] = new InputScript().Press(Key.D1).Press(Key.D1).Press(Key.D2).Press(Key.D2).Press(Key.B),
     };
 
     public UiView? Ui
@@ -142,7 +146,7 @@ public sealed class ForestGame(
             var help = new VStack(HorizontalAlignment.Leading, Spacing: 4f)
             {
                 new Text(volumes),
-                new Text("P pauses, Space clicks, V volumetric fog"),
+                new Text("P pauses, Space clicks, V volumetric fog, B turns round on the spot"),
             }
             .Padding(16f)
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
@@ -208,16 +212,22 @@ public sealed class ForestGame(
             ChangeWork();
         }
 
-        ref var transform = ref world.Get<Transform>(_builder);
-        transform.Position = Builder.Position;
+        world.Get<Transform>(_builder).Position = Builder.Position;
 
         if (input.Down(MouseButton.Left))
         {
             Camera.Turn(input.Mouse.Delta * 0.005f);
         }
 
+        if (input.Pressed(Key.B))
+        {
+            Camera.Distance = Camera.Distance == OrbitDistance ? StandingDistance : OrbitDistance;
+            Camera.Jump();
+        }
+
+        // Round the cabin, or round a spot 9 m in front of it.
         Camera.Turn(new Vector2(OrbitSpeed * tick.TickSeconds, 0f));
-        Camera.Update(new Vector3(0f, 1f, 0f));
+        Camera.Update(new Vector3(0f, 1f, Camera.Distance == OrbitDistance ? 0f : 9f));
     }
 
     /// <summary>1 to 4 step their channel's volume through full, half and off.</summary>
