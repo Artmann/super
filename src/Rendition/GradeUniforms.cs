@@ -24,5 +24,6 @@ internal static class GradeUniforms
         int canvas = post.Screen.Canvas is { } paper && resources.Textures.IsLive(paper.Index) ? paper.Index : -1;
         uniforms.ScreenBlock = PostGrade.Screen(post.Screen, canvas);
         uniforms.ScreenBlock.ScreenRetro = picture.Retro.Pack(off) with { W = uniforms.ScreenBlock.ScreenRetro.W };
+        uniforms.ScreenBlock.LensDirt = new Vector4(post.Lens.Dirt.Strength, 0f, 0f, 0f);
     }
 }

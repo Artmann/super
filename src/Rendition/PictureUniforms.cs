@@ -20,12 +20,12 @@ internal static class PictureUniforms
         | RenderEffects.PlanarReflections | RenderEffects.LensFlare | RenderEffects.Decals | RenderEffects.Underwater;
 
     /// <summary>
-    /// The picture's own settings from the frame's: its camera's finish, or the frame's with no vignette, grain or
-    /// screen effects, which belong to the window's lens. No transition, debug view or flare.
+    /// The picture's own settings from the frame's: its camera's finish, or the frame's with no vignette, grain, lens
+    /// dirt or screen effects, which belong to the window's lens. No transition, debug view or flare.
     /// </summary>
     public static PictureSettings Settings(in PictureSettings frame, PictureFinish? finish)
     {
-        var own = finish ?? new PictureFinish { Post = frame.Post with { Vignette = 0f, Grain = 0f, Screen = default } };
+        var own = finish ?? new PictureFinish { Post = frame.Post with { Vignette = 0f, Grain = 0f, Lens = frame.Post.Lens with { Dirt = default }, Screen = default } };
         return new PictureSettings { Post = own.Post, Paint = own.Paint, Retro = own.Retro, LightResponse = frame.LightResponse };
     }
 

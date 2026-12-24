@@ -15,7 +15,7 @@ internal sealed class PostStage
     private readonly MotionBlurPass _motionBlur;
     private readonly BloomPass _bloom;
     private readonly TonemapPass _tonemap;
-    private (DepthOfFieldConstants? Lens, TonemapParts Tonemap) _taken;
+    private (DepthOfFieldConstants? Lens, TonemapParts Tonemap, (GpuTexture Texture, int Slot) Dirt) _taken;
 
     public PostStage(GpuDevice device, DescriptorKit kit, GpuTimer timer, GBuffer targets, (ViewId Source, Func<int> ShaderReloads) inputs)
     {
@@ -49,12 +49,22 @@ internal sealed class PostStage
 
     /// <summary>
     /// Takes the lens the view asks for, or none when depth of field is left out or the lens is a pinhole, and the parts
-    /// of the tonemap its screen effects use. One is the soft blur, which needs bloom's blur whether or not the glow shows.
+    /// of the tonemap its finish uses. One is the soft blur, which needs bloom's blur whether or not the glow shows. Another
+    /// is the dirt on the lens, whose texture <paramref name="frame"/>'s slot draws with. Dirt whose texture is gone, or
+    /// never was, is a clean lens.
     /// </summary>
-    public void TakeLens(in FrameView view, RenderEffects off, GpuExtent scene)
+    public void TakeLens(in FrameView view, RenderEffects off, GpuExtent scene, (BindlessSlots Textures, int Slot) frame)
     {
-        var screen = PostGrade.Without(view.Picture.Post, off).Screen;
-        _taken = (DepthOfFieldConstants.For(view.Picture.Post, off, (int)scene.Width, (int)scene.Height), TonemapCuts.Kept(screen));
+        var post = PostGrade.Without(view.Picture.Post, off);
+        if (post.Lens.Dirt.Texture is { } dirt && !frame.Textures.IsLive(dirt.Index))
+        {
+            post.Lens.Dirt = default;
+        }
+
+        _taken = (
+            DepthOfFieldConstants.For(view.Picture.Post, off, (int)scene.Width, (int)scene.Height),
+            TonemapCuts.Kept(post),
+            (frame.Textures.TextureAt(post.Lens.Dirt.Texture?.Index ?? frame.Textures.Fallback), frame.Slot));
         _motionBlur.Take(view.Picture.Post, off, scene);
     }
 
@@ -122,7 +132,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(list, frameSet);
-        _tonemap.Record(list, targets.Picture.Ldr, _taken.Tonemap, (frameSet, Meter.Group, Grade.ReadGroup));
+        _tonemap.Record(list, targets.Picture.Ldr, _taken.Tonemap, _taken.Dirt, (frameSet, Meter.Group, Grade.ReadGroup));
         _timer.Mark(list);
     }
 

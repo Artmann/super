@@ -100,8 +100,8 @@ public struct PostSettings
     public ColorGrade Grade;
 
     /// <summary>
-    /// The camera's lens and shutter, for depth of field and motion blur: where it is focused, how wide it is open, its
-    /// focal length and how long the shutter stays open. Left at zero, nothing is out of focus. See docs/rendering.md.
+    /// The camera's lens and shutter, for depth of field, motion blur and lens dirt: where it is focused, how wide it is
+    /// open, its focal length, how long the shutter stays open and the dirt on it. Left at zero, nothing is out of focus. See docs/rendering.md.
     /// </summary>
     public LensSettings Lens;
 

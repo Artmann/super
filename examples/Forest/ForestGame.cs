@@ -79,10 +79,11 @@ public sealed class Builder
 
 /// <summary>
 /// A builder hammering at a cabin in a rainy, misty forest at sunrise, with music. Space clicks, 1 to 4 cycle the channel
-/// volumes, P pauses the world's sounds, V switches the volumetric fog, and the camera circles the cabin so the
-/// hammering pans across the speakers. A river runs past on one side, and its water is heard as the camera comes near.
-/// On the other side the camera passes through a cave, where the hammering echoes. B stands in the clearing and turns
-/// round on the spot instead, so the hammering goes behind the player, to hear surround speakers or headphones by.
+/// volumes, P pauses the world's sounds, V switches the volumetric fog, L wipes the dirt off the lens, and the camera
+/// circles the cabin so the hammering pans across the speakers. A river runs past on one side, and its water is heard as
+/// the camera comes near. On the other side the camera passes through a cave, where the hammering echoes. B stands in the
+/// clearing and turns round on the spot instead, so the hammering goes behind the player, to hear surround speakers or
+/// headphones by.
 /// </summary>
 public sealed class ForestGame(
     World world,
@@ -129,12 +130,14 @@ public sealed class ForestGame(
     /// <summary>
     /// For shots and recordings: <c>paused</c> pauses, so the forest blurs behind the title, and <c>cave</c> turns the
     /// music and the weather off, so the hammering's echoes in the cave stand out. <c>turn</c> does so too, and turns round in the clearing.
+    /// <c>clean-lens</c> wipes the lens.
     /// </summary>
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["paused"] = new InputScript().Press(Key.P).Wait(30),
         ["cave"] = new InputScript().Press(Key.D1).Press(Key.D1).Press(Key.D2).Press(Key.D2),
         ["turn"] = new InputScript().Press(Key.D1).Press(Key.D1).Press(Key.D2).Press(Key.D2).Press(Key.B),
+        ["clean-lens"] = new InputScript().Press(Key.L),
     };
 
     public UiView? Ui
@@ -146,7 +149,7 @@ public sealed class ForestGame(
             var help = new VStack(HorizontalAlignment.Leading, Spacing: 4f)
             {
                 new Text(volumes),
-                new Text("P pauses, Space clicks, V volumetric fog, B turns round on the spot"),
+                new Text("P pauses, Space clicks, V volumetric fog, L lens dirt, B turns round on the spot"),
             }
             .Padding(16f)
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
@@ -203,6 +206,11 @@ public sealed class ForestGame(
         if (input.Pressed(Key.V))
         {
             graphics.Atmosphere.VolumetricFog = !graphics.Atmosphere.VolumetricFog;
+        }
+
+        if (input.Pressed(Key.L))
+        {
+            graphics.Picture.LensDirt = !graphics.Picture.LensDirt;
         }
 
         CycleVolumes();
@@ -271,6 +279,13 @@ public sealed class ForestGame(
             }),
             // The first map covers the clearing and the second the trees round it, which cast the shafts.
             new Shadows(14f, 3),
+            // The engine's own finish, through a lens with dust and smudges that the sun lights up.
+            new Finish(new PostSettings
+            {
+                Vignette = 0.3f,
+                Sharpen = 0.4f,
+                Lens = new LensSettings { Dirt = new LensDirt(content.Texture("textures/lens-dirt.png"), 1f) },
+            }),
             new ScopedTo<Place>(Place.Forest));
         Camera.Update(new Vector3(0f, 1f, 0f));
         world.Spawn(new OnRig(Camera), new ScopedTo<Place>(Place.Forest));

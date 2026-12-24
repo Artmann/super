@@ -333,6 +333,9 @@ internal struct FrameScreenBlock
 
     /// <summary>x: a pixel's height as a share of the picture's, 0 for none; y: steps between black and white, 0 for all; z: the dither; w: the soft blur from <see cref="ScreenEffects.Blur"/>, 0 to 1. See <see cref="RetroSettings.Pack"/>.</summary>
     public Vector4 ScreenRetro;
+
+    /// <summary>x: how much light the dirt on the lens adds, as a share of the glow behind it, 0 for none; yzw: unused. From <see cref="LensDirt.Strength"/>.</summary>
+    public Vector4 LensDirt;
 }
 
 /// <summary>

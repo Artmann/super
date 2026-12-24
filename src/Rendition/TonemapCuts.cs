@@ -11,28 +11,31 @@ internal enum TonemapParts : uint
     Aberration = 1u << 0,
     SpeedBlur = 1u << 1,
     Soften = 1u << 2,
-    All = (1u << 3) - 1,
+    LensDirt = 1u << 3,
+    All = (1u << 4) - 1,
 }
 
 /// <summary>
-/// Which parts of the tonemap pass a frame builds in. A part is left out only where the frame's screen effects already
-/// leave it nothing to do, so the pipeline without it tonemaps exactly as the one with it.
+/// Which parts of the tonemap pass a frame builds in. A part is left out only where the frame's finish already
+/// leaves it nothing to do, so the pipeline without it tonemaps exactly as the one with it.
 /// </summary>
 internal static class TonemapCuts
 {
     /// <summary>How many parts there are, one specialization constant each.</summary>
-    public const int Count = 3;
+    public const int Count = 4;
 
     /// <summary>
-    /// The parts a frame showing <paramref name="screen"/> needs, with the switched-off effects already taken out: each
-    /// goes unless its amount is above none, which is when the shader runs it.
+    /// The parts a frame with the finish <paramref name="post"/> needs, as <see cref="Passes.PostGrade.Without"/> left it:
+    /// each goes unless its amount is above none, which is when the shader runs it.
     /// </summary>
-    public static TonemapParts Kept(in ScreenEffects screen)
+    public static TonemapParts Kept(in PostSettings post)
     {
+        var screen = post.Screen;
         var kept = TonemapParts.All;
         ShaderParts.Cut(ref kept, TonemapParts.Aberration, !(screen.ChromaticAberration > 0f));
         ShaderParts.Cut(ref kept, TonemapParts.SpeedBlur, !(screen.SpeedBlur > 0f));
         ShaderParts.Cut(ref kept, TonemapParts.Soften, !(screen.Blur > 0f));
+        ShaderParts.Cut(ref kept, TonemapParts.LensDirt, post.Lens.Dirt.Texture is null);
         return kept;
     }
 

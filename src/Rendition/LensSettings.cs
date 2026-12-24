@@ -4,7 +4,7 @@ using static Rendition.SettingsMix;
 namespace Rendition;
 
 /// <summary>
-/// The camera's lens and shutter, for depth of field and motion blur, in <see cref="PostSettings.Lens"/>. Left at zero,
+/// The camera's lens and shutter, for depth of field, motion blur and lens dirt, in <see cref="PostSettings.Lens"/>. Left at zero,
 /// nothing is out of focus, and things that move fast streak as through a half-open shutter.
 /// </summary>
 public struct LensSettings
@@ -40,6 +40,9 @@ public struct LensSettings
     /// </summary>
     public MotionBlurSettings MotionBlur;
 
+    /// <summary>Smudges and dust on the lens that bright light shows up. Left at zero, the lens is clean. See docs/rendering.md.</summary>
+    public LensDirt Dirt;
+
     /// <summary>
     /// The lens <paramref name="t"/> of the way from <paramref name="from"/> to <paramref name="to"/>. A lens can't be
     /// part open, since an f-number halfway from none would be the widest lens of all, so the focus and the aperture
@@ -56,6 +59,7 @@ public struct LensSettings
             FocalLength = Mix(ThinLens.FocalLength(from.FocalLength), ThinLens.FocalLength(to.FocalLength), t),
             TiltShift = TiltShiftSettings.Lerp(from.TiltShift, to.TiltShift, t),
             MotionBlur = MotionBlurSettings.Lerp(from.MotionBlur, to.MotionBlur, t),
+            Dirt = LensDirt.Lerp(from.Dirt, to.Dirt, t),
         };
     }
 }

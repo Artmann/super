@@ -20,7 +20,8 @@ internal static class PostGrade
     /// <paramref name="post"/> with what <paramref name="off"/> leaves out set back to neutral: the vignette, the grain,
     /// the sharpening, with <see cref="RenderEffects.ColorGrading"/> the contrast, saturation, lift, gain, white
     /// balance, hue shift, channel mixer, tones and split toning, and with <see cref="RenderEffects.ColorLut"/> the
-    /// artist's table. The exposure, the bloom, the tonemapper and the lens are left alone.
+    /// artist's table. The dirt on the lens goes with the bloom that lights it. The exposure, the bloom, the
+    /// tonemapper and the rest of the lens are left alone.
     /// </summary>
     public static PostSettings Without(PostSettings post, RenderEffects off)
     {
@@ -58,6 +59,7 @@ internal static class PostGrade
             post.Grade.LutBlend = 0f;
         }
 
+        post.Lens.Dirt = post.Lens.Dirt.Without(off);
         post.Screen = ScreenWithout(post.Screen, off);
         return post;
     }

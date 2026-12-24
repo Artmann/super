@@ -114,9 +114,7 @@ public struct ScreenEffects
             Blur = Mix(from.Blur, to.Blur, t),
             Desaturate = Mix(from.Desaturate, to.Desaturate, t),
             Canvas = sameCanvas || t < 0.5f ? from.Canvas : to.Canvas,
-            CanvasStrength = sameCanvas
-                ? Mix(from.CanvasStrength, to.CanvasStrength, t)
-                : t < 0.5f ? from.CanvasStrength * (1f - (2f * t)) : to.CanvasStrength * ((2f * t) - 1f),
+            CanvasStrength = Cross(sameCanvas, from.CanvasStrength, to.CanvasStrength, t),
             CanvasTileSize = sameCanvas ? Mix(from.CanvasTileSize, to.CanvasTileSize, t) : t < 0.5f ? from.CanvasTileSize : to.CanvasTileSize,
         };
     }

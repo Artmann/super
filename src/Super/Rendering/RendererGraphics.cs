@@ -17,6 +17,7 @@ internal static class RendererGraphics
             settings.OcclusionResolution, settings.VolumetricFogCellSize, settings.VolumetricFogSlices, scene.DebugView) =
             WindowFrames.RendererSettings(graphics, hidden, takingShot, commandLineDebugView, scene.Renderer.Gpu.CanTrace);
         scene.PictureCameras = graphics.Drawing.PictureCameras;
+        scene.Items.LensDirt = graphics.Picture.LensDirt;
         settings.SmallestPixels = graphics.Drawing.SmallestPixels;
         settings.LocalLightResolution = graphics.Lighting.LocalLightResolution;
     }

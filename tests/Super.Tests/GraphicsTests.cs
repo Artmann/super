@@ -408,6 +408,7 @@ public class GraphicsTests
         Assert.True(graphics.Lighting.Emissive);
         Assert.True(graphics.Picture.ColorGrading);
         Assert.True(graphics.Picture.ColorLut);
+        Assert.True(graphics.Picture.LensDirt);
         Assert.True(graphics.Picture.Flashes);
         Assert.True(graphics.Picture.ScreenEffects);
         Assert.True(graphics.Picture.Retro);

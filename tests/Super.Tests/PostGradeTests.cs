@@ -330,6 +330,46 @@ public class PostGradeTests
     }
 
     [Fact]
+    public void Lens_dirt_goes_with_the_bloom_that_lights_it_and_without_a_texture_or_a_strength()
+    {
+        var dirty = Graded() with { Lens = new() { Dirt = new LensDirt(new TextureHandle(7), 0.5f) } };
+
+        Assert.Equal(dirty, PostGrade.Without(dirty, RenderEffects.None));
+        Assert.Equal(Graded(), PostGrade.Without(dirty, RenderEffects.Bloom));
+        Assert.Equal(Graded(), PostGrade.Without(Graded() with { Lens = new() { Dirt = new LensDirt(new TextureHandle(7), 0f) } }, RenderEffects.None));
+        Assert.Equal(Graded(), PostGrade.Without(Graded() with { Lens = new() { Dirt = new LensDirt(null, 0.5f) } }, RenderEffects.None));
+    }
+
+    [Fact]
+    public void Two_lens_dirts_cross_through_none_and_the_same_one_eases_evenly()
+    {
+        var first = new PostSettings { Lens = new() { Dirt = new LensDirt(new TextureHandle(1), 0.8f) } };
+        var second = new PostSettings { Lens = new() { Dirt = new LensDirt(new TextureHandle(2), 0.4f) } };
+
+        var early = PostSettings.Lerp(first, second, 0.25f);
+        var late = PostSettings.Lerp(first, second, 0.75f);
+        var same = PostSettings.Lerp(first, new PostSettings { Lens = new() { Dirt = new LensDirt(new TextureHandle(1), 0.4f) } }, 0.5f);
+
+        Assert.Equal(new TextureHandle(1), early.Lens.Dirt.Texture);
+        Assert.Equal(0.4f, early.Lens.Dirt.Strength, 5);
+        Assert.Equal(new TextureHandle(2), late.Lens.Dirt.Texture);
+        Assert.Equal(0.2f, late.Lens.Dirt.Strength, 5);
+        Assert.Equal(new TextureHandle(1), same.Lens.Dirt.Texture);
+        Assert.Equal(0.6f, same.Lens.Dirt.Strength, 5);
+    }
+
+    [Theory]
+    [InlineData(-0.5f, "-0.5")]
+    [InlineData(float.NaN, "NaN")]
+    public void A_lens_dirt_strength_below_none_or_not_a_number_is_refused(float strength, string shown)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new View().Effects.Finish(new PostSettings { Lens = new() { Dirt = new LensDirt(null, strength) } }));
+
+        Assert.StartsWith($"The lens dirt's strength must be 0, none, or above, but it is {shown}.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Colour_grading_off_makes_the_grade_neutral_and_keeps_the_exposure_bloom_and_tonemapper()
     {
         var post = PostGrade.Without(Graded(), RenderEffects.ColorGrading);
