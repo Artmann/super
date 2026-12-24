@@ -230,6 +230,113 @@ public class WorldTests
     }
 
     [Fact]
+    public void Without_leaves_out_entities_that_have_the_component()
+    {
+        Create(1f);
+        _world.Add(Create(2f), new Tag());
+        Create(3f, velocity: 1f);
+        _world.Add(Create(4f, velocity: 1f), new Health(1));
+
+        Assert.Equal([1f, 3f, 4f], Found(_world.Query<Position>().Without<Tag>()));
+        Assert.Equal([1f, 3f], Found(_world.Query<Position>().Without<Tag>().Without<Health>()));
+        Assert.Equal([1f, 2f, 3f, 4f], Found(_world.Query<Position>().Without<Label>()));
+
+        static List<float> Found(Query<Position> query)
+        {
+            var found = new List<float>();
+            foreach (var row in query)
+            {
+                found.Add(row.First.X);
+            }
+
+            found.Sort();
+            return found;
+        }
+    }
+
+    [Fact]
+    public void Without_works_on_queries_of_every_size()
+    {
+        var kept = _world.Spawn(new Position(1f), new Velocity(2f), new Health(3), new Label("kept"));
+        _world.Spawn(new Position(1f), new Velocity(2f), new Health(3), new Label("tagged"), new Tag());
+        var found = new List<Entity>();
+
+        foreach (var row in _world.Query<Position, Velocity>().Without<Tag>())
+        {
+            found.Add(row.Entity);
+        }
+
+        foreach (var row in _world.Query<Position, Velocity, Health>().Without<Tag>())
+        {
+            found.Add(row.Entity);
+        }
+
+        foreach (var row in _world.Query<Position, Velocity, Health, Label>().Without<Tag>())
+        {
+            found.Add(row.Entity);
+        }
+
+        Assert.Equal([kept, kept, kept], found);
+    }
+
+    [Fact]
+    public void TryGet_gives_a_component_that_can_be_changed_in_place()
+    {
+        var entity = Create(1f);
+
+        ref var position = ref _world.TryGet<Position>(entity, out bool found);
+
+        Assert.True(found);
+        position.X = 5f;
+        Assert.Equal(5f, _world.Get<Position>(entity).X);
+    }
+
+    [Fact]
+    public void TryGet_finds_nothing_on_a_dead_entity_or_one_without_the_component()
+    {
+        var dead = Create(1f);
+        _world.Destroy(dead);
+        var alive = Create(2f); // Has the dead one's ID.
+
+        _world.TryGet<Position>(dead, out bool onDead);
+        _world.TryGet<Velocity>(alive, out bool missing);
+        _world.TryGet<Label>(alive, out bool neverSeen);
+
+        Assert.Equal(dead.Id, alive.Id);
+        Assert.False(onDead);
+        Assert.False(missing);
+        Assert.False(neverSeen);
+    }
+
+    [Fact]
+    public void TryGet_and_Without_allocate_nothing()
+    {
+        var entity = Create(1f, velocity: 1f);
+        _world.Add(Create(2f), new Tag());
+
+        static float Sum(World world, Entity entity)
+        {
+            float sum = world.TryGet<Position>(entity, out bool found).X;
+            world.TryGet<Health>(entity, out found);
+            foreach (var row in world.Query<Position>().Without<Tag>())
+            {
+                sum += row.First.X;
+            }
+
+            return sum;
+        }
+
+        Assert.Equal(2f, Sum(_world, entity));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            Sum(_world, entity);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Queries_allocate_nothing()
     {
         for (int i = 0; i < 1000; i++)

@@ -163,8 +163,9 @@ public sealed class World : ITickHook, IStateHook
         type = Archetypes.TypeId<T>();
         bool added = !slot.Archetype!.Mask.Has(type);
 
-        // One it has that's waiting to be removed is given back after the removal, in the order they were asked for.
-        if (IsQuerying && (added || Pending.WillHave(entity, type) == false))
+        // One it has that's waiting to be removed, or removed and given back, is written after those, in the order they
+        // were asked for.
+        if (IsQuerying && (added || Pending.WillHave(entity, type) is not null))
         {
             Pending.Add(entity, type, in component);
             return false;

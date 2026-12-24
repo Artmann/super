@@ -6,6 +6,8 @@ public class QueuedChangesTests
 
     private record struct Health(int Value);
 
+    private record struct Armor(int Value);
+
     private readonly World _world = new();
 
     private Entity Create(float x) => _world.Spawn(new Position(x));
@@ -45,6 +47,101 @@ public class QueuedChangesTests
         Assert.Equal(5f, _world.Get<Position>(spawned).X);
         Assert.Equal(3, _world.Get<Health>(spawned).Value);
     }
+
+    [Theory]
+    [MemberData(nameof(ManySeeds))]
+    public void Changes_made_in_queries_end_up_as_they_would_outside_one(int seed)
+    {
+        var inQuery = new World();
+        var outside = new World();
+        var random = new System.Random(seed);
+        for (int round = 0; round < 5; round++)
+        {
+            // Destroyed entities' IDs are used again here, so what waited in one round can't leak into the next.
+            for (int i = 0; i < 10; i++)
+            {
+                Assert.Equal(outside.Spawn(new Position(i)), inQuery.Spawn(new Position(i)));
+            }
+
+            var entities = EntitiesOf(outside);
+            var changes = Enumerable.Range(0, 100)
+                .Select(_ => (Entity: entities[random.Next(entities.Count)], Change: random.Next(4), Value: random.Next(100)))
+                .ToList();
+            var doomed = entities.Where(_ => random.Next(3) == 0).ToList();
+
+            Make(outside);
+            foreach (var first in inQuery.Query<Position>())
+            {
+                Make(inQuery);
+                break;
+            }
+
+            Assert.Equal(Contents(outside), Contents(inQuery));
+
+            void Make(World world)
+            {
+                foreach (var (entity, change, value) in changes)
+                {
+                    Change(world, entity, change, value);
+                }
+
+                doomed.ForEach(world.Destroy);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_last_value_wins_when_a_component_is_removed_and_given_twice_in_a_query()
+    {
+        var entity = _world.Spawn(new Position(1f), new Health(1));
+
+        foreach (var row in _world.Query<Position>())
+        {
+            _world.Remove<Health>(entity);
+            _world.Add(entity, new Health(2));
+            _world.Add(entity, new Health(3));
+        }
+
+        Assert.Equal(3, _world.Get<Health>(entity).Value);
+    }
+
+    public static TheoryData<int> ManySeeds => [.. Enumerable.Range(0, 10)];
+
+    private static void Change(World world, Entity entity, int change, int value)
+    {
+        switch (change)
+        {
+            case 0:
+                world.Add(entity, new Health(value));
+                break;
+            case 1:
+                world.Remove<Health>(entity);
+                break;
+            case 2:
+                world.Add(entity, new Armor(value));
+                break;
+            default:
+                world.Remove<Armor>(entity);
+                break;
+        }
+    }
+
+    private static List<Entity> EntitiesOf(World world)
+    {
+        var entities = new List<Entity>();
+        foreach (var row in world.Query<Position>())
+        {
+            entities.Add(row.Entity);
+        }
+
+        return [.. entities.OrderBy(entity => entity.Id)];
+    }
+
+    private static List<(Entity Entity, int? Health, int? Armor)> Contents(World world) =>
+        [.. EntitiesOf(world).Select(entity => (
+            entity,
+            world.Has<Health>(entity) ? world.Get<Health>(entity).Value : (int?)null,
+            world.Has<Armor>(entity) ? world.Get<Armor>(entity).Value : (int?)null))];
 
     [Fact]
     public void A_query_does_not_visit_an_entity_spawned_during_it()
@@ -360,5 +457,45 @@ public class QueuedChangesAllocationTests
 
         Assert.Equal(0, world.Count);
         Assert.Equal(0, allocated);
+    }
+}
+
+/// <summary>Measures real time, so nothing else runs beside it.</summary>
+[CollectionDefinition(nameof(QueuedChangesSpeedTests), DisableParallelization = true)]
+public class QueuedChangesSpeedCollection;
+
+[Collection(nameof(QueuedChangesSpeedTests))]
+[Trait("Speed", "Slow")]
+public class QueuedChangesSpeedTests
+{
+    private record struct Position(float X);
+
+    private record struct Health(int Value);
+
+    private record struct Armor(int Value);
+
+    // Tens of milliseconds when each change looks only at its own entity's, and many seconds when each walks all of them.
+    [Fact]
+    public void Many_entities_can_be_changed_in_one_query()
+    {
+        const int Count = 50_000;
+        var world = new World();
+        for (int i = 0; i < Count; i++)
+        {
+            world.Spawn(new Position(i), new Armor(i));
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var row in world.Query<Position, Armor>())
+        {
+            world.Add(row.Entity, new Health(1));
+            world.Add(row.Entity, new Position(2f));
+            world.Remove<Armor>(row.Entity);
+        }
+
+        clock.Stop();
+        Assert.Equal(Count, world.Count<Health>());
+        Assert.Equal(0, world.Count<Armor>());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"Changing {Count} entities took {clock.Elapsed.TotalSeconds:F1} s.");
     }
 }

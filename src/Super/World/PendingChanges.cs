@@ -1,4 +1,6 @@
 using System.Runtime.ExceptionServices;
+using Change = Super.ChangeList.Change;
+using Kind = Super.ChangeList.Kind;
 
 namespace Super;
 
@@ -10,21 +12,11 @@ namespace Super;
 /// </summary>
 internal sealed class PendingChanges
 {
-    private readonly List<Change> _changes = [];
+    private readonly ChangeList _changes = new();
     private readonly HashSet<Entity> _destroying = [];
     private int _holding;
     private int _shaping; // How many adds, removes and spawns wait.
     private bool _applying;
-
-    private enum Kind
-    {
-        Add,
-        Remove,
-        Destroy,
-        Added,
-        Done, // An Added entry already run, before a removal of its component.
-        Spawn, // A whole spawn, made in one move when the query ends.
-    }
 
     /// <summary>The values the waiting adds and spawns give.</summary>
     public PendingValues Values { get; } = new();
@@ -54,7 +46,7 @@ internal sealed class PendingChanges
     public void Add<T>(Entity entity, int type, in T component)
         where T : struct
     {
-        _changes.Add(new Change(Kind.Add, entity, type, Values.Keep(type, in component)));
+        _changes.Append(Kind.Add, entity, type, Values.Keep(type, in component));
         _shaping++;
     }
 
@@ -64,25 +56,25 @@ internal sealed class PendingChanges
     /// </summary>
     public void Spawn(Entity entity, SpawnPlan plan)
     {
-        _changes.Add(new Change(Kind.Spawn, entity, -1, Values.Spawn(plan)));
+        _changes.Append(Kind.Spawn, entity, -1, Values.Spawn(plan));
         _shaping++;
     }
 
     public void Remove(Entity entity, int type)
     {
-        _changes.Add(new Change(Kind.Remove, entity, type, -1));
+        _changes.Append(Kind.Remove, entity, type, -1);
         _shaping++;
     }
 
     // Components still waiting to be given to it never land, so their handlers never run.
     public void Destroy(Entity entity)
     {
-        _changes.Add(new Change(Kind.Destroy, entity, -1, -1));
+        _changes.Append(Kind.Destroy, entity, -1, -1);
         _destroying.Add(entity);
     }
 
     /// <summary>Runs the <c>OnAdded</c> handlers for a component that just landed, once the change is complete.</summary>
-    public void Added(Entity entity, int type) => _changes.Add(new Change(Kind.Added, entity, type, -1));
+    public void Added(Entity entity, int type) => _changes.Append(Kind.Added, entity, type, -1);
 
     /// <summary>
     /// Whether the entity will have a component of this type once the waiting changes are made: true when the last
@@ -96,7 +88,7 @@ internal sealed class PendingChanges
             return null;
         }
 
-        for (int i = _changes.Count - 1; i >= 0; i--)
+        for (int i = _changes.NewestOf(entity); i >= 0; i = _changes[i].Previous)
         {
             var change = _changes[i];
             if ((change.Kind is Kind.Add or Kind.Remove) && change.Entity == entity && change.Type == type)
@@ -162,16 +154,18 @@ internal sealed class PendingChanges
     }
 
     // A component added and then removed in the same query was still seen to land: its OnAdded handlers, waiting at the
-    // end of the list, run before the removal.
-    private void RunAddedBefore(World world, Change removal, int start)
+    // end of the list, run before the removal. At most one such entry waits, since a component has to go before it can
+    // land again.
+    private void RunAddedBefore(World world, Change removal, int at)
     {
-        for (int i = start; i < _changes.Count; i++)
+        for (int i = _changes.NewestOf(removal.Entity); i > at; i = _changes[i].Previous)
         {
             var change = _changes[i];
             if (change.Kind == Kind.Added && change.Entity == removal.Entity && change.Type == removal.Type)
             {
-                _changes[i] = change with { Kind = Kind.Done };
+                _changes.MarkDone(i);
                 Make(world, change, i);
+                return;
             }
         }
     }
@@ -188,7 +182,7 @@ internal sealed class PendingChanges
                 Values.Land(world, change.Entity, change.Index);
                 break;
             case Kind.Remove:
-                RunAddedBefore(world, change, at + 1);
+                RunAddedBefore(world, change, at);
                 world.Remove(change.Entity, change.Type);
                 break;
             case Kind.Destroy:
@@ -209,6 +203,4 @@ internal sealed class PendingChanges
             changes.ApplyIfDone(world);
         }
     }
-
-    private readonly record struct Change(Kind Kind, Entity Entity, int Type, int Index);
 }

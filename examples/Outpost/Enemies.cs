@@ -63,12 +63,12 @@ public sealed class Enemies(World world, Scenes scenes, Field field, Player play
     public void Hit(Entity target, int damage)
     {
         // It may have reached the base, or died to another shot this tick and be about to go.
-        if (!world.IsAlive(target) || world.Get<Enemy>(target).Health <= 0)
+        ref var enemy = ref world.TryGet<Enemy>(target, out bool found);
+        if (!found || enemy.Health <= 0)
         {
             return;
         }
 
-        ref var enemy = ref world.Get<Enemy>(target);
         enemy.Health -= damage;
         if (enemy.Health <= 0)
         {

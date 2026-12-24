@@ -21,15 +21,17 @@ public sealed class Shots(World world, Scenes scenes, Enemies enemies, Look look
         {
             var target = row.First.Target;
 
+            // An enemy's transform is the middle of its body, which is where a shot aims.
+            ref var aim = ref world.TryGet<Transform>(target, out bool found);
+
             // Its target died or reached the base since it was fired, so there's nothing left to hit.
-            if (!world.IsAlive(target))
+            if (!found)
             {
                 world.Destroy(row.Entity);
                 continue;
             }
 
-            // An enemy's transform is the middle of its body, which is where a shot aims.
-            var toTarget = world.Get<Transform>(target).Position - row.Second.Position;
+            var toTarget = aim.Position - row.Second.Position;
             float distance = toTarget.Length();
             float step = Speed * time.DeltaSeconds;
             if (distance <= step)
