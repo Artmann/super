@@ -81,6 +81,7 @@ What an inner game shows can't be told from outside, so one that isn't `Hidden` 
 The renderer has two signals of its own, in `Rendition.RendererCatchUp`, which extends `Renderer` from outside to keep it under Roe's member limit:
 
 - `CatchingUp` says work is left that is spread over frames: light probes filling in, reflection probes in line, and bakes.
+  Without rays, near probes also get [more updates after a light changed](probes.md#frames-that-stop), as resting ends the refreshes that would finish the change.
 - `SettleSeconds` says how long a still scene goes on changing by the clock.
   Auto exposure adapts on the GPU and isn't read back, so it's given the time four stops take at the slower speed.
   In a baked area, a light counts as moving until it has held still for a second.

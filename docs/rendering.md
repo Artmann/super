@@ -246,6 +246,8 @@ Some things make that longer:
 - Each [reflection probe](#reflections) that updates `Always` adds a frame, so each is photographed at least once more after the scene stands still.
   Such a probe doesn't keep the window awake by itself, however many there are: at rest its picture stays as it is.
 - Light probes add as many frames as they need to fill in after the camera moved far enough to need new ones, which can be as little as half a metre, or a light changed.
+  On a GPU that doesn't trace rays, the near probes are drawn three times after a light changed, so little of the old light is left at rest.
+  A lamp takes some hundreds of frames, and a new sun or sky about 3,000 at `ProbeQuality.High`.
 
 Calling `Redraw()` is harmless with the setting off, in a test, in a recording and in an inner game.
 
@@ -275,6 +277,10 @@ Not yet:
 
 - A game in a browser draws every frame.
 - On a GPU that traces rays, light probes that fill in also gather their bounces again, so after such a move of the camera about 400 more frames come at `ProbeQuality.Low` and 800 at `High`, not 50.
+- [Bounced light](#bounced-light) doesn't catch up with everything before the window rests.
+  Moving, adding or removing a model, or a light whose colour shifts by less than about a third, marks no light probes as out of date.
+  The frames after `Redraw()` refresh only some of them, so shade near a wall that was removed can keep the old light until something else brings frames.
+  The probes far from the camera can keep some of an old light too.
 - Auto exposure counts the real time since the last frame, so the first frame after a long rest may adapt at once instead of over seconds.
 - An interface sound that comes with no change to see waits for the next frame that is drawn.
 - A minimized window draws nothing, so what the renderer is still filling in never finishes, and without a `MaxFramesPerSecond` the loop meanwhile runs as fast as it can. A minimized window does that with the setting off too.

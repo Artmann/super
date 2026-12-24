@@ -28,7 +28,7 @@ internal sealed class ProbeStates
     // Per group, how many probes are not clean (never captured or dirty), so FineSettled needn't scan.
     private readonly int[] _pending = new int[Groups];
 
-    private readonly ProbeWaitList _waiting = new(Groups);
+    private readonly ProbeFollowUps _followUps = new(Groups);
 
     // Clean probes refreshed since the last frame that had a never-captured or dirty probe in any group.
     private long _refreshesSinceChange;
@@ -39,7 +39,7 @@ internal sealed class ProbeStates
     }
 
     /// <summary>The probes that aren't clean, for a frame to choose among.</summary>
-    public ProbeWaitList Waiting => _waiting;
+    public ProbeWaitList Waiting { get; } = new(Groups);
 
     /// <summary>Every capture in the order they were made, so the oldest clean probes are at the front.</summary>
     public ProbeCaptureQueue CaptureQueue { get; }
@@ -54,7 +54,7 @@ internal sealed class ProbeStates
     public void ReplaceGroup(int group, int count)
     {
         // What was known about the group's old probes goes with them.
-        _waiting.DropGroup(group, count);
+        Waiting.DropGroup(group, count);
         CaptureQueue.Forget(group);
 
         // Every new probe starts never captured.
@@ -62,6 +62,7 @@ internal sealed class ProbeStates
         _updated[group] = new long[count];
         _position[group] = new Vector3[count];
         _pending[group] = count;
+        _followUps.ReplaceGroup(group, count);
 
         int probes = 0;
         for (int g = 0; g < Groups; g++)
@@ -69,12 +70,12 @@ internal sealed class ProbeStates
             probes += ProbesIn(g);
         }
 
-        _waiting.ReserveFor(probes);
+        Waiting.ReserveFor(probes);
         CaptureQueue.Reserve(probes);
 
         for (int slot = 0; slot < count; slot++)
         {
-            _waiting.Enlist(group, slot, NeverCaptured, Vector3.Zero);
+            Waiting.Enlist(group, slot, NeverCaptured, Vector3.Zero);
         }
     }
 
@@ -88,24 +89,52 @@ internal sealed class ProbeStates
         }
 
         state[slot] = NeverCaptured;
-        _waiting.Enlist(group, slot, NeverCaptured, position);
+        Waiting.Enlist(group, slot, NeverCaptured, position);
         _updated[group]![slot] = 0;
         _position[group]![slot] = position;
     }
 
-    /// <summary>Makes the probe in a slot dirty when it is clean and within <paramref name="range"/> of <paramref name="center"/>.</summary>
+    /// <summary>Makes the probe in a slot dirty when it is captured and within <paramref name="range"/> of <paramref name="center"/>.</summary>
     public void DirtyIfNear(int group, int slot, Vector3 center, float range)
     {
+        if (_state[group]![slot] != NeverCaptured && Vector3.DistanceSquared(_position[group]![slot], center) <= range * range)
+        {
+            _followUps.Changed(group, slot);
+            MakeDirty(group, slot);
+        }
+    }
+
+    /// <summary>
+    /// Once every near probe is clean, makes those that need another update dirty again. Call it when a frame's whole
+    /// batch is captured.
+    /// </summary>
+    public void StartNextRound()
+    {
+        if (!FineSettled || _followUps.Next.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var id in _followUps.Next)
+        {
+            MakeDirty(id.Cascade, id.Slot);
+        }
+
+        _followUps.Clear();
+    }
+
+    private void MakeDirty(int group, int slot)
+    {
         var state = _state[group]!;
-        if (state[slot] == Clean && Vector3.DistanceSquared(_position[group]![slot], center) <= range * range)
+        if (state[slot] == Clean)
         {
             state[slot] = Dirty;
-            _waiting.Enlist(group, slot, Dirty, _position[group]![slot]);
+            Waiting.Enlist(group, slot, Dirty, _position[group]![slot]);
             _pending[group]++;
         }
     }
 
-    /// <summary>Makes every clean probe dirty.</summary>
+    /// <summary>Makes every captured probe dirty.</summary>
     public void DirtyAll()
     {
         for (int group = 0; group < Groups; group++)
@@ -118,25 +147,31 @@ internal sealed class ProbeStates
 
             for (int slot = 0; slot < state.Length; slot++)
             {
-                if (state[slot] == Clean)
+                if (state[slot] != NeverCaptured)
                 {
-                    state[slot] = Dirty;
-                    _waiting.Enlist(group, slot, Dirty, _position[group]![slot]);
-                    _pending[group]++;
+                    _followUps.Changed(group, slot);
+                    MakeDirty(group, slot);
                 }
             }
         }
     }
 
-    /// <summary>The probe, which must exist, was captured in <paramref name="frame"/>: it is clean and as old as that frame.</summary>
-    public void MarkCaptured(ProbeId id, long frame)
+    /// <summary>
+    /// The probe, which must exist, was captured in <paramref name="frame"/>: it is clean and as old as that frame. When
+    /// it was dirty and near it needs <paramref name="updatesPerChange"/> of these, see <see cref="StartNextRound"/>.
+    /// </summary>
+    public void MarkCaptured(ProbeId id, long frame, int updatesPerChange = 1)
     {
         var state = _state[id.Cascade]!;
         var updated = _updated[id.Cascade]!;
         if (state[id.Slot] != Clean)
         {
             _pending[id.Cascade]--;
-            _waiting.Delist(id.Cascade, id.Slot);
+            Waiting.Delist(id.Cascade, id.Slot);
+            if (state[id.Slot] == Dirty)
+            {
+                _followUps.Updated(id, updatesPerChange);
+            }
         }
         else
         {

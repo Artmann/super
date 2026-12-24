@@ -545,6 +545,35 @@ public sealed class LiveProbeTests(GpuFixture shared)
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    // The first update after the light goes out still sees what the probes round it kept of the old light, and with the
+    // setting off it moves only halfway, so a window that rested after one would keep showing a light that is gone.
+    [Fact]
+    public void Drawn_on_demand_the_probes_lose_a_light_that_went_out_before_the_window_rests()
+    {
+        using var probes = Open(traced: false);
+        var gpu = probes.Gpu;
+        gpu.Renderer.DrawOnDemand(true);
+        var lit = probes.Scene(gpu => ProbeScenes.RedWall(gpu, lightIsSpot: false));
+        Settle(gpu, lit);
+        var point = new Vector3(0.7f, 0.3f, 0f);
+        var before = gpu.Renderer.FrameDrawer.ProbeTests.SampleIrradiance([(point, Vector3.UnitX)])[0];
+        Assert.True(before.X > 0.01f, $"With the light the probes read {before}.");
+
+        var dark = lit with { Lights = [] };
+        int frames = 0;
+        do
+        {
+            Render(gpu, dark, Vector3.Zero);
+            frames++;
+        }
+        while (gpu.Renderer.CatchingUp() && frames < 3 * MaxFrames);
+
+        Assert.InRange(frames, 2, 3 * MaxFrames - 1);
+        var after = gpu.Renderer.FrameDrawer.ProbeTests.SampleIrradiance([(point, Vector3.UnitX)])[0];
+        Assert.True(after.X >= 0f && after.X < 0.02f * before.X, $"With the light the probes read {before}, at rest without it {after} after {frames} frames.");
+        Assert.Equal(0, probes.NewValidationErrors);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

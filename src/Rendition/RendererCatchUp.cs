@@ -23,6 +23,19 @@ public static class RendererCatchUp
     }
 
     /// <summary>
+    /// Tells the renderer whether frames stop once <see cref="CatchingUp"/> says a still scene is shown in full. Off until
+    /// told. When they do, light probes near the camera that are drawn without rays take each update whole and get several
+    /// after the light on them changed, as no later frames would finish the change.
+    /// </summary>
+    public static void DrawOnDemand(this Renderer renderer, bool on)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+
+        // The first update gives a probe the new light, and the others replace what was still bounced from the old.
+        renderer.FrameParts.SceneLighting.LightProbes.Volume.RasterUpdate = on ? (1f, 3) : (0.5f, 1);
+    }
+
+    /// <summary>
     /// How long after the last change a scene that stands still may go on changing by the clock, in seconds, as far as the
     /// last frame tells. Auto exposure adapts on the GPU, which isn't read back, so it's given the time a change of four
     /// stops takes. In a baked area a light counts as moving until it has held still for

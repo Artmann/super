@@ -87,6 +87,14 @@ internal sealed class ProbeVolume : IDisposable
     public ProbeQuality Quality { get; private set; }
 
     /// <summary>
+    /// How far a rasterized update moves a probe already captured towards its new light, and how many updates a near one
+    /// gets after a change before the probes are settled. Halfway and one, so its light settles over a few updates
+    /// instead of flickering and later refreshes finish the change, unless <see cref="RendererCatchUp.DrawOnDemand"/>
+    /// says none will come. A first capture is taken whole.
+    /// </summary>
+    public (float Share, int PerChange) RasterUpdate { get; set; } = (0.5f, 1);
+
+    /// <summary>
     /// Makes the atlases, faces and staging for a quality, if they aren't already, with every probe
     /// uncaptured. Waits for the device when it makes them, so it is for the first frame with the
     /// probes on and for a change of quality, never every frame. Returns true when the views changed,

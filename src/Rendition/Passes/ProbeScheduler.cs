@@ -131,7 +131,8 @@ internal sealed class ProbeScheduler
 
     /// <summary>
     /// True when every probe in cascades 0 and 1 and in the fixed grid has been captured since its last
-    /// change. Coarser cascades don't count, as they only matter far from the camera. False before the
+    /// change, as many times as <see cref="Updated"/> was asked for. Coarser cascades don't count, as they only matter
+    /// far from the camera. False before the
     /// first <see cref="Scrolled"/>.
     /// </summary>
     public bool Settled => _scrolled && _states.FineSettled;
@@ -285,8 +286,12 @@ internal sealed class ProbeScheduler
         return _picker.Pick(Frame, budget, camera, forward, refreshes);
     }
 
-    /// <summary>The batch has been captured: its probes are clean, and as old as this frame.</summary>
-    public void Updated(IReadOnlyList<ProbeId> batch)
+    /// <summary>
+    /// The batch has been captured: its probes are clean, and as old as this frame. A probe of cascades 0 and 1 or the
+    /// fixed grid that was dirty gets <paramref name="updatesPerChange"/> updates in all before <see cref="Settled"/>, in
+    /// rounds over all the probes that changed. A first capture is taken whole and needs only the one.
+    /// </summary>
+    public void Updated(IReadOnlyList<ProbeId> batch, int updatesPerChange = 1)
     {
         ArgumentNullException.ThrowIfNull(batch);
         for (int i = 0; i < batch.Count; i++)
@@ -297,8 +302,10 @@ internal sealed class ProbeScheduler
                 throw new ArgumentOutOfRangeException(nameof(batch), id, "There is no such probe.");
             }
 
-            _states.MarkCaptured(id, Frame);
+            _states.MarkCaptured(id, Frame, updatesPerChange);
         }
+
+        _states.StartNextRound();
     }
 
     /// <summary>True when the probe has a value in use: it has been captured, whether or not it is dirty now.</summary>

@@ -141,6 +141,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     private bool DrawFrame(GameLoop host, FixedStepClock clock, bool focused, FramesOnDemand onDemand)
     {
         host.DrawSteps.Interface.BakeProgress = scene.Renderer.Baking.Progress;
+        scene.Renderer.DrawOnDemand(host.Graphics.Screen.DrawOnDemand);
         if (!onDemand.WantsFrame(window.FramebufferSize(), focused, scene.Renderer.CatchingUp() || scene.Baking.Written.Any, clock.Blend))
         {
             Watch?.Presented();
