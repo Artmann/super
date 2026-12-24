@@ -38,8 +38,17 @@ layout(location = 1) flat out float outFade; // how much of the copy is drawn; s
 void main() {
     outUv = inUv;
     outFade = instanceFade();
-    mat4 skinned = skinMatrix(instanceFirstBone(draw.firstBone), inJoints, inWeights);
-    vec3 posed = (skinned * vec4(inPosition, 1.0)).xyz;
+    int firstBone = instanceFirstBone(draw.firstBone);
+    vec3 shape = inPosition;
+#ifdef SURFACE_VERTEX
+    vec3 shapeNormal = inNormal;
+    vec3 shapeTangent = vec3(0.0);
+    morph(firstBone, shape, shapeNormal, shapeTangent);
+#else
+    shape = morphedPosition(firstBone, shape);
+#endif
+    mat4 skinned = skinMatrix(firstBone, inJoints, inWeights);
+    vec3 posed = (skinned * vec4(shape, 1.0)).xyz;
     vec3 swimming = instanceSwim(draw.firstBone);
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     mat4 light = draw.cascade < 0 ? frame.probeSunMatrix
@@ -50,7 +59,7 @@ void main() {
     // The normal as gbuffer_vertex.glsl works it out.
     mat3 model = mat3(placed) * mat3(skinned);
     mat3 cofactor = mat3(cross(model[1], model[2]), cross(model[2], model[0]), cross(model[0], model[1]));
-    vec3 normal = normalize(cofactor * inNormal * sign(dot(model[0], cofactor[0])));
+    vec3 normal = normalize(cofactor * shapeNormal * sign(dot(model[0], cofactor[0])));
     SurfaceVertex moved = SurfaceVertex(world, inPosition, normal, inUv, inUv2, frame.time);
     world += vertexOffset(moved);
 #ifdef SURFACE_VERTEX_UVS

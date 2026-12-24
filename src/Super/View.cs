@@ -150,7 +150,7 @@ public sealed class View
         pose?.Drawn = transform;
         _models.Add(new ModelDraw(
             key, model, transform, options.Color, options.Swim, pose, pose is null ? 0f : Clock.PoseAhead, null, options.Meshes, options.Static, options.Fade, options.Grass, options.Opacity,
-            options.Layers, options.Marks, options.Texture, options.Range, options.Levels is { Count: > 0 } ? options.Levels : null));
+            options.Layers, options.Marks, options.Texture, options.Range, options.Levels is { Count: > 0 } ? options.Levels : null, options.Morphs));
     }
 
     /// <summary>Throws for a model that is neither a built-in shape nor one from the content, or one that was unloaded.</summary>

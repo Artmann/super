@@ -619,6 +619,47 @@ Run `$env:FOX_IK = "slope"; dotnet run --project examples/Fox` in PowerShell.
 Use `steps` for stairs, `slope-off` or `steps-off` for the original stance, and `tentacle` for a procedural chain following a moving ball.
 Run `Remove-Item Env:FOX_IK` to return to the normal Fox scene.
 
+## Morph targets
+
+A morph target, also called a blend shape, is another shape of the same mesh, such as a face with its eyes shut or its mouth smiling.
+A weight says how much of the way to that shape the mesh goes: 0 not at all, 1 all the way.
+Weights add up, so half a smile and a whole blink show together.
+
+The cooker keeps the morph targets in a glTF or FBX file by name, with how each moves its vertices, their normals and their tangents.
+Only the vertices a target moves are kept, so a blink costs what the eyelids do, not the whole body.
+Targets of the same name on several meshes, such as `smile` on the head and the teeth, move together.
+
+Clips play the weight curves the file gives them, and they blend as the joints do, between states and under actions.
+To set a weight from the game, name the target:
+
+```csharp
+_animator.Morph("smile", 0.8f);
+_animator.Morph("smile", null);   // hand it back to the clips
+```
+
+The weight stays until you set it again, in place of whatever the clips say.
+An unknown name throws, listing the targets the model has, and so do the names in `rig.Skeleton.Morphs`.
+`pose.Morph` does the same for a pose without an animator.
+
+A clip with no curve for a target lets it go back to 0, so a face relaxes when a talking clip fades out.
+Under a [mask](#the-controller), such a clip leaves the target alone, so a waving arm doesn't stop a smile.
+
+A model without a skeleton takes its weights from the draw instead:
+
+```csharp
+view.Model(BuoyKey, buoy, transform, new ModelOptions
+{
+    Morphs = new Dictionary<string, float> { ["dented"] = 0.5f },
+});
+```
+
+The shape changes before the skeleton bends it, so shadows, reflections and [motion blur](rendering.md#motion-blur) all follow.
+While every weight of a mesh is 0, it's drawn as if it had no targets, at no extra cost.
+
+`examples/Faces` is a bust that blinks in its idle clip, moves its lips in a talking clip, and smiles or frowns while you hold S or F:
+
+![The bust from the Faces example at rest, in mid-blink and smiling](media/faces.webp)
+
 ## Ragdolls
 
 A [ragdoll](physics.md#ragdolls) from `Super.Physics` drives the joints it simulates over everything else: the clips, set joints, turns, looks and reaches.
@@ -687,6 +728,13 @@ The Fox example carries a stick in its mouth this way.
 - [Motion blur](rendering.md#motion-blur) streaks a limb in a straight line from where it was last frame, not along the arc it swings through, so a very fast swing streaks a little short of its curve.
 - A `MeshMask` saves triangles, not bones, so it doesn't make a model cheaper to animate.
 - Clips are sampled at 30 frames a second when imported, and blended linearly between frames.
+- Weight curves are kept only for a model with a skeleton. A model with none needs its weights set by the game, and the cook warns when its file has such curves.
+- The weights a file gives its targets at rest are ignored. Every target starts at 0.
+- A weight you set takes hold on the next frame drawn. It isn't blended between ticks, so ease it over a few ticks.
+- [Inertial transitions](#the-controller) smooth the joints, not the weights, which jump to the new state's.
+- A weight below 0 or above 1 works, but the mesh is culled by how far its targets reach at 1, so a shape pushed well past that can vanish at the edge of the screen.
+- A model without a skeleton takes no decals, and is left out of light probes and ray tracing, while any of its weights isn't 0, as skinned characters are.
+- A model drawn with `Static` or its own `Levels` can't take `Morphs`.
 - Only humanoids are retargeted. Clips for a quadruped or a creature play only on the skeleton they were made for, or one with the same joint names.
 - Retargeted feet are only planted with `"feet": "planted"`, and only as far as the legs reach. They follow the clip's flat ground, not the game's: use [foot placement](#foot-placement) on slopes and steps.
 - Retargeting takes each bone's turn from the clip file's rest pose. A clip file whose rest is one of the animation's frames rather than a standing pose plays bent the other way.

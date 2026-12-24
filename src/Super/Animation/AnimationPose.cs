@@ -9,7 +9,15 @@ namespace Super;
 /// Time is at the last tick; the display adds how far it is into the next tick times
 /// <see cref="Speed"/>, and wraps it when the layer loops.
 /// </summary>
-public readonly record struct PoseLayer(int Clip, float Time, float Speed, float Amount, bool Loops, BoneMask? Mask);
+public readonly record struct PoseLayer(int Clip, float Time, float Speed, float Amount, bool Loops, BoneMask? Mask)
+{
+    /// <summary>The moment of <paramref name="clip"/>, this layer's, that shows <paramref name="ahead"/> seconds after the last tick.</summary>
+    internal float ClipTime(AnimationClip clip, float ahead)
+    {
+        float time = Time + ahead * Speed;
+        return Loops && clip.Duration > 0f ? ((time % clip.Duration) + clip.Duration) % clip.Duration : time;
+    }
+}
 
 /// <summary>
 /// Which clips a model is playing, at what time and how strongly. An <see cref="Animator"/>
@@ -23,12 +31,12 @@ public sealed class AnimationPose
 {
     private readonly HeldJoints _held = new();
     private PoseLayer[] _layers = new PoseLayer[6];
-    private int _version;
 
     public AnimationPose(Rig rig)
     {
         Rig = rig;
         Joints = new PoseJoints(rig.Skeleton);
+        Morphs = new MorphWeights(rig);
     }
 
     public Rig Rig { get; }
@@ -43,6 +51,9 @@ public sealed class AnimationPose
     /// </summary>
     public PoseJoints Joints { get; }
 
+    /// <summary>The weights of the model's morph targets, from the layers and from <see cref="PoseMorphs.Morph(AnimationPose, string, float?)"/>.</summary>
+    internal MorphWeights Morphs { get; }
+
     /// <summary>
     /// Where the model was last drawn with this pose, in the world, so its clips' sounds play
     /// where it stands. Null until it's drawn.
@@ -53,7 +64,7 @@ public sealed class AnimationPose
     /// Changes whenever the game sets, turns or reaches a joint, or physics takes or lets go of
     /// joints, so whoever works the joints out knows to again.
     /// </summary>
-    internal int Version => _version + Joints.Version;
+    internal int Version => _held.Version + Joints.Version;
 
     /// <summary>
     /// Whether physics holds any joints, such as while a ragdoll is simulated or blending back to the clips.
@@ -179,17 +190,10 @@ public sealed class AnimationPose
         }
 
         _held.Set(from, to, weights, placed, tickSeconds);
-        _version++;
     }
 
     /// <summary>Hands every joint physics held back to the layers.</summary>
-    internal void ClearPhysical()
-    {
-        if (_held.Clear())
-        {
-            _version++;
-        }
-    }
+    internal void ClearPhysical() => _held.Clear();
 
     /// <summary>
     /// Evaluates, with physics' joints <paramref name="physical"/> of the way from the tick before to the last: 1 for
@@ -263,13 +267,7 @@ public sealed class AnimationPose
         foreach (ref readonly var layer in Layers)
         {
             var clip = Rig.Clips[layer.Clip];
-            float time = layer.Time + ahead * layer.Speed;
-            if (layer.Loops && clip.Duration > 0f)
-            {
-                time = ((time % clip.Duration) + clip.Duration) % clip.Duration;
-            }
-
-            clip.Sample(time, scratch);
+            clip.Sample(layer.ClipTime(clip, ahead), scratch);
             PoseBlend.Blend(pose, scratch, layer.Amount, layer.Mask?.Weights ?? default(ReadOnlySpan<float>));
         }
     }

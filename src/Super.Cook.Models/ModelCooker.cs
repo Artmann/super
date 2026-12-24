@@ -46,8 +46,8 @@ public sealed class ModelCooker : ICooker
     // skeleton are retargeted, and a file of several clips keeps their names. 35: the vertices and indices are packed
     // and go out as an object of their own. 36: masks bake at a rule's maskSize, 512 unless it says.
     // 37: retargeted clips keep level ground when a skeleton leans at rest. 38: skeletons keep
-    // which joint is which human bone.
-    public int Version => 38;
+    // which joint is which human bone. 39: morph targets, and the clips' weights for them.
+    public int Version => 39;
 
     /// <summary>A model whose materials name a graph cooks again when the material libraries change. The rest don't.</summary>
     public int VersionFor(JsonObject settings) => GraphRules.NamesGraph(settings) ? unchecked(MaterialGraphs.Version * 31 + Version) : Version;
@@ -280,6 +280,7 @@ public sealed class ModelCooker : ICooker
             Textures = textures.ToArray(),
             Skeleton = read.Skeleton,
             Clips = read.Clips.ToArray(),
+            Morphs = read.Morphs.ToTargets(read.Vertices, meshes.Indices),
         };
     }
 

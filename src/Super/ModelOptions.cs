@@ -69,6 +69,13 @@ public readonly record struct ModelOptions
     public IReadOnlyList<ModelLevel>? Levels { get; init; }
 
     /// <summary>
+    /// The weights of the model's morph targets, by name, such as a sign's dents or a mask's smile: 0 for none of a
+    /// target and 1 for all of it. It's read as the frame is drawn, so a game can keep one and change it. With a pose, it
+    /// takes the place of the pose's own weights for the targets it names. Null leaves the model as it was made.
+    /// </summary>
+    public IReadOnlyDictionary<string, float>? Morphs { get; init; }
+
+    /// <summary>
     /// Grows grass over the model's top surface, as the <see cref="Super.Grass"/> component does. Null grows none.
     /// </summary>
     public Grass? Grass { get; init; }
@@ -139,13 +146,16 @@ public readonly record struct ModelOptions
     }
 
     // What else the draw has that its levels can't go with, or null.
-    private string? LevelClash(bool posed) =>
-        Range is { GivesWay: not null } or { StandsIn: not null } ? "a swap with a merged stand-in"
-        : Range is { LevelIn: not null } or { LevelOut: not null } ? "level swaps in its range"
-        : posed ? "a pose"
-        : Static ? "Static"
-        : Grass is not null ? "grass"
-        : null;
+    private string? LevelClash(bool posed) => this switch
+    {
+        { Range: { GivesWay: not null } or { StandsIn: not null } } => "a swap with a merged stand-in",
+        { Range: { LevelIn: not null } or { LevelOut: not null } } => "level swaps in its range",
+        _ when posed => "a pose",
+        { Morphs: not null } => "morphs",
+        { Static: true } => "Static",
+        { Grass: not null } => "grass",
+        _ => null,
+    };
 
     // A static model is baked where it stands, so it can't swim or move in a pose.
     private void CheckStatic(int key, bool posed, string name)
@@ -154,6 +164,13 @@ public readonly record struct ModelOptions
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
                 $"Model {key} is static, so it can't swim, but its swim has amplitude {Swim.Amplitude}. Draw it without Static, or without the swim."),
+                name);
+        }
+
+        if (Morphs is not null)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"Model {key} is static, so it can't change shape with morphs. Draw it without Static, or without the morphs."),
                 name);
         }
 

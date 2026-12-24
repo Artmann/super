@@ -194,8 +194,20 @@ internal sealed class ModelMeshes
         return across.LengthSquared() > 1e-12f ? Vector3.Normalize(across) : Vector3.UnitX;
     }
 
+    /// <summary>Moves vertices by <paramref name="transform"/>, and turns their normals by <paramref name="normals"/>.</summary>
+    public static void Move(Span<Vertex> vertices, in Matrix4x4 transform, in Matrix4x4 normals)
+    {
+        foreach (ref var vertex in vertices)
+        {
+            vertex.Position = Vector3.Transform(vertex.Position, transform);
+            vertex.Normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, normals));
+            var tangent = Vector3.TransformNormal(new Vector3(vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z), transform);
+            vertex.Tangent = new Vector4(Vector3.Normalize(tangent), vertex.Tangent.W);
+        }
+    }
+
     // Normals keep pointing off the surface when a placement stretches it, so they use the inverse transpose.
-    private static Matrix4x4 NormalMatrix(in Matrix4x4 world) =>
+    internal static Matrix4x4 NormalMatrix(in Matrix4x4 world) =>
         Matrix4x4.Invert(world, out var inverse) ? Matrix4x4.Transpose(inverse) : Matrix4x4.Identity;
 
     // A graph's UVs are in metres, so they're divided by its width. FlipUVs has turned v upside down, so v is turned back

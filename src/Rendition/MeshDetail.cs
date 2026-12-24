@@ -13,9 +13,11 @@ internal readonly record struct PartDetail(Vector3 Center, float Radius, DetailL
 {
     /// <summary>
     /// The part with its ball <paramref name="scale"/> times as large, for a model whose bones can move it out of the
-    /// ball it was made with. Nothing says where they move it, so a part grown this way has no box.
+    /// ball it was made with, and <paramref name="reach"/> larger, for one whose morph targets move its vertices that far.
+    /// Nothing says where they move it, so a part grown this way has no box.
     /// </summary>
-    public PartDetail Grown(float scale) => scale == 1f ? this : this with { Radius = Radius * scale, HalfSize = default };
+    public PartDetail Grown(float scale, float reach = 0f) =>
+        scale == 1f && reach == 0f ? this : this with { Radius = (Radius + reach) * scale, HalfSize = default };
 
     public Vector3 WorldHalfSize(in DrawItem draw, float scale, float sway)
     {

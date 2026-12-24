@@ -96,6 +96,12 @@ public sealed class ModelData
     public AnimationClip[] Clips { get; init; } = [];
 
     /// <summary>
+    /// The shapes the vertices can take, such as a face's smile, or null for none. Every vertex of a model with morph
+    /// targets and no skeleton must follow joint 0, so a morphed draw can stand on one identity matrix.
+    /// </summary>
+    public MorphTargets? Morphs { get; init; }
+
+    /// <summary>
     /// For each material, the surface shader it's drawn with, or null for the standard one. In the
     /// same order as <see cref="Materials"/>. Empty when no material has one; otherwise it must be as
     /// long as <see cref="Materials"/>. Read it with <see cref="ShaderOf"/>.
@@ -165,42 +171,6 @@ public sealed class ModelData
         }
     }
 
-    /// <summary>
-    /// Says why a material's cutoff can't work, or returns null when it can or there is
-    /// none. Opacity is the colour texture's alpha times BaseColor.W times the surface
-    /// texture's alpha, so a cutoff with no alpha below it keeps every pixel, and one
-    /// above all of them removes the whole material.
-    /// </summary>
-    public string? CutoutProblem(int material)
-    {
-        ref readonly var source = ref Materials[material];
-        if (source.AlphaCutoff <= 0f)
-        {
-            return null;
-        }
-
-        var color = Alpha(source.BaseColorTexture);
-        var surface = Alpha(source.SurfaceTexture);
-        float lowest = color.Lowest * source.BaseColor.W * surface.Lowest;
-        float highest = color.Highest * source.BaseColor.W * surface.Highest;
-        string cutoff = source.AlphaCutoff.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (lowest >= source.AlphaCutoff)
-        {
-            return source.BaseColorTexture < 0 && source.SurfaceTexture < 0
-                ? $"alpha cutoff {cutoff} has nothing to cut by, because the material has no colour or surface texture."
-                : $"alpha cutoff {cutoff} cuts nothing out, because no pixel of its colour or surface texture has alpha below it.";
-        }
-
-        if (highest < source.AlphaCutoff)
-        {
-            return $"alpha cutoff {cutoff} cuts out every pixel, because none has alpha that high.";
-        }
-
-        return null;
-
-        (float Lowest, float Highest) Alpha(int texture) => texture >= 0 ? Textures[texture].AlphaRange() : (1f, 1f);
-    }
-
     public void Write(string path)
     {
         File.WriteAllBytes(path, ToBytes());
@@ -252,5 +222,45 @@ public sealed class ModelData
                     $"The model has {Materials.Length} materials and {count} {what}. Give one to each material, {otherwise}.");
             }
         }
+    }
+}
+
+/// <summary>Checking that a model's cut-outs can cut.</summary>
+public static class ModelCutouts
+{
+    /// <summary>
+    /// Says why a material's cutoff can't work, or returns null when it can or there is
+    /// none. Opacity is the colour texture's alpha times BaseColor.W times the surface
+    /// texture's alpha, so a cutoff with no alpha below it keeps every pixel, and one
+    /// above all of them removes the whole material.
+    /// </summary>
+    public static string? CutoutProblem(this ModelData model, int material)
+    {
+        ref readonly var source = ref model.Materials[material];
+        if (source.AlphaCutoff <= 0f)
+        {
+            return null;
+        }
+
+        var color = Alpha(source.BaseColorTexture);
+        var surface = Alpha(source.SurfaceTexture);
+        float lowest = color.Lowest * source.BaseColor.W * surface.Lowest;
+        float highest = color.Highest * source.BaseColor.W * surface.Highest;
+        string cutoff = source.AlphaCutoff.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (lowest >= source.AlphaCutoff)
+        {
+            return source.BaseColorTexture < 0 && source.SurfaceTexture < 0
+                ? $"alpha cutoff {cutoff} has nothing to cut by, because the material has no colour or surface texture."
+                : $"alpha cutoff {cutoff} cuts nothing out, because no pixel of its colour or surface texture has alpha below it.";
+        }
+
+        if (highest < source.AlphaCutoff)
+        {
+            return $"alpha cutoff {cutoff} cuts out every pixel, because none has alpha that high.";
+        }
+
+        return null;
+
+        (float Lowest, float Highest) Alpha(int texture) => texture >= 0 ? model.Textures[texture].AlphaRange() : (1f, 1f);
     }
 }

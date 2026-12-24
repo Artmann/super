@@ -8,9 +8,6 @@ namespace Rendition;
 /// <summary>The frames that can be in flight at once, one for each slot of the <see cref="FrameRing"/>.</summary>
 internal sealed unsafe class FrameSlots
 {
-    /// <summary>The most skin matrices one frame can hold across every skinned draw.</summary>
-    public const int MaxBones = 16384;
-
     private readonly DescriptorKit _kit;
     private readonly GpuDevice _gpu;
     private readonly FrameSlot[] _slots = new FrameSlot[FrameRing.Count];
@@ -86,14 +83,20 @@ internal sealed unsafe class FrameSlots
     }
 
     /// <summary>
-    /// Copies a frame's skin matrices to where the vertex shaders read them. Must happen
-    /// after the frame's fence, since the buffer is written in place.
+    /// Copies a frame's skin matrices to where the vertex shaders read them, and the meshes' <paramref name="morphs"/> when a mesh with them
+    /// was made since the slot's last frame, growing the buffer first if they won't fit. Must happen after the frame's
+    /// fence, since the buffer is written in place, and before its commands are recorded, since they bind the group.
     /// </summary>
-    public static void WriteBones(in FrameSlot frame, ReadOnlySpan<Matrix4x4> bones)
+    public void WriteBones(ref FrameSlot frame, ReadOnlySpan<Matrix4x4> bones, MorphTables morphs)
     {
-        if (bones.Length > MaxBones)
+        if (bones.Length > Renderer.MaxBones)
         {
-            throw new ArgumentException($"A frame can have at most {MaxBones} bone matrices, not {bones.Length}.", nameof(bones));
+            throw new ArgumentException($"A frame can have at most {Renderer.MaxBones} bone matrices, not {bones.Length}.", nameof(bones));
+        }
+
+        if (morphs.WriteTo(ref frame, _gpu))
+        {
+            Remake(ref frame);
         }
 
         frame.Bones.Write(0, bones);
@@ -120,7 +123,7 @@ internal sealed unsafe class FrameSlots
         {
             Uniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
             OverheadUniforms = Create(sizeof(FrameUniforms), BufferUsage.Uniform),
-            Bones = Create(2L * MaxBones * sizeof(Matrix4x4)),
+            Bones = Create((long)MorphTables.First * sizeof(Matrix4x4)),
             Lights = Create(LocalLightShadows.CookieBytes + (long)LocalLight.MaxPerFrame * sizeof(GpuLocalLight)),
             ShadowTiles = Create((long)LocalLights.MaxTiles * sizeof(GpuShadowTile)),
             // Only the cluster pass writes the lists, so they stay on the GPU.

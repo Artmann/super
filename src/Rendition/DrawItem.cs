@@ -104,7 +104,8 @@ public struct DrawItem
 
     /// <summary>
     /// Which of the frame's <see cref="FrameView.Bones"/> skin this draw, as made by
-    /// <see cref="Skeleton.SkinMatrices"/>. Leave it empty for a draw with no skin.
+    /// <see cref="Skeleton.SkinMatrices"/>, and its morph targets' weights after them, as <see cref="RendererMorphs.Morph"/>
+    /// writes them. Leave it empty for a draw with no skin and no morphs.
     /// </summary>
     public BoneRange Bones;
 

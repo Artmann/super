@@ -13,7 +13,7 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
     /// <summary>The built-in shapes' color when a draw doesn't give one.</summary>
     internal static readonly Vector3 CubeColor = new(0.7f);
 
-    private readonly PoseSkinning _skinning = new();
+    private readonly PoseSkinning _skinning = new(renderer.Assets);
     private readonly BakeIdScratch _scratch = new();
     private DrawItem[] _draws = new DrawItem[64];
     private GrassDraw[] _grass = new GrassDraw[8];
@@ -80,7 +80,7 @@ internal sealed class DressedDraws(Renderer renderer, UploadedItems items)
             return;
         }
 
-        var bones = draw.Pose is { } pose ? _skinning.Skin(pose, draw.PoseAhead, model, draw.Model.Index, content) : default;
+        var bones = _skinning.Skin(in draw, model, content);
         var partBounds = draw.Static ? BoundsOf(model.Parts) : default;
         Dress(_draws.AsSpan(first, _count - first), in draw, bones, partBounds, in context);
         if (items.TextureFor(draw.Texture, content) is { } texture)

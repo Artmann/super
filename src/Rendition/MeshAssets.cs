@@ -15,7 +15,7 @@ internal sealed class MeshAssets(
     Action<Func<BakeJob, bool>> stopBakesThat)
 {
     /// <summary>See <see cref="RendererAssets.CreateMesh"/>.</summary>
-    public MeshHandle Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<Vector4> channels = default)
+    public MeshHandle Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<Vector4> channels = default, MorphTargets? morphs = null)
     {
         if (!channels.IsEmpty && channels.Length != vertices.Length * Passes.SceneDraws.ChannelCount)
         {
@@ -24,12 +24,15 @@ internal sealed class MeshAssets(
                 nameof(channels));
         }
 
+        // First, since it throws for a target that moves a vertex there isn't.
+        var morphTable = morphs is { Deltas.Length: > 0 } ? morphs.Table(vertices.Length) : null;
         var vertexBuffer = Upload(MemoryMarshal.AsBytes(vertices), BufferUsage.Vertex);
         var indexBuffer = Upload(MemoryMarshal.AsBytes(indices), BufferUsage.Index);
         BufferId? channelBuffer = channels.IsEmpty ? null : Upload(MemoryMarshal.AsBytes(channels), BufferUsage.Vertex);
         return stores.Meshes.AddMesh(new Mesh(stores.Gpu, vertexBuffer, indexBuffer, (uint)indices.Length, channelBuffer)
         {
             CumulativeAreas = LightmapLayout.CumulativeAreas(vertices, indices),
+            MorphTable = morphTable is null ? 0 : stores.Meshes.Morphs.Add(morphTable),
             VertexCapacity = vertices.Length,
             IndexCapacity = indices.Length,
         });
@@ -135,6 +138,7 @@ internal sealed class MeshAssets(
     {
         var live = stores.Meshes.TakeMesh(mesh);
         stores.ShadowWorld.Changed();
+        stores.Meshes.Morphs.Remove(live.MorphTable);
 
         // A mesh made this frame may still be waiting for its bytes. That copy must not
         // run into a buffer that is about to be freed.
@@ -157,15 +161,17 @@ internal sealed class MeshAssets(
     /// <summary>
     /// Uploads the parts of one mesh as draws the renderer can skip when they're out of view and, when
     /// <paramref name="simplify"/> is true, swap for simpler versions when they're small on screen. Each part's culling
-    /// sphere is scaled by <paramref name="radiusScale"/>.
+    /// sphere is scaled by <paramref name="radiusScale"/>, and reaches as far as <paramref name="morphs"/> can move it.
     /// </summary>
     public DrawItem[] CreateDetailed(
         ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<ModelPart> parts,
-        ReadOnlySpan<MaterialHandle> materials, bool simplify = true, float radiusScale = 1f, ReadOnlySpan<Vector4> channels = default)
+        ReadOnlySpan<MaterialHandle> materials, bool simplify = true, float radiusScale = 1f, ReadOnlySpan<Vector4> channels = default,
+        MorphTargets? morphs = null)
     {
         var allIndices = new List<uint>(indices.ToArray());
         var draws = new DrawItem[parts.Length];
         var details = new int[parts.Length];
+        float reach = morphs?.Reach ?? 0f;
         for (int i = 0; i < parts.Length; i++)
         {
             ref readonly var part = ref parts[i];
@@ -173,7 +179,7 @@ internal sealed class MeshAssets(
             var detail = simplify
                 ? MeshDetail.Build(vertices, partIndices, allIndices)
                 : MeshDetail.Full(vertices, partIndices);
-            details[i] = stores.Meshes.AddDetail(detail.Grown(radiusScale));
+            details[i] = stores.Meshes.AddDetail(detail.Grown(radiusScale, reach));
             draws[i] = new DrawItem
             {
                 FirstIndex = part.FirstIndex,
@@ -184,7 +190,7 @@ internal sealed class MeshAssets(
             };
         }
 
-        var mesh = Create(vertices, CollectionsMarshal.AsSpan(allIndices), channels);
+        var mesh = Create(vertices, CollectionsMarshal.AsSpan(allIndices), channels, morphs);
         stores.Meshes.LiveMesh(mesh).Details = details;
         foreach (ref var draw in draws.AsSpan())
         {
@@ -193,6 +199,9 @@ internal sealed class MeshAssets(
 
         return draws;
     }
+
+    /// <summary>Where a live mesh's morph table starts in the frames' bone buffers, or 0 when it has none.</summary>
+    public int MorphTableOf(MeshHandle mesh) => stores.Meshes.LiveMesh(mesh).MorphTable;
 
     /// <summary>See <see cref="RendererAssets.BoundsOf"/>.</summary>
     public BakeSphere BoundsOf(DetailHandle detail) => stores.Meshes.PartBounds(detail);

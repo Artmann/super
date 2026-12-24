@@ -86,7 +86,7 @@ internal sealed unsafe class FrameCameras(ViewState targets)
         // Last frame's bones go after this frame's.
         long previous = (long)view.Bones.Length * sizeof(Matrix4x4);
         int written = Motion.Begin(draws, view.Bones, camera.LastFrameKnown,
-            frame.Bones.Items<Matrix4x4>(previous, 2 * FrameSlots.MaxBones - view.Bones.Length));
+            frame.Bones.Items<Matrix4x4>(previous, 2 * Renderer.MaxBones - view.Bones.Length));
         frame.Bones.Mark(previous, (long)written * sizeof(Matrix4x4));
         Step(camera, view.Time);
     }

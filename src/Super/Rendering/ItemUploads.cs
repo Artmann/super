@@ -21,7 +21,7 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
 
     public ItemOnGpu Upload(object prepared, Content content) => prepared switch
     {
-        ModelData model => new ModelOnGpu(renderer.Assets.CreateModel(model), null, null, model.Skeleton?.Count ?? 0),
+        ModelData model => OnGpu(renderer.Assets.CreateModel(model), model),
         PreparedModel model => UploadModel(model),
         PreparedShader shader => new ShaderOnGpu(
             items.Shaders.Named[shader.Name] = renderer.Assets.CreateSurfaceShader(
@@ -98,8 +98,11 @@ internal sealed class ItemUploads(Renderer renderer, UploadedItems items)
 
             return material;
         });
-        return new ModelOnGpu(parts, null, null, model.Skeleton?.Count ?? 0);
+        return OnGpu(parts, model);
     }
+
+    private static ModelOnGpu OnGpu(DrawItem[] parts, ModelData model) =>
+        new(parts, null, null, model.Skeleton?.Count ?? 0) { Morphs = model.Morphs?.Names ?? [] };
 
     /// <summary>
     /// A model's textures by name, each made the first time a material that's made names it, since one that no made

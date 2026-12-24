@@ -19,6 +19,7 @@ public static class SkeletonHumanoid
             Sockets = skeleton.Sockets,
             Limits = skeleton.Limits,
             StoredHumanoid = bones,
+            Morphs = skeleton.Morphs,
         };
     }
 

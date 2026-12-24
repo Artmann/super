@@ -220,6 +220,7 @@ view.Model(FoxKey, foxModel, transform, pose, new ModelOptions { Meshes = meshes
 ```
 
 [Animation](animation.md) covers importing rigs, states, actions and blends.
+A face's smile or blink is a [morph target](animation.md#morph-targets), which `_animator.Morph("smile", 0.8f)` sets, or `ModelOptions.Morphs` for a model without a skeleton.
 
 ## Showing some meshes
 

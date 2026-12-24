@@ -9,7 +9,11 @@ internal abstract record ItemOnGpu;
 /// A model's parts. Material is set for a generated mesh: its own when it has an OwnedTexture,
 /// otherwise shared through SharedMaterials. JointCount is 0 for a model with no skeleton.
 /// </summary>
-internal sealed record ModelOnGpu(DrawItem[] Parts, MaterialHandle? Material, TextureHandle? OwnedTexture, int JointCount = 0) : ItemOnGpu;
+internal sealed record ModelOnGpu(DrawItem[] Parts, MaterialHandle? Material, TextureHandle? OwnedTexture, int JointCount = 0) : ItemOnGpu
+{
+    /// <summary>The names of the model's morph targets, by number. Empty for one with none.</summary>
+    public string[] Morphs { get; init; } = [];
+}
 
 internal sealed record ShaderOnGpu(SurfaceShaderHandle Handle) : ItemOnGpu;
 

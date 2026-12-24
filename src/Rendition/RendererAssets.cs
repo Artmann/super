@@ -82,7 +82,7 @@ public sealed class RendererAssets
         // A posed skeleton can reach well outside the rest pose, so a skinned part's
         // culling sphere is doubled rather than culled too early at the screen's edge.
         float radiusScale = model.Skeleton is null ? 1f : 2f;
-        return Meshes.CreateDetailed(model.Vertices, model.Indices, model.Parts, materials, radiusScale: radiusScale);
+        return Meshes.CreateDetailed(model.Vertices, model.Indices, model.Parts, materials, radiusScale: radiusScale, morphs: model.Morphs);
     }
 
     /// <summary>

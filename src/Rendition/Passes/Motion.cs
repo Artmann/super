@@ -192,7 +192,7 @@ internal sealed class MotionHistory
 
         // Read in place: a placing is as big as a matrix, and most frames look up thousands.
         ref readonly var last = ref CollectionsMarshal.GetValueRefOrNullRef(_last, key);
-        if (Unsafe.IsNullRef(in last) || last.Shared || last.Bones.Count != draw.Bones.Count)
+        if (Unsafe.IsNullRef(in last) || last.Shared)
         {
             return PreviousInstance.None(draw);
         }

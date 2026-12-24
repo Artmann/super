@@ -82,7 +82,7 @@ vec4 placedBefore(vec4 now) {
         return now;
     }
 
-    vec3 posed = (skinMatrix(previous.firstBone, inJoints, inWeights) * vec4(inPosition, 1.0)).xyz;
+    vec3 posed = (skinMatrix(previous.firstBone, inJoints, inWeights) * vec4(morphedPosition(previous.firstBone, inPosition), 1.0)).xyz;
     vec3 swum = swim(posed, previous.swim.x, previous.swim.y, previous.swim.z);
     vec3 world = (previous.model * vec4(swum, 1.0)).xyz;
     vec3 swayed = windSwayPlacedAt(world, previous.model, posed, draw.windBase, draw.windSway, frame.previousTime);
@@ -93,15 +93,20 @@ vec4 placedBefore(vec4 now) {
 }
 
 void main() {
-    mat4 skinned = skinMatrix(instanceFirstBone(draw.firstBone), inJoints, inWeights);
+    int firstBone = instanceFirstBone(draw.firstBone);
+    vec3 shape = inPosition;
+    vec3 shapeNormal = inNormal;
+    vec3 shapeTangent = inTangent.xyz;
+    morph(firstBone, shape, shapeNormal, shapeTangent);
+    mat4 skinned = skinMatrix(firstBone, inJoints, inWeights);
     mat4 placed = instanceModel();
     mat3 model = mat3(placed) * mat3(skinned);
     // The cofactor matrix is the inverse transpose times the determinant. The size doesn't
     // matter, because the fragment shader normalizes, but the sign keeps mirrored models
     // right. This avoids inverting a matrix for every vertex.
     mat3 cofactor = mat3(cross(model[1], model[2]), cross(model[2], model[0]), cross(model[0], model[1]));
-    outNormal = cofactor * inNormal * sign(dot(model[0], cofactor[0]));
-    outTangent = vec4(model * inTangent.xyz, inTangent.w);
+    outNormal = cofactor * shapeNormal * sign(dot(model[0], cofactor[0]));
+    outTangent = vec4(model * shapeTangent, inTangent.w);
     outUv = inUv;
     outUv2 = inUv2;
 #ifdef SURFACE_CHANNELS
@@ -115,7 +120,7 @@ void main() {
     outLightmapUv = inUv2 * lightmap.scaleOffset.xy + lightmap.scaleOffset.zw;
     int chunk = lightmap.chunk.x;
     outLightmap = ivec4(lightmap.textures.xyz, chunk);
-    vec3 posed = (skinned * vec4(inPosition, 1.0)).xyz;
+    vec3 posed = (skinned * vec4(shape, 1.0)).xyz;
     vec3 swimming = instanceSwim(draw.firstBone);
     vec3 swum = swim(posed, swimming.x, swimming.y, swimming.z);
     vec4 position = vec4(windSwayPlaced((placed * vec4(swum, 1.0)).xyz, placed, posed, draw.windBase, draw.windSway), 1.0);

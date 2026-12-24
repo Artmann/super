@@ -19,6 +19,7 @@ public static class ModelFile
     // ids made from them, stay as they were before the section existed. The end of the stream ends the file.
     private const byte OcclusionSection = 1;
     private const byte ToonSection = 2;
+    private const byte MorphSection = 3;
 
     public static ModelData Read(string path)
     {
@@ -48,7 +49,7 @@ public static class ModelFile
         var shaders = ModelFileParts.ReadShaders(reader);
         var masks = ModelFileParts.ReadMasks(reader);
         var textures = ModelFileParts.ReadTextures(reader, name, texture);
-        var (occlusion, toon) = ReadSections(stream, reader, name);
+        var (occlusion, toon, morphs) = ReadSections(stream, reader, name);
         return new ModelData
         {
             Vertices = vertices,
@@ -60,6 +61,7 @@ public static class ModelFile
             MaterialOcclusion = occlusion,
             MaterialToon = toon,
             Textures = textures,
+            Morphs = morphs,
             Skeleton = skeleton,
             Clips = clips,
             MeshNames = meshNames,
@@ -118,7 +120,7 @@ public static class ModelFile
         WriteSections(writer, model);
     }
 
-    // The optional sections after the textures, each only when a material has what it holds, so a model without them
+    // The optional sections after the textures, each only when the model has what it holds, so a model without them
     // writes nothing here.
     private static void WriteSections(BinaryWriter writer, ModelData model)
     {
@@ -133,13 +135,21 @@ public static class ModelFile
             writer.Write(ToonSection);
             ModelFileParts.WriteArray(writer, model.MaterialToon.Select(toon => toon is { } t ? new StoredToon(t.Steps, t.Ramp, t.Rim) : default).ToArray());
         }
+
+        if (model.Morphs is { } morphs)
+        {
+            writer.Write(MorphSection);
+            ModelFileParts.WriteNames(writer, morphs.Names);
+            ModelFileParts.WriteArray(writer, morphs.Deltas);
+        }
     }
 
     // The optional sections, until the stream ends.
-    private static (int[] Occlusion, ModelMaterialToon?[] Toon) ReadSections(Stream stream, BinaryReader reader, string name)
+    private static (int[] Occlusion, ModelMaterialToon?[] Toon, MorphTargets? Morphs) ReadSections(Stream stream, BinaryReader reader, string name)
     {
         int[] occlusion = [];
         ModelMaterialToon?[] toon = [];
+        MorphTargets? morphs = null;
         for (int section = stream.ReadByte(); section != -1; section = stream.ReadByte())
         {
             if (section == OcclusionSection)
@@ -150,13 +160,18 @@ public static class ModelFile
             {
                 toon = [.. ModelFileParts.ReadArray<StoredToon>(reader).Select(s => s.Steps > 0 ? new ModelMaterialToon(s.Steps, s.Ramp, s.Rim) : (ModelMaterialToon?)null)];
             }
+            else if (section == MorphSection)
+            {
+                string[] targets = ModelFileParts.ReadNames(reader);
+                morphs = new MorphTargets(targets, ModelFileParts.ReadArray<MorphDelta>(reader));
+            }
             else
             {
                 throw new InvalidDataException($"{name} is damaged: it has the unknown section {section} after its textures. Cook it again.");
             }
         }
 
-        return (occlusion, toon);
+        return (occlusion, toon, morphs);
     }
 
     // A material's toon settings as the file keeps them, with 0 steps for a material that isn't toon.
