@@ -51,6 +51,9 @@ internal struct VoiceStart
     /// </summary>
     public int Tag = -1;
 
+    /// <summary>How blocked a placed voice's way to the listener is, or null when nothing muffles it.</summary>
+    public SoundPath? Path;
+
     public VoiceStart()
     {
         Clip = null!;
@@ -220,6 +223,9 @@ internal sealed class Voice
     public Ramp Volume;
     public Ramp Envelope;
 
+    /// <summary>What stands between a placed voice and the listener.</summary>
+    public Muffling Muffling;
+
     public int Id { get; private set; }
 
     public bool Active { get; private set; }
@@ -253,6 +259,9 @@ internal sealed class Voice
     {
         _source.Open(start, Active);
         Id = id;
+
+        // The voice this one cuts, if there is one, is done with its path.
+        _setup.Path?.Release();
         _setup = start;
         _setup.Pitch = Math.Max(0, start.Pitch);
         _setup.Pan = Math.Clamp(start.Pan, -1, 1);
@@ -261,6 +270,7 @@ internal sealed class Voice
         Envelope.Set(fadeInFrames > 0 ? 0 : 1);
         Envelope.To(1, fadeInFrames);
         _ramps.ForNewSound();
+        Muffling.ForNewSound(start.Path);
         Active = true;
     }
 
@@ -280,6 +290,8 @@ internal sealed class Voice
         Active = false;
         _setup.Clip = null!;
         _source.Close();
+        _setup.Path?.Release();
+        _setup.Path = null;
     }
 
     /// <summary>
@@ -303,6 +315,7 @@ internal sealed class Voice
 
             Volume.Step();
             Envelope.Step();
+            Muffling.Step();
             if (Stopping && !Envelope.Moving)
             {
                 return false;
@@ -335,7 +348,7 @@ internal sealed class Voice
         float rightGain = _ramps.RightAt(frame);
         if (Placed)
         {
-            float mono = (left + right) * 0.5f * gain;
+            float mono = Muffling.Apply((left + right) * 0.5f) * gain;
             into[0] += mono * leftGain;
             into[1] += mono * rightGain;
         }

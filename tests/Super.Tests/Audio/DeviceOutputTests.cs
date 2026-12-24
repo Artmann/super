@@ -366,7 +366,7 @@ public sealed class AudioThreadTests
         audio.Device.UseOutput(new StandInSpeakers(), TextWriter.Null);
         try
         {
-            var problem = Assert.Throws<InvalidOperationException>(() => audio.Playing);
+            var problem = Assert.Throws<InvalidOperationException>(() => audio.Device.Playing);
             Assert.Equal("What's playing can only be read when the game drives the audio, as in tests.", problem.Message);
         }
         finally
@@ -433,7 +433,7 @@ public sealed class AudioThreadTests
             audio.Advance(0.1f);
 
             Assert.Equal(paused + 4800, audio.Mixing.Clock);
-            Assert.Equal(0.1, Assert.Single(audio.Playing).Seconds, 1e-6);
+            Assert.Equal(0.1, Assert.Single(audio.Device.Playing).Seconds, 1e-6);
 
             audio.Device.Resume();
 

@@ -7,6 +7,8 @@ namespace Rooms.Tests;
 
 public class RoomsTests
 {
+    private const string MusicBox = "sounds/music-box.ogg";
+
     private static HeadlessRun<RoomsGame> Start(int seed) => HeadlessGame.Create<RoomsGame>(seed);
 
     /// <summary>Goes straight to a room, past the menu, with no fade.</summary>
@@ -282,6 +284,25 @@ public class RoomsTests
     }
 
     [Fact]
+    public void The_music_box_is_clear_through_the_doorway_and_muffled_behind_the_wall()
+    {
+        using var run = Start(1);
+        Into(run, Room.House);
+
+        // Straight across from the box, through the middle of the doorway.
+        WalkTo(run, HouseWall.MusicBox with { X = 4f });
+        run.Ticks(15);
+        PlayingSound clear = Assert.Single(run.Sounds);
+        Assert.Equal(0f, clear.Occlusion);
+
+        WalkTo(run, new Vector3(4f, 0f, 3.5f));
+        run.Ticks(15);
+        PlayingSound muffled = Assert.Single(run.Sounds);
+        Assert.Equal(1f, muffled.Occlusion);
+        Assert.True(muffled.Gain < clear.Gain * 0.5f, $"Expected {muffled.Gain} to be well under {clear.Gain}.");
+    }
+
+    [Fact]
     public void Areas_never_leak_entities()
     {
         using var run = Start(1);
@@ -330,6 +351,7 @@ public class RoomsTests
             ["coins/gold.json"] = """{ "id": "gold", "value": 5, "size": 0.4 }""",
             ["motions/rise.json"] = """{ "id": "rise", "seconds": 0.8, "curve": { "easing": "backOut" } }""",
         };
+        files.Add(MusicBox, CookedFolder.BesideProgram().Read(MusicBox));
         using var run = HeadlessGame.Create<RoomsGame>(3, services => services.AddContentFiles(files));
         Into(run, Room.Outside);
         WalkTo(run, run.Game.CoinPositions()[0]);

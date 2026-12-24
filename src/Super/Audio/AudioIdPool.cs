@@ -116,6 +116,33 @@ internal static class AudioChecks
         }
     }
 
+    /// <summary>Checks how much of what stands in the way counts for a sound.</summary>
+    public static void CheckOcclusion(float occlusion, string name)
+    {
+        if (!(occlusion >= 0 && occlusion <= 1))
+        {
+            throw new ArgumentOutOfRangeException(name, occlusion, $"{name} must be from 0 to 1.");
+        }
+    }
+
+    /// <summary>Checks where a filter cuts off: within what can be heard.</summary>
+    public static void CheckCutoff(float hertz, string name)
+    {
+        if (!(hertz >= 20 && hertz <= Muffling.OpenCutoff))
+        {
+            throw new ArgumentOutOfRangeException(name, hertz, $"{name} must be from 20 to 20000 hertz.");
+        }
+    }
+
+    /// <summary>Checks how much quieter something gets.</summary>
+    public static void CheckCut(float decibels, string name)
+    {
+        if (!(decibels <= 0) || !float.IsFinite(decibels))
+        {
+            throw new ArgumentOutOfRangeException(name, decibels, $"{name} must be a number of 0 or below.");
+        }
+    }
+
     public static void CheckChannel(Channel channel, string name)
     {
         if (!IsChannel(channel))

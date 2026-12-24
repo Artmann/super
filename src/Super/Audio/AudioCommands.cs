@@ -42,6 +42,11 @@ internal enum AudioCommandKind : byte
     DopplerScale,
 
     /// <summary>
+    /// Cuts a fully blocked voice off at <see cref="AudioCommand.Value"/> hertz, <see cref="AudioCommand.Decibels"/> down.
+    /// </summary>
+    Blocked,
+
+    /// <summary>
     /// Ducks <see cref="AudioCommand.Channel"/> by <see cref="AudioCommand.Value"/> dB while a sound plays on
     /// <see cref="AudioCommand.By"/>, with <see cref="AudioCommand.FadeSeconds"/> to go down and
     /// <see cref="AudioCommand.ReleaseSeconds"/> to come back.
@@ -77,6 +82,7 @@ internal struct AudioCommand
 
     public float ReleaseSeconds;
     public float HoldSeconds;
+    public float Decibels;
 }
 
 /// <summary>

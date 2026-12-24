@@ -171,7 +171,7 @@ The examples are the best place to see it running:
 | [Shapes](examples/Shapes) | Every built-in shape, and shapes made in code with `Shapes` |
 | [Banners](examples/Banners) | Cloth: a towel and a sheet on a drying rack, a pointed wool banner on a post and a roped hammock, in a gusty wind; W calms it |
 | [Bricks](examples/Bricks) | A brick wall and a cobbled street whose mortar sinks in with height maps and darkens with occlusion maps, with fine grit from detail maps; P, D and O turn them off |
-| [Rooms](examples/Rooms) | Game states, a loading screen, JSON content, clicking the ground and huts that rise on a curve |
+| [Rooms](examples/Rooms) | Game states, a loading screen, JSON content, clicking the ground, huts that rise on a curve and a wall that muffles a music box |
 | [Alley](examples/Alley) | A rainy Japanese alley with planar reflections, GPU particles and cloth simulation. Press P to move the camera in or back out. |
 | [Courtyard](examples/Courtyard) | Material graphs: bricks, flagstones, dirt, wood, leather and rusty metal made in code, on a courtyard modelled in Blender |
 | [Crafting](examples/Crafting) | An inventory and crafting bench driven entirely by the mouse |

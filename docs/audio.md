@@ -119,6 +119,7 @@ The interface's own clicks play on the `Interface` channel too; see [Sounds](int
 | `far` | Silent from this many metres, beyond `near` | 50 |
 | `doppler` | How much the pitch follows the [Doppler effect](#doppler), 0 or more. 1 is as in air | 1 |
 | `pitch` | The pitch to play at, above 0. 2 is an octave up and plays twice as fast; `pitchVariation` varies around it | 1 |
+| `occlusion` | How much [walls in the way](#walls-that-muffle-sound) muffle a placed sound, from 0 (never) to 1 | 1 |
 
 A value outside these limits, or an `at` that isn't a finite position, throws `ArgumentOutOfRangeException` naming the argument.
 
@@ -152,6 +153,7 @@ world.Add(machine, new Sound(content.Sounds.Sound("sounds/hum.ogg"), Volume: 0.6
 | `Doppler` | How much the pitch follows the [Doppler effect](#doppler) as the entity moves, 0 or more | 1 |
 | `Pitch` | How fast the clip plays, above 0: 2 is an octave up, 0.5 an octave down | 1 |
 | `PitchVariation` | Moves the pitch up or down by up to this share each time the loop starts, from 0 up to but not including 1: 0.05 is ±5% | 0 |
+| `Occlusion` | How much [walls in the way](#walls-that-muffle-sound) muffle it, from 0 (never) to 1 | 1 |
 
 With a `Transform`, the sound is placed where the entity is drawn and follows it, including through its `Parent`.
 Without one it's flat, but unlike a flat `audio.Play` it still follows the time scale.
@@ -159,7 +161,7 @@ Without one it's flat, but unlike a flat `audio.Play` it still follows the time 
 It fades in over 0.1 s.
 Removing the component or destroying the entity fades it out, and so does giving the entity, or one of its parents, [`Hidden`](ecs.md).
 
-Changing `Volume` fades to the new volume, and changing `Doppler` takes effect at once.
+Changing `Volume` fades to the new volume, changing `Occlusion` glides to it, and changing `Doppler` takes effect at once.
 Changing `Clip`, `Channel`, `Near`, `Far`, `Pitch`, `PitchVariation`, or whether the entity has a `Transform`, fades the old sound out and starts the new one.
 
 With a `PitchVariation`, each loop draws its pitch once as it starts, so many entities with one clip don't sound alike, and it keeps that pitch while it plays.
@@ -327,6 +329,53 @@ audio.Doppler = 0.5f;
 world.Add(cart, new Sound(rattle, Near: 4, Far: 60, Doppler: 1.5f));
 ```
 
+## Walls that muffle sound
+
+A monster behind a wall should sound dull and distant, not as if it's in the room.
+Super doesn't know what your walls are, so tell it with an `IAudioOcclusion`, which answers how blocked the way from the camera to a sound is, from 0 (clear) to 1 (fully blocked).
+A grid game can answer from its own cells:
+
+```csharp
+class DungeonWalls(Dungeon dungeon) : IAudioOcclusion
+{
+    // One wall between them takes half the sound away, and two or more take all of it.
+    public float Occlusion(Vector3 listener, Vector3 source) =>
+        MathF.Min(1f, dungeon.WallsBetween(listener, source) * 0.5f);
+}
+
+audio.Occlude(new DungeonWalls(dungeon));
+```
+
+A game with [physics](physics.md) can hand over a `PhysicsOcclusion`, which casts rays against the colliders on the layers you name:
+
+```csharp
+audio.Occlude(new PhysicsOcclusion(physics, layers: Walls | Doors));
+```
+
+It casts one ray to the sound and one to a point `spread` metres (0.5 by default) to each side of it, and answers with the share of them that are blocked, so a sound is partly muffled as it goes round a corner.
+Leave the characters' layers out, or a monster's own collider blocks its growl.
+
+A fully blocked sound goes through a low-pass filter at 800 Hz and gets 9 dB quieter.
+Change that with `cutoff` and `decibels`; a lower cutoff is duller.
+A partly blocked sound gets part of both.
+Changes glide over 0.15 s, so a sound opens up as it comes through a doorway.
+
+```csharp
+audio.Occlude(walls, cutoff: 500, decibels: -12);
+audio.Occlude(null);
+```
+
+Super asks about ten times a second for each placed sound the camera is within `far` of, always from the game's own thread, so the answer may read the game's state.
+A sound is asked about before it's first heard, so it starts as muffled as it should be.
+Flat sounds, music and ambiences are never muffled.
+Set `Occlusion` on a `Sound`, or `occlusion:` on `Play`, to 0 for a placed sound that should cut through walls, or in between for one that's less affected.
+
+The answer needn't go by the listener it's given.
+With a camera high above the player, go by where the player stands instead, as the Rooms example does.
+
+An answer outside 0 to 1 throws `InvalidOperationException` naming your class.
+A `cutoff` outside 20 to 20,000 hertz, or `decibels` above 0, throws `ArgumentOutOfRangeException`.
+
 ## Speakers
 
 Playing in the window sends the sound to the computer's default sound device through OpenAL Soft, which ships with Super, so there's nothing to install.
@@ -356,7 +405,7 @@ If the device itself fails while playing, the game prints `Sound stopped: ...` o
 
 There's no sound card in a test, and none is needed.
 `run.Sounds` lists what the mixer is playing.
-Each `PlayingSound` has its clip path, channel, whether it loops, its gain (volume × fade × distance × channel × `Master`), its pan from −1 (left) to 1 (right) and how many seconds into the clip it is.
+Each `PlayingSound` has its clip path, channel, whether it loops, its gain (volume × fade × distance × muffling × channel × `Master`), its pan from −1 (left) to 1 (right), how many seconds into the clip it is and how muffled it is by [walls](#walls-that-muffle-sound), from 0 to 1.
 Audio moves on by exactly one tick each tick, so fades and lengths can be checked to the tick.
 
 ```csharp
@@ -375,3 +424,6 @@ The [Forest example](../examples/Forest) puts it together.
 It has rain and wind as an ambience scoped to the forest state, music, and a builder whose `Sound` component is added while hammering and removed while walking.
 Press `Space` for a flat click, `1` to `4` to cycle the channel volumes and `P` to pause with `Scale` 0.
 Its tests in [tests/Forest.Tests](../tests/Forest.Tests) check the layers, the hammering and its pan with `run.Sounds`.
+
+The [Rooms example](../examples/Rooms) has a music box behind a wall in the house, muffled until the player stands by the doorway.
+Run it with `--script music-box` to walk past the doorway and back.

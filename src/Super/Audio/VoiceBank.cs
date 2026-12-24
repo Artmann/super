@@ -141,6 +141,7 @@ internal sealed class VoiceBank
 
             double step = _listening.SourceStep(voice);
             (float left, float right) = _listening.SideGains(voice);
+            voice.Muffling.StartBlock(_listening.Blocked);
             if (voice.Mix(block, step, left, right))
             {
                 continue;
@@ -184,11 +185,11 @@ internal sealed class VoiceBank
             float pan = setup.Pan;
             if (voice.Placed)
             {
-                gain *= _listening.Falloff(voice);
+                gain *= _listening.Falloff(voice) * _listening.Blocked.Gain(voice.Muffling.Amount);
                 pan = _listening.Pan(voice.Position);
             }
 
-            into[count++] = new PlayingSound(setup.Clip.Path, setup.Channel, setup.Loop, gain, pan, voice.Seconds);
+            into[count++] = new PlayingSound(setup.Clip.Path, setup.Channel, setup.Loop, gain, pan, voice.Seconds, voice.Muffling.Amount);
         }
 
         return count;
@@ -274,7 +275,7 @@ internal sealed class VoiceBank
         float loudness = voice.Volume.Target * (voice.Stopping ? voice.Envelope.Value : 1) * _listening.ChannelGain(voice.Setup.Channel);
         if (voice.Placed)
         {
-            loudness *= _listening.Falloff(voice);
+            loudness *= _listening.Falloff(voice) * _listening.Blocked.Gain(voice.Setup.Path?.Blocked ?? 0);
         }
 
         return loudness;
@@ -286,7 +287,7 @@ internal sealed class VoiceBank
         float loudness = start.Volume * _listening.ChannelGain(start.Channel);
         if (start.Position is Vector3 position)
         {
-            loudness *= _listening.Falloff(position, start.Near, start.Far);
+            loudness *= _listening.Falloff(position, start.Near, start.Far) * _listening.Blocked.Gain(start.Path?.Blocked ?? 0);
         }
 
         return loudness;

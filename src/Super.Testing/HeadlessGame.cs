@@ -120,7 +120,7 @@ public sealed class HeadlessRun<TGame> : IDisposable
     /// What the mixer is playing now: each voice's clip, channel, gain, pan and how far in it is. A sound started
     /// in an Update shows up once that tick's Draw has handed it over, so after the tick.
     /// </summary>
-    public IReadOnlyList<PlayingSound> Sounds => _host.Audio.Playing;
+    public IReadOnlyList<PlayingSound> Sounds => _host.Audio.Device.Playing;
 
     /// <summary>The text the interface showed in the last Draw, with where it landed.</summary>
     public IReadOnlyList<ShownText> ShownText => _host.Ui.ShownText;

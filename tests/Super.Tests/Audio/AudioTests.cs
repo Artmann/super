@@ -394,7 +394,7 @@ public class AudioTests
 
         audio.Advance(1f / TicksPerSecond);
 
-        PlayingSound bang = Assert.Single(audio.Playing);
+        PlayingSound bang = Assert.Single(audio.Device.Playing);
         Assert.Equal(1.0 / TicksPerSecond, bang.Seconds, 1e-6);
     }
 
@@ -405,9 +405,9 @@ public class AudioTests
         var audio = new AudioService(content, seed: 1);
         audio.Play(content.Sounds.Sound("bang.wav"));
 
-        Assert.Empty(audio.Playing);
+        Assert.Empty(audio.Device.Playing);
         audio.EndFrame(new Camera(Vector3.Zero, -Vector3.UnitZ), 1, 0);
-        Assert.Single(audio.Playing);
+        Assert.Single(audio.Device.Playing);
     }
 
     [Fact]
@@ -424,7 +424,7 @@ public class AudioTests
             audio.Advance(1f / 70);
         }
 
-        Assert.Equal(1.0, Assert.Single(audio.Playing).Seconds, 0.5 / Mixer.SampleRate);
+        Assert.Equal(1.0, Assert.Single(audio.Device.Playing).Seconds, 0.5 / Mixer.SampleRate);
     }
 
     [Fact]
@@ -441,7 +441,7 @@ public class AudioTests
         audio.Advance(1);
 
         Assert.NotEqual(first, second);
-        PlayingSound b = Assert.Single(audio.Playing);
+        PlayingSound b = Assert.Single(audio.Device.Playing);
         Assert.Equal("b.wav", b.Clip);
         Assert.Equal(1f, b.Gain, 0.0001f);
     }
@@ -467,13 +467,13 @@ public class AudioTests
         audio.Loops.Stop(first);
         Assert.Equal(1, audio.Commands.Dropped);
         audio.Advance(0.2f);
-        Assert.Equal("a.wav", Assert.Single(audio.Playing).Clip);
+        Assert.Equal("a.wav", Assert.Single(audio.Device.Playing).Clip);
 
         int second = audio.Loops.Start(new SoundLoop { Clip = content.Sounds.Sound("b.wav"), Channel = Channel.Effects });
         Assert.NotEqual(first, second);
         audio.Advance(0.5f);
 
-        Assert.Equal("b.wav", Assert.Single(audio.Playing).Clip);
+        Assert.Equal("b.wav", Assert.Single(audio.Device.Playing).Clip);
     }
 
     [Fact]
@@ -489,13 +489,13 @@ public class AudioTests
         audio.Music(content.Sounds.Sound("b.wav"));
         Assert.Equal(2, audio.Commands.Dropped);
         audio.Advance(0.2f);
-        Assert.Equal("a.wav", Assert.Single(audio.Playing).Clip);
+        Assert.Equal("a.wav", Assert.Single(audio.Device.Playing).Clip);
 
         // Asking again sends b, and a, whose stop never arrived, ends as b takes over its id.
         audio.Music(content.Sounds.Sound("b.wav"));
         audio.Advance(2.1f);
 
-        PlayingSound only = Assert.Single(audio.Playing);
+        PlayingSound only = Assert.Single(audio.Device.Playing);
         Assert.Equal("b.wav", only.Clip);
         Assert.Equal(1f, only.Gain, 0.0001f);
     }
@@ -512,14 +512,14 @@ public class AudioTests
         audio.Ambiences.Stop(first);
         Assert.Equal(1, audio.Commands.Dropped);
         audio.Advance(0.2f);
-        Assert.Single(audio.Playing);
+        Assert.Single(audio.Device.Playing);
 
         int second = audio.Ambiences.Start(content.Sounds.Ambience("forest.ambience.json"), 1);
         Assert.NotEqual(first, second);
         audio.Advance(0.5f);
 
         // Only the new ambience's one layer is left, still fading in.
-        PlayingSound layer = Assert.Single(audio.Playing);
+        PlayingSound layer = Assert.Single(audio.Device.Playing);
         Assert.Equal(0.25f, layer.Gain, 0.001f);
     }
 
@@ -544,15 +544,15 @@ public class AudioTests
         int loop = audio.Loops.Start(new SoundLoop { Clip = content.Sounds.Sound("a.wav"), Channel = Channel.Effects });
 
         audio.Advance(0.05f);
-        Assert.Equal(0.5f, Assert.Single(audio.Playing).Gain, 0.001f);
+        Assert.Equal(0.5f, Assert.Single(audio.Device.Playing).Gain, 0.001f);
         audio.Advance(0.05f);
-        Assert.Equal(1f, Assert.Single(audio.Playing).Gain, 0.001f);
+        Assert.Equal(1f, Assert.Single(audio.Device.Playing).Gain, 0.001f);
 
         audio.Loops.Stop(loop);
         audio.Advance(0.15f);
-        Assert.Equal(0.5f, Assert.Single(audio.Playing).Gain, 0.001f);
+        Assert.Equal(0.5f, Assert.Single(audio.Device.Playing).Gain, 0.001f);
         audio.Advance(0.16f);
-        Assert.Empty(audio.Playing);
+        Assert.Empty(audio.Device.Playing);
     }
 
     [Fact]
@@ -567,7 +567,7 @@ public class AudioTests
         audio.Loops.ChangeVolume(loop, 0.5f);
         audio.Advance(0.2f);
 
-        PlayingSound sound = Assert.Single(audio.Playing);
+        PlayingSound sound = Assert.Single(audio.Device.Playing);
         Assert.Equal(1f, sound.Pan, 0.0001f);
         Assert.Equal(0.5f * 0.16f / 0.96f, sound.Gain, 0.0001f);
     }
@@ -580,21 +580,21 @@ public class AudioTests
         int forest = audio.Ambiences.Start(content.Sounds.Ambience("forest.ambience.json"), 0.8f);
 
         audio.Advance(1);
-        PlayingSound layer = Assert.Single(audio.Playing);
+        PlayingSound layer = Assert.Single(audio.Device.Playing);
         Assert.Equal(Channel.Ambience, layer.Channel);
         Assert.Equal(0.4f, layer.Gain, 0.001f);
 
         audio.Advance(1);
         audio.Ambiences.ChangeVolume(forest, 0.4f);
         audio.Advance(1);
-        Assert.Equal(0.6f, Assert.Single(audio.Playing).Gain, 0.001f);
+        Assert.Equal(0.6f, Assert.Single(audio.Device.Playing).Gain, 0.001f);
 
         audio.Advance(1);
         audio.Ambiences.Stop(forest);
         audio.Advance(1.9f);
-        Assert.Single(audio.Playing);
+        Assert.Single(audio.Device.Playing);
         audio.Advance(0.2f);
-        Assert.Empty(audio.Playing);
+        Assert.Empty(audio.Device.Playing);
     }
 
     /// <summary>A manual-mode audio with a music loop at full volume, past its fade-in.</summary>
@@ -649,7 +649,7 @@ public class AudioTests
 
     private static PlayingSound Find(AudioService audio, string clip)
     {
-        return Assert.Single(audio.Playing, sound => sound.Clip == clip);
+        return Assert.Single(audio.Device.Playing, sound => sound.Clip == clip);
     }
 
     [Theory]
@@ -703,7 +703,7 @@ public class AudioTests
         audio.Play(content.Sounds.Sound("bang.wav"), channel: Channel.Dialogue);
         audio.Advance(0.1f);
 
-        PlayingSound line = Assert.Single(audio.Playing);
+        PlayingSound line = Assert.Single(audio.Device.Playing);
         Assert.Equal(Channel.Dialogue, line.Channel);
         Assert.Equal(0.5f, line.Gain, 1e-5f);
     }

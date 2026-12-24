@@ -39,7 +39,7 @@ A voice that isn't looping is removed when its clip runs out.
 
 ### Gain
 
-A voice's gain is its volume × its fade × distance falloff × its channel × its channel's ducking × Master (a voice on `Master` is scaled once).
+A voice's gain is its volume × its fade × distance falloff × its [muffling](#muffling) × its channel × its channel's ducking × Master (a voice on `Master` is scaled once).
 Volume and fade move per frame along straight ramps, so a fade-in of 0.1 s is exactly 0.5 at 2400 frames.
 
 Channel volumes, the listener and voice positions are read once per `Mix` call, and each voice's left and right gain is worked out from them.
@@ -98,10 +98,40 @@ A voice without one keeps its own stereo and isn't panned.
 - Panning is equal-power: left `cos((pan + 1)·π/4)`, right `sin((pan + 1)·π/4)`.
   So the centre is 0.707 on each side, and a sound keeps the same power as it moves across.
 
+### Muffling
+
+`Audio.Occlude` takes the game's `IAudioOcclusion`, and `SoundPaths`, on the game thread, asks it.
+The game's walls live on the game thread, and so does the physics world, so the mixer never calls the game.
+
+`SoundPaths` keeps a `SoundPath` for every placed sound, one-shots too, from 1024 made up front.
+A path travels to the mixer in its `VoiceStart`.
+The game thread writes how blocked it is, the voice reads it once per block, both volatile, and the voice releases the path as it ends.
+A start that never becomes a voice (refused by the voice limit, failed to open, dropped from a full ring or thrown away by `Discard`) releases it too.
+With no path free a sound plays clear.
+That way a one-shot, which has no id, can be asked about for as long as it plays, and nothing goes through the command ring.
+
+`AudioListener` holds the paths and the camera's motion, and `Audio.EndFrame` has it update the paths before the frame is published, so a new sound's first answer is there before the mixer sees its start.
+`Audio.Advance` asks about new sounds only, for ticks with no `Draw` between them.
+Each answer stands for 0.1 s on screen, and a sound further off than its `Far` isn't asked about until it comes within reach.
+A loop keeps moving its path through `AudioLoops.Move`; the path remembers the loop's id, so a loop the voice limit cut can't move a path another sound has taken since.
+
+`Muffling`, one per voice, turns the answer into sound.
+The amount glides to each new answer over 0.15 s with a `Ramp`, a frame at a time, so the block size makes no difference.
+The sound, folded to mono, goes through `StateFilter`, a two-pole Butterworth low-pass, before its gains.
+The cutoff falls from 20 kHz to the blocked cutoff in even steps of pitch, and the gain in even decibels.
+The filter's coefficients are worked out again each frame while the amount moves, and not otherwise.
+At an amount of 0 the sample passes untouched, bit for bit.
+The filtered sound is mixed in over the first tenth of the amount, so switching between the two is never heard.
+
+The voice limit counts how blocked a voice is as part of its loudness.
+
+`PhysicsOcclusion` (in `src/Super.Physics`) casts three rays, to the sound and level to each side of it, each stopping 5 cm short so the surface a sound lies on doesn't block it.
+It takes the layers as an argument with no default, because with every layer a creature's own collider would muffle it.
+
 ### Voice limit
 
 With all 64 slots taken, starting a voice drops the quietest voice that isn't music or an ambience layer.
-Quietness is the volume it's heading for × falloff × channel; a stopping voice counts at its current fade.
+Quietness is the volume it's heading for × falloff × muffling × channel; a stopping voice counts at its current fade.
 If the new voice would be quieter than every candidate, or every voice is protected, the new one is dropped instead and `Start` returns `Mixer.Dropped` (−1).
 Music and ambience layers are never dropped, and starting one drops the quietest other voice whatever its own volume.
 A dropped voice is cut at once, without a fade, since its slot is needed now.
@@ -212,12 +242,13 @@ Music takes its ids from the same pool as loops.
 `SoundSync` (in `src/Super/World/Audio`) is an `IDrawHook` that `HostServices` registers for every game.
 After each frame's Draw it walks the entities with `Sound` and with `Ambience` and compares them with what it sent last frame.
 It keys them by `Entity` (id and generation), so an id reused in the same tick is a new sound.
-Per entity it remembers the loop's id and the clip, channel, near, far, pitch, pitch variation, volume, Doppler amount, world position and velocity it last sent, and a `HeardMotion` that turns the drawn positions and `ViewClock.Now` into a velocity.
+Per entity it remembers the loop's id and the clip, channel, near, far, pitch, pitch variation, volume, Doppler amount, occlusion, world position and velocity it last sent, and a `HeardMotion` that turns the drawn positions and `ViewClock.Now` into a velocity.
 
 - A new entity starts a loop.
 - A changed clip, channel, near, far, pitch, pitch variation or placement stops the loop and restarts it.
 - `AudioLoops.Start` draws a loop's start pitch from `Pitch` and `PitchVariation` on its own stream, apart from the one `Play` uses, so starting a loop never changes the pitches one-shot sounds get.
 - A changed position, velocity or Doppler amount sends `Move` (an exact compare), and a changed volume sends `ChangeVolume`.
+- A changed occlusion goes straight to the loop's `SoundPath` with `SetOcclusion`, as nothing on the mixer side changes.
 - Whatever wasn't seen is stopped.
 
 A still entity sends nothing.
@@ -280,7 +311,7 @@ A window that [rests](engine.md#drawing-on-demand) has no `Draw`, so `LoopDraw.R
 
 ### Reading it
 
-`Audio.Playing` (manual mode only, else `InvalidOperationException`) drains what's been published, so it shows what the mixer has been told so far, and copies `Mixer.Snapshot` into a new list.
+`Audio.Device.Playing` (manual mode only, else `InvalidOperationException`) drains what's been published, so it shows what the mixer has been told so far, and copies `Mixer.Snapshot` into a new list.
 `HeadlessRun.Sounds` returns it.
 `Audio.Mixing.Clock` is the mixer's sample clock (`Mixer.Clock`, a volatile field), the one piece of mixer state any thread may read.
 

@@ -42,6 +42,13 @@ internal sealed class AudioDevice
     public bool Manual => _state != DeviceState.Playing;
 
     /// <summary>
+    /// What the mixer is playing, once it has taken the commands handed over so far. Manual mode only, since otherwise
+    /// the mixer belongs to another thread.
+    /// </summary>
+    public IReadOnlyList<PlayingSound> Playing =>
+        Manual ? _mixing.Playing() : throw new InvalidOperationException("What's playing can only be read when the game drives the audio, as in tests.");
+
+    /// <summary>
     /// Plays through the default sound device from now on, mixed on an audio thread, and returns true. If the device
     /// won't open, writes one line saying so to <paramref name="log"/>, stays manual and returns false. The audio
     /// thread also writes to <paramref name="log"/> when a sound fails.
