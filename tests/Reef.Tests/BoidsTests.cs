@@ -85,11 +85,49 @@ public class BoidsTests
         Assert.True(AverageGapToSchoolCentre(run.Game) < before);
     }
 
-    private static HeadlessRun<ReefGame> Start(int seed) =>
-        HeadlessGame.Create<ReefGame>(seed, services =>
+    private static HeadlessRun<ReefGame> Start(int seed)
+    {
+        var run = HeadlessGame.Create<ReefGame>(seed, services =>
         {
             services.AddSingleton<ReefSettings>(new SmallReef());
         });
+
+        // The fish are asked twice a tick, so steering by anything but the world fails the test.
+        run.Service<Systems>().Strict = true;
+        return run;
+    }
+
+    [Fact]
+    public void A_school_that_reaches_its_goal_heads_somewhere_new()
+    {
+        using var run = Start(1);
+        var world = run.Game.World;
+        var dice = world.Only<SchoolDice>();
+        var school = default(Entity);
+        foreach (var row in world.Query<School>())
+        {
+            if (row.First.Number == 0)
+            {
+                school = row.Entity;
+            }
+        }
+
+        // The first fish of school 0 stands in for it, so put the goal where that fish is.
+        foreach (var row in world.Query<Transform, Fish>())
+        {
+            if (row.Second.School == 0)
+            {
+                world.Get<School>(school).Target = row.First.Position;
+                break;
+            }
+        }
+
+        var reached = world.Get<School>(school).Target;
+        run.Ticks(1);
+
+        Assert.NotEqual(reached, world.Get<School>(school).Target);
+        Assert.NotEqual(dice, world.Only<SchoolDice>());
+    }
 
     private static bool Healthy(ReefGame game)
     {

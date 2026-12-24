@@ -9,6 +9,22 @@ public class RandomStreamTests
     private readonly RandomStream _rolls = new GameRandom(7).Stream("test");
 
     [Fact]
+    public void A_stream_goes_on_from_a_state_it_was_given()
+    {
+        var other = new GameRandom(99).Stream("other");
+        _rolls.NextBits();
+        var state = _rolls.State;
+        ulong[] expected = [_rolls.NextBits(), _rolls.NextBits(), _rolls.NextBits()];
+
+        other.State = state;
+
+        ulong[] got = [other.NextBits(), other.NextBits(), other.NextBits()];
+        Assert.Equal(expected, got);
+        Assert.NotEqual(state, other.State);
+        Assert.Equal(_rolls.State, other.State);
+    }
+
+    [Fact]
     public void Float_stays_between_zero_and_one_and_averages_a_half()
     {
         double total = 0;

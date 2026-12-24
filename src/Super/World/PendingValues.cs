@@ -65,6 +65,45 @@ internal sealed class PendingValues
         WorldSpawn.Landed(world, entity, target, row, plan.Landed);
     }
 
+    /// <summary>The value of this type a waiting spawn was given, if it was given one.</summary>
+    public bool TryRead<T>(int spawn, int type, out T value)
+        where T : struct
+    {
+        int end = spawn + 1 < _spawns.Count ? _spawns[spawn + 1].Start : _given.Count;
+        for (int i = end - 1; i >= _spawns[spawn].Start; i--)
+        {
+            if (_given[i].Type == type)
+            {
+                value = ((Values<T>)_lists[type]!).At(_given[i].Index);
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>The first kept value of this type that <paramref name="isIt"/> picks, from a waiting spawn or add.</summary>
+    public bool TryFind<T>(int type, Func<T, bool> isIt, out T value)
+        where T : struct
+    {
+        value = default;
+        return _lists[type] is Values<T> values && values.TryFind(isIt, out value);
+    }
+
+    /// <summary>The kept value as text, for a description.</summary>
+    public string Text(int type, int index) => _lists[type]!.Text(index);
+
+    /// <summary>A waiting spawn's given values as text, in call order.</summary>
+    public void Describe(int spawn, System.Text.StringBuilder text)
+    {
+        int end = spawn + 1 < _spawns.Count ? _spawns[spawn + 1].Start : _given.Count;
+        for (int i = _spawns[spawn].Start; i < end; i++)
+        {
+            text.Append(i == _spawns[spawn].Start ? " " : ", ").Append(Text(_given[i].Type, _given[i].Index));
+        }
+    }
+
     public void Clear()
     {
         _spawns.Clear();
@@ -84,6 +123,8 @@ internal sealed class PendingValues
         public abstract void WriteTo(Archetype archetype, int row, int type, int index);
 
         public abstract void Clear();
+
+        public abstract string Text(int index);
     }
 
     private sealed class Values<T> : Values
@@ -101,5 +142,24 @@ internal sealed class PendingValues
             archetype.Column<T>(type).Values[row] = _list[index];
 
         public override void Clear() => _list.Clear();
+
+        public override string Text(int index) => $"{_list[index]}";
+
+        public T At(int index) => _list[index];
+
+        public bool TryFind(Func<T, bool> isIt, out T value)
+        {
+            foreach (var kept in _list)
+            {
+                if (isIt(kept))
+                {
+                    value = kept;
+                    return true;
+                }
+            }
+
+            value = default!;
+            return false;
+        }
     }
 }

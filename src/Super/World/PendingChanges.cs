@@ -51,11 +51,14 @@ internal sealed class PendingChanges
         return new Held(this, world);
     }
 
-    public void Add<T>(Entity entity, int type, in T component)
+    /// <summary>Queues a component for an entity, and returns where its value is kept.</summary>
+    public int Add<T>(Entity entity, int type, in T component)
         where T : struct
     {
-        _changes.Add(new Change(Kind.Add, entity, type, Values.Keep(type, in component)));
+        int kept = Values.Keep(type, in component);
+        _changes.Add(new Change(Kind.Add, entity, type, kept));
         _shaping++;
+        return kept;
     }
 
     /// <summary>

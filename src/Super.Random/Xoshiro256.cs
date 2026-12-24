@@ -23,6 +23,13 @@ internal struct Xoshiro256
         _d = Mix(seed + 0x9E3779B97F4A7C15);
     }
 
+    /// <summary>The four words, to keep and give back.</summary>
+    public RandomState State
+    {
+        readonly get => new(_a, _b, _c, _d);
+        set => (_a, _b, _c, _d) = (value.A, value.B, value.C, value.D);
+    }
+
     /// <summary>64 random bits, moving the state on.</summary>
     public ulong Next()
     {

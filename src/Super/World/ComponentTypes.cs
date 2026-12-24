@@ -13,6 +13,9 @@ internal sealed class ComponentTypes
     private int[] _byIndex = new int[64];
     private int _count;
 
+    // Each type's name, by ID, for messages.
+    private readonly string[] _names = new string[MaxComponentTypes];
+
     /// <summary>An empty column of each type, by ID, which new archetypes copy the kind of.</summary>
     public ComponentColumn[] Kinds { get; } = new ComponentColumn[MaxComponentTypes];
 
@@ -38,6 +41,8 @@ internal sealed class ComponentTypes
         return Register<T>(index);
     }
 
+    public string NameOf(int type) => _names[type];
+
     /// <summary>The type's ID, or -1 if no entity has ever had it. Unlike TypeId, this registers nothing.</summary>
     public int TypeIdOrMissing<T>()
     {
@@ -60,6 +65,7 @@ internal sealed class ComponentTypes
 
         _byIndex[index] = id + 1;
         Kinds[id] = new Column<T>(0);
+        _names[id] = typeof(T).Name;
         if (typeof(T) == typeof(Static))
         {
             StaticType = id;

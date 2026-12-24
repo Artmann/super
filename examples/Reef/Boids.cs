@@ -10,18 +10,15 @@ namespace Reef;
 /// are allocated once. Fish decide on all cores from the same snapshot, then move in
 /// order, so the result doesn't depend on how the work was shared out.
 /// </summary>
-internal sealed class Boids
+internal sealed class Boids : IChangeSystem
 {
     private const int MaxNeighbours = 14;
     private const float SeparationWeight = 3.2f;
     private const float AlignmentWeight = 1.3f;
     private const float CohesionWeight = 0.9f;
     private const float TargetWeight = 0.35f;
-    private const float MaxTurn = 7f; // Metres per second per second.
     private const int FishPerBatch = 256;
-    public const float StrokesPerMetre = 2.4f;
 
-    private readonly World _world;
     private readonly ReefSettings _settings;
     private readonly SchoolTargets _targets;
     private readonly ReefBounds _bounds;
@@ -35,11 +32,10 @@ internal sealed class Boids
     private readonly Action<int> _steerBatch;
     private int _fishThisTick;
 
-    public Boids(World world, ReefSettings settings, RandomStream random, int schoolCount)
+    public Boids(ReefSettings settings, GameRandom random)
     {
-        _world = world;
         _settings = settings;
-        _targets = new SchoolTargets(settings, random, schoolCount);
+        _targets = new SchoolTargets(settings, random.Stream("schools"));
         _bounds = new ReefBounds(settings);
 
         int fish = settings.Species.Sum(species => species.Count);
@@ -51,30 +47,42 @@ internal sealed class Boids
         _steerBatch = SteerBatch;
     }
 
-    public void Update(float seconds)
+    public Effects Effects { get; } = new Effects().Sets<Velocity>().Sets<Transform>().Sets<Swim>().Sets<School>().Sets<SchoolDice>();
+
+    /// <summary>How every fish should move this tick, and where the schools that got to their goals head next.</summary>
+    public Changes Update(ReadOnlyWorld world, GameTime time)
     {
-        int count = Gather();
-        _targets.Move(_world);
+        var changes = world.Changes();
+        int count = Gather(world);
+        _targets.Move(world, changes);
 
         _fishThisTick = count;
         Parallel.For(0, (count + FishPerBatch - 1) / FishPerBatch, _steerBatch);
-        MoveFish(seconds);
+        MoveFish(world, changes, time.TickSeconds);
+        return changes;
     }
 
     /// <summary>
     /// Copies every fish into the arrays the steering reads and into the grid, then lays them out in the grid's order so a
     /// fish reads its neighbours side by side, and gives how many there are.
     /// </summary>
-    private int Gather()
+    private int Gather(ReadOnlyWorld world)
     {
         _grid.Clear();
         int count = 0;
-        foreach (var row in _world.Query<Transform, Velocity, Fish>())
+        foreach (var chunk in world.Chunks<Transform, Velocity, Fish>())
         {
-            _fish[count] = new Neighbour(row.First.Position, row.Second.Value, row.Third.School);
-            _species[count] = row.Third.Species;
-            _grid.Add(count, row.First.Position);
-            count++;
+            var transforms = chunk.Read<Transform>();
+            var velocities = chunk.Read<Velocity>();
+            var fish = chunk.Read<Fish>();
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                ref readonly var position = ref transforms[i].Position;
+                _fish[count] = new Neighbour(position, velocities[i].Value, fish[i].School);
+                _species[count] = fish[i].Species;
+                _grid.Add(count, position);
+                count++;
+            }
         }
 
         _grid.Sort();
@@ -87,29 +95,18 @@ internal sealed class Boids
         return count;
     }
 
-    /// <summary>Turns each fish by its push, within its species' speeds, and moves it on, in order.</summary>
-    private void MoveFish(float seconds)
+    /// <summary>Moves every fish on by the push it decided on, a step at a time for all of them.</summary>
+    private void MoveFish(ReadOnlyWorld world, Changes changes, float seconds)
     {
-        int index = 0;
-        foreach (var row in _world.Query<Transform, Velocity, Fish, Swim>())
+        int start = 0;
+        foreach (var chunk in world.Chunks<Transform, Velocity, Fish, Swim>())
         {
-            var species = _settings.Species[row.Third.Species];
-            var push = _pushes[index];
-            float length = push.Length();
-            if (length > MaxTurn)
-            {
-                push *= MaxTurn / length;
-            }
-
-            var velocity = row.Second.Value + push * seconds;
-            float speed = velocity.Length();
-            float limited = Math.Clamp(speed, species.MinSpeed, species.MaxSpeed);
-            velocity = speed > 0f ? velocity * (limited / speed) : Vector3.UnitZ * limited;
-
-            row.Second.Value = velocity;
-            row.First = Transform.Facing(_bounds.Keep(row.First.Position + velocity * seconds), velocity / limited, species.Length);
-            row.Fourth.Phase += limited * seconds * StrokesPerMetre / species.Length;
-            index++;
+            var fish = chunk.Read<Fish>();
+            var velocities = changes.Edit<Velocity>(chunk);
+            Swimming.Turn(velocities, _pushes.AsSpan(start, fish.Length), fish, _settings.Species, seconds);
+            Swimming.Glide(changes.Edit<Transform>(chunk), velocities, _bounds, seconds);
+            Swimming.Stroke(changes.Edit<Swim>(chunk), velocities, fish, _settings.Species, seconds);
+            start += fish.Length;
         }
     }
 

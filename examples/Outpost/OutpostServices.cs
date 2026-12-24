@@ -9,9 +9,9 @@ public static class OutpostServices
         .AddSingleton<Look>()
         .AddSingleton<Scenery>()
         .AddSingleton<Field>()
-        .AddSingleton<Player>()
         .AddSingleton<Enemies>()
         .AddSingleton<Towers>()
+        .AddSingleton<Building>()
         .AddSingleton<Shots>()
         .AddSingleton<Waves>();
 }

@@ -68,6 +68,20 @@ This page lists what it can't do yet, so you can plan around it.
 - A zone's scattered sounds are panned like any ambience's, not placed inside the zone.
 - A zone can't choose a reverb or how walls muffle sound.
 
+## The world
+
+- A [system that returns its changes](ecs.md#systems-that-return-their-changes) can still reach the world through a service that holds it, such as `Scenes`, or through a static.
+  `Strict` finds one that decides from such state, but not one that writes to it.
+- `Always` rules and `Effects` cover only change systems run by `Systems`, not an `ISystem` or code that writes to the world itself.
+- `Strict` compares components by their text, so a component that isn't a record and has no `ToString` is compared by its type name only, unless it was changed with `Edit`.
+- `changes.Get` doesn't see a component the same changes give with `Add`.
+- `ReadOnlyWorld` queries and `Changes.Spawn` go up to four components.
+- Change systems run one after another, though their declared effects would let ones that don't overlap run side by side.
+- Changes aren't saved, so there's no log of what each system did in a tick and no replay from one.
+- [Pairs](ecs.md#entities-that-relate-to-each-other) can't stop at the first few matches for an entity, so a crowd where each has a hundred neighbours is slow even with keys.
+  Reef's fish keep their own grid for that.
+- A pair holds only the components its relation looks at. Read others with `world.Get`.
+
 ## Physics
 
 - [Physics](physics.md) has no mesh or convex colliders, only balls, boxes, capsules and height fields.

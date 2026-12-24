@@ -5,7 +5,7 @@ using Super.Ui;
 namespace OutpostExample;
 
 /// <summary>Gold, lives and the wave in the top-left corner, and a hint along the bottom.</summary>
-public sealed record Hud(int Gold, int Lives, int Wave, int Waves) : UiView
+public sealed record Hud(Player Player, int Wave, int Waves) : UiView
 {
     private static readonly Color Panel = Color.Hex("#10141C", 0.7f);
 
@@ -13,8 +13,8 @@ public sealed record Hud(int Gold, int Lives, int Wave, int Waves) : UiView
     {
         new VStack(HorizontalAlignment.Leading, Spacing: 4f)
         {
-            new Text($"Gold {Gold}").Bold(),
-            new Text($"Lives {Lives}"),
+            new Text($"Gold {Player.Gold}").Bold(),
+            new Text($"Lives {Player.Lives}"),
             new Text($"Wave {Wave}/{Waves}"),
         }
         .Padding(12f)
@@ -22,7 +22,7 @@ public sealed record Hud(int Gold, int Lives, int Wave, int Waves) : UiView
         .FixedSize()
         .Id("hud"),
         new Spacer(),
-        new Text($"Click grass to build a tower ({Towers.Price} gold)")
+        new Text($"Click grass to build a tower ({Building.Price} gold)")
             .Padding(8f)
             .Background(Panel)
             .IgnoresPointer(),

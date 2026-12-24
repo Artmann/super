@@ -102,8 +102,11 @@ public static class WorldSpawn
     /// and the whole spawn waits as one change, made in the same single move when the query ends.
     /// </summary>
     // A scene's tag goes on first, so OnAdded handlers see it, and the given components still win over required ones.
-    internal readonly struct Spawning(World world, int scene)
+    internal readonly struct Spawning(World world, int scene, PendingChanges? changes = null)
     {
+        // Where the spawn waits: in the changes it's part of, or for a query to end. Null when it's made at once.
+        private readonly PendingChanges? _waits = changes ?? (world.IsQuerying ? world.Pending : null);
+
         // The row for a spawn that waits for a query.
         private const int Queued = -1;
 
@@ -218,11 +221,11 @@ public static class WorldSpawn
         private Entity Start(SpawnPlan plan, out int row)
         {
             Entity entity;
-            if (world.IsQuerying)
+            if (_waits is not null)
             {
                 // A query may be walking the plan's archetype, so the entity waits in the empty one.
                 entity = world.Create();
-                world.Pending.Spawn(entity, plan);
+                _waits.Spawn(entity, plan);
                 row = Queued;
             }
             else
@@ -244,7 +247,7 @@ public static class WorldSpawn
         {
             if (row == Queued)
             {
-                world.Pending.Values.Give(type, in component);
+                _waits!.Values.Give(type, in component);
             }
             else
             {

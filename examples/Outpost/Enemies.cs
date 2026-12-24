@@ -14,12 +14,12 @@ public enum EnemyKind
 public readonly record struct EnemyStats(int Health, float Speed, int Reward, float Size, Vector3 Color);
 
 /// <summary>Every enemy on the road: spawning them, walking them to the base, and hitting them.</summary>
-public sealed class Enemies(World world, Scenes scenes, Field field, Player player, Look look, GameRandom random) : ISystem
+public sealed class Enemies(Scenes scenes, Field field, Look look, GameRandom random) : IChangeSystem
 {
+    // Set to where the world's dice have got to before each roll, so it keeps nothing of its own.
     private readonly RandomStream _offsets = random.Stream("enemies");
 
-    /// <summary>How many enemies are on the road.</summary>
-    public int Count => world.Count<Enemy>();
+    public Effects Effects { get; } = new Effects().Sets<Enemy>().Sets<Transform>().Sets<Player>().Destroys<Enemy>();
 
     public static EnemyStats Stats(EnemyKind kind) => kind switch
     {
@@ -30,56 +30,61 @@ public sealed class Enemies(World world, Scenes scenes, Field field, Player play
     };
 
     /// <summary>Puts a new enemy at the start of the road, as part of this game, so a new game takes it away.</summary>
-    public Entity Spawn(EnemyKind kind)
+    public Entity Spawn(ReadOnlyWorld world, Changes changes, EnemyKind kind)
     {
+        var dice = world.Single<Dice>();
+        _offsets.State = changes.Get<Dice>(dice).State;
         var stats = Stats(kind);
         var enemy = new Enemy(kind, stats.Health, Distance: 0f, Offset: _offsets.Between(-0.3f, 0.3f));
+        changes.Update<Dice, RandomState>(dice, _offsets.State, Dice.Rolled);
+
         // The capsule is 2 metres tall and its size scales it, so it's drawn as a capsule standing on the road.
-        return scenes.Current!.Spawn(
-            Transform.At(PositionAt(enemy), stats.Size),
+        return changes.Spawn(
+            scenes.Current,
+            Transform.At(PositionAt(enemy, field.Road), stats.Size),
             new Model(look.Capsule, stats.Color),
             enemy);
     }
 
     /// <summary>Walks every enemy along the road. One that reaches the base costs a life and is gone.</summary>
-    public void Update(GameTime time)
+    public Changes Update(ReadOnlyWorld world, GameTime time)
     {
+        var changes = world.Changes();
         foreach (var row in world.Query<Enemy, Transform>())
         {
-            ref var enemy = ref row.First;
-            enemy.Distance += Stats(enemy.Kind).Speed * time.DeltaSeconds;
+            var enemy = row.First.Walk(time.DeltaSeconds);
             if (enemy.Distance >= field.Road.Length)
             {
-                player.Lives--;
-                world.Destroy(row.Entity);
+                changes.Destroy(row.Entity);
+                changes.Update<Player, int>(world.Single<Player>(), 1, Player.LoseLife);
                 continue;
             }
 
-            row.Second.Position = PositionAt(enemy);
+            changes.Set(row.Entity, enemy);
+            changes.Set(row.Entity, row.Second with { Position = PositionAt(enemy, field.Road) });
         }
+
+        return changes;
     }
 
-    /// <summary>Takes health off an enemy. At zero it dies, and the player gets its reward.</summary>
-    public void Hit(Entity target, int damage)
+    /// <summary>Takes health off an enemy. At zero it dies, and the player gets its reward. One dying already can't be hit.</summary>
+    public static void Hit(ReadOnlyWorld world, Changes changes, Entity target, int damage)
     {
-        // It may have reached the base, or died to another shot this tick and be about to go.
-        if (!world.IsAlive(target) || world.Get<Enemy>(target).Health <= 0)
+        if (!changes.IsAlive(target))
         {
             return;
         }
 
-        ref var enemy = ref world.Get<Enemy>(target);
-        enemy.Health -= damage;
+        var enemy = changes.Update<Enemy, int>(target, damage, Enemy.Hurt);
         if (enemy.Health <= 0)
         {
-            world.Destroy(target);
-            player.Gold += Stats(enemy.Kind).Reward;
-            player.Killed++;
+            changes.Destroy(target);
+            changes.Update<Player, EnemyKind>(world.Single<Player>(), enemy.Kind, Player.Kill);
         }
     }
 
     /// <summary>Where each enemy that has been hit shows its health bar, just over its head, and the share of its health it has left.</summary>
-    public List<(Entity Enemy, Vector3 Head, float Left)> Wounded()
+    public static List<(Entity Enemy, Vector3 Head, float Left)> Wounded(ReadOnlyWorld world)
     {
         var wounded = new List<(Entity, Vector3, float)>();
         foreach (var row in world.Query<Enemy, Transform>())
@@ -95,9 +100,9 @@ public sealed class Enemies(World world, Scenes scenes, Field field, Player play
     }
 
     /// <summary>The middle of the enemy's body: its spot on the road, lifted by its size.</summary>
-    private Vector3 PositionAt(in Enemy enemy)
+    private static Vector3 PositionAt(in Enemy enemy, Spline road)
     {
-        var pose = field.Road.FrameAtDistance(enemy.Distance);
+        var pose = road.FrameAtDistance(enemy.Distance);
         return pose.Position + pose.Right * enemy.Offset + new Vector3(0, Stats(enemy.Kind).Size, 0);
     }
 }

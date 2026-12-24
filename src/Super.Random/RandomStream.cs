@@ -2,6 +2,9 @@ using System.Numerics;
 
 namespace Super;
 
+/// <summary>Where a <see cref="RandomStream"/> has got to in its sequence. Two that are equal give the same numbers.</summary>
+public readonly record struct RandomState(ulong A, ulong B, ulong C, ulong D);
+
 /// <summary>
 /// One repeatable sequence of random numbers, from <see cref="GameRandom.Stream"/>.
 /// It uses the xoshiro256** generator, which is fast, small and well tested.
@@ -14,6 +17,16 @@ public sealed class RandomStream
     internal RandomStream(ulong seed)
     {
         _generator = new Xoshiro256(seed);
+    }
+
+    /// <summary>
+    /// Where the stream has got to, as a value. Keep it, in a component or a save, and set it again later, and the stream
+    /// gives the same numbers from there on.
+    /// </summary>
+    public RandomState State
+    {
+        get => _generator.State;
+        set => _generator.State = value;
     }
 
     /// <summary>64 random bits. Everything else in this class is built on this.</summary>

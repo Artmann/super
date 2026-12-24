@@ -88,10 +88,16 @@ internal ref struct ArchetypeCursor
             return true;
         }
 
-        Archetype = world.Archetypes.NextMatching(ref _archetypeIndex, mask);
         _row = 0;
-        enteredArchetype = Archetype is not null;
+        enteredArchetype = MoveNextArchetype();
         return enteredArchetype;
+    }
+
+    /// <summary>Moves on to the next archetype, past any rows left in this one.</summary>
+    public bool MoveNextArchetype()
+    {
+        Archetype = world.Archetypes.NextMatching(ref _archetypeIndex, mask);
+        return Archetype is not null;
     }
 }
 

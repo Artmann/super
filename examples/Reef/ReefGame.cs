@@ -4,12 +4,12 @@ using Super.Ui;
 namespace Reef;
 
 /// <summary>A wide view of thousands of schooling fish over a coral reef.</summary>
-internal sealed class ReefGame(World world, ReefSettings settings, GameRandom random, GameTime time, Content content, GameStats stats) : IGame
+internal sealed class ReefGame(World world, ReefSettings settings, GameRandom random, GameTime time, Content content, GameStats stats, Systems systems) : IGame
 {
     public const float SwimAmplitude = 0.09f; // Of the model's length, which the transform scales to the real one.
 
     private readonly ReefScene _scene = new(world, settings, random, time, content);
-    private Boids _boids = null!;
+    private readonly Systems _systems = systems.Add<Boids>();
 
     internal World World => world;
 
@@ -34,12 +34,12 @@ internal sealed class ReefGame(World world, ReefSettings settings, GameRandom ra
                 new Swim(SwimAmplitude, 1f, start.Phase));
         }
 
-        _boids = new Boids(world, settings, random.Stream("schools"), schools);
+        SchoolTargets.Spawn(world, settings, random.Stream("schools"), schools);
     }
 
     public void Update(GameTime gameTime)
     {
-        _boids.Update(gameTime.TickSeconds);
+        _systems.Update(gameTime);
         _scene.Update(gameTime);
     }
 }

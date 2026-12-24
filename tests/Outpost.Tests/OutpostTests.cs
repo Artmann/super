@@ -15,17 +15,44 @@ public class OutpostTests
     private static HeadlessRun<OutpostGame> Start(int seed = 1)
     {
         var run = Open(seed);
+
+        // Every system is asked twice a tick, so one that decides from anything but the world fails the test.
+        run.Service<Systems>().Strict = true;
         run.States<Screen>().Set(Screen.Playing);
         run.Ticks(1);
         return run;
     }
 
     /// <summary>Holds the waves back, so a test has the road to itself.</summary>
-    private static Enemies QuietRoad(HeadlessRun<OutpostGame> run)
+    private static void QuietRoad(HeadlessRun<OutpostGame> run) => run.World.Only<Wave>().Wait = float.MaxValue;
+
+    /// <summary>Makes the changes a test asks for at once.</summary>
+    private static T Now<T>(HeadlessRun<OutpostGame> run, Func<Changes, T> change)
     {
-        run.Service<Waves>().FirstDelay = float.MaxValue;
-        run.Service<Waves>().Reset();
-        return run.Service<Enemies>();
+        var changes = run.World.ReadOnly.Changes();
+        var result = change(changes);
+        changes.Apply();
+        return result;
+    }
+
+    private static Entity Spawn(HeadlessRun<OutpostGame> run, EnemyKind kind) =>
+        Now(run, changes => run.Service<Enemies>().Spawn(run.World.ReadOnly, changes, kind));
+
+    private static bool TryBuild(HeadlessRun<OutpostGame> run, int x, int z) =>
+        Now(run, changes => run.Service<Building>().TryBuild(run.World.ReadOnly, changes, x, z));
+
+    private static void Fire(HeadlessRun<OutpostGame> run, Vector3 from, Entity target)
+    {
+        var changes = run.World.ReadOnly.Changes();
+        run.Service<Shots>().Fire(changes, from, target);
+        changes.Apply();
+    }
+
+    private static void Hit(HeadlessRun<OutpostGame> run, Entity target, int damage)
+    {
+        var changes = run.World.ReadOnly.Changes();
+        Enemies.Hit(run.World.ReadOnly, changes, target, damage);
+        changes.Apply();
     }
 
     /// <summary>Takes every enemy off the road, as if the towers had got them all.</summary>
@@ -108,24 +135,24 @@ public class OutpostTests
     public void A_walker_reaching_the_base_costs_a_life()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        enemies.Spawn(EnemyKind.Walker);
+        Spawn(run, EnemyKind.Walker);
         // The road is about 46 metres and a walker does 2 metres a second, so 25 seconds is plenty.
         run.Ticks(30 * 25);
 
-        Assert.Equal(9, run.Service<Player>().Lives);
-        Assert.Equal(0, enemies.Count);
+        Assert.Equal(9, run.World.Only<Player>().Lives);
+        Assert.Equal(0, run.World.Count<Enemy>());
     }
 
     [Fact]
     public void A_runner_gets_there_first()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        var walker = enemies.Spawn(EnemyKind.Walker);
-        var runner = enemies.Spawn(EnemyKind.Runner);
+        var walker = Spawn(run, EnemyKind.Walker);
+        var runner = Spawn(run, EnemyKind.Runner);
         run.Ticks(30 * 13);
 
         Assert.False(run.World.IsAlive(runner));
@@ -136,17 +163,111 @@ public class OutpostTests
     public void Hitting_to_zero_pays_the_reward()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        var walker = enemies.Spawn(EnemyKind.Walker);
-        enemies.Hit(walker, 1);
-        enemies.Hit(walker, 1);
-        Assert.Equal(100, run.Service<Player>().Gold);
-        enemies.Hit(walker, 1);
+        var walker = Spawn(run, EnemyKind.Walker);
+        Hit(run, walker, 1);
+        Hit(run, walker, 1);
+        Assert.Equal(100, run.World.Only<Player>().Gold);
+        Hit(run, walker, 1);
 
-        Assert.Equal(110, run.Service<Player>().Gold);
-        Assert.Equal(1, run.Service<Player>().Killed);
-        Assert.Equal(0, enemies.Count);
+        Assert.Equal(110, run.World.Only<Player>().Gold);
+        Assert.Equal(1, run.World.Only<Player>().Killed);
+        Assert.Equal(0, run.World.Count<Enemy>());
+    }
+
+    [Fact]
+    public void A_kill_pays_its_reward_and_leaves_the_lives_alone() =>
+        Assert.Equal(new Player(Gold: 30, Lives: 3, Killed: 2), Player.Kill(new Player(Gold: 5, Lives: 3, Killed: 1), EnemyKind.Brute));
+
+    [Fact]
+    public void Walking_needs_no_world() =>
+        Assert.Equal(4.2f, new Enemy(EnemyKind.Walker, 3, Distance: 4f, Offset: 0f).Walk(0.1f).Distance, 0.001f);
+
+    [Fact]
+    public void A_shot_flies_a_step_or_lands()
+    {
+        var shot = Transform.At(Vector3.Zero);
+
+        Assert.Equal(new Vector3(2f, 0f, 0f), Shots.Fly(shot, new Vector3(5f, 0f, 0f), step: 2f)?.Position);
+        Assert.Null(Shots.Fly(shot, new Vector3(0f, 0f, 1f), step: 2f));
+    }
+
+    [Fact]
+    public void The_waves_can_be_asked_about_with_no_world()
+    {
+        var waves = new Waves(null!);
+
+        // The first wave is five walkers. The next begins with the enemy after its last.
+        Assert.Equal((new Wave(1, 0, 1f), null), waves.Next(new Wave(1, 0, Wait: 3f), seconds: 2f));
+        Assert.Equal((new Wave(1, 4, 0.8f), EnemyKind.Walker), waves.Next(new Wave(1, 3, Wait: 1f), seconds: 2f));
+        Assert.Equal((new Wave(1, 5, 5f), EnemyKind.Walker), waves.Next(new Wave(1, 4, Wait: 1f), seconds: 2f));
+        Assert.Equal((new Wave(2, 1, 0.8f), EnemyKind.Walker), waves.Next(new Wave(1, 5, Wait: 1f), seconds: 2f));
+    }
+
+    [Fact]
+    public void A_tower_aims_at_the_enemy_in_range_nearest_the_base()
+    {
+        using var run = Start();
+        QuietRoad(run);
+        TryBuild(run, 3, 2);
+        var behind = Spawn(run, EnemyKind.Walker);
+        var ahead = Spawn(run, EnemyKind.Walker);
+        var far = Spawn(run, EnemyKind.Walker);
+        run.World.Get<Enemy>(behind).Distance = 7f;
+        run.World.Get<Enemy>(ahead).Distance = 9f;
+        run.World.Get<Enemy>(far).Distance = 30f;
+        run.World.Only<Tower>().Reload = 1f;
+
+        run.Ticks(1);
+
+        // The one 30 metres along is nearer the base, but out of range. Reloading, the tower aims without shooting.
+        Assert.Equal(ahead, run.World.Only<Aim>().Enemy);
+        Assert.Equal(0, run.World.Count<Shot>());
+    }
+
+    [Fact]
+    public void Each_system_says_what_it_may_change()
+    {
+        using var run = Start();
+
+        Assert.Equal("sets Player; spawns Tower, Model", run.Service<Building>().Effects.ToString());
+        Assert.Equal("sets Wave, Dice; spawns Enemy", run.Service<Waves>().Effects.ToString());
+        Assert.Equal("sets Enemy, Transform, Player; destroys Enemy", run.Service<Enemies>().Effects.ToString());
+        Assert.Equal("sets Tower, Aim; spawns Shot", run.Service<Towers>().Effects.ToString());
+        Assert.Equal("sets Transform, Enemy, Player; destroys Shot, Enemy", run.Service<Shots>().Effects.ToString());
+    }
+
+    [Fact]
+    public void The_same_world_always_spawns_the_same_enemy()
+    {
+        using var run = Start();
+        var dice = run.World.Only<Dice>();
+        var first = run.World.Get<Enemy>(Spawn(run, EnemyKind.Walker));
+        var second = run.World.Get<Enemy>(Spawn(run, EnemyKind.Walker));
+        Assert.NotEqual(first.Offset, second.Offset);
+
+        run.World.Only<Dice>() = dice;
+
+        Assert.Equal(first, run.World.Get<Enemy>(Spawn(run, EnemyKind.Walker)));
+    }
+
+    [Fact]
+    public void A_system_says_what_it_will_do_before_it_happens()
+    {
+        using var run = Start();
+        QuietRoad(run);
+        TryBuild(run, 3, 2);
+        Spawn(run, EnemyKind.Walker);
+        run.World.Only<Enemy>().Distance = 8f;
+        run.Service<Enemies>().Update(run.World.ReadOnly, run.Time).Apply();
+
+        var changes = run.Service<Towers>().Update(run.World.ReadOnly, run.Time);
+
+        Assert.Contains(": spawn", changes.ToString());
+        Assert.Equal(0, run.World.Count<Shot>());
+        changes.Apply();
+        Assert.Equal(1, run.World.Count<Shot>());
     }
 
     [Fact]
@@ -161,23 +282,22 @@ public class OutpostTests
 
         var tower = run.World.Only<Tower>();
         Assert.Equal((7, 4), (tower.X, tower.Z));
-        Assert.Equal(50, run.Service<Player>().Gold);
+        Assert.Equal(50, run.World.Only<Player>().Gold);
     }
 
     [Fact]
     public void Building_needs_grass_and_gold()
     {
         using var run = Start();
-        var towers = run.Service<Towers>();
 
-        Assert.False(towers.TryBuild(4, 3));
-        Assert.True(towers.TryBuild(7, 4));
-        Assert.False(towers.TryBuild(7, 4));
-        Assert.False(towers.TryBuild(-1, 0));
-        Assert.True(towers.TryBuild(3, 2));
-        Assert.False(towers.TryBuild(8, 4));
+        Assert.False(TryBuild(run, 4, 3));
+        Assert.True(TryBuild(run, 7, 4));
+        Assert.False(TryBuild(run, 7, 4));
+        Assert.False(TryBuild(run, -1, 0));
+        Assert.True(TryBuild(run, 3, 2));
+        Assert.False(TryBuild(run, 8, 4));
 
-        Assert.Equal(0, run.Service<Player>().Gold);
+        Assert.Equal(0, run.World.Only<Player>().Gold);
         Assert.Equal(2, run.World.Count<Tower>());
     }
 
@@ -185,51 +305,51 @@ public class OutpostTests
     public void A_tower_by_the_road_kills_enemies()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        run.Service<Towers>().TryBuild(3, 2);
+        TryBuild(run, 3, 2);
         for (int i = 0; i < 3; i++)
         {
-            enemies.Spawn(EnemyKind.Walker);
+            Spawn(run, EnemyKind.Walker);
             run.Ticks(30);
         }
 
         run.Ticks(30 * 30);
 
-        Assert.Equal(3, run.Service<Player>().Killed);
-        Assert.Equal(10, run.Service<Player>().Lives);
+        Assert.Equal(3, run.World.Only<Player>().Killed);
+        Assert.Equal(10, run.World.Only<Player>().Lives);
     }
 
     [Fact]
     public void Hitting_a_dead_enemy_again_pays_nothing()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        var walker = enemies.Spawn(EnemyKind.Walker);
-        enemies.Hit(walker, 3);
-        enemies.Hit(walker, 1);
+        var walker = Spawn(run, EnemyKind.Walker);
+        Hit(run, walker, 3);
+        Hit(run, walker, 1);
 
-        Assert.Equal(110, run.Service<Player>().Gold);
-        Assert.Equal(1, run.Service<Player>().Killed);
+        Assert.Equal(110, run.World.Only<Player>().Gold);
+        Assert.Equal(1, run.World.Only<Player>().Killed);
     }
 
     [Fact]
     public void A_shot_whose_target_died_vanishes()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        var walker = enemies.Spawn(EnemyKind.Walker);
-        enemies.Hit(walker, 1);
-        enemies.Hit(walker, 1);
+        var walker = Spawn(run, EnemyKind.Walker);
+        Hit(run, walker, 1);
+        Hit(run, walker, 1);
         // The near shot lands in a few ticks. The far one would take most of a second.
         var at = run.World.Get<Transform>(walker).Position;
-        run.Service<Shots>().Fire(at + new Vector3(1, 0, 0), walker);
-        run.Service<Shots>().Fire(at + new Vector3(10, 0, 0), walker);
+        Fire(run, at + new Vector3(1, 0, 0), walker);
+        Fire(run, at + new Vector3(10, 0, 0), walker);
         run.Ticks(5);
 
-        Assert.Equal(1, run.Service<Player>().Killed);
+        Assert.Equal(1, run.World.Only<Player>().Killed);
         Assert.Equal(0, run.World.Count<Shot>());
     }
 
@@ -237,18 +357,18 @@ public class OutpostTests
     public void Two_shots_landing_together_pay_one_reward()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
-        var runner = enemies.Spawn(EnemyKind.Runner);
-        enemies.Hit(runner, 1);
+        var runner = Spawn(run, EnemyKind.Runner);
+        Hit(run, runner, 1);
         // Both land on the next tick, while the runner is still in the world until the shots are done.
         var at = run.World.Get<Transform>(runner).Position;
-        run.Service<Shots>().Fire(at, runner);
-        run.Service<Shots>().Fire(at, runner);
+        Fire(run, at, runner);
+        Fire(run, at, runner);
         run.Ticks(1);
 
-        Assert.Equal(1, run.Service<Player>().Killed);
-        Assert.Equal(106, run.Service<Player>().Gold);
+        Assert.Equal(1, run.World.Only<Player>().Killed);
+        Assert.Equal(106, run.World.Only<Player>().Gold);
         Assert.False(run.World.IsAlive(runner));
     }
 
@@ -256,11 +376,11 @@ public class OutpostTests
     public void A_tower_ignores_enemies_out_of_range()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
+        QuietRoad(run);
 
         // The middle tile is about 15 metres from where the road starts.
-        run.Service<Towers>().TryBuild(7, 4);
-        enemies.Spawn(EnemyKind.Walker);
+        TryBuild(run, 7, 4);
+        Spawn(run, EnemyKind.Walker);
         run.Ticks(1);
 
         Assert.Equal(0, run.World.Count<Shot>());
@@ -300,7 +420,7 @@ public class OutpostTests
         // 3 seconds before the first walker, and about 23 seconds for it to walk the road.
         run.Ticks(30 * 40);
 
-        Assert.True(run.Service<Player>().Lives < 10, $"Lives are still {run.Service<Player>().Lives}.");
+        Assert.True(run.World.Only<Player>().Lives < 10, $"Lives are still {run.World.Only<Player>().Lives}.");
     }
 
     [Fact]
@@ -320,15 +440,15 @@ public class OutpostTests
     public void A_hit_enemy_shows_a_health_bar_over_its_head()
     {
         using var run = Start();
-        var enemies = QuietRoad(run);
-        var brute = enemies.Spawn(EnemyKind.Brute);
+        QuietRoad(run);
+        var brute = Spawn(run, EnemyKind.Brute);
         run.Ticks(30);
 
         // Each bar has its enemy as its id, so it stays with that enemy when another one dies.
         var unhurt = Assert.Throws<InvalidOperationException>(() => run.FrameOf(brute));
         Assert.StartsWith($"No view on screen has the id '{brute}'", unhurt.Message);
 
-        enemies.Hit(brute, 4);
+        Hit(run, brute, 4);
         run.Ticks(1);
 
         // Its bottom middle sits on the spot over the brute's head, as the camera sees it.
@@ -356,7 +476,7 @@ public class OutpostTests
         run.Ticks(1);
 
         Assert.Equal(0, run.World.Count<Tower>());
-        Assert.Equal(100, run.Service<Player>().Gold);
+        Assert.Equal(100, run.World.Only<Player>().Gold);
     }
 
     [Fact]
@@ -369,7 +489,7 @@ public class OutpostTests
         Assert.Contains(run.ShownText, text => text.Text == "Outpost");
 
         run.Ticks(30 * 10);
-        Assert.Equal(0, run.Service<Enemies>().Count);
+        Assert.Equal(0, run.World.Count<Enemy>());
     }
 
     [Fact]
@@ -391,7 +511,7 @@ public class OutpostTests
     {
         using var run = Start();
 
-        run.Service<Player>().Lives = 1;
+        run.World.Only<Player>().Lives = 1;
         run.Ticks(30 * 40);
 
         Assert.Equal(Screen.Lost, run.States<Screen>().Current);
@@ -402,14 +522,12 @@ public class OutpostTests
     public void Restarting_mid_wave_starts_clean()
     {
         using var run = Start();
-        var player = run.Service<Player>();
-        var enemies = run.Service<Enemies>();
-        Assert.True(run.Service<Towers>().TryBuild(3, 2));
+        Assert.True(TryBuild(run, 3, 2));
         run.Ticks(30 * 20);
-        Assert.NotEqual(0, enemies.Count);
+        Assert.NotEqual(0, run.World.Count<Enemy>());
         Assert.NotEqual(0, run.World.Count<Shot>());
 
-        player.Lives = 0;
+        run.World.Only<Player>().Lives = 0;
         run.Ticks(1);
         Assert.Equal(Screen.Lost, run.States<Screen>().Current);
 
@@ -417,12 +535,11 @@ public class OutpostTests
         run.Ticks(1);
 
         Assert.Equal(Screen.Playing, run.States<Screen>().Current);
-        Assert.Equal(100, player.Gold);
-        Assert.Equal(10, player.Lives);
+        Assert.Equal(Player.Start, run.World.Only<Player>());
         Assert.Equal(0, run.World.Count<Tower>());
-        Assert.Equal(0, enemies.Count);
+        Assert.Equal(0, run.World.Count<Enemy>());
         Assert.Equal(0, run.World.Count<Shot>());
-        Assert.Equal(1, run.Service<Waves>().Number);
+        Assert.Equal(1, run.World.Only<Wave>().Number);
     }
 
     [Fact]
@@ -433,13 +550,13 @@ public class OutpostTests
         waves.Gap = 1f / 30f;
         waves.Pause = 1f / 30f;
 
-        for (int tick = 0; tick < 30 * 60 && !waves.AllSpawned; tick++)
+        for (int tick = 0; tick < 30 * 60 && !run.World.Only<Wave>().AllSent; tick++)
         {
             run.Ticks(1);
         }
 
-        Assert.True(waves.AllSpawned);
-        Assert.NotEqual(0, run.Service<Enemies>().Count);
+        Assert.True(run.World.Only<Wave>().AllSent);
+        Assert.NotEqual(0, run.World.Count<Enemy>());
         run.Ticks(1);
         Assert.Equal(Screen.Playing, run.States<Screen>().Current);
 
@@ -458,14 +575,14 @@ public class OutpostTests
         waves.Gap = 1f / 30f;
         waves.Pause = 1f / 30f;
 
-        for (int tick = 0; tick < 30 * 60 && waves.Number < Waves.Count; tick++)
+        for (int tick = 0; tick < 30 * 60 && run.World.Only<Wave>().Number < Waves.Count; tick++)
         {
             run.Ticks(1);
         }
 
         // The last wave has begun, but most of it is still waiting to come out.
-        Assert.Equal(Waves.Count, waves.Number);
-        Assert.False(waves.AllSpawned);
+        Assert.Equal(Waves.Count, run.World.Only<Wave>().Number);
+        Assert.False(run.World.Only<Wave>().AllSent);
 
         Clear(run.World);
         run.Ticks(1);
@@ -477,7 +594,7 @@ public class OutpostTests
     public void Gold_never_goes_negative(int seed)
     {
         using var run = Start(seed);
-        run.Invariant("gold never goes below zero", _ => run.Service<Player>().Gold >= 0);
+        run.Invariant("gold never goes below zero", _ => run.World.Only<Player>().Gold >= 0);
 
         // Click somewhere new on the field every second, far more often than the player can pay.
         for (int second = 0; second < 120; second++)

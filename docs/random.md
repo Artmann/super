@@ -37,6 +37,19 @@ var spawn = home + new Vector3(offset.X, 0f, offset.Y);
 var height = rolls.Normal(mean: 1.75f, deviation: 0.08f);
 ```
 
+## Keeping a stream's place
+
+`stream.State` is where a stream is in its sequence, as a `RandomState` value.
+Read it to remember that place, and set it to go on from there.
+
+```csharp
+rolls.State = world.Only<Dice>().State;
+int roll = rolls.Between(1, 6);
+changes.Set(world.Single<Dice>(), new Dice(rolls.State));
+```
+
+Kept in a component like this, the next roll depends only on the world, which is what a [system that returns its changes](ecs.md#keeping-what-a-system-decides-from-in-the-world) needs.
+
 ## Rules that keep a seed repeatable
 
 - Take randomness from `GameRandom`, never `System.Random` or `Random.Shared`.

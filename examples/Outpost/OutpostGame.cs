@@ -4,10 +4,14 @@ using Super.Ui;
 
 namespace OutpostExample;
 
-public sealed class OutpostGame(Scenery scenery, Field field, Player player, Enemies enemies, Towers towers, Waves waves, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, Look look) : IGame
+public sealed class OutpostGame(Scenery scenery, Field field, World world, Waves waves, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, GameRandom random, Look look) : IGame
 {
-    // Each tick the waves send enemies out, the enemies walk, the towers shoot and the shots fly, in that order.
-    private readonly Systems _systems = systems.Add<Waves>().Add<Enemies>().Add<Towers>().Add<Shots>();
+    // Each tick the player builds, the waves send enemies out, the enemies walk, the towers shoot, the shots fly and
+    // the game may end, in that order. Each system returns its changes, and these rules are asked about all of them.
+    private readonly Systems _systems = systems
+        .Add<Building>().Add<Waves>().Add<Enemies>().Add<Towers>().Add<Shots>().Add<Outcome>()
+        .Always<Player>("gold never goes below zero", player => player.Gold >= 0)
+        .Always<Tower>("a tower stands on grass", tower => !field.IsRoad(tower.X, tower.Z));
 
     public Camera Camera => scenery.Camera;
 
@@ -16,7 +20,7 @@ public sealed class OutpostGame(Scenery scenery, Field field, Player player, Ene
         Screen.Title => new Banner("Outpost", "Click or press Space to start"),
         Screen.Won => new Banner("You held the outpost!", "Press R to play again"),
         Screen.Lost => new Banner("The outpost fell", "Press R to play again"),
-        _ => new ZStack { new HealthBars(enemies.Wounded()), new Hud(player.Gold, player.Lives, waves.Number, Waves.Count) },
+        _ => new ZStack { new HealthBars(Enemies.Wounded(world.ReadOnly)), new Hud(world.Only<Player>(), world.Only<Wave>().Number, Waves.Count) },
     };
 
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
@@ -35,7 +39,7 @@ public sealed class OutpostGame(Scenery scenery, Field field, Player player, Ene
         actions.Bind(Control.Start, Key.Space, MouseButton.Left);
         actions.Bind(Control.Restart, Key.R);
 
-        scenes.Go(scenery.Build);
+        scenes.Go(Build);
         screen.OnEnter(Screen.Playing, NewGame);
     }
 
@@ -48,42 +52,23 @@ public sealed class OutpostGame(Scenery scenery, Field field, Player player, Ene
                 screen.Set(Screen.Playing);
                 break;
             case Screen.Playing:
-                Play(time);
+                _systems.Update(time);
                 break;
         }
     }
 
-    private void Play(GameTime time)
+    /// <summary>The scenery, and what a new game starts with.</summary>
+    private void Build(Scene scene)
     {
-        if (actions.Pressed(Control.Build))
-        {
-            // Follow the line from the camera through the cursor down to the ground, and build on that tile.
-            if (input.Mouse.Ray(Camera).Ground() is { } spot && field.TileAt(spot) is { } tile)
-            {
-                towers.TryBuild(tile.X, tile.Z);
-            }
-        }
-
-        _systems.Update(time);
-
-        if (player.Lives <= 0)
-        {
-            screen.Set(Screen.Lost);
-        }
-        else if (waves.AllSpawned && enemies.Count == 0)
-        {
-            screen.Set(Screen.Won);
-        }
+        scenery.Build(scene);
+        scene.Spawn(Player.Start);
+        scene.Spawn(waves.Start);
+        scene.Spawn(new Dice(random.Stream("enemies").State));
     }
 
     /// <summary>
     /// Everything back to how a game starts. Runs each time the game enters Playing. Building the scene again takes
-    /// away every enemy, tower and shot, since they were all spawned into it.
+    /// away every enemy, tower and shot and starts the player and the waves afresh, since they were all spawned into it.
     /// </summary>
-    private void NewGame()
-    {
-        player.Reset();
-        waves.Reset();
-        scenes.Rebuild();
-    }
+    private void NewGame() => scenes.Rebuild();
 }

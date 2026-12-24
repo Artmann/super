@@ -76,6 +76,8 @@ Until the loop ends, a destroyed entity is still alive with its components, and 
 A component added during the loop isn't there yet either: `Has` says false, and `Get` throws.
 The waiting changes are made in the order you asked for them, even if the loop throws.
 
+For a step that does the same work on many entities, [chunks](#whole-arrays-at-a-time) are faster and say more about what the step changes.
+
 ## Entities
 
 | Call | What it does |
@@ -434,3 +436,266 @@ A system gets what its constructor asks for, such as `World` or `Input`, from th
 Register one when other classes need it too, such as a `Shots` system that towers fire through, and `Add` uses that same one.
 Each type can be added once; adding it again throws.
 Nothing runs on its own: your game decides when `Update` runs, so pausing is skipping the call.
+
+### Systems that return their changes
+
+A system can also leave the world alone, and return what should change.
+Make it an `IChangeSystem`: it gets a world it can only read, and `Systems` makes its changes before the next system runs.
+
+```csharp
+public sealed class Burning : IChangeSystem
+{
+    public Changes Update(ReadOnlyWorld world, GameTime time)
+    {
+        var changes = world.Changes();
+        foreach (var row in world.Query<Fire, Enemy>())
+        {
+            var enemy = changes.Update<Enemy, int>(row.Entity, row.First.Damage, Enemy.Hurt);
+            if (enemy.Health <= 0)
+            {
+                changes.Destroy(row.Entity);
+            }
+        }
+
+        return changes;
+    }
+}
+
+public record struct Enemy(int Health)
+{
+    public static Enemy Hurt(in Enemy enemy, int damage) => enemy with { Health = enemy.Health - damage };
+}
+```
+
+Writing to anything a `ReadOnlyWorld` gives you doesn't build, so all a system does to the world is in what it returns.
+A change system can't ask for `World` in its constructor either: adding one that does throws.
+`Hurt` takes values and returns a new one, so a test can call it with no world.
+Print the changes to see what a system is about to do.
+
+- `Set` gives a component a new value.
+  Setting the same one twice throws, since the first would be lost.
+- `Update` changes a component by a rule, on top of the changes already there, so two hits on one enemy both count.
+- `Each` runs a rule on every entity with that component, with no loop: `changes.Each<Tower, float>(seconds, Tower.Cool)`.
+  `SetAll` gives every one of them the same value.
+- `Edit` gives a copy of a whole chunk's values to change, for when every entity changes.
+  It's much faster than `Set` for each one.
+- `Spawn`, `Add`, `Remove` and `Destroy` work as on the world.
+  `Spawn` takes the scene the entity belongs to, or null for none.
+- `Go` moves the game to another [state](states.md), such as `changes.Go(Screen.Lost)`.
+  Only `Systems` can make that change, so `Apply` throws on changes that go somewhere.
+
+The world stays as it was until the changes are applied, so a system doesn't see its own.
+Ask the changes instead.
+`changes.Get<Tower>(entity)` gives a component as it will be: its new value, the value it's spawned with, or the world's.
+`Update` returns the new value, `changes.IsAlive` is false for an entity they destroy, and `changes.Spawned` and `changes.Destroyed` list those entities.
+Outside `Systems`, get changes from `world.ReadOnly.Changes()` and call `Apply` on them once.
+Every system in `examples/Outpost` is written this way, and so are the fish in `examples/Reef`.
+
+#### Best offer wins
+
+`Update` with a rule that picks between two values lets many entities each make an offer, and the best one stays.
+Outpost's towers aim this way: every enemy in range offers itself, and `Aim.Better` keeps the one furthest along the road.
+
+```csharp
+changes.SetAll(new Aim());
+foreach (var pair in world.Pairs(new Within(Reach)).Between<Tower, Enemy>())
+{
+    changes.Update<Aim, Aim>(pair.A, new Aim(pair.B, world.Get<Enemy>(pair.B).Distance), Aim.Better);
+}
+```
+
+#### Keeping what a system decides from in the world
+
+A change system should give the same changes for the same world.
+Then a test can build a world, ask the system once and know the answer, and a bug can be played again.
+So keep what it decides from in components, not in fields:
+
+- A [random stream](random.md) has a `State` you can read and set.
+  Keep it in a component, set the stream from it before rolling, and write it back with the changes.
+  Outpost's `Dice` and Reef's `SchoolDice` do this.
+- A sound is a component, so `Spawn` and `Add` already cover [sounds](#sounds-from-entities).
+- A screen change goes through `changes.Go`.
+
+Set `systems.Strict = true` in tests to check this.
+Each change system is then asked twice about the same world, and `Systems` throws when the two answers differ, naming both.
+It costs each system's work twice, so leave it off in the game itself.
+
+#### Saying what a system may change
+
+A change system can say what it does, and `Systems` throws when it does anything else, before any of it lands.
+
+```csharp
+public Effects Effects { get; } = new Effects().Sets<Enemy>().Destroys<Enemy>().Spawns<Shot>();
+```
+
+- `Sets`, `Adds` and `Removes` name a component type.
+- `Spawns` and `Destroys` allow entities that have at least one of the named components.
+  A system may always destroy an entity it spawned in the same changes.
+- `Goes<Screen>()` allows going to a state of that type.
+- A system with no `Effects` is not checked.
+
+Print the effects to read them as a sentence, such as "sets Enemy; spawns Shot; destroys Enemy".
+A test can compare that text, so a system that starts changing something new shows up in review.
+
+#### Rules that must always hold
+
+`Always` adds a rule about a component, checked against every change system's changes before they land.
+
+```csharp
+systems.Always<Player>("gold never goes below zero", player => player.Gold >= 0);
+```
+
+When a system would break one, `Systems` throws with the system, the entity, the value and the rule, and the world is left as it was.
+The check looks only at values that change, so it costs nothing for the rest of the world.
+
+### Whole arrays at a time
+
+The world keeps each component type's values side by side in arrays.
+`world.Chunks` hands you those arrays as spans, so a step can be a function over a whole collection of entities instead of one at a time:
+
+```csharp
+public void Update(GameTime time)
+{
+    _arrived.Clear();
+    foreach (var chunk in world.Chunks<Position, Velocity>())
+    {
+        Move(chunk.Entities, chunk.First, chunk.Second, time.DeltaSeconds, _arrived);
+    }
+
+    foreach (var entity in _arrived)
+    {
+        world.Destroy(entity);
+    }
+}
+
+static void Move(
+    ReadOnlySpan<Entity> entities, Span<Position> positions, ReadOnlySpan<Velocity> velocities, float seconds, List<Entity> arrived)
+{
+    for (int i = 0; i < positions.Length; i++)
+    {
+        positions[i].Value += velocities[i].Value * seconds;
+        if (positions[i].Value.X > 100f)
+        {
+            arrived.Add(entities[i]);
+        }
+    }
+}
+```
+
+`Move`'s first lines say everything it does.
+It changes positions, only reads velocities, and reports who arrived.
+Writing to a velocity doesn't compile, and it can't spawn, destroy or look anything up, because it never gets the world.
+
+- **A signature you can trust.**
+  Take a `Span<T>` for what a step changes, a `ReadOnlySpan<T>` for what it reads, and a list for what it finds.
+- **Tests with plain arrays.**
+  `Move` runs on arrays you write in the test, with no game and no world.
+- **Results are collections too.**
+  A list of who arrived or what was hit goes to the next step, which handles them all at once.
+  The [Reef example](../examples/Reef) turns all its fish, then moves them, then beats their tails.
+- **Speed.**
+  On an Apple M1, moving 10,000 entities took about half the time it does with a query, and heavier work about two thirds.
+  The more a step works out for each entity, the less it matters: Reef's 6,240 fish move only about a tenth faster.
+
+Entities with the same mix of components share a chunk, so a loop usually gets several.
+Index `i` of each span belongs to the same entity.
+Chunks take up to four components, allocate nothing, and hold spawns and destroys until the loop ends, as a query does.
+
+Some things to know:
+
+- A step sees one chunk at a time, so to find the best of all entities, carry the answer from chunk to chunk.
+- Other entities aren't in the chunk.
+  Look up what a step needs from them first and pass it in, as Reef does with how hard each fish turns.
+- `ReadOnlySpan` protects the component's own fields, not an object one of them points to, and a static method can still reach other static state.
+- Keep the spans inside the loop, since the arrays can move once it ends.
+- The world can't see a write to a span, so call `world.Changed` after changing a `Static` entity, as after `Get`.
+
+Use a query for small loops and for work that looks all over the world.
+Both can be used in the same system.
+
+### Entities that relate to each other
+
+Many rules are about two entities at once: who is near whom, who touches a wall, who is on the same team.
+You say what the relation means, and `world.Pairs` finds the entities it holds for:
+
+```csharp
+public readonly record struct Near(float Reach) : IRelation<Transform, Transform>
+{
+    public bool Holds(in Transform first, in Transform second) =>
+        Vector3.DistanceSquared(first.Position, second.Position) < Reach * Reach;
+}
+
+foreach (var (a, b) in world.Pairs(new Near(2f)))
+{
+    _greetings.Add(new Greeting(a, b));
+}
+```
+
+Super has no idea of distance here, so a relation can be about anything two components can tell you.
+It can look at a different component on each side, such as `IRelation<Circle, Wall>` for a body against a wall.
+`Holds` is a plain function of two values, so a test can call it with no world.
+
+When both sides have what the relation looks at, `Between` says which kinds you mean:
+
+```csharp
+foreach (var (tower, enemy) in world.Pairs(new Near(5f)).Between<Tower, Enemy>())
+```
+
+Each pair has the entities as `A` and `B`, and the components the relation looked at as `First` and `Second`, to read.
+Each pair comes once, never an entity with itself, and all the pairs of one `A` come together.
+Spawns and destroys wait until the loop ends, as in a query.
+
+Collect what you find in the loop and change things after it, so nobody reacts to a change halfway through:
+
+```csharp
+foreach (var pair in world.Pairs(new Touching()))
+{
+    var by = Apart(pair.First, pair.Second);
+    _pushes.Add(new Push(pair.A, by));
+    _pushes.Add(new Push(pair.B, -by));
+}
+
+foreach (var pair in world.Pairs(new Blocked()))   // walls: a new rule, and nothing else changes
+{
+    _pushes.Add(new Push(pair.A, Out(pair.First, pair.Second)));
+}
+
+foreach (var push in _pushes)
+{
+    world.Get<Circle>(push.Body).Center += push.By;
+}
+```
+
+With many entities, let the relation say where to look, and `world.Pairs` skips the rest.
+Make it an `IKeyedRelation`: `KeyOf` files each second entity under a number, and `KeysFor` names the numbers a first one could relate to.
+The loops that use it stay the same, and get the same pairs in the same order.
+
+```csharp
+public readonly record struct Near(float Reach) : IKeyedRelation<Transform, Transform>
+{
+    public bool Holds(in Transform first, in Transform second) =>
+        Vector3.DistanceSquared(first.Position, second.Position) < Reach * Reach;
+
+    public long KeyOf(in Transform second) => Cells.Key(second.Position, Reach);
+
+    public void KeysFor(in Transform first, List<long> keys) => Cells.Around(first.Position, Reach, Reach, keys);
+}
+```
+
+`Cells` cuts 2D or 3D space into cells with a key each, for relations about distance.
+A key can be anything else too, such as a team's number.
+
+Some things to know:
+
+- Without keys it asks about every possible pair, so twice the entities take four times as long.
+- Keys pay off when there are many entities and each relates to few.
+  With entities spread out on an Apple M1, 1,000 took 0.3 ms with keys and 1 ms without, and 6,240 took 3 ms and 37 ms.
+  With 100 it was faster without.
+- `KeysFor` must name every key that could hold a match.
+  One it leaves out loses pairs, and nothing warns you, so test the relation with and without keys.
+- With keys, `Second` is a copy from when the loop started.
+  Without them it's the component itself, so don't change what the relation looks at inside the loop.
+- A relation with the same component on both sides must hold both ways round, since each pair is asked about once.
+- A relation made in the loop's first line allocates 24 bytes or so.
+  Keep it in a field to allocate nothing.
+- For bodies that collide and fall, use [Physics](physics.md).
