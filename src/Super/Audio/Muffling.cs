@@ -23,14 +23,15 @@ internal struct Muffling
     /// <summary>How long the amount takes to reach a new answer: 0.15 s, a little over the gap between two.</summary>
     public const int GlideFrames = MixRate.SampleRate * 15 / 100;
 
-    /// <summary>The cutoff the filter starts from as the way starts to get blocked, about where hearing ends.</summary>
-    public const float OpenCutoff = 20000;
+    // The cutoff the filter starts from as the way starts to get blocked, about where hearing ends.
+    private const float OpenCutoff = EffectChain.Highest;
 
     // The filtered sound is mixed in over the first tenth of the amount, so the filter comes and goes without a step.
     private const float FullyFilteredFrom = 0.1f;
 
     private SoundPath? _path;
     private Ramp _amount;
+    private FilterShape _shape;
     private StateFilter _filter;
     private BlockedSound _blocked;
     private float _filtered;
@@ -44,7 +45,7 @@ internal struct Muffling
     {
         _path = path;
         _amount.Set(path?.Blocked ?? 0);
-        _filter.Clear();
+        _filter = default;
         _blocked = default;
     }
 
@@ -81,7 +82,7 @@ internal struct Muffling
             return sample;
         }
 
-        float low = _filter.Low(sample);
+        float low = _filter.Process(_shape, sample);
         return (sample + (low - sample) * _filtered) * _gain;
     }
 
@@ -91,11 +92,11 @@ internal struct Muffling
         float amount = _amount.Value;
         if (amount == 0)
         {
-            _filter.Clear();
+            _filter = default;
             return;
         }
 
-        _filter.SetCutoff(OpenCutoff * MathF.Pow(_blocked.Cutoff / OpenCutoff, amount));
+        _shape = FilterShape.LowPass(OpenCutoff * MathF.Pow(_blocked.Cutoff / OpenCutoff, amount));
         _filtered = Math.Min(1, amount / FullyFilteredFrom);
         _gain = _blocked.Gain(amount);
     }

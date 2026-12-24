@@ -1,3 +1,4 @@
+using System.Numerics;
 using Forest;
 using Super;
 using Super.Testing;
@@ -70,6 +71,34 @@ public sealed class ForestTests
         run.Game.Camera.Yaw = MathF.PI;
         run.Ticks(3);
         Assert.True(Assert.Single(run.Sounds, Hammering).Pan < -0.2f);
+    }
+
+    [Fact]
+    public void The_circling_camera_passes_through_the_cave_that_echoes()
+    {
+        using var run = Start();
+        run.Ticks(1);
+        int zones = 0;
+        foreach (var row in run.World.Query<ReverbZone, AmbienceZone, Transform>())
+        {
+            zones++;
+            Assert.Equal(Reverb.Cave, row.First.Reverb);
+            Assert.Equal(Cave.Size, row.Second.Size);
+            Assert.Equal(Cave.Middle, row.Third.Position);
+        }
+
+        Assert.Equal(1, zones);
+
+        // A turn takes 2π / 0.2 = 31.4 s, and the cave's 13 m of a circle 15.6 m round about 4 s of it.
+        int inside = 0;
+        for (int i = 0; i < 32 * TicksPerSecond; i++)
+        {
+            run.Ticks(1);
+            Vector3 from = Vector3.Abs(run.Game.Camera.Current.Position - Cave.Middle) * 2f;
+            inside += from.X < Cave.Size.X && from.Y < Cave.Size.Y && from.Z < Cave.Size.Z ? 1 : 0;
+        }
+
+        Assert.InRange(inside, 3.5 * TicksPerSecond, 5 * TicksPerSecond);
     }
 
     [Fact]

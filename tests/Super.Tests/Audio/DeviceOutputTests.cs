@@ -425,20 +425,20 @@ public sealed class AudioThreadTests
         audio.Device.UseOutput(speakers, TextWriter.Null);
         try
         {
-            WaitFor(() => audio.Mixing.Clock > 0, "the thread to mix");
+            WaitFor(() => audio.Device.Mixing.Clock > 0, "the thread to mix");
             audio.Device.Pause();
-            long paused = audio.Mixing.Clock;
+            long paused = audio.Device.Mixing.Clock;
 
             audio.Play(content.Sounds.Sound("bang.wav"));
             audio.Advance(0.1f);
 
-            Assert.Equal(paused + 4800, audio.Mixing.Clock);
+            Assert.Equal(paused + 4800, audio.Device.Mixing.Clock);
             Assert.Equal(0.1, Assert.Single(audio.Device.Playing).Seconds, 1e-6);
 
             audio.Device.Resume();
 
             Assert.False(audio.Device.Manual);
-            WaitFor(() => audio.Mixing.Clock > paused + 4800, "the thread to mix again");
+            WaitFor(() => audio.Device.Mixing.Clock > paused + 4800, "the thread to mix again");
         }
         finally
         {
@@ -601,7 +601,7 @@ public sealed class AudioThreadTests
         try
         {
             Assert.False(audio.Device.Manual);
-            WaitFor(() => audio.Mixing.Clock > 0, "the device to take a block");
+            WaitFor(() => audio.Device.Mixing.Clock > 0, "the device to take a block");
         }
         finally
         {

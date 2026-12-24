@@ -49,8 +49,8 @@ public class MixerTests
     public void FlatConstantClipMixesAtChannelTimesMaster()
     {
         var mixer = TestMixer.Make();
-        mixer.Listening.SetChannelVolume(Channel.Interface, 0.5f);
-        mixer.Listening.SetChannelVolume(Channel.Master, 0.8f);
+        mixer.Listening.Channels.SetVolume(Channel.Interface, 0.5f);
+        mixer.Listening.Channels.SetVolume(Channel.Master, 0.8f);
         mixer.Start(Flat(Constant("click.wav", 48000, 4800)));
 
         float[] stereo = Mix(mixer, 1000);
@@ -229,7 +229,7 @@ public class MixerTests
     public void WorldRateZeroHoldsPlacedVoicePosition()
     {
         var mixer = TestMixer.Make();
-        mixer.Listening.SetChannelVolume(Channel.Music, 0);
+        mixer.Listening.Channels.SetVolume(Channel.Music, 0);
         mixer.Start(new VoiceStart
         {
             Clip = Ramp("step.wav", 48000),
@@ -640,7 +640,7 @@ public class MixerTests
         mixer.Start(Flat(Constant("hum.wav", 48000, 48000), loop: true));
         Mix(mixer, 10);
 
-        mixer.Listening.SetChannelVolume(Channel.Interface, 0.5f);
+        mixer.Listening.Channels.SetVolume(Channel.Interface, 0.5f);
         float[] stereo = Mix(mixer, 100);
 
         Assert.Equal(0.995f, stereo[0], 1e-5f);
@@ -715,8 +715,8 @@ public class MixerTests
     public void SnapshotReportsGainAndPan()
     {
         var mixer = TestMixer.Make();
-        mixer.Listening.SetChannelVolume(Channel.Effects, 0.5f);
-        mixer.Listening.SetChannelVolume(Channel.Master, 0.8f);
+        mixer.Listening.Channels.SetVolume(Channel.Effects, 0.5f);
+        mixer.Listening.Channels.SetVolume(Channel.Master, 0.8f);
         mixer.Start(new VoiceStart
         {
             Clip = Constant("bang.wav", 48000, 48000),

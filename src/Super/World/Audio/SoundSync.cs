@@ -29,14 +29,15 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         public Vector3 Velocity;
         public float Doppler;
         public float Occlusion;
+        public float Reverb;
         public HeardMotion Motion;
 
         /// <summary>
-        /// Whether this loop still plays <paramref name="sound"/>: the same clip, channel, distances, pitch and placing.
+        /// Whether this loop still plays <paramref name="sound"/>: the same clip, channel, distances, reverb, pitch and placing.
         /// </summary>
         public readonly bool Plays(Sound sound, bool placed) =>
             Clip == sound.Clip && Channel == sound.Channel && Near == sound.Near && Far == sound.Far
-            && Pitch == sound.Pitch && PitchVariation == sound.PitchVariation && Placed == placed;
+            && Reverb == sound.Reverb && Pitch == sound.Pitch && PitchVariation == sound.PitchVariation && Placed == placed;
     }
 
     // An entity's sound as this frame draws it: where it is, if it's placed, at what time on screen.
@@ -60,15 +61,18 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
     private readonly List<(Entity Entity, Ambience Ambience)> _heardAmbiences = [];
     private (int Priority, float Weight)[] _weights = new (int, float)[8];
 
+    public ReverbSync Reverbs { get; } = new(world, audio);
+
     public void AfterDraw(View view)
     {
         SyncSounds(view.Blend, view.Clock.Now);
         SyncAmbiences(view.Shot.Position, view.Blend);
+        Reverbs.Sync(view.Shot.Position, view.Blend);
     }
 
     /// <summary>
     /// Sends what changed of the entities' sounds, <paramref name="blend"/> of the way to the next tick and at the time
-    /// <paramref name="now"/>. A tick whose frame isn't drawn calls this and <see cref="SyncAmbiences"/> itself.
+    /// <paramref name="now"/>. A tick whose frame isn't drawn calls this and those below it itself.
     /// </summary>
     public void SyncSounds(float blend, double now)
     {
@@ -187,6 +191,7 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
                 Pitch = sound.Pitch,
                 PitchVariation = sound.PitchVariation,
                 Occlusion = sound.Occlusion,
+                Reverb = sound.Reverb,
             }),
             Clip = sound.Clip,
             Channel = sound.Channel,
@@ -199,6 +204,7 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
             At = at,
             Doppler = sound.Doppler,
             Occlusion = sound.Occlusion,
+            Reverb = sound.Reverb,
             Motion = motion,
         };
     }
@@ -215,14 +221,10 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
             }
         }
 
-        if (_weights.Length < _heardAmbiences.Count)
-        {
-            Array.Resize(ref _weights, Math.Max(_heardAmbiences.Count, _weights.Length * 2));
-        }
-
+        FitWeights(_heardAmbiences.Count);
         for (int i = 0; i < _heardAmbiences.Count; i++)
         {
-            _weights[i] = Weigh(_heardAmbiences[i].Entity, listener, blend);
+            _weights[i] = AmbienceZoneWeights.Of(world, _heardAmbiences[i].Entity, listener, blend);
         }
 
         AmbienceZoneWeights.Mute(_weights.AsSpan(0, _heardAmbiences.Count));
@@ -245,24 +247,12 @@ internal sealed class SoundSync(World world, Audio audio) : IDrawHook
         }
     }
 
-    /// <summary>An ambience's priority and how much of it the camera hears, before the zones above quiet it.</summary>
-    private (int Priority, float Weight) Weigh(Entity entity, Vector3 listener, float blend)
+    private void FitWeights(int count)
     {
-        if (!world.Has<AmbienceZone>(entity))
+        if (_weights.Length < count)
         {
-            return (0, 1f);
+            Array.Resize(ref _weights, Math.Max(count, _weights.Length * 2));
         }
-
-        AmbienceZone zone = world.Get<AmbienceZone>(entity);
-        Vector3 position = Vector3.Zero;
-        Quaternion rotation = Quaternion.Identity;
-        if (world.Has<Transform>(entity) && !Matrix4x4.Decompose(WorldFrame.WorldMatrix(world, entity, blend), out _, out rotation, out position))
-        {
-            // A zero scale leaves no turn to find, so the zone keeps the world's axes.
-            rotation = Quaternion.Identity;
-        }
-
-        return (zone.Priority, AmbienceZoneWeights.Weight(zone, position, rotation, listener));
     }
 
     /// <summary>

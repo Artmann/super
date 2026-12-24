@@ -95,6 +95,7 @@ internal sealed class LoopDraw
             _changes.Open = false;
             _sounds?.SyncSounds(blend, now);
             _sounds?.SyncAmbiences(view.Shot.Position, blend);
+            _sounds?.Reverbs.Sync(view.Shot.Position, blend);
             _audio.EndFrame(view.Shot, _time.Scale, now);
             Interface.LayOut(ui, screen.Width, screen.Height, now);
             _changes.Open = true;

@@ -19,6 +19,7 @@ It hands the work to a few parts:
 - `VoiceBank` holds the 64 voice slots.
 - `AmbienceBank` holds the 8 ambience players.
 - `MixListening` (`Mixer.Listening`) holds the channel volumes, the listener and the world rate.
+- `MixBuses` (`Mixer.Buses`) holds the channels' effects, the reverbs, and the compressor and limiter at the end.
 - `MixFailures` (`Mixer.Failures`) holds the failure count.
 
 Each `Voice` reads its clip through a `VoiceSource`, which keeps a `VoiceBuffer` of source frames and the cursor.
@@ -39,7 +40,7 @@ A voice that isn't looping is removed when its clip runs out.
 
 ### Gain
 
-A voice's gain is its volume × its fade × distance falloff × its [muffling](#muffling) × its channel × its channel's ducking × Master (a voice on `Master` is scaled once).
+A voice's gain is its volume × its fade × distance falloff × its [muffling](#muffling) × its channel × what a [snapshot](#effects-reverbs-and-snapshots) scales its channel by × its channel's ducking × Master (a voice on `Master` is scaled once).
 Volume and fade move per frame along straight ramps, so a fade-in of 0.1 s is exactly 0.5 at 2400 frames.
 
 Channel volumes, the listener and voice positions are read once per `Mix` call, and each voice's left and right gain is worked out from them.
@@ -117,7 +118,7 @@ A loop keeps moving its path through `AudioLoops.Move`; the path remembers the l
 
 `Muffling`, one per voice, turns the answer into sound.
 The amount glides to each new answer over 0.15 s with a `Ramp`, a frame at a time, so the block size makes no difference.
-The sound, folded to mono, goes through `StateFilter`, a two-pole Butterworth low-pass, before its gains.
+The sound, folded to mono, goes through a `StateFilter` shaped as a two-pole Butterworth low-pass, before its gains.
 The cutoff falls from 20 kHz to the blocked cutoff in even steps of pitch, and the gain in even decibels.
 The filter's coefficients are worked out again each frame while the amount moves, and not otherwise.
 At an amount of 0 the sample passes untouched, bit for bit.
@@ -127,6 +128,52 @@ The voice limit counts how blocked a voice is as part of its loudness.
 
 `PhysicsOcclusion` (in `src/Super.Physics`) casts three rays, to the sound and level to each side of it, each stopping 5 cm short so the surface a sound lies on doesn't block it.
 It takes the layers as an argument with no default, because with every layer a creature's own collider would muffle it.
+
+### Effects, reverbs and snapshots
+
+`MixBuses` sits between the voices and the output.
+Each channel but Master has a `ChannelStrip`, with an `EffectChain` and an amount it sends to each of 8 reverbs.
+A strip with no effect on and no send, now or on its way, isn't used: its voices mix straight into the output, bit for bit as if there were no buses.
+Otherwise its voices mix into a scratch buffer, and from there into the strip's.
+
+A strip's buffer has four lanes: the sound's two sides, and the part of them the reverbs hear, which `VoiceStart.Reverb` scales.
+The effects run on all four, so a muffled channel's echoes are muffled too, without the reverbs needing effects of their own.
+At the end of the block the first two go to the output and the last two, times each send, to the reverbs' inputs.
+A voice's gain already holds its channel's volume and Master's, so the echoes follow them.
+
+`EffectChain` runs up to five filters per lane.
+They're all `StateFilter`s, state variable filters with the trapezoidal rule, which stay stable and quiet while their `FilterShape` changes.
+Each setting is a `Ramp` stepped every frame, cutoffs in octaves and the rest in decibels, and a filter's shape is worked out again only on the frames it moves.
+A filter at its off value isn't run.
+A cutoff filter is mixed in over its first third of an octave from the edge of hearing, so starting to run it is never heard.
+
+`ReverbUnit` is a feedback delay network of eight lines (30 to 87 ms at a size of 1) through a Hadamard matrix.
+The matrix neither loses nor gains energy, so the gain of each line alone, `10^(-3 × length / (decay × 48000))`, makes the echoes fall 60 dB in the decay time.
+That exactness is why it isn't a Freeverb, whose comb filters each ring at their own rate.
+Damping is a one-pole low-pass in each line, which leaves the low notes at the decay time.
+Two all-pass filters on each side first smear a click into many echoes.
+The output is scaled by `√((1 − g²) / g²)`, so a steady sound's echoes are as loud as itself at a `Level` of 1, however long they ring.
+Once nothing inside has been above −140 dB for 20,000 frames it's cleared and stops working until its next input.
+The count is in frames, so it stops at the same sample whatever the block size.
+
+`MasterDynamics` ends the mix.
+The compressor follows a peak that sinks at its release, works out the gain in decibels and glides to it.
+The limiter turns down on the very frame that needs it, with no look-ahead, and comes back in a straight line over 0.15 s.
+A look-ahead would sound a little cleaner on hard peaks, but would delay the whole mix, on or off, or jump when switched.
+Both are off to begin with, so a mix that uses neither is unchanged.
+
+Every one of these steps a frame at a time, so the block size makes no difference to them.
+All buffers are made up front for blocks of up to 2048 frames, and the game thread makes each `ReverbUnit` and sends it with the command that sets it up, so mixing allocates nothing.
+
+`AudioBuses`, on the game thread, works out what to send.
+It keeps what the game set for each channel and which snapshot is on, takes the snapshot's value where it has one, and pushes a command for each value that differs from the last one sent.
+So the mixer knows nothing of snapshots; it only glides.
+A snapshot's volume is its own factor beside the channel's (`ChannelLevels.SetScale`), so `Audio.Volume` keeps working while one is on.
+
+Of the 8 reverbs 4 are for named buses and 4 for zones.
+`ReverbSync` weighs the `ReverbZone` entities just as `SoundSync` does ambiences, through the same `AmbienceZone` and `Mute`, and tells `ReverbPlaces.Hear` how much of each the camera hears.
+Zones with equal settings share a slot at the largest amount, and a new one takes the slot that's been silent longest.
+A zone is a send like any other, from Effects and Dialogue, so stepping out of a cave stops feeding its reverb and what rang there rings out.
 
 ### Voice limit
 
@@ -198,8 +245,9 @@ Every change (starts, stops, volumes, positions, channel volumes, the listener, 
 
 - `Audio.Loops` (`AudioLoops`): loops and music, on the game thread.
 - `Audio.Ambiences` (`AudioAmbiences`): ambiences, on the game thread.
+- `Audio.Mix` (`AudioMix`): the public calls for effects, reverbs, snapshots, the compressor and the limiter, over `AudioBuses` and `ReverbPlaces`.
 - `Audio.Device` (`AudioDevice`): who mixes, and the recording.
-- `Audio.Mixing` (`AudioMixing`): the mixer side, which owns the `Mixer` and applies commands through `MixCommandApplier`.
+- `Audio.Device.Mixing` (`AudioMixing`): the mixer side, which owns the `Mixer` and applies commands through `MixCommandApplier`.
 
 ### The command ring
 
@@ -245,7 +293,7 @@ It keys them by `Entity` (id and generation), so an id reused in the same tick i
 Per entity it remembers the loop's id and the clip, channel, near, far, pitch, pitch variation, volume, Doppler amount, occlusion, world position and velocity it last sent, and a `HeardMotion` that turns the drawn positions and `ViewClock.Now` into a velocity.
 
 - A new entity starts a loop.
-- A changed clip, channel, near, far, pitch, pitch variation or placement stops the loop and restarts it.
+- A changed clip, channel, near, far, reverb, pitch, pitch variation or placement stops the loop and restarts it.
 - `AudioLoops.Start` draws a loop's start pitch from `Pitch` and `PitchVariation` on its own stream, apart from the one `Play` uses, so starting a loop never changes the pitches one-shot sounds get.
 - A changed position, velocity or Doppler amount sends `Move` (an exact compare), and a changed volume sends `ChangeVolume`.
 - A changed occlusion goes straight to the loop's `SoundPath` with `SetOcclusion`, as nothing on the mixer side changes.
@@ -313,7 +361,7 @@ A window that [rests](engine.md#drawing-on-demand) has no `Draw`, so `LoopDraw.R
 
 `Audio.Device.Playing` (manual mode only, else `InvalidOperationException`) drains what's been published, so it shows what the mixer has been told so far, and copies `Mixer.Snapshot` into a new list.
 `HeadlessRun.Sounds` returns it.
-`Audio.Mixing.Clock` is the mixer's sample clock (`Mixer.Clock`, a volatile field), the one piece of mixer state any thread may read.
+`Audio.Device.Mixing.Clock` is the mixer's sample clock (`Mixer.Clock`, a volatile field), the one piece of mixer state any thread may read.
 
 ## Audio output
 
