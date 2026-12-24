@@ -47,7 +47,19 @@ internal sealed class JoltSystem : IDisposable
     public PhysicsSystem System { get; }
 
     /// <summary>The threads that step the system, made the first time a step simulates anything.</summary>
-    public JobSystem Jobs => _jobs ??= new JobSystemThreadPool();
+    public JobSystem Jobs => _jobs ??= Make();
+
+    // A trial only: SUPER_PHYSICS_THREADS sets how many worker threads step the system.
+    private static JobSystem Make()
+    {
+        if (int.TryParse(Environment.GetEnvironmentVariable("SUPER_PHYSICS_THREADS"), out int threads) && threads > 0)
+        {
+            var config = new JobSystemThreadPoolConfig { maxJobs = 2048, maxBarriers = 8, numThreads = threads };
+            return new JobSystemThreadPool(in config);
+        }
+
+        return new JobSystemThreadPool();
+    }
 
     /// <summary>The object layer of a body on <paramref name="layers"/> that collides with <paramref name="mask"/>.</summary>
     public static ObjectLayer Layer(uint layers, uint mask) => ObjectLayerPairFilterMask.GetObjectLayer(layers, mask);

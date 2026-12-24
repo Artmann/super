@@ -1,0 +1,62 @@
+name: Trial of physics threads
+
+# A measurement, not a check: how long Banners.Tests takes on the Mac with Jolt's default worker threads and with one,
+# alone and beside three busy threads. Runs only for pushes to its own branch.
+on:
+  push:
+    branches: [trial/physics-threads]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install glslc
+        run: brew install shaderc
+
+      - name: Cook cache key
+        id: cook-key
+        shell: pwsh
+        run: |
+          "SUPER_CACHE=$(Join-Path $env:RUNNER_TEMP super-cache)" >> $env:GITHUB_ENV
+          "month=$(Get-Date -Format yyyy-MM)" >> $env:GITHUB_OUTPUT
+
+      - name: Restore cook cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SUPER_CACHE }}
+          key: super-cook-${{ runner.os }}-${{ steps.cook-key.outputs.month }}-trial
+          restore-keys: |
+            super-cook-${{ runner.os }}-${{ steps.cook-key.outputs.month }}-
+
+      - name: Build
+        run: |
+          dotnet build tools/Super.Cook.Tool -c Release
+          dotnet build tests/Banners.Tests -c Release
+
+      - name: Measure
+        shell: pwsh
+        run: |
+          "Cores: $([Environment]::ProcessorCount)"
+          function Measure-Banners([string]$threads, [int]$busy) {
+            $hogs = 1..$busy | Where-Object { $busy -gt 0 } | ForEach-Object {
+              Start-Process pwsh '-NoProfile', '-Command', 'while ($true) { }' -PassThru
+            }
+            $env:SUPER_PHYSICS_THREADS = $threads
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            dotnet test tests/Banners.Tests -c Release --no-build --filter "Needs!=GPU&Needs!=Assets" | Select-String 'Passed!|Failed!' | Out-Host
+            $watch.Stop()
+            $hogs | ForEach-Object { $_.Kill() }
+            "threads=$(if ($threads) { $threads } else { 'default' }) busy=$busy seconds=$([int]$watch.Elapsed.TotalSeconds)"
+          }
+          foreach ($round in 1..2) {
+            Measure-Banners '' 0
+            Measure-Banners '1' 0
+            Measure-Banners '' 3
+            Measure-Banners '1' 3
+          }
