@@ -22,6 +22,8 @@ internal sealed class FieldHints
         Label = Find<LabelAttribute>(property)?.Text;
         Description = Find<DescriptionAttribute>(property)?.Description;
         Unit = Find<UnitAttribute>(property)?.Text;
+        Group = Find<GroupAttribute>(property)?.Name;
+        ShowIf = Find<ShowIfAttribute>(property);
         if (Find<RangeAttribute>(property) is { } range)
         {
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
@@ -36,9 +38,18 @@ internal sealed class FieldHints
 
     public string? Unit { get; }
 
+    public string? Group { get; }
+
+    /// <summary>The attribute as the code has it. <see cref="FieldCondition"/> is what it means in a file.</summary>
+    public ShowIfAttribute? ShowIf { get; }
+
     public NumberRange? Range { get; }
 
     public static FieldHints Of(JsonPropertyInfo property) => Known.GetValue(property, key => new FieldHints(key));
+
+    /// <summary>Whether a file must have the field, as it has no default.</summary>
+    public static bool IsRequired(JsonPropertyInfo property) =>
+        property.IsRequired || property.AssociatedParameter is { HasDefaultValue: false, IsMemberInitializer: false };
 
     /// <summary>
     /// Reads the attributes of every field a record can hold, at any depth, so a misplaced one stops the first load and
@@ -64,7 +75,7 @@ internal sealed class FieldHints
 
             foreach (var property in info.Properties)
             {
-                Of(property);
+                FieldCondition.Of(property, info, options);
                 if (property.Set is not null || property.AssociatedParameter is not null)
                 {
                     waiting.Push(property.PropertyType);
