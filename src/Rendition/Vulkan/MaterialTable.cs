@@ -19,7 +19,11 @@ namespace Rendition.Vulkan;
 /// <param name="CutsShadows">Whether its surface shader has a shadow part, which decides what of it casts a shadow.</param>
 internal readonly record struct MaterialFacts(
     MaterialFlags Flags, int Shader, bool Cutouts, float Wind, DistanceFade? Fade, bool Glows, bool Subsurface, int ShadowShape,
-    bool Moves, bool Toon, bool CutsShadows);
+    bool Moves, bool Toon, bool CutsShadows)
+{
+    /// <summary>How many times the material's place in the table has been written, so a change shows as a new number.</summary>
+    public int Writes { get; init; }
+}
 
 /// <summary>The looks the lighting pass draws only for materials that have them.</summary>
 [Flags]
@@ -164,7 +168,7 @@ internal sealed unsafe class MaterialTable
             HashCode.Combine(material.BaseColor.W, material.AlphaCutoff, material.Textures.BaseColor, material.Textures.Surface, material.Flags),
             material.Custom.Shader is { MovesVertices: true },
             material.Toon is not null,
-            material.Custom.Shader is { CutsShadows: true });
+            material.Custom.Shader is { CutsShadows: true }) { Writes = _facts[index].Writes + 1 };
 
         Slots.Write(index, material);
     }

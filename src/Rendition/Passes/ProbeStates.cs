@@ -30,11 +30,12 @@ internal sealed class ProbeStates
 
     private readonly ProbeFollowUps _followUps = new(Groups);
 
-    // Clean probes refreshed since the last frame that had a never-captured or dirty probe in any group.
-    private long _refreshesSinceChange;
+    // Counts from the last frame that had a never-captured or dirty probe in any group.
+    private readonly ProbeBounce _bounce;
 
-    public ProbeStates()
+    public ProbeStates(ProbeBounce? bounce = null)
     {
+        _bounce = bounce ?? new ProbeBounce(ProbeScheduler.BounceRefreshes);
         CaptureQueue = new ProbeCaptureQueue(_state, _updated, _position, Clean);
     }
 
@@ -175,7 +176,7 @@ internal sealed class ProbeStates
         }
         else
         {
-            _refreshesSinceChange++;
+            _bounce.Refreshed();
         }
 
         // A probe captured twice in a frame has its capture recorded already, even if it went dirty between.
@@ -208,10 +209,10 @@ internal sealed class ProbeStates
     }
 
     /// <summary>
-    /// Whether every probe has had <paramref name="refreshesPerProbe"/> refreshes since the last never-captured or dirty
-    /// probe. A frame with such a probe starts the count again.
+    /// Whether every probe has had its bounce refreshes since the last never-captured or dirty probe. A frame with such a
+    /// probe starts the count again.
     /// </summary>
-    public bool BounceBuiltUp(int refreshesPerProbe)
+    public bool BounceBuiltUp()
     {
         long probes = 0;
         bool pending = false;
@@ -223,8 +224,9 @@ internal sealed class ProbeStates
 
         if (pending)
         {
-            _refreshesSinceChange = 0;
+            _bounce.Restart();
         }
 
-        return _refreshesSinceChange >= refreshesPerProbe * probes;
-    }}
+        return _bounce.BuiltUp(probes);
+    }
+}

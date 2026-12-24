@@ -21,6 +21,12 @@ internal readonly record struct ProbeBudget(int Raster, int Traced)
     /// full budget cost up to about 1 ms of GPU time a frame in a settled scene.
     /// </summary>
     public int TracedRefresh => Traced / 4;
+
+    /// <summary>
+    /// The same for the rasterized path, whose bounce takes <see cref="ProbeScheduler.RasterBounceRefreshes"/>, while
+    /// nothing in the scene moves either (see <see cref="ProbeSceneWatch"/>).
+    /// </summary>
+    public int RasterRefresh => Raster / 4;
 }
 
 /// <summary>A probe: its cascade (0 to 3, or 4 for the fixed grid) and its slot in that cascade.</summary>
@@ -103,8 +109,14 @@ internal sealed class ProbeScheduler
     /// </summary>
     public const int BounceRefreshes = 12;
 
+    /// <summary>
+    /// The same for rasterized probes, which move halfway to their new light with each refresh rather than a quarter of
+    /// the way, so six bring them at least as far as twelve do traced ones.
+    /// </summary>
+    public const int RasterBounceRefreshes = 6;
+
     private readonly ProbeCascades _cascades;
-    private readonly ProbeStates _states = new();
+    private readonly ProbeStates _states;
     private readonly ProbeBatchPicker _picker;
 
     // Where the fixed grid's probes are, so LightChanged can find the cells a light covers. The default, with a
@@ -113,12 +125,17 @@ internal sealed class ProbeScheduler
 
     private bool _scrolled;
 
-    public ProbeScheduler(ProbeCascades cascades, int fixedGridProbes)
+    /// <summary>
+    /// Schedules the probes of <paramref name="cascades"/> and a fixed grid of <paramref name="fixedGridProbes"/>, with
+    /// <paramref name="bounce"/> to tell when their bounce has built up, by default after <see cref="BounceRefreshes"/>.
+    /// </summary>
+    public ProbeScheduler(ProbeCascades cascades, int fixedGridProbes, ProbeBounce? bounce = null)
     {
         ArgumentNullException.ThrowIfNull(cascades);
         ArgumentOutOfRangeException.ThrowIfNegative(fixedGridProbes);
 
         _cascades = cascades;
+        _states = new ProbeStates(bounce);
         _picker = new ProbeBatchPicker(_states);
         _states.ReplaceGroup(FixedGrid, fixedGridProbes);
     }
@@ -138,11 +155,10 @@ internal sealed class ProbeScheduler
     public bool Settled => _scrolled && _states.FineSettled;
 
     /// <summary>
-    /// Whether more updates would only even out noise: <see cref="Settled"/>, and every probe has had its
-    /// <see cref="BounceRefreshes"/>. The refreshes are asked for first, as asking is what starts their count again
-    /// while a probe is dirty.
+    /// Whether more updates would only even out noise: <see cref="Settled"/>, and every probe has had its bounce
+    /// refreshes. The refreshes are asked for first, as asking is what starts their count again while a probe is dirty.
     /// </summary>
-    public bool FilledIn => _states.BounceBuiltUp(BounceRefreshes) && Settled;
+    public bool FilledIn => _states.BounceBuiltUp() && Settled;
 
     /// <summary>
     /// Sets where the fixed grid's probes are, so distance and <see cref="LightChanged"/> work for them:

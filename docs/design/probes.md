@@ -265,7 +265,7 @@ Then `Updated` tells the scheduler which probes are clean.
 The public `ProbesSettled` is the scheduler's `Settled`; it is false while the probes are switched off and true on a GPU that can't run them.
 While they fill in, `RendererCatchUp.CatchingUp` keeps a window that [draws on demand](engine.md#drawing-on-demand) drawing.
 Where the GPU traces, that lasts until the scheduler is `FilledIn`: settled, and every probe has had its 12 bounce refreshes.
-Without rays it lasts until `Settled` only, since those refreshes would take tens of thousands of frames, so light that bounces more than once isn't fully built up at rest.
+Without rays it lasts until `Settled` only, since those refreshes would take some 12,000 frames at High, so light that bounces more than once isn't fully built up at rest.
 
 ### Frames that stop
 
@@ -385,7 +385,21 @@ It keeps the whole budget until that count reaches `BounceRefreshes` (12) refres
 A light change, a scroll that brings in new probes or a new grid starts the count again.
 It is a count of refreshes, not a GPU reading, so it is the same on every run.
 Refreshing at the whole budget for good would keep the probe pass busy in a settled scene for little gain, and dropping to the quarter at once would slow how fast the bounce builds.
-Scenes whose near probes never settle, such as one with a swinging lantern or a moving camera, keep the whole budget.
+
+The rasterised path does the same with `RasterRefresh` (2, 4 and 8 probes), after `RasterBounceRefreshes` (6) refreshes of every probe, since each of its refreshes goes halfway to the new light and a traced one a quarter of the way.
+But it takes about 2,000 frames at High to refresh every probe once at the whole budget, so a model that moved would show in the probes' light far later at a quarter of it.
+So `ProbeSceneWatch` also has to find the scene still.
+Every 16 frames, while it counts refreshes, it hashes what a capture draws and nothing marks probes dirty for:
+
+- Each captured draw's place, mesh, material, tint and revision, and how many times its material was written. Skinned and swimming draws aren't captured, so those may move.
+- Each point and spot light's colour, whose drift of up to a third marks no probe.
+- The camera's view, when a light casts a shadow, since only lamps that light the view have a shadow the probes see.
+
+A new hash starts the count of refreshes (`ProbeBounce`) again, so the next frame has the whole budget and keeps it for six rounds.
+A scene where something the probes see always moves keeps the whole budget for good.
+A still one drops to the quarter after about 14,000 frames at High, 2,000 to capture every probe and 12,000 for the six rounds.
+
+Scenes whose near probes never settle, such as one with a swinging lantern or a moving camera, keep the whole budget on both paths.
 
 ### Allocations
 
