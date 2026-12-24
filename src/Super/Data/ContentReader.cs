@@ -57,6 +57,9 @@ internal sealed class ContentReader
     /// <summary>How many times the files have been read again by <see cref="Reload"/>, so what was read from them before can be forgotten.</summary>
     public int Reloads { get; private set; }
 
+    /// <summary>What happens to the mistakes found while loading.</summary>
+    public ContentMistakes Mistakes { get; } = new();
+
     /// <summary>
     /// Reads every JSON file under a folder of the content folder, one record per file. Anything wrong stops here with
     /// a <see cref="ContentException"/> listing every problem. Loading the same folder again hands back the same catalog.
@@ -72,6 +75,7 @@ internal sealed class ContentReader
         RequireId(typeof(T));
         FieldHints.RequireValid(typeof(T), Options);
         var catalog = new Catalog<T>(folder);
+        Mistakes.Folders.Add(folder);
         LoadCatalogs([catalog], [.. _catalogs.Values, catalog]);
         _catalogs.Add((typeof(T), folder), catalog);
         return catalog;
@@ -91,7 +95,7 @@ internal sealed class ContentReader
         var problems = _waiting.ConvertAll(reference =>
             $"{reference.Place}: {reference.Field} points at {reference.Id}, but no {reference.Target.Name} was loaded");
         _waiting.Clear();
-        throw new ContentException(problems);
+        Mistakes.Report(problems);
     }
 
     /// <summary>The schema for a type of record, as text.</summary>
@@ -180,7 +184,7 @@ internal sealed class ContentReader
         waiting.AddRange(references);
         var stillWaiting = Resolve(waiting, known, problems);
 
-        if (problems.Count == 0)
+        if (problems.Count == 0 || Mistakes.Noted)
         {
             foreach (var catalog in catalogs)
             {
@@ -190,7 +194,7 @@ internal sealed class ContentReader
 
         foreach (var catalog in catalogs)
         {
-            if (problems.Count > 0)
+            if (problems.Count > 0 && !Mistakes.Noted)
             {
                 catalog.Drop();
             }
@@ -202,7 +206,7 @@ internal sealed class ContentReader
 
         if (problems.Count > 0)
         {
-            throw new ContentException(problems);
+            Mistakes.Report(problems);
         }
 
         _waiting.Clear();
@@ -260,7 +264,7 @@ internal sealed class ContentReader
             validator.Check(type);
             if (log.Passed)
             {
-                CheckId(validator, log, path, ids);
+                validator.CheckId(path, ids);
             }
 
             if (log.Passed)
@@ -274,22 +278,6 @@ internal sealed class ContentReader
         }
 
         return found;
-    }
-
-    private static void CheckId(ContentValidator validator, JsonProblemLog log, string path, Dictionary<string, string> ids)
-    {
-        if (validator.Id is null)
-        {
-            log.Report(validator.IdLine, "id is missing");
-        }
-        else if (validator.Id.Length == 0)
-        {
-            log.Report(validator.IdLine, "id must not be empty");
-        }
-        else if (!ids.TryAdd(validator.Id, path))
-        {
-            log.Report(validator.IdLine, $"id {validator.Id} is already used by {ids[validator.Id]}");
-        }
     }
 
     private static ReadOnlyMemory<byte> WithoutByteOrderMark(byte[] bytes)

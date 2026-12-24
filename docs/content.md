@@ -115,9 +115,11 @@ heroes/knight.json:3: rig props/crate.glb was cooked without a skeleton, so it h
 A reference to a record that has mistakes of its own reports only those mistakes, so one typo gives one line.
 JSON that doesn't parse fails the [cook](#cooking) instead, which names the file and line.
 
+To check the data without playing, such as in CI, run the game with [`--check-content`](command-line.md#checking-content).
+
 ## Your editor can help
 
-Run the game from source and Super writes a JSON schema for each catalog into `content/.schemas`.
+Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`.
 That gives you autocomplete and red squiggles in VS Code, and tells a coding agent exactly which fields a record takes.
 The schemas go in the first content root the build lists, which is `content` beside the project unless you list others.
 Folders starting with `.` are never cooked, so the schemas don't end up in the game.

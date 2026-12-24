@@ -126,7 +126,12 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
     {
         _records = _read!.Records!;
         _byId = _read.ById!;
-        ((ICatalog)this).Drop();
+        if (_read.Files.Count == _records.Count && _read.Broken.Count == 0)
+        {
+            ((ICatalog)this).Drop();
+        }
+
+        // Otherwise the content is only being checked, and Has goes on knowing the records left out.
     }
 
     void ICatalog.Drop() => _read = null;

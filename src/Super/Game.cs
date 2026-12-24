@@ -26,6 +26,11 @@ public static class Game
         }
 
         var arguments = GameArguments.Parse(args);
+        if (arguments.CheckContent)
+        {
+            Environment.ExitCode = ContentCheck.Run<TGame>(options, arguments, services, Console.Out, Console.Error);
+            return;
+        }
 
         int seed = ChooseSeed(arguments, options);
         string gameId = CheckedId(options);

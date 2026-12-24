@@ -53,10 +53,7 @@ internal sealed class ContentLive
             return;
         }
 
-        if (dev.Roots.Length > 0 && Directory.Exists(dev.Roots[0]))
-        {
-            _writeSchemas(dev.Roots[0]);
-        }
+        WriteSchemas();
 
         // Watching starts first, so a cook that lands while the tool starts up isn't missed.
         Directory.CreateDirectory(folder);
@@ -69,6 +66,15 @@ internal sealed class ContentLive
         {
             // Without dotnet on the path the game still runs, and a cook started by hand is still heard.
             Console.Error.WriteLine($"Could not start super-cook to watch the content: {problem.Message}");
+        }
+    }
+
+    /// <summary>Writes the schemas into the first content root of a game run from source. A published game has none, so nothing is written.</summary>
+    public void WriteSchemas()
+    {
+        if (_source() is { Dev.Roots: [var root, ..] } && Directory.Exists(root))
+        {
+            _writeSchemas(root);
         }
     }
 

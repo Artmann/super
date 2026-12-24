@@ -533,6 +533,20 @@ With tiering off, they match.
 Start-up and CPU time per frame don't get worse.
 Dynamic PGO (`TieredPGO`) needs tiering, so a game built this way doesn't get it.
 
+### Checking content
+
+`--check-content` runs `ContentCheck` instead of making a window.
+It builds the game on the same `HostServices` as play and headless tests, so whatever catalogs the game loads are the ones checked, and nothing has to list them.
+
+It sets `ContentMistakes.Noted`, so the mistakes go into a list.
+Then a load isn't all or nothing: the catalog keeps the records that are right, and the load doesn't throw.
+Going on matters because a game loads its catalogs one after another, and stopping at the first would show one catalog's mistakes a run.
+A catalog that left records out keeps its `PendingRead`, which knows their ids, so a reference to one isn't a second mistake.
+
+A game may fail without a record that was left out.
+That error isn't in the content, so it goes to the error output, apart from the mistakes.
+The schemas aren't written then, because a `ref` lists the folders of the catalogs loaded, and some may be missing.
+
 ### Live content
 
 `content.dev.json` is written beside the cooked folder by the build, and only for a game run from source.
