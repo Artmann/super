@@ -141,6 +141,23 @@ public sealed class Skeleton
     /// </summary>
     public JointBounds[]? Bounds { get; }
 
+    /// <summary>Local rotation limits relative to the rest pose.</summary>
+    public JointLimit[] Limits { get; private init; } = [];
+
+    public Skeleton WithLimits(JointLimit[] limits)
+    {
+        foreach (var limit in limits)
+        {
+            if ((uint)limit.Joint >= Count || !(limit.Axis.LengthSquared() > 0) || !float.IsFinite(limit.Axis.LengthSquared()) ||
+                !(limit.Swing >= 0 && limit.Swing <= MathF.PI && limit.Min >= -MathF.PI && limit.Min <= limit.Max && limit.Max <= MathF.PI))
+            {
+                throw new ArgumentException("Invalid joint, axis or angular range.", nameof(limits));
+            }
+        }
+
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = limits };
+    }
+
     /// <summary>The named places on joints to attach things to, set in the model's sidecar. Empty for most models.</summary>
     public Socket[] Sockets { get; private init; } = [];
 
@@ -164,7 +181,7 @@ public sealed class Skeleton
             }
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets, Limits = Limits };
     }
 
     /// <summary>The socket with this name, or null.</summary>
@@ -211,7 +228,7 @@ public sealed class Skeleton
             bounds[joint] = bounds[joint].Including(Vector3.Transform(vertex.Position, InverseBind[joint]));
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets, Limits = Limits };
     }
 
     /// <summary>The joint with this name, or -1.</summary>

@@ -15,6 +15,7 @@ internal static class ModelFileParts
     private const byte NoSkeleton = 0;
     private const byte PlainSkeleton = 1;
     private const byte SkeletonWithSockets = 2;
+    private const byte LimitedSkeleton = 3;
 
     public static void WriteArray<T>(BinaryWriter writer, T[] items) where T : unmanaged
     {
@@ -53,7 +54,7 @@ internal static class ModelFileParts
     {
         // A skeleton with sockets is marked apart and writes them after its bounds, so one without writes the same bytes
         // as before sockets existed.
-        writer.Write(skeleton is null ? NoSkeleton : skeleton.Sockets.Length == 0 ? PlainSkeleton : SkeletonWithSockets);
+        writer.Write(skeleton is null ? NoSkeleton : skeleton.Limits.Length > 0 ? LimitedSkeleton : skeleton.Sockets.Length == 0 ? PlainSkeleton : SkeletonWithSockets);
         if (skeleton is not null)
         {
             WriteNames(writer, skeleton.Names);
@@ -62,7 +63,12 @@ internal static class ModelFileParts
             WriteArray(writer, skeleton.InverseBind);
             WriteArray(writer, new[] { skeleton.RootTransform });
             WriteArray(writer, skeleton.Bounds ?? []);
-            if (skeleton.Sockets.Length != 0)
+            if (skeleton.Limits.Length > 0)
+            {
+                WriteArray(writer, skeleton.Limits);
+            }
+
+            if (skeleton.Sockets.Length != 0 || skeleton.Limits.Length > 0)
             {
                 WriteSockets(writer, skeleton.Sockets);
             }
@@ -88,7 +94,12 @@ internal static class ModelFileParts
             var root = ReadArray<Matrix4x4>(reader)[0];
             var bounds = ReadArray<JointBounds>(reader);
             skeleton = new Skeleton(names, parents, rest, inverseBind, root, bounds.Length == names.Length ? bounds : null);
-            if (kind == SkeletonWithSockets)
+            if (kind == LimitedSkeleton)
+            {
+                skeleton = skeleton.WithLimits(ReadArray<JointLimit>(reader));
+            }
+
+            if (kind is SkeletonWithSockets or LimitedSkeleton)
             {
                 skeleton = skeleton.WithSockets(ReadSockets(reader));
             }

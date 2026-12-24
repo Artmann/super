@@ -23,7 +23,7 @@ internal sealed class AnimatorRunner(Func<string, SoundRef> sounds)
     public void Add(Animator animator) => _animators.Add(new WeakReference<Animator>(animator));
 
     /// <summary>Moves every live animator on, playing their clips' sounds, and forgets the collected ones.</summary>
-    public void Advance(float seconds)
+    public void Advance(float seconds, GameTime? time = null)
     {
         int kept = 0;
         for (int i = 0; i < _animators.Count; i++)
@@ -33,7 +33,7 @@ internal sealed class AnimatorRunner(Func<string, SoundRef> sounds)
                 continue;
             }
 
-            animator.Advance(seconds, Play);
+            animator.Advance(seconds, Play, time);
             _animators[kept++] = _animators[i];
         }
 

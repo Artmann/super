@@ -4,6 +4,9 @@ using Super;
 var options = new GameOptions { Title = "Fox", Width = 1600, Height = 900 };
 switch (Environment.GetEnvironmentVariable("FOX_IK"))
 {
+    case "lean":
+        Game.Run<RunningFox>(options);
+        break;
     case "tentacle":
         Game.Run<Tentacle>(options);
         break;

@@ -205,7 +205,14 @@ public sealed class AnimationPose
         }
 
         Sample(ahead, pose, scratch);
+        Joints.ModifierStack?.Overlay(pose, ahead);
         Joints.Apply(pose);
+        foreach (var limit in skeleton.Limits)
+        {
+            ref var rotation = ref pose[limit.Joint].Rotation;
+            rotation = limit.Clamp(skeleton.Rest[limit.Joint].Rotation, rotation);
+        }
+
         if (physical is { } amount && _held.IsActive)
         {
             _held.Apply(skeleton.Parents, amount, pose);
@@ -246,7 +253,7 @@ public sealed class AnimationPose
     }
 
     /// <summary>The rest pose with each layer's clip blended over it in turn, <paramref name="ahead"/> seconds after the last tick.</summary>
-    private void Sample(float ahead, Span<JointPose> pose, Span<JointPose> scratch)
+    internal void Sample(float ahead, Span<JointPose> pose, Span<JointPose> scratch)
     {
         Rig.Skeleton.Rest.AsSpan().CopyTo(pose);
         foreach (ref readonly var layer in Layers)

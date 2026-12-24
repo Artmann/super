@@ -153,7 +153,7 @@ public sealed class Animator
     /// loop calls it once a tick for animators from content, with what plays its clips' sounds
     /// play on; tests call it by hand.
     /// </summary>
-    internal void Advance(float seconds, ClipSoundPlayer? play = null)
+    internal void Advance(float seconds, ClipSoundPlayer? play = null, GameTime? time = null)
     {
         if (!(seconds >= 0f))
         {
@@ -174,6 +174,11 @@ public sealed class Animator
 
         Moves.Advance(seconds);
         _clock.LayOut(_controller, Pose, Joints, Moves.Plays);
+        if (time is not null)
+        {
+            Pose.UpdateModifiers(time);
+        }
+
         _events.Finish(this, play);
     }
 }

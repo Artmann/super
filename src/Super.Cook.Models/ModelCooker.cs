@@ -210,7 +210,7 @@ public sealed class ModelCooker : ICooker
 
         var eventProblems = ClipEventSettings.Attach(settings.Events, read.Clips, read.Skeleton);
         var (socketed, socketProblems) = SocketSettings.Attach(settings.Sockets, read.Skeleton);
-        read = read with { Skeleton = socketed };
+        read = read with { Skeleton = LimitSource.Attach(socketed, settings.JointLimits) };
         PointOutOfCrowns(cook, read);
 
         // Lighting and the masks both read the second UV set, so it's made usable before either. Each material is
