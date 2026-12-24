@@ -1,5 +1,6 @@
 # Picks the test projects closest to the files a pull request changed, for the quick job in ci.yml.
-# This only chooses what to run first. The build-and-test jobs still run every test on every pull request.
+# This only chooses what to run first. The build-and-test and slow-tests jobs still run every test on every pull
+# request.
 #
 # A file in tests/X runs X. A file in examples/X runs tests/X.Tests, and a file in src/X runs tests/X.Tests.
 # Source with no test project of its own (Rendition, Super.Ecs, Super.Testing, Super.Build) runs Super.Tests,
