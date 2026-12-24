@@ -126,10 +126,11 @@ internal sealed class VoiceBank
     }
 
     /// <summary>
-    /// Adds every playing voice into the block. A voice whose reader failed, such as on a corrupt frame far into a
-    /// streamed file, loses its own sound and nothing else: it ends and is counted in <paramref name="failures"/>.
+    /// Adds every playing voice into the block, or into its channel when that has effects. A voice whose reader failed,
+    /// such as on a corrupt frame far into a streamed file, loses its own sound and nothing else: it ends and is counted
+    /// in <paramref name="failures"/>.
     /// </summary>
-    public void MixInto(Span<float> block, MixFailures failures)
+    public void MixInto(Span<float> block, MixBuses buses, MixFailures failures)
     {
         for (int i = 0; i < SlotCount; i++)
         {
@@ -142,7 +143,10 @@ internal sealed class VoiceBank
             double step = _listening.SourceStep(voice);
             (float left, float right) = _listening.SideGains(voice);
             voice.Muffling.StartBlock(_listening.Blocked);
-            if (voice.Mix(block, step, left, right))
+            Span<float> into = buses.Into(voice.Setup.Channel, block);
+            bool playing = voice.Mix(into, step, left, right);
+            buses.Add(voice.Setup.Channel, voice.Setup.Reverb);
+            if (playing)
             {
                 continue;
             }

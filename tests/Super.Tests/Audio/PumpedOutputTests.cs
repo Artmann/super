@@ -63,7 +63,7 @@ public class PumpedOutputTests
         Assert.False(audio.Device.Manual);
         Assert.Equal(3, speakers.Blocks);
         Assert.Equal(1, speakers.Starts);
-        Assert.Equal(3 * DeviceOutput.BlockFrames, audio.Mixing.Clock);
+        Assert.Equal(3 * DeviceOutput.BlockFrames, audio.Device.Mixing.Clock);
         Assert.True(speakers.Loudest > 0.1f, $"The bang should be in the blocks, but the loudest sample was {speakers.Loudest}.");
     }
 
@@ -78,7 +78,7 @@ public class PumpedOutputTests
         audio.Device.Pump(0.1f);
 
         // A tenth of a second at 48 kHz, so sounds started before the page could play stay in time with the game.
-        Assert.Equal(4800, audio.Mixing.Clock);
+        Assert.Equal(4800, audio.Device.Mixing.Clock);
         Assert.Equal(0, speakers.Blocks);
         Assert.Equal(0, speakers.Starts);
     }
@@ -91,7 +91,7 @@ public class PumpedOutputTests
 
         audio.Device.Pump(5);
 
-        Assert.Equal(12000, audio.Mixing.Clock);
+        Assert.Equal(12000, audio.Device.Mixing.Clock);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class PumpedOutputTests
 
         Assert.True(audio.Device.Manual);
         Assert.Equal(0, speakers.Blocks);
-        Assert.Equal(0, audio.Mixing.Clock);
+        Assert.Equal(0, audio.Device.Mixing.Clock);
 
         audio.Device.Resume();
         audio.Device.Pump(1 / 60f);
@@ -189,7 +189,7 @@ public class PumpedOutputTests
         audio.Device.Pump(0.1f);
 
         Assert.True(audio.Device.Manual);
-        Assert.Equal(0, audio.Mixing.Clock);
+        Assert.Equal(0, audio.Device.Mixing.Clock);
     }
 
     [Theory]

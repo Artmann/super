@@ -104,7 +104,7 @@ public class AmbiencePlayerTests
     public void AmbienceVolumeAndChannelScaleTheLayers()
     {
         var mixer = TestMixer.Make();
-        mixer.Listening.SetChannelVolume(Channel.Ambience, 0.5f);
+        mixer.Listening.Channels.SetVolume(Channel.Ambience, 0.5f);
 
         mixer.StartAmbience(Layers((Constant("rain.wav", 4800), 0.6f)), 0.5f, 0);
         float[] stereo = Mix(mixer, 10);

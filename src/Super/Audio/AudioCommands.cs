@@ -46,6 +46,27 @@ internal enum AudioCommandKind : byte
     /// </summary>
     Blocked,
 
+    /// <summary>Scales <see cref="AudioCommand.Channel"/>'s volume to <see cref="AudioCommand.Value"/> over <see cref="AudioCommand.FadeSeconds"/>.</summary>
+    ChannelScale,
+
+    /// <summary>Glides <see cref="AudioCommand.Channel"/> to <see cref="AudioCommand.Effects"/> over <see cref="AudioCommand.FadeSeconds"/>.</summary>
+    ChannelEffects,
+
+    /// <summary>
+    /// Sends <see cref="AudioCommand.Value"/> of <see cref="AudioCommand.Channel"/> to the reverb in the slot
+    /// <see cref="AudioCommand.Id"/>, gliding there over <see cref="AudioCommand.FadeSeconds"/>.
+    /// </summary>
+    Send,
+
+    /// <summary>Gives the reverb in the slot <see cref="AudioCommand.Id"/> the settings <see cref="AudioCommand.Reverb"/>.</summary>
+    Reverb,
+
+    /// <summary>Compresses the whole mix as <see cref="AudioCommand.Compressor"/> says, or not at all without one.</summary>
+    Compressor,
+
+    /// <summary>Keeps the whole mix under <see cref="AudioCommand.Value"/>, infinity for no limit.</summary>
+    Limiter,
+
     /// <summary>
     /// Ducks <see cref="AudioCommand.Channel"/> by <see cref="AudioCommand.Value"/> dB while a sound plays on
     /// <see cref="AudioCommand.By"/>, with <see cref="AudioCommand.FadeSeconds"/> to go down and
@@ -83,6 +104,13 @@ internal struct AudioCommand
     public float ReleaseSeconds;
     public float HoldSeconds;
     public float Decibels;
+    public ChannelEffects Effects;
+    public Reverb? Reverb;
+
+    /// <summary>The reverb to put in a slot that has none yet, made by the game thread so mixing doesn't allocate.</summary>
+    public ReverbUnit? Unit;
+
+    public Compressor? Compressor;
 }
 
 /// <summary>

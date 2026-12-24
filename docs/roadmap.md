@@ -66,12 +66,14 @@ This page lists what it can't do yet, so you can plan around it.
 ## Audio
 
 - [Audio](audio.md) is stereo, with no surround.
-- There's no echo or reverb.
+- [Reverbs](audio.md#reverb) are shared by whole channels and zones, so a sound in another room echoes as if it were in the camera's.
+- There's no echo effect that repeats a sound at a set beat.
+- The [compressor](audio.md#keeping-the-mix-from-clipping) and limiter work on the whole mix, not on one channel.
+- Turning a channel down doesn't turn down the echoes already ringing.
 - [Walls](audio.md#walls-that-muffle-sound) muffle sound but don't lead it round: a sound behind a wall is heard from where it is, not from the nearest doorway.
 - [Ducking](audio.md#ducking) follows whether a channel is playing, not how loud it is.
-- [Ambience zones](audio.md#ambience-zones) are boxes and spheres, with no shapes drawn on the ground or sets of grid cells.
+- [Ambience and reverb zones](audio.md#ambience-zones) are boxes and spheres, with no shapes drawn on the ground or sets of grid cells.
 - A zone's scattered sounds are panned like any ambience's, not placed inside the zone.
-- A zone can't choose a reverb.
 
 ## Physics
 

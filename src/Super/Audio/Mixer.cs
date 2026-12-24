@@ -44,6 +44,9 @@ internal sealed class Mixer
     /// <summary>The channel volumes, the listener and the world rate, which take effect from the next mixed frame.</summary>
     public MixListening Listening { get; } = new();
 
+    /// <summary>The channels' effects, the reverbs, and the compressor and limiter at the end.</summary>
+    public MixBuses Buses { get; } = new();
+
     /// <summary>
     /// Voices that ended because their clip's reader threw, scattered sounds that couldn't start, and ambience layers
     /// that found no free voice.
@@ -121,7 +124,10 @@ internal sealed class Mixer
         stereo.Clear();
         _ambiences.Update(frames, _clock);
         Listening.Ducks.Update(_voices.ChannelsPlaying(), frames, _clock);
-        _voices.MixInto(block, Failures);
+        Listening.Channels.Advance(frames);
+        Buses.StartBlock(frames);
+        _voices.MixInto(block, Buses, Failures);
+        Buses.EndBlock(block);
         Volatile.Write(ref _clock, _clock + frames);
     }
 

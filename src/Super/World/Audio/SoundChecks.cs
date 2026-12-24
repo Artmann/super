@@ -31,7 +31,7 @@ internal static class SoundChecks
         }
     }
 
-    // The amounts that scale the sound: volume and Doppler are finite and at least 0, and occlusion is a share.
+    // The amounts that scale the sound: volume and Doppler are finite and at least 0, and occlusion and reverb are shares.
     private static void CheckLevels(Entity entity, Sound sound)
     {
         if (!(sound.Volume >= 0) || !float.IsFinite(sound.Volume))
@@ -47,6 +47,11 @@ internal static class SoundChecks
         if (!(sound.Occlusion >= 0 && sound.Occlusion <= 1))
         {
             throw new ArgumentOutOfRangeException(nameof(sound), sound.Occlusion, $"Entity {entity.Id}'s Sound has Occlusion {sound.Occlusion}; it must be from 0 to 1.");
+        }
+
+        if (!(sound.Reverb >= 0 && sound.Reverb <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sound), sound.Reverb, $"Entity {entity.Id}'s Sound has Reverb {sound.Reverb}; it must be from 0 to 1.");
         }
     }
 

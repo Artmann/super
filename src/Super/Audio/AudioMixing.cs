@@ -6,7 +6,8 @@ namespace Super;
 /// </summary>
 internal sealed class AudioMixing
 {
-    private const int ScratchFrames = 2048;
+    /// <summary>The longest block the game loop mixes at once.</summary>
+    public const int ScratchFrames = 2048;
 
     private readonly Mixer _mixer;
     private readonly AudioCommands _commands;
@@ -110,7 +111,7 @@ internal sealed class MixCommandApplier
 
     public void Apply(in AudioCommand command)
     {
-        if (ApplyToVoice(command) || ApplyToAmbience(command))
+        if (ApplyToVoice(command) || ApplyToAmbience(command) || ApplyToBuses(command))
         {
             return;
         }
@@ -159,12 +160,39 @@ internal sealed class MixCommandApplier
         }
     }
 
+    private bool ApplyToBuses(in AudioCommand command)
+    {
+        switch (command.Kind)
+        {
+            case AudioCommandKind.ChannelEffects:
+                _mixer.Buses.SetEffects(command.Channel, command.Effects, MixRate.ToFrames(command.FadeSeconds));
+                return true;
+            case AudioCommandKind.Send:
+                _mixer.Buses.SetSend(command.Channel, command.Id, command.Value, MixRate.ToFrames(command.FadeSeconds));
+                return true;
+            case AudioCommandKind.Reverb:
+                _mixer.Buses.SetReverb(command.Id, command.Reverb!, command.Unit!);
+                return true;
+            case AudioCommandKind.Compressor:
+                _mixer.Buses.Dynamics.SetCompressor(command.Compressor);
+                return true;
+            case AudioCommandKind.Limiter:
+                _mixer.Buses.Dynamics.SetCeiling(command.Value);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private void ApplyToListening(in AudioCommand command)
     {
         switch (command.Kind)
         {
             case AudioCommandKind.ChannelVolume:
-                _mixer.Listening.SetChannelVolume(command.Channel, command.Value);
+                _mixer.Listening.Channels.SetVolume(command.Channel, command.Value);
+                break;
+            case AudioCommandKind.ChannelScale:
+                _mixer.Listening.Channels.SetScale(command.Channel, command.Value, MixRate.ToFrames(command.FadeSeconds));
                 break;
             case AudioCommandKind.Listener:
                 _mixer.Listening.SetListener(command.Position, command.Forward, command.Velocity);

@@ -1,54 +1,83 @@
 namespace Super;
 
 /// <summary>
-/// A two-pole low-pass and high-pass filter (a state variable filter with the trapezoidal rule), flat up to its cutoff
-/// and falling 12 dB an octave past it. At the cutoff both are 3 dB down. The cutoff may change between any two samples
-/// without a click.
+/// What a <see cref="StateFilter"/> does to a sound: cut above or below a pitch, or turn a range up or down. Each is a
+/// two-pole filter, and 0 dB passes the sound through bit for bit.
 /// </summary>
-internal struct StateFilter
+internal readonly struct FilterShape
 {
     // 1 / Q. The square root of 2 is a Butterworth filter, with no bump at the cutoff.
     private const float Damping = 1.41421356f;
 
+    private FilterShape(float g, float k, float direct, float band, float low)
+    {
+        A1 = 1 / (1 + g * (g + k));
+        A2 = g * A1;
+        A3 = g * A2;
+        Direct = direct;
+        Band = band;
+        LowPart = low;
+    }
+
+    // The filter's own coefficients, then how much of the sound itself and of its two states comes out.
+    public readonly float A1;
+    public readonly float A2;
+    public readonly float A3;
+    public readonly float Direct;
+    public readonly float Band;
+    public readonly float LowPart;
+
+    /// <summary>Flat up to the cutoff, 3 dB down there and falling 12 dB an octave past it.</summary>
+    public static FilterShape LowPass(float hertz) => new(Warp(hertz), Damping, 0, 0, 1);
+
+    /// <summary>Flat from the cutoff up, 3 dB down there and falling 12 dB an octave below it.</summary>
+    public static FilterShape HighPass(float hertz) => new(Warp(hertz), Damping, 1, -Damping, -1);
+
+    /// <summary>Turns what's well below this pitch up or down, half as many decibels at the pitch itself.</summary>
+    public static FilterShape LowShelf(float hertz, float decibels)
+    {
+        float a = MathF.Pow(10, decibels / 40);
+        return new(Warp(hertz) / MathF.Sqrt(a), Damping, 1, Damping * (a - 1), a * a - 1);
+    }
+
+    /// <summary>Turns what's well above this pitch up or down, half as many decibels at the pitch itself.</summary>
+    public static FilterShape HighShelf(float hertz, float decibels)
+    {
+        float a = MathF.Pow(10, decibels / 40);
+        return new(Warp(hertz) * MathF.Sqrt(a), Damping, a * a, Damping * (1 - a) * a, 1 - a * a);
+    }
+
+    /// <summary>Turns about two octaves round this pitch up or down.</summary>
+    public static FilterShape Bell(float hertz, float decibels)
+    {
+        float a = MathF.Pow(10, decibels / 40);
+        float k = Damping / a;
+        return new(Warp(hertz), k, 1, k * (a * a - 1), 0);
+    }
+
+    private static float Warp(float hertz) => MathF.Tan(MathF.PI * hertz / MixRate.SampleRate);
+}
+
+/// <summary>
+/// A state variable filter with the trapezoidal rule, for one channel of sound. Its <see cref="FilterShape"/> may change
+/// between any two samples without a click.
+/// </summary>
+internal struct StateFilter
+{
     // Below this the state is taken as 0, so a filter that rings out in silence doesn't slow down on denormal numbers.
     private const float Silent = 1e-20f;
 
-    private float _a1;
-    private float _a2;
-    private float _a3;
     private float _band;
     private float _low;
 
-    /// <summary>Sets the cutoff, in hertz, which must be above 0 and below half the sample rate.</summary>
-    public void SetCutoff(float hertz)
-    {
-        float g = MathF.Tan(MathF.PI * hertz / MixRate.SampleRate);
-        _a1 = 1 / (1 + g * (g + Damping));
-        _a2 = g * _a1;
-        _a3 = g * _a2;
-    }
-
-    /// <summary>Forgets what it has heard.</summary>
-    public void Clear()
-    {
-        _band = 0;
-        _low = 0;
-    }
-
-    /// <summary>What's below the cutoff.</summary>
-    public float Low(float sample)
-    {
-        Step(sample, out _, out float low);
-        return low;
-    }
-
-    private void Step(float sample, out float band, out float low)
+    public float Process(in FilterShape shape, float sample)
     {
         float rest = sample - _low;
-        band = _a1 * _band + _a2 * rest;
-        low = _low + _a2 * _band + _a3 * rest;
+        float band = shape.A1 * _band + shape.A2 * rest;
+        float low = _low + shape.A2 * _band + shape.A3 * rest;
         _band = Settle(2 * band - _band);
         _low = Settle(2 * low - _low);
+        return shape.Direct * sample + shape.Band * band + shape.LowPart * low;
     }
 
     private static float Settle(float state) => MathF.Abs(state) < Silent ? 0 : state;

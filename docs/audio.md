@@ -120,6 +120,7 @@ The interface's own clicks play on the `Interface` channel too; see [Sounds](int
 | `doppler` | How much the pitch follows the [Doppler effect](#doppler), 0 or more. 1 is as in air | 1 |
 | `pitch` | The pitch to play at, above 0. 2 is an octave up and plays twice as fast; `pitchVariation` varies around it | 1 |
 | `occlusion` | How much [walls in the way](#walls-that-muffle-sound) muffle a placed sound, from 0 (never) to 1 | 1 |
+| `reverb` | How much of what its channel sends to the [reverbs](#reverb) the sound takes, from 0 (it stays dry) to 1 | 1 |
 
 A value outside these limits, or an `at` that isn't a finite position, throws `ArgumentOutOfRangeException` naming the argument.
 
@@ -154,6 +155,7 @@ world.Add(machine, new Sound(content.Sounds.Sound("sounds/hum.ogg"), Volume: 0.6
 | `Pitch` | How fast the clip plays, above 0: 2 is an octave up, 0.5 an octave down | 1 |
 | `PitchVariation` | Moves the pitch up or down by up to this share each time the loop starts, from 0 up to but not including 1: 0.05 is ±5% | 0 |
 | `Occlusion` | How much [walls in the way](#walls-that-muffle-sound) muffle it, from 0 (never) to 1 | 1 |
+| `Reverb` | How much of what its channel sends to the [reverbs](#reverb) it takes, from 0 (it stays dry) to 1 | 1 |
 
 With a `Transform`, the sound is placed where the entity is drawn and follows it, including through its `Parent`.
 Without one it's flat, but unlike a flat `audio.Play` it still follows the time scale.
@@ -162,7 +164,7 @@ It fades in over 0.1 s.
 Removing the component or destroying the entity fades it out, and so does giving the entity, or one of its parents, [`Hidden`](ecs.md).
 
 Changing `Volume` fades to the new volume, changing `Occlusion` glides to it, and changing `Doppler` takes effect at once.
-Changing `Clip`, `Channel`, `Near`, `Far`, `Pitch`, `PitchVariation`, or whether the entity has a `Transform`, fades the old sound out and starts the new one.
+Changing `Clip`, `Channel`, `Near`, `Far`, `Reverb`, `Pitch`, `PitchVariation`, or whether the entity has a `Transform`, fades the old sound out and starts the new one.
 
 With a `PitchVariation`, each loop draws its pitch once as it starts, so many entities with one clip don't sound alike, and it keeps that pitch while it plays.
 A loop that comes back after the voice limit dropped it draws again.
@@ -296,6 +298,122 @@ audio.DuckFor(Channel.Music, -6, seconds: 2);
 `Master` as either channel, decibels above 0, or a negative attack, release or `seconds` throws `ArgumentOutOfRangeException`.
 Ducking a channel under itself throws `ArgumentException`.
 
+## Effects
+
+`audio.Effects` runs everything on a channel through filters, to muffle it, thin it out or change its tone:
+
+```csharp
+audio.Mix.Effects(Channel.Music, new ChannelEffects(LowPass: 800));
+audio.Mix.Effects(Channel.Dialogue, new ChannelEffects(HighPass: 400, Middle: 6), fade: 0.3f);
+audio.Mix.Effects(Channel.Music, default);
+```
+
+| Effect | What it does |
+| --- | --- |
+| `LowPass` | Cuts what's above this pitch, from 20 to 20,000 hertz: 500 is under water, 2000 through a door |
+| `HighPass` | Cuts what's below this pitch, from 20 to 20,000 hertz: 400 is a small radio |
+| `Bass` | Turns what's below 200 Hz up or down, from -24 to 24 decibels |
+| `Middle` | Turns what's round 1 kHz up or down, from -24 to 24 decibels |
+| `Treble` | Turns what's above 4 kHz up or down, from -24 to 24 decibels |
+
+0 leaves an effect off, so `default` turns them all off.
+Each call replaces the channel's effects, and they glide there over `fade` seconds, 0.1 unless you say otherwise.
+On `Channel.Master` they reach the whole mix, the interface's clicks too.
+
+### Reverb
+
+A reverb adds the echoes of a space.
+It's costly to run one for each sound, so sounds share a few: make one under a name, and send channels to it.
+
+```csharp
+audio.Mix.ReverbBus("hall", Reverb.Hall);
+audio.Mix.Send(Channel.Dialogue, "hall", 0.5f);
+audio.Play(narrator, channel: Channel.Dialogue, reverb: 0);
+```
+
+The channel itself stays as loud as it was, and the echoes come on top.
+At 0.5 the reverb gets half of the channel, and at 0 none, so its echoes fade out.
+A sound's own `reverb` scales what it sends, so the narrator above stays dry.
+There can be four named buses.
+
+`Reverb.Room`, `Reverb.Hall`, `Reverb.Cave` and `Reverb.Forest` are ready to use, and `with` changes one:
+
+```csharp
+audio.Mix.ReverbBus("vault", Reverb.Hall with { Decay = 4f, Damping = 0.2f });
+```
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `Decay` | How long the echoes take to fade by 60 dB, to a thousandth, from 0.1 to 20 s | 1.5 |
+| `Size` | How big the space is, from 0 (a cupboard) to 1 (a cathedral) | 0.5 |
+| `Damping` | How much faster the high notes die, from 0 (bare tiles) to 1 (thick carpet) | 0.5 |
+| `PreDelay` | The gap before the first echo, from 0 to 0.25 s | 0.02 |
+| `Level` | How loud the echoes are; at 1 about as loud as the sound itself, up to 4 | 0.4 |
+
+Giving a bus other settings cuts off what still rang in it.
+To change spaces while sounds play, use two buses and fade the sends.
+
+### Reverb zones
+
+Put a `ReverbZone` on an entity and the world echoes there, with no bus and no sends of your own.
+It uses the same [`AmbienceZone`](#ambience-zones) shape as an ambience does, so a cave can have both its drips and its echo from one entity:
+
+```csharp
+world.Spawn(
+    new Ambience(content.Sounds.Ambience("sounds/cave.ambience.json")),
+    new ReverbZone(Reverb.Cave),
+    AmbienceZone.Sphere(radius: 10f, fade: 4f),
+    Transform.At(caveMouth));
+```
+
+The camera hears the echoes in full inside the shape, and less and less over `fade` metres outside it.
+What sounds on `Effects` and `Dialogue` echoes; music, the interface and ambiences stay dry, as an ambience is usually recorded in its own space.
+A zone of a higher `Priority` quiets the reverbs under it, so a hut can be dry in an echoing valley.
+`Amount`, from 0 to 1, turns a zone's echo down.
+Without an `AmbienceZone` the entity's reverb is heard everywhere, which suits a `Reverb.Forest` scoped to a state.
+
+Up to four different reverbs can be heard from zones at once, and zones with equal settings share one.
+A zone past that stays dry until another falls silent.
+
+### Snapshots
+
+A snapshot is a named set of volumes, effects and sends to blend to together, such as how everything sounds under water:
+
+```csharp
+audio.Mix.AddSnapshot("underwater", new AudioSnapshot()
+    .Volume(Channel.Music, 0.4f)
+    .Effects(Channel.Effects, new ChannelEffects(LowPass: 500))
+    .Effects(Channel.Ambience, new ChannelEffects(LowPass: 300)));
+
+audio.Mix.Snapshot("underwater", fade: 0.5f);
+audio.Mix.Snapshot(null, fade: 0.5f);
+```
+
+One snapshot is on at a time, and `null` goes back to what the game set itself.
+Volumes move in a straight line over the fade, and a cutoff evenly in pitch.
+A snapshot's volume scales the channel's own, so the player's volume settings still count.
+Its effects and sends stand in for the channel's own, and what it doesn't name stays as it was.
+Asking for the snapshot that's already on does nothing, so it's fine to call it every tick.
+
+### Keeping the mix from clipping
+
+Many loud sounds at once add up to more than the speakers can take, and the peaks are cut off with a crackle.
+A limiter turns the whole mix down for those moments instead:
+
+```csharp
+audio.Mix.Limit(-1);
+audio.Mix.Compress(new Compressor { Threshold = -20, Ratio = 3, Gain = 4 });
+```
+
+`Limit` keeps every sample under a ceiling in decibels, where 0 is as loud as the speakers take.
+What's under the ceiling isn't changed.
+`Compress` turns down what's louder than `Threshold` so that `Ratio` decibels over it come out as one, and `Gain` turns the result up, which brings loud and quiet moments closer together.
+`Attack` and `Release` are how fast it turns down and comes back, 0.01 and 0.2 s.
+Both are off until you ask for them, and null turns them off again.
+
+A value outside its limits throws `ArgumentOutOfRangeException` naming it.
+An unknown bus or snapshot throws `ArgumentException` listing the ones there are.
+
 ## Time scale and pausing
 
 Placed sounds follow [`GameTime.Scale`](getting-started.md#a-first-game).
@@ -422,6 +540,7 @@ A sound started in an `Update` shows in `run.Sounds` after that tick, and starts
 
 The [Forest example](../examples/Forest) puts it together.
 It has rain and wind as an ambience scoped to the forest state, music, and a builder whose `Sound` component is added while hammering and removed while walking.
+The circling camera passes through a cave with a `ReverbZone`, where the hammering echoes.
 Press `Space` for a flat click, `1` to `4` to cycle the channel volumes and `P` to pause with `Scale` 0.
 Its tests in [tests/Forest.Tests](../tests/Forest.Tests) check the layers, the hammering and its pan with `run.Sounds`.
 

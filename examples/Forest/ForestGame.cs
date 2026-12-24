@@ -81,6 +81,7 @@ public sealed class Builder
 /// A builder hammering at a cabin in a rainy, misty forest at sunrise, with music. Space clicks, 1 to 4 cycle the channel
 /// volumes, P pauses the world's sounds, V switches the volumetric fog, and the camera circles the cabin so the
 /// hammering pans across the speakers. A river runs past on one side, and its water is heard as the camera comes near.
+/// On the other side the camera passes through a cave, where the hammering echoes.
 /// </summary>
 public sealed class ForestGame(
     World world,
@@ -122,10 +123,14 @@ public sealed class ForestGame(
     /// <summary>How fast the camera circles on its own, in radians a second. Dragging with the mouse turns it as well.</summary>
     public float OrbitSpeed { get; set; } = OrbitRadiansPerSecond;
 
-    /// <summary>For shots: <c>paused</c> pauses, so the forest blurs behind the title.</summary>
+    /// <summary>
+    /// For shots and recordings: <c>paused</c> pauses, so the forest blurs behind the title, and <c>cave</c> turns the
+    /// music and the weather off, so the hammering's echoes in the cave stand out.
+    /// </summary>
     public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
     {
         ["paused"] = new InputScript().Press(Key.P).Wait(30),
+        ["cave"] = new InputScript().Press(Key.D1).Press(Key.D1).Press(Key.D2).Press(Key.D2),
     };
 
     public UiView? Ui
@@ -173,6 +178,7 @@ public sealed class ForestGame(
 
             BuildForest();
             AddRiver(river);
+            Cave.AddTo(world);
         });
         pause.OnEnter(Pause.Paused, () => time.Scale = 0f);
         pause.OnExit(Pause.Paused, () => time.Scale = 1f);
@@ -278,9 +284,9 @@ public sealed class ForestGame(
             float height = trees.Between(2.5f, 5f);
             float green = trees.Between(0.35f, 0.5f);
             var foot = new Vector3(MathF.Cos(angle) * distance, 0f, MathF.Sin(angle) * distance);
-            if (MathF.Abs(foot.X - RiverX) < RiverWidth)
+            if (MathF.Abs(foot.X - RiverX) < RiverWidth || Cave.IsNear(foot))
             {
-                // No trees in or right by the river.
+                // No trees in or right by the river, or through the cave.
                 continue;
             }
 

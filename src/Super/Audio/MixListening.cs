@@ -8,22 +8,14 @@ namespace Super;
 /// </summary>
 internal sealed class MixListening
 {
-    private readonly float[] _channelVolumes = new float[Enum.GetValues<Channel>().Length];
     private Vector3 _listener;
     private Vector3 _forward = -Vector3.UnitZ;
     private Vector3 _listenerVelocity;
     private float _worldRate = 1;
     private float _dopplerScale = 1;
 
-    public MixListening()
-    {
-        Array.Fill(_channelVolumes, 1f);
-    }
-
-    public void SetChannelVolume(Channel channel, float volume)
-    {
-        _channelVolumes[(int)channel] = volume;
-    }
+    /// <summary>The channels' volumes, and what a snapshot scales them by.</summary>
+    public ChannelLevels Channels { get; } = new();
 
     /// <summary>Where placed voices are heard from, from the next mixed frame, and how fast the listener moves.</summary>
     public void SetListener(Vector3 position, Vector3 forward, Vector3 velocity = default)
@@ -67,11 +59,11 @@ internal sealed class MixListening
     /// <summary>Which channels dip under which, and by how much this block.</summary>
     public Ducking Ducks { get; } = new();
 
-    /// <summary>The channel's volume times its ducking this block, times Master. A voice on Master is scaled once.</summary>
+    /// <summary>The channel's volume times its snapshot's scale and its ducking this block, times Master. A voice on Master is scaled once.</summary>
     public float ChannelGain(Channel channel)
     {
-        float master = _channelVolumes[(int)Channel.Master];
-        return channel == Channel.Master ? master : _channelVolumes[(int)channel] * Ducks.Gain(channel) * master;
+        float master = Channels.Gain(Channel.Master);
+        return channel == Channel.Master ? master : Channels.Gain(channel) * Ducks.Gain(channel) * master;
     }
 
     public float Falloff(Vector3 position, float near, float far)

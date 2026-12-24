@@ -64,6 +64,29 @@ public readonly record struct AmbienceZone
 internal static class AmbienceZoneWeights
 {
     /// <summary>
+    /// The entity's zone's priority and how much of it the camera hears, before the zones above quiet it. An entity
+    /// with no zone is heard everywhere.
+    /// </summary>
+    public static (int Priority, float Weight) Of(World world, Entity entity, Vector3 listener, float blend)
+    {
+        if (!world.Has<AmbienceZone>(entity))
+        {
+            return (0, 1f);
+        }
+
+        AmbienceZone zone = world.Get<AmbienceZone>(entity);
+        Vector3 position = Vector3.Zero;
+        Quaternion rotation = Quaternion.Identity;
+        if (world.Has<Transform>(entity) && !Matrix4x4.Decompose(WorldFrame.WorldMatrix(world, entity, blend), out _, out rotation, out position))
+        {
+            // A zero scale leaves no turn to find, so the zone keeps the world's axes.
+            rotation = Quaternion.Identity;
+        }
+
+        return (zone.Priority, Weight(zone, position, rotation, listener));
+    }
+
+    /// <summary>
     /// 1 inside the zone placed at <paramref name="position"/> and turned by <paramref name="rotation"/>, falling in a
     /// straight line to 0 at its fade's far edge, measured from the nearest point of the shape.
     /// </summary>

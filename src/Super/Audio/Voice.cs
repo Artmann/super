@@ -51,6 +51,9 @@ internal struct VoiceStart
     /// </summary>
     public int Tag = -1;
 
+    /// <summary>How much of what its channel sends to the reverbs the voice takes: 0 keeps it dry.</summary>
+    public float Reverb = 1;
+
     /// <summary>How blocked a placed voice's way to the listener is, or null when nothing muffles it.</summary>
     public SoundPath? Path;
 

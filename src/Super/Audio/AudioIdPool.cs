@@ -116,19 +116,29 @@ internal static class AudioChecks
         }
     }
 
-    /// <summary>Checks how much of what stands in the way counts for a sound.</summary>
-    public static void CheckOcclusion(float occlusion, string name)
+    /// <summary>Checks a share of something, such as how much of what stands in the way counts for a sound.</summary>
+    public static void CheckShare(float share, string name)
     {
-        if (!(occlusion >= 0 && occlusion <= 1))
+        if (!(share >= 0 && share <= 1))
         {
-            throw new ArgumentOutOfRangeException(name, occlusion, $"{name} must be from 0 to 1.");
+            throw new ArgumentOutOfRangeException(name, share, $"{name} must be from 0 to 1.");
+        }
+    }
+
+    /// <summary>Checks a channel that sends to a reverb: any channel but Master, which carries the rest.</summary>
+    public static void CheckSendChannel(Channel channel, string name)
+    {
+        CheckChannel(channel, name);
+        if (channel == Channel.Master)
+        {
+            throw new ArgumentOutOfRangeException(name, channel, $"{name} can't be Master, which carries every other channel. Send the channels under it instead.");
         }
     }
 
     /// <summary>Checks where a filter cuts off: within what can be heard.</summary>
     public static void CheckCutoff(float hertz, string name)
     {
-        if (!(hertz >= 20 && hertz <= Muffling.OpenCutoff))
+        if (!(hertz >= 20 && hertz <= EffectChain.Highest))
         {
             throw new ArgumentOutOfRangeException(name, hertz, $"{name} must be from 20 to 20000 hertz.");
         }

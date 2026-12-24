@@ -33,6 +33,9 @@ internal readonly struct SoundLoop
 
     /// <summary>How much of what stands in a placed loop's way counts, from 0 (it's never muffled) to 1.</summary>
     public float Occlusion { get; init; } = 1;
+
+    /// <summary>How much of what its channel sends to the reverbs the loop takes, from 0 (it stays dry) to 1.</summary>
+    public float Reverb { get; init; } = 1;
 }
 
 /// <summary>
@@ -78,7 +81,8 @@ internal sealed class AudioLoops
         AudioChecks.CheckDoppler(loop.Doppler, "doppler");
         AudioChecks.CheckPitch(loop.Pitch, "pitch");
         AudioChecks.CheckPitchVariation(loop.PitchVariation, "pitchVariation");
-        AudioChecks.CheckOcclusion(loop.Occlusion, "occlusion");
+        AudioChecks.CheckShare(loop.Occlusion, "occlusion");
+        AudioChecks.CheckShare(loop.Reverb, "reverb");
         return StartVoice(new VoiceStart
         {
             Clip = _content.Sounds.ClipOf(loop.Clip),
@@ -92,13 +96,14 @@ internal sealed class AudioLoops
             FollowsScale = true,
             Doppler = loop.Doppler,
             Pitch = loop.PitchVariation > 0 ? loop.Pitch * (1 + _pitch.Between(-loop.PitchVariation, loop.PitchVariation)) : loop.Pitch,
+            Reverb = loop.Reverb,
         }, loop.Occlusion);
     }
 
     /// <summary>Changes how much of what stands in a placed loop's way counts, from 0 to 1.</summary>
     public void SetOcclusion(int voice, float occlusion)
     {
-        AudioChecks.CheckOcclusion(occlusion, nameof(occlusion));
+        AudioChecks.CheckShare(occlusion, nameof(occlusion));
         if (_ids.Holds(voice) && _paths.Of(voice) is { } path)
         {
             path.Strength = occlusion;

@@ -335,7 +335,7 @@ var engine = world.Spawn(
 
 With a `Transform` the sound plays from where the entity is and follows it.
 Without one it's flat, not placed in the world.
-The fields are `Clip`, `Volume` (1), `Channel` (`Effects`), `Near` (2 m), `Far` (50 m), `Doppler` (1), `Pitch` (1), `PitchVariation` (0) and `Occlusion` (1); see [Audio](audio.md#sounds-and-ambiences-on-entities).
+The fields are `Clip`, `Volume` (1), `Channel` (`Effects`), `Near` (2 m), `Far` (50 m), `Doppler` (1), `Pitch` (1), `PitchVariation` (0), `Occlusion` (1) and `Reverb` (1); see [Audio](audio.md#sounds-and-ambiences-on-entities).
 
 An `Ambience` does the same for an [ambience](audio.md#ambience-files).
 With `ScopedTo<T>` on the same entity it plays for as long as its game state does:

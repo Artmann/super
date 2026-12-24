@@ -9,7 +9,7 @@ namespace Super;
 /// <remarks>
 /// The game thread never touches the <see cref="Mixer"/>. It queues <see cref="AudioCommand"/>s, and whatever mixes
 /// (the game loop itself in manual mode, the audio thread of a <see cref="DeviceOutput"/> otherwise) takes them through
-/// <see cref="Mixing"/> before each block. Loops and ambiences get ids chosen on the game thread
+/// <see cref="AudioDevice.Mixing"/> before each block. Loops and ambiences get ids chosen on the game thread
 /// (<see cref="Loops"/> and <see cref="Ambiences"/>), so starting one returns at once; the mixer side maps them to its
 /// own. <see cref="Device"/> says who mixes.
 /// </remarks>
@@ -32,11 +32,11 @@ public sealed class Audio
         var random = new GameRandom(seed);
         _pitch = random.Stream("audio pitch");
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
-        Mixing = new AudioMixing(random.Stream("audio"), Commands, drops);
-        Device = new AudioDevice(Mixing);
+        Device = new AudioDevice(new AudioMixing(random.Stream("audio"), Commands, drops));
         _listener = new AudioListener(Commands);
         Loops = new AudioLoops(content, Commands, new LoopReports(drops, _listener.Paths), random.Stream("audio loop pitch"));
         Ambiences = new AudioAmbiences(content, Commands);
+        Mix = new AudioMix(Commands);
         Array.Fill(_volumes, 1f);
     }
 
@@ -46,11 +46,14 @@ public sealed class Audio
     /// <summary>Game thread: ambiences, which the game holds an id for.</summary>
     internal AudioAmbiences Ambiences { get; }
 
+    /// <summary>
+    /// What happens to the sound on its way to the speakers: effects on each channel, reverbs, snapshots that blend
+    /// between whole sets of them, and a compressor and limiter at the end.
+    /// </summary>
+    public AudioMix Mix { get; }
+
     /// <summary>Game thread: who mixes, and the WAV recording.</summary>
     internal AudioDevice Device { get; }
-
-    /// <summary>Mixer side: only whatever mixes may call it, apart from its clock.</summary>
-    internal AudioMixing Mixing { get; }
 
     /// <summary>The queue to the mixer. Tests read its counts to see what a frame sent.</summary>
     internal AudioCommands Commands { get; } = new();
@@ -72,6 +75,10 @@ public sealed class Audio
     /// How much of what stands in the way counts for a placed sound, from 0 (it's never muffled) to 1. See
     /// <see cref="Occlude"/>.
     /// </param>
+    /// <param name="reverb">
+    /// How much of what its channel sends to the reverbs the sound takes, from 0 (it stays dry) to 1. See
+    /// <see cref="AudioMix.Send"/> and <see cref="ReverbZone"/>.
+    /// </param>
     public void Play(
         SoundRef clip,
         Vector3? at = null,
@@ -82,13 +89,15 @@ public sealed class Audio
         float far = 50,
         float doppler = 1,
         float pitch = 1,
-        float occlusion = 1)
+        float occlusion = 1,
+        float reverb = 1)
     {
         AudioChecks.CheckVolume(volume, nameof(volume));
         AudioChecks.CheckPitch(pitch, nameof(pitch));
         AudioChecks.CheckDoppler(doppler, nameof(doppler));
         AudioChecks.CheckPitchVariation(pitchVariation, nameof(pitchVariation));
-        AudioChecks.CheckOcclusion(occlusion, nameof(occlusion));
+        AudioChecks.CheckShare(occlusion, nameof(occlusion));
+        AudioChecks.CheckShare(reverb, nameof(reverb));
 
         AudioChecks.CheckPlace(at, near, far);
         Channel on = channel ?? (at.HasValue ? Channel.Effects : Channel.Interface);
@@ -106,6 +115,7 @@ public sealed class Audio
             FollowsScale = at.HasValue,
             Doppler = doppler,
             Path = _listener.Paths.Track(AudioIdPool.NoId, at, far, occlusion),
+            Reverb = reverb,
         };
         if (!Commands.Push(new AudioCommand { Kind = AudioCommandKind.StartVoice, Id = AudioIdPool.NoId, Start = start }))
         {

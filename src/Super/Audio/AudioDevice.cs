@@ -7,7 +7,6 @@ namespace Super;
 /// </summary>
 internal sealed class AudioDevice
 {
-    private readonly AudioMixing _mixing;
     private IMixOutput? _output;
     private AudioRecording? _recording;
 
@@ -17,7 +16,7 @@ internal sealed class AudioDevice
 
     public AudioDevice(AudioMixing mixing)
     {
-        _mixing = mixing;
+        Mixing = mixing;
     }
 
     private enum DeviceState
@@ -35,6 +34,9 @@ internal sealed class AudioDevice
         PausedForRecording,
     }
 
+    /// <summary>Mixer side: only whatever mixes may call it, apart from its clock.</summary>
+    public AudioMixing Mixing { get; }
+
     /// <summary>
     /// True when the game loop drives the mixer, a tick at a time: in tests and headless runs, when no device opened,
     /// and while the device is paused. False while an audio thread plays it through a device.
@@ -46,7 +48,7 @@ internal sealed class AudioDevice
     /// the mixer belongs to another thread.
     /// </summary>
     public IReadOnlyList<PlayingSound> Playing =>
-        Manual ? _mixing.Playing() : throw new InvalidOperationException("What's playing can only be read when the game drives the audio, as in tests.");
+        Manual ? Mixing.Playing() : throw new InvalidOperationException("What's playing can only be read when the game drives the audio, as in tests.");
 
     /// <summary>
     /// Plays through the default sound device from now on, mixed on an audio thread, and returns true. If the device
@@ -57,7 +59,7 @@ internal sealed class AudioDevice
     public bool Open(TextWriter log, Func<string?>? openOverride = null)
     {
         CheckNoOutput();
-        if (DeviceOutput.TryOpen(_mixing, log, openOverride) is not { } output)
+        if (DeviceOutput.TryOpen(Mixing, log, openOverride) is not { } output)
         {
             return false;
         }
@@ -70,7 +72,7 @@ internal sealed class AudioDevice
     public void UseOutput(IAudioSink sink, TextWriter log)
     {
         CheckNoOutput();
-        Play(new DeviceOutput(_mixing, sink, log));
+        Play(new DeviceOutput(Mixing, sink, log));
     }
 
     /// <summary>
@@ -80,7 +82,7 @@ internal sealed class AudioDevice
     public void UseOutput(IPumpedSink sink, TextWriter log)
     {
         CheckNoOutput();
-        Play(new PumpedOutput(_mixing, sink, log));
+        Play(new PumpedOutput(Mixing, sink, log));
     }
 
     /// <summary>
@@ -118,7 +120,7 @@ internal sealed class AudioDevice
     /// <summary>Manual mode only: mixes this many seconds, writing them to the recording if one is running.</summary>
     public void MixFor(float seconds)
     {
-        _mixing.MixFor(seconds, _recording);
+        Mixing.MixFor(seconds, _recording);
     }
 
     /// <summary>
@@ -138,7 +140,7 @@ internal sealed class AudioDevice
             _output?.Dispose();
             _output = null;
             _state = DeviceState.None;
-            _mixing.StopAll();
+            Mixing.StopAll();
         }
     }
 
