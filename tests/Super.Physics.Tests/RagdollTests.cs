@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rendition;
 
 namespace Super.Physics.Tests;
 
@@ -464,11 +465,52 @@ public class RagdollTests
         Assert.Contains("isn't Animated", problem.Message);
     }
 
+    /// <summary>The test's person with joints called j0, j1 and so on, so only the skeleton's own bones say which is which.</summary>
+    private static Rig Unnamed(IReadOnlyDictionary<HumanBone, int>? chosen = null)
+    {
+        var skeleton = TestHumanoid.Rig.Skeleton;
+        string[] names = [.. skeleton.Names.Select((_, joint) => $"j{joint}")];
+        var renamed = new Skeleton(names, skeleton.Parents, skeleton.Rest, skeleton.InverseBind, skeleton.RootTransform, skeleton.Bounds);
+        return new Rig(renamed.WithHumanoid(HumanoidBones.Find(skeleton.Names, skeleton.Parents, chosen)), [.. TestHumanoid.Rig.Clips]);
+    }
+
+    [Fact]
+    public void A_humanoid_takes_its_parts_from_the_skeletons_bones_whatever_the_joints_are_called()
+    {
+        string[] mixamo =
+        [
+            "Hips", "Spine", "Spine2", "Head",
+            "LeftArm", "LeftForeArm", "LeftHand", "LeftUpLeg", "LeftLeg", "LeftFoot",
+            "RightArm", "RightForeArm", "RightHand", "RightUpLeg", "RightLeg", "RightFoot",
+        ];
+        int[] joints = [.. mixamo.Select(TestHumanoid.Rig.Skeleton.IndexOf)];
+
+        Assert.Equal(mixamo, Body.Parts.Select(part => part.Joint));
+        Assert.Equal(joints.Select(joint => $"j{joint}"), RagdollBody.Humanoid(Unnamed()).Parts.Select(part => part.Joint));
+    }
+
+    [Fact]
+    public void A_humanoid_with_one_spine_joint_has_one_spine_part()
+    {
+        var parts = RagdollBody.HumanoidParts(Unnamed(new Dictionary<HumanBone, int> { [HumanBone.Chest] = -1, [HumanBone.UpperChest] = -1 }));
+
+        Assert.Equal(["j0", "j1", "j5"], parts.Take(3).Select(part => part.Joint));
+        Assert.Equal(15, parts.Count);
+    }
+
+    [Fact]
+    public void A_rig_that_isnt_a_humanoid_says_which_bone_it_lacks()
+    {
+        var problem = Assert.Throws<ArgumentException>(() => RagdollBody.Humanoid(Unnamed(new Dictionary<HumanBone, int> { [HumanBone.Head] = -1 })));
+
+        Assert.StartsWith("The skeleton has no Head. Name its joint in \"humanoid\" in the model's settings. It has: j0, j1,", problem.Message);
+    }
+
     [Fact]
     public void A_rig_without_bounds_cant_be_fitted()
     {
         var skeleton = TestHumanoid.Rig.Skeleton;
-        var bare = new Rig(new Rendition.Skeleton(skeleton.Names, skeleton.Parents, skeleton.Rest, skeleton.InverseBind, skeleton.RootTransform), [.. TestHumanoid.Rig.Clips]);
+        var bare = new Rig(new Skeleton(skeleton.Names, skeleton.Parents, skeleton.Rest, skeleton.InverseBind, skeleton.RootTransform), [.. TestHumanoid.Rig.Clips]);
 
         var problem = Assert.Throws<ArgumentException>(() => RagdollBody.Humanoid(bare));
 

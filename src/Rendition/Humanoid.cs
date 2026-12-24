@@ -104,6 +104,14 @@ public sealed partial class HumanoidBones
         _joints = joints;
     }
 
+    /// <summary>Each bone's joint in <see cref="HumanBone"/>'s order, or -1, as a cooked file keeps them.</summary>
+    internal ReadOnlySpan<int> Joints => _joints;
+
+    /// <summary>The bones from <see cref="Joints"/>.</summary>
+    internal static HumanoidBones Of(int[] joints) => joints.Length == Enum.GetValues<HumanBone>().Length
+        ? new HumanoidBones(joints)
+        : throw new InvalidDataException($"The skeleton keeps {joints.Length} human bones, not {Enum.GetValues<HumanBone>().Length}. Cook it again.");
+
     /// <summary>The joint that is the bone, or -1 when the skeleton has none.</summary>
     public int this[HumanBone bone] => _joints[(int)bone];
 

@@ -204,7 +204,7 @@ public class ClipTests
     }
 
     [Fact]
-    public void A_model_file_keeps_its_skeletons_bounds()
+    public void A_model_file_keeps_its_skeletons_bounds_limits_and_human_bones()
     {
         string folder = Directory.CreateTempSubdirectory().FullName;
         string path = Path.Combine(folder, "rig.rmodel");
@@ -218,13 +218,15 @@ public class ClipTests
                 Parts = [new ModelPart { FirstIndex = 0, IndexCount = 3, Material = 0 }],
                 Materials = [new ModelMaterial { BaseColor = Vector4.One }],
                 Textures = [],
-                Skeleton = TestRig.Skeleton().WithLimits([new JointLimit(1, Vector3.UnitX, 0, -1, 1)]).WithBounds([vertex]),
+                Skeleton = TestRig.Skeleton().WithLimits([new JointLimit(1, Vector3.UnitX, 0, -1, 1)])
+                    .WithHumanoid(HumanoidBones.Find(["a", "b"], [-1, 0], new Dictionary<HumanBone, int> { [HumanBone.RightToes] = 1 })).WithBounds([vertex]),
             }.Write(path);
 
             var (skeleton, _) = ModelFile.ReadRig(path);
 
             Assert.NotNull(skeleton?.Bounds);
             Assert.Equal(new JointLimit(1, Vector3.UnitX, 0, -1, 1), Assert.Single(skeleton.Limits));
+            Assert.Equal([(HumanBone.RightToes, 1)], skeleton.Humanoid.Found);
             Assert.True(skeleton.Bounds[0].IsEmpty);
             Assert.Equal(new Vector3(0f, 0.5f, 0f), skeleton.Bounds[1].Min);
         }

@@ -223,4 +223,20 @@ public class ReachTests
     {
         None,
     }
+
+    [Fact]
+    public void A_humanoids_limb_is_found_by_its_hand_or_foot()
+    {
+        string[] names = ["pelvis", "thigh_l", "calf_l", "foot_l", "upperarm_r", "lowerarm_r", "hand_r", "sword"];
+        var skeleton = new Skeleton(names, [-1, 0, 1, 2, 0, 4, 5, 6], [.. names.Select(_ => JointPose.Identity)], [.. names.Select(_ => Matrix4x4.Identity)], Matrix4x4.Identity);
+        var rig = new Rig(skeleton, []);
+
+        var leg = rig.Limb(HumanBone.LeftFoot);
+        var arm = rig.Limb(HumanBone.RightHand, tip: "sword");
+
+        Assert.Equal((1, 2, 3, 3), (leg.Upper, leg.Lower, leg.End, leg.Tip));
+        Assert.Equal((4, 5, 6, 7), (arm.Upper, arm.Lower, arm.End, arm.Tip));
+        Assert.StartsWith("A limb ends in a hand or a foot, not the Head.", Assert.Throws<ArgumentException>(() => rig.Limb(HumanBone.Head)).Message);
+        Assert.StartsWith("The skeleton has no RightUpperLeg.", Assert.Throws<ArgumentException>(() => rig.Limb(HumanBone.RightFoot)).Message);
+    }
 }

@@ -5,7 +5,7 @@ namespace Super;
 /// lower one (an elbow or knee) and the end (a wrist or ankle), and the joint whose point
 /// <see cref="AnimationPose.Reach(Limb, System.Numerics.Vector3, float, System.Numerics.Vector3)"/>
 /// carries to its goal: the end itself, or something it holds, such as a sword. From
-/// <see cref="Rig.Limb"/>.
+/// <see cref="Rig.Limb(string, string, string, string?)"/>.
 /// </summary>
 public sealed class Limb
 {

@@ -29,7 +29,7 @@ The tests need them too, so they carry `[Trait("Needs", "Assets")]`, and CI, whi
 
 ## What it shows
 
-- A `RagdollBody` made from the rig with `RagdollBody.HumanoidParts()`, and a `Ragdoll` on the stuntman, `Off` while loaded.
+- A `RagdollBody` made from the rig with `RagdollBody.HumanoidParts(rig)`, and a `Ragdoll` on the stuntman, `Off` while loaded.
 - Switching to `Simulated` with some `Strength`, so the flailing clip still waves the arms, then `physics.Bodies.SetVelocity` and `SetAngularVelocity` to fire.
 - `physics.Contacts` finding the first hit of 4 m/s or more, which drops `Strength` to 0.
 - `physics.Ragdolls.IsFaceUp` to pick a get-up clip, played in the same `Update` as switching to `Off`, so the clip starts from where the body lies.

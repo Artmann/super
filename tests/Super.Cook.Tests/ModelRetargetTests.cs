@@ -94,6 +94,20 @@ public sealed class ModelRetargetTests : TempFolders
         Assert.Contains(Messages(result, errors: true), message => message.Contains("wag.gltf has an unknown feet setting 'glued'. Use free or planted.", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Keeps_the_bones_the_settings_name_in_the_cooked_skeleton()
+    {
+        var plain = WalkingRig.CookModel(Temp(), "{}").Skeleton!;
+        var named = WalkingRig.CookModel(Temp(), """{ "humanoid": { "Head": "armature" } }""").Skeleton!;
+
+        // The rig is no humanoid, so without names there is nothing to keep, and its hips are found by name.
+        Assert.Null(plain.StoredHumanoid);
+        Assert.Equal(plain.IndexOf("hips"), plain.Humanoid[HumanBone.Hips]);
+        Assert.Equal(-1, plain.Humanoid[HumanBone.Head]);
+        Assert.Equal("armature", named.NameOf(HumanBone.Head));
+        Assert.Equal("hips", named.NameOf(HumanBone.Hips));
+    }
+
     [Theory]
     // One clip is named after its file, or the settings' name.
     [InlineData(null, new[] { "Take 001" }, new[] { "ual" })]
@@ -148,6 +162,9 @@ public sealed class ModelRetargetTests : TempFolders
         var knight = Cooked(store, "knight/knight.glb");
         var mannequin = Cooked(store, "ual/ual.glb");
         Assert.Equal(43, knight.Clips.Count(clip => clip.Name.StartsWith("ual/", StringComparison.Ordinal)));
+
+        Assert.NotNull(knight.Skeleton!.StoredHumanoid);
+        Assert.Equal("upperleg.l", knight.Skeleton.NameOf(HumanBone.LeftUpperLeg));
 
         var from = Humanoid(mannequin.Skeleton!);
         var to = Humanoid(knight.Skeleton!);

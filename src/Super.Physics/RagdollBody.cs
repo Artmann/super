@@ -132,33 +132,51 @@ public sealed class RagdollBody
     internal IReadOnlyList<(int A, int B)> Touching { get; }
 
     /// <summary>
-    /// The ragdoll for a humanoid rig with the usual joint names, such as Mixamo's: pelvis, two spine parts, head, and
-    /// upper arm, forearm, hand, thigh, shin and foot each side, with joints that bend as a body does. Names may have
-    /// a prefix such as <c>mixamorig:</c>.
+    /// The ragdoll for a humanoid rig, whatever its joints are called: pelvis, two spine parts, head, and upper arm,
+    /// forearm, hand, thigh, shin and foot each side, with joints that bend as a body does. The rig's
+    /// <see cref="Rendition.Skeleton.Humanoid"/> says which joint is which.
     /// </summary>
-    public static RagdollBody Humanoid(Rig rig, float mass = 70f) => new(rig, HumanoidParts(), mass);
+    public static RagdollBody Humanoid(Rig rig, float mass = 70f) => new(rig, HumanoidParts(rig), mass);
 
     /// <summary>
     /// The parts <see cref="Humanoid"/> uses, to make a humanoid with other settings, such as
-    /// <c>new RagdollBody(rig, RagdollBody.HumanoidParts()) { Bounciness = 0.6f }</c>, or to change a part.
+    /// <c>new RagdollBody(rig, RagdollBody.HumanoidParts(rig)) { Bounciness = 0.6f }</c>, or to change a part. A rig
+    /// with one spine joint has one spine part.
     /// </summary>
-    public static List<RagdollPart> HumanoidParts()
+    public static List<RagdollPart> HumanoidParts(Rig rig)
     {
-        List<RagdollPart> parts =
+        var skeleton = rig.Skeleton;
+        var bones = skeleton.Humanoid;
+        var chest = bones[HumanBone.UpperChest] >= 0 ? HumanBone.UpperChest : HumanBone.Chest;
+        return [.. BoneParts().Where(part => part.Bone != HumanBone.Chest || bones[chest] >= 0)
+            .Select(part => part.Part with { Joint = skeleton.NameOf(part.Bone == HumanBone.Chest ? chest : part.Bone) })];
+    }
+
+    /// <summary>
+    /// The parts <see cref="Humanoid"/> uses, with Mixamo's joint names. <see cref="HumanoidParts(Rig)"/> fits any
+    /// humanoid rig.
+    /// </summary>
+    public static List<RagdollPart> HumanoidParts() => [.. BoneParts().Select(part => part.Part)];
+
+    /// <summary>A humanoid's parts under Mixamo's joint names, and the bone each starts at.</summary>
+    private static List<(HumanBone Bone, RagdollPart Part)> BoneParts()
+    {
+        List<(HumanBone Bone, RagdollPart Part)> parts =
         [
-            new("Hips", 0.14f) { Shape = RagdollShape.Box },
-            new("Spine", 0.14f) { Shape = RagdollShape.Box, Swing = 25f, Twist = 20f },
-            new("Spine2", 0.17f) { Shape = RagdollShape.Box, Swing = 25f, Twist = 20f },
-            new("Head", 0.08f) { Shape = RagdollShape.Ball, Swing = 45f, Twist = 60f },
+            (HumanBone.Hips, new("Hips", 0.14f) { Shape = RagdollShape.Box }),
+            (HumanBone.Spine, new("Spine", 0.14f) { Shape = RagdollShape.Box, Swing = 25f, Twist = 20f }),
+            (HumanBone.Chest, new("Spine2", 0.17f) { Shape = RagdollShape.Box, Swing = 25f, Twist = 20f }),
+            (HumanBone.Head, new("Head", 0.08f) { Shape = RagdollShape.Ball, Swing = 45f, Twist = 60f }),
         ];
         foreach (string side in (string[])["Left", "Right"])
         {
-            parts.Add(new($"{side}Arm", 0.028f) { Swing = 85f, Twist = 60f, Thickness = 0.85f });
-            parts.Add(new($"{side}ForeArm", 0.016f) { Bend = RagdollBend.Forward, Swing = 140f, Thickness = 0.85f });
-            parts.Add(new($"{side}Hand", 0.006f) { Shape = RagdollShape.Box, Swing = 60f, Twist = 30f });
-            parts.Add(new($"{side}UpLeg", 0.1f) { Swing = 50f, Twist = 30f, Lean = 35f });
-            parts.Add(new($"{side}Leg", 0.045f) { Bend = RagdollBend.Back, Swing = 140f });
-            parts.Add(new($"{side}Foot", 0.015f) { Shape = RagdollShape.Box, Swing = 30f, Twist = 10f });
+            HumanBone Sided(HumanBone left) => side == "Left" ? left : left.Mirror();
+            parts.Add((Sided(HumanBone.LeftUpperArm), new($"{side}Arm", 0.028f) { Swing = 85f, Twist = 60f, Thickness = 0.85f }));
+            parts.Add((Sided(HumanBone.LeftLowerArm), new($"{side}ForeArm", 0.016f) { Bend = RagdollBend.Forward, Swing = 140f, Thickness = 0.85f }));
+            parts.Add((Sided(HumanBone.LeftHand), new($"{side}Hand", 0.006f) { Shape = RagdollShape.Box, Swing = 60f, Twist = 30f }));
+            parts.Add((Sided(HumanBone.LeftUpperLeg), new($"{side}UpLeg", 0.1f) { Swing = 50f, Twist = 30f, Lean = 35f }));
+            parts.Add((Sided(HumanBone.LeftLowerLeg), new($"{side}Leg", 0.045f) { Bend = RagdollBend.Back, Swing = 140f }));
+            parts.Add((Sided(HumanBone.LeftFoot), new($"{side}Foot", 0.015f) { Shape = RagdollShape.Box, Swing = 30f, Twist = 10f }));
         }
 
         return parts;

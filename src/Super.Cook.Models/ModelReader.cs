@@ -138,7 +138,7 @@ internal static unsafe class ModelReader
         // Metre UVs are measured here, once the vertices are where the game draws them: a file's unit scale, a rig's
         // move to its rest pose and the settings' target length have all been applied, so a metre is an in-game metre.
         meshes.ToMetres(vertices);
-        var skeleton = rig?.ToSkeleton(normalization).WithBounds(vertices);
+        var skeleton = rig?.ToSkeleton(normalization, named: settings.Humanoid.Count > 0).WithBounds(vertices);
         return new ReadModel(meshes, vertices, materials, skeleton, clips);
     }
 
