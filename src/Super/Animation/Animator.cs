@@ -27,6 +27,13 @@ public sealed class Animator
         Moves = new AnimatorActions(controller.ActionType, controller.ActionCount, controller.Timing, _events.SweepAction, () => _clock.LayOut(_controller, Pose, Joints, Moves!.Plays));
         controller.GetState(state);
         _clock.LayOut(_controller, Pose, Joints, Moves.Plays);
+        if (controller.InertialBlending)
+        {
+            _clock.Inertia = new InertialBlend(Rig.Skeleton.Count);
+            _clock.Inertia.Capture(Pose);
+            Pose.Modifiers.Add(_clock.Inertia);
+        }
+
         controller.Rig.Runner?.Add(this);
     }
 
@@ -143,9 +150,10 @@ public sealed class Animator
         }
 
         _controller.GetState(index);
-        _clock.FadeOut = _controller.CrossFadeSeconds > 0f ? new StateFadeOut(_clock.StateNumber, _clock.Parameter, _clock.Phase, Seconds: 0f) : null;
+        _clock.FadeOut = _clock.Inertia is null && _controller.CrossFadeSeconds > 0f ? new StateFadeOut(_clock.StateNumber, _clock.Parameter, _clock.Phase, Seconds: 0f) : null;
         _clock.StateNumber = index;
         _clock.LayOut(_controller, Pose, Joints, Moves.Plays);
+        _clock.Inertia?.Begin(Pose, _controller.CrossFadeSeconds);
     }
 
     /// <summary>

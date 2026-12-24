@@ -7,6 +7,7 @@ internal sealed class RunningFox(World world, Content content, DebugDraw debug) 
 {
     private Animator _fox = null!;
     private Entity _body;
+    private DynamicChain? _tail;
     private readonly Lean _lean = new();
 
     public void Load()
@@ -16,6 +17,17 @@ internal sealed class RunningFox(World world, Content content, DebugDraw debug) 
             .State(FoxState.Idle, rig.Clip("Run")).Start(FoxState.Idle);
         _body = world.Spawn(Transform.Identity, new Animated(_fox), new Model(rig.Model!.Value));
         _fox.Pose.Modifiers.Add(_lean);
+        if (Environment.GetEnvironmentVariable("FOX_IK") == "tail")
+        {
+            var bones = rig.Skeleton;
+            _tail = new DynamicChain(bones, bones.IndexOf("b_Tail01_012"), bones.IndexOf("b_Tail02_013"), bones.IndexOf("b_Tail03_014"))
+            {
+                Stiffness = 260,
+                Damping = 15,
+                Gravity = new Vector3(0, -3, 0),
+            };
+            _fox.Pose.Modifiers.Add(_tail).Weight = 0.8f;
+        }
         world.Spawn(new Camera(new Vector3(0, 1.65f, 3.8f), new Vector3(0, 0.35f, 0), 0.69f));
         world.Spawn(new Sun(new Vector3(0.55f, 1, 0.65f), new Vector3(4, 3.8f, 3.4f)), new Shadows(4),
             new Sky(new SkySettings { Horizon = new Vector3(0.7f, 0.87f, 1), Zenith = new Vector3(0.2f, 0.43f, 0.8f) }));
@@ -34,6 +46,10 @@ internal sealed class RunningFox(World world, Content content, DebugDraw debug) 
         var model = Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(position);
         _fox.Pose.Modifiers.World = model;
         _fox.Pose.DrawSkeleton(debug, model);
+        if (debug.Shows("skeleton"))
+        {
+            _tail?.Draw(debug);
+        }
     }
 
     private sealed class Lean : IPoseModifier

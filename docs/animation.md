@@ -120,6 +120,7 @@ var controller = new AnimationController<FoxState, FoxAction>(rig) { CrossFadeSe
 | `State(state, motion, speed)` | A base state that loops a blend, picked by `Parameter` |
 | `Action(action, clip, mask, fadeSeconds, speed)` | A one-shot clip played over the state. Without a mask it covers the whole body |
 | `CrossFadeSeconds` | How long a change of state blends, 0.2 by default |
+| `InertialBlending` | Set before `Start` to carry the old pose and velocity into the new state over `CrossFadeSeconds`. Only the incoming state advances and reports events during this blend |
 | `EventThreshold` | How much a fading clip must show for its events to count, a half by default. See [Events](#events) |
 | `PickSound` | Picks the sound each clip event plays, such as by the ground underfoot. See [Sounds from events](#sounds-from-events) |
 | `Start(state)` | An `Animator` for one character, in this state |
@@ -442,6 +443,68 @@ Limits can leave a constrained tip short of its goal.
 
 Run Fox with `FOX_IK=lean` for a figure-eight run.
 Call `pose.DrawSkeleton(debug, model)` and pass `--debug skeleton` to see bones, axes, limits, gaze targets, reaches and poles.
+
+### Springs and secondary motion
+
+A `Spring` holds coefficients for one time step.
+Keep the value and velocity between calls and rebuild the coefficients if the time step changes.
+
+```csharp
+var spring = new Spring(frequency: 3, damping: 0.7f, seconds: time.DeltaSeconds);
+position = spring.Follow(position, target, ref velocity);
+rotation = spring.Follow(rotation, facing, ref angularVelocity);
+```
+
+Frequency is in hertz.
+Damping 1 approaches the target critically, values between 0 and 1 allow overshoot, and 0 oscillates without settling.
+Use a float velocity for a scalar and a Vector3 for a position or a quaternion's angular velocity in radians per second.
+The closed-form update assumes a constant target over the step.
+
+To lag one joint behind its animated world orientation, add `new SpringBone(joint, frequency: 3, damping: 0.65f)` to the pose's modifiers.
+For a tail or rope, pass consecutive joint indices including the tip to a `DynamicChain`.
+
+```csharp
+var tail = new DynamicChain(rig.Skeleton, baseJoint, middleJoint, tipJoint)
+{
+    Gravity = new Vector3(0, -3, 0),
+    Stiffness = 260,
+    Damping = 15,
+};
+pose.Modifiers.Add(tail).Weight = 0.8f;
+```
+
+Update `pose.Modifiers.World` before each tick and call `Reset()` after teleporting.
+The chain's stiffness is acceleration per unit displacement and its damping is a velocity decay rate per second.
+Its Verlet simulation advances at most 0.1 seconds per tick in substeps of at most 1/120 second.
+Supply world-space `BodyCapsule` values in `tail.Colliders` and update their endpoints as the body moves.
+Equal endpoints describe a sphere.
+Collision correction acts on particles and is approximate where constraints compete.
+
+Use `new AdditiveMotion(joint, seed)` for small offsets over the clip.
+Set `Breath` to a local translation amplitude, `Noise` to a per-axis angular amplitude, and `Lean` to the current roll in radians.
+Call `Recoil(radians)` for a kick that decays over time.
+Keep one instance per character.
+
+### Procedural walking
+
+Give `Gait` one `StepPattern` per leg with its neutral point in model space and a lift phase in [0, 1).
+For two alternating groups, assign phases 0 and 0.5.
+Each swing takes `SwingFraction` of `CycleSeconds` and raises the foot by `Lift` world units at its peak.
+
+```csharp
+gait.Update(ground, model, worldVelocity, time);
+if (gait.HasContact(i) && Matrix4x4.Invert(model, out var inverse))
+{
+    var goal = Vector3.Transform(gait[i], inverse);
+    pose.Reach(legs[i], goal, new ReachOptions(Pole: goal + Vector3.UnitY));
+}
+```
+
+The planner probes ahead using world velocity, keeps the foot fixed between steps and retains the previous landing when a probe misses.
+`Planted(i)` distinguishes stance from swing.
+Reset the planner after teleporting.
+Set `FOX_IK` to `spider` for the eight-legged walker on rolling terrain or `tail` for the springy Fox.
+With `--debug skeleton`, call `Draw(debug)` on a spring bone, chain or gait to inspect its targets and motion.
 
 ### Looking
 

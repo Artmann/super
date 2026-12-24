@@ -96,6 +96,9 @@ public abstract class AnimationControllerBase
     /// <summary>How long a change of state takes to blend from the old clip to the new, in seconds.</summary>
     public float CrossFadeSeconds { get; set; } = 0.2f;
 
+    /// <summary>Opt in before Start to decay the outgoing pose and velocity over CrossFadeSeconds.</summary>
+    public bool InertialBlending { get; set; }
+
     /// <summary>
     /// How much of the pose a state must have for its clip's events to count, from 0 to 1.
     /// At the default of 0.5, while a walk cross-fades into an idle, the walk's footsteps

@@ -6,6 +6,8 @@ namespace Super;
 /// </summary>
 internal struct AnimatorClock
 {
+    public InertialBlend? Inertia;
+
     /// <summary>The base state's number in the controller.</summary>
     public int StateNumber;
     public float Phase;
