@@ -446,6 +446,9 @@ public class GameArgumentsTests
     [InlineData("--bake", "--profile", "reef.txt")]
     [InlineData("--bake", "--bake-check")]
     [InlineData("--bake-check", "--screenshot", "day.png")]
+    [InlineData("--check-content", "--screenshot", "day.png")]
+    [InlineData("--check-content", "--bake")]
+    [InlineData("--check-content", "--bake-check")]
     public void Bake_or_bake_check_with_another_run_names_both(params string[] args)
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(args));

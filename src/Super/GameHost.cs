@@ -32,7 +32,8 @@ internal sealed class GameHost<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     {
     }
 
-    private GameHost(int seed, HostServices services)
+    /// <summary>Runs the game on services that were built before, which it disposes with it.</summary>
+    internal GameHost(int seed, HostServices services)
         : base(services.Provider, services.Time, provider => provider.GetRequiredService<TGame>())
     {
         _services = services;

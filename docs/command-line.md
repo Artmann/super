@@ -64,11 +64,45 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | --- | --- |
 | `--saves folder` | Keeps [saved games](saves.md) in this folder. Without it, they go in the user data folder |
 | `--user-data folder` | Keeps [user data](user-data.md) in this folder, the [bakes made while playing](rendering.md#baking-without-a-build-step) in its `Bakes` folder, and the [pipeline cache](rendering.md#the-pipeline-cache) in it. Runs without a window use a throwaway folder unless you give one |
+| `--check-content` | Checks the game's data, prints every mistake and exits with 1 when there are any. See [Checking content](#checking-content) |
 | `--bake` | Bakes the frame's lighting into the first content root, then exits. See [Baking lighting](#baking-lighting) |
 | `--bake-check` | Exits with 1 when the frame's bake is missing or stale, saying what changed |
 | `--bake-quality preview\|final` | How long `--bake` traces: `preview` for a quick look, `final`, the default, for the one to keep |
 
-`--bake` and `--bake-check` run on their own, without the capture options or each other.
+`--check-content`, `--bake` and `--bake-check` run on their own, without the capture options or each other.
+
+## Checking content
+
+`--check-content` finds the mistakes in a game's [JSON data](content.md#mistakes-are-caught-early) without playing it, for CI or after an edit:
+
+```
+dotnet run -c Release --project MyColony -- --check-content
+```
+
+It starts the game without a window, so it loads its catalogs as it always does, and needs no GPU.
+Where play stops at the first catalog with a mistake, this goes on and lists the mistakes of them all, one a line:
+
+```
+items/axe.json:4: chopPower must be a number
+recipes/bow.json:3: makes points at bow, but there is no Item called that
+```
+
+It exits with 1 when there are mistakes, and otherwise with 0 after a line such as `No mistakes in items, recipes.`
+An [inner game](inner-games.md) started by the end of `Load` is checked with it.
+Run from source, it also writes the [schemas](content.md#your-editor-can-help), so they can be brought up to date without opening the game.
+Where the files can't be written, such as a read-only checkout, it says so and the exit code still tells about the content.
+JSON that doesn't parse fails the build before the check starts, as in play.
+
+The game's constructor and `Load` run, but no tick and no `Draw`.
+When they stop with an error, often because a record they need has a mistake, the mistakes found so far are printed and the error output says why it stopped.
+What the game loads after that isn't checked, and the schemas are left as they were.
+An error while the game closes is printed there too, but the exit code still tells about the content.
+
+Not yet:
+
+- Data a game loads later, such as between levels. Only what's loaded by the end of `Load` is checked.
+- Files in a folder no catalog reads.
+- Schemas for the catalogs of an inner game. Its files are checked, but only the outer game's schemas are written.
 
 ## Screenshots
 

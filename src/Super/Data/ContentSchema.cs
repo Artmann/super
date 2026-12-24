@@ -114,7 +114,8 @@ internal static class ContentSchema
         .Order(StringComparer.Ordinal)
         .Select(folder => (JsonNode?)JsonValue.Create(folder));
 
-    private static bool IsRef(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Ref<>);
+    /// <summary>Whether a type is a <see cref="Ref{T}"/>.</summary>
+    public static bool IsRef(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Ref<>);
 
     /// <summary>What an editor calls a type that needs a control of its own, such as a list of models to pick from. Null for any other.</summary>
     private static string? Kind(Type type) => IsRef(type) ? "ref" : Kinds.GetValueOrDefault(type);

@@ -8,6 +8,7 @@ public class WebGameTests
     [InlineData("--profile", "a.txt")]
     [InlineData("--bake")]
     [InlineData("--bake-check")]
+    [InlineData("--check-content")]
     public void Window_only_arguments_are_refused_with_a_sentence(params string[] args)
     {
         var (_, refusal) = WebGame.Arguments(args);

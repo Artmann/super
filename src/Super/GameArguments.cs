@@ -39,7 +39,8 @@ internal sealed record GameArguments(
     string? SavesFolder = null,
     long ParentWindow = 0,
     Rendition.GpuBackend? Gpu = null,
-    int? ProbeFrames = null)
+    int? ProbeFrames = null,
+    bool CheckContent = false)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -82,6 +83,7 @@ internal sealed record GameArguments(
         ["--no-validate"] = (parsed, _) => parsed with { NoValidate = true },
         ["--bake"] = (parsed, _) => parsed with { Bake = true },
         ["--bake-check"] = (parsed, _) => parsed with { BakeCheck = true },
+        ["--check-content"] = (parsed, _) => parsed with { CheckContent = true },
         ["--bake-quality"] = (parsed, reader) => parsed with { BakeQuality = BakeQualityName(reader.Value()) },
     };
 
@@ -104,7 +106,7 @@ internal sealed record GameArguments(
             throw new ArgumentException("--ticks can't be negative.");
         }
 
-        parsed.CheckBake(given);
+        parsed.CheckOwnRuns(given);
         parsed.CheckCapture();
         parsed.CheckProfile(given);
         parsed.CheckRecord();
@@ -114,12 +116,12 @@ internal sealed record GameArguments(
     /// <summary>Whether the run saves a picture, a video or a profile instead of playing in a window.</summary>
     private bool Captures => ScreenshotPath is not null || RecordPath is not null || ProfilePath is not null;
 
-    /// <summary>A bake is a run of its own: it neither saves a picture nor plays in a window.</summary>
-    private void CheckBake(HashSet<string> given)
+    /// <summary>A bake and a content check are runs of their own: they neither save a picture nor play in a window.</summary>
+    private void CheckOwnRuns(HashSet<string> given)
     {
-        foreach (var (asked, name) in new[] { (Bake, "--bake"), (BakeCheck, "--bake-check") })
+        foreach (var (asked, name) in new[] { (Bake, "--bake"), (BakeCheck, "--bake-check"), (CheckContent, "--check-content") })
         {
-            if (asked && BakeConflict(name) is { } other)
+            if (asked && Conflict(name) is { } other)
             {
                 throw new ArgumentException($"{name} can't run with {other}.");
             }
@@ -132,14 +134,15 @@ internal sealed record GameArguments(
     }
 
     /// <summary>The first option given that can't run with <paramref name="name"/>, or null.</summary>
-    private string? BakeConflict(string name)
+    private string? Conflict(string name)
     {
         (bool Given, string Option)[] conflicts =
         [
             (ScreenshotPath is not null, "--screenshot"),
             (RecordPath is not null, "--record"),
             (ProfilePath is not null, "--profile"),
-            (name == "--bake" && BakeCheck, "--bake-check"),
+            (name == "--check-content" && Bake, "--bake"),
+            (name != "--bake-check" && BakeCheck, "--bake-check"),
             (Vsync, "--vsync"),
         ];
         return conflicts.FirstOrDefault(conflict => conflict.Given).Option;

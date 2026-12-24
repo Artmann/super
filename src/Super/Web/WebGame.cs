@@ -21,7 +21,7 @@ internal static class WebGame
     private static readonly HashSet<string> DesktopOnly =
     [
         "--screenshot", "--record", "--seconds", "--fps", "--profile", "--frames", "--ticks", "--neutral-lut", "--bake",
-        "--bake-check", "--bake-quality",
+        "--bake-check", "--bake-quality", "--check-content",
     ];
 
     /// <summary>

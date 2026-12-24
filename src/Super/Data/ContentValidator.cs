@@ -20,6 +20,9 @@ internal sealed class ContentValidator
     private readonly IContentFiles _files;
     private readonly List<ContentReference> _references;
 
+    // The line the id is on, or the first line if there isn't one.
+    private int _idLine = 1;
+
     /// <summary>A validator for one file, whose problems go into <paramref name="log"/> and references into <paramref name="references"/>.</summary>
     public ContentValidator(JsonProblemLog log, ReadOnlyMemory<byte> json, JsonSerializerOptions options, IContentFiles files, List<ContentReference> references)
     {
@@ -32,9 +35,6 @@ internal sealed class ContentValidator
 
     /// <summary>The record's id, if the file gave one.</summary>
     public string? Id { get; private set; }
-
-    /// <summary>The line the id is on, or the first line if there isn't one.</summary>
-    public int IdLine { get; private set; } = 1;
 
     public void Check(Type type)
     {
@@ -59,11 +59,29 @@ internal sealed class ContentValidator
         }
     }
 
-    private static bool IsRef(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Ref<>);
+    /// <summary>
+    /// Checks the id of a file that is otherwise right: that there is one, and that no other file in
+    /// <paramref name="ids"/>, by id, has it. Then it's added to them.
+    /// </summary>
+    public void CheckId(string path, Dictionary<string, string> ids)
+    {
+        if (Id is null)
+        {
+            _log.Report(_idLine, "id is missing");
+        }
+        else if (Id.Length == 0)
+        {
+            _log.Report(_idLine, "id must not be empty");
+        }
+        else if (!ids.TryAdd(Id, path))
+        {
+            _log.Report(_idLine, $"id {Id} is already used by {ids[Id]}");
+        }
+    }
 
     /// <summary>What a value of this type must be, for the message when it's missing.</summary>
     private static string Word(Type type) =>
-        type == typeof(ModelRef) || type == typeof(Rig) || IsRef(type) ? "text" : JsonLeafCheck.Word(type);
+        type == typeof(ModelRef) || type == typeof(Rig) || ContentSchema.IsRef(type) ? "text" : JsonLeafCheck.Word(type);
 
     private void Value(ref Utf8JsonReader reader, Type type, string field, bool nullable, bool top = false)
     {
@@ -115,7 +133,7 @@ internal sealed class ContentValidator
             return true;
         }
 
-        if (IsRef(type))
+        if (ContentSchema.IsRef(type))
         {
             Reference(ref reader, type.GetGenericArguments()[0], field);
             return true;
@@ -170,7 +188,7 @@ internal sealed class ContentValidator
         if (top && name == IdField && reader.TokenType == JsonTokenType.String)
         {
             Id = reader.GetString();
-            IdLine = line;
+            _idLine = line;
         }
 
         string path = JsonProblemLog.FieldPath(field, name);
