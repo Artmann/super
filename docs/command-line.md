@@ -90,6 +90,7 @@ recipes/bow.json:3: makes points at bow, but there is no Item called that
 
 It exits with 1 when there are mistakes, and otherwise with 0 after a line such as `No mistakes in items, recipes.`
 The game's [own rules](content.md#rules-of-your-own) are checked at the end, on every record that could be read.
+When a rule says how to fix what it finds, that is a second line under the mistake, which starts with four spaces and `fix: `.
 A rule that throws an error is named on the error output with the first file it failed on, and the exit code is 1.
 When a rule looks up a record that is missing because of another mistake, that line says so. Fix the other mistake first.
 An [inner game](inner-games.md) started by the end of `Load` is checked with it.

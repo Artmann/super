@@ -14,7 +14,8 @@ internal static class ContentCheck
 
     /// <summary>
     /// Checks a game's content and gives the exit code: 0 when all of it is right. Each mistake is a line of its own on
-    /// <paramref name="output"/>, and what else there is to say goes to <paramref name="errors"/>.
+    /// <paramref name="output"/>, with the fix under it when a rule gave one, and what else there is to say goes to
+    /// <paramref name="errors"/>.
     /// </summary>
     public static int Run<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
         GameOptions options, GameArguments arguments, Action<IServiceCollection>? configure, TextWriter output, TextWriter errors)
