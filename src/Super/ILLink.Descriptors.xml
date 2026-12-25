@@ -11,5 +11,42 @@
     <type fullname="Super.Spline" preserve="all" />
     <type fullname="Super.SplineKnot" preserve="all" />
     <type fullname="Super.AudioSpeakers" preserve="all" />
+    <!-- What scene files write, and what their fields are read into. -->
+    <type fullname="Super.AlwaysDrawn" preserve="all" />
+    <type fullname="Super.Ambience" preserve="all" />
+    <type fullname="Super.AmbientOcclusion" preserve="all" />
+    <type fullname="Super.BakedLighting" preserve="all" />
+    <type fullname="Super.BakedPiece" preserve="all" />
+    <type fullname="Super.Camera" preserve="all" />
+    <type fullname="Super.Finish" preserve="all" />
+    <type fullname="Super.FogVolume" preserve="all" />
+    <type fullname="Super.Grass" preserve="all" />
+    <type fullname="Super.GrassMap" preserve="all" />
+    <type fullname="Super.Hidden" preserve="all" />
+    <type fullname="Super.Layers" preserve="all" />
+    <type fullname="Super.LightProbes" preserve="all" />
+    <type fullname="Super.MirrorPlane" preserve="all" />
+    <type fullname="Super.Model" preserve="all" />
+    <type fullname="Super.ModelLevel" preserve="all" />
+    <type fullname="Super.Outlines" preserve="all" />
+    <type fullname="Super.PointLight" preserve="all" />
+    <type fullname="Super.Puddles" preserve="all" />
+    <type fullname="Super.ReflectionCapture" preserve="all" />
+    <type fullname="Super.Reverb" preserve="all" />
+    <type fullname="Super.ReverbZone" preserve="all" />
+    <type fullname="Super.ScreenBounce" preserve="all" />
+    <type fullname="Super.Shadows" preserve="all" />
+    <type fullname="Super.Sky" preserve="all" />
+    <type fullname="Super.SkySettings" preserve="all" />
+    <type fullname="Super.Sound" preserve="all" />
+    <type fullname="Super.SpotLight" preserve="all" />
+    <type fullname="Super.Static" preserve="all" />
+    <type fullname="Super.StudioSubject" preserve="all" />
+    <type fullname="Super.Sun" preserve="all" />
+    <type fullname="Super.Swim" preserve="all" />
+    <type fullname="Super.Transform" preserve="all" />
+    <type fullname="Super.TransformInFile" preserve="all" />
+    <type fullname="Super.Underwater" preserve="all" />
+    <type fullname="Super.Wind" preserve="all" />
   </assembly>
 </linker>

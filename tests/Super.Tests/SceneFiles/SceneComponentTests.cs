@@ -1,0 +1,220 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Rendition;
+using Super.Testing;
+
+namespace Super.Tests.SceneFiles;
+
+public class SceneComponentTests
+{
+    private const float Close = 1e-5f;
+
+    /// <summary>Reads one component of Super's own, or of these tests.</summary>
+    private static T Read<T>(string name, string json)
+        where T : struct
+    {
+        var files = new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{ \"thing\": {{ \"tag\": \"thing\", \"{name}\": {json} }} }} }}" };
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        return stage.World.Get<T>(stage["thing"]);
+    }
+
+    [SceneComponent]
+    private readonly record struct Spawner(int Count, float Every = 2.5f, string? Of = null, Vector3 Aim = default)
+    {
+        public bool On { get; init; } = true;
+
+        public int Twice => Count * 2;
+    }
+
+    [SceneComponent]
+    private struct Health
+    {
+        public int Value;
+        public int Most;
+
+        public Health()
+        {
+            Value = 10;
+            Most = 20;
+        }
+    }
+
+    [SceneComponent]
+    private struct Plain
+    {
+        public int Count { get; set; }
+
+        public float Speed { get; set; }
+    }
+
+    [SceneComponent]
+    private readonly record struct Handled(int Count, Action? WhenDone = null, Quaternion Turn = default);
+
+    [Fact]
+    public void A_record_structs_defaults_and_initialisers_hold_for_what_the_file_leaves_out()
+    {
+        Assert.Equal(new Spawner(3), Read<Spawner>("spawner", """{ "count": 3 }"""));
+        Assert.Equal(
+            new Spawner(3, 1f, "goblin", Vector3.UnitY) { On = false },
+            Read<Spawner>("spawner", """{ "count": 3, "every": 1, "of": "goblin", "aim": [0, 1, 0], "on": false }"""));
+        Assert.Equal(["scenes/room.json:2: thing spawner.count is missing"], SceneStage.Mistakes("""{ "spawner": {} }"""));
+        Assert.Equal(["scenes/room.json:2: thing spawner.count must be a number"], SceneStage.Mistakes("""{ "spawner": { "count": null } }"""));
+    }
+
+    [Fact]
+    public void A_struct_starts_as_its_own_constructor_leaves_it()
+    {
+        var health = Read<Health>("health", "3");
+        Assert.Equal((3, 20), (health.Value, health.Most));
+
+        var plain = Read<Plain>("plain", """{ "speed": 4 }""");
+        Assert.Equal((0, 4f), (plain.Count, plain.Speed));
+    }
+
+    [Fact]
+    public void A_field_no_file_can_write_keeps_its_default_and_is_no_field_there()
+    {
+        Assert.Equal(new Handled(2), Read<Handled>("handled", """{ "count": 2 }"""));
+        Assert.Equal(["scenes/room.json:2: thing handled.turn is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "turn": [0, 0, 0] } }"""));
+    }
+
+    [Fact]
+    public void Angles_are_in_degrees()
+    {
+        var camera = Read<Camera>("camera", """{ "position": [0, 1, 5], "target": [0, 1, 0], "fieldOfView": 60, "shift": [0.5, 0] }""");
+        Assert.Equal(MathF.PI / 3f, camera.FieldOfView, Close);
+        Assert.Equal(new Vector2(0.5f, 0f), camera.Shift);
+
+        var spot = Read<SpotLight>("spotLight", """{ "color": [1, 1, 1], "range": 8, "innerAngle": 30, "outerAngle": 45 }""");
+        Assert.Equal((MathF.PI / 6f, MathF.PI / 4f), (spot.InnerAngle, spot.OuterAngle));
+        Assert.True(spot.Shadows);
+    }
+
+    [Fact]
+    public void An_angle_left_out_is_the_one_code_gets()
+    {
+        Assert.Equal(new Camera(Vector3.Zero, Vector3.UnitZ), Read<Camera>("camera", """{ "position": [0, 0, 0], "target": [0, 0, 1] }"""));
+        Assert.Equal(new Shadows(20f), Read<Shadows>("shadows", """{ "radius": 20 }"""));
+    }
+
+    [Fact]
+    public void The_look_of_a_scene_can_be_in_its_file()
+    {
+        var sky = Read<Sky>("sky", """{ "settings": { "turbidity": 2.5, "starRotation": 90, "fog": { "density": 0.01 }, "clouds": { "coverage": 0.4, "wind": [8, 3] } } }""").Settings;
+        Assert.Equal((2.5f, MathF.PI / 2f), (sky.Turbidity, sky.StarRotation));
+        Assert.Equal(new FogSettings(0.01f), sky.Fog);
+        Assert.Equal(new CloudSettings { Coverage = 0.4f, Wind = new Vector2(8f, 3f) }, sky.Clouds);
+
+        var finish = Read<Finish>("finish", """{ "settings": { "exposure": 1.2, "tonemapper": "aces" } }""").Settings;
+        Assert.Equal((1.2f, Tonemapper.Aces), (finish.Exposure, finish.Tonemapper));
+
+        Assert.Equal(new Grass(), Read<Grass>("grass", "{}"));
+        Assert.Equal(
+            new FogVolume(FogShape.Cone, new FogVolumeSettings(0.2f) { Noise = 0.5f }),
+            Read<FogVolume>("fogVolume", """{ "shape": "cone", "settings": { "density": 0.2, "noise": 0.5 } }"""));
+    }
+
+    [Fact]
+    public void Every_component_of_Super_that_files_can_write_reads_and_has_a_schema()
+    {
+        // Each gets the fields its own schema says it must have, so one whose schema and reading differ fails here.
+        var files = new MemoryContent { ["cap.ambience.json"] = """{ "layers": [{ "file": "a.wav" }] }""" };
+        files.AddModel("a.glb");
+        files.Add("a.wav", Audio.SteadyWav.Make(0.1));
+        files["scenes/none.json"] = """{ "entities": {} }""";
+        var schema = JsonNode.Parse(SceneSchema.Text(new Content(files).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
+        var components = new JsonObject();
+        foreach (var (name, written) in schema)
+        {
+            components[name] = Least(written!["anyOf"]?[1] ?? written!);
+        }
+
+        files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
+        var tree = new Content(files).Data.Scenes.Get("all");
+
+        Assert.Equal(
+            [
+                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "camera", "finish", "fogVolume", "grass", "hidden",
+                "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
+                "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "underwater", "wind",
+            ],
+            schema.Select(component => component.Key));
+        Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));
+    }
+
+    /// <summary>The least a schema allows: an object with only the fields it must have.</summary>
+    private static JsonNode Least(JsonNode schema)
+    {
+        if (schema["enum"] is JsonArray names)
+        {
+            return names[0]!.DeepClone();
+        }
+
+        string type = schema["type"] is JsonArray several ? several[0]!.GetValue<string>() : schema["type"]!.GetValue<string>();
+        switch (type)
+        {
+            case "object":
+                var made = new JsonObject();
+                foreach (var name in schema["required"]?.AsArray() ?? [])
+                {
+                    made[name!.GetValue<string>()] = Least(schema["properties"]![name.GetValue<string>()]!);
+                }
+
+                return made;
+            case "array":
+                return new JsonArray([.. Enumerable.Range(1, schema["minItems"]?.GetValue<int>() ?? 0).Select(number => (JsonNode)number)]);
+            case "string":
+                return schema["x-super"]?["kind"]?.GetValue<string>() switch
+                {
+                    "modelRef" => "a.glb",
+                    "soundRef" => "a.wav",
+                    "ambienceRef" => "cap.ambience.json",
+                    _ => "text",
+                };
+            default:
+                return type == "boolean" ? true : 1;
+        }
+    }
+
+    // These would each stop every scene of a game that marked them, so they have no mark and are handed over instead.
+    private struct Scene;
+
+    private struct Children;
+
+    private record struct Boxed<T>(T Value);
+
+    private record struct Turned(Quaternion By);
+
+    private static class Other
+    {
+        public record struct Spawner;
+    }
+
+    [Theory]
+    [InlineData(typeof(Scene), "Scene can't be a scene component, because scene means something else in a scene file. Give the struct another name.")]
+    [InlineData(typeof(Children), "Children can't be a scene component, because children means something else in a scene file. Give the struct another name.")]
+    [InlineData(typeof(Boxed<>), "Boxed can't be a scene component, because it's generic, so a file couldn't say which type it's of.")]
+    public void A_struct_no_file_could_name_is_a_mistake_in_code(Type type, string expected) =>
+        Assert.Equal(expected, Assert.Throws<InvalidOperationException>(() => new SceneComponentTypes([(type, type)])).Message);
+
+    [Fact]
+    public void Two_structs_with_one_name_are_a_mistake_in_code()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => new SceneComponentTypes([(typeof(Other.Spawner), typeof(Other.Spawner)), (typeof(Spawner), typeof(Spawner))]));
+
+        Assert.Equal(
+            "Super.Tests.SceneFiles.SceneComponentTests+Spawner and Super.Tests.SceneFiles.SceneComponentTests+Other+Spawner would both be spawner in a scene file. Give one of the structs another name.",
+            error.Message);
+    }
+
+    [Fact]
+    public void A_field_that_must_be_there_but_no_file_can_write_is_a_mistake_in_code()
+    {
+        var components = new Content(new MemoryContent()).Data.Scenes.Components;
+
+        var error = Assert.Throws<InvalidOperationException>(() => components.RequireValid(new SceneComponentType("turned", typeof(Turned), typeof(Turned))));
+
+        Assert.Equal("Turned.by is a Quaternion, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
+    }
+}

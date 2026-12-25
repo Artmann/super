@@ -82,6 +82,7 @@ public struct SkySettings
     /// How far the stars have turned about the zenith, in radians. Leave it at zero for a still sky, or move it with
     /// the time for one that turns through the night.
     /// </summary>
+    [DegreesInFiles]
     public float StarRotation;
 
     /// <summary>
@@ -101,6 +102,7 @@ public struct SkySettings
     public SkyImage? Image;
 
     /// <summary>How far <see cref="Image"/> is turned about the up axis, in radians, counterclockwise seen from above.</summary>
+    [DegreesInFiles]
     public float Rotation;
 
     /// <summary>Brightens <see cref="Image"/> by this many stops, or dims it below zero. Zero is the image as stored.</summary>

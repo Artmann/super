@@ -177,6 +177,27 @@ public sealed class CookedFolder : IContentFiles
 /// <summary>The checks and messages every kind of content files share.</summary>
 internal static class ContentNames
 {
+    /// <summary>What a value of this type names when it's written as text: a model, a sound, a texture or a data file. Null for a type that names no asset.</summary>
+    public static ContentKind? KindOf(Type type)
+    {
+        if (type == typeof(ModelRef) || type == typeof(Rig))
+        {
+            return ContentKind.Model;
+        }
+
+        if (type == typeof(SoundRef))
+        {
+            return ContentKind.Sound;
+        }
+
+        if (type == typeof(TextureRef))
+        {
+            return ContentKind.Texture;
+        }
+
+        return type == typeof(AmbienceRef) ? ContentKind.Data : null;
+    }
+
     /// <summary>Stops with a <see cref="ContentException"/> unless the name holds the wanted kind.</summary>
     public static void Require(IContentFiles files, string name, ContentKind wanted)
     {

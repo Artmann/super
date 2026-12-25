@@ -129,6 +129,11 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
                 // A value that checks itself, such as a curve with keys out of order.
                 problems.Add($"{file.Path}: {error.Message}");
             }
+            catch (ContentException error)
+            {
+                // Something the record names that can't be read, such as an ambience with a sound that's missing.
+                problems.Add($"{file.Path}: {JsonProblemLog.Plain(error.Message)}");
+            }
             catch (Exception error) when (reader.Mistakes.Noted)
             {
                 // A mistake in the record's own code, which stops the game in play. A check says which file it was and goes on.

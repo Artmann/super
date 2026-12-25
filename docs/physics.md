@@ -142,6 +142,19 @@ world.Add(crate, Body.Dynamic(mass: 20f, friction: 0.6f));
 
 `body.CollidingWith(bits)` and `body.WithSurface(friction, bounciness)` change one part of any body, static and kinematic ones too.
 
+In a [scene file](ecs.md#scenes-in-files), a collider says its shape, `box`, `ball` or `capsule`, and a body its kind, `static`, `kinematic` or `dynamic`, each with the settings above:
+
+```json
+"crate": {
+  "transform": { "position": [0, 2, 0] },
+  "model": "models/crate.glb",
+  "collider": { "shape": "box", "size": [1, 1, 1] },
+  "body": { "kind": "dynamic", "mass": 20, "friction": 0.6 }
+}
+```
+
+`Character`, `Jumper` and `Trigger` can be in one too.
+
 `physics.Gravity` pulls every dynamic body, and starts at `Physics.EarthGravity` (9.81 m/s² down).
 
 ### Moving dynamic bodies

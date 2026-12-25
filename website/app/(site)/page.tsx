@@ -92,7 +92,7 @@ export default function Home() {
         <div className="pillars">
           <div>
             <b>Just C#</b>
-            <span>A NuGet package on .NET 10. No editor, no scene files, no build step of its own.</span>
+            <span>A NuGet package on .NET 10. No editor, no build step of its own.</span>
           </div>
           <div>
             <b>ECS at the core</b>

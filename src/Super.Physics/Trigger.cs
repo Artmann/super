@@ -7,6 +7,7 @@ namespace Super.Physics;
 /// <see cref="PhysicsTriggers.Entered"/> and <see cref="PhysicsTriggers.Exited"/> list who came and went.
 /// </summary>
 /// <param name="Detects">The layers whose colliders it notices, as bits.</param>
+[SceneComponent]
 public readonly record struct Trigger(uint Detects = LayerBits.All)
 {
     /// <summary>A trigger that detects every layer; without this, <c>new Trigger()</c> would detect none.</summary>

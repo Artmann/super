@@ -1,0 +1,15 @@
+<!--
+  The components of Super.Physics that scene files write, kept whole when a browser build trims it.
+  The trimmer reads this from Super.Physics.dll by its name. PhysicsSceneTests checks it names each one.
+-->
+<linker>
+  <assembly fullname="Super.Physics">
+    <type fullname="Super.Physics.Body" preserve="all" />
+    <type fullname="Super.Physics.BodyInFile" preserve="all" />
+    <type fullname="Super.Physics.Character" preserve="all" />
+    <type fullname="Super.Physics.Collider" preserve="all" />
+    <type fullname="Super.Physics.ColliderInFile" preserve="all" />
+    <type fullname="Super.Physics.Jumper" preserve="all" />
+    <type fullname="Super.Physics.Trigger" preserve="all" />
+  </assembly>
+</linker>

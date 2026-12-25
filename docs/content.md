@@ -47,7 +47,8 @@ Besides numbers, strings, lists and nested records, a field can hold:
 | `ModelRef` | The model's [name](#names), such as `"models/axe.glb"` |
 | `Rig` | The name of an animated model. Records naming the same model share one rig |
 | `Ref<T>` | The id of a record in another catalog; see [References between catalogs](#references-between-catalogs) |
-| `Vector3` | Three numbers, such as `[1, 0, 2.5]` |
+| `SoundRef`, `AmbienceRef`, `TextureRef` | The name of a sound, an [ambience file](audio.md#ambience-files) or a texture, such as `"sounds/chop.ogg"` |
+| `Vector3`, `Vector2` | Three numbers, such as `[1, 0, 2.5]`, or two |
 | `Curve` | Keys or an easing; see [Tweens and curves](tweens.md#curves-in-content) |
 | `Spline` | Points or Bézier knots; see [Splines](splines.md#splines-in-content) |
 | `TileLevel`, `Tile` | A tile map level, or one modular piece; see [Tile maps](grids.md#levels) |
@@ -115,6 +116,8 @@ heroes/knight.json:3: rig props/crate.glb was cooked without a skeleton, so it h
 A reference to a record that has mistakes of its own reports only those mistakes, so one typo gives one line.
 JSON that doesn't parse fails the [cook](#cooking) instead, which names the file and line.
 
+[Scene files](ecs.md#mistakes-in-scene-files) are checked the same way.
+
 To check the data without playing, such as in CI, run the game with [`--check-content`](command-line.md#checking-content).
 
 ### Rules of your own
@@ -174,7 +177,7 @@ For the limits of a single number, [`Range`](#say-more-about-a-field) is shorter
 
 ## Your editor can help
 
-Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`.
+Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`, and one for the game's [scene files](ecs.md#scenes-in-files), `scenes.schema.json`.
 That gives you autocomplete and red squiggles in VS Code, and tells a coding agent exactly which fields a record takes.
 The schemas go in the first content root the build lists, which is `content` beside the project unless you list others.
 Folders starting with `.` are never cooked, so the schemas don't end up in the game.
@@ -189,7 +192,8 @@ Or map a whole folder once, in your VS Code settings:
 
 ```json
 "json.schemas": [
-  { "fileMatch": ["**/content/items/**/*.json"], "url": "./content/.schemas/items.schema.json" }
+  { "fileMatch": ["**/content/items/**/*.json"], "url": "./content/.schemas/items.schema.json" },
+  { "fileMatch": ["**/content/scenes/**/*.json"], "url": "./content/.schemas/scenes.schema.json" }
 ]
 ```
 
@@ -241,7 +245,8 @@ The field needs a default, and the other field has to be an enum, a text, a numb
 A `ShowIf` that breaks one of these stops the load with an exception, as it's a mistake in the code.
 
 `x-super` holds what JSON Schema has no word for, and VS Code skips it.
-Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `ref`, `vector`, `curve` or `spline`.
+Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `soundRef`, `ambienceRef`, `textureRef`, `ref`, `vector`, `curve` or `spline`.
+In scene files it can also be `scene`, the name of one to place, `entity`, a path in the scene, or `scale`, one number or three.
 A list says the same about what it holds.
 A `ref` also lists the folders it can point into, as in `"to": ["items"]`.
 
@@ -255,6 +260,7 @@ Run the game from source, save a content file, and the game picks up the change 
 You'll see `Content reloaded.` in the game's error output each time.
 
 If the save has a mistake, nothing changes in the game and the error is printed.
+A mistake in a [scene file](ecs.md#saving-a-file-while-the-game-runs) holds back only the scenes: the catalogs reload, and the log says `Content reloaded, but the scenes are as they were:`.
 JSON that doesn't parse fails the cook, and a record that parses but is wrong prints `Content not reloaded:` with the problems.
 Either way the old data stays, so a typo won't end your session: fix it and save again.
 
@@ -698,7 +704,6 @@ To read a game's real content, give the test a `CookedFolder` over its cooked ou
 
 ## Planned
 
-- Levels in JSON, which you can read and fix by hand. Saved games already are: see [Saved games](saves.md).
 - Mods as folders of JSON that add or replace entries by id. A [bundle](#bundles) can add entries, but not replace them.
 - Unmounting a bundle. A mounted bundle stays until the game closes.
 - Changing a bundle while the game runs. A bundle's files are read once, when it's mounted, and a change to them shows after the game starts again.

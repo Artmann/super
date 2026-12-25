@@ -9,7 +9,8 @@ namespace Super;
 /// at the range, in metres. On an entity, the position counts from its <see cref="Transform"/> and <see cref="Parent"/>, so
 /// <c>default</c> sits at the entity; in a view call it is in the world. See "Point and spot lights" in docs/rendering.md.
 /// </summary>
-public readonly record struct PointLight(Vector3 Position, Vector3 Color, float Range)
+[SceneComponent]
+public readonly record struct PointLight([OptionalInFiles] Vector3 Position, Vector3 Color, float Range)
 {
     /// <summary>
     /// Whether things block it, so it casts shadows. Lights with shadows share an atlas, so the biggest on screen get

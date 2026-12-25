@@ -13,6 +13,7 @@ namespace Super;
 /// <see cref="Audio.Occlude"/>. Reverb is how much of what its channel sends to the reverbs it takes, from 0 (it stays
 /// dry) to 1; see <see cref="ReverbZone"/>.
 /// </summary>
+[SceneComponent]
 public record struct Sound(SoundRef Clip, float Volume = 1, Channel Channel = Channel.Effects, float Near = 2, float Far = 50, float Doppler = 1, float Pitch = 1, float PitchVariation = 0, float Occlusion = 1, float Reverb = 1);
 
 /// <summary>
@@ -20,6 +21,7 @@ public record struct Sound(SoundRef Clip, float Volume = 1, Channel Channel = Ch
 /// entity with <see cref="ScopedTo{TState}"/> and the ambience belongs to that state, or an <see cref="AmbienceZone"/> and
 /// it's heard only near a place. It sits on <see cref="Channel.Ambience"/> and ignores <see cref="GameTime.Scale"/>.
 /// </summary>
+[SceneComponent]
 public record struct Ambience(AmbienceRef Value, float Volume = 1);
 
 /// <summary>
@@ -28,4 +30,5 @@ public record struct Ambience(AmbienceRef Value, float Volume = 1);
 /// everywhere. A zone of a higher priority quiets the reverbs under it, as it does ambiences. Amount, from 0 to 1, is
 /// how much of the sounds it gets.
 /// </summary>
+[SceneComponent]
 public record struct ReverbZone(Reverb Reverb, float Amount = 1);

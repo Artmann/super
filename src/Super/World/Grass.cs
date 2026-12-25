@@ -11,6 +11,7 @@ namespace Super;
 /// </summary>
 /// <param name="Look">How the grass looks.</param>
 /// <param name="Density">Where on the model the grass grows, and how thick, or null to grow it all over.</param>
+[SceneComponent]
 public readonly record struct Grass(GrassSettings Look, GrassMap? Density = null)
 {
     /// <summary>The default meadow, all over the model.</summary>

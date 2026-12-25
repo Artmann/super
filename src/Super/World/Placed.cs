@@ -14,6 +14,7 @@ public readonly record struct Decal(Surface Material, DecalBlend? Blend = null);
 /// A shape filled with fog of its own, as a component, for <see cref="ViewEffects.FogVolume"/>: the unit
 /// <paramref name="Shape"/> moved by the entity's <see cref="Transform"/> and <see cref="Parent"/>.
 /// </summary>
+[SceneComponent]
 public readonly record struct FogVolume(FogShape Shape, FogVolumeSettings Settings);
 
 /// <summary>
@@ -21,6 +22,7 @@ public readonly record struct FogVolume(FogShape Shape, FogVolumeSettings Settin
 /// entity stands, and its box runs from <paramref name="BoxMin"/> to <paramref name="BoxMax"/> measured from there,
 /// along the world's axes: the entity's turn and scale don't change it, so the box must hold the entity's place.
 /// </summary>
+[SceneComponent]
 public readonly record struct ReflectionCapture(
     Vector3 BoxMin,
     Vector3 BoxMax,
@@ -34,6 +36,7 @@ public readonly record struct ReflectionCapture(
 /// <see cref="ViewIndirect.BakedChunk"/>. The entity's <see cref="Transform"/> and <see cref="Parent"/> place it, and
 /// may only turn and move it; <paramref name="Min"/> to <paramref name="Max"/> is its box in its own space.
 /// </summary>
+[SceneComponent]
 public readonly record struct BakedPiece(
     string Name,
     Vector3 Min,

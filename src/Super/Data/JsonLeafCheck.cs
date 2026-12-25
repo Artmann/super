@@ -10,6 +10,7 @@ namespace Super;
 internal static class JsonLeafCheck
 {
     private const string VectorWord = "a list of three numbers, such as [1, 0, 2]";
+    private const string FlatVectorWord = "a list of two numbers, such as [1, 2]";
 
     /// <summary>
     /// Checks a value with no fields of its own. A type with a converter of its own is skipped,
@@ -47,11 +48,16 @@ internal static class JsonLeafCheck
     }
 
     /// <summary>Checks a <see cref="Vector3"/>, which is a list of exactly three numbers.</summary>
-    public static void ThreeNumbers(ref Utf8JsonReader reader, string field, JsonProblemLog log)
+    public static void ThreeNumbers(ref Utf8JsonReader reader, string field, JsonProblemLog log) => Numbers(ref reader, 3, VectorWord, field, log);
+
+    /// <summary>Checks a <see cref="Vector2"/>, which is a list of exactly two numbers.</summary>
+    public static void TwoNumbers(ref Utf8JsonReader reader, string field, JsonProblemLog log) => Numbers(ref reader, 2, FlatVectorWord, field, log);
+
+    private static void Numbers(ref Utf8JsonReader reader, int wanted, string word, string field, JsonProblemLog log)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
         {
-            log.Wrong(ref reader, field, VectorWord);
+            log.Wrong(ref reader, field, word);
             return;
         }
 
@@ -65,9 +71,22 @@ internal static class JsonLeafCheck
             count++;
         }
 
-        if (!numbers || count != 3)
+        if (!numbers || count != wanted)
         {
-            log.Report(line, $"{(field.Length > 0 ? field : "this file")} must be {VectorWord}");
+            log.Report(line, $"{(field.Length > 0 ? field : "this file")} must be {word}");
+        }
+    }
+
+    /// <summary>Checks a <see cref="ScaleInFile"/>, which is one number for every axis or a list of three.</summary>
+    public static void OneOrThreeNumbers(ref Utf8JsonReader reader, string field, JsonProblemLog log)
+    {
+        if (reader.TokenType == JsonTokenType.StartArray)
+        {
+            ThreeNumbers(ref reader, field, log);
+        }
+        else if (reader.TokenType != JsonTokenType.Number)
+        {
+            log.Wrong(ref reader, field, $"a number or {VectorWord}");
         }
     }
 
@@ -83,10 +102,10 @@ internal static class JsonLeafCheck
         return false;
     }
 
-    /// <summary>What a value of a plain type must be, for the message when it's missing.</summary>
+    /// <summary>What a value of a type must be, for the message when it's missing.</summary>
     public static string Word(Type type)
     {
-        if (type == typeof(string))
+        if (type == typeof(string) || ContentSchema.IsNamed(type))
         {
             return "text";
         }
@@ -99,6 +118,11 @@ internal static class JsonLeafCheck
         if (type == typeof(Vector3))
         {
             return VectorWord;
+        }
+
+        if (type == typeof(Vector2))
+        {
+            return FlatVectorWord;
         }
 
         return IsNumber(type) ? "a number" : "filled in";

@@ -12,6 +12,7 @@ namespace Super.Physics;
 /// <param name="StepHeight">The highest step it climbs without jumping, and how far down it keeps to the ground, in metres.</param>
 /// <param name="CollidesWith">The layers whose colliders block it, as bits.</param>
 /// <param name="Mass">How heavy it is when it pushes dynamic bodies, in kilograms.</param>
+[SceneComponent]
 public readonly record struct Character(
     float MaxSlope = 50f,
     float StepHeight = 0.3f,

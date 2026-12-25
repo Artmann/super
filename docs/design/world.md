@@ -28,5 +28,42 @@ These are decided.
 | Emitters | `WorldEmitters` runs after the models. For each `Emitter` it draws every burst started at a multiple of `Every` that's still within the effect's `Duration`, keyed `HashCode.Combine(entity.Id, start)` at the age `now - start * Every`, where `now` is `view.SecondsSince(0)`. Starts before the first tick count, so an emitter is already going on its first frame | Overlapping bursts with no state: the time on screen alone says which bursts play |
 | Scene-owned entities | A `ScopedTo<TEnum>` tag, cleared by `World` through `IStateHook` | Everything else carries through for free, so there's no scene to hand things across. Children go with it through the cascade in `World.Destroy` (see Children), so only the top entity needs the tag |
 | Scenes | An internal `SceneMember(int Scene)` tag that `Scene.Spawn` puts on first, in the same spawn. `Scenes.Apply` runs in `LoopTick` after state changes: it gathers the old scene's members, destroys each still alive, then runs the build | A tag, not a `Parent` to a scene root, so a large static scene costs nothing per frame. It gathers first because destroying moves rows. Children go through the `World.Destroy` cascade, so a world-spawned child of a scene entity goes too |
+| Scene files | `SceneLibrary` reads `content/scenes` when a scene is asked for, places scenes in one another once, and keeps the result as a `ScenePlan`: every entity, parents first, with its components boxed. `SceneBuild` spawns that through `Scene.Spawn`, so a scene from a file is a build like any other. Components are found by an attribute on the struct. See [Scene files](#scene-files) | A scene is only data for what `Scene.Spawn` already does, so tags, required components, `OnAdded` and transitions need nothing new. Placing one costs no reading or merging after the first |
 | Scene transitions | A fade starts in `Go` with an `atCut` that only sets `_cutDue`, and `Apply` waits for it, so the swap lands at a tick end even when the fade is stopped early or replaced. While waiting, `Go` only replaces the build. The other kinds start in `Apply`, just before the swap, so the hold takes the last frame of the old scene | A swap in the middle of the `BeforeUpdate` that runs a fade's cut would hand the game a world that changed before its Update |
 | Systems | A list of `ISystem`s, the registered one or a new one made with `ActivatorUtilities`, run in the order added. The loop doesn't call them | The game keeps control of when they run, so pausing, states and slow motion need nothing from `Systems`, and a game that doesn't use it pays nothing |
+
+## Scene files
+
+The code is in `src/Super/SceneFiles`.
+
+A file goes through three shapes.
+`SceneFile` walks the text and finds the entities, their components, each one's line and where its text starts, without knowing any component.
+`SceneLoad` turns that into a `SceneTree`: it reads the scenes the file places, copies their entities in, and lays the file's own values over them.
+`ScenePlan` is that tree laid flat for building.
+A tree keeps every component's JSON beside its value, because a scene that places it may change some of its fields.
+
+Components are read with the catalogs' own `JsonSerializerOptions` and checked by the same `ContentValidator`, one component at a time, through a `JsonProblemLog` for that part of the file.
+`SceneJson` adds what components need and records don't: public fields, angles in degrees, entities by their path, and a struct's constructor with its defaults.
+.NET makes a struct with everything at zero, so without that last one `new Sound(clip)` and `"sound": { "clip": ... }` would differ.
+Degrees are for scene files only, since a record of a game may already have the same type in radians.
+
+A change to a placed scene's component is checked twice: what the file writes, where nothing can be missing, and then the whole, where something still can.
+
+`SceneComponentTypes` looks for `[SceneComponent]` in Super, in the game's assembly and in the assemblies that one refers to that refer to Super, once, when a component's name is first needed.
+It's an attribute, and not every struct there is, so that renaming a private struct can't break a file, and so a component nobody should write is refused with a message that says how to allow it.
+Three components have a form of their own for files, an `IWrittenComponent`: `Transform`, `Collider` and `Body`, whose fields aren't what a person would write.
+
+A component that names an entity has no value until the scene is built, since each copy of the scene has entities of its own.
+It's added once they're all there, in the same iteration, so an `OnAdded` handler sees the whole scene.
+
+`SceneTree.Broken` and `SceneEntity.Unsure` keep one mistake to one line.
+A path into a scene that has a mistake isn't reported, because what it points at may be there once that's right.
+
+The library reads its scenes again after a content reload, and when the game lets go of something by name, since the scenes hold refs.
+
+A `SceneCopy` keeps which entity each place of a plan became. `Scene.Opened` holds the one for the file the game went to, and a copy placed from code has it in a `PlacedCopy` component on the entity `Spawn` gave, so nothing is kept for a copy that's gone. `Scene.Find` reads from these.
+
+After a reload, `Scenes.Apply` has `SceneFollow` bring each copy of the open scene up to its file's new plan, at the end of the tick. It matches entities by path, and compares each component's merged JSON with the one the copy was built from, as values and not as text.
+Only a component whose JSON differs is set, so what the game has changed since is kept.
+The copy knows its new plan and entities before any `OnAdded` handler runs, so a handler finds entities by path, and one that throws leaves a copy that still matches the world.
+The library reads every scene the game has asked for again, so a mistake in an open scene's file is found there and not while the scene follows. A copy placed from code with one entity at its top matches that entity whatever the file names it, and a file that changes between one top entity and several leaves such a copy as it is.

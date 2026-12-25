@@ -1,0 +1,396 @@
+using System.Numerics;
+using Super.Testing;
+
+namespace Super.Tests.SceneFiles;
+
+/// <summary>An open scene found by the names in its file, and changed when the file is saved again.</summary>
+public class SceneFollowTests
+{
+    private const string Torch = """
+        { "entities": { "torch": { "tag": "torch", "transform": { "position": [0, 1, 0] }, "children": { "flame": { "tag": "flame" } } } } }
+        """;
+
+    private const string Pair = """
+        { "entities": { "left": { "tag": "left" }, "right": { "tag": "right" } } }
+        """;
+
+    private static MemoryContent Room(string entities) => new()
+    {
+        ["scenes/props/torch.json"] = Torch,
+        ["scenes/pair.json"] = Pair,
+        ["scenes/room.json"] = Scene(entities),
+    };
+
+    private static string Scene(string entities) => $"{{ \"entities\": {{ {entities} }} }}";
+
+    /// <summary>Saves a file again and plays the tick that takes it in.</summary>
+    private static void Save(SceneStage stage, MemoryContent files, string path, string json)
+    {
+        files[path] = json;
+        Assert.True(stage.Content.Data.Reload(new StringWriter()));
+        stage.Run.Ticks(1);
+    }
+
+    [Fact]
+    public void An_entity_is_found_by_its_path_in_the_file()
+    {
+        using var stage = new SceneStage(Room("""
+            "door": { "tag": "door", "children": { "handle": { "tag": "handle" } } },
+            "lamp": { "scene": "props/torch" }
+            """));
+        stage.Open("room");
+        var scene = stage.Run.Scenes.Current!;
+
+        Assert.Equal(stage["door"], scene.Find("door"));
+        Assert.Equal(stage["handle"], scene.Find("door/handle"));
+        Assert.Equal(stage["torch"], scene.Find("lamp"));
+        Assert.Equal(stage["flame"], scene.Find("lamp/flame"));
+        Assert.Null(scene.Find("door/knob"));
+        Assert.Null(scene.Find(""));
+    }
+
+    [Fact]
+    public void An_entity_the_game_destroyed_is_not_found()
+    {
+        using var stage = new SceneStage(Room("""
+            "door": { "tag": "door" }
+            """));
+        stage.Open("room");
+        stage.World.Destroy(stage["door"]);
+
+        Assert.Null(stage.Run.Scenes.Current!.Find("door"));
+    }
+
+    [Fact]
+    public void A_scene_built_in_code_finds_nothing_by_path_but_what_its_placed_copies_have()
+    {
+        using var stage = new SceneStage(Room(""));
+        Entity torch = default;
+        Entity pair = default;
+        Entity plain = default;
+        stage.Open(scene =>
+        {
+            torch = scene.Spawn("props/torch");
+            pair = scene.Spawn("pair", Transform.At(new Vector3(0f, 0f, 9f)));
+            plain = scene.Spawn(new Tag("plain"));
+        });
+        var scene = stage.Run.Scenes.Current!;
+
+        Assert.Null(scene.Find("torch"));
+        Assert.Equal(torch, scene.Find(torch, ""));
+        Assert.Equal(stage["flame"], scene.Find(torch, "flame"));
+        Assert.Equal(stage["left"], scene.Find(pair, "left"));
+        Assert.Null(scene.Find(pair, ""));
+        Assert.Null(scene.Find(plain, "flame"));
+    }
+
+    [Fact]
+    public void A_saved_file_changes_only_the_components_it_changed()
+    {
+        var files = Room("""
+            "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0] }, "pointLight": { "color": [1, 1, 1], "range": 3, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 2 } } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var enemy = stage["enemy"];
+        // The enemy has walked since the scene was built.
+        stage.World.Get<Transform>(enemy).Position = new Vector3(5f, 0f, 0f);
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0] }, "pointLight": { "color": [1, 1, 1], "range": 8, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 2 } } }
+            """));
+
+        Assert.Equal(enemy, stage["enemy"]);
+        Assert.Equal(8f, stage.World.Get<PointLight>(enemy).Range);
+        Assert.Equal(new Vector3(5f, 0f, 0f), stage.World.Get<Transform>(enemy).Position);
+    }
+
+    [Fact]
+    public void A_saved_file_moves_an_entity_whose_transform_it_changed()
+    {
+        var files = Room("""
+            "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0] } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Get<Transform>(stage["enemy"]).Position = new Vector3(5f, 0f, 0f);
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "enemy": { "tag": "enemy", "transform": { "position": [2, 0, 0] } }
+            """));
+
+        Assert.Equal(new Vector3(2f, 0f, 0f), stage.World.Get<Transform>(stage["enemy"]).Position);
+    }
+
+    [Fact]
+    public void A_saved_file_adds_and_takes_away_components_and_entities()
+    {
+        var files = Room("""
+            "door": { "tag": "door", "pointLight": { "color": [1, 1, 1], "range": 3, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 2 } }, "children": { "handle": { "tag": "handle" } } },
+            "crate": { "tag": "crate" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var door = stage["door"];
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "door": { "tag": "door", "hidden": {}, "children": { "knob": { "tag": "knob" } } },
+            "barrel": { "tag": "barrel" }
+            """));
+
+        Assert.Equal(door, stage["door"]);
+        Assert.False(stage.World.Has<PointLight>(door));
+        Assert.True(stage.World.Has<Hidden>(door));
+        Assert.Empty(stage.All("handle"));
+        Assert.Empty(stage.All("crate"));
+        Assert.Equal(door, stage.World.Get<Parent>(stage["knob"]).Value);
+        Assert.Equal(stage["barrel"], stage.Run.Scenes.Current!.Find("barrel"));
+    }
+
+    [Fact]
+    public void An_entity_the_game_destroyed_stays_gone_when_the_file_is_saved()
+    {
+        var files = Room("""
+            "key": { "tag": "key" }, "door": { "tag": "door" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Destroy(stage["key"]);
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "key": { "tag": "key" }, "door": { "tag": "gate" }
+            """));
+
+        Assert.Empty(stage.All("key"));
+        Assert.Single(stage.All("gate"));
+    }
+
+    [Fact]
+    public void A_component_that_names_an_entity_follows_the_file()
+    {
+        var files = Room("""
+            "lever": { "tag": "lever", "opens": "door" }, "door": { "tag": "door" }, "gate": { "tag": "gate" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "lever": { "tag": "lever", "opens": "hatch" }, "door": { "tag": "door" }, "hatch": { "tag": "hatch" }
+            """));
+
+        Assert.Equal(stage["hatch"], stage.World.Get<Opens>(stage["lever"]).Value);
+        Assert.Empty(stage.All("gate"));
+    }
+
+    [Fact]
+    public void A_saved_placed_scene_changes_every_copy_of_it()
+    {
+        var files = Room("""
+            "lamp": { "scene": "props/torch", "transform": { "position": [3, 0, 0] } }
+            """);
+        using var stage = new SceneStage(files);
+        Entity placed = default;
+        stage.Open("room");
+        stage.Run.Scenes.Go(scene =>
+        {
+            scene.Spawn("room");
+            placed = scene.Spawn("props/torch", Transform.At(new Vector3(0f, 0f, 9f)));
+        });
+        stage.Run.Ticks(1);
+
+        Save(stage, files, "scenes/props/torch.json", """
+            { "entities": { "stick": { "tag": "torch", "transform": { "position": [0, 2, 0] }, "children": { "flame": { "tag": "flame" }, "smoke": { "tag": "smoke" } } } } }
+            """);
+
+        Assert.Equal(2, stage.All("smoke").Count);
+        Assert.True(stage.World.IsAlive(placed));
+        Assert.Equal(new Vector3(0f, 2f, 9f), stage.World.Get<Transform>(placed).Position);
+        Assert.NotNull(stage.Run.Scenes.Current!.Find(placed, "smoke"));
+        // The room wrote its own place for the lamp, which the torch's file doesn't change.
+        Assert.Contains(stage.All("torch"), torch => stage.World.Get<Transform>(torch).Position == new Vector3(3f, 0f, 0f));
+    }
+
+    [Fact]
+    public void A_file_saved_with_a_mistake_leaves_the_open_scene_alone()
+    {
+        var files = Room("""
+            "door": { "tag": "door" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+
+        files["scenes/room.json"] = Scene("""
+            "door": { "tag": 3 }
+            """);
+        stage.Content.Data.Reload(new StringWriter());
+        stage.Run.Ticks(1);
+
+        Assert.Single(stage.All("door"));
+    }
+
+    [Fact]
+    public void A_save_leaves_an_entity_with_no_transform_in_its_file_where_the_game_put_it()
+    {
+        var files = Room("""
+            "goblin": { "tag": "goblin", "children": { "sword": { "tag": "sword" } } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Add(stage["goblin"], Transform.At(new Vector3(5f, 0f, 0f)));
+
+        // Any save reads the scenes again, also one of a file the goblin isn't in.
+        Save(stage, files, "scenes/pair.json", Scene("""
+            "left": { "tag": "left" }
+            """));
+        Assert.Equal(new Vector3(5f, 0f, 0f), stage.World.Get<Transform>(stage["goblin"]).Position);
+
+        // Nor does losing its last child, or getting its first, move it.
+        Save(stage, files, "scenes/room.json", Scene("""
+            "goblin": { "tag": "goblin" }
+            """));
+        Save(stage, files, "scenes/room.json", Scene("""
+            "goblin": { "tag": "goblin", "children": { "shield": { "tag": "shield", "transform": { "position": [0, 1, 0] } } } }
+            """));
+        Assert.Equal(new Vector3(5f, 0f, 0f), stage.World.Get<Transform>(stage["goblin"]).Position);
+        Assert.Equal(new Vector3(5f, 1f, 0f), stage.PlaceOf(stage["shield"]));
+    }
+
+    [Fact]
+    public void A_transform_taken_out_of_the_file_goes_back_to_where_none_puts_it()
+    {
+        var files = Room("""
+            "door": { "tag": "door", "transform": { "position": [1, 2, 3] } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open(scene => scene.Spawn("room", Transform.At(new Vector3(0f, 0f, 9f))));
+        Assert.Equal(new Vector3(1f, 2f, 12f), stage.World.Get<Transform>(stage["door"]).Position);
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "door": { "tag": "door" }
+            """));
+
+        Assert.Equal(new Vector3(0f, 0f, 9f), stage.World.Get<Transform>(stage["door"]).Position);
+    }
+
+    [Fact]
+    public void Tidying_a_file_changes_nothing_in_the_game()
+    {
+        var files = Room("""
+            "door": { "tag": "door", "transform": { "position": [1, 0, 0], "scale": 2 } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Add(stage["door"], Transform.At(new Vector3(7f, 0f, 0f)));
+
+        // The keys in another order, a number written another way, and a default written out.
+        Save(stage, files, "scenes/room.json", Scene("""
+            "door": { "transform": { "scale": 2.0, "rotation": [0, 0, 0], "position": [1.0, 0, 0] }, "tag": "door" }
+            """));
+
+        Assert.Equal(new Vector3(7f, 0f, 0f), stage.World.Get<Transform>(stage["door"]).Position);
+    }
+
+    [Fact]
+    public void A_new_entity_under_one_the_game_destroyed_is_not_made()
+    {
+        var files = Room("""
+            "anvil": { "tag": "anvil" },
+            "chest": { "tag": "chest" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var scene = stage.Run.Scenes.Current!;
+        // The world's first entity is what an entity that was never set says it is, so it must not stand for one not made.
+        Assert.Equal(default, stage["anvil"]);
+        stage.World.Destroy(stage["chest"]);
+        int before = stage.World.Count;
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "anvil": { "tag": "anvil" },
+            "chest": { "tag": "chest", "children": { "gem": { "tag": "gem", "children": { "glow": { "tag": "glow" } } } } }
+            """));
+
+        Assert.Empty(stage.All("gem"));
+        Assert.Empty(stage.All("glow"));
+        Assert.Null(scene.Find("chest/gem"));
+        Assert.Null(scene.Find("chest/gem/glow"));
+        Assert.Equal(before, stage.World.Count);
+    }
+
+    [Fact]
+    public void A_handler_finds_the_scenes_entities_by_path_while_the_scene_is_built()
+    {
+        using var stage = new SceneStage(Room("""
+            "door": { "tag": "door" },
+            "lever": { "tag": "lever", "opens": "door" }
+            """));
+        Entity? found = null;
+        stage.World.OnAdded<Opens>(_ => found = stage.Run.Scenes.Current!.Find("door"));
+
+        stage.Open("room");
+
+        Assert.Equal(stage["door"], found);
+    }
+
+    [Fact]
+    public void A_handler_that_throws_leaves_a_scene_that_still_follows_its_file()
+    {
+        var files = Room("""
+            "door": { "tag": "door" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        bool throws = true;
+        stage.World.OnAdded<Opens>(_ =>
+        {
+            if (throws)
+            {
+                throw new InvalidOperationException("The handler threw.");
+            }
+        });
+        files["scenes/room.json"] = Scene("""
+            "door": { "tag": "door" },
+            "lever": { "tag": "lever", "opens": "door" }
+            """);
+        Assert.True(stage.Content.Data.Reload(new StringWriter()));
+        Assert.Throws<InvalidOperationException>(() => stage.Run.Ticks(1));
+        throws = false;
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "door": { "tag": "door" },
+            "lever": { "tag": "lever", "opens": "door", "transform": { "position": [2, 0, 0] } }
+            """));
+
+        Assert.Equal(new Vector3(2f, 0f, 0f), stage.World.Get<Transform>(stage["lever"]).Position);
+    }
+
+    [Fact]
+    public void A_mistake_is_said_in_the_log_and_the_scene_follows_again_once_it_is_mended()
+    {
+        var files = Room("""
+            "door": { "tag": "door" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var log = new StringWriter();
+
+        files["scenes/room.json"] = Scene("""
+            "door": { "tag": 3 },
+            "lamp": { "tag": "lamp" }
+            """);
+        Assert.True(stage.Content.Data.Reload(log));
+        stage.Run.Ticks(1);
+
+        Assert.Contains("the scenes are as they were", log.ToString());
+        Assert.Contains("scenes/room.json:1: door tag", log.ToString());
+        Assert.Empty(stage.All("lamp"));
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "door": { "tag": "door" },
+            "lamp": { "tag": "lamp" }
+            """));
+
+        Assert.Single(stage.All("lamp"));
+        Assert.Single(stage.All("door"));
+    }
+}

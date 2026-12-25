@@ -71,7 +71,7 @@ corner. Add a headless test that collects a coin, and show me a screenshot.
 ### Made for coding agents
 
 Everything is code and plain text.
-There's no editor, no scene files and no binary project format, so an agent can read and write the whole game.
+There's no editor and no binary project format, and a [scene](docs/ecs.md#scenes) is a C# method or a JSON file, so an agent can read and write the whole game.
 
 - Every game runs headless.
   A test plays it through the same game code, with no window and no GPU, and fails with the seed and tick that replay the problem.

@@ -1,6 +1,9 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Xml.Linq;
+using Super.Testing;
 
 namespace Super.Tests.Data;
 
@@ -11,7 +14,7 @@ public class ContentTrimTests
     [Fact]
     public void The_trim_descriptor_keeps_every_engine_type_content_is_read_into()
     {
-        var kept = KeptTypes();
+        var kept = KeptTypes(typeof(Catalog<>).Assembly);
         var super = typeof(Catalog<>).Assembly;
         var roots = super.GetTypes()
             .Where(type => type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -29,9 +32,47 @@ public class ContentTrimTests
         Assert.Empty(needed.Except(kept));
     }
 
-    private static HashSet<string> KeptTypes()
+    // Scene files name components by text, so the trimmer can't see that a game uses one, nor what its fields are read into.
+    // An assembly's descriptor only counts for its own types.
+    [Fact]
+    public void The_trim_descriptors_keep_every_component_a_scene_file_can_write()
     {
-        using var stream = typeof(Catalog<>).Assembly.GetManifestResourceStream("ILLink.Descriptors.xml");
+        var needed = new HashSet<Type>();
+        var scenes = new Content(new MemoryContent()).Data.Scenes.Components;
+        foreach (var component in scenes.Types.All)
+        {
+            CollectRead(component.Written, scenes.Options, needed);
+            needed.Add(component.Type);
+        }
+
+        Assert.Contains(typeof(Transform), needed);
+        Assert.Contains(typeof(TransformInFile), needed);
+        Assert.Contains(typeof(Rendition.FogSettings), needed);
+        Assert.All(needed.GroupBy(type => type.Assembly), types =>
+            Assert.Empty(types.Select(type => type.FullName!).Except(KeptTypes(types.Key)).Order(StringComparer.Ordinal)));
+    }
+
+    // The type and every one of ours its fields are read into. .NET's own are kept by .NET, and enums with their names.
+    private static void CollectRead(Type type, JsonSerializerOptions options, HashSet<Type> needed)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        var info = options.GetTypeInfo(type);
+        if (info.ElementType is { } element)
+        {
+            CollectRead(element, options, needed);
+        }
+        else if (info.Kind == JsonTypeInfoKind.Object && needed.Add(type))
+        {
+            foreach (var property in info.Properties)
+            {
+                CollectRead(property.PropertyType, options, needed);
+            }
+        }
+    }
+
+    private static HashSet<string> KeptTypes(Assembly assembly)
+    {
+        using var stream = assembly.GetManifestResourceStream("ILLink.Descriptors.xml");
         Assert.NotNull(stream);
         return XDocument.Load(stream).Descendants("type")
             .Select(type => (string)type.Attribute("fullname")!)

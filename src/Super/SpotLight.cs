@@ -10,12 +10,15 @@ namespace Super;
 /// <see cref="PointLight"/>, though it costs a sixth as much shadow. On an entity, the position and direction count from
 /// its <see cref="Transform"/> and <see cref="Parent"/>, and a zero direction points along the entity's +z.
 /// </summary>
-public readonly record struct SpotLight(Vector3 Position, Vector3 Direction, Vector3 Color, float Range)
+[SceneComponent]
+public readonly record struct SpotLight([OptionalInFiles] Vector3 Position, [OptionalInFiles] Vector3 Direction, Vector3 Color, float Range)
 {
     /// <summary>The angle from the direction, in radians, inside which it shines fully. From 0 up to the outer angle.</summary>
+    [DegreesInFiles]
     public required float InnerAngle { get; init; }
 
     /// <summary>The angle from the direction, in radians, where it has faded to nothing. More than 0 and under π/2.</summary>
+    [DegreesInFiles]
     public required float OuterAngle { get; init; }
 
     /// <summary>
@@ -25,6 +28,7 @@ public readonly record struct SpotLight(Vector3 Position, Vector3 Direction, Vec
     public LightCookie? Cookie { get; init; }
 
     /// <summary>How far the <see cref="Cookie"/> is turned around the direction, in radians.</summary>
+    [DegreesInFiles]
     public float CookieRoll { get; init; }
 
     /// <inheritdoc cref="PointLight.Shadows"/>

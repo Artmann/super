@@ -9,46 +9,37 @@ namespace Super;
 /// <summary>Describes a record for editors, so they can offer autocomplete and mark mistakes as you type.</summary>
 internal static class ContentSchema
 {
-    private const string Folder = ".schemas";
-
     /// <summary>What JSON Schema has no word for goes under this key, which other tools skip.</summary>
-    private const string HintsKey = "x-super";
+    public const string HintsKey = "x-super";
 
     private static readonly Dictionary<Type, string> Kinds = new()
     {
         [typeof(ModelRef)] = "modelRef",
         [typeof(Rig)] = "rig",
+        [typeof(SoundRef)] = "soundRef",
+        [typeof(AmbienceRef)] = "ambienceRef",
+        [typeof(TextureRef)] = "textureRef",
+        [typeof(Entity)] = "entity",
+        [typeof(ScaleInFile)] = "scale",
         [typeof(Vector3)] = "vector",
+        [typeof(Vector2)] = "vector",
         [typeof(Curve)] = "curve",
         [typeof(Spline)] = "spline",
     };
 
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n" };
-
+    /// <summary>The schema for the files of a catalog, which are one record each.</summary>
     /// <param name="catalogs">Every catalog that was loaded, for the folders a reference can point into.</param>
-    public static string Text(Type type, JsonSerializerOptions options, IReadOnlyCollection<ICatalog> catalogs)
-    {
-        var schema = options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
+    public static string Text(Type type, JsonSerializerOptions options, IReadOnlyCollection<ICatalog> catalogs) =>
+        SchemaFile.Text(Of(type, options, catalogs));
+
+    /// <summary>The schema for one value of a type, to put inside another.</summary>
+    /// <inheritdoc cref="Text"/>
+    public static JsonObject Of(Type type, JsonSerializerOptions options, IReadOnlyCollection<ICatalog> catalogs) =>
+        options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
         {
             TreatNullObliviousAsNonNullable = true,
             TransformSchemaNode = (context, node) => Describe(context, node, catalogs),
-        });
-        return schema.ToJsonString(Indented) + "\n";
-    }
-
-    /// <summary>Writes one schema, leaving the file alone if nothing changed so it doesn't show up as an edit.</summary>
-    public static void Write(string root, string folder, Type type, JsonSerializerOptions options, IReadOnlyCollection<ICatalog> catalogs)
-    {
-        string path = Path.Combine(root, Folder, folder.Replace('/', '-') + ".schema.json");
-        string text = Text(type, options, catalogs);
-        if (File.Exists(path) && File.ReadAllText(path) == text)
-        {
-            return;
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-    }
+        }).AsObject();
 
     private static JsonNode Describe(JsonSchemaExporterContext context, JsonNode node, IReadOnlyCollection<ICatalog> catalogs)
     {
@@ -60,7 +51,7 @@ internal static class ContentSchema
 
         if (context.TypeInfo.Kind == JsonTypeInfoKind.Object)
         {
-            DescribeObject(described, context.TypeInfo, top: context.Path.IsEmpty, catalogs);
+            DescribeObject(described, context.TypeInfo, catalogs);
         }
         else if (context.TypeInfo.ElementType is { } element)
         {
@@ -117,30 +108,47 @@ internal static class ContentSchema
     /// <summary>Whether a type is a <see cref="Ref{T}"/>.</summary>
     public static bool IsRef(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Ref<>);
 
+    /// <summary>Whether a value of a type is written as text that names something: an asset, a record or an entity.</summary>
+    public static bool IsNamed(Type type) => ContentNames.KindOf(type) is not null || IsRef(type) || type == typeof(Entity);
+
+    /// <summary>
+    /// Whether a type's fields count as one value, which is changed as a whole, such as a <see cref="Curve"/>, whose
+    /// keys don't go with another's easing.
+    /// </summary>
+    public static bool IsWhole(Type type) => Kind(type) is not null;
+
     /// <summary>What an editor calls a type that needs a control of its own, such as a list of models to pick from. Null for any other.</summary>
     private static string? Kind(Type type) => IsRef(type) ? "ref" : Kinds.GetValueOrDefault(type);
 
     /// <summary>The schema of a type read by one of Super's own converters, which .NET can't describe. Null for any other.</summary>
     private static JsonObject? Written(Type type)
     {
-        if (type == typeof(ModelRef) || type == typeof(Rig) || IsRef(type))
+        if (IsNamed(type))
         {
             return new JsonObject { ["type"] = "string" };
         }
 
-        if (type == typeof(Vector3))
+        if (type == typeof(ScaleInFile))
         {
-            return new JsonObject
-            {
-                ["type"] = "array",
-                ["items"] = new JsonObject { ["type"] = "number" },
-                ["minItems"] = 3,
-                ["maxItems"] = 3,
-            };
+            return Numbers(3, new JsonArray("number", "array"));
         }
 
-        return null;
+        if (type == typeof(Vector2))
+        {
+            return Numbers(2, "array");
+        }
+
+        return type == typeof(Vector3) ? Numbers(3, "array") : null;
     }
+
+    /// <summary>A list of this many numbers.</summary>
+    private static JsonObject Numbers(int count, JsonNode type) => new()
+    {
+        ["type"] = type,
+        ["items"] = new JsonObject { ["type"] = "number" },
+        ["minItems"] = count,
+        ["maxItems"] = count,
+    };
 
     /// <summary>Puts a schema in place of the one .NET wrote, which knows only the field's default value.</summary>
     private static JsonObject Replace(JsonNode node, JsonObject written, bool nullable)
@@ -158,8 +166,14 @@ internal static class ContentSchema
         return written;
     }
 
-    private static void DescribeObject(JsonObject described, JsonTypeInfo info, bool top, IReadOnlyCollection<ICatalog> catalogs)
+    private static void DescribeObject(JsonObject described, JsonTypeInfo info, IReadOnlyCollection<ICatalog> catalogs)
     {
+        if (described.ContainsKey("$ref"))
+        {
+            // It points at where the type is described already, and what's beside a pointer would count as well.
+            return;
+        }
+
         described["additionalProperties"] = false;
         if (described["properties"] is JsonObject fields)
         {
@@ -170,14 +184,6 @@ internal static class ContentSchema
                     fields[property.Name] = DescribeField(field, property, info, catalogs);
                 }
             }
-        }
-
-        if (top)
-        {
-            // Editors reject comments in .json files unless a schema says otherwise.
-            described["allowComments"] = true;
-            described["allowTrailingCommas"] = true;
-            described["properties"]!.AsObject()["$schema"] = new JsonObject { ["type"] = "string" };
         }
     }
 
@@ -190,12 +196,29 @@ internal static class ContentSchema
     {
         // A copy, since a node can't be put into its parent while it's still there.
         node = DescribeValue(node.DeepClone(), property.PropertyType, property.IsSetNullable, catalogs);
+        var hints = FieldHints.Of(property);
+        if (property.CustomConverter is DegreesConverter)
+        {
+            node = InDegrees(node);
+        }
+
         if (node is not JsonObject described)
         {
             return node;
         }
 
-        var hints = FieldHints.Of(property);
+        DescribeHints(described, hints);
+        if (FieldCondition.Of(property, inside, property.Options) is { } condition)
+        {
+            Hint(described, "showIf", new JsonObject { ["field"] = condition.Field, ["is"] = new JsonArray([.. condition.Values]) });
+        }
+
+        return node;
+    }
+
+    /// <summary>Adds what a field's attributes say about it.</summary>
+    private static void DescribeHints(JsonObject described, FieldHints hints)
+    {
         if (hints.Label is { } label)
         {
             described["title"] = label;
@@ -216,13 +239,23 @@ internal static class ContentSchema
         {
             Hint(described, "group", group);
         }
+    }
 
-        if (FieldCondition.Of(property, inside, property.Options) is { } condition)
+    /// <summary>
+    /// The schema of an angle a file has in degrees, whose default comes from the code in radians. What turning it to
+    /// radians and back lost is rounded away.
+    /// </summary>
+    private static JsonObject InDegrees(JsonNode node)
+    {
+        var described = Replace(node, new JsonObject { ["type"] = "number" }, nullable: false);
+        if (described["default"] is { } radians)
         {
-            Hint(described, "showIf", new JsonObject { ["field"] = condition.Field, ["is"] = new JsonArray([.. condition.Values]) });
+            described["default"] = MathF.Round(float.RadiansToDegrees(radians.GetValue<float>()), 3);
         }
 
-        return node;
+        Hint(described, "unit", "°");
+
+        return described;
     }
 
     /// <summary>Adds a hint to the ones a field already has.</summary>

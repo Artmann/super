@@ -1,8 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Numerics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 
 namespace Super;
 
@@ -21,35 +17,22 @@ internal sealed class ContentReader
     private readonly IContentFiles _files;
     private readonly ContentItems _store;
     private readonly Dictionary<(Type Type, string Folder), ICatalog> _catalogs = [];
-    private readonly List<ContentReference> _waiting = [];
+    private readonly WaitingReferences _waiting = new();
 
     /// <param name="source">The cooked folder and its development settings when the game runs from source; see <see cref="ContentLive"/>.</param>
-    [UnconditionalSuppressMessage("Trimming", "IL2026",
-        Justification = "Catalogs are the game's own record types, read by reflection. Super.targets roots the game's assembly for the web, so the trimmer keeps them.")]
     public ContentReader(Content content, ContentItems store, Func<(string Folder, DevSettings Dev)?> source)
     {
         _files = store.Files;
         _store = store;
         Live = new ContentLive(source, WriteSchemas);
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
-            RespectNullableAnnotations = true,
-            RespectRequiredConstructorParameters = true,
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
-        };
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
-        options.Converters.Add(new ModelRefConverter(content));
-        options.Converters.Add(new RigConverter(content));
-        options.Converters.Add(new RefConverterFactory());
-        options.Converters.Add(new Vector3Converter());
-        options.MakeReadOnly();
-        Options = options;
+        Options = ContentJson.Options(content);
+        Scenes = new SceneLibrary(this, store);
     }
 
     public JsonSerializerOptions Options { get; }
+
+    /// <summary>The scenes read from files.</summary>
+    public SceneLibrary Scenes { get; }
 
     /// <summary>Watches the files of a game run from source, and says when they changed.</summary>
     public ContentLive Live { get; }
@@ -72,7 +55,7 @@ internal sealed class ContentReader
             return (Catalog<T>)known;
         }
 
-        RequireId(typeof(T));
+        ContentJson.RequireId(typeof(T), Options);
         FieldHints.RequireValid(typeof(T), Options);
         var catalog = new Catalog<T>(folder);
         Mistakes.Folders.Add(folder);
@@ -85,19 +68,7 @@ internal sealed class ContentReader
     /// Fails if a reference still has no catalog to point at. Files can load in any order
     /// within one Load or one tick, so this runs when those end.
     /// </summary>
-    public void RequireReferences()
-    {
-        if (_waiting.Count == 0)
-        {
-            return;
-        }
-
-        var problems = Mistakes.Begin();
-        problems.AddRange(_waiting.Select(reference =>
-            $"{reference.Place}: {reference.Field} points at {reference.Id}, but no {reference.Target.Name} was loaded"));
-        _waiting.Clear();
-        Mistakes.End(problems);
-    }
+    public void RequireReferences() => _waiting.Require(Mistakes);
 
     /// <summary>The schema for a type of record, as text.</summary>
     public string SchemaText(Type type) => ContentSchema.Text(type, Options, _catalogs.Values);
@@ -107,8 +78,27 @@ internal sealed class ContentReader
     {
         foreach (var catalog in _catalogs.Values)
         {
-            ContentSchema.Write(root, catalog.Folder, catalog.RecordType, Options, _catalogs.Values);
+            SchemaFile.Write(root, catalog.Folder, SchemaText(catalog.RecordType));
         }
+
+        Scenes.WriteSchema(root, _catalogs.Values);
+    }
+
+    /// <summary>Whether a file is a record of a catalog that was loaded.</summary>
+    public bool IsRecord(string path) => _catalogs.Values.Any(catalog => path.StartsWith(catalog.Folder + "/", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Reads content that isn't a catalog but can point into one, all or nothing. A reference with no catalog to point
+    /// at yet waits, as a catalog's does.
+    /// </summary>
+    public void Read(Action<List<string>, List<ContentReference>> read)
+    {
+        var problems = Mistakes.Begin();
+        var references = new List<ContentReference>();
+        read(problems, references);
+        var waiting = _waiting.Resolve(references, [.. _catalogs.Values], problems);
+        Mistakes.End(problems);
+        _waiting.Keep(waiting);
     }
 
     /// <summary>
@@ -122,12 +112,14 @@ internal sealed class ContentReader
     {
         Live.ReloadWanted = false;
         ICatalog[] all = [.. _catalogs.Values];
+        string? wrongScenes;
         try
         {
             _files.Refresh();
             Reloads++;
             _store.Identities.ForgetHashes(); // A cooked file named again may hash differently now.
             LoadCatalogs(all, all);
+            wrongScenes = Scenes.ReadAgain();
         }
         catch (ContentException mistake)
         {
@@ -150,13 +142,14 @@ internal sealed class ContentReader
             catalog.Announce();
         }
 
-        log.WriteLine("Content reloaded.");
+        log.WriteLine(wrongScenes is null ? "Content reloaded." : $"Content reloaded, but the scenes are as they were:{Environment.NewLine}{wrongScenes}");
         return true;
     }
 
     /// <summary>
     /// Reads every catalog again once content was mounted, so each holds the mounted records too. A mistake throws a
-    /// <see cref="ContentException"/> and leaves every catalog as it was.
+    /// <see cref="ContentException"/> and leaves every catalog as it was. What a scene file named was there before, and a
+    /// mounted name can't take another's place, so scenes stay as they were read.
     /// </summary>
     public void ReadMounted()
     {
@@ -181,9 +174,7 @@ internal sealed class ContentReader
             catalog.Check(this, problems, references);
         }
 
-        var waiting = new List<ContentReference>(_waiting);
-        waiting.AddRange(references);
-        var stillWaiting = Resolve(waiting, known, problems);
+        var waiting = _waiting.Resolve(references, known, problems);
 
         if (problems.Count == 0 || Mistakes.Noted)
         {
@@ -206,37 +197,7 @@ internal sealed class ContentReader
         }
 
         Mistakes.End(problems);
-        _waiting.Clear();
-        _waiting.AddRange(stillWaiting);
-    }
-
-    /// <summary>Reports references that point at nothing, and hands back those with no catalog yet.</summary>
-    private static List<ContentReference> Resolve(List<ContentReference> references, ICatalog[] known, List<string> problems)
-    {
-        var stillWaiting = new List<ContentReference>();
-        foreach (var reference in references)
-        {
-            var targets = known.Where(catalog => catalog.RecordType == reference.Target).ToArray();
-            if (targets.Length == 0)
-            {
-                stillWaiting.Add(reference);
-            }
-            else if (!targets.Any(catalog => catalog.Has(reference.Id)))
-            {
-                problems.Add($"{reference.Place}: {reference.Field} points at {reference.Id}, but there is no {reference.Target.Name} called that");
-            }
-        }
-
-        return stillWaiting;
-    }
-
-    /// <summary>Stops a type that can't be loaded before any file is read. This is a mistake in code, not data.</summary>
-    public void RequireId(Type type)
-    {
-        if (!Options.GetTypeInfo(type).Properties.Any(property => property.Name == "id" && property.PropertyType == typeof(string)))
-        {
-            throw new InvalidOperationException($"{type.Name} can't be loaded with LoadAll, because it has no string Id.");
-        }
+        _waiting.Keep(waiting);
     }
 
     /// <summary>
@@ -256,7 +217,7 @@ internal sealed class ContentReader
         var ids = new Dictionary<string, string>();
         foreach (string path in paths)
         {
-            var json = WithoutByteOrderMark(_files.Read(path));
+            var json = ContentJson.Read(_files, path);
             var log = new JsonProblemLog(path, json.Span, problems);
             var validator = new ContentValidator(log, json, Options, _files, references);
             validator.Check(type);
@@ -276,89 +237,5 @@ internal sealed class ContentReader
         }
 
         return found;
-    }
-
-    private static ReadOnlyMemory<byte> WithoutByteOrderMark(byte[] bytes)
-    {
-        bool marked = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        return marked ? bytes.AsMemory(3) : bytes;
-    }
-
-    private sealed class RefConverterFactory : JsonConverterFactory
-    {
-        public override bool CanConvert(Type typeToConvert) =>
-            typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(Ref<>);
-
-        public override JsonConverter? CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-            (JsonConverter?)Activator.CreateInstance(typeof(RefConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]));
-    }
-
-    private sealed class RefConverter<T> : JsonConverter<Ref<T>>
-        where T : notnull
-    {
-        public override Ref<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            new(reader.GetString()!);
-
-        public override void Write(Utf8JsonWriter writer, Ref<T> value, JsonSerializerOptions options) =>
-            writer.WriteStringValue(value.Id);
-    }
-
-    /// <summary>Reads a <see cref="Vector3"/> as a list of three numbers, such as <c>[1, 0, 2.5]</c>.</summary>
-    private sealed class Vector3Converter : JsonConverter<Vector3>
-    {
-        public override Vector3 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            if (reader.TokenType != JsonTokenType.StartArray)
-            {
-                throw new JsonException("A vector must be a list of three numbers.");
-            }
-
-            Span<float> parts = stackalloc float[3];
-            int count = 0;
-            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-            {
-                if (reader.TokenType != JsonTokenType.Number || count == 3)
-                {
-                    throw new JsonException("A vector must be a list of three numbers.");
-                }
-
-                parts[count++] = reader.GetSingle();
-            }
-
-            if (count != 3)
-            {
-                throw new JsonException("A vector must be a list of three numbers.");
-            }
-
-            return new Vector3(parts[0], parts[1], parts[2]);
-        }
-
-        public override void Write(Utf8JsonWriter writer, Vector3 value, JsonSerializerOptions options)
-        {
-            writer.WriteStartArray();
-            writer.WriteNumberValue(value.X);
-            writer.WriteNumberValue(value.Y);
-            writer.WriteNumberValue(value.Z);
-            writer.WriteEndArray();
-        }
-    }
-
-    private sealed class ModelRefConverter(Content content) : JsonConverter<ModelRef>
-    {
-        public override ModelRef Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            content.Model(reader.GetString()!);
-
-        public override void Write(Utf8JsonWriter writer, ModelRef value, JsonSerializerOptions options) =>
-            throw new NotSupportedException("Content is only read.");
-    }
-
-    /// <summary>Reads a <see cref="Rig"/> as the name of its model, through <see cref="Content.Rig"/>, so it's the same rig every time.</summary>
-    private sealed class RigConverter(Content content) : JsonConverter<Rig>
-    {
-        public override Rig Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            content.Rig(reader.GetString()!);
-
-        public override void Write(Utf8JsonWriter writer, Rig value, JsonSerializerOptions options) =>
-            throw new NotSupportedException("Content is only read.");
     }
 }
