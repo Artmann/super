@@ -552,6 +552,12 @@ A game may fail without a record that was left out.
 That error isn't in the content, so it goes to the error output, apart from the mistakes.
 The schemas aren't written then, because a `ref` lists the folders of the catalogs loaded, and some may be missing.
 
+The game's own rules, `IContentRule<T>`, go into `ContentMistakes.Rules`, so an inner game's are found too, each with the catalog it's about.
+They run after loading, when every catalog is there, and not at all when loading stopped, since a rule would then miss records that exist.
+While mistakes are noted, a catalog keeps a `RecordProblems` with each record's `CheckedFile`, and `RecordFields` walks that JSON again to find the line of the field a rule names.
+Lines aren't kept for every field, because only a broken rule needs one.
+In play `AddRule` keeps nothing.
+
 ### Live content
 
 `content.dev.json` is written beside the cooked folder by the build, and only for a game run from source.
