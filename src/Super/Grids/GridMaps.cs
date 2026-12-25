@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -17,6 +18,8 @@ public static class GridMaps
     };
 
     /// <summary>The map as JSON.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "What's saved is the game's own types, and Super.targets keeps the game's assembly whole for the web.")]
     public static string ToJson<TCell, T>(GridMap<TCell, T> map, JsonSerializerOptions? options = null)
         where TCell : struct, IGridCell<TCell>
     {
@@ -31,6 +34,8 @@ public static class GridMaps
     }
 
     /// <summary>A map read from JSON that <see cref="ToJson"/> wrote. Throws, saying where, for a cell that's malformed or there twice.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "What's saved is the game's own types, and Super.targets keeps the game's assembly whole for the web.")]
     public static GridMap<TCell, T> FromJson<TCell, T>(string json, JsonSerializerOptions? options = null)
         where TCell : struct, IGridCell<TCell>
     {
