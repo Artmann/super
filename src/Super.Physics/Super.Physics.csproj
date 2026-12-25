@@ -6,6 +6,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What a trimmed browser build keeps for scene files; the trimmer finds it by this name. -->
+    <EmbeddedResource Include="ILLink.Descriptors.xml" LogicalName="ILLink.Descriptors.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Super.Physics.Tests" />
   </ItemGroup>
 

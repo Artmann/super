@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Super;
 
 /// <summary>
-/// Lets a spawn take a component held as an object, for <c>Spawn</c> with a list of any length: finds the
+/// Lets a spawn take a component held as an object, for <c>Spawn</c> with a list of any length and for scene files: finds the
 /// component's real type once, with reflection, and from then on writes it with no more than an unboxing.
 /// </summary>
 internal abstract class BoxedComponent
@@ -40,6 +40,12 @@ internal abstract class BoxedComponent
 
     /// <summary>Gives the spawn <paramref name="component"/>, as its typed <c>Give</c> would.</summary>
     public abstract void Give(WorldSpawn.Spawning spawning, SpawnPlan plan, int row, object component);
+
+    /// <summary>Adds <paramref name="component"/> to an entity that's there, as its typed <c>Add</c> would.</summary>
+    public abstract void AddTo(World world, Entity entity, object component);
+
+    /// <summary>Takes the component of this type off an entity, as its typed <c>Remove</c> would.</summary>
+    public abstract void RemoveFrom(World world, Entity entity);
 }
 
 /// <summary>A <see cref="BoxedComponent"/> for one component type. Made through reflection.</summary>
@@ -50,4 +56,8 @@ internal sealed class BoxedComponent<T> : BoxedComponent
 
     public override void Give(WorldSpawn.Spawning spawning, SpawnPlan plan, int row, object component) =>
         spawning.Give(plan, row, spawning.TypeId<T>(), (T)component);
+
+    public override void AddTo(World world, Entity entity, object component) => world.Add(entity, (T)component);
+
+    public override void RemoveFrom(World world, Entity entity) => world.Remove<T>(entity);
 }

@@ -47,7 +47,7 @@ This page lists what it can't do yet, so you can plan around it.
 
 - Saving a JSON file reloads its catalogs while the game runs, but a model, texture or sound that's already loaded keeps what it has until a restart.
   See [Change it while the game runs](content.md#change-it-while-the-game-runs).
-- Levels as JSON are planned; see [Content](content.md#planned).
+- A saved [scene file](ecs.md#scenes-in-files) shows the next time its scene is built, not in the open one, and some components can't be in one yet.
 - Mods can't replace content yet.
   Several content roots can be cooked together, but a name that two of them make is a cook error.
 - Models and other content for a [game state](ecs.md#entities-that-belong-to-a-state) stay loaded until you call `content.Models.Unload` or `content.Unload`.

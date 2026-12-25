@@ -36,7 +36,7 @@ An AOT build is larger to download, but starts sooner.
 
 The publish trims away code the game doesn't use.
 Content and user data are read into classes by reflection, which the trimmer can't follow, so your game's own assembly is kept whole.
-Keep the classes you store in `UserData` in your game's assembly.
+Keep the classes you store in `UserData` in your game's assembly, and the components your [scene files](ecs.md#scenes-in-files) use.
 
 To keep the download small, a browser publish leaves out the culture data that formats numbers and dates in the player's language.
 Numbers and dates format the same everywhere, as they would on a desktop set to English.

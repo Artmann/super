@@ -34,12 +34,19 @@ internal sealed class GameHost<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     /// <summary>Runs the game on services that were built before, which it disposes with it.</summary>
     internal GameHost(int seed, HostServices services)
-        : base(services.Provider, services.Time, provider => provider.GetRequiredService<TGame>())
+        : base(services.Provider, services.Time, Make)
     {
         _services = services;
         Seed = seed;
         Game = (TGame)LoopedGame;
         Gpu = services.Provider.GetRequiredService<Gpu>();
+    }
+
+    /// <summary>Makes the game, whose own components its scene files can use from then on.</summary>
+    private static TGame Make(IServiceProvider services)
+    {
+        services.GetRequiredService<Content>().Data.Scenes.Components.Game = typeof(TGame).Assembly;
+        return services.GetRequiredService<TGame>();
     }
 
     public TGame Game { get; }

@@ -21,6 +21,7 @@ internal sealed class FieldHints
     {
         Label = Find<LabelAttribute>(property)?.Text;
         Description = Find<DescriptionAttribute>(property)?.Description;
+        IsInDegrees = Find<DegreesInFilesAttribute>(property) is not null;
         Unit = Find<UnitAttribute>(property)?.Text;
         Group = Find<GroupAttribute>(property)?.Name;
         ShowIf = Find<ShowIfAttribute>(property);
@@ -37,6 +38,9 @@ internal sealed class FieldHints
     public string? Description { get; }
 
     public string? Unit { get; }
+
+    /// <summary>Whether it's an angle that scene files have in degrees and code in radians.</summary>
+    public bool IsInDegrees { get; }
 
     public string? Group { get; }
 

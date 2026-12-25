@@ -4,15 +4,18 @@ namespace Super;
 internal readonly record struct SceneMember(int Scene);
 
 /// <summary>
-/// One built scene: what <see cref="Scenes.Go"/> hands its build function. Entities spawned through it belong to the
+/// One built scene: what <see cref="Scenes.Go(Action{Scene}, Transition)"/> hands its build function. Entities spawned through it belong to the
 /// scene and are destroyed when the game goes to another, along with their children. Entities spawned straight on the
 /// <see cref="World"/> belong to no scene and stay, such as a party or the music.
 /// </summary>
 public sealed class Scene
 {
-    internal Scene(World world, int id, Action<Scene> build)
+    private readonly SceneLibrary _files;
+
+    internal Scene(World world, SceneLibrary files, int id, Action<Scene> build)
     {
         World = world;
+        _files = files;
         Id = id;
         Build = build;
     }
@@ -23,6 +26,30 @@ public sealed class Scene
     internal int Id { get; }
 
     internal Action<Scene> Build { get; }
+
+    /// <summary>The scene file the game went to, as it is in the world, or null for a scene built in code.</summary>
+    internal SceneCopy? Opened { get; set; }
+
+    /// <summary>
+    /// The entity at a path in the scene file the game went to, such as <c>door/handle</c>: the names from the top of
+    /// the file down. Null when the file has no entity there, when the game has destroyed it, or when the scene was built
+    /// in code.
+    /// </summary>
+    public Entity? Find(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Opened?.Find(World, path);
+    }
+
+    /// <summary>
+    /// The entity at a path inside a copy that <see cref="Spawn(string, Transform?)"/> placed, counted from the entity
+    /// it gave: <c>flame</c> for the torch's flame. Null when there's none there, or when the entity isn't such a copy.
+    /// </summary>
+    public Entity? Find(Entity copy, string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return World.IsAlive(copy) && World.Has<PlacedCopy>(copy) ? World.Get<PlacedCopy>(copy).Copy.Find(World, path) : null;
+    }
 
     /// <summary>Makes an entity that belongs to the scene, like <see cref="WorldSpawn.Spawn{T1}"/>.</summary>
     public Entity Spawn<T1>(in T1 first)
@@ -64,4 +91,21 @@ public sealed class Scene
     /// <see cref="WorldSpawn.Spawn(World, ReadOnlySpan{object})"/>.
     /// </summary>
     public Entity Spawn(params ReadOnlySpan<object> components) => new WorldSpawn.Spawning(World, Id).Fill(components);
+
+    /// <summary>
+    /// Places a copy of a scene file in this scene, by the file's name in <c>content/scenes</c> with no extension, such
+    /// as <c>props/torch</c>, and gives its top entity. A file with more than one entity at the top gets an entity of
+    /// its own to hold them, and that's the one given. The first copy reads the file, and any mistake in it stops here
+    /// with a <see cref="ContentException"/>, so spawn one while loading if play can't wait for that.
+    /// </summary>
+    /// <param name="name">The scene's name.</param>
+    /// <param name="at">
+    /// Where to place it, or null for where it was made. The top entity's own transform counts from there, so a torch
+    /// that's half size in its file still is.
+    /// </param>
+    public Entity Spawn(string name, Transform? at = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return _files.Place(this, name, at);
+    }
 }

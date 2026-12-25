@@ -20,6 +20,9 @@ internal sealed class ContentItems
     /// <summary>The inner games whose pictures are items here, which the window draws before its frame. <see cref="InnerGames"/>' list.</summary>
     public IReadOnlyList<InnerGame> Inner { get; set; } = [];
 
+    /// <summary>How many times a name was let go, for what keeps refs to notice that it should ask for them again.</summary>
+    public int Forgotten { get; private set; }
+
     /// <summary>How far the window has got with loading the items.</summary>
     public ItemProgress Loading { get; } = new();
 
@@ -91,7 +94,11 @@ internal sealed class ContentItems
         where T : notnull => _named.Add((typeof(T), name), value);
 
     /// <summary>Forgets what <paramref name="name"/> was asked for as, so asking again makes a new one.</summary>
-    public void ForgetName<T>(string name) => _named.Remove((typeof(T), name));
+    public void ForgetName<T>(string name)
+    {
+        _named.Remove((typeof(T), name));
+        Forgotten++;
+    }
 
     /// <summary>Forgets every <typeparamref name="T"/> that <paramref name="match"/> picks.</summary>
     public void ForgetWhere<T>(Func<T, bool> match)

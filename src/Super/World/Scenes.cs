@@ -1,14 +1,17 @@
 namespace Super;
 
 /// <summary>
-/// Swaps what's in the world: <see cref="Go"/> destroys the open scene's entities and builds the next. Ask for it in
+/// Swaps what's in the world: <c>Go</c> destroys the open scene's entities and builds the next. Ask for it in
 /// your game's constructor. Scenes are for where in the world the game is; <see cref="States{TState}"/> are for where
 /// the game is, such as a menu or paused, and a game can use either or both.
 /// </summary>
-public sealed class Scenes(World world, Transitions transitions)
+public sealed class Scenes(World world, Transitions transitions, Content content)
 {
     private Action<Scene>? _next;
     private int _built;
+
+    // How many times the content had been read again when the open scene last matched its files.
+    private int _reloads;
 
     // A transition to start at the swap, for the kinds that show the old picture over the new.
     private Transition? _atSwap;
@@ -23,10 +26,10 @@ public sealed class Scenes(World world, Transitions transitions)
     /// <summary>The world the scenes are built in, for the loop's own steps over it.</summary>
     internal World World => world;
 
-    /// <summary>The open scene, or none before the first <see cref="Go"/>.</summary>
+    /// <summary>The open scene, or none before the first <c>Go</c>.</summary>
     public Scene? Current { get; private set; }
 
-    /// <summary>Whether a <see cref="Go"/> hasn't swapped yet, or its transition is still on screen.</summary>
+    /// <summary>Whether a <c>Go</c> hasn't swapped yet, or its transition is still on screen.</summary>
     public bool IsChanging => _next is not null || (_started is not null && ReferenceEquals(transitions.Playing, _started));
 
     /// <summary>
@@ -64,9 +67,22 @@ public sealed class Scenes(World world, Transitions transitions)
     }
 
     /// <summary>
+    /// Goes to a scene file, by its name in <c>content/scenes</c> with no extension, such as <c>crypt</c>, the way
+    /// <see cref="Go(Action{Scene}, Transition)"/> goes to one built in code. The file is read now and not at the swap,
+    /// so the models it names start loading, and any mistake in it stops here with a <see cref="ContentException"/>.
+    /// </summary>
+    public void Go(string name, Transition? transition = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var files = content.Data.Scenes;
+        files.Get(name);
+        Go(scene => files.Open(scene, name), transition);
+    }
+
+    /// <summary>
     /// Builds the open scene again from the start, once this tick ends, for a restart or after a code change. After a
-    /// <see cref="Go"/> that hasn't swapped yet it does nothing, as that scene is about to be built fresh anyway.
-    /// A transition covers it the way it covers a <see cref="Go"/>.
+    /// <c>Go</c> that hasn't swapped yet it does nothing, as that scene is about to be built fresh anyway.
+    /// A transition covers it the way it covers a <c>Go</c>.
     /// </summary>
     public void Rebuild(Transition? transition = null)
     {
@@ -88,6 +104,7 @@ public sealed class Scenes(World world, Transitions transitions)
     {
         if (_next is not { } build || (_waitingForCut && !_cutDue))
         {
+            Follow();
             return;
         }
 
@@ -106,8 +123,19 @@ public sealed class Scenes(World world, Transitions transitions)
             Clear(old.Id);
         }
 
-        Current = new Scene(world, ++_built, build);
+        Current = new Scene(world, content.Data.Scenes, ++_built, build);
         build(Current);
+        _reloads = content.Data.Reloads;
+    }
+
+    /// <summary>Changes the open scene to match its files, once they've been read again.</summary>
+    private void Follow()
+    {
+        if (Current is { } open && _reloads != content.Data.Reloads)
+        {
+            _reloads = content.Data.Reloads;
+            content.Data.Scenes.Follow(open);
+        }
     }
 
     // Members are gathered first, since destroying one moves the rows after it.

@@ -327,7 +327,7 @@ public class ContentCheckTests
         Assert.True(File.Exists(Path.Combine(game.Sources, ".schemas", "items.schema.json")));
     }
 
-    private static (int Code, string[] Output, string[] Errors) Check<TGame>(IContentFiles files)
+    internal static (int Code, string[] Output, string[] Errors) Check<TGame>(IContentFiles files)
         where TGame : class, IGame
     {
         var output = new StringWriter();

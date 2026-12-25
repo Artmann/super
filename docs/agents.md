@@ -12,8 +12,8 @@ An agent working on a Super game repeats four steps.
 
 ### 1. Change code or content
 
-Game logic is plain C# classes, and data is JSON records.
-Both are ordinary files.
+Game logic is plain C# classes, data is JSON records, and a [scene](ecs.md#scenes) is either.
+All of them are ordinary files.
 
 ### 2. Test without a window
 
@@ -61,7 +61,7 @@ dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --profile shots/p
 | See the game | `--screenshot`, `--record` and `GameCapture`, straight from the renderer |
 | Reproduce a bug | One seed and one tick number replay it exactly |
 | Fix bad data | `ContentException` lists every problem as `file:line: problem` |
-| Write valid data | JSON schemas generated for every catalog, in `.schemas` in the first content root |
+| Write valid data | JSON schemas generated for every catalog and for [scene files](ecs.md#scenes-in-files), in `.schemas` in the first content root |
 | Check the data | [`--check-content`](command-line.md#checking-content) lists every mistake as `file:line: problem`, the game's [own rules](content.md#rules-of-your-own) too |
 | Find a slowdown | `--profile`, as plain text |
 | Understand the code | No hidden scheduler and no global state. `Update` calls systems in the order written |

@@ -17,6 +17,7 @@ namespace Super.Physics;
 /// How many times <paramref name="Gravity"/> pulls on the way down. Above 1, a jump floats up and drops back quickly,
 /// which feels more decisive than the same arc both ways.
 /// </param>
+[SceneComponent]
 public record struct Jumper(
     float JumpSpeed = 9.5f,
     float Gravity = 24f,

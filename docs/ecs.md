@@ -427,7 +427,171 @@ A dissolve, wipe or iris swaps at once and shows the old picture going over the 
 
 Scenes are for where in the world the game is; [states](states.md) are for what the game is doing, such as showing a menu or being paused.
 A game can use either or both.
-A prefab needs nothing from Super: it's a method that spawns a few entities under a parent it's given.
+A prefab is a method that spawns a few entities under a parent it's given, or a [scene file](#scenes-in-files) that other scenes place.
+
+### Scenes in files
+
+A scene can be a JSON file instead of a method, so a person or a coding agent can lay out a level without touching the code.
+Put it in `content/scenes`, one scene a file:
+
+```json
+// content/scenes/crypt.json
+{
+  "$schema": "../.schemas/scenes.schema.json",
+  "entities": {
+    "view": { "camera": { "position": [0, 6, 8], "target": [0, 0, 0] } },
+    "sun": { "sun": { "direction": [-1, -2, -1], "color": [1, 1, 1] } },
+    "floor": { "transform": {}, "model": "models/floor.glb", "static": {} },
+    "door": {
+      "transform": { "position": [2, 0, 0], "rotation": [0, 90, 0] },
+      "children": {
+        "leaf": { "transform": { "scale": 1.2 }, "model": "models/door.glb" }
+      }
+    },
+    "lever": { "transform": { "position": [-2, 0, 0] }, "opens": "door/leaf" },
+    "torch": { "scene": "props/torch", "transform": { "position": [0, 1.6, -3] } }
+  }
+}
+```
+
+Go to it by its name, which is its path in that folder without `.json`:
+
+```csharp
+scenes.Go("crypt");
+```
+
+Everything else about [scenes](#scenes) stays the same: transitions, `Rebuild`, and which entities go when the next scene opens.
+The file is read at the first `Go`, and its models start loading then.
+
+An entity has a name, and holds its components by theirs.
+`children` holds more entities, whose transforms count from this one's.
+A parent that has no `transform` gets one that changes nothing.
+
+A component is called what its struct is called in camelCase, and its fields are written as a [record's](content.md#field-types) are:
+
+- A field with a default can be left out, and `{}` is a component as it starts out.
+- A component with a field called `Value`, such as `Model`, can be written as just that value.
+- The angles of Super's own components are in degrees, such as a camera's `fieldOfView`.
+  A transform's `rotation` is how far it's turned round x, y and z, and turns round z first, then x, then y.
+- `scale` is one number, or one for each axis.
+- A field that holds an `Entity` is written as a path of names from the top of the file, such as `door/leaf`.
+
+Mark a component of your own with `[SceneComponent]`, and scene files can use it.
+There's nothing to register, as Super finds the marked structs in your game and in the libraries it uses:
+
+```csharp
+[SceneComponent]
+public record struct Opens(Entity Value);
+
+[SceneComponent]
+public record struct SpawnPoint([Range(0, 3)] int Team, float Every = 5f);
+```
+
+The [attributes](content.md#say-more-about-a-field) that say more about a record's field work on a component's too.
+
+#### Placing a scene in another
+
+`scene` places another scene file, so a torch is made once and hung on every wall:
+
+```json
+// content/scenes/props/torch.json
+{
+  "entities": {
+    "torch": {
+      "transform": {},
+      "model": "models/torch.glb",
+      "children": {
+        "flame": { "transform": { "position": [0, 0.4, 0] }, "pointLight": { "color": [1, 0.6, 0.2], "range": 6 } }
+      }
+    }
+  }
+}
+```
+
+```json
+"left": { "scene": "props/torch", "transform": { "position": [-3, 1.6, 0] } },
+"right": {
+  "scene": "props/torch",
+  "transform": { "position": [3, 1.6, 0] },
+  "flame/pointLight": { "range": 9 }
+}
+```
+
+The entity that places it takes the place of the file's top entity, and what's written beside `scene` changes only those values of it.
+With a path in front, as in `flame/pointLight`, it changes an entity inside.
+Values inside an object are changed one by one, and a list, a curve or a spline is replaced as a whole.
+A component the torch doesn't have is added.
+`children` beside `scene` adds entities under it.
+
+When the file has more than one entity at its top, the entity that places it is a new one that holds them all.
+
+Code can place a scene file too, so the two kinds of scene mix:
+
+```csharp
+scenes.Go(scene =>
+{
+    scene.Spawn(new Camera(new Vector3(0f, 6f, 8f), Vector3.Zero));
+    for (int i = 0; i < 6; i++)
+    {
+        scene.Spawn("props/torch", Transform.At(new Vector3(i * 3f, 1.6f, 0f)));
+    }
+});
+```
+
+It gives the top entity, or the one that holds them.
+Its transform counts from the one you pass, as if it were a child there.
+During play, `scenes.Current!.Spawn("props/torch", ...)` does the same.
+
+#### Mistakes in scene files
+
+A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentException` that lists every one:
+
+```
+scenes/crypt.json:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
+scenes/crypt.json:15: torch flam/pointLight would change flam, but props/torch has no entity there
+scenes/crypt.json:14: lever opens points at door/lef, but the scene has no entity there
+```
+
+[`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.
+Super also writes a [schema](content.md#your-editor-can-help) for them, with your own components in it.
+
+#### Finding an entity by its name
+
+`scene.Find` gives the entity at a path in the file the game went to: the names from the top of the file down.
+
+```csharp
+if (scenes.Current!.Find("door/handle") is { } handle)
+{
+    world.Add(handle, new Glowing());
+}
+```
+
+It gives null when the file has no entity there, when the game has destroyed it, and in a scene built in code.
+Inside a copy that `scene.Spawn("props/torch")` placed, the path counts from the entity `Spawn` gave: `scene.Find(torch, "flame")`.
+
+#### Saving a file while the game runs
+
+When you save a scene file while the game runs from source, the open scene changes to match at the end of the tick.
+Only what you changed in the file changes in the game:
+
+- A component whose values you changed is set again, and one you added or took out is added or taken off.
+- An entity you added is spawned, and one you took out is destroyed with its children.
+- Everything else is left as the game has it by now. An enemy that has walked stays where it walked to, unless you changed its `transform`.
+- An entity the game destroyed stays gone, such as a key that was picked up.
+
+Every copy of a placed scene follows its file too, also the ones placed from code.
+A file saved with a mistake changes nothing, and the log says what's wrong.
+A component taken out of the file is taken off the entity, but a `transform` goes back to where no `transform` puts it, since other components may need it.
+Code that read the old values when the scene was built doesn't run again, so use `scenes.Rebuild()` when the game looks out of step.
+
+Not yet:
+
+- Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Emitter`, `Burst`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
+  A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
+- Colliders from a model or a height field.
+- A few fields: a parent's bone, a model's `MeshMask`, a light's cookie, and a sky's or a finish's pictures.
+- Taking a component or an entity out of a placed scene. It can be changed or [`hidden`](#drawing-entities).
+- Components in a library of your own, in a [browser build](web.md). Only those in the game's own project and in Super's libraries are kept there.
 
 ## Systems
 

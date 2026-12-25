@@ -1,0 +1,170 @@
+namespace Super;
+
+/// <summary>
+/// Changes the copies of scene files in the open scene to match their files, after those were read again. Only what a
+/// file changed is touched: an entity or a component the file has as before is left as the game has it by now, such as
+/// an enemy where it has walked to.
+/// </summary>
+internal static class SceneFollow
+{
+    /// <summary>Brings the scene the game went to, and every copy placed in it from code, up to their files.</summary>
+    public static void Follow(this SceneLibrary library, Scene scene)
+    {
+        var copies = new List<SceneCopy>();
+        if (scene.Opened is { } opened)
+        {
+            copies.Add(opened);
+        }
+
+        foreach (var row in scene.World.Query<PlacedCopy, SceneMember>())
+        {
+            if (row.Second.Scene == scene.Id)
+            {
+                copies.Add(row.First.Copy);
+            }
+        }
+
+        foreach (var copy in copies)
+        {
+            // A file that's gone, or one with a mistake in it, leaves its copies as they are.
+            if (library.Problem(copy.Name) is null && library.Get(copy.Name).Plan is { } plan && !ReferenceEquals(plan, copy.Plan) && copy.Fits(plan))
+            {
+                new SceneChange(library, scene, copy, plan).Make();
+            }
+        }
+    }
+}
+
+/// <summary>One copy of a scene on its way from the plan it was built from to the one its file has now.</summary>
+internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy copy, ScenePlan plan)
+{
+    private readonly World _world = scene.World;
+    private readonly Entity[] _made = new Entity[plan.Entities.Count];
+
+    /// <summary>The entities the copy had, by what each is known by. One the new plan has too is taken out.</summary>
+    private readonly Dictionary<string, (PlannedEntity Planned, Entity Entity)> _before = new(StringComparer.Ordinal);
+
+    /// <summary>The components that name entities, which are made once every entity is there.</summary>
+    private readonly List<(int Place, SceneComponent Component)> _naming = [];
+
+    public void Make()
+    {
+        for (int i = 0; i < copy.Made.Length; i++)
+        {
+            _before[copy.KeyOf(copy.Plan, copy.Plan.Entities[i])] = (copy.Plan.Entities[i], copy.Made[i]);
+        }
+
+        // As when a scene is built, every change waits for the end, so a handler sees the whole of it.
+        _world.BeginIteration();
+        try
+        {
+            for (int i = 0; i < _made.Length; i++)
+            {
+                Bring(i);
+            }
+
+            foreach (var (place, component) in _naming)
+            {
+                object value = library.Components.Make(component, path => _made[plan.PlaceOf(path)]);
+                BoxedComponent.Of(value).AddTo(_world, _made[place], value);
+            }
+
+            // What's left is no longer in the file. Its children aren't either, and go with it.
+            foreach (var (_, gone) in _before.Values.Where(left => _world.IsAlive(left.Entity)))
+            {
+                _world.Destroy(gone);
+            }
+        }
+        finally
+        {
+            _world.EndIteration();
+        }
+
+        copy.Plan = plan;
+        copy.Made = _made;
+    }
+
+    /// <summary>Changes the entity at a place of the new plan when the copy has it, and spawns it when it's new.</summary>
+    private void Bring(int place)
+    {
+        var entity = plan.Entities[place];
+        Transform? at = entity.Parent < 0 ? copy.At : null;
+        if (_before.Remove(copy.KeyOf(plan, entity), out var was))
+        {
+            // One the game has destroyed stays gone: the file didn't ask for it anew.
+            _made[place] = was.Entity;
+            if (_world.IsAlive(was.Entity))
+            {
+                Change(was.Entity, was.Planned, entity, at, place);
+            }
+
+            return;
+        }
+
+        Entity? parent = entity.Parent < 0 ? copy.Under : _made[entity.Parent];
+        if (parent is { } above && !_world.IsAlive(above))
+        {
+            return;
+        }
+
+        object[] components = at is { } spot ? SceneBuild.Moved(entity.Components, spot) : entity.Components;
+        _made[place] = parent is { } holder ? scene.Spawn([.. components, new Parent(holder)]) : scene.Spawn(components);
+        _naming.AddRange(entity.Naming.Select(component => (place, component)));
+    }
+
+    /// <summary>Gives an entity the components its file has changed or added, and takes off those the file no longer has.</summary>
+    private void Change(Entity entity, PlannedEntity before, PlannedEntity now, Transform? at, int place)
+    {
+        foreach (var (key, component) in now.Written)
+        {
+            if (before.Written.TryGetValue(key, out var was) && was.Json.ToJsonString() == component.Json.ToJsonString())
+            {
+                continue;
+            }
+
+            if (component.Value is not { } value)
+            {
+                _naming.Add((place, component));
+                continue;
+            }
+
+            object placed = value is Transform own && at is { } spot ? SceneBuild.Moved(own, spot) : value;
+            BoxedComponent.Of(placed).AddTo(_world, entity, placed);
+        }
+
+        Settle(entity, before, now, at);
+    }
+
+    /// <summary>
+    /// Takes off what the file no longer has, and puts an entity with no transform in its file where that silence puts
+    /// it. Another component may need the transform, so one the file had goes back there and isn't taken off, and one
+    /// that now holds children gets it there.
+    /// </summary>
+    private void Settle(Entity entity, PlannedEntity before, PlannedEntity now, Transform? at)
+    {
+        bool hadTransform = TakeOff(entity, before, now) || before.Holds;
+        if (!now.Written.Values.Any(component => component.Value is Transform) && (hadTransform || now.Holds))
+        {
+            _world.Add(entity, at ?? Transform.Identity);
+        }
+    }
+
+    /// <summary>
+    /// Takes off the components the file no longer has. A transform stays on, and the answer is whether the file had one.
+    /// </summary>
+    private bool TakeOff(Entity entity, PlannedEntity before, PlannedEntity now)
+    {
+        bool hadTransform = false;
+        foreach (var (_, was) in before.Written.Where(written => !now.Written.ContainsKey(written.Key)))
+        {
+            object value = was.Value ?? library.Components.Make(was, _ => default);
+            hadTransform |= value is Transform;
+            if (value is not Transform)
+            {
+                BoxedComponent.Of(value).RemoveFrom(_world, entity);
+            }
+        }
+
+        return hadTransform;
+    }
+}

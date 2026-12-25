@@ -89,6 +89,7 @@ recipes/bow.json:3: makes points at bow, but there is no Item called that
 ```
 
 It exits with 1 when there are mistakes, and otherwise with 0 after a line such as `No mistakes in items, recipes.`
+Every [scene file](ecs.md#scenes-in-files) is checked too, whether or not the game goes to it.
 The game's [own rules](content.md#rules-of-your-own) are checked at the end, on every record that could be read.
 When a rule says how to fix what it finds, that is a second line under the mistake, which starts with four spaces and `fix: `.
 A rule that throws an error is named on the error output with the first file it failed on, and the exit code is 1.
@@ -106,7 +107,7 @@ An error while the game closes is printed there too, but the exit code still tel
 Not yet:
 
 - Data a game loads later, such as between levels. Only what's loaded by the end of `Load` is checked.
-- Files in a folder no catalog reads.
+- Files in a folder no catalog reads, other than `scenes`.
 - A rule about a whole catalog, such as that one item is the first. A rule gets one record at a time.
 - Schemas for the catalogs of an inner game. Its files are checked, but only the outer game's schemas are written.
 

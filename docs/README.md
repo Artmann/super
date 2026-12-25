@@ -15,7 +15,7 @@ Everything works today, except code marked as planned.
 
 | Page | What it covers |
 | --- | --- |
-| [The world](ecs.md) | Entities and components, queries, scenes, systems and entities that belong to a state |
+| [The world](ecs.md) | Entities and components, queries, scenes in code and in JSON files, systems and entities that belong to a state |
 | [Cameras and clicking](cameras.md) | Cameras, the camera helpers and clicking on things |
 | [Input](input.md) | Actions, bindings and reading keys, the mouse and gamepads |
 | [Game states](states.md) | Menus, levels and loading screens with `States<T>` |

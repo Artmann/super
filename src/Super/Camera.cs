@@ -8,7 +8,8 @@ namespace Super;
 /// Draw can show it. Field of view is the vertical angle in radians. It's a perspective
 /// camera unless <see cref="Size"/> is set, which <see cref="Orthographic"/> does for you.
 /// </summary>
-public readonly record struct Camera(Vector3 Position, Vector3 Target, float FieldOfView = MathF.PI / 4f)
+[SceneComponent]
+public readonly record struct Camera(Vector3 Position, Vector3 Target, [DegreesInFiles] float FieldOfView = MathF.PI / 4f)
 {
     /// <summary>How far past the camera an orthographic view reaches unless it sets <see cref="Reach"/>.</summary>
     public const float OrthographicReach = 10000f;

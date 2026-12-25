@@ -17,8 +17,10 @@ internal sealed class ContentValidator
     private readonly JsonProblemLog _log;
     private readonly ReadOnlyMemory<byte> _json;
     private readonly JsonSerializerOptions _options;
-    private readonly IContentFiles _files;
-    private readonly List<ContentReference> _references;
+    private readonly NamedValueCheck _named;
+
+    // The component being checked, or null for a record.
+    private CheckedComponent? _component;
 
     // The line the id is on, or the first line if there isn't one.
     private int _idLine = 1;
@@ -29,25 +31,32 @@ internal sealed class ContentValidator
         _log = log;
         _json = json;
         _options = options;
-        _files = files;
-        _references = references;
+        _named = new NamedValueCheck(log, files, references);
     }
+
+    /// <summary>How Super reads its JSON: with comments, and a comma after the last of a list.</summary>
+    public static JsonReaderOptions Dialect { get; } = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
 
     /// <summary>The record's id, if the file gave one.</summary>
     public string? Id { get; private set; }
 
-    public void Check(Type type)
-    {
-        var reader = new Utf8JsonReader(_json.Span, new JsonReaderOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip,
-        });
+    /// <summary>Checks a file that is one record.</summary>
+    public void Check(Type type) => Check(type, string.Empty, top: true);
 
+    /// <summary>Checks a component of an entity in a scene file.</summary>
+    public void Check(CheckedComponent component)
+    {
+        _component = component;
+        Check(component.Type.Written, component.Field, top: false);
+    }
+
+    private void Check(Type type, string field, bool top)
+    {
+        var reader = new Utf8JsonReader(_json.Span, Dialect);
         try
         {
             reader.Read();
-            Value(ref reader, type, string.Empty, nullable: false, top: true);
+            Value(ref reader, type, field, nullable: false, top);
             while (reader.Read())
             {
                 // Reading on finds anything after the record, which isn't valid JSON.
@@ -55,7 +64,7 @@ internal sealed class ContentValidator
         }
         catch (JsonException error)
         {
-            _log.Report((int)(error.LineNumber ?? 0) + 1, $"this is not valid JSON: {JsonProblemLog.Plain(error.Message)}");
+            _log.NotJson(error);
         }
     }
 
@@ -79,10 +88,6 @@ internal sealed class ContentValidator
         }
     }
 
-    /// <summary>What a value of this type must be, for the message when it's missing.</summary>
-    private static string Word(Type type) =>
-        type == typeof(ModelRef) || type == typeof(Rig) || ContentSchema.IsRef(type) ? "text" : JsonLeafCheck.Word(type);
-
     private void Value(ref Utf8JsonReader reader, Type type, string field, bool nullable, bool top = false)
     {
         if (Nullable.GetUnderlyingType(type) is { } inner)
@@ -95,13 +100,13 @@ internal sealed class ContentValidator
         {
             if (!nullable)
             {
-                _log.Wrong(ref reader, field, Word(type));
+                _log.Wrong(ref reader, field, JsonLeafCheck.Word(type));
             }
 
             return;
         }
 
-        if (NamedValue(ref reader, type, field))
+        if (_named.Check(ref reader, type, field))
         {
             return;
         }
@@ -122,30 +127,6 @@ internal sealed class ContentValidator
                 JsonLeafCheck.Leaf(ref reader, type, field, _log, _options.PropertyNamingPolicy!);
                 break;
         }
-    }
-
-    /// <summary>Checks a value written in a way of its own: a model or rig by name, a reference, or a vector. False for anything else.</summary>
-    private bool NamedValue(ref Utf8JsonReader reader, Type type, string field)
-    {
-        if (type == typeof(ModelRef) || type == typeof(Rig))
-        {
-            NamedModel(ref reader, field, type == typeof(Rig));
-            return true;
-        }
-
-        if (ContentSchema.IsRef(type))
-        {
-            Reference(ref reader, type.GetGenericArguments()[0], field);
-            return true;
-        }
-
-        if (type == typeof(Vector3))
-        {
-            JsonLeafCheck.ThreeNumbers(ref reader, field, _log);
-            return true;
-        }
-
-        return false;
     }
 
     private void Fields(ref Utf8JsonReader reader, JsonTypeInfo info, string field, bool top)
@@ -177,30 +158,46 @@ internal sealed class ContentValidator
         {
             if (!(top && name == SchemaField))
             {
-                _log.Report(line, $"{JsonProblemLog.FieldPath(field, name)} is not a field of {info.Type.Name}");
+                _log.Report(line, $"{JsonProblemLog.FieldPath(field, name)} is not a field of {NameOf(info.Type)}");
             }
 
             reader.Skip();
             return;
         }
 
-        seen.Add(name);
+        string path = _component is { JustValue: true } && field == _component.Field ? field : JsonProblemLog.FieldPath(field, name);
+        Once(name, path, line, seen);
         if (top && name == IdField && reader.TokenType == JsonTokenType.String)
         {
             Id = reader.GetString();
             _idLine = line;
         }
 
-        string path = JsonProblemLog.FieldPath(field, name);
         if (JsonLeafCheck.InRange(ref reader, FieldHints.Of(property).Range, path, _log))
         {
             Value(ref reader, property.PropertyType, path, property.IsSetNullable);
         }
     }
 
+    /// <summary>
+    /// Reports a name a component has twice, which would leave open which one counts. A catalog has always taken the last.
+    /// </summary>
+    private void Once(string name, string path, int line, HashSet<string> seen)
+    {
+        if (!seen.Add(name) && _component is not null)
+        {
+            _log.Report(line, $"{path} is there twice");
+        }
+    }
+
     /// <summary>Reports every field an object must have but didn't, on the line the object opened.</summary>
     private void RequireFields(JsonTypeInfo info, string field, HashSet<string> seen, int opened)
     {
+        if (_component is { OnlyChanges: true })
+        {
+            return;
+        }
+
         foreach (var property in info.Properties)
         {
             if (FieldHints.IsRequired(property) && !seen.Contains(property.Name))
@@ -234,44 +231,17 @@ internal sealed class ContentValidator
             return;
         }
 
+        var seen = new HashSet<string>();
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
             string key = reader.GetString()!;
+            string path = JsonProblemLog.FieldPath(field, key);
+            Once(key, path, _log.LineOf(reader.TokenStartIndex), seen);
             reader.Read();
-            Value(ref reader, info.ElementType!, JsonProblemLog.FieldPath(field, key), nullable: false);
+            Value(ref reader, info.ElementType!, path, nullable: false);
         }
     }
 
-    /// <summary>Checks a cooked model named by text, and for a rig that the model has one.</summary>
-    private void NamedModel(ref Utf8JsonReader reader, string field, bool rig)
-    {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            _log.Wrong(ref reader, field, "text");
-            return;
-        }
-
-        string name = reader.GetString()!;
-        string? problem = ContentNames.Problem(_files, name, ContentKind.Model);
-        if (rig)
-        {
-            problem ??= ContentNames.RigProblem(_files, name);
-        }
-
-        if (problem is not null)
-        {
-            _log.Report(_log.LineOf(reader.TokenStartIndex), $"{field} {problem}");
-        }
-    }
-
-    private void Reference(ref Utf8JsonReader reader, Type target, string field)
-    {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            _log.Wrong(ref reader, field, "text");
-            return;
-        }
-
-        _references.Add(new ContentReference(target, reader.GetString()!, _log.PlaceOf(reader.TokenStartIndex), field));
-    }
+    /// <summary>What to call a type in a message: a component by its own name, whatever its fields are read into.</summary>
+    private string NameOf(Type type) => type == _component?.Type.Written ? _component.Type.Type.Name : type.Name;
 }

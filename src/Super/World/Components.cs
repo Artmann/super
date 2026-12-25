@@ -14,6 +14,7 @@ namespace Super;
 /// how far it casts a shadow, and how it swaps with a merged stand-in, as <see cref="ModelOptions.Range"/> does.
 /// Levels are simpler versions drawn in its place further away, as <see cref="ModelOptions.Levels"/> are.
 /// </summary>
+[SceneComponent]
 public record struct Model(
     ModelRef Value, Vector3? Color = null, MeshMask? Meshes = null, DistanceFade? Fade = null, float? Opacity = null, TextureRef? Texture = null,
     VisibilityRange? Range = null, IReadOnlyList<ModelLevel>? Levels = null);
@@ -65,12 +66,14 @@ public record struct Animated(Animator Value);
 /// Amplitude and BodyLength are in the model's own units, and Phase, in radians, should
 /// rise steadily in Update. The phase blends between ticks, as the transform does.
 /// </summary>
-public record struct Swim(float Amplitude, float BodyLength, float Phase);
+[SceneComponent]
+public record struct Swim(float Amplitude, float BodyLength, [OptionalInFiles, DegreesInFiles] float Phase);
 
 /// <summary>
 /// Marks an entity's <see cref="Model"/> as one that never moves, so baked lighting can hold it.
 /// The world draws it static, and throws if it also swims or is animated.
 /// </summary>
+[SceneComponent]
 public readonly record struct Static;
 
 /// <summary>
@@ -78,6 +81,7 @@ public readonly record struct Static;
 /// its model, lights and emitters aren't drawn and its sound fades out, as if those components were gone, until the
 /// Hidden is taken away. The entity keeps its components and its place in queries.
 /// </summary>
+[SceneComponent]
 public readonly record struct Hidden;
 
 /// <summary>
@@ -85,6 +89,7 @@ public readonly record struct Hidden;
 /// is and however small, for something that must never pop out, such as a held weapon. Culling, by view and by size,
 /// leaves it alone, so mark only what needs it. <see cref="Hidden"/> still hides it.
 /// </summary>
+[SceneComponent]
 public readonly record struct AlwaysDrawn;
 
 /// <summary>
@@ -93,6 +98,7 @@ public readonly record struct AlwaysDrawn;
 /// in an inventory slot, set up somewhere out of the way: the level never sees it. Give it and its camera a
 /// <see cref="Super.Layers"/> of their own, so other pictures leave it out too.
 /// </summary>
+[SceneComponent]
 public readonly record struct StudioSubject;
 
 /// <summary>
@@ -101,6 +107,7 @@ public readonly record struct StudioSubject;
 /// probes or reflections: a model on a layer one camera leaves out still casts its shadow there.
 /// </summary>
 /// <param name="Mask">One bit for each layer, from layer 0 in the lowest bit. Zero is on no layer.</param>
+[SceneComponent]
 public readonly record struct Layers(uint Mask)
 {
     /// <summary>The layers an enum's values name, each from 0 to 31, such as <c>Layers.Of(Layer.Monsters)</c>.</summary>
