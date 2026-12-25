@@ -71,6 +71,18 @@ internal readonly struct ProbeCandidate(byte tier, long age, float distance, int
         return offset.LengthSquared() * CascadeScale[group] * side;
     }
 
+    /// <summary>
+    /// A number no higher than <see cref="Rank"/> gives any probe whose squared distance is at least
+    /// <paramref name="distanceSquared"/> and which is at most <paramref name="ahead"/> in front of the camera. Both sums
+    /// round differently there, so it leaves room for that.
+    /// </summary>
+    public static float LowestRank(float distanceSquared, float ahead, int group)
+    {
+        const float rounding = 0.9999f;
+        const float behind = -0.01f;
+        return distanceSquared * CascadeScale[group] * (ahead < behind ? rounding : rounding * FrontScale);
+    }
+
     /// <summary>How many candidates at the front of a sorted span have a tier before <paramref name="tier"/>.</summary>
     public static int Ahead(ReadOnlySpan<ProbeCandidate> sorted, byte tier)
     {

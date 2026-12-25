@@ -3,8 +3,10 @@ namespace Rendition;
 /// <summary>
 /// A probe that isn't clean as one number, which orders it against the others as <see cref="ProbeCandidate"/> does,
 /// lower first: from the top its tier, its scaled distance from the camera, its group and its slot. A probe that isn't
-/// clean has no age to order by. A frame may have tens of thousands of them to choose a few from, so choosing
+/// clean has no age to order by. Choosing
 /// compares numbers and never builds a candidate for a probe it doesn't pick.
+/// A block of probes has a number too, with its nearest possible distance and its index for a slot, see
+/// <see cref="ProbeWaitList.Bounds"/>.
 /// </summary>
 internal static class ProbeKeys
 {
@@ -25,11 +27,16 @@ internal static class ProbeKeys
 
     public static ProbeId Id(ulong key) => new((int)(key >> GroupShift) & GroupMask, (int)(key & SlotMask));
 
+    public static byte Tier(ulong key) => (byte)(key >> TierShift);
+
+    /// <summary>The lowest number any probe of the same tier and distance can have.</summary>
+    public static ulong LowestAt(ulong key) => key >> DistanceShift << DistanceShift;
+
     public static ProbeCandidate Candidate(ulong key)
     {
         var id = Id(key);
         float distance = BitConverter.UInt32BitsToSingle((uint)(key >> DistanceShift));
-        return new ProbeCandidate((byte)(key >> TierShift), 0, distance, id.Cascade, id.Slot);
+        return new ProbeCandidate(Tier(key), 0, distance, id.Cascade, id.Slot);
     }
 
     /// <summary>
@@ -79,6 +86,18 @@ internal static class ProbeKeys
         }
 
         return highest;
+    }
+
+    /// <summary>How many of the numbers are lower than <paramref name="limit"/>.</summary>
+    public static int Below(ReadOnlySpan<ulong> keys, ulong limit)
+    {
+        int count = 0;
+        foreach (ulong key in keys)
+        {
+            count += key < limit ? 1 : 0;
+        }
+
+        return count;
     }
 
     // Splits the numbers from `low` to `high` around the pivot. Everything up to `Below` is then no higher than the

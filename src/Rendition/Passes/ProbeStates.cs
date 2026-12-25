@@ -51,11 +51,15 @@ internal sealed class ProbeStates
     /// <summary>How many probes a group has: 0 for a cascade that hasn't been scrolled yet.</summary>
     public int ProbesIn(int group) => _state[group]?.Length ?? 0;
 
-    /// <summary>Replaces a group's probes with <paramref name="count"/> new ones, all never captured and at the origin.</summary>
-    public void ReplaceGroup(int group, int count)
+    /// <summary>
+    /// Replaces a group's probes with a new grid of them, <paramref name="counts"/> along each axis, all never captured
+    /// and at the origin.
+    /// </summary>
+    public void ReplaceGroup(int group, Int3 counts)
     {
         // What was known about the group's old probes goes with them.
-        Waiting.DropGroup(group, count);
+        int count = checked(counts.X * counts.Y * counts.Z);
+        Waiting.ReplaceGroup(group, counts);
         CaptureQueue.Forget(group);
 
         // Every new probe starts never captured.
@@ -65,22 +69,18 @@ internal sealed class ProbeStates
         _pending[group] = count;
         _followUps.ReplaceGroup(group, count);
 
-        int probes = 0;
-        for (int g = 0; g < Groups; g++)
-        {
-            probes += ProbesIn(g);
-        }
-
-        Waiting.ReserveFor(probes);
-        CaptureQueue.Reserve(probes);
+        CaptureQueue.Reserve(Waiting.Probes);
 
         for (int slot = 0; slot < count; slot++)
         {
-            Waiting.Enlist(group, slot, NeverCaptured, Vector3.Zero);
+            Waiting.Enlist(group, slot, NeverCaptured);
         }
     }
 
-    /// <summary>The probe in a slot is now another probe, at <paramref name="position"/>, and never captured.</summary>
+    /// <summary>
+    /// The probe in a slot is now another probe, at <paramref name="position"/>, and never captured. Probes that share a
+    /// slot along an axis must share that part of their position, as those of a grid do.
+    /// </summary>
     public void MakeNew(int group, int slot, Vector3 position)
     {
         var state = _state[group]!;
@@ -90,7 +90,8 @@ internal sealed class ProbeStates
         }
 
         state[slot] = NeverCaptured;
-        Waiting.Enlist(group, slot, NeverCaptured, position);
+        Waiting.Place(group, slot, position);
+        Waiting.Enlist(group, slot, NeverCaptured);
         _updated[group]![slot] = 0;
         _position[group]![slot] = position;
     }
@@ -130,7 +131,7 @@ internal sealed class ProbeStates
         if (state[slot] == Clean)
         {
             state[slot] = Dirty;
-            Waiting.Enlist(group, slot, Dirty, _position[group]![slot]);
+            Waiting.Enlist(group, slot, Dirty);
             _pending[group]++;
         }
     }
