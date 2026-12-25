@@ -31,14 +31,12 @@ internal static unsafe class ClipSampler
     /// <summary>Every frame's pose of every joint, joint by joint within a frame. Joints without a channel hold their rest pose.</summary>
     public static JointPose[] Frames(Animation* animation, NodeAnim*[] channels, JointPose[] rest)
     {
-        double ticksPerSecond = animation->MTicksPerSecond > 0 ? animation->MTicksPerSecond : 25.0;
-        float seconds = (float)(animation->MDuration / ticksPerSecond);
-        int frameCount = Math.Max(1, (int)MathF.Round(seconds * FrameRate) + 1);
+        double[] times = Times(animation);
         int jointCount = rest.Length;
-        var frames = new JointPose[frameCount * jointCount];
-        for (int frame = 0; frame < frameCount; frame++)
+        var frames = new JointPose[times.Length * jointCount];
+        for (int frame = 0; frame < times.Length; frame++)
         {
-            double ticks = Math.Min(frame / (double)FrameRate * ticksPerSecond, animation->MDuration);
+            double ticks = times[frame];
             for (int joint = 0; joint < jointCount; joint++)
             {
                 var channel = channels[joint];
@@ -47,6 +45,20 @@ internal static unsafe class ClipSampler
         }
 
         return frames;
+    }
+
+    /// <summary>The time of each frame of a clip, in the animation's ticks.</summary>
+    public static double[] Times(Animation* animation)
+    {
+        double ticksPerSecond = animation->MTicksPerSecond > 0 ? animation->MTicksPerSecond : 25.0;
+        float seconds = (float)(animation->MDuration / ticksPerSecond);
+        var times = new double[Math.Max(1, (int)MathF.Round(seconds * FrameRate) + 1)];
+        for (int frame = 0; frame < times.Length; frame++)
+        {
+            times[frame] = Math.Min(frame / (double)FrameRate * ticksPerSecond, animation->MDuration);
+        }
+
+        return times;
     }
 
     private static JointPose Sample(NodeAnim* channel, double ticks, JointPose rest) =>
@@ -123,7 +135,7 @@ internal static unsafe class ClipSampler
         return next;
     }
 
-    private static float Share(double from, double to, double at) =>
+    public static float Share(double from, double to, double at) =>
         to > from ? (float)Math.Clamp((at - from) / (to - from), 0.0, 1.0) : 0f;
 
     private static Quaternion ToQuaternion(AssimpQuaternion q) => Quaternion.Normalize(new Quaternion(q.X, q.Y, q.Z, q.W));

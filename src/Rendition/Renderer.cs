@@ -7,7 +7,7 @@ namespace Rendition;
 public sealed class Renderer : IDisposable
 {
     /// <summary>The most skin matrices one frame can hold across every skinned draw.</summary>
-    public const int MaxBones = FrameSlots.MaxBones;
+    public const int MaxBones = 16384;
 
     public Renderer(RendererOptions options)
     {

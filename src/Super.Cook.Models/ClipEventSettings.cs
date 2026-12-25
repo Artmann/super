@@ -35,7 +35,7 @@ internal static class ClipEventSettings
             var events = sources.Where(source => source.Clip == clip.Name).Select(ToClipEvent).ToList();
             if (events.Count > 0)
             {
-                clips[i] = new AnimationClip(clip.Name, clip.FrameRate, clip.JointCount, clip.Frames, [.. clip.Events, .. events]);
+                clips[i] = new AnimationClip(clip.Name, clip.FrameRate, clip.JointCount, clip.Frames, [.. clip.Events, .. events]) { MorphWeights = clip.MorphWeights };
             }
         }
 

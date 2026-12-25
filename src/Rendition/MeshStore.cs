@@ -15,6 +15,9 @@ internal sealed class MeshStore : IDisposable
     /// <summary>Every detail slot. Slot 0 stays empty, for draws made without detail.</summary>
     public List<PartDetail> DetailSlots { get; } = [default];
 
+    /// <summary>The meshes' morph tables, which each frame slot copies when they change.</summary>
+    public MorphTables Morphs { get; } = new();
+
     public MeshHandle AddMesh(Mesh mesh)
     {
         if (_freeMeshes.Count > 0)

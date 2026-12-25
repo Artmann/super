@@ -144,20 +144,6 @@ public sealed class Skeleton
     /// <summary>Local rotation limits relative to the rest pose.</summary>
     public JointLimit[] Limits { get; internal init; } = [];
 
-    public Skeleton WithLimits(JointLimit[] limits)
-    {
-        foreach (var limit in limits)
-        {
-            if ((uint)limit.Joint >= Count || !(limit.Axis.LengthSquared() > 0) || !float.IsFinite(limit.Axis.LengthSquared()) ||
-                !(limit.Swing >= 0 && limit.Swing <= MathF.PI && limit.Min >= -MathF.PI && limit.Min <= limit.Max && limit.Max <= MathF.PI))
-            {
-                throw new ArgumentException("Invalid joint, axis or angular range.", nameof(limits));
-            }
-        }
-
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = limits, StoredHumanoid = StoredHumanoid };
-    }
-
     /// <summary>
     /// Which joint is each bone of a human body: as the cook found them, with the sidecar's <c>humanoid</c> names, or
     /// for a skeleton that wasn't cooked, by the joints' names. A skeleton that isn't a humanoid has
@@ -191,8 +177,14 @@ public sealed class Skeleton
             }
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets, Limits = Limits, StoredHumanoid = StoredHumanoid };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = sockets, Limits = Limits, StoredHumanoid = StoredHumanoid, Morphs = Morphs };
     }
+
+    /// <summary>
+    /// The names of the model's morph targets, in the order <see cref="AnimationClip.MorphWeights"/> and
+    /// <see cref="ModelData.Morphs"/> count them. Empty for most models.
+    /// </summary>
+    public string[] Morphs { get; internal init; } = [];
 
     /// <summary>The socket with this name, or null.</summary>
     public Socket? SocketNamed(string name)
@@ -238,7 +230,7 @@ public sealed class Skeleton
             bounds[joint] = bounds[joint].Including(Vector3.Transform(vertex.Position, InverseBind[joint]));
         }
 
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets, Limits = Limits, StoredHumanoid = StoredHumanoid };
+        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, bounds) { Sockets = Sockets, Limits = Limits, StoredHumanoid = StoredHumanoid, Morphs = Morphs };
     }
 
     /// <summary>The joint with this name, or -1.</summary>
@@ -340,6 +332,18 @@ public sealed class AnimationClip
     /// <summary>Frame after frame, each with one pose per joint.</summary>
     public JointPose[] Frames { get; }
 
+    /// <summary>
+    /// Frame after frame, each with one weight per morph target of the model, or empty for a clip that moves none. A
+    /// target the clip doesn't move is not a number in every frame.
+    /// </summary>
+    public float[] MorphWeights
+    {
+        get;
+        init => field = value.Length % FrameCount == 0
+            ? value
+            : throw new ArgumentException($"Clip {Name} has {FrameCount} frames, so it can't have {value.Length} morph weights.", nameof(value));
+    } = [];
+
     public int FrameCount => Frames.Length / JointCount;
 
     /// <summary>Seconds from the first frame to the last.</summary>
@@ -353,21 +357,53 @@ public sealed class AnimationClip
             throw new ArgumentException($"The clip has {JointCount} joints, not {pose.Length}.", nameof(pose));
         }
 
-        float frame = Math.Clamp(seconds * FrameRate, 0f, FrameCount - 1);
-        int first = Math.Min((int)frame, FrameCount - 2);
+        var (first, amount) = FrameAt(seconds);
         if (first < 0)
         {
             Frames.AsSpan(0, JointCount).CopyTo(pose);
             return;
         }
 
-        float amount = frame - first;
         var a = Frames.AsSpan(first * JointCount, JointCount);
         var b = Frames.AsSpan((first + 1) * JointCount, JointCount);
         for (int i = 0; i < JointCount; i++)
         {
             pose[i] = JointPose.Lerp(in a[i], in b[i], amount);
         }
+    }
+
+    /// <summary>The same clip with these <see cref="MorphWeights"/>.</summary>
+    public AnimationClip WithMorphWeights(float[] weights) => new(Name, FrameRate, JointCount, Frames, Events) { MorphWeights = weights };
+
+    /// <summary>The morph targets' weights at a moment, held at the ends as <see cref="Sample"/>'s are, and not a number for each the clip doesn't move.</summary>
+    public void SampleMorphs(float seconds, Span<float> weights)
+    {
+        if (MorphWeights.Length == 0)
+        {
+            weights.Fill(float.NaN);
+            return;
+        }
+
+        if (weights.Length != MorphWeights.Length / FrameCount)
+        {
+            throw new ArgumentException($"The clip has {MorphWeights.Length / FrameCount} morph targets, not {weights.Length}.", nameof(weights));
+        }
+
+        var (first, amount) = FrameAt(seconds);
+        int from = Math.Max(first, 0) * weights.Length;
+        int to = (first + 1) * weights.Length;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            weights[i] = float.Lerp(MorphWeights[from + i], MorphWeights[to + i], amount);
+        }
+    }
+
+    // The frame at or before a moment, and how far it is to the next. -1 for a clip of one frame.
+    private (int First, float Amount) FrameAt(float seconds)
+    {
+        float frame = Math.Clamp(seconds * FrameRate, 0f, FrameCount - 1);
+        int first = Math.Min((int)frame, FrameCount - 2);
+        return (first, first < 0 ? 0f : frame - first);
     }
 
     /// <summary>Writes the clip as a cooked model holds it: its name, rate, frames and events, with an empty joint or sound for none.</summary>

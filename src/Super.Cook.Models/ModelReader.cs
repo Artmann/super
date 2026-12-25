@@ -13,7 +13,7 @@ using Scene = Silk.NET.Assimp.Scene;
 /// rig its skeleton and clips.
 /// </summary>
 internal sealed record ReadModel(
-    ModelMeshes Meshes, Vertex[] Vertices, ImportedMaterials Materials, Skeleton? Skeleton, List<AnimationClip> Clips);
+    ModelMeshes Meshes, Vertex[] Vertices, ImportedMaterials Materials, Skeleton? Skeleton, List<AnimationClip> Clips, ModelMorphs Morphs);
 
 /// <summary>
 /// Reads a model's file with Assimp. A rigged model keeps its node tree, since the joints live there. A static one is
@@ -97,7 +97,7 @@ internal static unsafe class ModelReader
             return false;
         }
 
-        if (cook.Settings.KeepMeshes)
+        if (PlacesByNode(cook, scene))
         {
             return true;
         }
@@ -117,13 +117,18 @@ internal static unsafe class ModelReader
         return true;
     }
 
+    // Assimp's flattening moves the vertices but not their morph targets, so a static model with some is placed node by
+    // node, as one that keeps its meshes is.
+    private static bool PlacesByNode(ModelCook cook, Scene* scene) =>
+        cook.Settings.KeepMeshes || new ModelMorphs(scene).Names.Length > 0;
+
     private static ReadModel? ReadScene(ModelCook cook, Assimp assimp, Scene* scene, RigImporter? rig)
     {
         AddEmbeddedTextures(scene, cook.Textures);
         var materials = ImportedMaterials.Read(cook, assimp, scene);
-        var meshes = AddMeshes(cook, scene, rig, materials);
-        var clips = new List<AnimationClip>();
-        if (rig is not null && !ReadClips(cook, assimp, scene, rig, clips))
+        var morphs = new ModelMorphs(scene);
+        var meshes = AddMeshes(cook, scene, rig, materials, morphs);
+        if ((rig is null ? [] : ReadClips(cook, assimp, scene, rig, morphs.Names)) is not { } clips)
         {
             return null;
         }
@@ -131,15 +136,22 @@ internal static unsafe class ModelReader
         // The turn, scale and centring go into the vertices, and for a rig into its skeleton
         // too, so skinning lands in the same space.
         var vertices = meshes.Vertices.ToArray();
-        rig?.MoveToRest(vertices);
+        rig?.MoveToRest(vertices, morphs.Shapes);
         var settings = cook.Settings;
         var normalization = Normalization(vertices, settings.RotateY, settings.TargetLength, settings.KeepOrigin);
-        Apply(vertices, normalization);
+        ModelMeshes.Move(vertices, normalization, normalization);
+        ModelMeshes.Move(morphs.Shapes, normalization, normalization);
         // Metre UVs are measured here, once the vertices are where the game draws them: a file's unit scale, a rig's
         // move to its rest pose and the settings' target length have all been applied, so a metre is an in-game metre.
         meshes.ToMetres(vertices);
-        var skeleton = rig?.ToSkeleton(normalization, named: settings.Humanoid.Count > 0).WithBounds(vertices);
-        return new ReadModel(meshes, vertices, materials, skeleton, clips);
+        if (rig is null && morphs.Names.Length > 0)
+        {
+            morphs.Hold(cook, scene, vertices);
+        }
+
+        var skeleton = rig?.ToSkeleton(normalization, named: settings.Humanoid.Count > 0).WithBounds(vertices).WithMorphs(morphs.Names);
+        morphs.ReadIndices = [.. meshes.Indices];
+        return new ReadModel(meshes, vertices, materials, skeleton, clips, morphs);
     }
 
     // glTF materials refer to images stored inside the file as "*0", "*1" and so on, while
@@ -164,22 +176,16 @@ internal static unsafe class ModelReader
         }
     }
 
-    private static ModelMeshes AddMeshes(ModelCook cook, Scene* scene, RigImporter? rig, ImportedMaterials materials)
+    private static ModelMeshes AddMeshes(ModelCook cook, Scene* scene, RigImporter? rig, ImportedMaterials materials, ModelMorphs morphs)
     {
         // Only a placed mesh keeps its name. A merged part has no single mesh to name it after.
         bool named = rig is not null || cook.Settings.KeepMeshes;
         var meshes = new ModelMeshes();
-        foreach (var (m, world, node) in Placements(scene, rig is null && cook.Settings.KeepMeshes))
+        foreach (var (m, world, node) in Placements(scene, rig is null && PlacesByNode(cook, scene)))
         {
             var mesh = scene->MMeshes[m];
             int material = (int)mesh->MMaterialIndex;
-
-            // Without UVs every texel read lands on one corner. A material with no textures doesn't care.
-            if (mesh->MTextureCoords[0] == null && SamplesTexture(materials.Materials[material]))
-            {
-                cook.Warning($"mesh {m} ({mesh->MName.AsString}) has no UVs; using a flat tangent frame");
-            }
-
+            CheckUvs(cook, mesh, m, materials.Materials[material]);
             uint baseVertex = (uint)meshes.Vertices.Count;
             // Metre UVs are measured before a graph's width divides them, so ToMetres divides them itself.
             bool metres = cook.RuleFor(materials.Names[material])?.MetreUvs == true;
@@ -190,7 +196,8 @@ internal static unsafe class ModelReader
                 cook.Warning($"mesh {m} ({mesh->MName.AsString}) has {untangled} vertices with no tangent, from triangles with no area; gave them one along the surface");
             }
 
-            rig?.Skin(mesh, (int)m, added);
+            var shapes = morphs.Add(mesh, world, added, (int)baseVertex);
+            rig?.Skin(mesh, (int)m, added, shapes);
             meshes.AddTriangles(mesh, baseVertex);
             if (metres)
             {
@@ -206,33 +213,45 @@ internal static unsafe class ModelReader
         return meshes;
     }
 
-    /// <summary>Reads a rig's clips, its own and then its settings' animation files'. False when a file can't be read, which was reported.</summary>
-    private static bool ReadClips(ModelCook cook, Assimp assimp, Scene* scene, RigImporter rig, List<AnimationClip> clips)
+    // Without UVs every texel read lands on one corner. A material with no textures doesn't care.
+    private static void CheckUvs(ModelCook cook, Mesh* mesh, uint index, in ModelMaterial material)
     {
+        if (mesh->MTextureCoords[0] == null && SamplesTexture(material))
+        {
+            cook.Warning($"mesh {index} ({mesh->MName.AsString}) has no UVs; using a flat tangent frame");
+        }
+    }
+
+    /// <summary>Reads a rig's clips, its own and then its settings' animation files'. Null when a file can't be read, which was reported.</summary>
+    private static List<AnimationClip>? ReadClips(ModelCook cook, Assimp assimp, Scene* scene, RigImporter rig, string[] morphs)
+    {
+        var clips = new List<AnimationClip>();
         for (uint a = 0; a < scene->MNumAnimations; a++)
         {
             var animation = scene->MAnimations[a];
             string name = animation->MName.AsString is { Length: > 0 } own ? own : $"clip{a}";
-            AddClip(clips, rig.ReadClip(animation, name));
+            AddClip(clips, rig.ReadClip(animation, name, morphs: MorphCurves.Read(scene, animation, morphs)));
         }
 
         foreach (var source in cook.Settings.Animations)
         {
-            if (!ReadClipFile(cook, assimp, source, rig, clips))
+            if (ReadClipFile(cook, assimp, source, rig, morphs) is not { } more)
             {
-                return false;
+                return null;
             }
+
+            more.ForEach(clip => AddClip(clips, clip));
         }
 
-        return true;
+        return clips;
     }
 
-    private static bool ReadClipFile(ModelCook cook, Assimp assimp, AnimationSource source, RigImporter rig, List<AnimationClip> clips)
+    private static List<AnimationClip?>? ReadClipFile(ModelCook cook, Assimp assimp, AnimationSource source, RigImporter rig, string[] morphs)
     {
         if (source.Feet is not ("free" or "planted"))
         {
             cook.Error($"{source.File} has an unknown feet setting '{source.Feet}'. Use free or planted.");
-            return false;
+            return null;
         }
 
         string path = Path.Combine(Path.GetDirectoryName(cook.Input.FullPath!)!, source.File);
@@ -240,7 +259,7 @@ internal static unsafe class ModelReader
         if (extra == null)
         {
             cook.Error($"Could not read {source.File}: {assimp.GetErrorStringS()}");
-            return false;
+            return null;
         }
 
         try
@@ -254,18 +273,19 @@ internal static unsafe class ModelReader
             }
 
             var names = ClipNames(source, own);
+            var clips = new List<AnimationClip?>();
             for (uint a = 0; a < own.Length; a++)
             {
                 var animation = extra->MAnimations[a];
-                AddClip(clips, rig.ReadClip(animation, names[a], source.InPlace, file, retarget));
+                clips.Add(rig.ReadClip(animation, names[a], source.InPlace, file, retarget, MorphCurves.Read(extra, animation, morphs)));
             }
+
+            return clips;
         }
         finally
         {
             assimp.FreeScene(extra);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -417,16 +437,5 @@ internal static unsafe class ModelReader
         var center = (min + max) * 0.5f;
         var shift = new Vector3(-center.X, -center.Y + size.Y * 0.5f, -center.Z);
         return turn * Matrix4x4.CreateTranslation(shift) * Matrix4x4.CreateScale(scale);
-    }
-
-    private static void Apply(Vertex[] vertices, in Matrix4x4 transform)
-    {
-        foreach (ref var vertex in vertices.AsSpan())
-        {
-            vertex.Position = Vector3.Transform(vertex.Position, transform);
-            vertex.Normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, transform));
-            var tangent = Vector3.TransformNormal(new Vector3(vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z), transform);
-            vertex.Tangent = new Vector4(Vector3.Normalize(tangent), vertex.Tangent.W);
-        }
     }
 }

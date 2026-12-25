@@ -243,7 +243,7 @@ internal sealed class FrameDrawer
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
         int pictureCount = _parts.FrameTargets.Pictures.Select(_picker, list);
-        FrameSlots.WriteBones(frame, view.Bones);
+        stores.Frames.WriteBones(ref frame, view.Bones, stores.Meshes.Morphs);
         target.Cameras.Advance(frame, view, draws, camera);
         target.Stages.HeldPicture.Take(view.Picture.Transition, _parts.FrameTargets.Pictures.SplitHeld is null ? null : view.Picture.Split);
         var (cameraCount, shadowCount) = _picker.Select(view, (target, camera.ViewProjection), draws);

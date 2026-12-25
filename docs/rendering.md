@@ -2532,6 +2532,12 @@ These settings apply to the whole model:
 | `collision` | Cooks the model's shape for physics, as `{ "shape": "mesh" }` or `{ "shape": "hull" }`; see [Model shapes](physics.md#model-shapes) |
 | `animations`, `events`, `humanoid` | See [animation](animation.md) |
 
+### Models that change shape
+
+A glTF or FBX file's morph targets are cooked with the model, and `ModelOptions.Morphs` blends them by name.
+See [Morph targets](animation.md#morph-targets), which also covers characters whose clips move their faces.
+From Rendition alone, `RendererAssets.Morph` gives the bones that carry the weights to a draw.
+
 ### Cut-outs and leaves
 
 `alphaCutoff` cuts out pixels whose opacity is below it.

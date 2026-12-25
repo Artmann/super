@@ -654,7 +654,7 @@ The camera must stand at least `MirrorView.LowestCamera`, 1 cm, above the plane,
 
 The picture, `MirrorTargets`, is half the scene's size each way, in two layers of one RGBA16F array with up to seven mips (`MaxMips`), and a depth buffer.
 `MirrorPipeline` draws into it through `SceneDraws.Record`.
-`mirror.vert` places the camera's own draws, with their skinning, swimming and wind.
+`mirror.vert` places the camera's own draws, with their morph targets, skinning, swimming and wind.
 `mirror.frag` lights them as a reflection probe's capture does: `probe_light.glsl` for the suns, through the frame's own cascades in one comparison, and the local lights, then `soft_light.glsl`.
 That lighting is `mirror_light.glsl`, which a surface shader's mirror part shares; see "Custom shaders" in [surfaces.md](surfaces.md).
 The light leaves each point towards the mirrored eye, which is where the real camera sees it from through the plane.

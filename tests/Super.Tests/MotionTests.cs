@@ -174,6 +174,21 @@ public class MotionTests
     }
 
     [Fact]
+    public void A_draw_that_starts_to_morph_or_pose_was_in_its_rest_shape_last_frame()
+    {
+        // Nothing to skin it with last frame, and a palette and its weights now.
+        var history = new MotionHistory();
+        var still = new DrawItem { Key = 9, Transform = Matrix4x4.Identity };
+        var morphed = still with { Bones = new BoneRange(0, 2) };
+        history.Begin([still], [], historyReady: true, new Matrix4x4[4]);
+        history.Begin([morphed], new Matrix4x4[2], historyReady: true, new Matrix4x4[4]);
+
+        var previous = history.Previous(morphed);
+
+        Assert.Equal((1, -1), (previous.HasHistory, previous.FirstBone));
+    }
+
+    [Fact]
     public void Without_history_ready_nothing_has_history_and_the_camera_stays()
     {
         // After a resize or the first frame there's no last picture, so nothing should claim to know where it was.

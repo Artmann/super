@@ -33,4 +33,5 @@ public readonly record struct ModelDraw(
     DrawMarks Marks = DrawMarks.None,
     TextureRef? Texture = null,
     VisibilityRange? Range = null,
-    IReadOnlyList<ModelLevel>? Levels = null);
+    IReadOnlyList<ModelLevel>? Levels = null,
+    IReadOnlyDictionary<string, float>? Morphs = null);

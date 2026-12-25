@@ -57,7 +57,8 @@ internal sealed unsafe class RigImporter
     /// joint that carries the most weight over the skinned vertices. A move that mirrors the model is left out, since it would
     /// turn the triangles inside out.
     /// </summary>
-    public void MoveToRest(Span<Vertex> vertices)
+    /// <param name="shapes">Vertices as a morph target leaves them, which move along.</param>
+    public void MoveToRest(Span<Vertex> vertices, Span<Vertex> shapes)
     {
         var carried = new long[JointCount];
         foreach (var vertex in vertices)
@@ -77,13 +78,8 @@ internal sealed unsafe class RigImporter
 
         // Normals keep pointing off the surface when the move stretches it, so they use the inverse transpose.
         var normals = Matrix4x4.Transpose(fromRest);
-        foreach (ref var vertex in vertices)
-        {
-            vertex.Position = Vector3.Transform(vertex.Position, toRest);
-            vertex.Normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, normals));
-            var tangent = Vector3.TransformNormal(new Vector3(vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z), toRest);
-            vertex.Tangent = new Vector4(Vector3.Normalize(tangent), vertex.Tangent.W);
-        }
+        ModelMeshes.Move(vertices, toRest, normals);
+        ModelMeshes.Move(shapes, toRest, normals);
 
         for (int i = 0; i < _inverseBind.Length; i++)
         {
@@ -121,13 +117,14 @@ internal sealed unsafe class RigImporter
     /// <summary>
     /// Fills the joints and weights of a mesh's vertices. A mesh without bones is moved
     /// to where its node sits and follows the nearest joint above it, so a sword in a hand
-    /// node swings with the hand.
+    /// node swings with the hand. Its morph targets' <paramref name="shapes"/> move with it.
     /// </summary>
-    public void Skin(Mesh* mesh, int meshIndex, Span<Vertex> vertices)
+    public void Skin(Mesh* mesh, int meshIndex, Span<Vertex> vertices, Span<Vertex> shapes)
     {
         if (mesh->MNumBones == 0)
         {
             SkinToNode(meshIndex, vertices);
+            SkinToNode(meshIndex, shapes);
             return;
         }
 
@@ -164,18 +161,24 @@ internal sealed unsafe class RigImporter
     /// from another file of the same rig fits. A clip of a <paramref name="file"/> that <see cref="Fit"/> gave a
     /// <paramref name="retarget"/> for is read with the file's skeleton and played on this one through it.
     /// </summary>
-    public AnimationClip? ReadClip(Animation* animation, string name, bool inPlace = false, ClipFile? file = null, ClipRetarget? retarget = null)
+    /// <param name="morphs">Its morph targets' weights, or null when it moves none. One that moves no joint holds the rest pose.</param>
+    public AnimationClip? ReadClip(
+        Animation* animation, string name, bool inPlace = false, ClipFile? file = null, ClipRetarget? retarget = null, float[]? morphs = null)
     {
         var frames = retarget is not null && file is not null
             ? file.Frames(animation) is { } theirs ? retarget.Frames(theirs) : null
             : ClipSampler.Channels(animation, _joints) is { } channels ? ClipSampler.Frames(animation, channels, _rest) : null;
+        frames ??= morphs is null ? null : ClipSampler.Frames(animation, new NodeAnim*[JointCount], _rest);
         if (frames is null)
         {
             _warn($"clip {name} moves no joint of {(retarget is not null && file is not null ? file.Name : "this rig")}, so it's left out");
             return null;
         }
 
-        return new AnimationClip(name, FrameRate, JointCount, inPlace ? ClipInPlace.Held(frames, _parents, _restGlobal) : frames);
+        return new AnimationClip(name, FrameRate, JointCount, inPlace ? ClipInPlace.Held(frames, _parents, _restGlobal) : frames)
+        {
+            MorphWeights = morphs ?? [],
+        };
     }
 
     /// <summary>
@@ -232,12 +235,9 @@ internal sealed unsafe class RigImporter
             global = global * fromRest * bind;
         }
 
+        ModelMeshes.Move(vertices, global, global);
         foreach (ref var vertex in vertices)
         {
-            vertex.Position = Vector3.Transform(vertex.Position, global);
-            vertex.Normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, global));
-            var tangent = Vector3.TransformNormal(new Vector3(vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z), global);
-            vertex.Tangent = new Vector4(Vector3.Normalize(tangent), vertex.Tangent.W);
             vertex.SetSkin([(joint, 1f)]);
         }
     }

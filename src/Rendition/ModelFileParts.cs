@@ -18,6 +18,9 @@ internal static class ModelFileParts
     private const byte LimitedSkeleton = 3;
     private const byte HumanoidSkeleton = 4;
 
+    // Set beside the skeleton's kind when the model has morph targets: their names and the clips' weights follow the clips.
+    private const byte MorphedRig = 0x80;
+
     public static void WriteArray<T>(BinaryWriter writer, T[] items) where T : unmanaged
     {
         writer.Write(items.Length);
@@ -56,7 +59,7 @@ internal static class ModelFileParts
         // A skeleton with sockets, limits or human bones is marked apart and writes them after its bounds, so one without
         // writes the same bytes as before they existed. Each kind writes what the ones before it do too.
         byte kind = Kind(skeleton);
-        writer.Write(kind);
+        writer.Write((byte)(kind | (skeleton?.Morphs.Length > 0 ? MorphedRig : 0)));
         if (skeleton is not null)
         {
             WriteNames(writer, skeleton.Names);
@@ -86,6 +89,20 @@ internal static class ModelFileParts
         {
             clip.Write(writer);
         }
+
+        if (skeleton?.Morphs.Length > 0)
+        {
+            WriteMorphs(writer, skeleton, clips);
+        }
+    }
+
+    private static void WriteMorphs(BinaryWriter writer, Skeleton skeleton, AnimationClip[] clips)
+    {
+        WriteNames(writer, skeleton.Morphs);
+        foreach (var clip in clips)
+        {
+            WriteArray(writer, clip.MorphWeights);
+        }
     }
 
     private static byte Kind(Skeleton? skeleton) => skeleton switch
@@ -100,7 +117,8 @@ internal static class ModelFileParts
     public static (Skeleton? Skeleton, AnimationClip[] Clips) ReadRig(BinaryReader reader)
     {
         Skeleton? skeleton = null;
-        byte kind = reader.ReadByte();
+        byte marks = reader.ReadByte();
+        int kind = marks & ~MorphedRig;
         if (kind != NoSkeleton)
         {
             var names = ReadNames(reader);
@@ -132,7 +150,13 @@ internal static class ModelFileParts
             clips[i] = AnimationClip.Read(reader);
         }
 
-        return (skeleton, clips);
+        return (marks & MorphedRig) != 0 ? ReadMorphs(reader, skeleton!, clips) : (skeleton, clips);
+    }
+
+    private static (Skeleton Skeleton, AnimationClip[] Clips) ReadMorphs(BinaryReader reader, Skeleton skeleton, AnimationClip[] clips)
+    {
+        skeleton = skeleton.WithMorphs(ReadNames(reader));
+        return (skeleton, [.. clips.Select(clip => clip.WithMorphWeights(ReadArray<float>(reader)))]);
     }
 
     private static void WriteSockets(BinaryWriter writer, Socket[] sockets)

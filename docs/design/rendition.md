@@ -32,6 +32,7 @@ rendering. Game-facing features belong in Super, which has the audio (see
 | Model import | Cooked by `Super.Cook.Models` through the asset pipeline, using Assimp, writing our own `.rmodel` | The game loads a fast flat file and never ships an FBX or glTF parser; see [Asset pipeline](content.md#asset-pipeline) |
 | Textures and materials | One global descriptor set indexed by material | Adding materials adds no binding work per draw |
 | Skinning | Four joints and weights per vertex, packed as bytes. Each frame's bone matrices go in one storage buffer (set 0, binding 1, up to `Renderer.MaxBones` = 16,384, with room for as many again after them for last frame's, which motion vectors use), and a draw's push constants hold -2 for a per-instance bone offset, -1 for no skin or the first bone for a swimming character | Unskinned models use the same shaders and vertex format, and many characters cost one upload |
+| Morph targets | In the vertex shader, before the skin, from the bone buffer. Each mesh's table of moved vertices (`MorphTargets.Table`) stays after both frames' bones, and a draw's weights follow its own skin matrices, sixteen to a matrix. The first skin matrix's fourth row, always 0, 0, 0, 1 otherwise, holds the table's place and how far on the weights are. A place of 0 means nothing to do, which is what a draw with every weight 0 gets | No new binding or pass, so Vulkan, Direct3D 12 and the web share it, and every pass that skins gets it through `skinning.glsl`. Last frame's weights come along with last frame's bones, so motion vectors need nothing more. A compute pass would write a vertex buffer per character and need its own copy for last frame, and would have to change where every pass, and the culling and batching before it, reads vertices |
 
 ## Frame structure
 
@@ -318,8 +319,9 @@ for one thing it draws (Super passes the entity). Each frame it remembers each k
 mesh, matrix, swim and bone range, and gives a draw its last placing only when the key was drawn
 last frame, every draw with that key this frame and last stands in one place (the parts of
 one model do), the key's first draw has the same mesh as last frame (a model's parts share
-one mesh, so a key reused for another model doesn't borrow the old one's placing), and its
-bone count hasn't changed. Anything else, a draw with no key, one new
+one mesh, so a key reused for another model doesn't borrow the old one's placing).
+A draw that had no bones last frame and has some now was in its rest shape, as one that starts to morph was.
+Anything else, a draw with no key, one new
 this frame, the first frame, the frame after a resize or render scale change, or after
 anti-aliasing comes back on, has no history and moves with the camera alone.
 Last frame's placing goes in a buffer beside the instance matrices,

@@ -11,8 +11,10 @@ internal struct FrameSlot
 {
     // The buffers the CPU writes each frame, made through the GPU layer: each writer marks what it wrote.
     public CpuBuffer Uniforms;
-    // This frame's bone matrices, then last frame's for motion vectors.
+    // This frame's bone matrices, then last frame's for motion vectors, then the meshes' morph tables.
     public CpuBuffer Bones;
+    // The MorphTables.Version the tables in Bones are from.
+    public int MorphVersion;
     public InstanceBuffer Instances;
     public CpuBuffer Lights;
     public CpuBuffer ShadowTiles;
@@ -22,7 +24,7 @@ internal struct FrameSlot
     public CpuBuffer ReflectionProbes;
     // The frame's suns and placed chunks, as chunks.glsl reads them at binding 11. See GpuChunk.
     public CpuBuffer Chunks;
-    // The frame group over these buffers, made again when the instance buffers grow.
+    // The frame group over these buffers, made again when the instance or bone buffers grow.
     public BindGroupId Group;
     // How many times the groups have been made. A group another view made over this slot's buffers is stale once this moves on.
     public int GroupsMade;

@@ -41,6 +41,9 @@ internal sealed class Mesh : IDisposable
     /// </summary>
     public BufferId? ChannelBuffer { get; }
 
+    /// <summary>Where the mesh's morph table starts in the frames' bone buffers, or 0 for a mesh with no morph targets.</summary>
+    public int MorphTable { get; init; }
+
     /// <summary>The indices as the GPU layer knows them.</summary>
     public BufferId IndexBuffer { get; }
 

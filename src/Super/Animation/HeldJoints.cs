@@ -18,6 +18,9 @@ internal sealed class HeldJoints
 
     public bool IsActive { get; private set; }
 
+    /// <summary>Changes whenever joints are held or let go of.</summary>
+    public int Version { get; private set; }
+
     /// <summary>Takes the joints' places at the tick before and this one, which are <paramref name="tick"/> seconds apart.</summary>
     public void Set(ReadOnlySpan<JointPose> from, ReadOnlySpan<JointPose> to, ReadOnlySpan<float> weights, int placed, float tick)
     {
@@ -30,14 +33,14 @@ internal sealed class HeldJoints
         _placed = placed;
         _tick = tick;
         IsActive = true;
+        Version++;
     }
 
-    /// <summary>Lets go of every joint, saying whether any were held.</summary>
-    public bool Clear()
+    /// <summary>Lets go of every joint.</summary>
+    public void Clear()
     {
-        bool was = IsActive;
+        Version += IsActive ? 1 : 0;
         IsActive = false;
-        return was;
     }
 
     /// <summary>How far from the tick before to the last the joints are, <paramref name="ahead"/> seconds after the last tick.</summary>
