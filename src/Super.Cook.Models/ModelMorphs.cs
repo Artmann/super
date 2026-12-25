@@ -24,7 +24,8 @@ internal sealed unsafe class ModelMorphs
 
     public ModelMorphs(Scene* scene)
     {
-        _names = [.. Enumerable.Range(0, (int)scene->MNumMeshes).SelectMany(m => MorphCurves.TargetNames(scene->MMeshes[m])).Distinct(StringComparer.Ordinal)];
+        // Assimp gives an FBX file's shapes in an order that differs from machine to machine, so they go by name.
+        _names = [.. Enumerable.Range(0, (int)scene->MNumMeshes).SelectMany(m => MorphCurves.TargetNames(scene->MMeshes[m])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>Every target's name, by its number.</summary>

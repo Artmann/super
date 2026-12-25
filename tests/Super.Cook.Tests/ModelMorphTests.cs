@@ -61,24 +61,25 @@ public sealed class ModelMorphTests : TempFolders
         var model = Cook(folder, "face.glb", """{ "keepOrigin": true }""");
 
         // The smile is in the head's, the lips', the mouth's and the brows' meshes.
-        Assert.Equal(["smile", "blink", "frown", "open"], model.Skeleton!.Morphs);
+        // They go by name, whatever order the file has them in, so every machine cooks the same bytes.
+        Assert.Equal(["blink", "frown", "open", "smile"], model.Skeleton!.Morphs);
         Assert.Equal(model.Skeleton.Morphs, model.Morphs!.Names);
 
         // The idle blinks between 1 and 1.1 seconds, and leaves the rest of the face alone.
         var idle = Assert.Single(model.Clips, clip => clip.Name == "idle");
         var weights = new float[4];
         idle.SampleMorphs(1.05f, weights);
-        Assert.Equal([float.NaN, 1f, float.NaN, float.NaN], weights);
+        Assert.Equal([1f, float.NaN, float.NaN, float.NaN], weights);
         idle.SampleMorphs(0.5f, weights);
-        Assert.Equal(0f, weights[1]);
+        Assert.Equal(0f, weights[0]);
 
         // The lips and the mouth both open as they talk: their one weight isn't added up twice.
         var talk = Assert.Single(model.Clips, clip => clip.Name == "talk");
         talk.SampleMorphs(0.125f + 1f, weights);
-        Assert.InRange(weights[3], 0.7f, 0.8f);
+        Assert.InRange(weights[2], 0.7f, 0.8f);
 
         // A blink brings the lids' lower edge down over the eyes, to about y -0.05.
-        float lowest = model.Morphs.Deltas.Where(delta => delta.Target == 1).Min(delta => model.Vertices[delta.Vertex].Position.Y + delta.Position.Y);
+        float lowest = model.Morphs.Deltas.Where(delta => delta.Target == 0).Min(delta => model.Vertices[delta.Vertex].Position.Y + delta.Position.Y);
         Assert.InRange(lowest, -0.07f, -0.03f);
     }
 
