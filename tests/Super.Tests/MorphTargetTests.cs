@@ -137,5 +137,24 @@ public sealed class MorphTargetTests
         Assert.Empty(clips[1].MorphWeights);
     }
 
+    [Fact]
+    public void Every_copy_of_a_skeleton_keeps_its_targets_and_human_bones()
+    {
+        var bones = HumanoidBones.Find(["a", "b"], [-1, 0], new Dictionary<HumanBone, int> { [HumanBone.RightToes] = 1 });
+        var plain = Animation.TestRig.Skeleton();
+        var both = plain.WithHumanoid(bones).WithMorphs(Names);
+
+        Skeleton[] copies =
+        [
+            both, plain.WithMorphs(Names).WithHumanoid(bones), both.WithLimits([]), both.WithSockets([]), both.WithBounds([]),
+        ];
+
+        Assert.All(copies, copy =>
+        {
+            Assert.Equal(Names, copy.Morphs);
+            Assert.Equal([(HumanBone.RightToes, 1)], copy.Humanoid.Found);
+        });
+    }
+
     private static Matrix4x4[] Filled(int count, float value) => [.. Enumerable.Repeat(new Matrix4x4 { M11 = value }, count)];
 }
