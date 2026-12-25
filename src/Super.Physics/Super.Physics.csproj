@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- Says in every build what a trimmed browser build would refuse, which otherwise only that build finds. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Super\Super.csproj" />
     <PackageReference Include="JoltPhysicsSharp" Version="2.26.0" />

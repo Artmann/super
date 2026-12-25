@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace Super;
@@ -30,6 +31,8 @@ public sealed class Saves
     /// Writes <paramref name="value"/> to the slot, replacing what was there. The old file is only replaced once
     /// the new one is complete, so a crash or an error part way leaves the old save.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "What's saved is the game's own types, and Super.targets keeps the game's assembly whole for the web.")]
     public void Write<T>(string slot, T value)
         where T : class
     {
@@ -61,6 +64,8 @@ public sealed class Saves
     /// <typeparamref name="T"/> is kept aside as <c>.broken</c>, a warning names both files, and the result is
     /// null, so a bad file never stops the game.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "What's saved is the game's own types, and Super.targets keeps the game's assembly whole for the web.")]
     public T? Read<T>(string slot)
         where T : class
     {
