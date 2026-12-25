@@ -241,7 +241,7 @@ To put a game on itch.io:
 1. Publish it, then zip what's inside the folder, so `index.html` is at the top of the zip and not in a folder of its own.
 2. Make a new project, set Kind of project to HTML, and upload the zip.
 3. Tick "This file will be played in the browser".
-4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by 540. The page has its own full screen button. Leave "Mobile friendly" off, as phones can't play it yet, and "SharedArrayBuffer support" off, as the game doesn't use it.
+4. Under Embed options, give the viewport the size you want the game to show at, such as 960 by 540. The page has its own full screen button. Leave "Mobile friendly" off, as no phone has been tried yet, and "SharedArrayBuffer support" off, as the game doesn't use it.
 
 itch.io takes an HTML game of at most 1,000 files and 500 MB once unzipped, with no file over 200 MB.
 Pack files are what keep a game under the file limit: a published game has a handful of them, 64 MB each at most, where it would have one file for every object.
@@ -323,22 +323,19 @@ Touches reach the game's `input.Touches`, and a tap presses UI as a click does.
 ## Browsers that can play it
 
 The game draws with WebGPU, so it needs a browser that has it, such as a recent Chrome, Edge or Safari.
-Beyond the WebGPU every browser has, the game needs one feature: `texture-compression-bc`, for its block-compressed textures.
-It also needs a shader to read 32 textures, where WebGPU promises only 16, because the lighting pass reads every image of the frame at once.
-Desktop GPUs give 48 or more, but Chrome's software WebGPU, SwiftShader, gives 16.
-A browser with no WebGPU, or a GPU without that feature or that limit, shows a sentence saying which, in place of the game.
+Beyond the WebGPU every browser has, the game needs one thing: a shader that reads 32 textures, where WebGPU promises only 16, because the lighting pass reads every image of the frame at once.
+Desktop GPUs give 48 or more, and so do most phones, but Chrome's software WebGPU, SwiftShader, gives 16.
+A browser with no WebGPU, or a GPU without that limit, shows a sentence saying which, in place of the game.
 
 The page also asks for features the game uses when the GPU has them and does without otherwise:
 
 | Feature | Without it |
 | --- | --- |
+| `texture-compression-bc` | The page unpacks the block-compressed textures itself, which takes longer to load, and leaves out the levels of a texture larger than 1024 pixels. See [phones](#phones) |
 | `rg11b10ufloat-renderable` | The ambient occlusion's bounce light is drawn into a format twice the size, which looks the same and takes a little more memory |
 
 The renderer needs neither `texture-formats-tier1` nor `texture-formats-tier2`, which older browsers and some GPUs lack.
 The GPU errors the browser reports go to the console, and the first 20 are kept in `window.superGpuErrors`.
-
-Textures are block compressed, as on the desktop, which desktop GPUs support and most phones don't.
-So a phone's browser can't play the game yet.
 
 `Game.Run` draws into the page's canvas for you.
 If you make a renderer yourself, `RendererSurface.Canvas()` draws into the canvas, once the page has asked for the GPU as Super's `loader.js` does.
@@ -346,6 +343,20 @@ If you make a renderer yourself, `RendererSurface.Canvas()` draws into the canva
 The browser has one thread, so content is loaded on it between frames.
 A frame that starts a large model or texture can take longer than one that doesn't.
 The game's `Load` runs in one go and the page can't redraw until it ends, so heavy work there, such as a large terrain, shows as a freeze.
+
+### Phones
+
+Textures are cooked as BC4, BC5, BC6H and BC7, which desktop GPUs read and most phones don't.
+Without them the page unpacks each texture as it loads.
+Unpacked pixels take two to four times the memory, so a texture larger than 1024 pixels loses its largest levels, and a 2048 one then takes no more than its blocks would.
+A texture with no smaller levels keeps its size.
+
+This has been tried only in a desktop browser told to do without the feature, with `?gpu-without=texture-compression-bc`, not on a phone.
+Expect memory to be the next limit, since a phone's browser closes a page that uses too much:
+
+- At the default graphics settings the renderer's own images take about 440 MB even at 640 by 360, most of it for light and reflection probes. `?graphics=low` takes about 75 MB.
+- Courtyard's textures take about 500 MB as blocks or unpacked, so it's likely too large for any phone. Crypt's take about 160 MB unpacked.
+- Unpacking takes time on the page's one thread: about 8 seconds for Courtyard on an M1, and far more in a build without AOT.
 
 ## Arguments in the query string
 
@@ -396,7 +407,7 @@ These are planned for the browser:
 - Clamped material textures. The browser repeats every material texture, so a clamped one can bleed at its edges.
 - Game-defined compute dispatches. The browser skips them.
 - A [buffer for the frame's surface shaders](rendering.md#a-buffer-for-the-frame). `shaderFrameData` reads zeros.
-- Phones, since their GPUs lack the block-compressed texture formats.
+- Phones. The page no longer refuses them, but none has been tried, and the memory a game uses may be too much. See [phones](#phones).
 - A character's contact solve callbacks. The browser can't call back into C# with more than 8 arguments, and Jolt's two solve callbacks take 10, so the build leaves them out. Super doesn't use them, but a game calling JoltPhysicsSharp's own `CharacterContactListener` won't hear them.
 - Fetching a model's textures together. A model's shared textures arrive one after another.
 - Letting go of fetched content. An object that arrived stays in memory until the page closes, even after the game unloads what used it.

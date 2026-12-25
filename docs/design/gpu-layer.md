@@ -293,6 +293,7 @@ and keep every material in one table (`MaterialTable`, which only Vulkan's bindl
 allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any.
 `LightTargetFormat` is the format a colour target of light without alpha is drawn into: `Rg11b10Ufloat`, or `Rgba16Float` on WebGPU without `rg11b10ufloat-renderable`.
 The page asks WebGPU for an optional feature only where the adapter has it, and `WebGpu` sets the ability from `hasFeature`, so the renderer does without rather than refusing to start.
+`texture-compression-bc` is optional too, but has no ability, since the web layer hides it (see "Writing textures").
 The page's lists are in "Browsers that can play it" in [web.md](../web.md). `Abilities.Info` is the GPU's name,
 kind and memory. `Flush` runs every waiting write now and waits for it, and `DropWrites` drops the waiting writes of
 a texture or buffer about to go.
@@ -728,6 +729,19 @@ between frames, since a texture placed by the frame being recorded already count
 that is never written, such as the picture's history, is placed the same way, which is fine
 because the frame resizes it before it records the copies into it.
 
+On the web, `WebTextures` unpacks block-compressed textures when the device lacks `texture-compression-bc`, as most phones do.
+Nothing above the layer knows: the description, the writes and the views still speak of the blocks, and `UnpackedBlocks` says what each becomes.
+BC4 becomes `r8unorm`, BC5 `rg8unorm`, BC7 `rgba8unorm`, sRGB or not, and BC6H `rgb9e5ufloat`, which filters everywhere and is half the size of half floats.
+BCnEncoder.Net's decoder does the work, 64 rows at a time, so a large texture never has all its unpacked pixels in the page's memory at once.
+`UnpackedBlocks.LeftOut` drops the levels with a side over 1024 while a smaller one is left: a view's mips and a write's mip move down by that many, and writes to the dropped levels are checked and ignored.
+
+A second set cooked as ETC2 or ASTC would load faster and take less memory, but isn't made, because:
+
+- ETC2 has no high dynamic range format, and WebGPU has no ASTC one, so BC6H would need unpacking anyway.
+- BCnEncoder.Net writes neither, so the cook would need another encoder.
+- Every texture would be cooked, stored and published twice.
+- The renderer's own images, not the textures, are most of the memory in all but the largest examples.
+
 A bake page let go in the frame its bake was read has its placement dropped too, since the
 frame that would record it runs after the page is freed.
 
@@ -982,7 +996,7 @@ installed there are no web layouts and the test checks nothing.
 
 `lighting.frag` reads every image of the frame at once, 26 sampled textures, so the test lets it
 bind up to 32 (`WebLimits.RaisedSampledImages`), which the web device has to ask the browser for.
-Desktop browsers give 48 or more; a phone or SwiftShader that gives only 16 can't light a frame, so `loader.js` checks `maxSampledTexturesPerShaderStage` and says so in place of the game. Samplers stay at
+Desktop browsers and most phones give 48 or more; SwiftShader gives only 16 and can't light a frame, so `loader.js` checks `maxSampledTexturesPerShaderStage` and says so in place of the game. Samplers stay at
 16 everywhere, so on the web `lighting.frag` shares three: `nearestSampler`, `mipSampler` and
 `shadowSampler`, declared at set 1, bindings 19 to 21 before the split numbers them again, like the kit's `Nearest`, `Mip` and `Shadow`. Each
 texture read straight from `main` or its own helpers is declared as `<name>_image` and a `#define`

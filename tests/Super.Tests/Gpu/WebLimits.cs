@@ -17,7 +17,7 @@ internal static class WebLimits
 
     /// <summary>
     /// The sampled images a stage may bind when the web device asks for more than the default, as it does for the
-    /// lighting pass. Desktop browsers give 48 or more; a phone may give only the default, and can't light a frame.
+    /// lighting pass. Desktop browsers and most phones give 48 or more; one that gives only the default can't light a frame.
     /// </summary>
     public const int RaisedSampledImages = 32;
 
